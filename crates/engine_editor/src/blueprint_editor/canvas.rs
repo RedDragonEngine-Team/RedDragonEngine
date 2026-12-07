@@ -361,6 +361,9 @@ pub(super) fn draw_bp_canvas(
         );
         let body_resp = ui.interact(body_drag_rect, ui.id().with(("bp_node_body", nid)), Sense::click_and_drag());
         if !pin_captured && state.dragging_pin.is_none() {
+            if body_resp.drag_started() {
+                state.push_undo(graph);
+            }
             if body_resp.clicked() || body_resp.drag_started() {
                 state.selection = BpSelection::Node(nid);
                 state.node_menu = None;
@@ -376,6 +379,25 @@ pub(super) fn draw_bp_canvas(
                     n.position[0] = (n.position[0] / 16.0).round() * 16.0;
                     n.position[1] = (n.position[1] / 16.0).round() * 16.0;
                 }
+            }
+            // UE5-style Node Explanation Balloon on Hover
+            if state.node_menu.is_none() && !body_resp.dragged() {
+                let tip_title = title.clone();
+                let tip_desc = crate::blueprint_palette::node_tooltip(&kind);
+                let tip_col = node_header_color(&kind);
+                body_resp.on_hover_ui(|ui| {
+                    ui.set_max_width(275.0);
+                    ui.horizontal(|ui| {
+                        ui.colored_label(tip_col, "●");
+                        ui.label(egui::RichText::new(&tip_title).strong().size(12.5).color(Color32::WHITE));
+                    });
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(tip_desc)
+                            .size(11.5)
+                            .color(Color32::from_rgb(208, 214, 224)),
+                    );
+                });
             }
         }
     }
@@ -438,10 +460,12 @@ pub(super) fn draw_bp_canvas(
     }
 
     if let Some((fnid, fpin, tnid, tpin)) = new_link {
+        state.push_undo(graph);
         graph.connect(fnid, &fpin, tnid, &tpin);
         graph.compile_report.status = CompileStatus::Dirty;
     }
     if let Some((nid, pin)) = disconnect_req {
+        state.push_undo(graph);
         graph.disconnect_pin(nid, &pin);
         graph.compile_report.status = CompileStatus::Dirty;
     }
@@ -520,6 +544,7 @@ pub(super) fn draw_bp_canvas(
                                           title: &str,
                                           kind: BlueprintNodeKind,
                                           menu: &NodeActionMenu| {
+                        state.push_undo(graph);
                         let nid = graph.add_node(title, menu.graph_pos, kind);
                         if let Some(ref fp) = menu.from_pin {
                             auto_connect_dragged_pin(graph, fp, nid);
@@ -546,7 +571,18 @@ pub(super) fn draw_bp_canvas(
                     egui::ScrollArea::vertical().max_height(245.0).show(ui, |ui| {
                         // Quick "Add Comment..." option
                         if q.is_empty() || "comment".contains(&q) {
-                            if ui.selectable_label(false, "💬 [Comment] Add Comment Box Here").clicked() {
+                            let c_resp = ui.selectable_label(false, "💬 [Comment] Add Comment Box Here");
+                            c_resp.clone().on_hover_ui(|ui| {
+                                ui.set_max_width(260.0);
+                                ui.label(egui::RichText::new("Comment Box").strong().color(Color32::WHITE));
+                                ui.label(
+                                    egui::RichText::new("Crea un riquadro colorato per organizzare e documentare gruppi di nodi (scorciatoia: C).")
+                                        .size(11.5)
+                                        .color(Color32::from_rgb(208, 214, 224)),
+                                );
+                            });
+                            if c_resp.clicked() {
+                                state.push_undo(graph);
                                 graph.add_comment("Comment Block", menu.graph_pos, [300.0, 160.0], [48, 102, 168]);
                                 if let Some(last) = graph.comments.last() {
                                     state.selection = BpSelection::Comment(last.id);
@@ -585,7 +621,23 @@ pub(super) fn draw_bp_canvas(
                                 .default_open(open_cat)
                                 .show(ui, |ui| {
                                     for (name, kind) in items {
-                                        if ui.selectable_label(false, name).clicked() {
+                                        let item_resp = ui.selectable_label(false, name);
+                                        let tip_desc = crate::blueprint_palette::node_tooltip(&kind);
+                                        let tip_col = node_header_color(&kind);
+                                        item_resp.clone().on_hover_ui(|ui| {
+                                            ui.set_max_width(275.0);
+                                            ui.horizontal(|ui| {
+                                                ui.colored_label(tip_col, "●");
+                                                ui.label(egui::RichText::new(name).strong().size(12.5).color(Color32::WHITE));
+                                            });
+                                            ui.add_space(2.0);
+                                            ui.label(
+                                                egui::RichText::new(tip_desc)
+                                                    .size(11.5)
+                                                    .color(Color32::from_rgb(208, 214, 224)),
+                                            );
+                                        });
+                                        if item_resp.clicked() {
                                             spawn_and_wire(graph, state, name, kind, &menu);
                                             close_menu = true;
                                         }

@@ -150,6 +150,7 @@ impl EditorApp {
                 EditorTab::Blueprint(ref bp_name) => {
                     if self.active_blueprint_name != *bp_name {
                         self.active_blueprint_name = bp_name.clone();
+                        self.bp_state.clear_undo_history();
                     }
                     let bp_names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
                     let mut pop_os = false;
@@ -191,6 +192,7 @@ impl EditorApp {
                 EditorTab::WidgetBlueprint(ref w_name) => {
                     if self.active_widget_name != *w_name {
                         self.active_widget_name = w_name.clone();
+                        self.widget_bp_state.clear_undo_history();
                     }
                     let widget_names: Vec<String> = self.ui_widgets.keys().cloned().collect();
                     let mut create_new_widget = false;

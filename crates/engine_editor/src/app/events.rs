@@ -18,9 +18,35 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 impl EditorApp {
-    /// Context-aware `Ctrl+Z` Undo: restores previous Level World snapshot or UMG Widget Blueprint state.
+    /// Context-aware `Ctrl+Z` Undo: restores previous Level World, Blueprint Graph, or UMG Widget Blueprint state.
     pub(crate) fn perform_undo(&mut self) {
+        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
+            let ok = {
+                let mut lib = self.blueprints.write();
+                lib.graphs
+                    .get_mut(bp_name)
+                    .is_some_and(|graph| self.bp_state.undo_active(graph))
+            };
+            if ok {
+                self.show_toast("↩ Undo Blueprint (Ctrl+Z)");
+            } else {
+                self.show_toast("Nulla da annullare nel Blueprint");
+            }
+            return;
+        }
         if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
+            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
+                let ok = self
+                    .widget_graphs
+                    .get_mut(wname)
+                    .is_some_and(|wgraph| self.widget_bp_state.undo_active(wgraph));
+                if ok {
+                    self.show_toast("↩ Undo Widget Graph (Ctrl+Z)");
+                } else {
+                    self.show_toast("Nulla da annullare nel Widget Graph");
+                }
+                return;
+            }
             if let Some(tree) = self.ui_widgets.get_mut(wname) {
                 if let Some(prev) = self.ui_designer_state.undo_stack.pop() {
                     self.ui_designer_state.redo_stack.push(tree.clone());
@@ -52,9 +78,35 @@ impl EditorApp {
         }
     }
 
-    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo: re-applies undone Level or UMG Widget state.
+    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo: re-applies undone Level, Blueprint Graph, or UMG Widget state.
     pub(crate) fn perform_redo(&mut self) {
+        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
+            let ok = {
+                let mut lib = self.blueprints.write();
+                lib.graphs
+                    .get_mut(bp_name)
+                    .is_some_and(|graph| self.bp_state.redo_active(graph))
+            };
+            if ok {
+                self.show_toast("↪ Redo Blueprint (Ctrl+Y)");
+            } else {
+                self.show_toast("Nulla da ripristinare nel Blueprint");
+            }
+            return;
+        }
         if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
+            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
+                let ok = self
+                    .widget_graphs
+                    .get_mut(wname)
+                    .is_some_and(|wgraph| self.widget_bp_state.redo_active(wgraph));
+                if ok {
+                    self.show_toast("↪ Redo Widget Graph (Ctrl+Y)");
+                } else {
+                    self.show_toast("Nulla da ripristinare nel Widget Graph");
+                }
+                return;
+            }
             if let Some(tree) = self.ui_widgets.get_mut(wname) {
                 if let Some(next) = self.ui_designer_state.redo_stack.pop() {
                     self.ui_designer_state.undo_stack.push(tree.clone());
