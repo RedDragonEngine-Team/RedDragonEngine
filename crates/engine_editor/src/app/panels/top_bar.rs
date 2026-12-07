@@ -312,7 +312,14 @@ impl EditorApp {
                                                 .color(egui::Color32::from_rgb(232, 234, 238)),
                                         );
                                     });
-                                if ui.button("Save").on_hover_text("Save Full Project to projects/<Name>/ (Ctrl+S)").clicked() {
+                                if crate::ue5_panels::draw_icon_button(
+                                    ui,
+                                    crate::ue5_panels::UiIconKind::Save,
+                                    egui::Color32::from_rgb(122, 188, 252),
+                                    "Save",
+                                    None,
+                                    "Save Full Project to projects/<Name>/ (Ctrl+S)",
+                                ) {
                                     self.save_current_project();
                                 }
                                 ui.separator();
@@ -330,7 +337,14 @@ impl EditorApp {
                                     let count = self.ctx.classes.read().classes.len();
                                     self.class_picker.open_with_parent("Actor", count);
                                 }
-                                if ui.button("Plugins").on_hover_text("Open Plugins Manager").clicked() {
+                                if crate::ue5_panels::draw_icon_button(
+                                    ui,
+                                    crate::ue5_panels::UiIconKind::Plugins,
+                                    egui::Color32::from_rgb(168, 134, 248),
+                                    "Plugins",
+                                    None,
+                                    "Open Plugins Manager",
+                                ) {
                                     self.show_plugins_window = !self.show_plugins_window;
                                 }
                                 ui.separator();
@@ -438,7 +452,14 @@ impl EditorApp {
                                         });
                                     });
                                 ui.separator();
-                                if ui.button("Export").on_hover_text("Package Standalone Game (dist/Game.exe)").clicked() {
+                                if crate::ue5_panels::draw_icon_button(
+                                    ui,
+                                    crate::ue5_panels::UiIconKind::Export,
+                                    egui::Color32::from_rgb(108, 212, 148),
+                                    "Export",
+                                    None,
+                                    "Package Standalone Game (dist/Game.exe)",
+                                ) {
                                     let remy_dir = Self::resolve_remy_dir();
                                     match packager::package_standalone_game(
                                         &self.ctx,
@@ -459,7 +480,7 @@ impl EditorApp {
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.menu_button("⚙ Settings", |ui| {
+                                    ui.menu_button("Settings", |ui| {
                                         if ui.button("⚙ Project & Engine Settings...").clicked() {
                                             self.show_engine_settings_window = true;
                                             ui.close_menu();

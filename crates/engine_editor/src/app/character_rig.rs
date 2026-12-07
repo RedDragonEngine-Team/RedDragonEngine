@@ -95,6 +95,8 @@ impl EditorApp {
                         }
                     }
 
+                    crate::app::survival_horror_anims::install_locomotion_jump_and_fall_clips(&skel, &mut clips);
+
                     let idle_name = clips
                         .keys()
                         .find(|k| k.to_lowercase() == "idle")
@@ -117,6 +119,12 @@ impl EditorApp {
                     sm.state_clips.insert("Idle".into(), idle_name);
                     sm.state_clips.insert("Walk".into(), walk_name);
                     sm.state_clips.insert("Run".into(), run_name);
+                    if clips.contains_key("Jump") {
+                        sm.state_clips.insert("Jump".into(), "Jump".into());
+                    }
+                    if clips.contains_key("Fall") {
+                        sm.state_clips.insert("Fall".into(), "Fall".into());
+                    }
                     if clips.contains_key("Shooting") {
                         sm.state_clips.insert("Shooting".into(), "Shooting".into());
                     }

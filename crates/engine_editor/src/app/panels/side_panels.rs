@@ -466,7 +466,9 @@ impl EditorApp {
                         .inner_margin(egui::Margin::symmetric(4.0, 2.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("●  Name").size(10.5).color(theme::UE5_TEXT_MUTED));
+                                let (er, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                ue5_panels::paint_ui_icon(ui.painter(), er, ue5_panels::UiIconKind::EyeOpen, theme::UE5_TEXT_MUTED);
+                                ui.label(egui::RichText::new("Item Label").size(10.5).color(theme::UE5_TEXT_MUTED));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.label(egui::RichText::new("Type").size(10.5).color(theme::UE5_TEXT_MUTED));
                                 });
@@ -530,10 +532,7 @@ impl EditorApp {
                                 for (id, name, active, typ, icon, col) in entities {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 4.0;
-                                        let vis_txt = egui::RichText::new(if active { "●" } else { "○" })
-                                            .size(10.0)
-                                            .color(if active { Color32::from_rgb(190, 196, 206) } else { Color32::from_rgb(80, 84, 92) });
-                                        if ui.add(egui::Button::new(vis_txt).frame(false)).on_hover_text("Toggle Visibility").clicked() {
+                                        if ue5_panels::draw_eye_toggle_button(ui, active) {
                                             let mut w = self.ctx.world.write();
                                             let new_active = !active;
                                             if let Some(e) = w.get_mut(id) {
