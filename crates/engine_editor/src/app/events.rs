@@ -171,15 +171,19 @@ impl EditorApp {
             {
                 let remy_dir = Some(Self::resolve_remy_dir());
                 let bp_lib = self.blueprints.read();
+                let proj_ctx = crate::packager::ExportProjectContext {
+                    project_template: self.current_project.template.clone(),
+                    project_content_dir: Some(self.current_project.content_dir()),
+                    engine_settings: self.engine_settings.clone(),
+                    active_widget_name: self.active_widget_name.clone(),
+                    remy_dir,
+                };
                 let job = crate::packager::start_async_export(
                     settings,
-                    self.current_project.template.clone(),
-                    self.engine_settings.clone(),
+                    proj_ctx,
                     &self.ctx,
                     &bp_lib,
                     &self.ui_widgets,
-                    &self.active_widget_name,
-                    remy_dir,
                 );
                 drop(bp_lib);
                 self.export_dialog.job = Some(job);

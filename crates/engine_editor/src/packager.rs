@@ -9,6 +9,7 @@
 //! - `assets/` (Runtime character rigs, textures, audio, and models)
 
 use engine_core::material::Material;
+use engine_core::mesh::MeshData;
 use engine_core::settings::{EngineSettings, GameplayCameraMode};
 use engine_core::world::World;
 use engine_core::EngineContext;
@@ -303,17 +304,56 @@ fn dir_stats(dir: &Path) -> (usize, u64) {
     (files, bytes)
 }
 
+/// Copies all user-imported files inside a project's `Content/` folder into `<export_dir>/Content/`.
+fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u64)> {
+    let mut files = 0usize;
+    let mut bytes = 0u64;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let path = entry.path();
+        let to = dst.join(entry.file_name());
+        if path.is_dir() {
+            let (f, b) = copy_project_content_dir(&path, &to)?;
+            files += f;
+            bytes += b;
+        } else {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "fbx" {
+                continue;
+            }
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Ok(copied) = std::fs::copy(&path, &to) {
+                files += 1;
+                bytes += copied;
+            }
+        }
+    }
+    Ok((files, bytes))
+}
+
+/// Project-specific metadata passed into the exporter so every template and user-imported asset is preserved.
+pub struct ExportProjectContext {
+    pub project_template: String,
+    pub project_content_dir: Option<PathBuf>,
+    pub engine_settings: EngineSettings,
+    pub active_widget_name: String,
+    pub remy_dir: Option<PathBuf>,
+}
+
 /// Snapshots the active editor project and launches a non-blocking background thread that
 /// exports all game data, compiles `engine_runtime` into `<GameName>.exe`, and bundles assets.
 pub fn start_async_export(
     settings: ExportSettings,
-    project_template: String,
-    engine_settings: EngineSettings,
+    proj: ExportProjectContext,
     ctx: &EngineContext,
     blueprints: &BlueprintLibrary,
     ui_widgets: &BTreeMap<String, UiTree>,
-    active_widget_name: &str,
-    remy_dir: Option<PathBuf>,
 ) -> SharedExportProgress {
     let progress = Arc::new(Mutex::new(ExportProgress {
         status: ExportStatus::Running {
@@ -324,7 +364,7 @@ pub fn start_async_export(
             "Avvio esportazione '{}' v{} [Template: {}] ({})",
             settings.game_name,
             settings.version,
-            project_template,
+            proj.project_template,
             settings.build_profile.label()
         )],
     }));
@@ -333,6 +373,30 @@ pub fn start_async_export(
     let world_snap: World = ctx.world.read().clone();
     let materials_snap: Vec<Material> = ctx.materials.read().list().into_iter().cloned().collect();
     let blueprints_snap: BTreeMap<String, BlueprintGraph> = blueprints.graphs.clone();
+
+    // Snapshot all non-builtin, non-character custom meshes actually referenced by entities in the scene
+    // (covers user-imported .glb/.obj models, Sponza benchmark, sculpted terrain, procedural buildings, etc.)
+    let custom_meshes_snap: BTreeMap<String, MeshData> = {
+        let builtin = ["cube", "sphere", "plane", "cylinder", "cone", "stairs"];
+        let meshes_ro = ctx.meshes.read();
+        let mut out = BTreeMap::new();
+        for e in world_snap.entities.values() {
+            if let Some(ref mname) = e.mesh {
+                if builtin.contains(&mname.as_str())
+                    || mname.starts_with("Remy_")
+                    || mname.starts_with("Zombie_")
+                    || out.contains_key(mname)
+                {
+                    continue;
+                }
+                if let Some(md) = meshes_ro.get(mname) {
+                    out.insert(mname.clone(), md.clone());
+                }
+            }
+        }
+        out
+    };
+
     // Always export Gameplay HUD (`WBP_MainHUD`) as `game.ui.json`, and separately export
     // `WBP_RE_Inventory` as `game.inventory_ui.json` ONLY if present in this project/template!
     let is_modal_menu = |name: &str| {
@@ -342,8 +406,8 @@ pub fn start_async_export(
     let hud_snap: Option<UiTree> = ui_widgets
         .get("WBP_MainHUD")
         .or_else(|| {
-            if !is_modal_menu(active_widget_name) {
-                ui_widgets.get(active_widget_name)
+            if !is_modal_menu(&proj.active_widget_name) {
+                ui_widgets.get(&proj.active_widget_name)
             } else {
                 None
             }
@@ -370,15 +434,14 @@ pub fn start_async_export(
     std::thread::spawn(move || {
         let res = run_export_worker(
             &settings,
-            &project_template,
-            &engine_settings,
+            &proj,
             &workspace_root,
             &world_snap,
-            &materials_snap,
+            materials_snap,
+            custom_meshes_snap,
             blueprints_snap,
             hud_snap.as_ref(),
             inventory_hud_snap.as_ref(),
-            remy_dir.as_deref(),
             &progress_bg,
         );
         if let Err(err) = res {
@@ -394,17 +457,19 @@ pub fn start_async_export(
 #[allow(clippy::too_many_arguments)]
 fn run_export_worker(
     settings: &ExportSettings,
-    project_template: &str,
-    engine_settings: &EngineSettings,
+    proj: &ExportProjectContext,
     workspace_root: &Path,
     world: &World,
-    materials: &[Material],
+    mut materials: Vec<Material>,
+    custom_meshes: BTreeMap<String, MeshData>,
     mut blueprints: BTreeMap<String, BlueprintGraph>,
     hud: Option<&UiTree>,
     inventory_hud: Option<&UiTree>,
-    remy_dir: Option<&Path>,
     progress: &SharedExportProgress,
 ) -> Result<(), String> {
+    let project_template = proj.project_template.as_str();
+    let engine_settings = &proj.engine_settings;
+    let remy_dir = proj.remy_dir.as_deref();
     let export_dir = settings.final_export_dir();
     let exe_path = settings.final_exe_path();
 
@@ -436,13 +501,17 @@ fn run_export_worker(
         .lock()
         .log(format!("✓ Scena esportata ({} entità)", world.entities.len()));
 
-    let mats_json = serde_json::to_string_pretty(materials)
-        .map_err(|e| format!("Errore serializzazione materiali: {}", e))?;
-    std::fs::write(export_dir.join("game.materials.json"), mats_json)
-        .map_err(|e| format!("Errore scrittura game.materials.json: {}", e))?;
-    progress
-        .lock()
-        .log(format!("✓ Materiali esportati ({})", materials.len()));
+    // Export custom/imported 3D meshes referenced by entities in this scene (GLB/OBJ/Sponza/Terrain)
+    if !custom_meshes.is_empty() {
+        let meshes_json = serde_json::to_string(&custom_meshes)
+            .map_err(|e| format!("Errore serializzazione mesh personalizzate: {}", e))?;
+        std::fs::write(export_dir.join("game.meshes.json"), meshes_json)
+            .map_err(|e| format!("Errore scrittura game.meshes.json: {}", e))?;
+        progress.lock().log(format!(
+            "✓ Mesh personalizzate/importate esportate ({})",
+            custom_meshes.len()
+        ));
+    }
 
     let runtime_cfg = ExportedRuntimeConfig {
         game_title: settings.game_name.clone(),
@@ -566,40 +635,67 @@ fn run_export_worker(
             }
         }
 
-        // 3c. Any custom texture explicitly referenced by materials used in this scene
+        // 3c. Copy user-imported project Content/ folder (models, textures, audio, custom files)
+        if let Some(ref content_src) = proj.project_content_dir {
+            if content_src.exists() {
+                if let Ok((f, b)) = copy_project_content_dir(content_src, &export_dir.join("Content")) {
+                    if f > 0 {
+                        total_files += f;
+                        total_bytes += b;
+                        progress.lock().log(format!(
+                            "✓ Asset importati nel progetto (Content/) copiati ({} file)",
+                            f
+                        ));
+                    }
+                }
+            }
+        }
+
+        // 3d. Copy custom textures referenced by materials used in this scene & rewrite to portable relative paths
         let used_mat_names: std::collections::HashSet<&str> = world
             .entities
             .values()
             .filter_map(|e| e.material.as_deref())
             .collect();
         let mut custom_tex_count = 0usize;
-        for m in materials {
+        for m in &mut materials {
             if !used_mat_names.contains(m.name.as_str()) {
                 continue;
             }
-            for tex_str in [m.albedo_texture.as_deref(), m.normal_texture.as_deref()]
-                .into_iter()
-                .flatten()
-            {
-                let src_path = Path::new(tex_str);
-                if src_path.exists() {
-                    // Compute relative path under assets/ if inside workspace, else assets/textures/<filename>
-                    let dst_path = if let Ok(rel) = src_path.strip_prefix(workspace_root) {
-                        export_dir.join(rel)
-                    } else if let Some(fname) = src_path.file_name() {
-                        export_dir.join("assets/textures").join(fname)
-                    } else {
-                        continue;
-                    };
-                    if !dst_path.exists() {
-                        if let Some(parent) = dst_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
+            for tex_slot in [&mut m.albedo_texture, &mut m.normal_texture] {
+                if let Some(tex_str) = tex_slot.clone() {
+                    let src_path = Path::new(&tex_str);
+                    if src_path.exists() {
+                        let rel_dst = if let Some(ref cdir) = proj.project_content_dir {
+                            if let Ok(rel) = src_path.strip_prefix(cdir) {
+                                PathBuf::from("Content").join(rel)
+                            } else if let Ok(rel) = src_path.strip_prefix(workspace_root) {
+                                rel.to_path_buf()
+                            } else if let Some(fname) = src_path.file_name() {
+                                PathBuf::from("assets/textures").join(fname)
+                            } else {
+                                continue;
+                            }
+                        } else if let Ok(rel) = src_path.strip_prefix(workspace_root) {
+                            rel.to_path_buf()
+                        } else if let Some(fname) = src_path.file_name() {
+                            PathBuf::from("assets/textures").join(fname)
+                        } else {
+                            continue;
+                        };
+                        let dst_path = export_dir.join(&rel_dst);
+                        if !dst_path.exists() {
+                            if let Some(parent) = dst_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(copied) = std::fs::copy(src_path, &dst_path) {
+                                total_files += 1;
+                                total_bytes += copied;
+                                custom_tex_count += 1;
+                            }
                         }
-                        if let Ok(copied) = std::fs::copy(src_path, &dst_path) {
-                            total_files += 1;
-                            total_bytes += copied;
-                            custom_tex_count += 1;
-                        }
+                        // Store portable relative path so the exported folder works on any drive/PC
+                        *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
                     }
                 }
             }
@@ -607,7 +703,7 @@ fn run_export_worker(
         if custom_tex_count > 0 {
             progress
                 .lock()
-                .log(format!("✓ Texture personalizzate della scena incluse ({})", custom_tex_count));
+                .log(format!("✓ Texture della scena copiate e rese portabili ({})", custom_tex_count));
         }
 
         progress.lock().log(format!(
@@ -616,6 +712,15 @@ fn run_export_worker(
             total_bytes as f64 / (1024.0 * 1024.0)
         ));
     }
+
+    // Write game.materials.json AFTER texture paths have been rewritten to portable relative paths!
+    let mats_json = serde_json::to_string_pretty(&materials)
+        .map_err(|e| format!("Errore serializzazione materiali: {}", e))?;
+    std::fs::write(export_dir.join("game.materials.json"), mats_json)
+        .map_err(|e| format!("Errore scrittura game.materials.json: {}", e))?;
+    progress
+        .lock()
+        .log(format!("✓ Materiali esportati ({})", materials.len()));
 
     // Step 4: Compile Standalone Vulkan 1.3 Runtime Executable (`engine-runtime.exe`)
     let target_exe = workspace_root
