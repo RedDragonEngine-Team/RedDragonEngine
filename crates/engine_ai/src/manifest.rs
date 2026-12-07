@@ -741,6 +741,33 @@ impl McpServer {
                     },
                     "required": ["name", "parent"]
                 }
+            },
+            {
+                "name": "engine.spawn_visual_lab",
+                "description": "Build one of the 7 Visual Quality Laboratory scenes (lighting | shadow | reflection | material | color | temporal | open_world).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": { "lab": { "type": "string" } },
+                    "required": ["lab"]
+                }
+            },
+            {
+                "name": "engine.set_tone_mapper",
+                "description": "Switch the live HDR tone mapper (aces | agx | filmic | reinhard).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": { "tone_mapper": { "type": "string" } },
+                    "required": ["tone_mapper"]
+                }
+            },
+            {
+                "name": "engine.set_quality_profile",
+                "description": "Apply an independent Graphics Quality Scalability Tier (very_low | low | medium | high | ultra | cinematic).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": { "tier": { "type": "string" } },
+                    "required": ["tier"]
+                }
             }
         ])
     }

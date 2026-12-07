@@ -1,5 +1,6 @@
 //! Unreal-style Viewport Modes & Unified PS1-to-PS5 Render Settings.
 
+use crate::color_grading::{ColorGradingSettings, ToneMapperKind};
 use crate::gi::GiQuality;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -15,10 +16,15 @@ pub enum ViewportMode {
     Depth = 5,
     GiOnly = 6,
     AoOnly = 7,
+    BaseColor = 8,
+    Metallic = 9,
+    Roughness = 10,
+    DirectLighting = 11,
+    LightComplexity = 12,
 }
 
 impl ViewportMode {
-    pub const ALL: [ViewportMode; 8] = [
+    pub const ALL: [ViewportMode; 13] = [
         ViewportMode::Lit,
         ViewportMode::Unlit,
         ViewportMode::Wireframe,
@@ -27,6 +33,11 @@ impl ViewportMode {
         ViewportMode::Depth,
         ViewportMode::GiOnly,
         ViewportMode::AoOnly,
+        ViewportMode::BaseColor,
+        ViewportMode::Metallic,
+        ViewportMode::Roughness,
+        ViewportMode::DirectLighting,
+        ViewportMode::LightComplexity,
     ];
 
     pub fn label(self) -> &'static str {
@@ -39,6 +50,11 @@ impl ViewportMode {
             ViewportMode::Depth => "Depth Buffer",
             ViewportMode::GiOnly => "GI & Indirect Only",
             ViewportMode::AoOnly => "Ambient Occlusion",
+            ViewportMode::BaseColor => "Buffer: Base Color",
+            ViewportMode::Metallic => "Buffer: Metallic",
+            ViewportMode::Roughness => "Buffer: Roughness",
+            ViewportMode::DirectLighting => "Direct Lighting Only",
+            ViewportMode::LightComplexity => "Light Complexity",
         }
     }
 }
@@ -74,6 +90,14 @@ pub struct RenderSettings {
     pub vignette: f32,
     pub saturation: f32,
     pub crt_scanlines: f32,
+    #[serde(default)]
+    pub tone_mapper: ToneMapperKind,
+    #[serde(default)]
+    pub color_grading: ColorGradingSettings,
+    #[serde(default)]
+    pub auto_exposure: bool,
+    #[serde(default = "default_one")]
+    pub render_scale: f32,
 }
 
 impl Default for RenderSettings {
@@ -103,6 +127,10 @@ impl RenderSettings {
             vignette: 0.14,
             saturation: 1.08,
             crt_scanlines: 0.0,
+            tone_mapper: ToneMapperKind::AcesFilmic,
+            color_grading: ColorGradingSettings::default(),
+            auto_exposure: false,
+            render_scale: 1.0,
         }
     }
 
@@ -126,6 +154,10 @@ impl RenderSettings {
             vignette: 0.28,
             saturation: 0.92,
             crt_scanlines: 0.32,
+            tone_mapper: ToneMapperKind::Filmic,
+            color_grading: ColorGradingSettings::default(),
+            auto_exposure: false,
+            render_scale: 1.0,
         }
     }
 }

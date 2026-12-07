@@ -52,6 +52,18 @@ impl EditorApp {
                                 }
                                 ui.close_menu();
                             }
+                            ui.menu_button("Open Visual Quality Lab", |ui| {
+                                for kind in engine_world::visual_labs::VisualLabKind::ALL {
+                                    if ui.button(kind.label()).clicked() {
+                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                        let sum = engine_world::visual_labs::build_visual_lab(&self.ctx, kind);
+                                        self.selected_entity = None;
+                                        self.ctx.logger.info("VisualLab", format!("Loaded {} ({} entities)", sum.scene, sum.entities_spawned));
+                                        self.status_toast = Some((format!("Loaded {} ({} actors)", sum.scene, sum.entities_spawned), Instant::now()));
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
                             ui.menu_button("Open Demonstration Lab", |ui| {
                                 for (lbl, kind) in [
                                     ("Physics Laboratory", engine_world::lab_scenes::LabSceneKind::PhysicsLaboratory),
@@ -503,6 +515,23 @@ impl EditorApp {
                                                 self.engine_settings.retro_ps1_mode = true;
                                                 ui.close_menu();
                                             }
+                                            ui.separator();
+                                            ui.menu_button(format!("Tone Mapper: {}", r.settings.tone_mapper.label()), |ui| {
+                                                for tm in engine_render::color_grading::ToneMapperKind::ALL {
+                                                    if ui.selectable_label(r.settings.tone_mapper == tm, tm.label()).clicked() {
+                                                        r.settings.tone_mapper = tm;
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                            });
+                                            ui.menu_button("Quality Scalability Tier", |ui| {
+                                                for tier in engine_render::adaptive_quality::QualityTier::ALL {
+                                                    if ui.button(tier.label()).clicked() {
+                                                        engine_render::adaptive_quality::AdaptiveQualityController::apply_tier(tier, &mut r.settings);
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                            });
                                         }
                                     });
                                     ui.menu_button("Layout", |ui| {

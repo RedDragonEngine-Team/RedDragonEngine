@@ -13,6 +13,7 @@ pub mod recipe_builder;
 pub mod spline;
 pub mod streaming;
 pub mod terrain;
+pub mod visual_labs;
 pub mod volumes;
 #[cfg(test)]
 mod tests_deep_audit;

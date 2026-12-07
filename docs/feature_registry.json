@@ -170,6 +170,54 @@
       "limitations": "Transactional dry-run preview mode for multi-tool MCP batches planned",
       "dependencies": ["CORE-001", "WORLD-001", "MAT-001"],
       "next_action": "Add atomic batch transaction + dry-run preview endpoint to MCP server"
+    },
+    {
+      "id": "RENDER-001",
+      "description": "Color Science, Multi-Operator Tone Mapping (ACES/AgX/Filmic/Reinhard), Color Grading & Auto-Exposure",
+      "mandate_origin": "Advanced Rendering Mandate §23-§26",
+      "subsystem": "Rendering & Color",
+      "priority": "P1",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_render/src/color_grading.rs", "crates/engine_render/src/shaders.rs", "crates/engine_render/src/view_mode.rs", "crates/engine_render/src/vulkan/render_frame.rs"],
+      "tests": ["engine_render::color_grading::tests::test_auto_exposure_smooth_adaptation_and_white_balance", "engine_render::shaders::tests::test_shaders_compile_to_spirv"],
+      "evidence": "Live SPIR-V tone mapper selection in SCENE_WGSL (ACES/AgX/Filmic/Reinhard) + Editor Settings menu + MCP engine.set_tone_mapper",
+      "benchmark": "Zero extra render pass overhead (evaluated in linear HDR fragment pass)",
+      "limitations": "3D LUT texture sampling & full-screen separate compute bloom mip chain planned",
+      "dependencies": ["CORE-001"],
+      "next_action": "Add dedicated multi-pass separable Gaussian/Kawase bloom & 3D LUT pass"
+    },
+    {
+      "id": "RENDER-002",
+      "description": "Render Graph DAG, Transient Resource Aliasing, Adaptive Quality Controller & Perceptual Metrics (PSNR/SSIM)",
+      "mandate_origin": "Advanced Rendering Mandate §5, §46-§49, §54",
+      "subsystem": "GPU Performance & Scalability",
+      "priority": "P1",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_render/src/render_graph.rs", "crates/engine_render/src/adaptive_quality.rs", "crates/engine_render/src/image_metrics.rs"],
+      "tests": ["engine_render::render_graph::tests::test_render_graph_compile_and_transient_aliasing", "engine_render::adaptive_quality::tests::test_adaptive_quality_hysteresis_never_oscillates", "engine_render::image_metrics::tests::test_psnr_and_ssim_metrics"],
+      "evidence": "Topological pass scheduler, hysteresis GPU controller, 6 scalability tiers + PSNR/SSIM comparison verified",
+      "benchmark": "Vulkan 1.3 GPU timestamp queries active per frame",
+      "limitations": "Dynamic swapchain render-scale resolution barrier resize & hardware Ray Tracing BLAS/TLAS pending",
+      "dependencies": ["RENDER-001"],
+      "next_action": "Wire dynamic internal render-scale target into Vulkan render_frame.rs"
+    },
+    {
+      "id": "RENDER-003",
+      "description": "13 UE5 Diagnostic Viewport Modes, Animated Water Waves, Rayleigh/Mie Sky & 7 Visual Quality Labs",
+      "mandate_origin": "Advanced Rendering Mandate §18, §34, §37, §52, §58",
+      "subsystem": "Rendering & Visual Validation",
+      "priority": "P1",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_render/src/view_mode.rs", "crates/engine_render/src/shaders.rs", "crates/engine_world/src/visual_labs.rs"],
+      "tests": ["engine_world::visual_labs::tests::test_all_7_visual_quality_labs_build_cleanly", "engine_render::shaders::tests::test_shaders_compile_to_spirv"],
+      "evidence": "BaseColor/Metallic/Roughness/DirectLighting/LightComplexity views + animated water normals + Rayleigh/Mie sunset/night sky + 7 Visual Labs",
+      "benchmark": "Single-pass G-buffer-free diagnostic switches",
+      "limitations": "Screen-Space Reflections (SSR) & Hardware Ray-Traced Reflections not yet active in Vulkan pass",
+      "dependencies": ["RENDER-001", "WORLD-001"],
+      "next_action": "Add hierarchical SSR pass and planar mirror reflection render target"
     }
   ]
 }
