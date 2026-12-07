@@ -15,8 +15,13 @@ impl EditorApp {
                     let vp_rect = ui.max_rect();
                     self.viewport_rect_logical = vp_rect;
 
-                    // Floating UE5 Viewport Header Bar (responsive: 1 row when wide, 2 clean stacked rows when narrow so pills NEVER overlap!)
-                    let compact_two_rows = vp_rect.width() < 1040.0;
+                    // Floating UE5 Viewport Header Bar (responsive: dynamic threshold for Landscape Sculpt/Foliage tools so pills NEVER overlap!)
+                    let single_row_min_w = if self.landscape_state.mode != landscape_tools::LandscapeMode::Off {
+                        1380.0
+                    } else {
+                        1120.0
+                    };
+                    let compact_two_rows = vp_rect.width() < single_row_min_w;
                     let bar_h = if compact_two_rows { 62.0 } else { 30.0 };
                     let bar_rect = egui::Rect::from_min_size(
                         vp_rect.min + egui::vec2(8.0, 6.0),
