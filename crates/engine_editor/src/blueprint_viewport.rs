@@ -1,11 +1,21 @@
 //! UE5-Style Embedded 3D Viewport for Blueprint Classes (`blueprint_viewport.rs`).
 //! Renders an interactive, orbitable 3D preview of the Blueprint's skeletal/static meshes,
-//! UE5 collision capsule, perspective floor grid, RGB axes, and Components hierarchy overlay.
+//! ALL editable `BlueprintComponent`s (Camera, SpringArm, Lights, Triggers, Capsules, Audio,
+//! Arrows, Pre-Rendered Plates, Meshes), click-to-select picking, and interactive UE5
+//! 3D Transform Gizmos (Move `W`, Rotate `E`, Scale `R`).
 
 use crate::theme;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Shape, Stroke, Vec2};
 use engine_core::EngineContext;
-use glam::{Mat4, Vec3, Vec4};
+use engine_scripting::{BlueprintComponent, BlueprintComponentKind, BlueprintGraph};
+use glam::{EulerRot, Mat4, Quat, Vec3, Vec4};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BpGizmoMode {
+    Translate,
+    Rotate,
+    Scale,
+}
 
 #[derive(Debug, Clone)]
 pub struct BlueprintViewportState {
@@ -16,7 +26,9 @@ pub struct BlueprintViewportState {
     pub wireframe: bool,
     pub show_grid: bool,
     pub show_capsule: bool,
-    pub selected_component: usize,
+    pub gizmo_mode: BpGizmoMode,
+    /// Currently dragged gizmo handle: 0=X, 1=Y, 2=Z, 3=Center/Free.
+    pub active_gizmo_axis: Option<u8>,
 }
 
 impl Default for BlueprintViewportState {
@@ -24,39 +36,79 @@ impl Default for BlueprintViewportState {
         Self {
             yaw: 0.55,
             pitch: 0.28,
-            distance: 3.4,
+            distance: 3.6,
             target_y: 0.95,
             wireframe: false,
             show_grid: true,
             show_capsule: true,
-            selected_component: 0,
+            gizmo_mode: BpGizmoMode::Translate,
+            active_gizmo_axis: None,
         }
     }
 }
 
-/// Renders the embedded UE5 Blueprint 3D Viewport inside `ui`.
+fn comp_quat(comp: &BlueprintComponent) -> Quat {
+    Quat::from_euler(
+        EulerRot::YXZ,
+        comp.rotation_deg[1].to_radians(),
+        comp.rotation_deg[0].to_radians(),
+        comp.rotation_deg[2].to_radians(),
+    )
+}
+
+fn dist_to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let len_sq = ab.length_sq();
+    if len_sq < 1e-4 {
+        return p.distance(a);
+    }
+    let t = ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+fn color32_from_rgb(rgb: [f32; 3], alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(
+        (rgb[0].clamp(0.0, 1.0) * 255.0) as u8,
+        (rgb[1].clamp(0.0, 1.0) * 255.0) as u8,
+        (rgb[2].clamp(0.0, 1.0) * 255.0) as u8,
+        alpha,
+    )
+}
+
+/// Renders the embedded UE5 Blueprint 3D Viewport with selectable & transformable Components.
 pub fn draw_blueprint_3d_viewport(
     ui: &mut egui::Ui,
-    bp_name: &str,
+    graph: &mut BlueprintGraph,
+    selected_comp_id: &mut Option<u64>,
     size: Vec2,
     state: &mut BlueprintViewportState,
     ctx: &EngineContext,
 ) {
-    // 1. Viewport Top Controls Bar
+    let bp_name = graph.name.clone();
+
+    // 1. Viewport Top Controls Bar (Lit/Wireframe + UE5 W/E/R Transform Gizmo Modes)
     ui.horizontal(|ui| {
         ui.selectable_value(&mut state.wireframe, false, "Lit");
         ui.selectable_value(&mut state.wireframe, true, "Wireframe");
         ui.separator();
-        ui.checkbox(&mut state.show_grid, "Grid");
-        ui.checkbox(&mut state.show_capsule, "Collision Capsule");
+        ui.selectable_value(&mut state.gizmo_mode, BpGizmoMode::Translate, "✥ Move (W)");
+        ui.selectable_value(&mut state.gizmo_mode, BpGizmoMode::Rotate, "↻ Rotate (E)");
+        ui.selectable_value(&mut state.gizmo_mode, BpGizmoMode::Scale, "⤢ Scale (R)");
         ui.separator();
+        ui.checkbox(&mut state.show_grid, "Grid");
+        ui.checkbox(&mut state.show_capsule, "Colliders");
         if ui.small_button("Reset View").clicked() {
             let wf = state.wireframe;
-            *state = BlueprintViewportState { wireframe: wf, ..Default::default() };
+            let gm = state.gizmo_mode;
+            *state = BlueprintViewportState {
+                wireframe: wf,
+                gizmo_mode: gm,
+                ..Default::default()
+            };
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.small(
-                egui::RichText::new("Drag: Orbit  |  Wheel: Zoom")
+                egui::RichText::new("Click: Seleziona  |  Assi: Sposta/Ruota  |  Sfondo: Orbita")
                     .color(Color32::from_rgb(145, 155, 170)),
             );
         });
@@ -66,25 +118,24 @@ pub fn draw_blueprint_3d_viewport(
     let vp_size = Vec2::new(size.x.max(200.0), (size.y - 26.0).max(160.0));
     let (rect, resp) = ui.allocate_exact_size(vp_size, Sense::click_and_drag());
 
-    // Orbit & Zoom controls
-    if resp.dragged() {
-        let d = resp.drag_delta();
-        state.yaw -= d.x * 0.012;
-        state.pitch = (state.pitch + d.y * 0.010).clamp(-1.1, 1.35);
-    }
-    if resp.hovered() {
-        let scroll = ui.input(|i| i.raw_scroll_delta.y);
-        if scroll.abs() > 0.1 {
-            state.distance = (state.distance * (1.0 - scroll * 0.0015)).clamp(1.2, 12.0);
+    // Keyboard shortcuts W / E / R when viewport is hovered and not typing in text fields
+    if resp.hovered() && !ui.ctx().wants_keyboard_input() {
+        if ui.input(|i| i.key_pressed(egui::Key::W)) {
+            state.gizmo_mode = BpGizmoMode::Translate;
+        } else if ui.input(|i| i.key_pressed(egui::Key::E)) {
+            state.gizmo_mode = BpGizmoMode::Rotate;
+        } else if ui.input(|i| i.key_pressed(egui::Key::R)) {
+            state.gizmo_mode = BpGizmoMode::Scale;
         }
     }
 
-    let p = ui.painter_at(rect);
-
-    // UE5 Studio Gradient Background
-    p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(20, 23, 29));
-    let horizon = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + rect.height() * 0.55));
-    p.rect_filled(horizon, Rounding::ZERO, Color32::from_rgb(26, 31, 40));
+    // Zoom with scroll wheel
+    if resp.hovered() {
+        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+        if scroll.abs() > 0.1 {
+            state.distance = (state.distance * (1.0 - scroll * 0.0015)).clamp(1.2, 14.0);
+        }
+    }
 
     // Build 3D Perspective Camera
     let target = Vec3::new(0.0, state.target_y, 0.0);
@@ -94,6 +145,9 @@ pub fn draw_blueprint_3d_viewport(
             state.pitch.sin() * state.distance,
             state.yaw.cos() * state.pitch.cos() * state.distance,
         );
+    let cam_fwd = (target - cam_pos).normalize_or_zero();
+    let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
+    let cam_up = cam_right.cross(cam_fwd).normalize_or_zero();
     let aspect = (rect.width() / rect.height().max(1.0)).max(0.2);
     let view = Mat4::look_at_rh(cam_pos, target, Vec3::Y);
     let proj = Mat4::perspective_rh(48.0_f32.to_radians(), aspect, 0.1, 80.0);
@@ -116,6 +170,175 @@ pub fn draw_blueprint_3d_viewport(
         Some((Pos2::new(sx, sy), ndc.z))
     };
 
+    // 1b. Interactive Gizmo Hit-Test & Dragging BEFORE camera orbit!
+    let pointer_pos = ui.input(|i| i.pointer.hover_pos().or(i.pointer.interact_pos()));
+    let gizmo_len = (state.distance * 0.24).clamp(0.45, 1.35);
+    let mut hovered_axis: Option<u8> = None;
+
+    if let Some(sel_id) = *selected_comp_id {
+        if let Some(sel_comp) = graph.components.iter().find(|c| c.id == sel_id) {
+            let origin = Vec3::from_array(sel_comp.location);
+            if let Some((p_orig, _)) = project(origin) {
+                if let Some(mpos) = pointer_pos {
+                    if rect.contains(mpos) {
+                        match state.gizmo_mode {
+                            BpGizmoMode::Translate | BpGizmoMode::Scale => {
+                                if mpos.distance(p_orig) < 11.0 {
+                                    hovered_axis = Some(3);
+                                } else {
+                                    let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+                                    let mut best_d = 12.0_f32;
+                                    for (ai, axis) in axes.iter().enumerate() {
+                                        if let Some((p_tip, _)) = project(origin + *axis * gizmo_len) {
+                                            let d = dist_to_segment(mpos, p_orig, p_tip);
+                                            if d < best_d {
+                                                best_d = d;
+                                                hovered_axis = Some(ai as u8);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            BpGizmoMode::Rotate => {
+                                let ring_r = gizmo_len * 0.85;
+                                let segs = 28;
+                                let mut best_d = 11.0_f32;
+                                for ai in 0..3u8 {
+                                    let mut prev: Option<Pos2> = None;
+                                    for s in 0..=segs {
+                                        let a = (s as f32 / segs as f32) * std::f32::consts::TAU;
+                                        let off = match ai {
+                                            0 => Vec3::new(0.0, a.cos() * ring_r, a.sin() * ring_r),
+                                            1 => Vec3::new(a.cos() * ring_r, 0.0, a.sin() * ring_r),
+                                            _ => Vec3::new(a.cos() * ring_r, a.sin() * ring_r, 0.0),
+                                        };
+                                        let cur = project(origin + off).map(|(pt, _)| pt);
+                                        if let (Some(p0), Some(p1)) = (prev, cur) {
+                                            let d = dist_to_segment(mpos, p0, p1);
+                                            if d < best_d {
+                                                best_d = d;
+                                                hovered_axis = Some(ai);
+                                            }
+                                        }
+                                        prev = cur;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if resp.drag_started() {
+        state.active_gizmo_axis = hovered_axis;
+    }
+    if resp.drag_stopped() || !resp.dragged() {
+        state.active_gizmo_axis = None;
+    }
+
+    // Apply gizmo drag to the selected component OR orbit camera if dragging empty space
+    if resp.dragged() {
+        let delta = resp.drag_delta();
+        if let (Some(axis), Some(sel_id)) = (state.active_gizmo_axis, *selected_comp_id) {
+            if let Some(comp) = graph.components.iter_mut().find(|c| c.id == sel_id) {
+                let origin = Vec3::from_array(comp.location);
+                match state.gizmo_mode {
+                    BpGizmoMode::Translate => {
+                        if axis == 3 {
+                            let speed = state.distance * 0.0022;
+                            let mv = cam_right * (delta.x * speed) - cam_up * (delta.y * speed);
+                            comp.location[0] += mv.x;
+                            comp.location[1] += mv.y;
+                            comp.location[2] += mv.z;
+                        } else {
+                            let w_axis = match axis {
+                                0 => Vec3::X,
+                                1 => Vec3::Y,
+                                _ => Vec3::Z,
+                            };
+                            if let (Some((p0, _)), Some((p1, _))) =
+                                (project(origin), project(origin + w_axis * gizmo_len))
+                            {
+                                let screen_v = p1 - p0;
+                                let len_sq = screen_v.length_sq();
+                                if len_sq > 4.0 {
+                                    let proj_step = (delta.dot(screen_v) / len_sq) * gizmo_len;
+                                    comp.location[axis as usize] += proj_step;
+                                }
+                            }
+                        }
+                    }
+                    BpGizmoMode::Rotate => {
+                        let deg = (delta.x - delta.y) * 0.72;
+                        comp.rotation_deg[axis as usize] =
+                            (comp.rotation_deg[axis as usize] + deg).rem_euclid(360.0);
+                    }
+                    BpGizmoMode::Scale => {
+                        if axis == 3 {
+                            let ds = (delta.x - delta.y) * 0.008;
+                            for s in &mut comp.scale {
+                                *s = (*s + ds).clamp(0.05, 20.0);
+                            }
+                        } else {
+                            let w_axis = match axis {
+                                0 => Vec3::X,
+                                1 => Vec3::Y,
+                                _ => Vec3::Z,
+                            };
+                            if let (Some((p0, _)), Some((p1, _))) =
+                                (project(origin), project(origin + w_axis * gizmo_len))
+                            {
+                                let screen_v = p1 - p0;
+                                let len_sq = screen_v.length_sq();
+                                if len_sq > 4.0 {
+                                    let ds = (delta.dot(screen_v) / len_sq) * gizmo_len;
+                                    comp.scale[axis as usize] =
+                                        (comp.scale[axis as usize] + ds).clamp(0.05, 20.0);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Orbit Blueprint viewport camera
+            state.yaw -= delta.x * 0.012;
+            state.pitch = (state.pitch + delta.y * 0.010).clamp(-1.1, 1.35);
+        }
+    }
+
+    // Click-to-select any component directly inside the 3D Viewport!
+    if resp.clicked() && hovered_axis.is_none() {
+        if let Some(mpos) = resp.interact_pointer_pos() {
+            let mut best_id: Option<u64> = None;
+            let mut best_dist = 28.0_f32;
+            for c in &graph.components {
+                if !c.visible || c.kind == BlueprintComponentKind::SceneRoot {
+                    continue;
+                }
+                if let Some((cp, _)) = project(Vec3::from_array(c.location)) {
+                    let d = mpos.distance(cp);
+                    if d < best_dist {
+                        best_dist = d;
+                        best_id = Some(c.id);
+                    }
+                }
+            }
+            if let Some(cid) = best_id {
+                *selected_comp_id = Some(cid);
+            }
+        }
+    }
+
+    let p = ui.painter_at(rect);
+
+    // UE5 Studio Gradient Background
+    p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(20, 23, 29));
+    let horizon = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + rect.height() * 0.55));
+    p.rect_filled(horizon, Rounding::ZERO, Color32::from_rgb(26, 31, 40));
+
     // 2. 3D Floor Grid + RGB Origin Axes
     if state.show_grid {
         let grid_col = Color32::from_rgba_unmultiplied(95, 108, 126, 75);
@@ -130,48 +353,52 @@ pub fn draw_blueprint_3d_viewport(
         }
         if let Some((o, _)) = project(Vec3::ZERO) {
             if let Some((x, _)) = project(Vec3::new(1.2, 0.0, 0.0)) {
-                p.line_segment([o, x], Stroke::new(2.0_f32, theme::UE5_AXIS_X));
+                p.line_segment([o, x], Stroke::new(1.6_f32, theme::UE5_AXIS_X));
             }
             if let Some((y, _)) = project(Vec3::new(0.0, 1.2, 0.0)) {
-                p.line_segment([o, y], Stroke::new(2.0_f32, theme::UE5_AXIS_Y));
+                p.line_segment([o, y], Stroke::new(1.6_f32, theme::UE5_AXIS_Y));
             }
             if let Some((z, _)) = project(Vec3::new(0.0, 0.0, 1.2)) {
-                p.line_segment([o, z], Stroke::new(2.0_f32, theme::UE5_AXIS_Z));
+                p.line_segment([o, z], Stroke::new(1.6_f32, theme::UE5_AXIS_Z));
             }
         }
     }
 
-    // 3. Gather Blueprint Meshes & Component Types from `ctx.meshes` / `bp_name`
+    // 3. Render Primary Mesh Preview (from SkeletalMesh / StaticMesh component if visible)
     let lower_bp = bp_name.to_lowercase();
-    let is_player_start = lower_bp.contains("playerstart") || lower_bp.contains("player_start");
-    let is_first_person = lower_bp.contains("firstperson") || lower_bp.contains("fps");
     let is_zombie = lower_bp.contains("zombie");
-    let is_third_person = !is_first_person
-        && !is_player_start
+    let is_third_person = !lower_bp.contains("firstperson")
+        && !lower_bp.contains("fps")
+        && !lower_bp.contains("playerstart")
         && !is_zombie
         && (lower_bp.contains("thirdperson") || lower_bp.contains("character") || lower_bp.contains("player"));
-    let is_light_bp = lower_bp.contains("lantern") || lower_bp.contains("light");
-    let is_camera_zone = lower_bp.contains("camerazone") || lower_bp.contains("trigger");
-    let is_prerendered_mgr = lower_bp.contains("prerenderedlevelmanager") || lower_bp.contains("levelmanager");
-    let is_pickup = lower_bp.contains("pickup");
-    let is_jump_pad = lower_bp.contains("jumppad");
-    let is_door = lower_bp.contains("door");
-    let is_typewriter = lower_bp.contains("typewriter") || lower_bp.contains("save");
-    let is_target_pillar = lower_bp.contains("targetpillar") || lower_bp.contains("pillar");
-    let is_character_bp = is_first_person || is_third_person || is_zombie || is_player_start;
-    let is_gizmo_only_bp = is_first_person || is_light_bp || is_camera_zone || is_prerendered_mgr;
+    let mesh_comp = graph.components.iter().find(|c| {
+        c.visible
+            && matches!(
+                c.kind,
+                BlueprintComponentKind::SkeletalMesh | BlueprintComponentKind::StaticMesh
+            )
+    });
 
     let mut preview_meshes: Vec<(engine_core::mesh::MeshData, Color32)> = Vec::new();
-    let world_mesh_match: Option<String> = {
-        let w = ctx.world.read();
-        w.entities
-            .values()
-            .find(|e| e.class_name == bp_name || e.name == bp_name)
-            .and_then(|e| e.mesh.clone())
-    };
-    if !is_gizmo_only_bp {
+    let mut mesh_xform_loc = Vec3::ZERO;
+    let mut mesh_xform_rot = Quat::IDENTITY;
+    let mut mesh_xform_scl = Vec3::ONE;
+
+    if let Some(mc) = mesh_comp {
+        mesh_xform_loc = Vec3::from_array(mc.location);
+        mesh_xform_rot = comp_quat(mc);
+        mesh_xform_scl = Vec3::from_array(mc.scale);
+
+        let world_mesh_match: Option<String> = {
+            let w = ctx.world.read();
+            w.entities
+                .values()
+                .find(|e| e.class_name == bp_name || e.name == bp_name)
+                .and_then(|e| e.mesh.clone())
+        };
         let meshes = ctx.meshes.read();
-        if is_zombie {
+        if mc.kind == BlueprintComponentKind::SkeletalMesh && is_zombie {
             let prefix = meshes
                 .keys()
                 .find(|k| k.starts_with("Zombie_"))
@@ -185,7 +412,7 @@ pub fn draw_blueprint_3d_viewport(
                     preview_meshes.push((m.clone(), Color32::from_rgb(138, 152, 128)));
                 }
             }
-        } else if is_third_person {
+        } else if mc.kind == BlueprintComponentKind::SkeletalMesh && is_third_person {
             for (k, m) in meshes.iter() {
                 if k.starts_with("Remy_") {
                     let col = if k.to_lowercase().contains("top") {
@@ -200,39 +427,22 @@ pub fn draw_blueprint_3d_viewport(
                     preview_meshes.push((m.clone(), col));
                 }
             }
-        } else if is_pickup {
-            if let Some(m) = meshes.get("sphere") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(232, 192, 68)));
-            }
-        } else if is_jump_pad {
-            if let Some(m) = meshes.get("cylinder") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(56, 175, 228)));
-            }
-        } else if is_door {
-            if let Some(m) = meshes.get("cube") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(138, 92, 58)));
-            }
-        } else if is_typewriter {
-            if let Some(m) = meshes.get("cube") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(122, 132, 145)));
-            }
-        } else if is_target_pillar {
-            if let Some(m) = meshes.get("cube") {
-                preview_meshes.push((m.clone(), Color32::from_rgb(168, 162, 156)));
+        } else if !mc.asset_path.is_empty() {
+            if let Some(m) = meshes.get(&mc.asset_path) {
+                preview_meshes.push((m.clone(), color32_from_rgb(mc.color, 255)));
             }
         } else if let Some(ref wm) = world_mesh_match {
             if let Some(m) = meshes.get(wm) {
                 preview_meshes.push((m.clone(), Color32::from_rgb(132, 168, 212)));
             }
         }
-        if preview_meshes.is_empty() {
+        if preview_meshes.is_empty() && mc.kind == BlueprintComponentKind::StaticMesh {
             if let Some(m) = meshes.get("cube") {
                 preview_meshes.push((m.clone(), Color32::from_rgb(112, 158, 212)));
             }
         }
     }
 
-    // Normalize preview meshes so they sit neatly on Y=0 with height ~1.80m
     let total_tris: usize = preview_meshes.iter().map(|(m, _)| m.indices.len() / 3).sum();
     if !preview_meshes.is_empty() {
         let mut min_b = Vec3::splat(f32::INFINITY);
@@ -243,13 +453,13 @@ pub fn draw_blueprint_3d_viewport(
             max_b = max_b.max(a.max);
         }
         let raw_h = (max_b.y - min_b.y).max(0.01);
-        let norm_scale = 1.80 / raw_h;
+        let target_h = if is_third_person || is_zombie { 1.80 } else { 1.0 };
+        let norm_scale = target_h / raw_h;
         let center_xz = Vec3::new((min_b.x + max_b.x) * 0.5, min_b.y, (min_b.z + max_b.z) * 0.5);
 
-        // Render full solid mesh without sparse confetti holes (backface culling halves triangle count)
         let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
         let stride = if total_tris > 150_000 { 2 } else { 1 };
-        let is_skinned_char = is_third_person || lower_bp.contains("zombie");
+        let is_skinned_char = is_third_person || is_zombie;
         let max_edge_sq = if is_skinned_char { 0.35 * 0.35 } else { 100.0 };
         let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity((total_tris / (stride * 2)).max(256));
 
@@ -262,9 +472,13 @@ pub fn draw_blueprint_3d_viewport(
                 if i0 >= m.vertices.len() || i1 >= m.vertices.len() || i2 >= m.vertices.len() {
                     continue;
                 }
-                let v0 = (Vec3::from_array(m.vertices[i0].position) - center_xz) * norm_scale;
-                let v1 = (Vec3::from_array(m.vertices[i1].position) - center_xz) * norm_scale;
-                let v2 = (Vec3::from_array(m.vertices[i2].position) - center_xz) * norm_scale;
+                let xform = |raw: [f32; 3]| -> Vec3 {
+                    let local = (Vec3::from_array(raw) - center_xz) * norm_scale * mesh_xform_scl;
+                    mesh_xform_rot * local + mesh_xform_loc
+                };
+                let v0 = xform(m.vertices[i0].position);
+                let v1 = xform(m.vertices[i1].position);
+                let v2 = xform(m.vertices[i2].position);
                 if !v0.is_finite()
                     || !v1.is_finite()
                     || !v2.is_finite()
@@ -274,7 +488,6 @@ pub fn draw_blueprint_3d_viewport(
                 {
                     continue;
                 }
-
                 let n = (v1 - v0).cross(v2 - v0).normalize_or_zero();
                 let centroid = (v0 + v1 + v2) / 3.0;
                 if !state.wireframe && n.dot(cam_pos - centroid) < -0.05 {
@@ -304,7 +517,6 @@ pub fn draw_blueprint_3d_viewport(
                 p.line_segment([pts[2], pts[0]], Stroke::new(1.0_f32, wc));
             }
         } else {
-            // Render all triangles in a single raw `egui::Mesh` (zero convex_polygon feather-miter ray glitches + 10x faster!)
             let mut egui_mesh = egui::epaint::Mesh::default();
             egui_mesh.vertices.reserve(tris.len() * 3);
             egui_mesh.indices.reserve(tris.len() * 3);
@@ -312,8 +524,7 @@ pub fn draw_blueprint_3d_viewport(
             for (_, pts, col) in tris {
                 let e1 = pts[1] - pts[0];
                 let e2 = pts[2] - pts[0];
-                let area2 = (e1.x * e2.y - e1.y * e2.x).abs();
-                if area2 < 0.05 {
+                if (e1.x * e2.y - e1.y * e2.x).abs() < 0.05 {
                     continue;
                 }
                 let base = egui_mesh.vertices.len() as u32;
@@ -332,85 +543,19 @@ pub fn draw_blueprint_3d_viewport(
         }
     }
 
-    // 3b. UE5 3D Camera Component (+ SpringArm boom for ThirdPerson, eye-level Camera for FirstPerson)
-    let draw_camera_3d = |cam_origin: Vec3, forward: Vec3, label: &str| {
-        let fwd = forward.normalize_or_zero();
-        let right = fwd.cross(Vec3::Y).normalize_or_zero();
-        let up = right.cross(fwd).normalize_or_zero();
-
-        // Camera body wireframe box (0.26m x 0.18m x 0.34m)
-        let hx = right * 0.13;
-        let hy = up * 0.09;
-        let hz = fwd * 0.17;
-        let corners = [
-            cam_origin - hx - hy - hz,
-            cam_origin + hx - hy - hz,
-            cam_origin + hx + hy - hz,
-            cam_origin - hx + hy - hz,
-            cam_origin - hx - hy + hz,
-            cam_origin + hx - hy + hz,
-            cam_origin + hx + hy + hz,
-            cam_origin - hx + hy + hz,
+    // 4. 3D Drawing Primitives for ALL Blueprint Components
+    let draw_oriented_box = |center: Vec3, rot: Quat, half: Vec3, col: Color32, width: f32| {
+        let local_c = [
+            Vec3::new(-half.x, -half.y, -half.z),
+            Vec3::new( half.x, -half.y, -half.z),
+            Vec3::new( half.x,  half.y, -half.z),
+            Vec3::new(-half.x,  half.y, -half.z),
+            Vec3::new(-half.x, -half.y,  half.z),
+            Vec3::new( half.x, -half.y,  half.z),
+            Vec3::new( half.x,  half.y,  half.z),
+            Vec3::new(-half.x,  half.y,  half.z),
         ];
-        let body_stroke = Stroke::new(1.8_f32, Color32::from_rgb(225, 232, 245));
-        let edges = [
-            (0, 1), (1, 2), (2, 3), (3, 0),
-            (4, 5), (5, 6), (6, 7), (7, 4),
-            (0, 4), (1, 5), (2, 6), (3, 7),
-        ];
-        for (a, b) in edges {
-            if let (Some((pa, _)), Some((pb, _))) = (project(corners[a]), project(corners[b])) {
-                p.line_segment([pa, pb], body_stroke);
-            }
-        }
-
-        // Camera lens frustum pyramid pointing along `fwd`
-        let lens_tip = cam_origin + fwd * 0.18;
-        let far_center = lens_tip + fwd * 0.85;
-        let fw = right * 0.42;
-        let fh = up * 0.25;
-        let far_pts = [
-            far_center - fw - fh,
-            far_center + fw - fh,
-            far_center + fw + fh,
-            far_center - fw + fh,
-        ];
-        let frustum_stroke = Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(92, 198, 255, 220));
-        if let Some((tip_2d, _)) = project(lens_tip) {
-            for &fp in &far_pts {
-                if let Some((fp_2d, _)) = project(fp) {
-                    p.line_segment([tip_2d, fp_2d], frustum_stroke);
-                }
-            }
-        }
-        for i in 0..4 {
-            if let (Some((a, _)), Some((b, _))) = (project(far_pts[i]), project(far_pts[(i + 1) % 4])) {
-                p.line_segment([a, b], frustum_stroke);
-            }
-        }
-        if let Some((lbl_pos, _)) = project(cam_origin + up * 0.22) {
-            p.text(
-                lbl_pos,
-                Align2::CENTER_BOTTOM,
-                label,
-                FontId::proportional(11.0),
-                Color32::from_rgb(130, 214, 255),
-            );
-        }
-    };
-
-    // 3c. UE5 3D Component Gizmos (PointLight Attenuation Sphere, Trigger Volume Box, CineCamera, Jump Arrow, SphereCollision)
-    let draw_box_3d = |center: Vec3, half: Vec3, col: Color32, width: f32, label: Option<&str>| {
-        let c = [
-            center + Vec3::new(-half.x, -half.y, -half.z),
-            center + Vec3::new( half.x, -half.y, -half.z),
-            center + Vec3::new( half.x,  half.y, -half.z),
-            center + Vec3::new(-half.x,  half.y, -half.z),
-            center + Vec3::new(-half.x, -half.y,  half.z),
-            center + Vec3::new( half.x, -half.y,  half.z),
-            center + Vec3::new( half.x,  half.y,  half.z),
-            center + Vec3::new(-half.x,  half.y,  half.z),
-        ];
+        let c: [Vec3; 8] = local_c.map(|v| center + rot * v);
         for (a, b) in [
             (0, 1), (1, 2), (2, 3), (3, 0),
             (4, 5), (5, 6), (6, 7), (7, 4),
@@ -420,12 +565,9 @@ pub fn draw_blueprint_3d_viewport(
                 p.line_segment([pa, pb], Stroke::new(width, col));
             }
         }
-        if let (Some(lbl), Some((top_pt, _))) = (label, project(center + Vec3::new(0.0, half.y + 0.16, 0.0))) {
-            p.text(top_pt, Align2::CENTER_BOTTOM, lbl, FontId::proportional(11.0), col);
-        }
     };
 
-    let draw_sphere_3d = |center: Vec3, radius: f32, col: Color32, width: f32| {
+    let draw_sphere = |center: Vec3, radius: f32, col: Color32, width: f32| {
         let segs = 28;
         for plane in 0..3 {
             let mut prev = None;
@@ -445,159 +587,289 @@ pub fn draw_blueprint_3d_viewport(
         }
     };
 
-    if is_first_person {
-        // Eye-level FirstPersonCamera inside the capsule looking forward (-Z)
-        draw_camera_3d(Vec3::new(0.0, 1.55, 0.0), -Vec3::Z, "FirstPersonCamera");
-    } else if is_third_person {
-        // UE5 Red SpringArm boom from shoulder pivot to over-the-shoulder FollowCamera
-        let pivot = Vec3::new(0.0, 1.42, 0.0);
-        let follow_cam = Vec3::new(0.35, 1.80, 1.85);
-        if let (Some((a, _)), Some((b, _))) = (project(pivot), project(follow_cam)) {
-            p.line_segment([a, b], Stroke::new(2.2_f32, Color32::from_rgb(235, 72, 72)));
+    // Render every visible BlueprintComponent with its live Transform!
+    for comp in &graph.components {
+        if !comp.visible {
+            continue;
         }
-        draw_camera_3d(follow_cam, (pivot - follow_cam).normalize(), "FollowCamera");
-    } else if is_light_bp {
-        // UE5 PointLight Attenuation Sphere + Glowing Warm Lantern Bulb Core + Light Rays
-        let bulb = Vec3::new(0.0, 1.10, 0.0);
-        draw_sphere_3d(bulb, 1.25, Color32::from_rgba_unmultiplied(245, 190, 68, 155), 1.2);
-        draw_sphere_3d(bulb, 0.24, Color32::from_rgb(255, 224, 128), 1.6);
-        if let Some((cp, _)) = project(bulb) {
-            p.circle_filled(cp, 14.0, Color32::from_rgba_unmultiplied(255, 198, 72, 85));
-            p.circle_filled(cp, 6.5, Color32::from_rgb(255, 240, 185));
-            p.text(
-                cp + Vec2::new(0.0, -24.0),
-                Align2::CENTER_BOTTOM,
-                "PointLightComponent (Flicker)",
-                FontId::proportional(11.0),
-                Color32::from_rgb(255, 215, 115),
-            );
-        }
-        for dir in [
-            Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z,
-            Vec3::new(0.7, 0.7, 0.0), Vec3::new(-0.7, 0.7, 0.0),
-        ] {
-            if let (Some((a, _)), Some((b, _))) = (project(bulb + dir * 0.26), project(bulb + dir * 0.52)) {
-                p.line_segment([a, b], Stroke::new(1.3_f32, Color32::from_rgb(255, 215, 102)));
-            }
-        }
-    } else if is_camera_zone {
-        // UE5 Orange BoxTrigger Volume + Fixed CineCameraComponent aimed into the zone
-        let zone_center = Vec3::new(0.0, 0.90, 0.0);
-        draw_box_3d(
-            zone_center,
-            Vec3::new(1.05, 0.90, 1.05),
-            Color32::from_rgb(245, 165, 52),
-            1.6,
-            Some("BoxTriggerComponent"),
-        );
-        let cam_p = Vec3::new(1.45, 1.75, 1.45);
-        draw_camera_3d(cam_p, (zone_center - cam_p).normalize(), "FixedCameraComponent");
-    } else if is_prerendered_mgr {
-        // UE5 CineCamera projecting onto a 2D Pre-Rendered Background Plate Frame
-        let cam_p = Vec3::new(0.0, 1.15, 1.45);
-        let plate_c = Vec3::new(0.0, 1.15, -0.95);
-        draw_camera_3d(cam_p, (plate_c - cam_p).normalize(), "PreRenderedCineCam");
-        draw_box_3d(
-            plate_c,
-            Vec3::new(1.25, 0.88, 0.03),
-            Color32::from_rgb(82, 185, 255),
-            1.8,
-            Some("2D Pre-Rendered Plate + Z-Depth"),
-        );
-    } else if is_pickup {
-        draw_sphere_3d(Vec3::new(0.0, 0.90, 0.0), 1.15, Color32::from_rgba_unmultiplied(72, 225, 132, 180), 1.3);
-        if let Some((pt, _)) = project(Vec3::new(0.0, 2.15, 0.0)) {
-            p.text(pt, Align2::CENTER_BOTTOM, "SphereTriggerComponent", FontId::proportional(11.0), Color32::from_rgb(95, 235, 145));
-        }
-    } else if is_jump_pad {
-        draw_box_3d(Vec3::new(0.0, 0.90, 0.0), Vec3::new(1.05, 0.95, 1.05), Color32::from_rgb(245, 165, 52), 1.3, None);
-        if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(0.0, 1.0, 0.0)), project(Vec3::new(0.0, 2.35, 0.0))) {
-            p.line_segment([a, b], Stroke::new(2.6_f32, Color32::from_rgb(82, 245, 128)));
-            p.text(b + Vec2::new(0.0, -6.0), Align2::CENTER_BOTTOM, "Impulse ↑", FontId::proportional(11.5), Color32::from_rgb(82, 245, 128));
-        }
-    } else if is_door {
-        draw_box_3d(Vec3::new(0.0, 0.95, 0.95), Vec3::new(0.95, 0.95, 0.65), Color32::from_rgb(245, 165, 52), 1.4, Some("DoorInteractionTrigger"));
-    } else if is_typewriter {
-        draw_sphere_3d(Vec3::new(0.0, 0.90, 0.0), 1.20, Color32::from_rgba_unmultiplied(82, 195, 245, 175), 1.3);
-    } else if is_target_pillar {
-        draw_box_3d(Vec3::new(0.0, 0.90, 0.0), Vec3::new(0.95, 0.95, 0.95), Color32::from_rgb(235, 78, 78), 1.4, Some("DestructibleCollider"));
-    }
+        let is_sel = *selected_comp_id == Some(comp.id);
+        let pos = Vec3::from_array(comp.location);
+        let rot = comp_quat(comp);
+        let scl = Vec3::from_array(comp.scale);
+        let fwd = (rot * (-Vec3::Z)).normalize_or_zero();
+        let right = (rot * Vec3::X).normalize_or_zero();
+        let up = (rot * Vec3::Y).normalize_or_zero();
+        let stroke_w = if is_sel { 2.2_f32 } else { 1.35_f32 };
+        let hi_col = Color32::from_rgb(255, 224, 92);
 
-    // 4. UE5 Cyan Collision Capsule Overlay (shown on Character Blueprints)
-    if state.show_capsule && is_character_bp {
-        let cap_col = Color32::from_rgba_unmultiplied(72, 218, 255, 175);
-        let r = 0.38_f32;
-        let segs = 20;
-        for y in [0.22_f32, 1.62_f32] {
-            let mut prev = None;
-            for i in 0..=segs {
-                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
-                let cur = project(Vec3::new(a.cos() * r, y, a.sin() * r)).map(|(pt, _)| pt);
-                if let (Some(a0), Some(a1)) = (prev, cur) {
-                    p.line_segment([a0, a1], Stroke::new(1.2_f32, cap_col));
+        match comp.kind {
+            BlueprintComponentKind::SceneRoot => {
+                if let Some((cp, _)) = project(pos) {
+                    p.circle_stroke(cp, if is_sel { 7.0 } else { 4.5 }, Stroke::new(1.5_f32, if is_sel { hi_col } else { Color32::from_rgb(160, 172, 190) }));
                 }
-                prev = cur;
+            }
+            BlueprintComponentKind::Camera => {
+                let body_col = if is_sel { hi_col } else { Color32::from_rgb(225, 232, 245) };
+                draw_oriented_box(pos, rot, Vec3::new(0.13, 0.09, 0.17) * scl, body_col, stroke_w);
+                let fov_rad = comp.fov_degrees.clamp(20.0, 120.0).to_radians();
+                let frust_len = 0.90;
+                let half_h = (fov_rad * 0.5).tan() * frust_len * 0.65;
+                let half_w = half_h * 1.6;
+                let tip = pos + fwd * 0.18;
+                let far_c = tip + fwd * frust_len;
+                let far_pts = [
+                    far_c - right * half_w - up * half_h,
+                    far_c + right * half_w - up * half_h,
+                    far_c + right * half_w + up * half_h,
+                    far_c - right * half_w + up * half_h,
+                ];
+                let fcol = if is_sel {
+                    Color32::from_rgba_unmultiplied(255, 224, 92, 235)
+                } else {
+                    Color32::from_rgba_unmultiplied(92, 198, 255, 210)
+                };
+                if let Some((tip_2d, _)) = project(tip) {
+                    for &fp in &far_pts {
+                        if let Some((fp_2d, _)) = project(fp) {
+                            p.line_segment([tip_2d, fp_2d], Stroke::new(1.3_f32, fcol));
+                        }
+                    }
+                }
+                for i in 0..4 {
+                    if let (Some((a, _)), Some((b, _))) = (project(far_pts[i]), project(far_pts[(i + 1) % 4])) {
+                        p.line_segment([a, b], Stroke::new(1.3_f32, fcol));
+                    }
+                }
+            }
+            BlueprintComponentKind::SpringArm => {
+                let end = pos - fwd * comp.arm_length;
+                let col = if is_sel { hi_col } else { Color32::from_rgb(235, 72, 72) };
+                if let (Some((a, _)), Some((b, _))) = (project(pos), project(end)) {
+                    p.line_segment([a, b], Stroke::new(if is_sel { 3.0_f32 } else { 2.2_f32 }, col));
+                    p.circle_filled(a, 4.0, col);
+                    p.circle_stroke(b, 5.0, Stroke::new(1.5_f32, col));
+                }
+            }
+            BlueprintComponentKind::PointLight => {
+                let c_outer = if is_sel { hi_col } else { color32_from_rgb(comp.color, 165) };
+                let c_core = color32_from_rgb(comp.color, 255);
+                draw_sphere(pos, comp.radius * scl.max_element(), c_outer, if is_sel { 1.7 } else { 1.1 });
+                draw_sphere(pos, 0.22, c_core, 1.5);
+                if let Some((cp, _)) = project(pos) {
+                    p.circle_filled(cp, 13.0, color32_from_rgb(comp.color, 80));
+                    p.circle_filled(cp, 6.0, Color32::from_rgb(255, 244, 195));
+                }
+            }
+            BlueprintComponentKind::SpotLight => {
+                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 215) };
+                let cone_len = comp.radius.clamp(0.6, 5.0);
+                let cone_r = (comp.fov_degrees.clamp(10.0, 110.0) * 0.5).to_radians().tan() * cone_len * 0.55;
+                let base_c = pos + fwd * cone_len;
+                let segs = 20;
+                let mut prev = None;
+                for i in 0..=segs {
+                    let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                    let pt = base_c + right * (a.cos() * cone_r) + up * (a.sin() * cone_r);
+                    let cur = project(pt).map(|(sp, _)| sp);
+                    if let (Some(p0), Some(p1)) = (prev, cur) {
+                        p.line_segment([p0, p1], Stroke::new(stroke_w, col));
+                    }
+                    if i % 5 == 0 {
+                        if let (Some((o2, _)), Some(p1)) = (project(pos), cur) {
+                            p.line_segment([o2, p1], Stroke::new(1.2_f32, col));
+                        }
+                    }
+                    prev = cur;
+                }
+                if let Some((cp, _)) = project(pos) {
+                    p.circle_filled(cp, 6.5, color32_from_rgb(comp.color, 255));
+                }
+            }
+            BlueprintComponentKind::BoxTrigger => {
+                if state.show_capsule || is_sel {
+                    let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 220) };
+                    draw_oriented_box(pos, rot, Vec3::from_array(comp.extents) * scl, col, stroke_w);
+                }
+            }
+            BlueprintComponentKind::SphereTrigger => {
+                if state.show_capsule || is_sel {
+                    let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 210) };
+                    draw_sphere(pos, comp.radius * scl.max_element(), col, stroke_w);
+                }
+            }
+            BlueprintComponentKind::CapsuleCollision => {
+                if state.show_capsule || is_sel {
+                    let col = if is_sel { hi_col } else { Color32::from_rgba_unmultiplied(72, 218, 255, 195) };
+                    let r = comp.radius * scl.x.max(scl.z);
+                    let hh = (comp.arm_length * scl.y).max(0.2);
+                    let segs = 20;
+                    for dy in [-hh * 0.7, hh * 0.7] {
+                        let mut prev = None;
+                        for i in 0..=segs {
+                            let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                            let local = Vec3::new(a.cos() * r, dy, a.sin() * r);
+                            let cur = project(pos + rot * local).map(|(pt, _)| pt);
+                            if let (Some(a0), Some(a1)) = (prev, cur) {
+                                p.line_segment([a0, a1], Stroke::new(stroke_w, col));
+                            }
+                            prev = cur;
+                        }
+                    }
+                    for a in [0.0_f32, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, 3.0 * std::f32::consts::FRAC_PI_2] {
+                        let b = pos + rot * Vec3::new(a.cos() * r, -hh * 0.7, a.sin() * r);
+                        let t = pos + rot * Vec3::new(a.cos() * r, hh * 0.7, a.sin() * r);
+                        if let (Some((pb, _)), Some((pt, _))) = (project(b), project(t)) {
+                            p.line_segment([pb, pt], Stroke::new(stroke_w, col));
+                        }
+                    }
+                }
+            }
+            BlueprintComponentKind::StaticMesh | BlueprintComponentKind::SkeletalMesh => {
+                if is_sel {
+                    draw_oriented_box(pos + Vec3::new(0.0, 0.5, 0.0), rot, Vec3::new(0.55, 0.55, 0.55) * scl, hi_col, 1.4);
+                }
+            }
+            BlueprintComponentKind::Audio => {
+                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 215) };
+                draw_sphere(pos, (comp.radius * 0.45).clamp(0.35, 2.0), col, 1.1);
+                if let Some((cp, _)) = project(pos) {
+                    p.circle_filled(cp, 6.0, col);
+                    p.circle_stroke(cp, 12.0, Stroke::new(1.3_f32, col));
+                }
+            }
+            BlueprintComponentKind::Arrow => {
+                let col = if is_sel { hi_col } else { color32_from_rgb(comp.color, 240) };
+                let tip = pos + fwd * comp.arm_length.max(0.3);
+                if let (Some((a, _)), Some((b, _))) = (project(pos), project(tip)) {
+                    p.line_segment([a, b], Stroke::new(if is_sel { 3.2_f32 } else { 2.4_f32 }, col));
+                    let head_l = tip - fwd * 0.18 + right * 0.10;
+                    let head_r = tip - fwd * 0.18 - right * 0.10;
+                    if let Some((hl, _)) = project(head_l) {
+                        p.line_segment([b, hl], Stroke::new(2.2_f32, col));
+                    }
+                    if let Some((hr, _)) = project(head_r) {
+                        p.line_segment([b, hr], Stroke::new(2.2_f32, col));
+                    }
+                }
+            }
+            BlueprintComponentKind::PreRenderedPlate => {
+                let col = if is_sel { hi_col } else { Color32::from_rgb(82, 185, 255) };
+                draw_oriented_box(pos, rot, Vec3::from_array(comp.extents) * scl, col, stroke_w);
             }
         }
-        for a in [0.0_f32, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, 3.0 * std::f32::consts::FRAC_PI_2] {
-            if let (Some((b, _)), Some((t, _))) = (
-                project(Vec3::new(a.cos() * r, 0.22, a.sin() * r)),
-                project(Vec3::new(a.cos() * r, 1.62, a.sin() * r)),
-            ) {
-                p.line_segment([b, t], Stroke::new(1.2_f32, cap_col));
+
+        // Draw component pick dot & floating name label
+        if comp.kind != BlueprintComponentKind::SceneRoot {
+            if let Some((cp, _)) = project(pos) {
+                p.circle_filled(cp, if is_sel { 5.0 } else { 3.2 }, if is_sel { hi_col } else { Color32::from_rgb(175, 210, 255) });
+                p.text(
+                    cp + Vec2::new(0.0, -14.0),
+                    Align2::CENTER_BOTTOM,
+                    format!("{} {}", comp.kind.icon(), comp.name),
+                    FontId::proportional(if is_sel { 11.5 } else { 10.0 }),
+                    if is_sel { hi_col } else { Color32::from_rgb(185, 205, 228) },
+                );
             }
         }
     }
 
-    // 5. Floating UE5 Components Hierarchy Panel (Top-Left inside Viewport)
-    let comps: Vec<String> = ctx
-        .classes
-        .read()
-        .get(bp_name)
-        .map(|c| c.default_components.clone())
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| {
-            vec![
-                "DefaultSceneRoot".into(),
-                "CapsuleComponent".into(),
-                "SkeletalMeshComponent".into(),
-            ]
-        });
-    let comp_rect = Rect::from_min_size(
-        rect.min + Vec2::new(8.0, 8.0),
-        Vec2::new(195.0, (28.0 + comps.len() as f32 * 20.0).min(rect.height() - 16.0)),
-    );
-    p.rect_filled(comp_rect, Rounding::same(6.0), Color32::from_rgba_unmultiplied(18, 21, 27, 215));
-    p.rect_stroke(comp_rect, Rounding::same(6.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)));
-    p.text(
-        comp_rect.min + Vec2::new(8.0, 6.0),
-        Align2::LEFT_TOP,
-        format!("Components ({})", bp_name),
-        FontId::proportional(11.5),
-        theme::UE5_ACCENT,
-    );
-    for (idx, cname) in comps.iter().enumerate() {
-        let indent = if idx == 0 { 8.0 } else { 18.0 };
-        let y = comp_rect.min.y + 24.0 + idx as f32 * 19.0;
-        let col = if idx == state.selected_component {
-            Color32::WHITE
-        } else {
-            Color32::from_rgb(184, 192, 206)
-        };
-        p.text(
-            Pos2::new(comp_rect.min.x + indent, y),
-            Align2::LEFT_TOP,
-            format!("▸ {}", cname),
-            FontId::proportional(11.0),
-            col,
-        );
+    // 5. Draw Interactive UE5 3D Transform Gizmo on Selected Component!
+    if let Some(sel_id) = *selected_comp_id {
+        if let Some(sel_comp) = graph.components.iter().find(|c| c.id == sel_id) {
+            let origin = Vec3::from_array(sel_comp.location);
+            let active_ax = state.active_gizmo_axis.or(hovered_axis);
+            let axis_cols = [theme::UE5_AXIS_X, theme::UE5_AXIS_Y, theme::UE5_AXIS_Z];
+            let axis_vecs = [Vec3::X, Vec3::Y, Vec3::Z];
+            let axis_lbls = ["X", "Y", "Z"];
+
+            if let Some((p_orig, _)) = project(origin) {
+                match state.gizmo_mode {
+                    BpGizmoMode::Translate | BpGizmoMode::Scale => {
+                        for ai in 0..3usize {
+                            let is_hi = active_ax == Some(ai as u8);
+                            let col = if is_hi { Color32::from_rgb(255, 235, 85) } else { axis_cols[ai] };
+                            if let Some((p_tip, _)) = project(origin + axis_vecs[ai] * gizmo_len) {
+                                p.line_segment([p_orig, p_tip], Stroke::new(if is_hi { 3.6_f32 } else { 2.6_f32 }, col));
+                                if state.gizmo_mode == BpGizmoMode::Translate {
+                                    // Arrowhead
+                                    let dir = (p_tip - p_orig).normalized();
+                                    let perp = Vec2::new(-dir.y, dir.x);
+                                    p.add(Shape::convex_polygon(
+                                        vec![p_tip + dir * 4.0, p_tip - dir * 8.0 + perp * 4.5, p_tip - dir * 8.0 - perp * 4.5],
+                                        col,
+                                        Stroke::NONE,
+                                    ));
+                                } else {
+                                    // Scale cube tip
+                                    p.rect_filled(Rect::from_center_size(p_tip, Vec2::splat(8.0)), Rounding::same(1.5), col);
+                                }
+                                p.text(
+                                    p_tip + Vec2::new(6.0, -6.0),
+                                    Align2::LEFT_CENTER,
+                                    axis_lbls[ai],
+                                    FontId::proportional(10.5),
+                                    col,
+                                );
+                            }
+                        }
+                        let c_hi = active_ax == Some(3);
+                        p.rect_filled(
+                            Rect::from_center_size(p_orig, Vec2::splat(if c_hi { 11.0 } else { 8.5 })),
+                            Rounding::same(2.0),
+                            if c_hi { Color32::from_rgb(255, 245, 130) } else { Color32::from_rgb(235, 200, 72) },
+                        );
+                    }
+                    BpGizmoMode::Rotate => {
+                        let ring_r = gizmo_len * 0.85;
+                        let segs = 32;
+                        for (ai, &axis_col) in axis_cols.iter().enumerate() {
+                            let is_hi = active_ax == Some(ai as u8);
+                            let col = if is_hi { Color32::from_rgb(255, 235, 85) } else { axis_col };
+                            let mut prev: Option<Pos2> = None;
+                            for s in 0..=segs {
+                                let a = (s as f32 / segs as f32) * std::f32::consts::TAU;
+                                let off = match ai {
+                                    0 => Vec3::new(0.0, a.cos() * ring_r, a.sin() * ring_r),
+                                    1 => Vec3::new(a.cos() * ring_r, 0.0, a.sin() * ring_r),
+                                    _ => Vec3::new(a.cos() * ring_r, a.sin() * ring_r, 0.0),
+                                };
+                                let cur = project(origin + off).map(|(pt, _)| pt);
+                                if let (Some(p0), Some(p1)) = (prev, cur) {
+                                    p.line_segment([p0, p1], Stroke::new(if is_hi { 3.2_f32 } else { 2.0_f32 }, col));
+                                }
+                                prev = cur;
+                            }
+                        }
+                        if let Some(ax) = state.active_gizmo_axis {
+                            if (ax as usize) < 3 {
+                                let ax_name = ["Pitch (X)", "Yaw (Y)", "Roll (Z)"][ax as usize];
+                                let deg = sel_comp.rotation_deg[ax as usize];
+                                p.text(
+                                    p_orig + Vec2::new(14.0, -18.0),
+                                    Align2::LEFT_BOTTOM,
+                                    format!("{}: {:.1}°", ax_name, deg),
+                                    FontId::monospace(11.5),
+                                    Color32::from_rgb(255, 238, 105),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Bottom-right Viewport stats badge
     p.text(
         Pos2::new(rect.right() - 10.0, rect.bottom() - 10.0),
         Align2::RIGHT_BOTTOM,
-        format!("{} | {} tris | {}", bp_name, total_tris, if state.wireframe { "Wireframe" } else { "Lit" }),
+        format!(
+            "{} | {} comp | {} tris | {}",
+            bp_name,
+            graph.components.len(),
+            total_tris,
+            if state.wireframe { "Wireframe" } else { "Lit" }
+        ),
         FontId::monospace(10.5),
         Color32::from_rgb(155, 165, 180),
     );

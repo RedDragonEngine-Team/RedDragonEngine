@@ -3,7 +3,9 @@
 use super::{active_graph_mut, BlueprintEditorState, BpSelection};
 use crate::blueprint_palette::{pin_color, pin_short_badge};
 use egui::Color32;
-use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
+use engine_scripting::{
+    BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType,
+};
 use serde_json::json;
 
 pub(super) fn draw_bp_details_panel(
@@ -12,6 +14,233 @@ pub(super) fn draw_bp_details_panel(
     state: &mut BlueprintEditorState,
 ) {
     match state.selection.clone() {
+        BpSelection::Component(cid) => {
+            let root_id = graph.components.first().map(|c| c.id);
+            let is_root = root_id == Some(cid);
+            let mut del_comp = false;
+            if let Some(comp) = graph.components.iter_mut().find(|c| c.id == cid) {
+                ui.horizontal(|ui| {
+                    ui.strong(format!("{} {}", comp.kind.icon(), comp.name));
+                });
+                ui.small(
+                    egui::RichText::new(format!("Tipo: {}", comp.kind.display_name()))
+                        .color(Color32::from_rgb(130, 195, 255)),
+                );
+                ui.separator();
+
+                ui.horizontal(|ui| {
+                    ui.small("Nome:");
+                    ui.text_edit_singleline(&mut comp.name);
+                });
+                ui.checkbox(&mut comp.visible, "Visibile nella Viewport");
+
+                ui.add_space(4.0);
+                egui::CollapsingHeader::new("Transform")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        let mut loc = glam::Vec3::from_array(comp.location);
+                        ui.horizontal(|ui| {
+                            crate::ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut loc, 0.05);
+                            if ui.small_button("↺").on_hover_text("Reset Location").clicked() {
+                                loc = glam::Vec3::ZERO;
+                            }
+                        });
+                        comp.location = loc.to_array();
+
+                        let mut rot = glam::Vec3::from_array(comp.rotation_deg);
+                        ui.horizontal(|ui| {
+                            crate::ue5_panels::draw_ue5_vec3_row(ui, "Rotation°", &mut rot, 1.0);
+                            if ui.small_button("↺").on_hover_text("Reset Rotation").clicked() {
+                                rot = glam::Vec3::ZERO;
+                            }
+                        });
+                        comp.rotation_deg = rot.to_array();
+
+                        let mut scl = glam::Vec3::from_array(comp.scale);
+                        ui.horizontal(|ui| {
+                            crate::ue5_panels::draw_ue5_vec3_row(ui, "Scale", &mut scl, 0.05);
+                            if ui.small_button("↺").on_hover_text("Reset Scale").clicked() {
+                                scl = glam::Vec3::ONE;
+                            }
+                        });
+                        comp.scale = [scl.x.max(0.05), scl.y.max(0.05), scl.z.max(0.05)];
+                    });
+
+                ui.add_space(4.0);
+                match comp.kind {
+                    BlueprintComponentKind::Camera => {
+                        egui::CollapsingHeader::new("📷 Camera Settings")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut comp.fov_degrees, 20.0..=120.0)
+                                        .text("FOV°"),
+                                );
+                                ui.small("Trascina gli assi nella Viewport (W/E/R) per spostare o ruotare la camera.");
+                            });
+                    }
+                    BlueprintComponentKind::SpringArm => {
+                        egui::CollapsingHeader::new("⤢ Spring Arm")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut comp.arm_length, 0.2..=8.0)
+                                        .text("Target Arm Length"),
+                                );
+                            });
+                    }
+                    BlueprintComponentKind::PointLight | BlueprintComponentKind::SpotLight => {
+                        egui::CollapsingHeader::new("💡 Light Settings")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.small("Color:");
+                                    ui.color_edit_button_rgb(&mut comp.color);
+                                });
+                                ui.add(
+                                    egui::Slider::new(&mut comp.intensity, 0.0..=20.0)
+                                        .text("Intensity"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut comp.radius, 0.2..=12.0)
+                                        .text("Attenuation Radius"),
+                                );
+                                if comp.kind == BlueprintComponentKind::SpotLight {
+                                    ui.add(
+                                        egui::Slider::new(&mut comp.fov_degrees, 10.0..=110.0)
+                                            .text("Outer Cone°"),
+                                    );
+                                }
+                            });
+                    }
+                    BlueprintComponentKind::BoxTrigger => {
+                        egui::CollapsingHeader::new("▢ Box Collision")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                let mut ext = glam::Vec3::from_array(comp.extents);
+                                crate::ue5_panels::draw_ue5_vec3_row(ui, "HalfExt", &mut ext, 0.05);
+                                comp.extents = [ext.x.max(0.05), ext.y.max(0.05), ext.z.max(0.05)];
+                                ui.horizontal(|ui| {
+                                    ui.small("Wire Color:");
+                                    ui.color_edit_button_rgb(&mut comp.color);
+                                });
+                            });
+                    }
+                    BlueprintComponentKind::SphereTrigger => {
+                        egui::CollapsingHeader::new("◯ Sphere Collision")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut comp.radius, 0.1..=8.0).text("Radius"),
+                                );
+                                ui.horizontal(|ui| {
+                                    ui.small("Wire Color:");
+                                    ui.color_edit_button_rgb(&mut comp.color);
+                                });
+                            });
+                    }
+                    BlueprintComponentKind::CapsuleCollision => {
+                        egui::CollapsingHeader::new("⬭ Capsule Collision")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut comp.radius, 0.1..=3.0).text("Radius"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut comp.arm_length, 0.2..=3.0)
+                                        .text("Half Height"),
+                                );
+                            });
+                    }
+                    BlueprintComponentKind::StaticMesh | BlueprintComponentKind::SkeletalMesh => {
+                        egui::CollapsingHeader::new("🧊 Mesh & Material")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.small("Mesh:");
+                                    ui.text_edit_singleline(&mut comp.asset_path);
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.small("Material:");
+                                    ui.text_edit_singleline(&mut comp.material_name);
+                                });
+                            });
+                    }
+                    BlueprintComponentKind::Audio => {
+                        egui::CollapsingHeader::new("🔊 Audio Settings")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.small("Clip:");
+                                    ui.text_edit_singleline(&mut comp.asset_path);
+                                });
+                                ui.add(
+                                    egui::Slider::new(&mut comp.intensity, 0.0..=2.0)
+                                        .text("Volume"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut comp.radius, 0.5..=20.0)
+                                        .text("Audible Radius"),
+                                );
+                            });
+                    }
+                    BlueprintComponentKind::Arrow => {
+                        egui::CollapsingHeader::new("➔ Arrow Settings")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Slider::new(&mut comp.arm_length, 0.2..=4.0)
+                                        .text("Length"),
+                                );
+                                ui.horizontal(|ui| {
+                                    ui.small("Color:");
+                                    ui.color_edit_button_rgb(&mut comp.color);
+                                });
+                            });
+                    }
+                    BlueprintComponentKind::PreRenderedPlate => {
+                        egui::CollapsingHeader::new("🖼 Pre-Rendered Plate")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.small("Plate 2D:");
+                                    ui.text_edit_singleline(&mut comp.asset_path);
+                                });
+                                let mut ext = glam::Vec3::from_array(comp.extents);
+                                crate::ue5_panels::draw_ue5_vec3_row(ui, "Size", &mut ext, 0.05);
+                                comp.extents = [ext.x.max(0.1), ext.y.max(0.1), ext.z.max(0.01)];
+                            });
+                    }
+                    BlueprintComponentKind::SceneRoot => {
+                        ui.small("Root trasformazione principale del Blueprint Actor.");
+                    }
+                }
+
+                if !is_root {
+                    ui.separator();
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("🗑 Elimina Componente (Del)")
+                                    .color(Color32::WHITE),
+                            )
+                            .fill(Color32::from_rgb(165, 50, 50)),
+                        )
+                        .clicked()
+                    {
+                        del_comp = true;
+                    }
+                }
+            }
+            if del_comp {
+                state.push_undo(graph);
+                if graph.remove_component(cid) {
+                    state.selection = root_id
+                        .map(BpSelection::Component)
+                        .unwrap_or(BpSelection::ClassDefaults);
+                }
+            }
+        }
         BpSelection::ClassDefaults => {
             ui.strong(format!("Class Defaults ({})", graph.name));
             ui.small("Default values for all Blueprint Variables:");
