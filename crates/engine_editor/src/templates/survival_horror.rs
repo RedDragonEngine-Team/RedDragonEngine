@@ -220,14 +220,14 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         app.ctx.materials.write().insert(mat);
     }
 
-    // Spawn invisible Shadow-Catcher Floor (receives real-time 3D character & zombie shadows onto the 2D plate!)
+    // Spawn invisible Shadow-Catcher Floor covering all 3 Victorian Library zones (receives real-time 3D shadows onto the 2D plate!)
     let floor = app.ctx.world.write().spawn(
         Entity::new("Victorian_ShadowCatcher_Floor")
             .with_class("StaticMeshActor")
             .with_transform(Transform {
                 position: Vec3::new(0.0, 0.0, -2.0),
                 rotation: Quat::IDENTITY,
-                scale: Vec3::new(1.5, 1.0, 2.2),
+                scale: Vec3::new(2.2, 1.0, 2.8),
             })
             .with_mesh("plane", "shadow_catcher")
             .with_tag("ShadowCatcher"),
