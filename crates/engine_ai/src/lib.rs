@@ -1067,6 +1067,73 @@ impl McpServer {
                     "mcp_tools_count": self.tools_manifest().as_array().map(|a| a.len()).unwrap_or(0)
                 }))
             }
+            "engine.search_assets" => {
+                use engine_core::asset_governance::AssetQuery;
+                let q = AssetQuery {
+                    text_contains: args.get("text").and_then(|v| v.as_str()).map(String::from),
+                    asset_type: args.get("asset_type").and_then(|v| v.as_str()).map(String::from),
+                    required_tags: args
+                        .get("tags")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                        .unwrap_or_default(),
+                    max_memory_bytes: args.get("max_memory_bytes").and_then(|v| v.as_u64()),
+                    commercial_only: args.get("commercial_only").and_then(|v| v.as_bool()).unwrap_or(false),
+                    package_id: args.get("package_id").and_then(|v| v.as_str()).map(String::from),
+                    limit: args.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize,
+                };
+                let catalog = self.ctx.asset_catalog.read();
+                let matches = catalog.query(&q);
+                let items: Vec<Value> = matches
+                    .into_iter()
+                    .map(|r| {
+                        json!({
+                            "guid": r.guid.to_hex(),
+                            "logical_path": r.logical_path,
+                            "asset_type": r.asset_type.as_str(),
+                            "memory_bytes": r.estimated_memory_bytes,
+                            "tags": r.tags,
+                            "license_spdx": r.license.spdx_id,
+                            "commercial_allowed": r.license.commercial_allowed,
+                            "package_id": r.package_id
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "count": items.len(), "assets": items }))
+            }
+            "engine.validate_asset_licenses" => {
+                use engine_core::asset_governance::LicensePolicy;
+                let policy_str = args
+                    .get("policy")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("CommercialStrict");
+                let policy = match policy_str.to_lowercase().as_str() {
+                    "opensourcerelease" | "open_source" => LicensePolicy::OpenSourceRelease,
+                    "prototypepermissive" | "prototype" => LicensePolicy::PrototypePermissive,
+                    _ => LicensePolicy::CommercialStrict,
+                };
+                let report = self.ctx.asset_catalog.read().audit_licenses(policy);
+                Ok(json!({
+                    "policy": format!("{:?}", report.policy),
+                    "release_ready": report.is_release_ready(),
+                    "total_assets": report.total_assets,
+                    "compliant_assets": report.compliant_assets,
+                    "violations": report.violations,
+                    "attribution_notice": report.render_attribution_notice()
+                }))
+            }
+            "engine.analyze_mesh_asset" => {
+                let mesh_name = args
+                    .get("mesh_name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'mesh_name'"))?;
+                let meshes = self.ctx.meshes.read();
+                let mesh = meshes
+                    .get(mesh_name)
+                    .ok_or_else(|| anyhow::anyhow!("Mesh '{}' not found in EngineContext", mesh_name))?;
+                let report = engine_assets::interchange::analyze_mesh(mesh);
+                Ok(serde_json::to_value(report)?)
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

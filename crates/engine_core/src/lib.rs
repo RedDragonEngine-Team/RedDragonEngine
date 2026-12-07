@@ -1,6 +1,7 @@
 //! `engine_core`: The zero-dependency-coupled kernel of the engine.
 
 pub mod actor_class;
+pub mod asset_governance;
 pub mod asset_registry;
 pub mod events;
 pub mod frameworks;
@@ -23,6 +24,7 @@ mod tests_architecture;
 pub mod world;
 
 use actor_class::ClassRegistry;
+use asset_governance::{AssetCatalog, AssetGuid, AssetRecord, AssetTypeId, LicenseInfo};
 use asset_registry::AssetRegistry;
 use events::EventBus;
 use hooks::HookRegistry;
@@ -52,6 +54,7 @@ pub struct EngineContext {
     pub classes: Arc<RwLock<ClassRegistry>>,
     pub meshes: Arc<RwLock<HashMap<String, MeshData>>>,
     pub asset_registry: Arc<RwLock<AssetRegistry>>,
+    pub asset_catalog: Arc<RwLock<AssetCatalog>>,
     pub persistence: Arc<RwLock<PersistenceManager>>,
 }
 
@@ -65,6 +68,23 @@ impl EngineContext {
         asset_registry.register_mesh("cube", cube.clone(), true);
         asset_registry.register_mesh("plane", plane.clone(), true);
         asset_registry.register_mesh("sphere", sphere.clone(), true);
+        let mut asset_catalog = AssetCatalog::default();
+        for (prim_name, prim_mesh) in [("cube", &cube), ("plane", &plane), ("sphere", &sphere)] {
+            let hash = asset_registry::ContentHash::for_mesh(prim_mesh);
+            asset_catalog.register(AssetRecord {
+                guid: AssetGuid::deterministic("engine", &format!("/Engine/Primitives/{}", prim_name)),
+                logical_path: format!("/Engine/Primitives/{}", prim_name),
+                source_path: None,
+                asset_type: AssetTypeId::StaticMesh,
+                content_hash_hex: hash.short_hex(),
+                version: 1,
+                estimated_memory_bytes: AssetRegistry::estimate_mesh_bytes(prim_mesh) as u64,
+                tags: vec!["primitive".into(), "engine".into(), prim_name.into()],
+                dependencies: Vec::new(),
+                license: LicenseInfo::cc0("RedDragonEngine", "internal://engine/primitives"),
+                package_id: Some("engine.core".into()),
+            });
+        }
         meshes.insert("cube".into(), cube);
         meshes.insert("plane".into(), plane);
         meshes.insert("sphere".into(), sphere);
@@ -81,6 +101,7 @@ impl EngineContext {
             classes: Arc::new(RwLock::new(ClassRegistry::with_builtin_classes())),
             meshes: Arc::new(RwLock::new(meshes)),
             asset_registry: Arc::new(RwLock::new(asset_registry)),
+            asset_catalog: Arc::new(RwLock::new(asset_catalog)),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
         }
     }
@@ -94,10 +115,25 @@ impl EngineContext {
         pinned: bool,
     ) -> asset_registry::MeshHandle {
         let name_str = name.into();
+        let hash = asset_registry::ContentHash::for_mesh(&mesh);
+        let mem = AssetRegistry::estimate_mesh_bytes(&mesh) as u64;
         let handle = self
             .asset_registry
             .write()
             .register_mesh(name_str.clone(), mesh.clone(), pinned);
+        self.asset_catalog.write().register(AssetRecord {
+            guid: AssetGuid::deterministic("game", &format!("/Game/Meshes/{}", name_str)),
+            logical_path: format!("/Game/Meshes/{}", name_str),
+            source_path: None,
+            asset_type: AssetTypeId::StaticMesh,
+            content_hash_hex: hash.short_hex(),
+            version: 1,
+            estimated_memory_bytes: mem,
+            tags: vec!["mesh".into(), name_str.clone()],
+            dependencies: Vec::new(),
+            license: LicenseInfo::proprietary_internal("Project"),
+            package_id: None,
+        });
         self.meshes.write().insert(name_str, mesh);
         handle
     }
