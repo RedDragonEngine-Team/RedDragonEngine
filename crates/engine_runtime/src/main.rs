@@ -26,7 +26,14 @@ use engine_world::blockout::blockout_stairs;
 use engine_world::terrain::Terrain;
 use glam::{Quat, Vec3};
 use plugin_prerendered_bg::PreRenderedBgPlugin;
-use plugin_survival_horror::SurvivalHorrorPlugin;
+use plugin_survival_horror::{RemakeInventory, RemakeInventoryAction, SurvivalHorrorPlugin};
+
+mod remake_inventory {
+    #[path = "../../../engine_editor/src/app/remake_inventory/icons.rs"]
+    pub(super) mod icons;
+    #[path = "../../../engine_editor/src/app/remake_inventory/overlay.rs"]
+    pub mod overlay;
+}
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -86,14 +93,19 @@ struct StandaloneGame {
     window: Option<Arc<Window>>,
     renderer: Option<VulkanRenderer>,
     egui_ctx: egui::Context,
+    egui_events: Vec<egui::Event>,
     ctx: EngineContext,
     config: GameRuntimeConfig,
     plugins: PluginManager,
     physics: PhysicsWorld,
     blueprints: BlueprintLibrary,
     hud: Option<UiTree>,
-    inventory_hud: Option<UiTree>,
+    has_survival_inventory: bool,
     inventory_open: bool,
+    remake_inventory: RemakeInventory,
+    player_hp: f32,
+    horror_pistol_equipped: bool,
+    horror_ammo: u32,
     player_ctrl: PlayerController,
     remy_skel: Option<Skeleton>,
     remy_sm: Option<AnimStateMachine>,
@@ -224,7 +236,7 @@ impl StandaloneGame {
             }
         }
 
-        // 4. Load Packaged UMG HUD (game.ui.json) & Optional Template Inventory (game.inventory_ui.json)
+        // 4. Load Packaged UMG HUD (game.ui.json) & Detect Survival Horror Template Inventory
         let mut hud = None;
         let ui_path = base_dir.join("game.ui.json");
         if let Ok(text) = std::fs::read_to_string(&ui_path) {
@@ -233,14 +245,8 @@ impl StandaloneGame {
                 hud = Some(tree);
             }
         }
-        let mut inventory_hud = None;
-        let inv_path = base_dir.join("game.inventory_ui.json");
-        if let Ok(text) = std::fs::read_to_string(&inv_path) {
-            if let Ok(tree) = serde_json::from_str::<UiTree>(&text) {
-                ctx.logger.info("Runtime", format!("Loaded Template Inventory UI ({} widgets)", tree.widgets.len()));
-                inventory_hud = Some(tree);
-            }
-        }
+        let has_survival_inventory =
+            config.project_template == "SurvivalHorror" || base_dir.join("game.inventory_ui.json").exists();
 
         // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and apply EngineSettings!
         let mut player_ctrl = PlayerController::default();
@@ -434,14 +440,19 @@ impl StandaloneGame {
             window: None,
             renderer: None,
             egui_ctx: egui::Context::default(),
+            egui_events: Vec::new(),
             ctx,
             config,
             plugins,
             physics,
             blueprints,
             hud,
-            inventory_hud,
+            has_survival_inventory,
             inventory_open: false,
+            remake_inventory: RemakeInventory::default(),
+            player_hp: 100.0,
+            horror_pistol_equipped: false,
+            horror_ammo: 12,
             player_ctrl,
             remy_skel,
             remy_sm,
@@ -611,7 +622,7 @@ impl ApplicationHandler for StandaloneGame {
                             });
                         }
                     }
-                    if (code == KeyCode::Tab || code == KeyCode::KeyI) && self.inventory_hud.is_some() {
+                    if (code == KeyCode::Tab || code == KeyCode::KeyI) && self.has_survival_inventory {
                         self.inventory_open = !self.inventory_open;
                         if let Some(w) = self.window.as_ref() {
                             if self.inventory_open {
@@ -623,6 +634,27 @@ impl ApplicationHandler for StandaloneGame {
                                     .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
                                 w.set_cursor_visible(false);
                             }
+                        }
+                    }
+                    if self.inventory_open {
+                        let egui_k = match code {
+                            KeyCode::ArrowUp => Some(egui::Key::ArrowUp),
+                            KeyCode::ArrowDown => Some(egui::Key::ArrowDown),
+                            KeyCode::ArrowLeft => Some(egui::Key::ArrowLeft),
+                            KeyCode::ArrowRight => Some(egui::Key::ArrowRight),
+                            KeyCode::Enter => Some(egui::Key::Enter),
+                            KeyCode::Space => Some(egui::Key::Space),
+                            KeyCode::Backspace => Some(egui::Key::Backspace),
+                            _ => None,
+                        };
+                        if let Some(k) = egui_k {
+                            self.egui_events.push(egui::Event::Key {
+                                key: k,
+                                physical_key: Some(k),
+                                pressed: true,
+                                repeat: false,
+                                modifiers: egui::Modifiers::NONE,
+                            });
                         }
                     }
                     if code == KeyCode::Escape {
@@ -645,14 +677,43 @@ impl ApplicationHandler for StandaloneGame {
                     self.keys.remove(&code);
                 }
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => {
-                self.mouse_down = state == ElementState::Pressed;
-                if !self.mouse_down {
-                    self.last_mouse = None;
+            WindowEvent::MouseInput { state, button, .. } => {
+                if button == MouseButton::Right {
+                    self.mouse_down = state == ElementState::Pressed;
+                    if !self.mouse_down {
+                        self.last_mouse = None;
+                    }
+                }
+                if self.inventory_open {
+                    let ebtn = match button {
+                        MouseButton::Left => Some(egui::PointerButton::Primary),
+                        MouseButton::Right => Some(egui::PointerButton::Secondary),
+                        MouseButton::Middle => Some(egui::PointerButton::Middle),
+                        _ => None,
+                    };
+                    if let Some(btn) = ebtn {
+                        let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                        let pos = self
+                            .last_mouse
+                            .map(|(x, y)| egui::pos2(x as f32 / ppp, y as f32 / ppp))
+                            .unwrap_or(egui::Pos2::ZERO);
+                        self.egui_events.push(egui::Event::PointerButton {
+                            pos,
+                            button: btn,
+                            pressed: state == ElementState::Pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                    }
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if let Some((lx, ly)) = self.last_mouse {
+                if self.inventory_open {
+                    let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                    self.egui_events.push(egui::Event::PointerMoved(egui::pos2(
+                        position.x as f32 / ppp,
+                        position.y as f32 / ppp,
+                    )));
+                } else if let Some((lx, ly)) = self.last_mouse {
                     let dx = (position.x - lx) as f32;
                     let dy = (position.y - ly) as f32;
                     self.player_ctrl.look(dx, dy);
@@ -818,9 +879,20 @@ impl ApplicationHandler for StandaloneGame {
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
 
-                // 3. Render Optional Live UMG HUD, Template Inventory (Tab/I) & FPS Overlay
+                // 3. Render Live UMG HUD, Interactive Resident Evil Remake Inventory (Tab/I) & FPS Overlay
+                let mut inv_action = RemakeInventoryAction::None;
+                let was_inv_open = self.inventory_open;
+                let zombie_map_pts: Vec<(Vec3, bool)> = if self.inventory_open {
+                    let w = self.ctx.world.read();
+                    self.zombies
+                        .iter()
+                        .filter_map(|z| w.get(z.entity_id).map(|e| (e.transform.position, true)))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
-                    if self.hud.is_some() || self.inventory_hud.is_some() || self.config.show_fps_overlay {
+                    if self.hud.is_some() || self.has_survival_inventory || self.config.show_fps_overlay {
                         let ppp = win.scale_factor() as f32;
                         let sz = win.inner_size();
                         let raw = egui::RawInput {
@@ -828,130 +900,161 @@ impl ApplicationHandler for StandaloneGame {
                                 egui::Pos2::ZERO,
                                 egui::vec2(sz.width as f32 / ppp, sz.height as f32 / ppp),
                             )),
+                            events: std::mem::take(&mut self.egui_events),
                             ..Default::default()
                         };
                         let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
                         let show_fps = self.config.show_fps_overlay;
-                        let active_tree = if self.inventory_open {
-                            self.inventory_hud.as_ref()
-                        } else {
-                            self.hud.as_ref()
-                        };
-                        let has_inventory = self.inventory_hud.is_some();
+                        let hud_opt = &self.hud;
+                        let has_inv = self.has_survival_inventory;
+                        let player_hp = self.player_hp;
+                        let player_pos = self.player_ctrl.position;
+                        let player_yaw = self.player_ctrl.yaw;
+                        let pistol_eq = self.horror_pistol_equipped;
+                        let ammo = self.horror_ammo;
                         let inv_open = self.inventory_open;
+                        let inv_ref = &mut self.remake_inventory;
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
                             if inv_open {
-                                egui::Area::new(egui::Id::new("runtime_inv_backdrop"))
+                                egui::Area::new(egui::Id::new("runtime_remake_inventory"))
                                     .fixed_pos(scr.min)
                                     .show(ui_ctx, |ui| {
-                                        ui.painter().rect_filled(
+                                        let (act, _sfx) = remake_inventory::overlay::draw_remake_inventory_overlay(
+                                            ui,
                                             scr,
-                                            0.0,
-                                            egui::Color32::from_rgba_unmultiplied(4, 6, 10, 175),
+                                            inv_ref,
+                                            player_hp,
+                                            player_pos,
+                                            player_yaw,
+                                            &zombie_map_pts,
+                                            dt,
                                         );
+                                        inv_action = act;
                                     });
-                            }
-                            if let Some(hud) = active_tree {
-                                let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
-                                let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
-                                let to_col = |c: &engine_ui::UiColor| {
-                                    egui::Color32::from_rgba_unmultiplied(
-                                        (c.r * 255.0) as u8,
-                                        (c.g * 255.0) as u8,
-                                        (c.b * 255.0) as u8,
-                                        (c.a * 255.0) as u8,
-                                    )
-                                };
-                                let mut ordered: Vec<_> = hud.widgets.values().filter(|w| w.visible).collect();
-                                ordered.sort_by_key(|w| w.style.z_index);
-                                egui::Area::new(egui::Id::new("runtime_umg_hud"))
-                                    .fixed_pos(scr.min)
-                                    .show(ui_ctx, |ui| {
-                                        let p = ui.painter();
-                                        for w in ordered {
-                                            let r = egui::Rect::from_min_size(
-                                                egui::pos2(scr.left() + w.rect.x * sx, scr.top() + w.rect.y * sy),
-                                                egui::vec2(w.rect.width * sx, w.rect.height * sy),
-                                            );
-                                            let rad = w.style.corner_radius.max(4.0);
-                                            match &w.kind {
-                                                WidgetKind::Panel { title } => {
-                                                    p.rect_filled(r, rad, to_col(&w.style.background));
-                                                    p.rect_stroke(r, rad, egui::Stroke::new(1.0_f32, to_col(&w.style.border_color)));
-                                                    if let Some(t) = title {
+                            } else {
+                                if let Some(hud) = hud_opt {
+                                    let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
+                                    let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
+                                    let to_col = |c: &engine_ui::UiColor| {
+                                        egui::Color32::from_rgba_unmultiplied(
+                                            (c.r * 255.0) as u8,
+                                            (c.g * 255.0) as u8,
+                                            (c.b * 255.0) as u8,
+                                            (c.a * 255.0) as u8,
+                                        )
+                                    };
+                                    let mut ordered: Vec<_> = hud.widgets.values().filter(|w| w.visible).collect();
+                                    ordered.sort_by_key(|w| w.style.z_index);
+                                    egui::Area::new(egui::Id::new("runtime_umg_hud"))
+                                        .fixed_pos(scr.min)
+                                        .show(ui_ctx, |ui| {
+                                            let p = ui.painter();
+                                            for w in ordered {
+                                                let r = egui::Rect::from_min_size(
+                                                    egui::pos2(scr.left() + w.rect.x * sx, scr.top() + w.rect.y * sy),
+                                                    egui::vec2(w.rect.width * sx, w.rect.height * sy),
+                                                );
+                                                let rad = w.style.corner_radius.max(4.0);
+                                                match &w.kind {
+                                                    WidgetKind::Panel { title } => {
+                                                        p.rect_filled(r, rad, to_col(&w.style.background));
+                                                        p.rect_stroke(r, rad, egui::Stroke::new(1.0_f32, to_col(&w.style.border_color)));
+                                                        if let Some(t) = title {
+                                                            p.text(
+                                                                egui::pos2(r.left() + 8.0, r.top() + 10.0),
+                                                                egui::Align2::LEFT_CENTER,
+                                                                t,
+                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                                egui::Color32::WHITE,
+                                                            );
+                                                        }
+                                                    }
+                                                    WidgetKind::Text { content, font_size, color } => {
                                                         p.text(
-                                                            egui::pos2(r.left() + 8.0, r.top() + 10.0),
+                                                            r.left_center(),
                                                             egui::Align2::LEFT_CENTER,
-                                                            t,
-                                                            egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
-                                                            egui::Color32::WHITE,
+                                                            content,
+                                                            egui::FontId::proportional((*font_size * sy).clamp(10.0, 42.0)),
+                                                            to_col(color),
                                                         );
                                                     }
-                                                }
-                                                WidgetKind::Text { content, font_size, color } => {
-                                                    p.text(
-                                                        r.left_center(),
-                                                        egui::Align2::LEFT_CENTER,
-                                                        content,
-                                                        egui::FontId::proportional((*font_size * sy).clamp(10.0, 42.0)),
-                                                        to_col(color),
-                                                    );
-                                                }
-                                                WidgetKind::ProgressBar { value, min, max, fill_color, show_label } => {
-                                                    let frac = ((*value - *min) / (*max - *min).max(0.0001)).clamp(0.0, 1.0);
-                                                    p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(16, 20, 28, 210));
-                                                    let fill_r = egui::Rect::from_min_size(
-                                                        r.min,
-                                                        egui::vec2(r.width() * frac, r.height()),
-                                                    );
-                                                    p.rect_filled(fill_r, 4.0, to_col(fill_color));
-                                                    p.rect_stroke(r, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(55, 65, 82)));
-                                                    if *show_label {
+                                                    WidgetKind::ProgressBar { value, min, max, fill_color, show_label } => {
+                                                        let frac = ((*value - *min) / (*max - *min).max(0.0001)).clamp(0.0, 1.0);
+                                                        p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(16, 20, 28, 210));
+                                                        let fill_r = egui::Rect::from_min_size(
+                                                            r.min,
+                                                            egui::vec2(r.width() * frac, r.height()),
+                                                        );
+                                                        p.rect_filled(fill_r, 4.0, to_col(fill_color));
+                                                        p.rect_stroke(r, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(55, 65, 82)));
+                                                        if *show_label {
+                                                            p.text(
+                                                                r.center(),
+                                                                egui::Align2::CENTER_CENTER,
+                                                                format!("{} {:.0}/{:.0}", w.name, value, max),
+                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                                egui::Color32::WHITE,
+                                                            );
+                                                        }
+                                                    }
+                                                    WidgetKind::Button { label, .. } => {
+                                                        p.rect_filled(r, 5.0, to_col(&w.style.background));
+                                                        p.rect_stroke(r, 5.0, egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(78, 128, 196)));
                                                         p.text(
                                                             r.center(),
                                                             egui::Align2::CENTER_CENTER,
-                                                            format!("{} {:.0}/{:.0}", w.name, value, max),
-                                                            egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                            label,
+                                                            egui::FontId::proportional((12.5 * sy).clamp(10.0, 22.0)),
                                                             egui::Color32::WHITE,
                                                         );
                                                     }
+                                                    WidgetKind::Image { tint, .. } => {
+                                                        p.rect_filled(r, 3.0, to_col(tint));
+                                                    }
+                                                    _ => {}
                                                 }
-                                                WidgetKind::Button { label, .. } => {
-                                                    p.rect_filled(r, 5.0, to_col(&w.style.background));
-                                                    p.rect_stroke(r, 5.0, egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(78, 128, 196)));
-                                                    p.text(
-                                                        r.center(),
-                                                        egui::Align2::CENTER_CENTER,
-                                                        label,
-                                                        egui::FontId::proportional((12.5 * sy).clamp(10.0, 22.0)),
-                                                        egui::Color32::WHITE,
-                                                    );
-                                                }
-                                                WidgetKind::Image { tint, .. } => {
-                                                    p.rect_filled(r, 3.0, to_col(tint));
-                                                }
-                                                _ => {}
                                             }
-                                        }
-                                    });
-                            }
-                            if has_inventory && !inv_open {
-                                egui::Area::new(egui::Id::new("runtime_inv_hint"))
-                                    .fixed_pos(egui::pos2(scr.right() - 225.0, scr.bottom() - 44.0))
-                                    .show(ui_ctx, |ui| {
-                                        egui::Frame::none()
-                                            .fill(egui::Color32::from_rgba_unmultiplied(14, 18, 26, 205))
-                                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(60, 72, 92)))
-                                            .inner_margin(egui::Margin::symmetric(10.0, 6.0))
-                                            .rounding(egui::Rounding::same(5.0))
-                                            .show(ui, |ui| {
-                                                ui.colored_label(
-                                                    egui::Color32::from_rgb(205, 220, 240),
-                                                    egui::RichText::new("[Tab / I] Inventario").strong().size(12.0),
-                                                );
-                                            });
-                                    });
+                                        });
+                                }
+                                // Bottom-Right Survival Horror Status Bar (matches Editor PIE!)
+                                if has_inv {
+                                    egui::Area::new(egui::Id::new("runtime_survival_status"))
+                                        .fixed_pos(egui::pos2(scr.right() - 255.0, scr.bottom() - 70.0))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 16, 22, 220))
+                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(65, 76, 94)))
+                                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                                .rounding(egui::Rounding::same(5.0))
+                                                .show(ui, |ui| {
+                                                    ui.set_min_width(230.0);
+                                                    let hp_frac = (player_hp / 100.0).clamp(0.0, 1.0);
+                                                    let bar_col = if hp_frac > 0.55 {
+                                                        egui::Color32::from_rgb(52, 195, 92)
+                                                    } else if hp_frac > 0.25 {
+                                                        egui::Color32::from_rgb(225, 165, 38)
+                                                    } else {
+                                                        egui::Color32::from_rgb(215, 48, 52)
+                                                    };
+                                                    ui.add(
+                                                        egui::ProgressBar::new(hp_frac)
+                                                            .fill(bar_col)
+                                                            .text(format!("HP {:.0}/100", player_hp)),
+                                                    );
+                                                    ui.add_space(3.0);
+                                                    let status_txt = if pistol_eq {
+                                                        format!("SAMURAI EDGE {}/15  |  [Tab / I] Inventario", ammo)
+                                                    } else {
+                                                        "DISARMATO  |  [Tab / I] Equipaggia".to_string()
+                                                    };
+                                                    ui.colored_label(
+                                                        egui::Color32::from_rgb(210, 220, 232),
+                                                        egui::RichText::new(status_txt).size(11.0).strong(),
+                                                    );
+                                                });
+                                        });
+                                }
                             }
                             if show_fps {
                                 egui::Area::new(egui::Id::new("runtime_fps_badge"))
@@ -978,6 +1081,34 @@ impl ApplicationHandler for StandaloneGame {
                 } else {
                     (Vec::new(), 1.0, None)
                 };
+
+                // Handle any RemakeInventory actions (Heal, Equip, Reload, Close)
+                match inv_action {
+                    RemakeInventoryAction::Healed { new_hp, .. } => {
+                        self.player_hp = new_hp.clamp(0.0, 100.0);
+                    }
+                    RemakeInventoryAction::WeaponEquipped { is_handgun, ammo } => {
+                        self.horror_pistol_equipped = is_handgun;
+                        self.horror_ammo = ammo;
+                    }
+                    RemakeInventoryAction::Reloaded { new_ammo } => {
+                        self.horror_ammo = new_ammo;
+                    }
+                    RemakeInventoryAction::CloseInventory => {
+                        self.inventory_open = false;
+                    }
+                    _ => {}
+                }
+                if was_inv_open && !self.inventory_open {
+                    if let Some(w) = self.window.as_ref() {
+                        if self.config.lock_cursor {
+                            let _ = w
+                                .set_cursor_grab(CursorGrabMode::Locked)
+                                .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                            w.set_cursor_visible(false);
+                        }
+                    }
+                }
 
                 if let Some(r) = self.renderer.as_mut() {
                     if let Some(td) = tex_delta {
