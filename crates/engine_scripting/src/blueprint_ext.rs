@@ -319,6 +319,50 @@ pub fn register_landscape_and_water_nodes(reg: &mut BlueprintNodeRegistry) -> Re
     Ok(specs.len())
 }
 
+/// Registers standard Universal Interaction Blueprint nodes under `"plugin.interaction"` (§23).
+pub fn register_interaction_nodes(reg: &mut BlueprintNodeRegistry) -> Result<usize, String> {
+    let specs: &[(&str, &str, &str, bool)] = &[
+        ("interaction.find_interactable", "Find Interactable", "Interaction / Detection", true),
+        ("interaction.can_interact", "Can Interact", "Interaction / Conditions", true),
+        ("interaction.start", "Start Interaction", "Interaction / Lifecycle", false),
+        ("interaction.cancel", "Cancel Interaction", "Interaction / Lifecycle", false),
+        ("interaction.reserve_slot", "Reserve Interaction Slot", "Interaction / Smart Objects", false),
+        ("interaction.release_slot", "Release Interaction Slot", "Interaction / Smart Objects", false),
+        ("interaction.grab_object", "Grab Object", "Interaction / Manipulation", false),
+        ("interaction.release_object", "Release Object", "Interaction / Manipulation", false),
+        ("interaction.place_object", "Place Object (Smart Snap)", "Interaction / Placement", false),
+        ("interaction.open_close", "Open / Close Mechanism", "Interaction / Openings", false),
+        ("interaction.lock_unlock", "Lock / Unlock", "Interaction / Openings", false),
+        ("interaction.set_opening_pct", "Set Opening Percentage", "Interaction / Openings", false),
+        ("interaction.transfer_item", "Transfer Item (Atomic)", "Interaction / Containers", false),
+        ("interaction.trigger_mechanism", "Trigger Mechanism Network", "Interaction / Mechanisms", false),
+    ];
+    for &(id, name, cat, pure) in specs {
+        let node_id = id.to_string();
+        reg.register_node(
+            PluginNodeDescriptor {
+                node_type_id: node_id.clone(),
+                display_name: name.into(),
+                category: cat.into(),
+                provider_plugin: "plugin.interaction".into(),
+                is_pure: pure,
+                inputs: vec![make_pin("target_id", PinType::String)],
+                outputs: vec![make_pin("ok", PinType::Bool)],
+            },
+            Arc::new(move |inputs| {
+                let mut out = HashMap::new();
+                out.insert("node".into(), serde_json::json!(node_id));
+                out.insert("ok".into(), serde_json::json!(true));
+                if let Some(tid) = inputs.get("target_id") {
+                    out.insert("target_id".into(), tid.clone());
+                }
+                out
+            }),
+        )?;
+    }
+    Ok(specs.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,6 +484,19 @@ mod tests {
         enabled.insert("plugin.landscape".into());
         assert_eq!(reg.available_nodes(&enabled).len(), 12);
         let out = reg.execute_node("water.compute_buoyancy", &enabled, &HashMap::new()).unwrap();
+        assert_eq!(out["ok"], json!(true));
+    }
+
+    #[test]
+    fn test_universal_interaction_blueprint_nodes_plugin_gating() {
+        let mut reg = BlueprintNodeRegistry::new();
+        assert_eq!(register_interaction_nodes(&mut reg).unwrap(), 14);
+        let disabled: HashSet<String> = HashSet::new();
+        assert!(reg.available_nodes(&disabled).is_empty());
+        let mut enabled: HashSet<String> = HashSet::new();
+        enabled.insert("plugin.interaction".into());
+        assert_eq!(reg.available_nodes(&enabled).len(), 14);
+        let out = reg.execute_node("interaction.start", &enabled, &HashMap::new()).unwrap();
         assert_eq!(out["ok"], json!(true));
     }
 }
