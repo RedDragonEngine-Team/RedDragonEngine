@@ -1,9 +1,14 @@
-//! Core Gameplay Frameworks: Dialogue, Quests/Missions, Advanced Cameras & Cutscene Timelines.
+//! Universal Gameplay Foundation, Modular Gameplay Plugins & Frameworks (`engine_gameplay`).
 
 pub mod camera;
 pub mod cinematic;
 pub mod collision;
+pub mod combat;
+pub mod demo_labs;
 pub mod dialogue;
 pub mod enemy_ai;
+pub mod foundation;
+pub mod gas;
+pub mod items_inventory;
 pub mod player_controller;
 pub mod quest;

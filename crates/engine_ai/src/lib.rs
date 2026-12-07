@@ -1134,6 +1134,90 @@ impl McpServer {
                 let report = engine_assets::interchange::analyze_mesh(mesh);
                 Ok(serde_json::to_value(report)?)
             }
+            "engine.blueprint_validate_graph" => {
+                use engine_scripting::blueprint_ext::{validate_graph_with_plugins, BlueprintNodeRegistry};
+                use std::collections::HashSet;
+                let bp_name = args
+                    .get("blueprint_name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'blueprint_name'"))?;
+                let enabled: HashSet<String> = args
+                    .get("enabled_plugins")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let bps = self.blueprints.read();
+                let graph = bps
+                    .graphs
+                    .get(bp_name)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bp_name))?;
+                let reg = BlueprintNodeRegistry::new();
+                let report = validate_graph_with_plugins(graph, &reg, &enabled);
+                Ok(serde_json::to_value(report)?)
+            }
+            "engine.gameplay_simulate_ability" => {
+                use engine_gameplay::combat::{DamageContext, DamagePipeline};
+                use engine_gameplay::foundation::{GameplayTagContainer, GameplayTagRegistry};
+                use engine_gameplay::gas::{
+                    AbilityCost, AbilityDefinition, AbilitySystemComponent, AttributeDef,
+                    AttributeSet, EffectContainer,
+                };
+                let ab_name = args.get("ability_name").and_then(|v| v.as_str()).unwrap_or("SimulatedAbility");
+                let cost = args.get("cost_amount").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
+                let actor_res = args.get("actor_resource").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32;
+                let base_dmg = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(30.0) as f32;
+                let target_hp = args.get("target_health").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32;
+                let target_armor = args.get("target_armor").and_then(|v| v.as_f64()).unwrap_or(25.0) as f32;
+
+                let reg = GameplayTagRegistry::new();
+                let mut actor_tags = GameplayTagContainer::default();
+                let mut target_tags = GameplayTagContainer::default();
+                let mut actor_attrs = AttributeSet::default();
+                actor_attrs.define(AttributeDef { id: "Resource".into(), base_value: actor_res, min_value: 0.0, max_value: 1000.0, regen_per_sec: 0.0 });
+                let mut target_attrs = AttributeSet::default();
+                target_attrs.define(AttributeDef { id: "Health".into(), base_value: target_hp, min_value: 0.0, max_value: 10000.0, regen_per_sec: 0.0 });
+                target_attrs.define(AttributeDef { id: "Armor".into(), base_value: target_armor, min_value: 0.0, max_value: 1000.0, regen_per_sec: 0.0 });
+                let mut actor_eff = EffectContainer::default();
+                let mut target_eff = EffectContainer::default();
+                let mut asc = AbilitySystemComponent::default();
+                asc.grant_ability(AbilityDefinition {
+                    id: ab_name.into(),
+                    name: ab_name.into(),
+                    cooldown_sec: 1.0,
+                    global_cooldown_sec: 0.0,
+                    max_charges: 1,
+                    costs: vec![AbilityCost { attribute_id: "Resource".into(), amount: cost }],
+                    required_tags: vec![],
+                    blocking_tags: vec![],
+                    activation_tags: vec![],
+                    effects_on_self: vec![],
+                    effects_on_target: vec![],
+                });
+                let act = asc.try_activate(
+                    ab_name,
+                    &reg,
+                    &mut actor_tags,
+                    &mut actor_attrs,
+                    &mut actor_eff,
+                    Some((&mut target_tags, &mut target_attrs, &mut target_eff)),
+                );
+                let dmg_res = if act.succeeded {
+                    Some(DamagePipeline::default().evaluate_and_apply(
+                        &DamageContext::simple(1, 2, base_dmg, "Physical"),
+                        &reg,
+                        &target_tags,
+                        &mut target_attrs,
+                    ))
+                } else {
+                    None
+                };
+                Ok(json!({
+                    "activation": act,
+                    "actor_resource_remaining": actor_attrs.get("Resource"),
+                    "damage_result": dmg_res,
+                    "target_health_remaining": target_attrs.get("Health")
+                }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
