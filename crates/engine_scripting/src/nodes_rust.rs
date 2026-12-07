@@ -258,6 +258,108 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
+        // Blueprint Interfaces (BPI) & Class Hierarchy
+        EventOnInterfaceMessage { .. } => (
+            vec![],
+            vec![
+                PinDef::new("exec_out", "Exec", Exec),
+                PinDef::new("sender", "Sender", String),
+                PinDef::new("float_val", "Float", Float),
+                PinDef::new("string_val", "String", String),
+                PinDef::new("vec3_val", "Vec3", Vec3),
+            ],
+        ),
+        SendInterfaceMessage { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("target", "Target Actor", String),
+                PinDef::new("float_val", "Float", Float),
+                PinDef::new("string_val", "String", String),
+                PinDef::new("vec3_val", "Vec3", Vec3),
+            ],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("handled", "Implemented", Bool),
+            ],
+        ),
+        DoesImplementInterface { .. } => (
+            vec![PinDef::new("target", "Target Actor", String)],
+            vec![PinDef::new("out", "Implements", Bool)],
+        ),
+        CastToClass { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("target", "Actor", String),
+            ],
+            vec![
+                PinDef::new("cast_ok", "Cast Succeeded", Exec),
+                PinDef::new("cast_fail", "Cast Failed", Exec),
+                PinDef::new("actor_out", "As Class", String),
+            ],
+        ),
+        // Game-Dev Optimized Rust Nodes
+        GameFindNearestActorByTag { .. } => (
+            vec![PinDef::new("origin", "From Pos", Vec3)],
+            vec![
+                PinDef::new("found", "Found", Bool),
+                PinDef::new("actor_name", "Actor", String),
+                PinDef::new("location", "Location", Vec3),
+                PinDef::new("distance", "Distance", Float),
+            ],
+        ),
+        GameCheckLineOfSight { .. } => (
+            vec![PinDef::new("max_dist", "MaxDist", Float)],
+            vec![
+                PinDef::new("visible", "In Sight", Bool),
+                PinDef::new("distance", "Distance", Float),
+            ],
+        ),
+        GameSmoothDampVec3 { .. } => (
+            vec![
+                PinDef::new("current", "Current", Vec3),
+                PinDef::new("target", "Target", Vec3),
+                PinDef::new("speed", "Speed", Float),
+            ],
+            vec![PinDef::new("out", "Smoothed", Vec3)],
+        ),
+        GameCooldownGate { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("reset", "Reset", Exec),
+            ],
+            vec![
+                PinDef::new("ready", "Ready", Exec),
+                PinDef::new("cooling", "On Cooldown", Exec),
+                PinDef::new("remaining", "Remaining (s)", Float),
+            ],
+        ),
+        GameWeightedRandom => (
+            vec![
+                PinDef::new("w0", "Weight 0", Float),
+                PinDef::new("w1", "Weight 1", Float),
+                PinDef::new("w2", "Weight 2", Float),
+            ],
+            vec![PinDef::new("index", "Chosen Index", Int)],
+        ),
+        GameApplyArmorDamage { .. } => (
+            vec![
+                PinDef::new("raw_damage", "Raw Damage", Float),
+                PinDef::new("crit_mult", "Crit Mult", Float),
+            ],
+            vec![PinDef::new("final_damage", "Final Damage", Float)],
+        ),
+        GamePredictInterceptPos { .. } => (
+            vec![
+                PinDef::new("shooter", "Shooter Pos", Vec3),
+                PinDef::new("target_pos", "Target Pos", Vec3),
+                PinDef::new("target_vel", "Target Vel", Vec3),
+            ],
+            vec![PinDef::new("aim_pos", "Intercept Pos", Vec3)],
+        ),
+        GameHasGameplayTag { .. } => (
+            vec![PinDef::new("entity", "Actor", String)],
+            vec![PinDef::new("out", "Has Tag", Bool)],
+        ),
         _ => (
             vec![PinDef::new("exec_in", "In", Exec)],
             vec![PinDef::new("exec_out", "Out", Exec)],

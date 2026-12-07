@@ -8,6 +8,10 @@ impl BlueprintGraph {
         self.last_dt = dt;
         if event_name == "Tick" {
             self.last_executed.clear();
+            // Advance GameCooldownGate timers
+            for rem in self.cooldown_state.values_mut() {
+                *rem = (*rem - dt).max(0.0);
+            }
             // Advance stateful Delay timers
             let mut completed_delays = Vec::new();
             for (&nid, rem) in &mut self.active_delays {
@@ -58,6 +62,13 @@ impl BlueprintGraph {
                 BlueprintNodeKind::EventOnOverlap { tag_filter } => {
                     event_name == "OnOverlap"
                         || (!tag_filter.is_empty() && event_name == format!("Overlap:{}", tag_filter))
+                }
+                BlueprintNodeKind::EventOnInterfaceMessage {
+                    interface_name,
+                    function_name,
+                } => {
+                    event_name.eq_ignore_ascii_case(&format!("bpi.{}.{}", interface_name, function_name))
+                        || event_name.eq_ignore_ascii_case(function_name)
                 }
                 _ => false,
             })

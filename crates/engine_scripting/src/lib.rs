@@ -330,9 +330,19 @@ pub struct CompileReport {
     pub messages: Vec<String>,
 }
 
+fn default_parent_class() -> String {
+    "Actor".into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintGraph {
     pub name: String,
+    /// UE5 Parent Class in `ClassRegistry` (e.g. `"Actor"`, `"Character"`, `"Pawn"`, or another `"BP_*"`).
+    #[serde(default = "default_parent_class")]
+    pub parent_class: String,
+    /// Decoupled UE5 Blueprint Interfaces implemented by this Blueprint (e.g. `"BPI_Interactable"`).
+    #[serde(default)]
+    pub implemented_interfaces: Vec<String>,
     pub nodes: HashMap<NodeId, BlueprintNode>,
     pub links: Vec<BlueprintLink>,
     pub variables: HashMap<String, Value>,
@@ -364,13 +374,35 @@ pub struct BlueprintGraph {
     #[serde(skip)]
     timer_accum: HashMap<NodeId, f32>,
     #[serde(skip)]
+    pub(crate) cooldown_state: HashMap<NodeId, f32>,
+    #[serde(skip)]
+    pub(crate) last_interface_payload: (String, f64, String, [f32; 3]),
+    #[serde(skip)]
     last_dt: f32,
 }
 
 impl BlueprintGraph {
     pub fn new(name: impl Into<String>) -> Self {
+        let name = name.into();
+        let lower = name.to_lowercase();
+        let parent_class = if lower.contains("character") || lower.contains("zombie") || lower.contains("player") && !lower.contains("start") {
+            "Character"
+        } else if lower.contains("widget") || lower.starts_with("wbp_") {
+            "UserWidget"
+        } else if lower.contains("light") || lower.contains("lantern") {
+            "PointLightActor"
+        } else if lower.contains("camera") {
+            "CameraActor"
+        } else if lower.contains("trigger") || lower.contains("zone") {
+            "TriggerVolume"
+        } else {
+            "Actor"
+        }
+        .to_string();
         Self {
-            name: name.into(),
+            name,
+            parent_class,
+            implemented_interfaces: Vec::new(),
             nodes: HashMap::new(),
             links: Vec::new(),
             variables: HashMap::new(),
@@ -390,8 +422,66 @@ impl BlueprintGraph {
             active_delays: HashMap::new(),
             gate_open: HashMap::new(),
             timer_accum: HashMap::new(),
+            cooldown_state: HashMap::new(),
+            last_interface_payload: (String::new(), 0.0, String::new(), [0.0; 3]),
             last_dt: 0.016,
         }
+    }
+
+    /// Creates a UE5 Child Blueprint inheriting this Blueprint's class, Components, Variables, and Interfaces!
+    pub fn create_child_blueprint(&self, child_name: impl Into<String>) -> Self {
+        let child_name = child_name.into();
+        let mut child = Self::new(&child_name);
+        child.parent_class = self.name.clone();
+        child.implemented_interfaces = self.implemented_interfaces.clone();
+        child.components = self.components.clone();
+        child.var_defs = self.var_defs.clone();
+        child.variables = self.variables.clone();
+        let bp_node = child.add_node("Event BeginPlay (Override)", [60.0, 60.0], BlueprintNodeKind::EventBeginPlay);
+        let log_node = child.add_node(
+            format!("Child {} Ready", child_name),
+            [320.0, 60.0],
+            BlueprintNodeKind::PrintLog {
+                message: format!("[Child Blueprint] {} spawned (Parent: {})", child_name, self.name),
+            },
+        );
+        child.connect(bp_node, "exec_out", log_node, "exec_in");
+        child
+    }
+
+    /// Dispatches a decoupled Blueprint Interface message directly to matching `EventOnInterfaceMessage` nodes!
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_interface_message(
+        &mut self,
+        interface_name: &str,
+        function_name: &str,
+        sender: &str,
+        float_val: f64,
+        string_val: &str,
+        vec3_val: [f32; 3],
+        ctx: &EngineContext,
+    ) -> bool {
+        let matching_ids: Vec<NodeId> = self
+            .nodes
+            .iter()
+            .filter_map(|(&id, n)| match &n.kind {
+                BlueprintNodeKind::EventOnInterfaceMessage {
+                    interface_name: i,
+                    function_name: f,
+                } if i.eq_ignore_ascii_case(interface_name) && f.eq_ignore_ascii_case(function_name) => Some(id),
+                _ => None,
+            })
+            .collect();
+        if matching_ids.is_empty() {
+            return false;
+        }
+        self.last_interface_payload = (sender.to_string(), float_val, string_val.to_string(), vec3_val);
+        for id in matching_ids {
+            self.last_executed.insert(id);
+            let mut steps = 0;
+            self.exec_from_pin(id, "exec_out", 0.016, ctx, &mut steps);
+        }
+        true
     }
 
     pub fn add_variable(&mut self, var: BlueprintVariable) {

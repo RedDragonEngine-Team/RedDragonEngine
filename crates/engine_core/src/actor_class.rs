@@ -73,6 +73,40 @@ impl PropertyDef {
     }
 }
 
+/// Method signature declared inside a UE5-style Blueprint Interface (`BPI_*`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InterfaceMethodDef {
+    pub name: String,
+    pub description: String,
+    #[serde(default)]
+    pub has_float_param: bool,
+    #[serde(default)]
+    pub has_string_param: bool,
+    #[serde(default)]
+    pub has_vec3_param: bool,
+}
+
+impl InterfaceMethodDef {
+    pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            has_float_param: true,
+            has_string_param: true,
+            has_vec3_param: false,
+        }
+    }
+}
+
+/// Decoupled UE5 Blueprint Interface (`BPI_Interactable`, `BPI_Damageable`, etc.).
+/// Allows any two Blueprints/Actors to communicate via messages without direct class dependencies.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlueprintInterfaceDef {
+    pub name: String,
+    pub description: String,
+    pub methods: Vec<InterfaceMethodDef>,
+}
+
 /// Full definition of an Engine Class (both native C++/Rust-style base classes and Blueprint subclasses).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClassDef {
@@ -97,6 +131,9 @@ pub struct ClassDef {
     pub default_components: Vec<String>,
     /// Properties declared directly on this class (children automatically inherit parent properties).
     pub properties: Vec<PropertyDef>,
+    /// Blueprint Interfaces (`BPI_*`) implemented by this class (inherited by all subclasses!).
+    #[serde(default)]
+    pub implemented_interfaces: Vec<String>,
     /// Optional Blueprint graph name associated with this class.
     pub blueprint_name: Option<String>,
     /// Content Browser folder where this class asset lives (e.g. "Blueprints", "Classes").
@@ -124,16 +161,19 @@ impl ClassDef {
             default_scale: [1.0, 1.0, 1.0],
             default_components: Vec::new(),
             properties: Vec::new(),
+            implemented_interfaces: Vec::new(),
             blueprint_name: None,
             folder: "Blueprints".into(),
         }
     }
 }
 
-/// Central Unreal-style Class Reflection & Inheritance Registry.
+/// Central Unreal-style Class Reflection, Inheritance & Blueprint Interface Registry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClassRegistry {
     pub classes: BTreeMap<String, ClassDef>,
+    #[serde(default)]
+    pub interfaces: BTreeMap<String, BlueprintInterfaceDef>,
 }
 
 impl Default for ClassRegistry {
@@ -147,6 +187,7 @@ impl ClassRegistry {
     pub fn with_builtin_classes() -> Self {
         let mut reg = Self {
             classes: BTreeMap::new(),
+            interfaces: Self::default_interfaces(),
         };
 
         // 1. UObject — Root of everything
@@ -605,6 +646,122 @@ impl ClassRegistry {
         Ok(def)
     }
 
+    /// Built-in Game-Dev Blueprint Interfaces (UE5 BPI style).
+    pub fn default_interfaces() -> BTreeMap<String, BlueprintInterfaceDef> {
+        let mut map = BTreeMap::new();
+        for bpi in [
+            BlueprintInterfaceDef {
+                name: "BPI_Interactable".into(),
+                description: "Interazione disaccoppiata (porte, oggetti, leve, macchine da scrivere, NPC).".into(),
+                methods: vec![
+                    InterfaceMethodDef::new("OnInteract", "Chiamato quando il giocatore interagisce (es. tasto E)."),
+                    InterfaceMethodDef::new("GetInteractPrompt", "Restituisce il testo del prompt HUD di interazione."),
+                ],
+            },
+            BlueprintInterfaceDef {
+                name: "BPI_Damageable".into(),
+                description: "Gestione danni, armature e morte senza dipendere dalla classe del nemico o player.".into(),
+                methods: vec![
+                    InterfaceMethodDef::new("ApplyDamage", "Applica danno (Float = quantità, String = tipo danno)."),
+                    InterfaceMethodDef::new("OnDeath", "Notifica che l'entità ha raggiunto 0 HP."),
+                ],
+            },
+            BlueprintInterfaceDef {
+                name: "BPI_Triggerable".into(),
+                description: "Attivazione generica di trappole, luci, ascensori, porte e zone telecamera.".into(),
+                methods: vec![
+                    InterfaceMethodDef::new("OnTriggerEnter", "Attivato quando un Actor entra nella zona."),
+                    InterfaceMethodDef::new("OnTriggerExit", "Attivato quando un Actor esce dalla zona."),
+                ],
+            },
+            BlueprintInterfaceDef {
+                name: "BPI_Saveable".into(),
+                description: "Salvataggio e ripristino stato persistente per qualsiasi Actor del livello.".into(),
+                methods: vec![
+                    InterfaceMethodDef::new("OnSaveState", "Serializza lo stato dell'Actor nello slot di salvataggio."),
+                    InterfaceMethodDef::new("OnLoadState", "Ripristina lo stato salvato al caricamento."),
+                ],
+            },
+            BlueprintInterfaceDef {
+                name: "BPI_InventoryItem".into(),
+                description: "Oggetti raccoglibili, consumabili ed equipaggiabili (armi, cure, chiavi).".into(),
+                methods: vec![
+                    InterfaceMethodDef::new("OnPickup", "Chiamato quando l'oggetto viene raccolto."),
+                    InterfaceMethodDef::new("OnUse", "Chiamato quando il giocatore usa l'oggetto dall'inventario."),
+                ],
+            },
+        ] {
+            map.insert(bpi.name.clone(), bpi);
+        }
+        map
+    }
+
+    /// Registers a new custom Blueprint Interface (`BPI_*`).
+    pub fn register_interface(&mut self, bpi: BlueprintInterfaceDef) {
+        self.interfaces.insert(bpi.name.clone(), bpi);
+    }
+
+    /// Safely changes the parent class of `class_name`, preventing inheritance cycles.
+    pub fn reparent_class(&mut self, class_name: &str, new_parent: &str) -> anyhow::Result<()> {
+        if class_name == new_parent {
+            anyhow::bail!("A class cannot inherit from itself");
+        }
+        if !self.classes.contains_key(new_parent) {
+            anyhow::bail!("Parent class '{}' not found", new_parent);
+        }
+        // Prevent cycles: new_parent must NOT already inherit from class_name!
+        if self.is_a(new_parent, class_name) {
+            anyhow::bail!("Inheritance cycle detected: '{}' already inherits from '{}'", new_parent, class_name);
+        }
+        if let Some(def) = self.classes.get_mut(class_name) {
+            def.parent = Some(new_parent.to_string());
+        } else {
+            let mut def = ClassDef::new(class_name, Some(new_parent), ClassCategory::Custom, "Blueprint Class");
+            def.blueprint_name = Some(class_name.to_string());
+            self.register(def);
+        }
+        Ok(())
+    }
+
+    /// Synchronizes a Blueprint's implemented interfaces into its ClassDef (auto-registering if needed).
+    pub fn set_class_interfaces(&mut self, class_name: &str, parent_class: &str, interfaces: &[String]) {
+        if !self.classes.contains_key(class_name) {
+            let parent = if self.classes.contains_key(parent_class) {
+                Some(parent_class)
+            } else {
+                Some("Actor")
+            };
+            let mut def = ClassDef::new(class_name, parent, ClassCategory::Custom, "Blueprint Class");
+            def.blueprint_name = Some(class_name.to_string());
+            self.register(def);
+        }
+        if let Some(def) = self.classes.get_mut(class_name) {
+            def.implemented_interfaces = interfaces.to_vec();
+        }
+    }
+
+    /// Returns ALL Blueprint Interfaces implemented by `class_name` AND any of its ancestor classes!
+    pub fn resolved_interfaces(&self, class_name: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for cname in self.inheritance_chain(class_name) {
+            if let Some(def) = self.classes.get(&cname) {
+                for iface in &def.implemented_interfaces {
+                    if !out.contains(iface) {
+                        out.push(iface.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Checks whether `class_name` (or any parent class in its hierarchy) implements `interface_name`.
+    pub fn implements_interface(&self, class_name: &str, interface_name: &str) -> bool {
+        self.resolved_interfaces(class_name)
+            .iter()
+            .any(|i| i.eq_ignore_ascii_case(interface_name))
+    }
+
     /// Spawns a live `Entity` instance of any placeable class, populating its `class_name`,
     /// inherited default components, inherited properties, mesh/material, and tags.
     pub fn instantiate_entity(
@@ -693,5 +850,14 @@ mod tests {
         let props = ent.components.get("_Properties").unwrap();
         assert_eq!(props.get("MaxWalkSpeed").and_then(|v| v.as_f64()), Some(5.5));
         assert_eq!(props.get("bHiddenInGame").and_then(|v| v.as_bool()), Some(false));
+
+        // Verify Blueprint Interface inheritance & cycle-safe reparenting!
+        reg.set_class_interfaces("BP_Hero", "Character", &["BPI_Damageable".into(), "BPI_Interactable".into()]);
+        assert!(reg.implements_interface("BP_Hero", "BPI_Damageable"));
+        assert!(reg.implements_interface("BP_BossHero", "BPI_Damageable"));
+        assert!(reg.implements_interface("BP_BossHero", "BPI_Interactable"));
+        assert!(!reg.implements_interface("BP_BossHero", "BPI_Saveable"));
+        // Cycle detection: BP_Hero cannot reparent to its own child BP_BossHero!
+        assert!(reg.reparent_class("BP_Hero", "BP_BossHero").is_err());
     }
 }
