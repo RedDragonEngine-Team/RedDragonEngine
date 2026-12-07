@@ -135,8 +135,11 @@ pub fn draw_blueprint_3d_viewport(
         }
     }
 
-    // 3. Gather Blueprint Meshes from `ctx.meshes` (matching World instance mesh, Remy, Zombie, or fallback cube)
+    // 3. Gather Blueprint Meshes from `ctx.meshes` (FirstPerson = camera-only, ThirdPerson = character + SpringArm + camera, Zombie, or static mesh)
     let lower_bp = bp_name.to_lowercase();
+    let is_first_person = lower_bp.contains("firstperson") || lower_bp.contains("fps");
+    let is_third_person = !is_first_person
+        && (lower_bp.contains("thirdperson") || lower_bp.contains("character") || lower_bp.contains("player"));
     let mut preview_meshes: Vec<(engine_core::mesh::MeshData, Color32)> = Vec::new();
     let world_mesh_match: Option<String> = {
         let w = ctx.world.read();
@@ -145,7 +148,7 @@ pub fn draw_blueprint_3d_viewport(
             .find(|e| e.class_name == bp_name || e.name == bp_name)
             .and_then(|e| e.mesh.clone())
     };
-    {
+    if !is_first_person {
         let meshes = ctx.meshes.read();
         if lower_bp.contains("zombie") {
             let prefix = meshes
@@ -161,7 +164,7 @@ pub fn draw_blueprint_3d_viewport(
                     preview_meshes.push((m.clone(), Color32::from_rgb(138, 152, 128)));
                 }
             }
-        } else if lower_bp.contains("character") || lower_bp.contains("player") {
+        } else if is_third_person {
             for (k, m) in meshes.iter() {
                 if k.starts_with("Remy_") {
                     let col = if k.to_lowercase().contains("top") {
@@ -189,67 +192,148 @@ pub fn draw_blueprint_3d_viewport(
     }
 
     // Normalize preview meshes so they sit neatly on Y=0 with height ~1.80m
-    let mut min_b = Vec3::splat(f32::INFINITY);
-    let mut max_b = Vec3::splat(f32::NEG_INFINITY);
-    for (m, _) in &preview_meshes {
-        let a = m.aabb();
-        min_b = min_b.min(a.min);
-        max_b = max_b.max(a.max);
-    }
-    let raw_h = (max_b.y - min_b.y).max(0.01);
-    let norm_scale = 1.80 / raw_h;
-    let center_xz = Vec3::new((min_b.x + max_b.x) * 0.5, min_b.y, (min_b.z + max_b.z) * 0.5);
-
-    // Collect & Z-sort triangles (strided gracefully for 60+ FPS even on 20k-tri characters!)
-    let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
-    let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity(1400);
     let total_tris: usize = preview_meshes.iter().map(|(m, _)| m.indices.len() / 3).sum();
-    let stride = (total_tris / 950).max(1);
+    if !preview_meshes.is_empty() {
+        let mut min_b = Vec3::splat(f32::INFINITY);
+        let mut max_b = Vec3::splat(f32::NEG_INFINITY);
+        for (m, _) in &preview_meshes {
+            let a = m.aabb();
+            min_b = min_b.min(a.min);
+            max_b = max_b.max(a.max);
+        }
+        let raw_h = (max_b.y - min_b.y).max(0.01);
+        let norm_scale = 1.80 / raw_h;
+        let center_xz = Vec3::new((min_b.x + max_b.x) * 0.5, min_b.y, (min_b.z + max_b.z) * 0.5);
 
-    for (m, base_col) in &preview_meshes {
-        let tri_cnt = m.indices.len() / 3;
-        for ti in (0..tri_cnt).step_by(stride) {
-            let i0 = m.indices[ti * 3] as usize;
-            let i1 = m.indices[ti * 3 + 1] as usize;
-            let i2 = m.indices[ti * 3 + 2] as usize;
-            if i0 >= m.vertices.len() || i1 >= m.vertices.len() || i2 >= m.vertices.len() {
-                continue;
-            }
-            let v0 = (Vec3::from_array(m.vertices[i0].position) - center_xz) * norm_scale;
-            let v1 = (Vec3::from_array(m.vertices[i1].position) - center_xz) * norm_scale;
-            let v2 = (Vec3::from_array(m.vertices[i2].position) - center_xz) * norm_scale;
+        // Render full solid mesh without sparse confetti holes (backface culling halves triangle count)
+        let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
+        let stride = if total_tris > 45_000 { 2 } else { 1 };
+        let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity((total_tris / (stride * 2)).max(256));
 
-            let n = (v1 - v0).cross(v2 - v0).normalize_or_zero();
-            let centroid = (v0 + v1 + v2) / 3.0;
-            // Backface culling in Lit mode
-            if !state.wireframe && n.dot(cam_pos - centroid) < -0.05 {
-                continue;
+        for (m, base_col) in &preview_meshes {
+            let tri_cnt = m.indices.len() / 3;
+            for ti in (0..tri_cnt).step_by(stride) {
+                let i0 = m.indices[ti * 3] as usize;
+                let i1 = m.indices[ti * 3 + 1] as usize;
+                let i2 = m.indices[ti * 3 + 2] as usize;
+                if i0 >= m.vertices.len() || i1 >= m.vertices.len() || i2 >= m.vertices.len() {
+                    continue;
+                }
+                let v0 = (Vec3::from_array(m.vertices[i0].position) - center_xz) * norm_scale;
+                let v1 = (Vec3::from_array(m.vertices[i1].position) - center_xz) * norm_scale;
+                let v2 = (Vec3::from_array(m.vertices[i2].position) - center_xz) * norm_scale;
+
+                let n = (v1 - v0).cross(v2 - v0).normalize_or_zero();
+                let centroid = (v0 + v1 + v2) / 3.0;
+                if !state.wireframe && n.dot(cam_pos - centroid) < -0.05 {
+                    continue;
+                }
+                let (Some((p0, z0)), Some((p1, z1)), Some((p2, z2))) = (project(v0), project(v1), project(v2)) else {
+                    continue;
+                };
+                let avg_z = (z0 + z1 + z2) / 3.0;
+                let ndl = n.dot(light_dir).max(0.0);
+                let hemi = 0.28 + 0.72 * ndl;
+                let col = Color32::from_rgb(
+                    ((base_col.r() as f32 * hemi).min(255.0)) as u8,
+                    ((base_col.g() as f32 * hemi).min(255.0)) as u8,
+                    ((base_col.b() as f32 * hemi).min(255.0)) as u8,
+                );
+                tris.push((avg_z, [p0, p1, p2], col));
             }
-            let (Some((p0, z0)), Some((p1, z1)), Some((p2, z2))) = (project(v0), project(v1), project(v2)) else {
-                continue;
-            };
-            let avg_z = (z0 + z1 + z2) / 3.0;
-            let ndl = n.dot(light_dir).max(0.0);
-            let hemi = 0.28 + 0.72 * ndl;
-            let col = Color32::from_rgb(
-                ((base_col.r() as f32 * hemi).min(255.0)) as u8,
-                ((base_col.g() as f32 * hemi).min(255.0)) as u8,
-                ((base_col.b() as f32 * hemi).min(255.0)) as u8,
-            );
-            tris.push((avg_z, [p0, p1, p2], col));
+        }
+        tris.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+        for (_, pts, col) in tris {
+            if state.wireframe {
+                let wc = Color32::from_rgba_unmultiplied(64, 212, 255, 190);
+                p.line_segment([pts[0], pts[1]], Stroke::new(1.0_f32, wc));
+                p.line_segment([pts[1], pts[2]], Stroke::new(1.0_f32, wc));
+                p.line_segment([pts[2], pts[0]], Stroke::new(1.0_f32, wc));
+            } else {
+                p.add(Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
+            }
         }
     }
-    tris.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    for (_, pts, col) in tris {
-        if state.wireframe {
-            let wc = Color32::from_rgba_unmultiplied(64, 212, 255, 190);
-            p.line_segment([pts[0], pts[1]], Stroke::new(1.0_f32, wc));
-            p.line_segment([pts[1], pts[2]], Stroke::new(1.0_f32, wc));
-            p.line_segment([pts[2], pts[0]], Stroke::new(1.0_f32, wc));
-        } else {
-            p.add(Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
+    // 3b. UE5 3D Camera Component (+ SpringArm boom for ThirdPerson, eye-level Camera for FirstPerson)
+    let draw_camera_3d = |cam_origin: Vec3, forward: Vec3, label: &str| {
+        let fwd = forward.normalize_or_zero();
+        let right = fwd.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(fwd).normalize_or_zero();
+
+        // Camera body wireframe box (0.26m x 0.18m x 0.34m)
+        let hx = right * 0.13;
+        let hy = up * 0.09;
+        let hz = fwd * 0.17;
+        let corners = [
+            cam_origin - hx - hy - hz,
+            cam_origin + hx - hy - hz,
+            cam_origin + hx + hy - hz,
+            cam_origin - hx + hy - hz,
+            cam_origin - hx - hy + hz,
+            cam_origin + hx - hy + hz,
+            cam_origin + hx + hy + hz,
+            cam_origin - hx + hy + hz,
+        ];
+        let body_stroke = Stroke::new(1.8_f32, Color32::from_rgb(225, 232, 245));
+        let edges = [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ];
+        for (a, b) in edges {
+            if let (Some((pa, _)), Some((pb, _))) = (project(corners[a]), project(corners[b])) {
+                p.line_segment([pa, pb], body_stroke);
+            }
         }
+
+        // Camera lens frustum pyramid pointing along `fwd`
+        let lens_tip = cam_origin + fwd * 0.18;
+        let far_center = lens_tip + fwd * 0.85;
+        let fw = right * 0.42;
+        let fh = up * 0.25;
+        let far_pts = [
+            far_center - fw - fh,
+            far_center + fw - fh,
+            far_center + fw + fh,
+            far_center - fw + fh,
+        ];
+        let frustum_stroke = Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(92, 198, 255, 220));
+        if let Some((tip_2d, _)) = project(lens_tip) {
+            for &fp in &far_pts {
+                if let Some((fp_2d, _)) = project(fp) {
+                    p.line_segment([tip_2d, fp_2d], frustum_stroke);
+                }
+            }
+        }
+        for i in 0..4 {
+            if let (Some((a, _)), Some((b, _))) = (project(far_pts[i]), project(far_pts[(i + 1) % 4])) {
+                p.line_segment([a, b], frustum_stroke);
+            }
+        }
+        if let Some((lbl_pos, _)) = project(cam_origin + up * 0.22) {
+            p.text(
+                lbl_pos,
+                Align2::CENTER_BOTTOM,
+                label,
+                FontId::proportional(11.0),
+                Color32::from_rgb(130, 214, 255),
+            );
+        }
+    };
+
+    if is_first_person {
+        // Eye-level FirstPersonCamera inside the capsule looking forward (-Z)
+        draw_camera_3d(Vec3::new(0.0, 1.55, 0.0), -Vec3::Z, "FirstPersonCamera");
+    } else if is_third_person {
+        // UE5 Red SpringArm boom from shoulder pivot to over-the-shoulder FollowCamera
+        let pivot = Vec3::new(0.0, 1.42, 0.0);
+        let follow_cam = Vec3::new(0.35, 1.80, 1.85);
+        if let (Some((a, _)), Some((b, _))) = (project(pivot), project(follow_cam)) {
+            p.line_segment([a, b], Stroke::new(2.2_f32, Color32::from_rgb(235, 72, 72)));
+        }
+        draw_camera_3d(follow_cam, (pivot - follow_cam).normalize(), "FollowCamera");
     }
 
     // 4. UE5 Cyan Collision Capsule Overlay
