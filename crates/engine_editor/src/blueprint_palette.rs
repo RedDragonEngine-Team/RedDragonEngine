@@ -370,6 +370,17 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Engine | Input & Time", "Set Time Dilation (Slow-Mo)", BlueprintNodeKind::SetTimeDilation { scale: 0.35 }),
         ("Engine | Input & Time", "Get Delta Time (dt)", BlueprintNodeKind::GetDeltaTime),
         ("Engine | Input & Time", "Get Game Time (s)", BlueprintNodeKind::GetGameTime),
+        // === PRE-RENDERED BACKGROUNDS & FIXED CAMERAS (RE GC STYLE) ===
+        ("Pre-Rendered & Fixed Camera", "Event On Camera Zone Changed", BlueprintNodeKind::EventOnCameraZoneChanged),
+        ("Pre-Rendered & Fixed Camera", "Set Pre-Rendered Mode (On/Off)", BlueprintNodeKind::SetPreRenderedMode { enabled: true }),
+        ("Pre-Rendered & Fixed Camera", "Set Pre-Rendered Plate & Depth Mask", BlueprintNodeKind::SetPreRenderedPlate { plate_path: "assets/prerendered/victorian_library/cam01_entry.png".into(), depth_mask_path: String::new() }),
+        ("Pre-Rendered & Fixed Camera", "Add Fixed Camera Trigger Zone", BlueprintNodeKind::AddFixedCameraZone { zone_id: "cam_custom_01".into(), plate_path: "assets/prerendered/victorian_library/cam01_entry.png".into(), fov_deg: 44.0 }),
+        ("Pre-Rendered & Fixed Camera", "Set Fixed Camera Transform & FOV", BlueprintNodeKind::SetFixedCamera { fov_deg: 44.0 }),
+        ("Pre-Rendered & Fixed Camera", "Get Active Camera Zone ID", BlueprintNodeKind::GetActiveCameraZone),
+        ("Pre-Rendered & Fixed Camera", "Is Player In Camera Zone", BlueprintNodeKind::IsPlayerInCameraZone { zone_id: "cam01_entry".into() }),
+        ("Pre-Rendered & Fixed Camera", "Set Shadow-Catcher Opacity", BlueprintNodeKind::SetShadowCatcherOpacity { opacity: 0.80 }),
+        ("Pre-Rendered & Fixed Camera", "Set Zone Light Flicker (Lantern/Fire)", BlueprintNodeKind::SetZoneLightFlicker { light_name: "PointLight_Lantern".into(), speed: 6.5, amount: 0.16 }),
+        ("Pre-Rendered & Fixed Camera", "Trigger Fixed Camera Cut", BlueprintNodeKind::TriggerCameraCut { zone_id: "cam02_fireplace".into(), fade_s: 0.0 }),
     ]
 }
 
@@ -575,5 +586,16 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetTimeDilation { .. } => "Modifica la velocità del tempo di gioco (es. 0.35 per slow-motion).",
         GetDeltaTime => "Restituisce il Delta Time (`dt` in secondi) del frame corrente.",
         GetGameTime => "Restituisce il tempo totale di gioco trascorso in secondi.",
+        // Pre-Rendered Backgrounds & Fixed Cameras
+        EventOnCameraZoneChanged => "Evento attivato automaticamente quando il giocatore entra in una nuova zona trigger di telecamera fissa.",
+        SetPreRenderedMode { .. } => "Attiva o disattiva la modalità fondali prerenderizzati 2D + Z-depth Vulkan (stile Resident Evil GameCube).",
+        SetPreRenderedPlate { .. } => "Cambia istantaneamente (0 ms via cache GPU) il fondale 2D prerenderizzato e la sua maschera di profondità.",
+        AddFixedCameraZone { .. } => "Crea e registra dinamicamente una nuova zona trigger AABB con telecamera fissa e fondale 2D dedicato.",
+        SetFixedCamera { .. } => "Imposta posizione, punto mirato (Target) e FOV della telecamera fissa attiva.",
+        GetActiveCameraZone => "Restituisce l'ID (String) della zona di telecamera fissa attualmente attiva.",
+        IsPlayerInCameraZone { .. } => "Verifica se il giocatore si trova attualmente dentro una specifica zona trigger di telecamera fissa.",
+        SetShadowCatcherOpacity { .. } => "Regola l'intensità (0.0–1.0) delle ombre dinamiche 3D proiettate sul pavimento 2D prerenderizzato.",
+        SetZoneLightFlicker { .. } => "Imposta velocità e intensità del tremolio dinamico di una luce della zona (lanterna a olio, camino, candele).",
+        TriggerCameraCut { .. } => "Forza uno stacco di telecamera immediato (o con dissolvenza) verso una specifica zona/inquadratura fissa.",
     }
 }

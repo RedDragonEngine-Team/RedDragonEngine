@@ -255,6 +255,18 @@ pub enum BlueprintNodeKind {
     SetTimeDilation { scale: f32 },
     GetDeltaTime,
     GetGameTime,
+
+    // Pre-Rendered Backgrounds & Fixed Camera (Resident Evil GameCube Style)
+    EventOnCameraZoneChanged,
+    SetPreRenderedMode { enabled: bool },
+    SetPreRenderedPlate { plate_path: String, depth_mask_path: String },
+    AddFixedCameraZone { zone_id: String, plate_path: String, fov_deg: f32 },
+    SetFixedCamera { fov_deg: f32 },
+    GetActiveCameraZone,
+    IsPlayerInCameraZone { zone_id: String },
+    SetShadowCatcherOpacity { opacity: f32 },
+    SetZoneLightFlicker { light_name: String, speed: f32, amount: f32 },
+    TriggerCameraCut { zone_id: String, fade_s: f32 },
 }
 
 impl BlueprintNodeKind {

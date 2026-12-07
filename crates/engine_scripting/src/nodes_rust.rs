@@ -193,6 +193,71 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         GetInputAxis { .. } => (vec![], vec![PinDef::new("out", "Axis", Float)]),
         IsKeyDown { .. } => (vec![], vec![PinDef::new("out", "Down", Bool)]),
         GetDeltaTime | GetGameTime => (vec![], vec![PinDef::new("out", "Sec", Float)]),
+
+        // Pre-Rendered Backgrounds & Fixed Camera (Resident Evil GC Style)
+        EventOnCameraZoneChanged => (
+            vec![],
+            vec![
+                PinDef::new("exec_out", "Exec", Exec),
+                PinDef::new("zone_id", "ZoneId", String),
+                PinDef::new("plate_path", "PlatePath", String),
+            ],
+        ),
+        SetPreRenderedMode { .. } => (
+            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("enabled", "Enabled", Bool)],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetPreRenderedPlate { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("plate_path", "PlatePath", String),
+                PinDef::new("depth_mask_path", "DepthMask", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        AddFixedCameraZone { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("trigger_min", "TriggerMin", Vec3),
+                PinDef::new("trigger_max", "TriggerMax", Vec3),
+                PinDef::new("camera_pos", "CamPos", Vec3),
+                PinDef::new("camera_target", "CamTarget", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetFixedCamera { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("camera_pos", "CamPos", Vec3),
+                PinDef::new("camera_target", "CamTarget", Vec3),
+                PinDef::new("fov", "FOV", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        GetActiveCameraZone => (vec![], vec![PinDef::new("out", "ZoneId", String)]),
+        IsPlayerInCameraZone { .. } => (
+            vec![PinDef::new("zone_id", "ZoneId", String)],
+            vec![PinDef::new("out", "Inside", Bool)],
+        ),
+        SetShadowCatcherOpacity { .. } => (
+            vec![PinDef::new("exec_in", "In", Exec), PinDef::new("opacity", "Opacity", Float)],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetZoneLightFlicker { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("speed", "Speed", Float),
+                PinDef::new("amount", "Amount", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        TriggerCameraCut { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("zone_id", "ZoneId", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
         _ => (
             vec![PinDef::new("exec_in", "In", Exec)],
             vec![PinDef::new("exec_out", "Out", Exec)],
