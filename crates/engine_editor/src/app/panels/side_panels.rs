@@ -197,7 +197,8 @@ impl EditorApp {
                                 let id = self.spawn_player_start(Vec3::new(0.0, 0.0, 1.5), Quat::IDENTITY);
                                 self.selected_entity = Some(id);
                             }
-                            if matches(3, "BP_ZombieEnemy", "Reusable Animated Zombie AI Enemy")
+                            if self.current_project.template == "SurvivalHorror"
+                                && matches(3, "BP_ZombieEnemy", "Reusable Animated Zombie AI Enemy")
                                 && ue5_panels::draw_place_actor_card_v2(
                                     ui,
                                     ue5_panels::ActorIconKind::Enemy,

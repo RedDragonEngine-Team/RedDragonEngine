@@ -3,6 +3,7 @@
 
 mod bench;
 mod bench_anim;
+mod bench_bp;
 mod bench_camera;
 mod bench_collision;
 mod bench_env;
@@ -218,6 +219,8 @@ enum Commands {
     BenchCamera,
     /// Run repeatable Release benchmarks and all 5 integrated scenarios for Environment, Material, Audio & Destruction.
     BenchEnv,
+    /// Run repeatable Release benchmarks for the Full Rust-to-Node UE5 Blueprint System (Borrow Checker, Codegen, IR VM).
+    BenchBp,
 }
 
 fn send_live_rpc(addr: &str, req: &Value) -> anyhow::Result<Value> {
@@ -634,6 +637,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BenchEnv => {
             bench_env::run_environment_material_audio_destruction_benchmark();
+        }
+        Commands::BenchBp => {
+            bench_bp::run_rust_blueprint_benchmark();
         }
     }
     Ok(())

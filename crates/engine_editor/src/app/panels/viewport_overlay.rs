@@ -44,10 +44,17 @@ impl EditorApp {
                     );
                     self.viewport_rect_logical = vp_rect;
 
-                    // Floating UE5 / OrangeEngine Viewport Header Bar (Perspective | Lit | GI | Show  ...  Tools | Snaps)
+                    // Floating UE5 Viewport Header Bar (responsive: dynamic threshold for Landscape Sculpt/Foliage tools so pills NEVER overlap!)
+                    let single_row_min_w = if self.landscape_state.mode != landscape_tools::LandscapeMode::Off {
+                        1380.0
+                    } else {
+                        1120.0
+                    };
+                    let compact_two_rows = vp_rect.width() < single_row_min_w;
+                    let bar_h = if compact_two_rows { 60.0 } else { 28.0 };
                     let bar_rect = egui::Rect::from_min_size(
                         vp_rect.min + egui::vec2(8.0, 6.0),
-                        egui::vec2((vp_rect.width() - 16.0).max(100.0), 28.0),
+                        egui::vec2((vp_rect.width() - 16.0).max(100.0), bar_h),
                     );
                     self.viewport_bar_rect = bar_rect;
                     let over_floating_win = ui_ctx
@@ -58,13 +65,13 @@ impl EditorApp {
                         && !bar_rect.contains(self.mouse_pos)
                         && !over_floating_win;
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
-                        ui.horizontal(|ui| {
-                            let pill = egui::Frame::none()
-                                .fill(Color32::from_rgba_unmultiplied(22, 22, 25, 225))
-                                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 66, 74, 190)))
-                                .rounding(egui::Rounding::same(4.0))
-                                .inner_margin(egui::Margin::symmetric(7.0, 2.0));
+                        let pill = egui::Frame::none()
+                            .fill(Color32::from_rgba_unmultiplied(22, 22, 25, 225))
+                            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 66, 74, 190)))
+                            .rounding(egui::Rounding::same(4.0))
+                            .inner_margin(egui::Margin::symmetric(7.0, 2.0));
 
+                        let draw_left_pill = |app: &mut EditorApp, ui: &mut egui::Ui| {
                             pill.show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 5.0;
@@ -74,7 +81,7 @@ impl EditorApp {
                                     ui.painter().line_segment([pr.center_bottom() - egui::vec2(0.0, 2.0), pr.center_top() + egui::vec2(0.0, 2.0)], egui::Stroke::new(1.0_f32, theme::UE5_TEXT_MUTED));
                                     ui.label(egui::RichText::new("Perspective").size(11.5).color(Color32::from_rgb(228, 230, 236)));
                                     ui.separator();
-                                    if let Some(r) = self.renderer.as_mut() {
+                                    if let Some(r) = app.renderer.as_mut() {
                                         // Lit sphere icon
                                         let (lr, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
                                         ui.painter().circle_filled(lr.center(), 5.5, Color32::from_rgb(185, 194, 210));
@@ -103,154 +110,172 @@ impl EditorApp {
                                         });
                                     }
                                     ui.menu_button("Show", |ui| {
-                                        ui.checkbox(&mut self.show_gizmo, "Transform Gizmos");
-                                        ui.checkbox(&mut self.show_hud_overlay, "UMG HUD");
+                                        ui.checkbox(&mut app.show_gizmo, "Transform Gizmos");
+                                        ui.checkbox(&mut app.show_hud_overlay, "UMG HUD");
                                     });
                                     ui.separator();
                                     landscape_tools::draw_landscape_controls(
                                         ui,
-                                        &mut self.landscape_state,
-                                        &mut self.terrain,
-                                        &self.ctx,
+                                        &mut app.landscape_state,
+                                        &mut app.terrain,
+                                        &app.ctx,
                                     );
                                 });
                             });
+                        };
 
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill.show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 3.0;
-                                        // UE5 Camera Fly Speed selector
-                                        ui.menu_button(format!("Cam {:.0}", self.camera_fly_speed), |ui| {
-                                            ui.small("Viewport Camera Speed");
-                                            for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
-                                                if ui.selectable_label((self.camera_fly_speed - spd).abs() < 0.5, lbl).clicked() {
-                                                    self.camera_fly_speed = spd;
-                                                    ui.close_menu();
-                                                }
+                        let draw_right_pill = |app: &mut EditorApp, ui: &mut egui::Ui| {
+                            pill.show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 3.0;
+                                    // UE5 Camera Fly Speed selector
+                                    ui.menu_button(format!("Cam {:.0}", app.camera_fly_speed), |ui| {
+                                        ui.small("Viewport Camera Speed");
+                                        for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
+                                            if ui.selectable_label((app.camera_fly_speed - spd).abs() < 0.5, lbl).clicked() {
+                                                app.camera_fly_speed = spd;
+                                                ui.close_menu();
                                             }
-                                        });
-                                        // Scale Snap
-                                        let sc_lbl = if self.scale_snap <= 0.001 {
-                                            "S:Off".to_string()
-                                        } else {
-                                            format!("S:{:.2}", self.scale_snap)
-                                        };
-                                        ui.menu_button(sc_lbl, |ui| {
-                                            ui.small("Scale Snap");
-                                            for (lbl, v) in [("Off", 0.0), ("0.10", 0.1), ("0.25", 0.25), ("0.50", 0.5)] {
-                                                if ui.button(lbl).clicked() { self.scale_snap = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // Rotation Snap
-                                        let rot_lbl = if self.rot_snap_deg <= 0.1 {
-                                            "R:Off".to_string()
-                                        } else {
-                                            format!("{:.0}°", self.rot_snap_deg)
-                                        };
-                                        ui.menu_button(rot_lbl, |ui| {
-                                            ui.small("Rotation Snap");
-                                            for (lbl, v) in [("Off", 0.0), ("5°", 5.0), ("15°", 15.0), ("30°", 30.0), ("45°", 45.0), ("90°", 90.0)] {
-                                                if ui.button(lbl).clicked() { self.rot_snap_deg = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // Grid Location Snap
-                                        let snap_lbl = if self.grid_snap <= 0.001 {
-                                            "G:Off".to_string()
-                                        } else {
-                                            format!("{:.2}m", self.grid_snap)
-                                        };
-                                        ui.menu_button(snap_lbl, |ui| {
-                                            ui.small("Location Grid Snap");
-                                            for (lbl, v) in [("Off (Smooth)", 0.0), ("0.10 m", 0.1), ("0.25 m", 0.25), ("0.50 m", 0.5), ("1.00 m", 1.0)] {
-                                                if ui.button(lbl).clicked() { self.grid_snap = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // World / Local Coordinate Space vector icon toggle
-                                        let (sp_rect, sp_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
-                                        let is_local = self.gizmo_space == gizmo::GizmoSpace::Local;
-                                        ui.painter().rect_filled(
-                                            sp_rect,
-                                            3.0,
-                                            if is_local { theme::UE5_ACCENT } else if sp_resp.hovered() { Color32::from_rgb(52, 56, 64) } else { Color32::from_rgb(38, 40, 46) },
-                                        );
-                                        let sc = sp_rect.center();
-                                        let fg = Color32::WHITE;
-                                        if is_local {
-                                            ui.painter().rect_stroke(egui::Rect::from_center_size(sc, egui::vec2(10.0, 10.0)), 1.5, egui::Stroke::new(1.4_f32, fg));
-                                        } else {
-                                            ui.painter().circle_stroke(sc, 5.5, egui::Stroke::new(1.3_f32, fg));
-                                            ui.painter().line_segment([sc + egui::vec2(-5.5, 0.0), sc + egui::vec2(5.5, 0.0)], egui::Stroke::new(1.0_f32, fg));
-                                            ui.painter().line_segment([sc + egui::vec2(0.0, -5.5), sc + egui::vec2(0.0, 5.5)], egui::Stroke::new(1.0_f32, fg));
-                                        }
-                                        if sp_resp.on_hover_text(format!("Coordinate Space: {} (Click to Toggle World / Local)", self.gizmo_space.label())).clicked() {
-                                            self.gizmo_space = match self.gizmo_space {
-                                                gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
-                                                gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
-                                            };
-                                        }
-                                        ui.separator();
-
-                                        // UE5 Vector Icon Buttons: Scale, Rotate, Move, Select (RTL order)
-                                        let draw_gizmo_icon_btn = |ui: &mut egui::Ui, tool: GizmoTool, active: bool, tip: &str| -> bool {
-                                            let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
-                                            let bg = if active {
-                                                theme::UE5_ACCENT
-                                            } else if resp.hovered() {
-                                                Color32::from_rgb(52, 56, 64)
-                                            } else {
-                                                Color32::TRANSPARENT
-                                            };
-                                            ui.painter().rect_filled(r, 3.0, bg);
-                                            let c = r.center();
-                                            let col = if active { Color32::WHITE } else { Color32::from_rgb(206, 210, 218) };
-                                            let st = egui::Stroke::new(1.5_f32, col);
-                                            match tool {
-                                                GizmoTool::Select => {
-                                                    let pts = vec![
-                                                        egui::pos2(c.x - 4.0, c.y - 6.0),
-                                                        egui::pos2(c.x + 4.5, c.y + 1.5),
-                                                        egui::pos2(c.x + 0.5, c.y + 2.0),
-                                                        egui::pos2(c.x - 1.5, c.y + 6.0),
-                                                    ];
-                                                    ui.painter().add(egui::Shape::convex_polygon(pts, col, egui::Stroke::NONE));
-                                                }
-                                                GizmoTool::Translate => {
-                                                    // 4-way move arrows
-                                                    ui.painter().line_segment([c + egui::vec2(-6.0, 0.0), c + egui::vec2(6.0, 0.0)], st);
-                                                    ui.painter().line_segment([c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 6.0)], st);
-                                                    for d in [egui::vec2(6.0, 0.0), egui::vec2(-6.0, 0.0), egui::vec2(0.0, 6.0), egui::vec2(0.0, -6.0)] {
-                                                        ui.painter().circle_filled(c + d, 1.8, col);
-                                                    }
-                                                }
-                                                GizmoTool::Rotate => {
-                                                    ui.painter().circle_stroke(c, 5.5, st);
-                                                    ui.painter().circle_filled(c + egui::vec2(5.5, 0.0), 2.0, col);
-                                                }
-                                                GizmoTool::Scale => {
-                                                    ui.painter().rect_stroke(egui::Rect::from_center_size(c + egui::vec2(-2.0, 2.0), egui::vec2(6.5, 6.5)), 1.0, st);
-                                                    ui.painter().line_segment([c + egui::vec2(0.5, -0.5), c + egui::vec2(5.5, -5.5)], st);
-                                                    ui.painter().rect_filled(egui::Rect::from_center_size(c + egui::vec2(5.0, -5.0), egui::vec2(3.5, 3.5)), 0.5, col);
-                                                }
-                                            }
-                                            resp.on_hover_text(tip).clicked()
-                                        };
-                                        if draw_gizmo_icon_btn(ui, GizmoTool::Scale, self.gizmo_tool == GizmoTool::Scale, "Scale Tool (R)") {
-                                            self.gizmo_tool = GizmoTool::Scale;
-                                        }
-                                        if draw_gizmo_icon_btn(ui, GizmoTool::Rotate, self.gizmo_tool == GizmoTool::Rotate, "Rotate Tool (E)") {
-                                            self.gizmo_tool = GizmoTool::Rotate;
-                                        }
-                                        if draw_gizmo_icon_btn(ui, GizmoTool::Translate, self.gizmo_tool == GizmoTool::Translate, "Move / Translate Tool (W)") {
-                                            self.gizmo_tool = GizmoTool::Translate;
-                                        }
-                                        if draw_gizmo_icon_btn(ui, GizmoTool::Select, self.gizmo_tool == GizmoTool::Select, "Select Tool (Q)") {
-                                            self.gizmo_tool = GizmoTool::Select;
                                         }
                                     });
+                                    // Scale Snap
+                                    let sc_lbl = if app.scale_snap <= 0.001 {
+                                        "S:Off".to_string()
+                                    } else {
+                                        format!("S:{:.2}", app.scale_snap)
+                                    };
+                                    ui.menu_button(sc_lbl, |ui| {
+                                        ui.small("Scale Snap");
+                                        for (lbl, v) in [("Off", 0.0), ("0.10", 0.1), ("0.25", 0.25), ("0.50", 0.5)] {
+                                            if ui.button(lbl).clicked() { app.scale_snap = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    // Rotation Snap
+                                    let rot_lbl = if app.rot_snap_deg <= 0.1 {
+                                        "R:Off".to_string()
+                                    } else {
+                                        format!("{:.0}°", app.rot_snap_deg)
+                                    };
+                                    ui.menu_button(rot_lbl, |ui| {
+                                        ui.small("Rotation Snap");
+                                        for (lbl, v) in [("Off", 0.0), ("5°", 5.0), ("15°", 15.0), ("30°", 30.0), ("45°", 45.0), ("90°", 90.0)] {
+                                            if ui.button(lbl).clicked() { app.rot_snap_deg = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    // Grid Location Snap
+                                    let snap_lbl = if app.grid_snap <= 0.001 {
+                                        "G:Off".to_string()
+                                    } else {
+                                        format!("{:.2}m", app.grid_snap)
+                                    };
+                                    ui.menu_button(snap_lbl, |ui| {
+                                        ui.small("Location Grid Snap");
+                                        for (lbl, v) in [("Off (Smooth)", 0.0), ("0.10 m", 0.1), ("0.25 m", 0.25), ("0.50 m", 0.5), ("1.00 m", 1.0)] {
+                                            if ui.button(lbl).clicked() { app.grid_snap = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    // World / Local Coordinate Space vector icon toggle
+                                    let (sp_rect, sp_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                    let is_local = app.gizmo_space == gizmo::GizmoSpace::Local;
+                                    ui.painter().rect_filled(
+                                        sp_rect,
+                                        3.0,
+                                        if is_local { theme::UE5_ACCENT } else if sp_resp.hovered() { Color32::from_rgb(52, 56, 64) } else { Color32::from_rgb(38, 40, 46) },
+                                    );
+                                    let sc = sp_rect.center();
+                                    let fg = Color32::WHITE;
+                                    if is_local {
+                                        ui.painter().rect_stroke(egui::Rect::from_center_size(sc, egui::vec2(10.0, 10.0)), 1.5, egui::Stroke::new(1.4_f32, fg));
+                                    } else {
+                                        ui.painter().circle_stroke(sc, 5.5, egui::Stroke::new(1.3_f32, fg));
+                                        ui.painter().line_segment([sc + egui::vec2(-5.5, 0.0), sc + egui::vec2(5.5, 0.0)], egui::Stroke::new(1.0_f32, fg));
+                                        ui.painter().line_segment([sc + egui::vec2(0.0, -5.5), sc + egui::vec2(0.0, 5.5)], egui::Stroke::new(1.0_f32, fg));
+                                    }
+                                    if sp_resp.on_hover_text(format!("Coordinate Space: {} (Click to Toggle World / Local)", app.gizmo_space.label())).clicked() {
+                                        app.gizmo_space = match app.gizmo_space {
+                                            gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
+                                            gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
+                                        };
+                                    }
+                                    ui.separator();
+
+                                    // UE5 Vector Icon Buttons: Scale, Rotate, Move, Select (RTL order)
+                                    let draw_gizmo_icon_btn = |ui: &mut egui::Ui, tool: GizmoTool, active: bool, tip: &str| -> bool {
+                                        let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                        let bg = if active {
+                                            theme::UE5_ACCENT
+                                        } else if resp.hovered() {
+                                            Color32::from_rgb(52, 56, 64)
+                                        } else {
+                                            Color32::TRANSPARENT
+                                        };
+                                        ui.painter().rect_filled(r, 3.0, bg);
+                                        let c = r.center();
+                                        let col = if active { Color32::WHITE } else { Color32::from_rgb(206, 210, 218) };
+                                        let st = egui::Stroke::new(1.5_f32, col);
+                                        match tool {
+                                            GizmoTool::Select => {
+                                                let pts = vec![
+                                                    egui::pos2(c.x - 4.0, c.y - 6.0),
+                                                    egui::pos2(c.x + 4.5, c.y + 1.5),
+                                                    egui::pos2(c.x + 0.5, c.y + 2.0),
+                                                    egui::pos2(c.x - 1.5, c.y + 6.0),
+                                                ];
+                                                ui.painter().add(egui::Shape::convex_polygon(pts, col, egui::Stroke::NONE));
+                                            }
+                                            GizmoTool::Translate => {
+                                                ui.painter().line_segment([c + egui::vec2(-6.0, 0.0), c + egui::vec2(6.0, 0.0)], st);
+                                                ui.painter().line_segment([c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 6.0)], st);
+                                                for d in [egui::vec2(6.0, 0.0), egui::vec2(-6.0, 0.0), egui::vec2(0.0, 6.0), egui::vec2(0.0, -6.0)] {
+                                                    ui.painter().circle_filled(c + d, 1.8, col);
+                                                }
+                                            }
+                                            GizmoTool::Rotate => {
+                                                ui.painter().circle_stroke(c, 5.5, st);
+                                                ui.painter().circle_filled(c + egui::vec2(5.5, 0.0), 2.0, col);
+                                            }
+                                            GizmoTool::Scale => {
+                                                ui.painter().rect_stroke(egui::Rect::from_center_size(c + egui::vec2(-2.0, 2.0), egui::vec2(6.5, 6.5)), 1.0, st);
+                                                ui.painter().line_segment([c + egui::vec2(0.5, -0.5), c + egui::vec2(5.5, -5.5)], st);
+                                                ui.painter().rect_filled(egui::Rect::from_center_size(c + egui::vec2(5.0, -5.0), egui::vec2(3.5, 3.5)), 0.5, col);
+                                            }
+                                        }
+                                        resp.on_hover_text(tip).clicked()
+                                    };
+                                    if draw_gizmo_icon_btn(ui, GizmoTool::Scale, app.gizmo_tool == GizmoTool::Scale, "Scale Tool (R)") {
+                                        app.gizmo_tool = GizmoTool::Scale;
+                                    }
+                                    if draw_gizmo_icon_btn(ui, GizmoTool::Rotate, app.gizmo_tool == GizmoTool::Rotate, "Rotate Tool (E)") {
+                                        app.gizmo_tool = GizmoTool::Rotate;
+                                    }
+                                    if draw_gizmo_icon_btn(ui, GizmoTool::Translate, app.gizmo_tool == GizmoTool::Translate, "Move / Translate Tool (W)") {
+                                        app.gizmo_tool = GizmoTool::Translate;
+                                    }
+                                    if draw_gizmo_icon_btn(ui, GizmoTool::Select, app.gizmo_tool == GizmoTool::Select, "Select Tool (Q)") {
+                                        app.gizmo_tool = GizmoTool::Select;
+                                    }
                                 });
                             });
-                        });
+                        };
+
+                        if compact_two_rows {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 4.0;
+                                ui.horizontal(|ui| {
+                                    draw_left_pill(self, ui);
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    draw_right_pill(self, ui);
+                                });
+                            });
+                        } else {
+                            ui.horizontal(|ui| {
+                                draw_left_pill(self, ui);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    draw_right_pill(self, ui);
+                                });
+                            });
+                        }
                     });
 
                     // Multi-Axis 3D Transform Gizmo (X/Y/Z + XY/XZ/YZ planes + Center Free)
