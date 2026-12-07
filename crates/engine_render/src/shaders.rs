@@ -445,7 +445,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
     let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
-    var min_local_vis: f32 = 1.0;
+    var local_shadow_acc: f32 = 0.0;
+    var local_weight_acc: f32 = 0.0;
     for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
         let lp = scene.point_pos_rad[i].xyz;
         let rad = max(scene.point_pos_rad[i].w, 0.1);
@@ -497,7 +498,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
                 }
-                min_local_vis = min(min_local_vis, local_vis);
+                let l_w = clamp(att * scene.point_col_int[i].w * 0.45, 0.0, 1.0);
+                local_shadow_acc = local_shadow_acc + (1.0 - local_vis) * l_w;
+                local_weight_acc = local_weight_acc + l_w;
 
                 let p_ndl = max(dot(n, ldir), 0.0);
                 let p_h = normalize(ldir + v);
@@ -539,14 +542,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     direct = direct * mix(1.0, char_contact, 0.72);
 
     // Resident Evil GameCube Dynamic Shadow-Catcher Material (`base_color.a < 0.05`):
-    // Invisible where lit; projects real-time directional + local soft shadows & foot contact AO onto 2D pre-rendered plates!
+    // Invisible where lit (`discard`); blends attenuation-weighted directional + local soft shadows & foot contact AO onto 2D plates!
     if (obj.base_color.a < 0.05) {
-        let combined_vis = min(shadow_vis, min_local_vis) * char_contact;
-        let shadow_alpha = clamp((1.0 - combined_vis) * 0.80, 0.0, 0.84);
-        if (shadow_alpha < 0.015) {
+        let dir_shadow = (1.0 - shadow_vis) * 0.68;
+        let loc_shadow = select(0.0, clamp(local_shadow_acc / max(local_weight_acc, 0.35), 0.0, 1.0) * 0.55, local_weight_acc > 0.02);
+        let contact_shadow = (1.0 - char_contact) * 0.85;
+        let raw_s = clamp(max(max(dir_shadow, loc_shadow), contact_shadow), 0.0, 1.0);
+        let shadow_alpha = smoothstep(0.03, 0.92, raw_s) * 0.76;
+        if (shadow_alpha < 0.012) {
             discard;
         }
-        return vec4<f32>(0.012, 0.015, 0.024, shadow_alpha);
+        return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
     }
 
     let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
