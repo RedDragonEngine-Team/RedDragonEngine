@@ -354,6 +354,35 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
     let n_geom = normalize(in.world_normal);
+
+    // Resident Evil GameCube Dynamic Shadow-Catcher Material (`0.001 < base_color.a < 0.05`):
+    // Handled BEFORE the `alpha < 0.02` cutout discard so IEEE-754 vertex-color interpolation
+    // can NEVER randomly discard striped scanlines on the floor!
+    if (obj.base_color.a > 0.001 && obj.base_color.a < 0.05) {
+        let l = normalize(scene.sun_dir_int.xyz);
+        let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
+        let dir_shadow = (1.0 - smooth_dir_vis) * 0.72;
+        var char_contact = 1.0;
+        if (scene.character_contact_ao.w > 0.01 && n_geom.y > 0.45) {
+            let foot = scene.character_contact_ao.xyz;
+            let dy = foot.y - in.world_pos.y;
+            if (dy > -0.10 && dy < 2.2) {
+                let d_xz = length(in.world_pos.xz - foot.xz);
+                let h_fade = exp(-max(dy, 0.0) * 1.35);
+                let core_ao = 1.0 - 0.68 * exp(-(d_xz * d_xz) / (0.24 * 0.24)) * h_fade;
+                let soft_ao = 1.0 - 0.34 * exp(-(d_xz * d_xz) / (0.62 * 0.62)) * h_fade;
+                char_contact = mix(1.0, core_ao * soft_ao, scene.character_contact_ao.w);
+            }
+        }
+        let contact_shadow = (1.0 - char_contact) * 0.85;
+        let raw_s = clamp(max(dir_shadow, contact_shadow), 0.0, 1.0);
+        let shadow_alpha = smoothstep(0.02, 0.94, raw_s) * 0.74;
+        if (shadow_alpha < 0.004) {
+            discard;
+        }
+        return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
+    }
+
     let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
     let raw_albedo = obj.base_color.rgb * in.color.rgb * tex_sample.rgb;
     let alpha = clamp(obj.base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
@@ -572,20 +601,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     direct = direct * mix(1.0, char_contact, 0.72);
-
-    // Resident Evil GameCube Dynamic Shadow-Catcher Material (`base_color.a < 0.05`):
-    // Invisible where lit; projects silky-smooth noise-free 3x3 Gaussian shadows & foot contact AO onto 2D plates!
-    if (obj.base_color.a < 0.05) {
-        let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
-        let dir_shadow = (1.0 - smooth_dir_vis) * 0.70;
-        let contact_shadow = (1.0 - char_contact) * 0.85;
-        let raw_s = clamp(max(dir_shadow, contact_shadow), 0.0, 1.0);
-        let shadow_alpha = smoothstep(0.02, 0.94, raw_s) * 0.72;
-        if (shadow_alpha < 0.003) {
-            discard;
-        }
-        return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
-    }
 
     let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
 

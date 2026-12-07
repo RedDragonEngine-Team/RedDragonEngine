@@ -212,8 +212,8 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
             "shadow_catcher",
             engine_core::material::PhysicalSurfaceType::Rock,
         );
-        mat.base_color = [0.0, 0.0, 0.0, 0.02];
-        mat.opacity = 0.02;
+        mat.base_color = [0.0, 0.0, 0.0, 0.03];
+        mat.opacity = 0.03;
         mat.blend_mode = engine_core::material::MaterialBlendMode::Translucent;
         mat.roughness = 1.0;
         mat.metallic = 0.0;
