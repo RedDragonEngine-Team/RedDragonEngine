@@ -869,6 +869,85 @@ impl McpServer {
                     },
                     "required": ["context_id", "action_id", "new_key"]
                 }
+            },
+            {
+                "name": "engine.create_procedural_building",
+                "description": "Generate a multi-floor procedural building (walls, balconies, roof, optional interiors, collision & semantics) from JSON parameters and spawn it directly in the Editor World.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "footprint": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+                        "floors": { "type": "integer" },
+                        "floor_height": { "type": "number" },
+                        "wall_material": { "type": "string" },
+                        "roof_type": { "type": "string", "description": "flat | gable | hip | pyramid" },
+                        "balconies_enabled": { "type": "boolean" },
+                        "generate_interiors": { "type": "boolean" }
+                    },
+                    "required": ["name"]
+                }
+            },
+            {
+                "name": "engine.create_procedural_vehicle",
+                "description": "Generate an articulated procedural vehicle (chassis, cabin, 4 wheels with pivots, door pivots, headlight/seat sockets) and spawn it directly in the Editor World.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "length_m": { "type": "number" },
+                        "width_m": { "type": "number" },
+                        "height_m": { "type": "number" },
+                        "body_material": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } }
+                    },
+                    "required": ["name"]
+                }
+            },
+            {
+                "name": "engine.create_parametric_object",
+                "description": "Generate a parametric 3D object (chair | table | streetlamp | bench) from dimensions and spawn it directly in the Editor World.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "kind": { "type": "string", "description": "chair | table | streetlamp | bench" },
+                        "width_m": { "type": "number" },
+                        "height_m": { "type": "number" },
+                        "depth_m": { "type": "number" },
+                        "material": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } }
+                    },
+                    "required": ["name", "kind"]
+                }
+            },
+            {
+                "name": "engine.geo_convert_wgs84_to_enu",
+                "description": "Convert WGS84 geographic coordinates (lat, lon, alt) to local RedDragonEngine ENU meters and UTM zone relative to a reference origin (defaults to Palermo Teatro Massimo).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lat": { "type": "number" },
+                        "lon": { "type": "number" },
+                        "alt": { "type": "number" }
+                    },
+                    "required": ["lat", "lon"]
+                }
+            },
+            {
+                "name": "engine.env_configure_sky_and_weather",
+                "description": "Configure World Environment date/time, latitude (astronomical sun elevation), weather preset, snowline altitude, and moving storm fronts.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "latitude_deg": { "type": "number" },
+                        "month": { "type": "integer" },
+                        "day": { "type": "integer" },
+                        "hour": { "type": "number" },
+                        "weather": { "type": "string", "description": "clear | overcast | rain | thunderstorm | snow | fog | sandstorm" },
+                        "snowline_altitude_m": { "type": "number" }
+                    }
+                }
             }
         ])
     }

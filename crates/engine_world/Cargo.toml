@@ -11,4 +11,5 @@ serde_json.workspace = true
 rayon.workspace = true
 rand.workspace = true
 anyhow.workspace = true
+blake3.workspace = true
 earcutr.workspace = true

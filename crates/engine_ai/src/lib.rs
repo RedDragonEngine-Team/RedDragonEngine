@@ -1289,6 +1289,168 @@ impl McpServer {
                     .map_err(|e| anyhow::anyhow!(e))?;
                 Ok(json!({ "ok": true, "rebound": action_id, "new_key": new_key }))
             }
+            "engine.create_procedural_building" => {
+                use engine_world::procedural_graph::{ProceduralBuildingSpec, RoofType};
+                use engine_world::world_generators::generate_building;
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ProceduralBuilding");
+                let footprint: Vec<[f32; 2]> = args
+                    .get("footprint")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|p| {
+                                let a = p.as_array()?;
+                                Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32])
+                            })
+                            .collect()
+                    })
+                    .filter(|v: &Vec<[f32; 2]>| v.len() >= 3)
+                    .unwrap_or_else(|| vec![[0.0, 0.0], [12.0, 0.0], [12.0, 10.0], [0.0, 10.0]]);
+                let roof_type = match args.get("roof_type").and_then(|v| v.as_str()).unwrap_or("gable") {
+                    "flat" => RoofType::Flat,
+                    "hip" => RoofType::Hip,
+                    "pyramid" => RoofType::Pyramid,
+                    _ => RoofType::Gable,
+                };
+                let spec = ProceduralBuildingSpec {
+                    schema_version: 1,
+                    name: name.into(),
+                    seed: args.get("seed").and_then(|v| v.as_u64()).unwrap_or(1),
+                    footprint,
+                    floors: args.get("floors").and_then(|v| v.as_u64()).unwrap_or(4) as u32,
+                    floor_height: args.get("floor_height").and_then(|v| v.as_f64()).unwrap_or(3.2) as f32,
+                    wall_material: args.get("wall_material").and_then(|v| v.as_str()).unwrap_or("rock").into(),
+                    roof_type,
+                    roof_height: 2.2,
+                    balconies_enabled: args.get("balconies_enabled").and_then(|v| v.as_bool()).unwrap_or(true),
+                    balcony_depth: 1.1,
+                    generate_interiors: args.get("generate_interiors").and_then(|v| v.as_bool()).unwrap_or(false),
+                    generate_collision: true,
+                    lod_levels: 3,
+                };
+                let gen = generate_building(&spec)?;
+                let mesh_name = gen.mesh.name.clone();
+                let mat_name = gen.mesh.material_name.clone();
+                let tris = gen.mesh.triangle_count();
+                self.ctx.register_mesh_shared(mesh_name.clone(), gen.mesh, false);
+                let mut ent = Entity::new(name);
+                ent.mesh = Some(mesh_name);
+                ent.material = Some(mat_name);
+                let id = self.ctx.world.write().spawn(ent);
+                Ok(json!({ "entity_id": id.to_string(), "triangles": tris, "semantics": gen.semantics }))
+            }
+            "engine.create_procedural_vehicle" => {
+                use engine_world::procedural_graph::ProceduralVehicleSpec;
+                use engine_world::world_generators::generate_vehicle;
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ProceduralVehicle");
+                let pos = parse_vec3(args.get("position"), Vec3::ZERO);
+                let spec = ProceduralVehicleSpec {
+                    schema_version: 1,
+                    name: name.into(),
+                    length_m: args.get("length_m").and_then(|v| v.as_f64()).unwrap_or(4.4) as f32,
+                    width_m: args.get("width_m").and_then(|v| v.as_f64()).unwrap_or(1.85) as f32,
+                    height_m: args.get("height_m").and_then(|v| v.as_f64()).unwrap_or(1.38) as f32,
+                    wheel_radius_m: 0.34,
+                    wheel_width_m: 0.24,
+                    body_material: args.get("body_material").and_then(|v| v.as_str()).unwrap_or("metal").into(),
+                    mass_kg: 1400.0,
+                    door_count: 4,
+                };
+                let veh = generate_vehicle(&spec);
+                let mesh_name = veh.body_mesh.name.clone();
+                let mat_name = veh.body_mesh.material_name.clone();
+                self.ctx.register_mesh_shared(mesh_name.clone(), veh.body_mesh, false);
+                let mut ent = Entity::new(name);
+                ent.mesh = Some(mesh_name);
+                ent.material = Some(mat_name);
+                ent.transform = Transform::from_xyz(pos.x, pos.y, pos.z);
+                let id = self.ctx.world.write().spawn(ent);
+                Ok(json!({
+                    "entity_id": id.to_string(),
+                    "wheels": veh.wheel_meshes.len(),
+                    "doors": veh.door_pivots.len(),
+                    "sockets": veh.sockets
+                }))
+            }
+            "engine.create_parametric_object" => {
+                use engine_world::procedural_graph::{ParametricObjectKind, ProceduralObjectSpec};
+                use engine_world::world_generators::generate_parametric_object;
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ParametricObject");
+                let pos = parse_vec3(args.get("position"), Vec3::ZERO);
+                let kind = match args.get("kind").and_then(|v| v.as_str()).unwrap_or("chair").to_lowercase().as_str() {
+                    "table" => ParametricObjectKind::Table,
+                    "streetlamp" => ParametricObjectKind::StreetLamp,
+                    "bench" => ParametricObjectKind::Bench,
+                    _ => ParametricObjectKind::Chair,
+                };
+                let spec = ProceduralObjectSpec {
+                    schema_version: 1,
+                    name: name.into(),
+                    kind,
+                    width_m: args.get("width_m").and_then(|v| v.as_f64()).unwrap_or(0.55) as f32,
+                    height_m: args.get("height_m").and_then(|v| v.as_f64()).unwrap_or(0.95) as f32,
+                    depth_m: args.get("depth_m").and_then(|v| v.as_f64()).unwrap_or(0.52) as f32,
+                    material: args.get("material").and_then(|v| v.as_str()).unwrap_or("wood").into(),
+                    generate_collision: true,
+                    lod_levels: 3,
+                };
+                let mesh = generate_parametric_object(&spec);
+                let tris = mesh.triangle_count();
+                let mesh_name = mesh.name.clone();
+                let mat_name = mesh.material_name.clone();
+                self.ctx.register_mesh_shared(mesh_name.clone(), mesh, false);
+                let mut ent = Entity::new(name);
+                ent.mesh = Some(mesh_name);
+                ent.material = Some(mat_name);
+                ent.transform = Transform::from_xyz(pos.x, pos.y, pos.z);
+                let id = self.ctx.world.write().spawn(ent);
+                Ok(json!({ "entity_id": id.to_string(), "triangles": tris }))
+            }
+            "engine.geo_convert_wgs84_to_enu" => {
+                use engine_world::geospatial_lidar::{wgs84_to_engine_local, wgs84_to_utm, Wgs84Coord};
+                let lat = args.get("lat").and_then(|v| v.as_f64()).ok_or_else(|| anyhow::anyhow!("Missing 'lat'"))?;
+                let lon = args.get("lon").and_then(|v| v.as_f64()).ok_or_else(|| anyhow::anyhow!("Missing 'lon'"))?;
+                let alt = args.get("alt").and_then(|v| v.as_f64()).unwrap_or(14.0);
+                let pt = Wgs84Coord { lat_deg: lat, lon_deg: lon, alt_m: alt };
+                let origin = Wgs84Coord::palermo_teatro_massimo();
+                let local = wgs84_to_engine_local(pt, origin);
+                let utm = wgs84_to_utm(pt);
+                Ok(json!({
+                    "local_enu_meters": local.to_array(),
+                    "utm": utm
+                }))
+            }
+            "engine.env_configure_sky_and_weather" => {
+                use engine_world::environment::{WeatherPreset, WeatherState};
+                use engine_world::time_climate::{CalendarConfig, WorldClock, WorldEnvironmentDirector};
+                let lat = args.get("latitude_deg").and_then(|v| v.as_f64()).unwrap_or(38.1157) as f32;
+                let month = args.get("month").and_then(|v| v.as_u64()).unwrap_or(8) as u32;
+                let day = args.get("day").and_then(|v| v.as_u64()).unwrap_or(15) as u32;
+                let hour = args.get("hour").and_then(|v| v.as_f64()).unwrap_or(18.5);
+                let snowline = args.get("snowline_altitude_m").and_then(|v| v.as_f64()).unwrap_or(1500.0) as f32;
+                let preset = match args.get("weather").and_then(|v| v.as_str()).unwrap_or("clear").to_lowercase().as_str() {
+                    "overcast" => WeatherPreset::Overcast,
+                    "rain" => WeatherPreset::HeavyRain,
+                    "thunderstorm" => WeatherPreset::Thunderstorm,
+                    "snow" => WeatherPreset::Snow,
+                    "fog" => WeatherPreset::Fog,
+                    "sandstorm" => WeatherPreset::Sandstorm,
+                    _ => WeatherPreset::Clear,
+                };
+                let mut dir = WorldEnvironmentDirector::palermo_mediterranean();
+                dir.latitude_deg = lat;
+                dir.snowline_altitude_m = snowline;
+                dir.clock = WorldClock::new(CalendarConfig::earth_gregorian(1200.0), 2026, month, day, hour);
+                dir.base_weather = WeatherState::from_preset(preset);
+                let solar = dir.current_solar_position();
+                let sample_ground = dir.sample_weather_at(Vec3::ZERO);
+                Ok(json!({
+                    "season": dir.clock.current_season_name(),
+                    "solar": solar,
+                    "weather_at_origin": sample_ground,
+                    "snowline_altitude_m": snowline
+                }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
