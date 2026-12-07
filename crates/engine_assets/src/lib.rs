@@ -8,6 +8,7 @@
 
 pub mod cooked;
 pub mod mesh_opt;
+pub mod procedural_textures;
 pub mod texture_bcn;
 
 use anyhow::{Context, Result};

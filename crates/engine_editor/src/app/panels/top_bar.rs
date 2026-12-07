@@ -1,6 +1,6 @@
-﻿//! UE5 Top Menu Bar, Level Tab Strip, Main Toolbar & Bottom Status Bar.
+//! UE5 Top Menu Bar, Level Tab Strip, Main Toolbar & Bottom Status Bar.
 
-use crate::{packager, theme, BottomTab, EditorApp, EditorMode};
+use crate::{packager, theme, EditorApp, EditorMode};
 use engine_core::profiler::FrameMetrics;
 use engine_core::world::{EntityId, World};
 use engine_render::view_mode::RenderSettings;
@@ -11,13 +11,19 @@ use std::time::Instant;
 
 impl EditorApp {
     pub(crate) fn draw_top_and_status_bars(&mut self, ui_ctx: &egui::Context, level_name: &str, gpu_name: &str, latest_metrics: Option<&FrameMetrics>) {
-            // 1. UE5 TOP BAR: Menu Bar + Level Tab + Main Toolbar
+            // 1. TOP BAR: Menu Bar + Compact Document Tabs + Main Toolbar (UE5 / OrangeEngine Style)
             egui::TopBottomPanel::top("ue5_menu_and_toolbar")
-                .frame(egui::Frame::none().fill(theme::UE5_BG_DARK).inner_margin(egui::Margin::symmetric(6.0, 3.0)))
+                .frame(
+                    egui::Frame::none()
+                        .fill(theme::UE5_BG_DARKEST)
+                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                        .inner_margin(egui::Margin::symmetric(6.0, 2.0)),
+                )
                 .show(ui_ctx, |ui| {
-                    // Row 1: UE5 Menu Bar
+                    // Row 1: Menu Bar
                     egui::menu::bar(ui, |ui| {
-                        ui.colored_label(theme::UE5_ACCENT, "◆");
+                        crate::ue5_panels::draw_engine_emblem(ui);
+                        ui.add_space(4.0);
                         ui.menu_button("File", |ui| {
                             if ui.button("New / Open Project (Project Browser)...").clicked() {
                                 self.project_browser.refresh_existing();
@@ -46,6 +52,24 @@ impl EditorApp {
                                 }
                                 ui.close_menu();
                             }
+                            ui.menu_button("Open Demonstration Lab", |ui| {
+                                for (lbl, kind) in [
+                                    ("Physics Laboratory", engine_world::lab_scenes::LabSceneKind::PhysicsLaboratory),
+                                    ("Character Physics Laboratory", engine_world::lab_scenes::LabSceneKind::CharacterPhysicsLaboratory),
+                                    ("Material & Texture Laboratory", engine_world::lab_scenes::LabSceneKind::MaterialTextureLaboratory),
+                                    ("Level Design Laboratory", engine_world::lab_scenes::LabSceneKind::LevelDesignLaboratory),
+                                    ("Large World Benchmark (1024)", engine_world::lab_scenes::LabSceneKind::LargeWorldBenchmark),
+                                ] {
+                                    if ui.button(lbl).clicked() {
+                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                        let sum = engine_world::lab_scenes::build_lab_scene(&self.ctx, kind, 1024);
+                                        self.selected_entity = None;
+                                        self.ctx.logger.info("LabScene", format!("Loaded {} ({} entities)", sum.scene, sum.entities_spawned));
+                                        self.status_toast = Some((format!("Loaded {} ({} actors)", sum.scene, sum.entities_spawned), Instant::now()));
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
                             ui.separator();
                             if ui.button("Package Standalone Game (dist/Game.exe)").clicked() {
                                 let remy_dir = Self::resolve_remy_dir();
@@ -105,7 +129,20 @@ impl EditorApp {
                             }
                         });
                         ui.menu_button("Window", |ui| {
-                            ui.checkbox(&mut self.show_bottom_drawer, "Content Browser / Drawer");
+                            ui.checkbox(&mut self.show_bottom_drawer, "Content Drawer / Browser (Ctrl+Space)");
+                            let mut show_outlog = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
+                            let mut show_prof = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_profiler")).unwrap_or(false));
+                            let mut show_ai_mcp = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_ai_mcp")).unwrap_or(false));
+                            if ui.checkbox(&mut show_outlog, "Output Log").changed() {
+                                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
+                            }
+                            if ui.checkbox(&mut show_prof, "Profiler / Performance").changed() {
+                                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
+                            }
+                            if ui.checkbox(&mut show_ai_mcp, "AI Agents MCP (7777)").changed() {
+                                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
+                            }
+                            ui.separator();
                             ui.checkbox(&mut self.show_sequencer_window, "Sequencer / Cutscene Timeline");
                             ui.checkbox(&mut self.show_quests_window, "Quests & Gameplay Tracker");
                             ui.checkbox(&mut self.show_ui_designer_window, "UMG UI / HUD Designer");
@@ -131,26 +168,28 @@ impl EditorApp {
                             ui.checkbox(&mut self.show_hud_overlay, "Live UMG HUD Overlay");
                         });
                         ui.menu_button("Tools", |ui| {
-                            if ui.button("Blueprint Graph").clicked() {
-                                self.show_bottom_drawer = true;
-                                self.bottom_tab = BottomTab::Blueprints;
+                            if ui.button("Blueprint Graph Editor").clicked() {
+                                self.show_blueprint_window = true;
                                 ui.close_menu();
                             }
-                            if ui.button("Profiler").clicked() {
-                                self.show_bottom_drawer = true;
-                                self.bottom_tab = BottomTab::Profiler;
+                            if ui.button("Behavior Tree Editor").clicked() {
+                                self.show_bt_window = true;
                                 ui.close_menu();
                             }
-                            if ui.button("AI Agents MCP (7777)").clicked() {
-                                self.show_bottom_drawer = true;
-                                self.bottom_tab = BottomTab::AiAgents;
+                            if ui.button("Niagara VFX Editor").clicked() {
+                                self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
                                 ui.close_menu();
                             }
-                            if ui.button("🎵 MetaSound Audio Middleware").clicked() {
+                            if ui.button("Animation Blueprint (AnimBP)").clicked() {
+                                self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                ui.close_menu();
+                            }
+                            if ui.button("MetaSound Audio Middleware").clicked() {
                                 self.show_metasound_window = true;
                                 ui.close_menu();
                             }
-                            if ui.button("🧩 Plugins Manager").clicked() {
+                            ui.separator();
+                            if ui.button("Plugins Manager").clicked() {
                                 self.show_plugins_window = true;
                                 ui.close_menu();
                             }
@@ -179,18 +218,26 @@ impl EditorApp {
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             egui::Frame::none()
-                                .fill(theme::UE5_BG_DARKEST)
+                                .fill(theme::UE5_BG_DARK)
+                                .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
                                 .rounding(egui::Rounding::same(3.0))
                                 .inner_margin(egui::Margin::symmetric(10.0, 2.0))
                                 .show(ui, |ui| {
-                                    ui.small(&self.project_name);
+                                    ui.label(
+                                        egui::RichText::new(self.project_name.to_uppercase())
+                                            .size(10.5)
+                                            .strong()
+                                            .color(egui::Color32::from_rgb(215, 218, 224)),
+                                    );
                                 });
                         });
                     });
 
-                    // Row 2: Authentic UE5 Document Tab Strip (Level + Open Blueprints / Widgets / Settings / Tools)
+                    // Row 2: Document Tab Strip (shown when multiple editor tabs are open)
+                    if self.open_tabs.len() > 1 {
                     let mut tab_to_activate: Option<crate::app::editor_tabs::EditorTab> = None;
                     let mut tab_to_close: Option<crate::app::editor_tabs::EditorTab> = None;
+                    ui.add_space(2.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
                         for tab in &self.open_tabs {
@@ -208,15 +255,15 @@ impl EditorApp {
                             egui::Frame::none()
                                 .fill(fill)
                                 .stroke(stroke)
-                                .rounding(egui::Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
-                                .inner_margin(egui::Margin::symmetric(9.0, 4.0))
+                                .rounding(egui::Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+                                .inner_margin(egui::Margin::symmetric(9.0, 3.0))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
                                         let label_txt = tab.title(level_name);
                                         let rt = if is_active {
-                                            egui::RichText::new(label_txt).strong().color(egui::Color32::WHITE)
+                                            egui::RichText::new(label_txt).size(11.5).strong().color(egui::Color32::WHITE)
                                         } else {
-                                            egui::RichText::new(label_txt).color(egui::Color32::from_gray(185))
+                                            egui::RichText::new(label_txt).size(11.5).color(theme::UE5_TEXT_MUTED)
                                         };
                                         if ui.add(egui::Label::new(rt).sense(egui::Sense::click())).clicked() {
                                             tab_to_activate = Some(tab.clone());
@@ -224,10 +271,10 @@ impl EditorApp {
                                         if tab.is_closable() {
                                             ui.add_space(4.0);
                                             let x_btn = egui::Button::new(
-                                                egui::RichText::new("×").size(13.0).color(egui::Color32::from_gray(190)),
+                                                egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED),
                                             )
                                             .frame(false)
-                                            .min_size(egui::vec2(14.0, 14.0));
+                                            .min_size(egui::vec2(13.0, 13.0));
                                             if ui.add(x_btn).on_hover_text("Chiudi tab").clicked() {
                                                 tab_to_close = Some(tab.clone());
                                             }
@@ -242,74 +289,173 @@ impl EditorApp {
                     if let Some(t) = tab_to_close {
                         self.close_editor_tab(&t);
                     }
+                    }
 
-                    // Row 3: UE5 Main Level Toolbar (shown when on the Level tab, just like UE5!)
+                    // Row 3: Main Level Toolbar (compact OrangeEngine / UE5 style)
                     if self.active_tab == crate::app::editor_tabs::EditorTab::Level {
                     egui::Frame::none()
-                        .fill(theme::UE5_PANEL)
-                        .inner_margin(egui::Margin::symmetric(6.0, 4.0))
+                        .fill(theme::UE5_BG_DARK)
+                        .inner_margin(egui::Margin::symmetric(4.0, 4.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                if ui.button("Save").on_hover_text("Save Full Project to projects/<Name>/").clicked() {
+                                // Current level pill
+                                egui::Frame::none()
+                                    .fill(theme::UE5_HEADER)
+                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                    .rounding(egui::Rounding::same(3.0))
+                                    .inner_margin(egui::Margin::symmetric(8.0, 2.0))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            egui::RichText::new(level_name)
+                                                .size(11.5)
+                                                .strong()
+                                                .color(egui::Color32::from_rgb(232, 234, 238)),
+                                        );
+                                    });
+                                if ui.button("Save").on_hover_text("Save Full Project to projects/<Name>/ (Ctrl+S)").clicked() {
                                     self.save_current_project();
                                 }
                                 ui.separator();
                                 egui::ComboBox::from_id_salt("ue5_mode_combo")
-                                    .selected_text(format!("{:?} Mode", self.editor_mode))
+                                    .selected_text(format!("{:?}", self.editor_mode))
+                                    .width(88.0)
                                     .show_ui(ui, |ui| {
                                         ui.selectable_value(&mut self.editor_mode, EditorMode::Select, "Select Mode");
                                         ui.selectable_value(&mut self.editor_mode, EditorMode::Landscape, "Landscape Mode");
                                         ui.selectable_value(&mut self.editor_mode, EditorMode::Blockout, "Blockout Mode");
                                     });
-                                let qadd_btn = egui::Button::new("+ Add Class").fill(theme::UE5_ADD_GREEN);
-                                if ui.add(qadd_btn).on_hover_text("Create Blueprint Class (Pick Parent Class: Actor, Character, Pawn, Component...)").clicked() {
+                                let qadd_btn = egui::Button::new(egui::RichText::new("+ Add").color(egui::Color32::WHITE).strong())
+                                    .fill(theme::UE5_ADD_GREEN);
+                                if ui.add(qadd_btn).on_hover_text("Create Blueprint Class (Actor, Character, Pawn, Component...)").clicked() {
                                     let count = self.ctx.classes.read().classes.len();
                                     self.class_picker.open_with_parent("Actor", count);
                                 }
-                                if ui.button("Blueprints").on_hover_text("Open Dedicated Blueprint Graph Editor").clicked() {
-                                    self.show_blueprint_window = !self.show_blueprint_window;
-                                }
-                                if ui.button("Behavior Tree").on_hover_text("Open UE5 Behavior Tree & Blackboard AI Editor").clicked() {
-                                    self.show_bt_window = !self.show_bt_window;
-                                }
-                                if ui.button("🎵 MetaSound").on_hover_text("Open UE5-Style MetaSound Modular Audio Middleware").clicked() {
-                                    self.show_metasound_window = !self.show_metasound_window;
-                                }
-                                if ui.button("✨ Niagara").on_hover_text("Open UE5-Style Modular Niagara VFX & Surface Reaction Editor").clicked() {
-                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
-                                }
-                                if ui.button("🦴 AnimBP").on_hover_text("Open UE5 Animation Blueprint (ABP) Editor").clicked() {
-                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
-                                }
-                                if ui.button("Plugins").on_hover_text("Open UE5 Plugins Manager").clicked() {
+                                if ui.button("Plugins").on_hover_text("Open Plugins Manager").clicked() {
                                     self.show_plugins_window = !self.show_plugins_window;
                                 }
                                 ui.separator();
-                                let pie_btn = egui::Button::new(if self.pie_active { "■ Stop PIE" } else { "▶ Play (PIE)" })
-                                    .fill(if self.pie_active { theme::UE5_AXIS_X } else { theme::UE5_PLAY_GREEN });
-                                if ui.add(pie_btn).on_hover_text("Play-In-Editor (WASD + Mouse Look | Shift+F1: Edit in Game | Esc: Stop)").clicked() {
-                                    self.pie_active = !self.pie_active;
-                                    self.show_hud_overlay = self.pie_active;
-                                    self.set_pie_mouse_capture(self.pie_active);
-                                    if self.pie_active {
-                                        self.playing = true;
-                                        self.enter_pie_at_player_start();
-                                        self.status_toast = Some((
-                                            "▶ Play-In-Editor | Mouse catturato — Shift+F1: Cursore | Esc: Esci".into(),
-                                            Instant::now(),
-                                        ));
-                                        self.ctx.logger.info("PIE", "Entered Play-In-Editor (Mouse Captured | Shift+F1 release | Esc exit)");
-                                    } else {
-                                        self.exit_pie_restore_player_start();
+
+                                // Authentic Unreal Engine 5.9 Play / Pause / Stop Transport Pill
+                                egui::Frame::none()
+                                    .fill(theme::UE5_BG_DARKEST)
+                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::symmetric(5.0, 2.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 3.0;
+                                            // Play (PIE) green triangle button
+                                            let (play_rect, play_resp) = ui.allocate_exact_size(egui::vec2(26.0, 20.0), egui::Sense::click());
+                                            let play_bg = if self.pie_active && self.playing {
+                                                egui::Color32::from_rgb(30, 82, 46)
+                                            } else if play_resp.hovered() {
+                                                egui::Color32::from_rgb(48, 52, 60)
+                                            } else {
+                                                egui::Color32::TRANSPARENT
+                                            };
+                                            ui.painter().rect_filled(play_rect, 3.0, play_bg);
+                                            let pc = play_rect.center();
+                                            let tri = vec![
+                                                egui::pos2(pc.x - 4.0, pc.y - 5.5),
+                                                egui::pos2(pc.x + 6.0, pc.y),
+                                                egui::pos2(pc.x - 4.0, pc.y + 5.5),
+                                            ];
+                                            ui.painter().add(egui::Shape::convex_polygon(
+                                                tri,
+                                                if self.pie_active && self.playing {
+                                                    egui::Color32::from_rgb(90, 232, 128)
+                                                } else {
+                                                    theme::UE5_PLAY_GREEN
+                                                },
+                                                egui::Stroke::NONE,
+                                            ));
+                                            if play_resp
+                                                .on_hover_text("Play in Viewport (PIE) — WASD + Mouse Look | Shift+F1: Cursor | Esc: Stop")
+                                                .clicked()
+                                            {
+                                                if !self.pie_active {
+                                                    self.pie_active = true;
+                                                    self.show_hud_overlay = true;
+                                                    self.set_pie_mouse_capture(true);
+                                                    self.playing = true;
+                                                    self.enter_pie_at_player_start();
+                                                    self.status_toast = Some((
+                                                        "▶ Play-In-Editor | Shift+F1: Cursore | Esc: Esci".into(),
+                                                        Instant::now(),
+                                                    ));
+                                                    self.ctx.logger.info("PIE", "Entered Play-In-Editor");
+                                                } else {
+                                                    self.playing = true;
+                                                }
+                                            }
+
+                                            // Pause two-bar button
+                                            let (pause_rect, pause_resp) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
+                                            let pause_active = !self.playing;
+                                            let pause_bg = if pause_active {
+                                                egui::Color32::from_rgb(66, 54, 28)
+                                            } else if pause_resp.hovered() {
+                                                egui::Color32::from_rgb(48, 52, 60)
+                                            } else {
+                                                egui::Color32::TRANSPARENT
+                                            };
+                                            ui.painter().rect_filled(pause_rect, 3.0, pause_bg);
+                                            let psc = pause_rect.center();
+                                            let bar_col = if pause_active {
+                                                egui::Color32::from_rgb(248, 202, 76)
+                                            } else {
+                                                egui::Color32::from_rgb(212, 216, 224)
+                                            };
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(-3.0, 0.0), egui::vec2(3.0, 10.0)), 1.0, bar_col);
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(3.0, 0.0), egui::vec2(3.0, 10.0)), 1.0, bar_col);
+                                            if pause_resp.on_hover_text("Pause / Resume Simulation").clicked() {
+                                                self.playing = !self.playing;
+                                            }
+
+                                            // Stop red square button
+                                            let (stop_rect, stop_resp) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
+                                            let stop_bg = if stop_resp.hovered() && (self.pie_active || self.playing) {
+                                                egui::Color32::from_rgb(76, 34, 34)
+                                            } else {
+                                                egui::Color32::TRANSPARENT
+                                            };
+                                            ui.painter().rect_filled(stop_rect, 3.0, stop_bg);
+                                            let sq_col = if self.pie_active || self.playing {
+                                                theme::UE5_BRAND_RED
+                                            } else {
+                                                egui::Color32::from_rgb(96, 98, 106)
+                                            };
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(stop_rect.center(), egui::vec2(9.5, 9.5)), 1.5, sq_col);
+                                            if stop_resp.on_hover_text("Stop Play / Simulation").clicked() {
+                                                if self.pie_active {
+                                                    self.pie_active = false;
+                                                    self.show_hud_overlay = false;
+                                                    self.set_pie_mouse_capture(false);
+                                                    self.exit_pie_restore_player_start();
+                                                }
+                                                self.playing = false;
+                                            }
+                                        });
+                                    });
+                                ui.separator();
+                                if ui.button("Export").on_hover_text("Package Standalone Game (dist/Game.exe)").clicked() {
+                                    let remy_dir = Self::resolve_remy_dir();
+                                    match packager::package_standalone_game(
+                                        &self.ctx,
+                                        &self.blueprints.read(),
+                                        &self.ui_widgets,
+                                        &self.active_widget_name,
+                                        Some(remy_dir.as_path()),
+                                    ) {
+                                        Ok(msg) => {
+                                            self.ctx.logger.info("Package", &msg);
+                                            self.status_toast = Some((msg, Instant::now()));
+                                        }
+                                        Err(e) => {
+                                            self.ctx.logger.error("Package", &e);
+                                            self.status_toast = Some((format!("Package error: {}", e), Instant::now()));
+                                        }
                                     }
-                                }
-                                let play_btn = egui::Button::new(if self.playing { "⏸" } else { "▶" })
-                                    .fill(if self.playing { theme::UE5_HEADER } else { theme::UE5_PLAY_GREEN });
-                                if ui.add_sized([28.0, 22.0], play_btn).on_hover_text("Play / Pause Simulation").clicked() {
-                                    self.playing = !self.playing;
-                                }
-                                if ui.button("■").on_hover_text("Pause").clicked() {
-                                    self.playing = false;
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -415,13 +561,12 @@ impl EditorApp {
                 .frame(egui::Frame::none().fill(theme::UE5_BG_DARKEST).inner_margin(egui::Margin::symmetric(6.0, 3.0)))
                 .show(ui_ctx, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button("Content Drawer").clicked() {
+                        if ui.button("Content Drawer").on_hover_text("Toggle Content Drawer (Ctrl+Space)").clicked() {
                             self.show_bottom_drawer = !self.show_bottom_drawer;
-                            self.bottom_tab = BottomTab::ContentBrowser;
                         }
-                        if ui.button("Output Log").clicked() {
-                            self.show_bottom_drawer = true;
-                            self.bottom_tab = BottomTab::OutputLog;
+                        if ui.button("Output Log").on_hover_text("Toggle Output Log Window (Window -> Output Log)").clicked() {
+                            let cur = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
+                            ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), !cur));
                         }
                         ui.separator();
                         ui.small(">_ Cmd");

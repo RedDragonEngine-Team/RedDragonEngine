@@ -1,4 +1,4 @@
-﻿//! Complete MCP Tool Schemas (51+ Tools), OpenAI Function-Calling Export, Resources & Prompts.
+//! Complete MCP Tool Schemas (51+ Tools), OpenAI Function-Calling Export, Resources & Prompts.
 
 use crate::McpServer;
 use serde_json::{json, Value};
@@ -686,6 +686,60 @@ impl McpServer {
                         "command": { "type": "string", "description": "OpenView | CloseView | SetViewState | PlayTransition" }
                     },
                     "required": ["semantic_tag", "command"]
+                }
+            },
+            {
+                "name": "engine.spawn_lab_scene",
+                "description": "Build one of the 5 demonstration/validation laboratory scenes (physics | character | material | level | large).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lab": { "type": "string", "description": "physics | character | material | level | large" },
+                        "scale": { "type": "integer", "description": "Entity count for LargeWorldBenchmark (64..5000)" }
+                    },
+                    "required": ["lab"]
+                }
+            },
+            {
+                "name": "engine.spawn_spline_road",
+                "description": "Generate and spawn a Catmull-Rom 3D spline road mesh from control points.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "width": { "type": "number" },
+                        "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } }
+                    },
+                    "required": ["name"]
+                }
+            },
+            {
+                "name": "engine.run_pcg_scatter",
+                "description": "Run deterministic Poisson-disk PCG foliage/prop scattering.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "asset_tag": { "type": "string" },
+                        "count": { "type": "integer" },
+                        "seed": { "type": "integer" },
+                        "min_spacing": { "type": "number" }
+                    }
+                }
+            },
+            {
+                "name": "engine.create_material_instance",
+                "description": "Create a MaterialInstance inheriting from a parent material with PBR and weather/damage overrides.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "parent": { "type": "string" },
+                        "roughness": { "type": "number" },
+                        "metallic": { "type": "number" },
+                        "wetness": { "type": "number" },
+                        "damage": { "type": "number" }
+                    },
+                    "required": ["name", "parent"]
                 }
             }
         ])

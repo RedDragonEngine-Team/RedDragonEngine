@@ -1,4 +1,4 @@
-﻿//! Central 3D Viewport Overlay: Perspective/Lit/GI/Landscape Pills, 3D Gizmos, Corner Axes, Project Browser & Toast.
+//! Central 3D Viewport Overlay: Perspective/Lit/GI/Landscape Pills, 3D Gizmos, Corner Axes, Project Browser & Toast.
 
 use crate::{gizmo, landscape_tools, project_browser, theme, ui_designer, DraggedAsset, EditorApp, GizmoTool};
 use egui::Color32;
@@ -8,17 +8,46 @@ use glam::Vec3;
 
 impl EditorApp {
     pub(crate) fn draw_viewport_overlay_and_modals(&mut self, ui_ctx: &egui::Context) {
-            // 7. CENTRAL 3D VIEWPORT OPENING + FLOATING UE5 PILLS + 3D GIZMOS + CORNER AXES
+            // 7. CENTRAL 3D VIEWPORT OPENING + VIEWPORT TAB HEADER + OVERLAY TOOLBARS + 3D GIZMOS + CORNER AXES
             egui::CentralPanel::default()
                 .frame(egui::Frame::none())
                 .show(ui_ctx, |ui| {
-                    let vp_rect = ui.max_rect();
+                    let full_rect = ui.max_rect();
+                    // Sleek Viewport Panel Tab Header (22px tall, matching OrangeEngine / UE5)
+                    let header_h = 22.0;
+                    let header_rect = egui::Rect::from_min_size(full_rect.min, egui::vec2(full_rect.width(), header_h));
+                    ui.painter().rect_filled(header_rect, 0.0, theme::UE5_BG_DARKEST);
+                    ui.painter().line_segment(
+                        [
+                            egui::pos2(header_rect.left(), header_rect.bottom()),
+                            egui::pos2(header_rect.right(), header_rect.bottom()),
+                        ],
+                        egui::Stroke::new(1.0_f32, theme::UE5_BORDER),
+                    );
+                    let tab_rect = egui::Rect::from_min_size(header_rect.min + egui::vec2(4.0, 2.0), egui::vec2(84.0, header_h - 2.0));
+                    ui.painter().rect_filled(
+                        tab_rect,
+                        egui::Rounding { nw: 3.0, ne: 3.0, sw: 0.0, se: 0.0 },
+                        theme::UE5_PANEL,
+                    );
+                    ui.painter().text(
+                        tab_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "Viewport",
+                        egui::FontId::proportional(11.5),
+                        Color32::from_rgb(232, 234, 238),
+                    );
+
+                    let vp_rect = egui::Rect::from_min_max(
+                        egui::pos2(full_rect.left(), full_rect.top() + header_h),
+                        full_rect.max,
+                    );
                     self.viewport_rect_logical = vp_rect;
 
-                    // Floating UE5 Viewport Header Bar (Perspective | Lit | Show  ...  Select/Move/Rotate/Scale | Snaps)
+                    // Floating UE5 / OrangeEngine Viewport Header Bar (Perspective | Lit | GI | Show  ...  Tools | Snaps)
                     let bar_rect = egui::Rect::from_min_size(
                         vp_rect.min + egui::vec2(8.0, 6.0),
-                        egui::vec2((vp_rect.width() - 16.0).max(100.0), 30.0),
+                        egui::vec2((vp_rect.width() - 16.0).max(100.0), 28.0),
                     );
                     self.viewport_bar_rect = bar_rect;
                     let over_floating_win = ui_ctx
@@ -31,18 +60,28 @@ impl EditorApp {
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
                         ui.horizontal(|ui| {
                             let pill = egui::Frame::none()
-                                .fill(Color32::from_rgba_unmultiplied(24, 24, 28, 215))
-                                .rounding(egui::Rounding::same(12.0))
-                                .inner_margin(egui::Margin::symmetric(8.0, 3.0));
+                                .fill(Color32::from_rgba_unmultiplied(22, 22, 25, 225))
+                                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 66, 74, 190)))
+                                .rounding(egui::Rounding::same(4.0))
+                                .inner_margin(egui::Margin::symmetric(7.0, 2.0));
 
                             pill.show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.small("Perspective");
+                                    ui.spacing_mut().item_spacing.x = 5.0;
+                                    // Perspective icon + label
+                                    let (pr, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                    ui.painter().rect_stroke(pr.shrink(2.0), 2.0, egui::Stroke::new(1.2_f32, theme::UE5_TEXT_MUTED));
+                                    ui.painter().line_segment([pr.center_bottom() - egui::vec2(0.0, 2.0), pr.center_top() + egui::vec2(0.0, 2.0)], egui::Stroke::new(1.0_f32, theme::UE5_TEXT_MUTED));
+                                    ui.label(egui::RichText::new("Perspective").size(11.5).color(Color32::from_rgb(228, 230, 236)));
                                     ui.separator();
                                     if let Some(r) = self.renderer.as_mut() {
+                                        // Lit sphere icon
+                                        let (lr, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                        ui.painter().circle_filled(lr.center(), 5.5, Color32::from_rgb(185, 194, 210));
+                                        ui.painter().circle_filled(lr.center() + egui::vec2(-1.8, -1.8), 2.0, Color32::WHITE);
                                         egui::ComboBox::from_id_salt("vp_lit_combo")
                                             .selected_text(r.settings.view_mode.label())
-                                            .width(106.0)
+                                            .width(92.0)
                                             .show_ui(ui, |ui| {
                                                 for m in ViewportMode::ALL {
                                                     ui.selectable_value(&mut r.settings.view_mode, m, m.label());
@@ -80,6 +119,7 @@ impl EditorApp {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 pill.show(ui, |ui| {
                                     ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 3.0;
                                         // UE5 Camera Fly Speed selector
                                         ui.menu_button(format!("Cam {:.0}", self.camera_fly_speed), |ui| {
                                             ui.small("Viewport Camera Speed");
@@ -106,7 +146,7 @@ impl EditorApp {
                                         let rot_lbl = if self.rot_snap_deg <= 0.1 {
                                             "R:Off".to_string()
                                         } else {
-                                            format!("R:{:.0}°", self.rot_snap_deg)
+                                            format!("{:.0}°", self.rot_snap_deg)
                                         };
                                         ui.menu_button(rot_lbl, |ui| {
                                             ui.small("Rotation Snap");
@@ -118,7 +158,7 @@ impl EditorApp {
                                         let snap_lbl = if self.grid_snap <= 0.001 {
                                             "G:Off".to_string()
                                         } else {
-                                            format!("G:{:.2}", self.grid_snap)
+                                            format!("{:.2}m", self.grid_snap)
                                         };
                                         ui.menu_button(snap_lbl, |ui| {
                                             ui.small("Location Grid Snap");
@@ -126,24 +166,87 @@ impl EditorApp {
                                                 if ui.button(lbl).clicked() { self.grid_snap = v; ui.close_menu(); }
                                             }
                                         });
-                                        // World / Local Coordinate Space toggle
-                                        let space_btn = egui::Button::new(self.gizmo_space.label())
-                                            .fill(if self.gizmo_space == gizmo::GizmoSpace::Local {
-                                                theme::UE5_ACCENT
-                                            } else {
-                                                Color32::from_rgb(42, 46, 56)
-                                            });
-                                        if ui.add(space_btn).on_hover_text("Toggle World / Local Transform Space").clicked() {
+                                        // World / Local Coordinate Space vector icon toggle
+                                        let (sp_rect, sp_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                        let is_local = self.gizmo_space == gizmo::GizmoSpace::Local;
+                                        ui.painter().rect_filled(
+                                            sp_rect,
+                                            3.0,
+                                            if is_local { theme::UE5_ACCENT } else if sp_resp.hovered() { Color32::from_rgb(52, 56, 64) } else { Color32::from_rgb(38, 40, 46) },
+                                        );
+                                        let sc = sp_rect.center();
+                                        let fg = Color32::WHITE;
+                                        if is_local {
+                                            ui.painter().rect_stroke(egui::Rect::from_center_size(sc, egui::vec2(10.0, 10.0)), 1.5, egui::Stroke::new(1.4_f32, fg));
+                                        } else {
+                                            ui.painter().circle_stroke(sc, 5.5, egui::Stroke::new(1.3_f32, fg));
+                                            ui.painter().line_segment([sc + egui::vec2(-5.5, 0.0), sc + egui::vec2(5.5, 0.0)], egui::Stroke::new(1.0_f32, fg));
+                                            ui.painter().line_segment([sc + egui::vec2(0.0, -5.5), sc + egui::vec2(0.0, 5.5)], egui::Stroke::new(1.0_f32, fg));
+                                        }
+                                        if sp_resp.on_hover_text(format!("Coordinate Space: {} (Click to Toggle World / Local)", self.gizmo_space.label())).clicked() {
                                             self.gizmo_space = match self.gizmo_space {
                                                 gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
                                                 gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
                                             };
                                         }
                                         ui.separator();
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Scale, "Scale");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Rotate, "Rot");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Translate, "Move");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Select, "Sel");
+
+                                        // UE5 Vector Icon Buttons: Scale, Rotate, Move, Select (RTL order)
+                                        let draw_gizmo_icon_btn = |ui: &mut egui::Ui, tool: GizmoTool, active: bool, tip: &str| -> bool {
+                                            let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                            let bg = if active {
+                                                theme::UE5_ACCENT
+                                            } else if resp.hovered() {
+                                                Color32::from_rgb(52, 56, 64)
+                                            } else {
+                                                Color32::TRANSPARENT
+                                            };
+                                            ui.painter().rect_filled(r, 3.0, bg);
+                                            let c = r.center();
+                                            let col = if active { Color32::WHITE } else { Color32::from_rgb(206, 210, 218) };
+                                            let st = egui::Stroke::new(1.5_f32, col);
+                                            match tool {
+                                                GizmoTool::Select => {
+                                                    let pts = vec![
+                                                        egui::pos2(c.x - 4.0, c.y - 6.0),
+                                                        egui::pos2(c.x + 4.5, c.y + 1.5),
+                                                        egui::pos2(c.x + 0.5, c.y + 2.0),
+                                                        egui::pos2(c.x - 1.5, c.y + 6.0),
+                                                    ];
+                                                    ui.painter().add(egui::Shape::convex_polygon(pts, col, egui::Stroke::NONE));
+                                                }
+                                                GizmoTool::Translate => {
+                                                    // 4-way move arrows
+                                                    ui.painter().line_segment([c + egui::vec2(-6.0, 0.0), c + egui::vec2(6.0, 0.0)], st);
+                                                    ui.painter().line_segment([c + egui::vec2(0.0, -6.0), c + egui::vec2(0.0, 6.0)], st);
+                                                    for d in [egui::vec2(6.0, 0.0), egui::vec2(-6.0, 0.0), egui::vec2(0.0, 6.0), egui::vec2(0.0, -6.0)] {
+                                                        ui.painter().circle_filled(c + d, 1.8, col);
+                                                    }
+                                                }
+                                                GizmoTool::Rotate => {
+                                                    ui.painter().circle_stroke(c, 5.5, st);
+                                                    ui.painter().circle_filled(c + egui::vec2(5.5, 0.0), 2.0, col);
+                                                }
+                                                GizmoTool::Scale => {
+                                                    ui.painter().rect_stroke(egui::Rect::from_center_size(c + egui::vec2(-2.0, 2.0), egui::vec2(6.5, 6.5)), 1.0, st);
+                                                    ui.painter().line_segment([c + egui::vec2(0.5, -0.5), c + egui::vec2(5.5, -5.5)], st);
+                                                    ui.painter().rect_filled(egui::Rect::from_center_size(c + egui::vec2(5.0, -5.0), egui::vec2(3.5, 3.5)), 0.5, col);
+                                                }
+                                            }
+                                            resp.on_hover_text(tip).clicked()
+                                        };
+                                        if draw_gizmo_icon_btn(ui, GizmoTool::Scale, self.gizmo_tool == GizmoTool::Scale, "Scale Tool (R)") {
+                                            self.gizmo_tool = GizmoTool::Scale;
+                                        }
+                                        if draw_gizmo_icon_btn(ui, GizmoTool::Rotate, self.gizmo_tool == GizmoTool::Rotate, "Rotate Tool (E)") {
+                                            self.gizmo_tool = GizmoTool::Rotate;
+                                        }
+                                        if draw_gizmo_icon_btn(ui, GizmoTool::Translate, self.gizmo_tool == GizmoTool::Translate, "Move / Translate Tool (W)") {
+                                            self.gizmo_tool = GizmoTool::Translate;
+                                        }
+                                        if draw_gizmo_icon_btn(ui, GizmoTool::Select, self.gizmo_tool == GizmoTool::Select, "Select Tool (Q)") {
+                                            self.gizmo_tool = GizmoTool::Select;
+                                        }
                                     });
                                 });
                             });
@@ -169,11 +272,17 @@ impl EditorApp {
                         }
                     }
 
-                    // Bottom-left UE5 RGB Mini-Axes indicator
-                    let mini_o = egui::pos2(vp_rect.left() + 26.0, vp_rect.bottom() - 24.0);
-                    painter.line_segment([mini_o, mini_o + egui::vec2(18.0, 0.0)], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_X));
-                    painter.line_segment([mini_o, mini_o + egui::vec2(0.0, -18.0)], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_Z));
-                    painter.line_segment([mini_o, mini_o + egui::vec2(-11.0, 8.0)], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_Y));
+                    // Bottom-left UE5 / OrangeEngine RGB Mini-Axes indicator with X/Y/Z labels
+                    let mini_o = egui::pos2(vp_rect.left() + 28.0, vp_rect.bottom() - 26.0);
+                    let x_end = mini_o + egui::vec2(20.0, 0.0);
+                    let y_end = mini_o + egui::vec2(0.0, -20.0);
+                    let z_end = mini_o + egui::vec2(-12.0, 9.0);
+                    painter.line_segment([mini_o, x_end], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_X));
+                    painter.line_segment([mini_o, y_end], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_Y));
+                    painter.line_segment([mini_o, z_end], egui::Stroke::new(2.0_f32, theme::UE5_AXIS_Z));
+                    painter.text(x_end + egui::vec2(5.0, 0.0), egui::Align2::LEFT_CENTER, "X", egui::FontId::proportional(9.5), theme::UE5_AXIS_X);
+                    painter.text(y_end + egui::vec2(0.0, -5.0), egui::Align2::CENTER_BOTTOM, "Y", egui::FontId::proportional(9.5), theme::UE5_AXIS_Y);
+                    painter.text(z_end + egui::vec2(-4.0, 3.0), egui::Align2::RIGHT_TOP, "Z", egui::FontId::proportional(9.5), theme::UE5_AXIS_Z);
 
                     // Live PIE Combat HUD (Bottom-Right: Player HP Bar + Pistol Ammo)
                     if self.pie_active {

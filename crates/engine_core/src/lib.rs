@@ -6,6 +6,7 @@ pub mod events;
 pub mod hooks;
 pub mod logging;
 pub mod material;
+pub mod material_library;
 pub mod mesh;
 pub mod persistence;
 pub mod plugin;
