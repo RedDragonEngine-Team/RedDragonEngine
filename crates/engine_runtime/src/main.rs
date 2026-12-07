@@ -94,6 +94,7 @@ struct StandaloneGame {
     renderer: Option<VulkanRenderer>,
     egui_ctx: egui::Context,
     egui_events: Vec<egui::Event>,
+    base_dir: PathBuf,
     ctx: EngineContext,
     config: GameRuntimeConfig,
     plugins: PluginManager,
@@ -173,7 +174,20 @@ impl StandaloneGame {
             }
         }
 
-        // 1b. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
+        // 1b. Load Packaged Custom/Imported 3D Meshes (game.meshes.json: user GLB/OBJ, Sponza, sculpted terrain, etc.)
+        let meshes_path = base_dir.join("game.meshes.json");
+        if let Ok(text) = std::fs::read_to_string(&meshes_path) {
+            if let Ok(custom_meshes) = serde_json::from_str::<BTreeMap<String, MeshData>>(&text) {
+                let count = custom_meshes.len();
+                let mut lib = ctx.meshes.write();
+                for (name, md) in custom_meshes {
+                    lib.insert(name, md);
+                }
+                ctx.logger.info("Runtime", format!("Loaded {} packaged custom/imported mesh(es)", count));
+            }
+        }
+
+        // 1c. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
         let ms_path = base_dir.join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
@@ -441,6 +455,7 @@ impl StandaloneGame {
             renderer: None,
             egui_ctx: egui::Context::default(),
             egui_events: Vec::new(),
+            base_dir,
             ctx,
             config,
             plugins,
@@ -536,10 +551,22 @@ impl ApplicationHandler for StandaloneGame {
                         }
                     }
 
-                    // 2) Zombie or any other material with albedo/normal paths
+                    // 2) Zombie or any other material with relative/absolute albedo/normal paths
                     if let Some(mat) = mats.get(&mname) {
-                        let mut alb_opt = mat.albedo_texture.as_ref().map(PathBuf::from).filter(|p| p.exists());
-                        let mut norm_opt = mat.normal_texture.as_ref().map(PathBuf::from).filter(|p| p.exists());
+                        let resolve_tex = |opt: &Option<String>| -> Option<PathBuf> {
+                            let s = opt.as_deref()?;
+                            let p = PathBuf::from(s);
+                            if p.exists() {
+                                return Some(p);
+                            }
+                            let rel = self.base_dir.join(s);
+                            if rel.exists() {
+                                return Some(rel);
+                            }
+                            None
+                        };
+                        let mut alb_opt = resolve_tex(&mat.albedo_texture);
+                        let mut norm_opt = resolve_tex(&mat.normal_texture);
                         if alb_opt.is_none() {
                             if let Some(ref zdir) = self.zombie_dir {
                                 let safe_mat: String = mname
@@ -739,9 +766,16 @@ impl ApplicationHandler for StandaloneGame {
                     )
                 };
                 let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
-                if let Some(rid) = remy_id {
-                    // Live-sync BP_ThirdPersonCharacter exposed variables into PlayerController
-                    if let Some(bp) = self.blueprints.graphs.get("BP_ThirdPersonCharacter") {
+                let is_first_person =
+                    self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson;
+                if remy_id.is_some() || is_first_person {
+                    // Live-sync BP_ThirdPersonCharacter or BP_FirstPersonCharacter exposed variables into PlayerController
+                    let bp_opt = self
+                        .blueprints
+                        .graphs
+                        .get("BP_FirstPersonCharacter")
+                        .or_else(|| self.blueprints.graphs.get("BP_ThirdPersonCharacter"));
+                    if let Some(bp) = bp_opt {
                         let get_f32 = |n: &str| {
                             bp.var_defs
                                 .iter()
@@ -784,32 +818,34 @@ impl ApplicationHandler for StandaloneGame {
                         self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
                         self.camera.fov_degrees = 46.0;
                     }
-                    if let Some(e) = self.ctx.world.write().get_mut(rid) {
-                        e.transform.position = self.player_ctrl.position;
-                        e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
-                    }
-                    if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
-                        let target_state = if speed > 5.2 && self.remy_clips.contains_key("Run") {
-                            "Run"
-                        } else if speed > 0.15 {
-                            "Walk"
-                        } else {
-                            "Idle"
-                        };
-                        if self.remy_clips.contains_key(target_state) {
-                            sm.current_state = target_state.into();
+                    if let Some(rid) = remy_id {
+                        if let Some(e) = self.ctx.world.write().get_mut(rid) {
+                            e.transform.position = self.player_ctrl.position;
+                            e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                         }
-                        if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
-                            let norm_t = (self.elapsed / clip.duration.max(0.1)).fract();
-                            let pose = sample_clip_normalized(Some(clip), norm_t, skel);
-                            let skin_mats = skel.compute_skin_matrices(&pose);
-                            let mut meshes = self.ctx.meshes.write();
-                            for (mname, base_md) in &self.remy_parts {
-                                meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
+                        if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
+                            let target_state = if speed > 5.2 && self.remy_clips.contains_key("Run") {
+                                "Run"
+                            } else if speed > 0.15 {
+                                "Walk"
+                            } else {
+                                "Idle"
+                            };
+                            if self.remy_clips.contains_key(target_state) {
+                                sm.current_state = target_state.into();
                             }
-                            if let Some(r) = self.renderer.as_mut() {
-                                for (mname, _) in &self.remy_parts {
-                                    r.invalidate_mesh(mname);
+                            if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
+                                let norm_t = (self.elapsed / clip.duration.max(0.1)).fract();
+                                let pose = sample_clip_normalized(Some(clip), norm_t, skel);
+                                let skin_mats = skel.compute_skin_matrices(&pose);
+                                let mut meshes = self.ctx.meshes.write();
+                                for (mname, base_md) in &self.remy_parts {
+                                    meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
+                                }
+                                if let Some(r) = self.renderer.as_mut() {
+                                    for (mname, _) in &self.remy_parts {
+                                        r.invalidate_mesh(mname);
+                                    }
                                 }
                             }
                         }
