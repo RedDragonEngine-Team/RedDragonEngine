@@ -722,6 +722,258 @@ impl EditorApp {
                                     });
                                 });
 
+                                // UE5 Dedicated Visual Inspector for Pre-Rendered Level Manager & Fixed Camera Zones!
+                                let mut open_pre_bp: Option<String> = None;
+                                if ent.class_name == "BP_PreRenderedLevelManager"
+                                    || ent.name == "BP_PreRenderedLevelManager"
+                                {
+                                    egui::CollapsingHeader::new("🎬 Pre-Rendered Level Manager")
+                                        .default_open(true)
+                                        .show(ui, |ui| {
+                                            if ui
+                                                .checkbox(
+                                                    &mut self.prerendered_bg.enabled,
+                                                    "Fondali Pre-Renderizzati Attivi (GC/RE)",
+                                                )
+                                                .changed()
+                                            {
+                                                if let Some(r) = self.renderer.as_mut() {
+                                                    r.prerendered_mode = self.prerendered_bg.enabled;
+                                                }
+                                            }
+                                            ui.separator();
+                                            ui.small(format!(
+                                                "Inquadrature Fisse nel Livello ({}):",
+                                                self.prerendered_bg.zones.len()
+                                            ));
+                                            let mut preview_idx: Option<usize> = None;
+                                            let mut remove_idx: Option<usize> = None;
+                                            for (zi, z) in self.prerendered_bg.zones.iter().enumerate() {
+                                                let is_act = self.prerendered_bg.active_zone_id.as_deref()
+                                                    == Some(z.id.as_str());
+                                                ui.horizontal(|ui| {
+                                                    let lbl = if is_act {
+                                                        format!("● {}", z.id)
+                                                    } else {
+                                                        z.id.clone()
+                                                    };
+                                                    ui.label(
+                                                        egui::RichText::new(lbl)
+                                                            .small()
+                                                            .strong()
+                                                            .color(if is_act {
+                                                                Color32::from_rgb(125, 235, 160)
+                                                            } else {
+                                                                Color32::from_rgb(205, 212, 224)
+                                                            }),
+                                                    );
+                                                    ui.with_layout(
+                                                        egui::Layout::right_to_left(egui::Align::Center),
+                                                        |ui| {
+                                                            if ui.small_button("✕").on_hover_text("Rimuovi zona").clicked() {
+                                                                remove_idx = Some(zi);
+                                                            }
+                                                            if ui
+                                                                .small_button("👁 Anteprima")
+                                                                .on_hover_text("Mostra questa inquadratura nella Viewport")
+                                                                .clicked()
+                                                            {
+                                                                preview_idx = Some(zi);
+                                                            }
+                                                        },
+                                                    );
+                                                });
+                                            }
+                                            if let Some(zi) = preview_idx {
+                                                if let Some(z) = self.prerendered_bg.zones.get(zi).cloned() {
+                                                    self.prerendered_bg.active_zone_id = Some(z.id.clone());
+                                                    self.camera.position = z.camera_pos;
+                                                    self.camera.target = z.camera_target;
+                                                    self.camera.fov_degrees = z.fov_degrees;
+                                                    let ws = crate::packager::resolve_workspace_root();
+                                                    let plate = ws.join(&z.background_plate_path);
+                                                    let depth = z.depth_mask_path.as_ref().map(|d| ws.join(d));
+                                                    if let Some(r) = self.renderer.as_mut() {
+                                                        r.prerendered_mode = true;
+                                                        let _ = r.load_prerendered_plate(&plate, depth.as_deref());
+                                                    }
+                                                    self.status_toast = Some((format!("👁 Anteprima: {}", z.display_title), std::time::Instant::now()));
+                                                }
+                                            }
+                                            if let Some(zi) = remove_idx {
+                                                if zi < self.prerendered_bg.zones.len() {
+                                                    self.prerendered_bg.zones.remove(zi);
+                                                }
+                                            }
+                                            ui.add_space(4.0);
+                                            if ui
+                                                .add(
+                                                    egui::Button::new("+ Nuova Inquadratura (Vista Attuale)")
+                                                        .fill(theme::UE5_ADD_GREEN),
+                                                )
+                                                .clicked()
+                                            {
+                                                let n = self.prerendered_bg.zones.len() + 1;
+                                                let zid = format!("cam{:02}_custom", n);
+                                                let mut nz = plugin_prerendered_bg::PreRenderedCameraZone {
+                                                    id: zid.clone(),
+                                                    room_name: self.ctx.world.read().level_name.clone(),
+                                                    display_title: format!("Inquadratura Fissa {:02}", n),
+                                                    camera_pos: self.camera.position,
+                                                    camera_target: self.camera.target,
+                                                    fov_degrees: self.camera.fov_degrees,
+                                                    trigger_min: self.camera.target - Vec3::new(3.0, 1.0, 3.0),
+                                                    trigger_max: self.camera.target + Vec3::new(3.0, 4.0, 3.0),
+                                                    ..Default::default()
+                                                };
+                                                if let Some(first) = self.prerendered_bg.zones.first() {
+                                                    nz.background_plate_path = first.background_plate_path.clone();
+                                                }
+                                                let c = (nz.trigger_min + nz.trigger_max) * 0.5;
+                                                self.prerendered_bg.zones.push(nz);
+                                                self.ctx.world.write().spawn(
+                                                    engine_core::world::Entity::new(format!(
+                                                        "BP_PreRenderedCameraZone_{:02}_{}",
+                                                        n, zid
+                                                    ))
+                                                    .with_class("BP_PreRenderedCameraZone")
+                                                    .with_transform(engine_core::world::Transform::from_xyz(c.x, 1.5, c.z))
+                                                    .with_tag("CameraZone"),
+                                                );
+                                                self.status_toast = Some((format!("✓ Aggiunta zona telecamera '{}'", zid), std::time::Instant::now()));
+                                            }
+                                            if ui.small_button("🧩 Apri Blueprint Graph").clicked() {
+                                                open_pre_bp = Some("BP_PreRenderedLevelManager".into());
+                                            }
+                                        });
+                                } else if ent.class_name == "BP_PreRenderedCameraZone"
+                                    || ent.name.starts_with("BP_PreRenderedCameraZone")
+                                {
+                                    let zone_idx = self
+                                        .prerendered_bg
+                                        .zones
+                                        .iter()
+                                        .position(|z| ent.name.ends_with(&z.id))
+                                        .or_else(|| (!self.prerendered_bg.zones.is_empty()).then_some(0));
+                                    if let Some(zi) = zone_idx {
+                                        egui::CollapsingHeader::new("📷 Impostazioni Camera Fissa & Fondale")
+                                            .default_open(true)
+                                            .show(ui, |ui| {
+                                                let z = &mut self.prerendered_bg.zones[zi];
+                                                ui.horizontal(|ui| {
+                                                    ui.small("Titolo:");
+                                                    ui.text_edit_singleline(&mut z.display_title);
+                                                });
+                                                ui.horizontal(|ui| {
+                                                    ui.small("Fondale 2D:");
+                                                    ui.add(
+                                                        egui::TextEdit::singleline(&mut z.background_plate_path)
+                                                            .desired_width(130.0),
+                                                    );
+                                                    if ui.small_button("🖼").on_hover_text("Scegli immagine fondale (.png/.jpg)").clicked() {
+                                                        if let Some(p) = crate::packager::pick_icon_file_windows() {
+                                                            z.background_plate_path = p;
+                                                        }
+                                                    }
+                                                });
+                                                let mut dpath = z.depth_mask_path.clone().unwrap_or_default();
+                                                ui.horizontal(|ui| {
+                                                    ui.small("Depth Mask:");
+                                                    if ui
+                                                        .add(
+                                                            egui::TextEdit::singleline(&mut dpath)
+                                                                .desired_width(130.0)
+                                                                .hint_text("(opzionale)"),
+                                                        )
+                                                        .changed()
+                                                    {
+                                                        z.depth_mask_path = if dpath.trim().is_empty() {
+                                                            None
+                                                        } else {
+                                                            Some(dpath.clone())
+                                                        };
+                                                    }
+                                                    if ui.small_button("🖼").on_hover_text("Scegli maschera Z-Depth").clicked() {
+                                                        if let Some(p) = crate::packager::pick_icon_file_windows() {
+                                                            z.depth_mask_path = Some(p);
+                                                        }
+                                                    }
+                                                });
+                                                ue5_panels::draw_ue5_vec3_row(ui, "CamPos", &mut z.camera_pos, 0.1);
+                                                ue5_panels::draw_ue5_vec3_row(ui, "CamTgt", &mut z.camera_target, 0.1);
+                                                ui.add(egui::Slider::new(&mut z.fov_degrees, 25.0..=85.0).text("FOV"));
+                                                ue5_panels::draw_ue5_vec3_row(ui, "TrigMin", &mut z.trigger_min, 0.1);
+                                                ue5_panels::draw_ue5_vec3_row(ui, "TrigMax", &mut z.trigger_max, 0.1);
+                                                ui.add(
+                                                    egui::Slider::new(&mut z.shadow_catcher_opacity, 0.0..=1.0)
+                                                        .text("Ombre"),
+                                                );
+
+                                                let mut do_preview = false;
+                                                ui.horizontal(|ui| {
+                                                    if ui
+                                                        .small_button("📷 Usa Vista Viewport")
+                                                        .on_hover_text("Copia posizione, target e FOV della Viewport in questa zona")
+                                                        .clicked()
+                                                    {
+                                                        z.camera_pos = self.camera.position;
+                                                        z.camera_target = self.camera.target;
+                                                        z.fov_degrees = self.camera.fov_degrees;
+                                                    }
+                                                    if ui
+                                                        .add(
+                                                            egui::Button::new(
+                                                                egui::RichText::new("👁 Testa Ora").small().color(Color32::WHITE),
+                                                            )
+                                                            .fill(theme::UE5_ACCENT),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        do_preview = true;
+                                                    }
+                                                });
+                                                if ui.small_button("🧩 Apri Blueprint Graph").clicked() {
+                                                    open_pre_bp = Some("BP_PreRenderedCameraZone".into());
+                                                }
+
+                                                if do_preview {
+                                                    let zsnap = self.prerendered_bg.zones[zi].clone();
+                                                    self.prerendered_bg.enabled = true;
+                                                    self.prerendered_bg.active_zone_id = Some(zsnap.id.clone());
+                                                    self.camera.position = zsnap.camera_pos;
+                                                    self.camera.target = zsnap.camera_target;
+                                                    self.camera.fov_degrees = zsnap.fov_degrees;
+                                                    let ws = crate::packager::resolve_workspace_root();
+                                                    let plate = if std::path::Path::new(&zsnap.background_plate_path).is_absolute() {
+                                                        std::path::PathBuf::from(&zsnap.background_plate_path)
+                                                    } else {
+                                                        ws.join(&zsnap.background_plate_path)
+                                                    };
+                                                    let depth = zsnap.depth_mask_path.as_ref().map(|d| {
+                                                        if std::path::Path::new(d).is_absolute() {
+                                                            std::path::PathBuf::from(d)
+                                                        } else {
+                                                            ws.join(d)
+                                                        }
+                                                    });
+                                                    if let Some(r) = self.renderer.as_mut() {
+                                                        r.prerendered_mode = true;
+                                                        let _ = r.load_prerendered_plate(&plate, depth.as_deref());
+                                                    }
+                                                    self.status_toast = Some((format!("👁 Inquadratura attiva: {}", zsnap.display_title), std::time::Instant::now()));
+                                                }
+                                            });
+                                    }
+                                }
+                                if let Some(bp_to_open) = open_pre_bp {
+                                    self.active_blueprint_name = bp_to_open.clone();
+                                    let tab = crate::app::editor_tabs::EditorTab::Blueprint(bp_to_open);
+                                    if !self.open_tabs.contains(&tab) {
+                                        self.open_tabs.push(tab.clone());
+                                    }
+                                    self.active_tab = tab;
+                                }
+
                                 egui::CollapsingHeader::new("Static Mesh & Material").default_open(true).show(ui, |ui| {
                                     let current_mat = ent.material.clone().unwrap_or_else(|| "default".into());
                                     let mat_names: Vec<String> = self
