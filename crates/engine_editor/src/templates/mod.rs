@@ -6,6 +6,7 @@ pub(crate) mod benchmark_sponza;
 mod first_person;
 mod starter_base;
 pub mod survival_horror;
+mod template_blueprints;
 mod third_person;
 
 use crate::{project_browser::ProjectTemplate, EditorApp};
