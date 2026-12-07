@@ -43,22 +43,33 @@ use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
+use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId};
 
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(default)]
 struct GameRuntimeConfig {
     game_title: String,
     version: String,
+    company_name: String,
     #[allow(dead_code)]
+    description: String,
     project_template: String,
     window_width: u32,
     window_height: u32,
     fullscreen: bool,
+    resizable: bool,
     #[allow(dead_code)]
     vsync: bool,
+    fps_cap: u32,
+    #[allow(dead_code)]
+    graphics_preset: String,
     lock_cursor: bool,
     show_fps_overlay: bool,
+    enable_splash_screen: bool,
+    splash_duration_secs: f32,
+    #[allow(dead_code)]
+    master_volume: f32,
+    icon_file: Option<String>,
     engine_settings: EngineSettings,
 }
 
@@ -67,13 +78,22 @@ impl Default for GameRuntimeConfig {
         Self {
             game_title: String::new(),
             version: "1.0.0".to_string(),
+            company_name: "RedDragon Studio".to_string(),
+            description: String::new(),
             project_template: String::new(),
             window_width: 1280,
             window_height: 720,
             fullscreen: false,
+            resizable: true,
             vsync: true,
+            fps_cap: 0,
+            graphics_preset: "High".to_string(),
             lock_cursor: true,
             show_fps_overlay: false,
+            enable_splash_screen: false,
+            splash_duration_secs: 1.8,
+            master_volume: 0.85,
+            icon_file: None,
             engine_settings: EngineSettings::default(),
         }
     }
@@ -497,12 +517,23 @@ impl ApplicationHandler for StandaloneGame {
             };
             let mut attrs = Window::default_attributes()
                 .with_title(title)
+                .with_resizable(self.config.resizable)
                 .with_inner_size(LogicalSize::new(
                     self.config.window_width.max(640) as f64,
                     self.config.window_height.max(360) as f64,
                 ));
             if self.config.fullscreen {
                 attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
+            }
+            if let Some(ref icon_name) = self.config.icon_file {
+                let icon_path = self.base_dir.join(icon_name);
+                if let Ok(img) = image::open(&icon_path) {
+                    let rgba = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    if let Ok(icon) = Icon::from_rgba(rgba.into_raw(), w, h) {
+                        attrs = attrs.with_window_icon(Some(icon));
+                    }
+                }
             }
             let win = Arc::new(event_loop.create_window(attrs).expect("create_window"));
             let s = win.inner_size();
@@ -928,7 +959,9 @@ impl ApplicationHandler for StandaloneGame {
                     Vec::new()
                 };
                 let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
-                    if self.hud.is_some() || self.has_survival_inventory || self.config.show_fps_overlay {
+                    let show_splash = self.config.enable_splash_screen
+                        && self.elapsed < self.config.splash_duration_secs;
+                    if show_splash || self.hud.is_some() || self.has_survival_inventory || self.config.show_fps_overlay {
                         let ppp = win.scale_factor() as f32;
                         let sz = win.inner_size();
                         let raw = egui::RawInput {
@@ -940,7 +973,20 @@ impl ApplicationHandler for StandaloneGame {
                             ..Default::default()
                         };
                         let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
+                        let frame_ms = dt * 1000.0;
                         let show_fps = self.config.show_fps_overlay;
+                        let splash_t = if self.config.splash_duration_secs > 0.01 {
+                            (self.elapsed / self.config.splash_duration_secs).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
+                        let splash_title = if self.config.game_title.trim().is_empty() {
+                            "RedDragon Game".to_string()
+                        } else {
+                            self.config.game_title.clone()
+                        };
+                        let splash_ver = self.config.version.clone();
+                        let splash_studio = self.config.company_name.clone();
                         let hud_opt = &self.hud;
                         let has_inv = self.has_survival_inventory;
                         let player_hp = self.player_hp;
@@ -1094,7 +1140,7 @@ impl ApplicationHandler for StandaloneGame {
                             }
                             if show_fps {
                                 egui::Area::new(egui::Id::new("runtime_fps_badge"))
-                                    .fixed_pos(egui::pos2(scr.right() - 88.0, scr.top() + 10.0))
+                                    .fixed_pos(egui::pos2(scr.right() - 142.0, scr.top() + 10.0))
                                     .show(ui_ctx, |ui| {
                                         egui::Frame::none()
                                             .fill(egui::Color32::from_rgba_unmultiplied(10, 14, 20, 195))
@@ -1103,9 +1149,49 @@ impl ApplicationHandler for StandaloneGame {
                                             .show(ui, |ui| {
                                                 ui.colored_label(
                                                     egui::Color32::from_rgb(110, 235, 130),
-                                                    egui::RichText::new(format!("{} FPS", fps)).monospace().strong().size(12.0),
+                                                    egui::RichText::new(format!("{} FPS ({:.1} ms)", fps, frame_ms))
+                                                        .monospace()
+                                                        .strong()
+                                                        .size(11.5),
                                                 );
                                             });
+                                    });
+                            }
+                            if show_splash {
+                                let fade = if splash_t > 0.78 {
+                                    ((1.0 - splash_t) / 0.22).clamp(0.0, 1.0)
+                                } else {
+                                    (splash_t / 0.18).clamp(0.0, 1.0)
+                                };
+                                let alpha = (fade * 240.0) as u8;
+                                egui::Area::new(egui::Id::new("runtime_splash_overlay"))
+                                    .fixed_pos(scr.min)
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        let p = ui.painter();
+                                        p.rect_filled(scr, 0.0, egui::Color32::from_rgba_unmultiplied(8, 10, 16, alpha));
+                                        let c = scr.center();
+                                        p.text(
+                                            egui::pos2(c.x, c.y - 26.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            &splash_title,
+                                            egui::FontId::proportional(34.0),
+                                            egui::Color32::from_rgba_unmultiplied(245, 248, 255, alpha),
+                                        );
+                                        p.text(
+                                            egui::pos2(c.x, c.y + 8.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            format!("{}  •  v{}", splash_studio, splash_ver),
+                                            egui::FontId::proportional(14.0),
+                                            egui::Color32::from_rgba_unmultiplied(160, 185, 220, alpha),
+                                        );
+                                        p.text(
+                                            egui::pos2(c.x, c.y + 42.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            "Powered by RedDragonEngine (Rust + Vulkan 1.3)",
+                                            egui::FontId::proportional(11.5),
+                                            egui::Color32::from_rgba_unmultiplied(115, 130, 155, alpha),
+                                        );
                                     });
                             }
                         });
@@ -1151,6 +1237,13 @@ impl ApplicationHandler for StandaloneGame {
                         let _ = r.update_egui_textures(&td);
                     }
                     let _ = r.render_frame(&self.ctx, &self.camera, None, None, &prims, ppp, dt);
+                }
+                if self.config.fps_cap > 0 {
+                    let target = std::time::Duration::from_secs_f64(1.0 / (self.config.fps_cap as f64));
+                    let spent = now.elapsed();
+                    if spent < target {
+                        std::thread::sleep(target - spent);
+                    }
                 }
                 if let Some(w) = self.window.as_ref() {
                     w.request_redraw();
