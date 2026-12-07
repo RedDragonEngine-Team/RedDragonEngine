@@ -35,6 +35,7 @@ pub enum ActiveGraphTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BpSelection {
     ClassDefaults,
+    ClassSettings,
     Component(u64),
     Node(NodeId),
     Comment(NodeId),
@@ -73,6 +74,9 @@ pub struct BlueprintEditorState {
     pub context_search: String,
     pub new_param_name: String,
     pub new_param_type: PinType,
+    pub new_interface_name: String,
+    pub new_interface_method: String,
+    pub new_child_bp_name: String,
     pub viewport_state: crate::blueprint_viewport::BlueprintViewportState,
     pub show_minimap: bool,
     pub find_query: String,
@@ -96,6 +100,9 @@ impl Default for BlueprintEditorState {
             context_search: String::new(),
             new_param_name: "Param".into(),
             new_param_type: PinType::Float,
+            new_interface_name: "BPI_Custom".into(),
+            new_interface_method: "OnCustomMessage".into(),
+            new_child_bp_name: String::new(),
             viewport_state: crate::blueprint_viewport::BlueprintViewportState::default(),
             show_minimap: true,
             find_query: String::new(),
@@ -409,6 +416,24 @@ pub fn draw_blueprint_editor(
                 if ui.selectable_label(cd_sel, "Class Defaults").clicked() {
                     state.selection = BpSelection::ClassDefaults;
                 }
+                let cs_sel = state.selection == BpSelection::ClassSettings;
+                if ui
+                    .selectable_label(cs_sel, "⚙ Class Settings")
+                    .on_hover_text("Gerarchia Parent Class, Child Blueprint e Interfacce BPI")
+                    .clicked()
+                {
+                    state.selection = BpSelection::ClassSettings;
+                }
+                if ui
+                    .small_button(
+                        egui::RichText::new(format!("Parent: {}", graph.parent_class))
+                            .color(Color32::from_rgb(130, 205, 255)),
+                    )
+                    .on_hover_text("Clicca per cambiare Parent Class o creare un Child Blueprint")
+                    .clicked()
+                {
+                    state.selection = BpSelection::ClassSettings;
+                }
                 ui.add_sized(
                     [130.0, 20.0],
                     egui::TextEdit::singleline(&mut state.find_query).hint_text("Find node..."),
@@ -640,6 +665,79 @@ pub fn draw_blueprint_editor(
                     if let Some(df) = del_fn {
                         graph.functions.retain(|f| f.name != df);
                         graph.compile_report.status = CompileStatus::Dirty;
+                    }
+                    ui.add_space(4.0);
+
+                    // 2b-bis. INTERFACES (UE5 BPI — Decoupled Blueprint Communication!)
+                    ui.horizontal(|ui| {
+                        ui.strong("Interfaces (BPI)");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button("⚙")
+                                .on_hover_text("Aggiungi/Gestisci Interfacce in Class Settings")
+                                .clicked()
+                            {
+                                state.selection = BpSelection::ClassSettings;
+                            }
+                        });
+                    });
+                    if graph.implemented_interfaces.is_empty() {
+                        ui.small(
+                            egui::RichText::new("  Nessuna (clicca Class Settings)")
+                                .color(Color32::from_rgb(130, 138, 152)),
+                        );
+                    } else {
+                        let ifaces = graph.implemented_interfaces.clone();
+                        let reg_ifaces = ctx.classes.read().interfaces.clone();
+                        for iname in &ifaces {
+                            ui.small(
+                                egui::RichText::new(format!("  🔌 {}", iname))
+                                    .strong()
+                                    .color(Color32::from_rgb(86, 214, 224)),
+                            );
+                            if let Some(bpi) = reg_ifaces.get(iname) {
+                                for m in &bpi.methods {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(12.0);
+                                        ui.small(&m.name);
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui
+                                                    .small_button("+Ev")
+                                                    .on_hover_text("Aggiungi Event OnInterfaceMessage al grafo")
+                                                    .clicked()
+                                                {
+                                                    state.active_tab = ActiveGraphTab::EventGraph;
+                                                    spawn_node_req = Some((
+                                                        format!("Event {}::{}", iname, m.name),
+                                                        BlueprintNodeKind::EventOnInterfaceMessage {
+                                                            interface_name: iname.clone(),
+                                                            function_name: m.name.clone(),
+                                                        },
+                                                    ));
+                                                }
+                                                if ui
+                                                    .small_button("Msg")
+                                                    .on_hover_text("Aggiungi SendInterfaceMessage (disaccoppiato)")
+                                                    .clicked()
+                                                {
+                                                    state.active_tab = ActiveGraphTab::EventGraph;
+                                                    spawn_node_req = Some((
+                                                        format!("Send {}::{}", iname, m.name),
+                                                        BlueprintNodeKind::SendInterfaceMessage {
+                                                            interface_name: iname.clone(),
+                                                            function_name: m.name.clone(),
+                                                            target_entity: String::new(),
+                                                        },
+                                                    ));
+                                                }
+                                            },
+                                        );
+                                    });
+                                }
+                            }
+                        }
                     }
                     ui.add_space(4.0);
 
@@ -899,7 +997,7 @@ pub fn draw_blueprint_editor(
                 ui.small("DETAILS");
                 ui.separator();
                 egui::ScrollArea::vertical().id_salt("ue5_bp_details_scroll").show(ui, |ui| {
-                    draw_bp_details_panel(ui, graph, state);
+                    draw_bp_details_panel(ui, graph, state, ctx);
                 });
             },
         );

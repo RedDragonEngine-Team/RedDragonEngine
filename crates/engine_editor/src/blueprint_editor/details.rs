@@ -1,10 +1,13 @@
 //! Blueprint Editor Right Details Inspector (Node Properties, Variables, Functions, Macros & Dispatchers).
 
-use super::{active_graph_mut, BlueprintEditorState, BpSelection};
+use super::{active_graph_mut, ActiveGraphTab, BlueprintEditorState, BpSelection};
 use crate::blueprint_palette::{pin_color, pin_short_badge};
 use egui::Color32;
+use engine_core::actor_class::{BlueprintInterfaceDef, InterfaceMethodDef};
+use engine_core::EngineContext;
 use engine_scripting::{
-    BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType,
+    BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, CompileStatus,
+    PinType,
 };
 use serde_json::json;
 
@@ -12,6 +15,7 @@ pub(super) fn draw_bp_details_panel(
     ui: &mut egui::Ui,
     graph: &mut BlueprintGraph,
     state: &mut BlueprintEditorState,
+    ctx: &EngineContext,
 ) {
     match state.selection.clone() {
         BpSelection::Component(cid) => {
@@ -240,6 +244,248 @@ pub(super) fn draw_bp_details_panel(
                         .unwrap_or(BpSelection::ClassDefaults);
                 }
             }
+        }
+        BpSelection::ClassSettings => {
+            ui.strong(format!("⚙ Class Settings ({})", graph.name));
+            ui.small("Gerarchia di ereditarietà e Interfacce BPI disaccoppiate (stile UE5).");
+            ui.separator();
+
+            // 1. Class Hierarchy & Parent Class Reparenting
+            egui::CollapsingHeader::new("🏛 Gerarchia Classe (Inheritance)")
+                .default_open(true)
+                .show(ui, |ui| {
+                    // Sync current Blueprint into ClassRegistry so inheritance queries always work
+                    {
+                        let mut reg = ctx.classes.write();
+                        reg.set_class_interfaces(
+                            &graph.name,
+                            &graph.parent_class,
+                            &graph.implemented_interfaces,
+                        );
+                    }
+                    let chain = ctx.classes.read().inheritance_chain(&graph.name);
+                    ui.small(
+                        egui::RichText::new(chain.join("  →  "))
+                            .color(Color32::from_rgb(130, 205, 255)),
+                    );
+                    ui.add_space(4.0);
+
+                    let all_classes: Vec<String> = ctx
+                        .classes
+                        .read()
+                        .classes
+                        .keys()
+                        .filter(|c| *c != &graph.name)
+                        .cloned()
+                        .collect();
+                    let mut chosen_parent = graph.parent_class.clone();
+                    egui::ComboBox::from_label("Parent Class")
+                        .selected_text(&chosen_parent)
+                        .show_ui(ui, |ui| {
+                            for cname in &all_classes {
+                                ui.selectable_value(&mut chosen_parent, cname.clone(), cname);
+                            }
+                        });
+                    if chosen_parent != graph.parent_class {
+                        let res = ctx.classes.write().reparent_class(&graph.name, &chosen_parent);
+                        match res {
+                            Ok(()) => {
+                                state.push_undo(graph);
+                                graph.parent_class = chosen_parent.clone();
+                                graph.compile_report.status = CompileStatus::Dirty;
+                                ctx.logger.info(
+                                    "Blueprint",
+                                    format!("Reparented '{}' -> '{}'", graph.name, chosen_parent),
+                                );
+                            }
+                            Err(e) => {
+                                ctx.logger.warn("Blueprint", format!("Reparent blocked: {}", e));
+                            }
+                        }
+                    }
+
+                    ui.separator();
+                    ui.small("Crea Child Blueprint (eredita Componenti, Variabili e Interfacce):");
+                    if state.new_child_bp_name.is_empty() {
+                        state.new_child_bp_name = format!("{}_Child", graph.name);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            [115.0, 20.0],
+                            egui::TextEdit::singleline(&mut state.new_child_bp_name),
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("+ Child BP").small().color(Color32::WHITE),
+                                )
+                                .fill(crate::theme::UE5_ADD_GREEN),
+                            )
+                            .clicked()
+                        {
+                            let cname = state.new_child_bp_name.trim().to_string();
+                            if !cname.is_empty() && cname != graph.name {
+                                let child = graph.create_child_blueprint(&cname);
+                                let _ = ctx.classes.write().create_subclass(
+                                    &cname,
+                                    &graph.name,
+                                    format!("Child Blueprint of {}", graph.name),
+                                    "Blueprints",
+                                    true,
+                                );
+                                ctx.classes.write().set_class_interfaces(
+                                    &cname,
+                                    &graph.name,
+                                    &child.implemented_interfaces,
+                                );
+                                if let Ok(txt) = serde_json::to_string_pretty(&child) {
+                                    let _ = std::fs::create_dir_all("blueprints");
+                                    let _ = std::fs::write(format!("blueprints/{}.bp.json", cname), txt);
+                                }
+                                ctx.logger.info(
+                                    "Blueprint",
+                                    format!("✓ Creato Child Blueprint '{}' (Parent: {})", cname, graph.name),
+                                );
+                                state.new_child_bp_name = format!("{}_Child2", graph.name);
+                            }
+                        }
+                    });
+                });
+
+            ui.add_space(6.0);
+
+            // 2. Implemented Blueprint Interfaces (BPI) — Decoupled Communication!
+            egui::CollapsingHeader::new("🔌 Blueprint Interfaces (BPI)")
+                .default_open(true)
+                .show(ui, |ui| {
+                    ui.small("Permette ai Blueprint di scambiarsi messaggi senza dipendenze né Cast.");
+                    let reg_ifaces = ctx.classes.read().interfaces.clone();
+
+                    let mut remove_iface: Option<String> = None;
+                    let mut spawn_iface_ev: Option<(String, String)> = None;
+                    for iname in &graph.implemented_interfaces {
+                        egui::Frame::none()
+                            .fill(Color32::from_rgb(24, 30, 38))
+                            .rounding(egui::Rounding::same(4.0))
+                            .inner_margin(egui::Margin::same(5.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.colored_label(
+                                        Color32::from_rgb(86, 214, 224),
+                                        egui::RichText::new(format!("🔌 {}", iname)).strong().small(),
+                                    );
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.small_button("✕").on_hover_text("Rimuovi interfaccia").clicked() {
+                                            remove_iface = Some(iname.clone());
+                                        }
+                                    });
+                                });
+                                if let Some(bpi) = reg_ifaces.get(iname) {
+                                    for m in &bpi.methods {
+                                        ui.horizontal(|ui| {
+                                            ui.small(format!("  • {}", m.name));
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui
+                                                    .small_button("+ Event")
+                                                    .on_hover_text("Aggiungi evento ricevitore nell'EventGraph")
+                                                    .clicked()
+                                                {
+                                                    spawn_iface_ev = Some((iname.clone(), m.name.clone()));
+                                                }
+                                            });
+                                        });
+                                    }
+                                }
+                            });
+                        ui.add_space(2.0);
+                    }
+                    if let Some(rem) = remove_iface {
+                        state.push_undo(graph);
+                        graph.implemented_interfaces.retain(|i| i != &rem);
+                        ctx.classes.write().set_class_interfaces(
+                            &graph.name,
+                            &graph.parent_class,
+                            &graph.implemented_interfaces,
+                        );
+                        graph.compile_report.status = CompileStatus::Dirty;
+                    }
+                    if let Some((iname, mname)) = spawn_iface_ev {
+                        state.push_undo(graph);
+                        let nid = graph.add_node(
+                            format!("Event {}::{}", iname, mname),
+                            [80.0, 220.0 + graph.nodes.len() as f32 * 24.0],
+                            BlueprintNodeKind::EventOnInterfaceMessage {
+                                interface_name: iname,
+                                function_name: mname,
+                            },
+                        );
+                        state.active_tab = ActiveGraphTab::EventGraph;
+                        state.selection = BpSelection::Node(nid);
+                    }
+
+                    ui.add_space(4.0);
+                    ui.menu_button(
+                        egui::RichText::new("+ Aggiungi Interfaccia BPI")
+                            .small()
+                            .strong()
+                            .color(Color32::from_rgb(120, 235, 160)),
+                        |ui| {
+                            for (iname, bpi) in &reg_ifaces {
+                                let already = graph.implemented_interfaces.contains(iname);
+                                if ui
+                                    .add_enabled(!already, egui::Button::new(format!("🔌 {}", iname)))
+                                    .on_hover_text(&bpi.description)
+                                    .clicked()
+                                {
+                                    state.push_undo(graph);
+                                    graph.implemented_interfaces.push(iname.clone());
+                                    ctx.classes.write().set_class_interfaces(
+                                        &graph.name,
+                                        &graph.parent_class,
+                                        &graph.implemented_interfaces,
+                                    );
+                                    graph.compile_report.status = CompileStatus::Dirty;
+                                    ui.close_menu();
+                                }
+                            }
+                        },
+                    );
+
+                    ui.separator();
+                    ui.small("Crea nuova Interfaccia BPI personalizzata:");
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            [95.0, 18.0],
+                            egui::TextEdit::singleline(&mut state.new_interface_name)
+                                .hint_text("BPI_MiaInterfaccia"),
+                        );
+                        ui.add_sized(
+                            [90.0, 18.0],
+                            egui::TextEdit::singleline(&mut state.new_interface_method)
+                                .hint_text("OnTrigger"),
+                        );
+                    });
+                    if ui.small_button("+ Registra Nuova BPI").clicked() {
+                        let iname = state.new_interface_name.trim().to_string();
+                        let mname = state.new_interface_method.trim().to_string();
+                        if !iname.is_empty() && !mname.is_empty() {
+                            ctx.classes.write().register_interface(BlueprintInterfaceDef {
+                                name: iname.clone(),
+                                description: "Interfaccia Blueprint personalizzata.".into(),
+                                methods: vec![InterfaceMethodDef::new(mname, "Messaggio interfaccia custom.")],
+                            });
+                            if !graph.implemented_interfaces.contains(&iname) {
+                                graph.implemented_interfaces.push(iname.clone());
+                                ctx.classes.write().set_class_interfaces(
+                                    &graph.name,
+                                    &graph.parent_class,
+                                    &graph.implemented_interfaces,
+                                );
+                            }
+                            ctx.logger.info("Blueprint", format!("✓ Registrata Interfaccia '{}'", iname));
+                        }
+                    }
+                });
         }
         BpSelection::ClassDefaults => {
             ui.strong(format!("Class Defaults ({})", graph.name));
@@ -610,6 +856,61 @@ pub(super) fn draw_bp_details_panel(
                     }
                     BlueprintNodeKind::CallMacro { macro_name } => {
                         ui.small(format!("Target Macro: {}", macro_name));
+                    }
+                    BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } => {
+                        ui.small("Interface (BPI):");
+                        ui.text_edit_singleline(interface_name);
+                        ui.small("Function Name:");
+                        ui.text_edit_singleline(function_name);
+                    }
+                    BlueprintNodeKind::SendInterfaceMessage { interface_name, function_name, target_entity } => {
+                        ui.small("Interface (BPI):");
+                        ui.text_edit_singleline(interface_name);
+                        ui.small("Function Name:");
+                        ui.text_edit_singleline(function_name);
+                        ui.small("Target Actor:");
+                        ui.text_edit_singleline(target_entity);
+                    }
+                    BlueprintNodeKind::DoesImplementInterface { interface_name, target_entity } => {
+                        ui.small("Interface (BPI):");
+                        ui.text_edit_singleline(interface_name);
+                        ui.small("Target Actor:");
+                        ui.text_edit_singleline(target_entity);
+                    }
+                    BlueprintNodeKind::CastToClass { target_class, target_entity } => {
+                        ui.small("Target Class:");
+                        ui.text_edit_singleline(target_class);
+                        ui.small("Target Actor:");
+                        ui.text_edit_singleline(target_entity);
+                    }
+                    BlueprintNodeKind::GameFindNearestActorByTag { tag } => {
+                        ui.small("Tag / Class Filter:");
+                        ui.text_edit_singleline(tag);
+                    }
+                    BlueprintNodeKind::GameCheckLineOfSight { from_entity, to_entity, max_dist } => {
+                        ui.small("From Actor:");
+                        ui.text_edit_singleline(from_entity);
+                        ui.small("To Actor:");
+                        ui.text_edit_singleline(to_entity);
+                        ui.add(egui::DragValue::new(max_dist).speed(0.2).range(0.5..=200.0).suffix(" m"));
+                    }
+                    BlueprintNodeKind::GameSmoothDampVec3 { speed } => {
+                        ui.add(egui::Slider::new(speed, 0.5..=30.0).text("Interp Speed"));
+                    }
+                    BlueprintNodeKind::GameCooldownGate { cooldown_s } => {
+                        ui.add(egui::Slider::new(cooldown_s, 0.05..=30.0).text("Cooldown (s)"));
+                    }
+                    BlueprintNodeKind::GameApplyArmorDamage { armor_pct } => {
+                        ui.add(egui::Slider::new(armor_pct, 0.0..=0.95).text("Armor Mitigation"));
+                    }
+                    BlueprintNodeKind::GamePredictInterceptPos { projectile_speed } => {
+                        ui.add(egui::DragValue::new(projectile_speed).speed(0.5).range(1.0..=500.0).suffix(" m/s"));
+                    }
+                    BlueprintNodeKind::GameHasGameplayTag { entity_name, tag } => {
+                        ui.small("Actor:");
+                        ui.text_edit_singleline(entity_name);
+                        ui.small("Gameplay Tag:");
+                        ui.text_edit_singleline(tag);
                     }
                     _ => {
                         ui.small("Drag any pin to empty canvas to add & connect a node. Right-click pin to disconnect.");

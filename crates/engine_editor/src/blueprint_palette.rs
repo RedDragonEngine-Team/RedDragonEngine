@@ -46,7 +46,19 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::EventCustom { .. }
         | BlueprintNodeKind::EventInputKey { .. }
         | BlueprintNodeKind::EventOnOverlap { .. }
-        | BlueprintNodeKind::EventTimer { .. } => Color32::from_rgb(168, 36, 36),
+        | BlueprintNodeKind::EventTimer { .. }
+        | BlueprintNodeKind::EventOnInterfaceMessage { .. } => Color32::from_rgb(168, 36, 36),
+        BlueprintNodeKind::SendInterfaceMessage { .. }
+        | BlueprintNodeKind::DoesImplementInterface { .. }
+        | BlueprintNodeKind::CastToClass { .. } => Color32::from_rgb(24, 138, 152),
+        BlueprintNodeKind::GameFindNearestActorByTag { .. }
+        | BlueprintNodeKind::GameCheckLineOfSight { .. }
+        | BlueprintNodeKind::GameSmoothDampVec3 { .. }
+        | BlueprintNodeKind::GameCooldownGate { .. }
+        | BlueprintNodeKind::GameWeightedRandom
+        | BlueprintNodeKind::GameApplyArmorDamage { .. }
+        | BlueprintNodeKind::GamePredictInterceptPos { .. }
+        | BlueprintNodeKind::GameHasGameplayTag { .. } => Color32::from_rgb(192, 102, 34),
         BlueprintNodeKind::FunctionEntry { .. }
         | BlueprintNodeKind::FunctionReturn
         | BlueprintNodeKind::CallFunction { .. } => Color32::from_rgb(42, 92, 165),
@@ -381,6 +393,20 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Pre-Rendered & Fixed Camera", "Set Shadow-Catcher Opacity", BlueprintNodeKind::SetShadowCatcherOpacity { opacity: 0.80 }),
         ("Pre-Rendered & Fixed Camera", "Set Zone Light Flicker (Lantern/Fire)", BlueprintNodeKind::SetZoneLightFlicker { light_name: "PointLight_Lantern".into(), speed: 6.5, amount: 0.16 }),
         ("Pre-Rendered & Fixed Camera", "Trigger Fixed Camera Cut", BlueprintNodeKind::TriggerCameraCut { zone_id: "cam02_fireplace".into(), fade_s: 0.0 }),
+        // === BLUEPRINT INTERFACES (UE5 BPI) & CLASS HIERARCHY ===
+        ("Interfaces & Class Casting", "Event On Interface Message (BPI)", BlueprintNodeKind::EventOnInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into() }),
+        ("Interfaces & Class Casting", "Send Interface Message (Decoupled)", BlueprintNodeKind::SendInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into(), target_entity: "Locked_Mansion_Door".into() }),
+        ("Interfaces & Class Casting", "Does Implement Interface?", BlueprintNodeKind::DoesImplementInterface { interface_name: "BPI_Interactable".into(), target_entity: "Locked_Mansion_Door".into() }),
+        ("Interfaces & Class Casting", "Cast To Class (Hierarchy Check)", BlueprintNodeKind::CastToClass { target_class: "Character".into(), target_entity: "Remy_Player".into() }),
+        // === RUST GAME-DEV OPTIMIZED NODES (AI, COMBAT, MOVEMENT, LOOT, TAGS) ===
+        ("Rust | Game-Dev (AI & Combat)", "Find Nearest Actor By Tag", BlueprintNodeKind::GameFindNearestActorByTag { tag: "Enemy".into() }),
+        ("Rust | Game-Dev (AI & Combat)", "Check Line of Sight / Range", BlueprintNodeKind::GameCheckLineOfSight { from_entity: "BP_ZombieEnemy_01".into(), to_entity: "Remy_Player".into(), max_dist: 12.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Smooth Damp Vec3 (VInterpTo)", BlueprintNodeKind::GameSmoothDampVec3 { speed: 6.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Cooldown Gate (Rate Limiter)", BlueprintNodeKind::GameCooldownGate { cooldown_s: 1.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Weighted Random Choice (Loot/AI)", BlueprintNodeKind::GameWeightedRandom),
+        ("Rust | Game-Dev (AI & Combat)", "Apply Armor & Crit Damage", BlueprintNodeKind::GameApplyArmorDamage { armor_pct: 0.25 }),
+        ("Rust | Game-Dev (AI & Combat)", "Predict Projectile Intercept Pos", BlueprintNodeKind::GamePredictInterceptPos { projectile_speed: 25.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Has Gameplay Tag?", BlueprintNodeKind::GameHasGameplayTag { entity_name: "Remy_Player".into(), tag: "Player".into() }),
     ]
 }
 
@@ -597,5 +623,19 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetShadowCatcherOpacity { .. } => "Regola l'intensità (0.0–1.0) delle ombre dinamiche 3D proiettate sul pavimento 2D prerenderizzato.",
         SetZoneLightFlicker { .. } => "Imposta velocità e intensità del tremolio dinamico di una luce della zona (lanterna a olio, camino, candele).",
         TriggerCameraCut { .. } => "Forza uno stacco di telecamera immediato (o con dissolvenza) verso una specifica zona/inquadratura fissa.",
+        // Blueprint Interfaces (BPI) & Class Hierarchy
+        EventOnInterfaceMessage { .. } => "Evento interfaccia UE5 (BPI): si attiva quando qualsiasi altro Blueprint invia questo messaggio senza dipendenze dirette.",
+        SendInterfaceMessage { .. } => "Invia un messaggio Blueprint Interface (es. BPI_Interactable::OnInteract) a un Actor target senza fare Cast né creare dipendenze.",
+        DoesImplementInterface { .. } => "Verifica se un Actor o una sua classe padre nella gerarchia implementa una specifica interfaccia BPI.",
+        CastToClass { .. } => "Controlla la gerarchia delle classi (es. BP_ZombieBoss -> Character -> Actor): esegue Cast Succeeded o Cast Failed.",
+        // Rust Game-Dev Optimized Nodes
+        GameFindNearestActorByTag { .. } => "Scansiona il mondo e trova l'Actor attivo più vicino con il Tag o Classe indicato (restituisce Nome, Posizione e Distanza).",
+        GameCheckLineOfSight { .. } => "Verifica se due Actor sono entro la distanza di visione/aggro (ideale per AI nemici, torrette e stealth).",
+        GameSmoothDampVec3 { .. } => "Interpolazione esponenziale indipendente dal framerate (stile UE5 VInterpTo) per movimenti fluidi di camere, armi o piattaforme.",
+        GameCooldownGate { .. } => "Timer di ricarica integrato: lascia passare l'esecuzione su Ready solo allo scadere del cooldown (es. sparo, abilità, attacco AI).",
+        GameWeightedRandom => "Sceglie un indice casuale (0, 1 o 2) pesato in base ai 3 pesi in ingresso (perfetto per tabelle loot e scelte AI).",
+        GameApplyArmorDamage { .. } => "Calcola il danno finale agli HP combinando Danno Base, moltiplicatore Critico e riduzione Armatura (%).",
+        GamePredictInterceptPos { .. } => "Calcola il punto di mira anticipato (lead target) per colpire un bersaglio in movimento con un proiettile.",
+        GameHasGameplayTag { .. } => "Controlla se un Actor nel mondo possiede uno specifico Gameplay Tag (es. Player, Enemy, Locked, Poisoned).",
     }
 }

@@ -267,6 +267,22 @@ pub enum BlueprintNodeKind {
     SetShadowCatcherOpacity { opacity: f32 },
     SetZoneLightFlicker { light_name: String, speed: f32, amount: f32 },
     TriggerCameraCut { zone_id: String, fade_s: f32 },
+
+    // Decoupled Blueprint Interfaces (UE5 BPI) & Class Hierarchy Casting
+    EventOnInterfaceMessage { interface_name: String, function_name: String },
+    SendInterfaceMessage { interface_name: String, function_name: String, target_entity: String },
+    DoesImplementInterface { interface_name: String, target_entity: String },
+    CastToClass { target_class: String, target_entity: String },
+
+    // Game-Dev Optimized Rust Nodes (AI, Combat, Movement, Cooldowns, Loot, Gameplay Tags)
+    GameFindNearestActorByTag { tag: String },
+    GameCheckLineOfSight { from_entity: String, to_entity: String, max_dist: f32 },
+    GameSmoothDampVec3 { speed: f32 },
+    GameCooldownGate { cooldown_s: f32 },
+    GameWeightedRandom,
+    GameApplyArmorDamage { armor_pct: f32 },
+    GamePredictInterceptPos { projectile_speed: f32 },
+    GameHasGameplayTag { entity_name: String, tag: String },
 }
 
 impl BlueprintNodeKind {
