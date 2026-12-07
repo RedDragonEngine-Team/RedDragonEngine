@@ -120,9 +120,10 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         let ps_id = app.spawn_player_start(Vec3::new(0.0, 0.0, 2.0), Quat::IDENTITY);
         app.selected_entity = Some(ps_id);
 
-        // Register & spawn 2 reusable `BP_ZombieEnemy` Blueprint units + BT exclusively in Survival Horror!
+        // Register & spawn 2 reusable `BP_ZombieEnemy` Blueprint units + BT + all Survival Horror Blueprint Actors!
         app.bt_editor.install_zombie_behavior_tree();
         app.install_zombie_enemy_blueprint();
+        app.install_survival_horror_blueprint_actors();
         let _ = app.spawn_zombie_enemy_at(Vec3::new(-1.1, 0.0, -3.6));
         let _ = app.spawn_zombie_enemy_at(Vec3::new(1.4, 0.0, -4.8));
 
@@ -303,11 +304,38 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
     let ps_id = app.spawn_player_start(spawn_pos, Quat::from_rotation_y(std::f32::consts::PI));
     app.selected_entity = Some(ps_id);
 
-    // Spawn 2 Zombie Enemies in Zone 2 (Fireplace) & Zone 3 (Gothic Window Corridor)
+    // Spawn 2 Zombie Enemies in Zone 2 (Fireplace) & Zone 3 (Gothic Window Corridor) + Reusable Blueprint Actors!
     app.bt_editor.install_zombie_behavior_tree();
     app.install_zombie_enemy_blueprint();
+    app.install_survival_horror_blueprint_actors();
     let _ = app.spawn_zombie_enemy_at(Vec3::new(0.9, 0.0, -2.2));
     let _ = app.spawn_zombie_enemy_at(Vec3::new(-0.6, 0.0, -7.2));
+
+    // Spawn reusable Blueprint Actor instances in the Outliner for full UE5-style scene customization!
+    {
+        let mut w = app.ctx.world.write();
+        w.spawn(
+            Entity::new("BP_PreRenderedLevelManager")
+                .with_class("BP_PreRenderedLevelManager")
+                .with_transform(Transform::from_xyz(0.0, 2.8, 0.0))
+                .with_tag("PreRenderedManager"),
+        );
+        for (i, z) in app.prerendered_bg.zones.iter().enumerate() {
+            let center = (z.trigger_min + z.trigger_max) * 0.5;
+            w.spawn(
+                Entity::new(format!("BP_PreRenderedCameraZone_{:02}_{}", i + 1, z.id))
+                    .with_class("BP_PreRenderedCameraZone")
+                    .with_transform(Transform::from_xyz(center.x, 1.5, center.z))
+                    .with_tag("CameraZone"),
+            );
+        }
+        w.spawn(
+            Entity::new("BP_FlickeringLantern_01")
+                .with_class("BP_FlickeringLantern")
+                .with_transform(Transform::from_xyz(2.2, 1.35, 2.2))
+                .with_tag("Lantern"),
+        );
+    }
 
     // Dynamic Shadow-Casting Lights matching the Victorian Library plates (Oil Lantern, Fireplace, Moonlight)
     let moon_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.55, -0.72, 0.0);

@@ -69,6 +69,7 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }
+        app.install_third_person_blueprint_actors();
         app.set_player_visible_in_world(false);
         let ps = app.spawn_player_start(Vec3::new(0.0, 0.0, 2.5), Quat::IDENTITY);
         app.selected_entity = Some(ps);
