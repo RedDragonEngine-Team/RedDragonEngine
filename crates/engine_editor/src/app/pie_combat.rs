@@ -210,9 +210,11 @@ impl EditorApp {
         let mut w = self.ctx.world.write();
         let player_root = w.find_by_name("Remy_Player").map(|e| e.id);
         for e in w.entities.values_mut() {
+            let is_player_root = player_root.is_some_and(|pid| e.id == pid);
+            let is_player_child = player_root.is_some_and(|pid| e.parent == Some(pid));
             if e.name == "Remy_Pistol" {
                 e.active = visible && self.horror_pistol_equipped;
-            } else if Some(e.id) == player_root || e.parent == player_root || e.tags.iter().any(|t| t == "RemyPart") {
+            } else if is_player_root || is_player_child || e.tags.iter().any(|t| t == "RemyPart") {
                 e.active = visible;
             }
         }
@@ -284,6 +286,10 @@ impl EditorApp {
             self.player_ctrl.velocity_y = 0.0;
             self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.02;
             self.player_ctrl.yaw = yaw;
+            if self.player_ctrl.scheme == engine_gameplay::player_controller::ControlScheme::FirstPerson {
+                self.player_ctrl.cam_yaw = yaw;
+                self.player_ctrl.cam_pitch = 0.0;
+            }
             let mut w = self.ctx.world.write();
             if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
                 if let Some(pe) = w.get_mut(pid) {

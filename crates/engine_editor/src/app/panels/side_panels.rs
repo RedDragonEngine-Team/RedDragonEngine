@@ -118,7 +118,9 @@ impl EditorApp {
                                 let id = self.spawn_player_start(Vec3::new(0.0, 0.0, 1.5), Quat::IDENTITY);
                                 self.selected_entity = Some(id);
                             }
-                            if ue5_panels::draw_place_actor_card(ui, "Z", "BP_ZombieEnemy", "Reusable Animated Zombie AI") {
+                            if self.current_project.template == "SurvivalHorror"
+                                && ue5_panels::draw_place_actor_card(ui, "Z", "BP_ZombieEnemy", "Reusable Animated Zombie AI")
+                            {
                                 let offset_x = ((self.zombie_enemies.len() % 3) as f32 - 1.0) * 1.8;
                                 let offset_z = -3.0 - (self.zombie_enemies.len() / 3) as f32 * 1.5;
                                 if let Some(id) = self.spawn_zombie_enemy_at(Vec3::new(offset_x, 0.0, offset_z)) {
