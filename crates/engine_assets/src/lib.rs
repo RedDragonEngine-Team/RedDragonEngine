@@ -10,6 +10,7 @@ pub mod content_packs;
 pub mod cooked;
 pub mod interchange;
 pub mod mesh_opt;
+pub mod opt_analyzer;
 pub mod procedural_textures;
 pub mod texture_bcn;
 

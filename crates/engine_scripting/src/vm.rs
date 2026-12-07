@@ -197,6 +197,7 @@ pub fn optimize_bytecode(
                 op.clone()
             }
             OpCode::AddF { dst, a, b } => {
+                const_i.remove(dst);
                 if let (Some(&va), Some(&vb)) = (const_f.get(a), const_f.get(b)) {
                     let v = va + vb;
                     const_f.insert(*dst, v);
@@ -208,6 +209,7 @@ pub fn optimize_bytecode(
                 }
             }
             OpCode::MulF { dst, a, b } => {
+                const_i.remove(dst);
                 if let (Some(&va), Some(&vb)) = (const_f.get(a), const_f.get(b)) {
                     let v = va * vb;
                     const_f.insert(*dst, v);
@@ -219,6 +221,7 @@ pub fn optimize_bytecode(
                 }
             }
             OpCode::AddI { dst, a, b } => {
+                const_f.remove(dst);
                 if let (Some(&va), Some(&vb)) = (const_i.get(a), const_i.get(b)) {
                     let v = va.wrapping_add(vb);
                     const_i.insert(*dst, v);
@@ -416,6 +419,29 @@ impl BlueprintVm {
         program: &CompiledBlueprint,
         mut profiler: Option<&mut VmProfiler>,
     ) -> Result<VmSlot, String> {
+        // Pre-validate all register indices & jump targets once so hot loop can never panic on malformed bytecode
+        let mut check_regs = Vec::with_capacity(4);
+        for (i, op) in program.code.iter().enumerate() {
+            if let Some(d) = op.dst_reg() {
+                if (d as usize) >= program.register_count {
+                    return Err(format!("Bytecode error at pc={}: dst register {} out of bounds", i, d));
+                }
+            }
+            check_regs.clear();
+            op.read_regs(&mut check_regs);
+            for &r in &check_regs {
+                if (r as usize) >= program.register_count {
+                    return Err(format!("Bytecode error at pc={}: read register {} out of bounds", i, r));
+                }
+            }
+            match *op {
+                OpCode::Jump(t) | OpCode::JumpIfFalse { target: t, .. } if t > program.code.len() => {
+                    return Err(format!("Bytecode error at pc={}: jump target {} out of bounds", i, t));
+                }
+                _ => {}
+            }
+        }
+
         if self.registers.len() < program.register_count {
             self.registers.resize(program.register_count, VmSlot::Empty);
         }

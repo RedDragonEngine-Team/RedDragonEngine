@@ -12,6 +12,7 @@ pub mod logging;
 pub mod material;
 pub mod material_library;
 pub mod mesh;
+pub mod perf_budget;
 pub mod persistence;
 pub mod plugin;
 pub mod plugin_sdk;
@@ -20,6 +21,7 @@ pub mod profiler;
 pub mod project;
 pub mod recipe;
 pub mod settings;
+pub mod streaming;
 pub mod surface_material;
 #[cfg(test)]
 mod tests_architecture;
