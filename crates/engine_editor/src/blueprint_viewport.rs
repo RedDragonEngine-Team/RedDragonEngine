@@ -100,11 +100,17 @@ pub fn draw_blueprint_3d_viewport(
     let vp = proj * view;
 
     let project = |wpos: Vec3| -> Option<(Pos2, f32)> {
+        if !wpos.is_finite() {
+            return None;
+        }
         let c = vp * Vec4::new(wpos.x, wpos.y, wpos.z, 1.0);
-        if c.w <= 0.05 {
+        if c.w <= 0.20 {
             return None;
         }
         let ndc = c.truncate() / c.w;
+        if !ndc.is_finite() || ndc.x.abs() > 2.2 || ndc.y.abs() > 2.2 {
+            return None;
+        }
         let sx = rect.left() + (ndc.x * 0.5 + 0.5) * rect.width();
         let sy = rect.top() + (0.5 - ndc.y * 0.5) * rect.height();
         Some((Pos2::new(sx, sy), ndc.z))
@@ -137,8 +143,10 @@ pub fn draw_blueprint_3d_viewport(
 
     // 3. Gather Blueprint Meshes from `ctx.meshes` (FirstPerson = camera-only, ThirdPerson = character + SpringArm + camera, Zombie, or static mesh)
     let lower_bp = bp_name.to_lowercase();
+    let is_player_start = lower_bp.contains("playerstart") || lower_bp.contains("player_start");
     let is_first_person = lower_bp.contains("firstperson") || lower_bp.contains("fps");
     let is_third_person = !is_first_person
+        && !is_player_start
         && (lower_bp.contains("thirdperson") || lower_bp.contains("character") || lower_bp.contains("player"));
     let mut preview_meshes: Vec<(engine_core::mesh::MeshData, Color32)> = Vec::new();
     let world_mesh_match: Option<String> = {
@@ -208,6 +216,8 @@ pub fn draw_blueprint_3d_viewport(
         // Render full solid mesh without sparse confetti holes (backface culling halves triangle count)
         let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
         let stride = if total_tris > 45_000 { 2 } else { 1 };
+        let is_skinned_char = is_third_person || lower_bp.contains("zombie");
+        let max_edge_sq = if is_skinned_char { 0.35 * 0.35 } else { 100.0 };
         let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity((total_tris / (stride * 2)).max(256));
 
         for (m, base_col) in &preview_meshes {
@@ -222,6 +232,15 @@ pub fn draw_blueprint_3d_viewport(
                 let v0 = (Vec3::from_array(m.vertices[i0].position) - center_xz) * norm_scale;
                 let v1 = (Vec3::from_array(m.vertices[i1].position) - center_xz) * norm_scale;
                 let v2 = (Vec3::from_array(m.vertices[i2].position) - center_xz) * norm_scale;
+                if !v0.is_finite()
+                    || !v1.is_finite()
+                    || !v2.is_finite()
+                    || v0.distance_squared(v1) > max_edge_sq
+                    || v1.distance_squared(v2) > max_edge_sq
+                    || v2.distance_squared(v0) > max_edge_sq
+                {
+                    continue;
+                }
 
                 let n = (v1 - v0).cross(v2 - v0).normalize_or_zero();
                 let centroid = (v0 + v1 + v2) / 3.0;
