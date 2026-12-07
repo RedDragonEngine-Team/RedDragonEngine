@@ -1,40 +1,72 @@
-# Engine — AI-Native, Modular Rust + Vulkan 1.3 Game Engine (Windows)
+# RedDragonEngine — AI-Native, Modular Rust + Vulkan 1.3 Game Engine (Windows)
 
-Un game engine progettato da zero in **Rust**, esclusivamente per **Windows + Vulkan 1.3**, modulare, veloce, senza dipendenze incrociate e nativamente orientato all'**AI (MCP, CLI, Multi-Agent Realtime Bridge, WordPress-style Hooks)**.
+**RedDragonEngine** è un game engine general-purpose progettato da zero in **Pure Rust**, esclusivamente per **Windows + Vulkan 1.3**, modulare, data-driven, ad alte prestazioni e nativamente orientato all'**AI (MCP JSON-RPC 2.0, CLI, Multi-Agent Realtime Bridge, WordPress-style Hooks)**.
 
-## Architettura Workspace
+---
+
+## Architettura del Workspace
 
 | Crate / Plugin | Responsabilità |
-| --- | --- |
-| `crates/engine_core` | Kernel disaccoppiato: **WordPress-style Hooks** (`add_action`, `do_action`, `add_filter`, `apply_filters`), EventBus, World ECS/Scene, **Materiali Fisici & Funzionali** oltre PBR (metallo, legno, plastica, ferro, carta, terra, fluidi, roccia, vetro, carne, gomma), Plugin Manager, **Persistenza dei Livelli**, Profiler, Logger strutturato |
-| `crates/engine_render` | **Vulkan 1.3 puro** (`ash` + `naga` WGSL→SPIR-V senza dipendenze C SDK): Viewport Unreal-style (`Lit`, `Unlit`, `Wireframe`, `LightingOnly`, `Normals`, `Depth`), **Illuminazione Globale Dinamica (GI)**, stile unificato **PS1 ↔ PS5/PC** senza multi-backend, **Niagara-style VFX** |
-| `crates/engine_physics` | Fisica 3D avanzata (`rapier3d`): gravità, impatti, forze, impulsi, velocità, massa, attrito, raycast, hook `physics.impact` |
-| `crates/engine_animation` | Animazioni & Rigging stile Unreal: Scheletri, Clip, Skinning, **Animation State Machine** con cross-fade e AnimNotify hooks |
-| `crates/engine_audio` | Audio modulare stile **MetaSound**: Oscillatori, Noise, ADSR, Low-Pass, Spatial 3D, WAV, suoni d'impatto procedurali per materiale fisico |
-| `crates/engine_ui` | Sistema **UI / Widget stile UMG**: HUD, ProgressBar, Slot, Text, Forme (`Circle`, `Rectangle`, `RoundedRect`, `Line`, `Polygon`), Panel, Window, Modal, Button |
-| `crates/engine_scripting` | **Visual Scripting stile Unreal Blueprint**: nodi Event/Flow/Math/World/Hook serializzabili in JSON (usabili da UI e agenti AI) |
-| `crates/engine_gameplay` | **Dialoghi**, **Missioni/Quest & Eventi Dinamici**, **Camere Avanzate** & **Cutscene/Timeline Sequencer** |
-| `crates/engine_world` | **Level Blockout** (scale, estrusioni, **Bevel/smussare**, **Round/arrotondare**), **Terrain System** (pennelli Raise/Lower/Extrude/Flatten/Smooth + Foliage alberi/erba), **Generazione 3D da Coordinate/JSON/GeoJSON (Palermo) e LiDAR**, **LOD, Chunk Streaming, Frustum Culling** |
-| `crates/engine_assets` | Importer multi-formato: **glTF/GLB**, **OBJ/MTL**, **FBX** (Mixamo/Blender/SketchUp), **STL**, Texture con Mipmap automatiche |
-| `crates/engine_ai` | **Server MCP (JSON-RPC 2.0)** stdio + **Bridge TCP Realtime (`127.0.0.1:7777`)** con **Multi-Agent Coordinator** per far lavorare più agenti AI in tempo reale davanti ai tuoi occhi |
-| `crates/engine_editor` | Editor Windows nativo Vulkan + egui stile Unreal Engine |
-| `crates/engine_cli` | CLI (`engine-cli`) e server MCP stdio (`engine-cli mcp-stdio`) |
-| `plugins/plugin_prerendered_bg` | Plugin ufficiale per **fondali prerenderizzati stile Resident Evil (GameCube)** con camere fisse e depth mask |
-| `plugins/plugin_survival_horror` | Plugin di esempio genere Survival Horror (inventario a slot, sanità, persistenza oggetti via hook) |
+| :--- | :--- |
+| `crates/engine_core` | Kernel disaccoppiato: **WordPress-style Hooks** (`add_action`, `do_action`, `add_filter`, `apply_filters`), EventBus, World ECS/Scene, **Unified Reactive Materials** (`UnifiedMaterialAsset`, proprietà PBR/SI/acustiche/termiche, `SurfaceDynamicState` meteo-reattivo, `DamageEvent`, `EnvironmentSample`), Asset Registry con handle generazionali & LRU, Profiler P50/P95/P99, Plugin Manager, Persistenza |
+| `crates/engine_render` | **Vulkan 1.3 puro** (`ash` + `naga` WGSL→SPIR-V, `gpu-allocator`, persistent `VkPipelineCache`, GPU hardware timestamps): Viewport Unreal-style (`Lit`, `Unlit`, `Wireframe`, `LightingOnly`, `Normals`, `Depth`), GI Dinamica, state-sorting draw calls, **Niagara-style SoA VFX Engine** |
+| `crates/engine_physics` | Fisica 3D (`rapier3d`) + **Advanced Collision Foundation** (Local Coordinate Frame 50 km, query BVH lazy `raycast`/`sphere_cast`/`box_cast`/`overlap_box`, `.ecol` DDC baking) + **Destruction & Deformation Engine** (27 materiali SI, frattura Voronoi conservativa di massa/impulso, deformazioni elastiche/plastiche, `StructuralGraph` con cedimenti a catena, dinamica veicoli) |
+| `crates/engine_animation` | **Animation, Rigging & AI Motion Engine**: Dual Quaternion Skinning (DQS), Morph Targets, Retargeting semantico (Mixamo/Unreal/Unity/Blender), BVH I/O, Two-Bone Analytic IK & N-Bone FABRIK sub-millimetrico, Look-At, Blend Spaces, Motion Matching, ARKit/FACS Facial + Lip Sync, ABP |
+| `crates/engine_audio` | **MetaSound & Spatial Acoustic Engine** (WASAPI via `cpal`): DAG DSP 26 nodi, mixer gerarchico, 13 preset acustici (`RT60`/LPF), `AcousticRoom` & `AcousticPortal` dinamici, Doppler, audio materiale-dipendente, **Voice Virtualizer** per migliaia di sorgenti logiche |
+| `crates/engine_ui` | **Native UMG-style UI & Widget Framework**: Layout Flex/Grid con dirty cache, Style/Theme switching, `VirtualTable` 100k righe, `LiveChart` con downsampling, drag & drop, animazioni con reduced motion, RON/JSON prefabs |
+| `crates/engine_scripting` | **Visual Scripting stile Unreal Blueprint**: EventGraph, Functions, Macros, variabili, compiler, serializzazione JSON (usabile da Editor e agenti AI) |
+| `crates/engine_gameplay` | **Advanced Camera, Cinematic, Director & Sequencer Engine** (ottica fisica Full Frame/Super35/IMAX, preset 14–135mm & Anamorfico, EV100/DoF/Dolly-Zoom, spline arc-length, `SpringArmRig`, `CameraStack` con blend interrompibile, `AutoDirector` Rule of Thirds & regola dei 180°, `CinematicSequence` con Cutscene Skip sicuro, `ReplayRecorder`, `PhotoMode`), Dialoghi, Quest, Enemy AI |
+| `crates/engine_world` | **Environment & Weather Engine** (11 preset meteo, `WeatherVolume`, `IndoorShelterVolume` con breach dinamico, `AstronomicalClock` Sole/Luna/Rayleigh/Mie, fulmini + ritardo tuono fisico, `WindField` 3D con vortici, griglia accumulo pioggia/neve/ghiaccio), World Partition Streaming, Parametric Geometry, Terrain, NavMesh A*, GeoJSON/LiDAR |
+| `crates/engine_assets` | Asset Pipeline & **Derived Data Cache (DDC)**: importer glTF/GLB, OBJ/MTL, FBX, STL; ottimizzazione mesh (`meshopt`, QEM LOD), compressione texture **BC1/BC5 `.etex`** con mipmap, asset cooking `.emesh` |
+| `crates/engine_ai` | **Server MCP (JSON-RPC 2.0)** stdio + **Bridge TCP/HTTP Realtime (`127.0.0.1:7777`)** + **Multi-Agent Coordinator** |
+| `crates/engine_editor` | Editor Windows nativo Vulkan 1.3 + egui (Level Viewport, Blueprint Editor, UMG Widget Designer, Material Editor, Content Browser) |
+| `crates/engine_cli` | CLI (`engine-cli`), server MCP stdio, asset cooker e suite completa di benchmark Release |
+| `plugins/plugin_prerendered_bg` | Plugin per fondali prerenderizzati stile Resident Evil (GameCube) con camere fisse e depth mask |
+| `plugins/plugin_survival_horror` | Plugin Survival Horror (inventario a slot, combinazioni, persistenza via hook) |
+
+---
+
+## Benchmark Reali (Release)
+
+Misurazioni eseguite su **Windows 10 Pro x86_64**, **AMD Ryzen 9 9900X (12C/24T)**, **64 GB RAM**, **NVIDIA GeForce RTX 5060 Ti**, `rustc 1.100.1`, profilo `--release`:
+
+| Sottosistema | Comando CLI | Workload | Risultato Misurato |
+| :--- | :--- | :--- | :--- |
+| **Renderer & DDC** | `engine-cli bench` | Sponza VRAM con `.etex` BC1/BC5 | **281.67 MB → 49.42 MB** (**-82.46%**) |
+| **Renderer State Sort** | `engine-cli bench` | 10,000 entità opache | **-99.90%** state binds |
+| **UI Framework** | `engine-cli bench-ui` | 10,000 widget (cached) / `VirtualTable` 100k righe / `LiveChart` 100k punti | **0.014 µs** / **0.09 µs/frame** / **-99.49%** vertici |
+| **Physics** | `engine-cli bench-physics` | 1,000 corpi rigidi dinamici | **P50 = 1.62 ms** |
+| **Collision BVH & LWC** | `engine-cli bench-collision` | 10,000 collider statici (lazy BVH) · errore a 0 m e 50 km | **0.143 ms** (**1,422×** speedup) · **0.000 mm** |
+| **Animation & IK** | `engine-cli bench-anim` | 1,000 personaggi (pose / DQS / Two-Bone IK) | **1.175 ms** / **4.013 ms** / **0.0155 ms** |
+| **Camera & Sequencer** | `engine-cli bench-camera` | 1,000 camere virtuali · 5,000 keyframe · 100 candidati `AutoDirector` | **0.90 µs** · **3.30 µs** · **3.80 µs** (P50) |
+| **Environment & Wind** | `engine-cli bench-env` | 10,000 query 3D meteo + vento + vortici | **0.092 µs / query** (920.40 µs totali) |
+| **Reactive Materials** | `engine-cli bench-env` | 100,000 valutazioni `resolve_dynamic` (pioggia/neve/ghiaccio) | **6.4 ns / eval** (638.70 µs totali) |
+| **Audio Virtualizer** | `engine-cli bench-env` | 2,000 sorgenti logiche → top 64 voci fisiche | **5.95 µs / frame** |
+| **Destruction** | `engine-cli bench-env` | Voronoi 64 shard · Deform 2k vertici · `StructuralGraph` 500 nodi | **5.90 µs** · **11.30 µs** · **121.30 µs** |
+
+---
 
 ## Avvio Rapido (Windows)
 
 ```powershell
-# Compila tutto il workspace ed esegui i test
+# Verifica qualità (0 warning) e suite di test completa
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Avvia l'Editor Vulkan 1.3 (con Bridge MCP Live su 127.0.0.1:7777)
-cargo run --release -p engine_editor
+# Compila in Release e avvia l'Editor Vulkan 1.3 (Bridge MCP Live su 127.0.0.1:7777)
+cargo build --release --workspace
+.\target\release\engine-editor.exe
 
-# In un altro terminale (o da un agente AI via MCP), controlla l'Editor in tempo reale:
-cargo run -p engine_cli -- spawn Torre_Palermo --mesh cube --material rock --x 4 --y 2 --z -2
-cargo run -p engine_cli -- view-mode Wireframe
-cargo run -p engine_cli -- preset ps1
-cargo run -p engine_cli -- import-geojson
-cargo run -p engine_cli -- mcp-stdio
+# Esegui i benchmark ripetibili in Release
+.\target\release\engine-cli.exe bench
+.\target\release\engine-cli.exe bench-ui
+.\target\release\engine-cli.exe bench-physics
+.\target\release\engine-cli.exe bench-collision
+.\target\release\engine-cli.exe bench-anim
+.\target\release\engine-cli.exe bench-camera
+.\target\release\engine-cli.exe bench-env
+
+# Controlla l'Editor live tramite CLI / MCP
+.\target\release\engine-cli.exe spawn Torre_Palermo --mesh cube --material rock --x 4 --y 2 --z -2
+.\target\release\engine-cli.exe mcp-stdio
 ```
