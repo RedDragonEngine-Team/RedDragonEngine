@@ -8,6 +8,7 @@ pub mod geometry_vfx;
 pub mod graph;
 pub mod sim;
 pub mod soa_sim;
+pub mod stylized_presets;
 #[cfg(test)]
 mod tests_vfx;
 
