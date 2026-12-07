@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub mod nodes;
+pub mod rust_nodes;
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
 mod runtime;
 
