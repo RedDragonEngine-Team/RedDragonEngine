@@ -134,17 +134,34 @@ impl EditorApp {
                                         }
                                     });
                                 });
-                                if ui.button("+ Folder").on_hover_text("Create a real folder inside Content/").clicked() {
+                                if ue5_panels::draw_icon_button(
+                                    ui,
+                                    ue5_panels::UiIconKind::Folder,
+                                    theme::UE5_FOLDER_GOLD,
+                                    "New Folder",
+                                    None,
+                                    "Create a real folder inside Content/",
+                                ) {
                                     self.show_new_folder_input = !self.show_new_folder_input;
                                 }
-                                if ui
-                                    .add(egui::Button::new("Import").fill(theme::UE5_ACCENT))
-                                    .on_hover_text("Apri UE5 Asset Import Suite (Windows File Picker, FBX, GLB, OBJ, Textures, Audio)")
-                                    .clicked()
-                                {
+                                if ue5_panels::draw_icon_button(
+                                    ui,
+                                    ue5_panels::UiIconKind::Import,
+                                    Color32::WHITE,
+                                    "Import",
+                                    Some(theme::UE5_ACCENT),
+                                    "Open UE5 Asset Import Suite (FBX, GLB, OBJ, Textures, Audio)",
+                                ) {
                                     self.import_dialog.open = true;
                                 }
-                                if ui.button("Save All").clicked() {
+                                if ue5_panels::draw_icon_button(
+                                    ui,
+                                    ue5_panels::UiIconKind::Save,
+                                    Color32::from_rgb(122, 188, 252),
+                                    "Save All",
+                                    None,
+                                    "Save Full Project",
+                                ) {
                                     self.save_current_project();
                                 }
                                 ui.separator();

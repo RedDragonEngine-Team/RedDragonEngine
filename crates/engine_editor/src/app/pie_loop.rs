@@ -191,6 +191,42 @@ impl EditorApp {
                     self.mannequin_sm.current_state = desired_state.into();
                     self.mannequin_sm.current_time = 0.0;
                 }
+            } else if !self.horror_weapon_enabled {
+                // Standard ThirdPerson / Starter locomotion: smooth Jump & Fall transitions + landing recovery!
+                let airborne = !self.player_ctrl.grounded;
+                let cur_state = self.mannequin_sm.current_state.as_str();
+                if airborne {
+                    let target_air = if self.player_ctrl.velocity_y < -1.5
+                        && (cur_state != "Jump" || self.mannequin_sm.current_time > 0.45)
+                        && self.mannequin_sm.state_clips.contains_key("Fall")
+                    {
+                        "Fall"
+                    } else if cur_state != "Fall" && self.mannequin_sm.state_clips.contains_key("Jump") {
+                        "Jump"
+                    } else {
+                        cur_state
+                    };
+                    if cur_state != target_air {
+                        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+                        self.mannequin_sm.blend_elapsed = 0.0;
+                        self.mannequin_sm.blend_duration = 0.12;
+                        self.mannequin_sm.current_state = target_air.into();
+                        self.mannequin_sm.current_time = 0.0;
+                    }
+                } else if cur_state == "Jump" || cur_state == "Fall" {
+                    let land_target = if speed > 5.8 {
+                        "Run"
+                    } else if speed > 0.25 {
+                        "Walk"
+                    } else {
+                        "Idle"
+                    };
+                    self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+                    self.mannequin_sm.blend_elapsed = 0.0;
+                    self.mannequin_sm.blend_duration = 0.14;
+                    self.mannequin_sm.current_state = land_target.into();
+                    self.mannequin_sm.current_time = 0.0;
+                }
             }
             let mut w = self.ctx.world.write();
             let player_id = w

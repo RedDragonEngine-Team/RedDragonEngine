@@ -241,6 +241,151 @@ pub fn draw_inline_actor_icon(ui: &mut Ui, kind: ActorIconKind, accent: Color32)
     paint_actor_vector_icon(ui.painter(), rect, kind, accent);
 }
 
+/// Crisp vector icon types for Editor Toolbars, Outliner, and Content Browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiIconKind {
+    Save,
+    Export,
+    Plugins,
+    Settings,
+    Import,
+    Folder,
+    EyeOpen,
+    EyeClosed,
+}
+
+/// Paints a crisp vector UI icon inside `rect`.
+pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Color32) {
+    let c = rect.center();
+    let r = (rect.width().min(rect.height()) * 0.42).max(4.5);
+    let st = Stroke::new(1.3_f32, color);
+    match kind {
+        UiIconKind::Save => {
+            // Floppy disk
+            let body = Rect::from_center_size(c, Vec2::new(r * 1.65, r * 1.65));
+            p.rect_stroke(body, Rounding::same(1.5), st);
+            let top_slot = Rect::from_min_max(
+                Pos2::new(body.left() + r * 0.35, body.top()),
+                Pos2::new(body.right() - r * 0.35, body.top() + r * 0.65),
+            );
+            p.rect_filled(top_slot, 0.5, color);
+            let label = Rect::from_min_max(
+                Pos2::new(body.left() + r * 0.25, body.bottom() - r * 0.72),
+                Pos2::new(body.right() - r * 0.25, body.bottom() - 1.0),
+            );
+            p.rect_stroke(label, 0.5, Stroke::new(1.0_f32, color));
+        }
+        UiIconKind::Export => {
+            // Box with upward/outward arrow
+            let tray = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.78, c.y + r * 0.1),
+                Pos2::new(c.x + r * 0.78, c.y + r * 0.78),
+            );
+            p.line_segment([tray.left_top(), tray.left_bottom()], st);
+            p.line_segment([tray.left_bottom(), tray.right_bottom()], st);
+            p.line_segment([tray.right_bottom(), tray.right_top()], st);
+            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x, c.y - r * 0.72)], st);
+            p.line_segment([Pos2::new(c.x, c.y - r * 0.72), Pos2::new(c.x - r * 0.42, c.y - r * 0.28)], st);
+            p.line_segment([Pos2::new(c.x, c.y - r * 0.72), Pos2::new(c.x + r * 0.42, c.y - r * 0.28)], st);
+        }
+        UiIconKind::Import => {
+            // Box with downward arrow
+            let tray = Rect::from_min_max(
+                Pos2::new(c.x - r * 0.78, c.y + r * 0.1),
+                Pos2::new(c.x + r * 0.78, c.y + r * 0.78),
+            );
+            p.line_segment([tray.left_top(), tray.left_bottom()], st);
+            p.line_segment([tray.left_bottom(), tray.right_bottom()], st);
+            p.line_segment([tray.right_bottom(), tray.right_top()], st);
+            p.line_segment([Pos2::new(c.x, c.y - r * 0.75), Pos2::new(c.x, c.y + r * 0.32)], st);
+            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x - r * 0.42, c.y - r * 0.12)], st);
+            p.line_segment([Pos2::new(c.x, c.y + r * 0.32), Pos2::new(c.x + r * 0.42, c.y - r * 0.12)], st);
+        }
+        UiIconKind::Plugins => {
+            // Interlocking puzzle/module squares
+            let a = Rect::from_center_size(c + Vec2::new(-r * 0.28, -r * 0.22), Vec2::new(r * 0.88, r * 0.88));
+            let b = Rect::from_center_size(c + Vec2::new(r * 0.28, r * 0.28), Vec2::new(r * 0.88, r * 0.88));
+            p.rect_stroke(a, Rounding::same(1.5), st);
+            p.rect_filled(b, Rounding::same(1.5), color.linear_multiply(0.85));
+        }
+        UiIconKind::Settings => {
+            // Crisp gear
+            p.circle_stroke(c, r * 0.48, Stroke::new(1.6_f32, color));
+            for i in 0..6 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_3;
+                let d = Vec2::new(a.cos(), a.sin());
+                p.line_segment([c + d * (r * 0.56), c + d * (r * 0.92)], Stroke::new(1.8_f32, color));
+            }
+        }
+        UiIconKind::Folder => {
+            let tab = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.65), Vec2::new(r * 0.72, r * 0.36));
+            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.35), Vec2::new(r * 1.64, r * 1.05));
+            p.rect_filled(tab, 1.0, color.linear_multiply(0.85));
+            p.rect_filled(body, 1.5, color);
+        }
+        UiIconKind::EyeOpen => {
+            // Eye almond + pupil
+            let pts_top = [
+                Pos2::new(c.x - r * 0.9, c.y),
+                Pos2::new(c.x, c.y - r * 0.55),
+                Pos2::new(c.x + r * 0.9, c.y),
+                Pos2::new(c.x, c.y + r * 0.55),
+            ];
+            for i in 0..4 {
+                p.line_segment([pts_top[i], pts_top[(i + 1) % 4]], Stroke::new(1.2_f32, color));
+            }
+            p.circle_filled(c, r * 0.32, color);
+        }
+        UiIconKind::EyeClosed => {
+            p.line_segment([Pos2::new(c.x - r * 0.82, c.y), Pos2::new(c.x + r * 0.82, c.y)], Stroke::new(1.3_f32, color));
+            p.line_segment([Pos2::new(c.x - r * 0.55, c.y - r * 0.45), Pos2::new(c.x + r * 0.55, c.y + r * 0.45)], Stroke::new(1.1_f32, color));
+        }
+    }
+}
+
+/// Draws a sleek UE5-style icon+label button.
+pub fn draw_icon_button(ui: &mut Ui, icon: UiIconKind, icon_col: Color32, label: &str, fill: Option<Color32>, tooltip: &str) -> bool {
+    let font = egui::FontId::proportional(11.5);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, Color32::from_rgb(232, 234, 238));
+    let w = 16.0 + 4.0 + galley.size().x + 14.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
+    let bg = if let Some(f) = fill {
+        if resp.hovered() { f.linear_multiply(1.18) } else { f }
+    } else if resp.hovered() {
+        Color32::from_rgb(52, 54, 62)
+    } else {
+        theme::UE5_HEADER
+    };
+    let border = if resp.hovered() { theme::UE5_ACCENT } else { theme::UE5_BORDER };
+    let p = ui.painter();
+    p.rect_filled(rect, Rounding::same(3.0), bg);
+    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, border));
+    let icon_rect = Rect::from_min_size(Pos2::new(rect.left() + 6.0, rect.center().y - 7.0), Vec2::new(14.0, 14.0));
+    paint_ui_icon(p, icon_rect, icon, icon_col);
+    p.galley(
+        Pos2::new(icon_rect.right() + 5.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        Color32::WHITE,
+    );
+    resp.on_hover_text(tooltip).clicked()
+}
+
+/// Draws a compact 16x16 clickable eye visibility button for Outliner rows.
+pub fn draw_eye_toggle_button(ui: &mut Ui, active: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, Rounding::same(2.0), Color32::from_rgb(54, 58, 66));
+    }
+    let col = if active { Color32::from_rgb(206, 212, 224) } else { Color32::from_rgb(82, 86, 94) };
+    paint_ui_icon(
+        ui.painter(),
+        rect.shrink(1.0),
+        if active { UiIconKind::EyeOpen } else { UiIconKind::EyeClosed },
+        col,
+    );
+    resp.on_hover_text("Toggle Visibility").clicked()
+}
+
 /// OrangeEngine / UE5-style "Place Actors" clickable card tile with crisp vector icon and right info badge.
 pub fn draw_place_actor_card_v2(
     ui: &mut Ui,

@@ -248,7 +248,10 @@ impl AnimStateMachine {
         let current_clip = self
             .state_clips
             .get(&self.current_state)
-            .and_then(|c| clips.get(c));
+            .and_then(|c| clips.get(c))
+            .or_else(|| self.state_clips.get("Idle").and_then(|c| clips.get(c)))
+            .or_else(|| clips.get("Idle"))
+            .or_else(|| clips.values().next());
 
         if let Some(clip) = current_clip {
             if clip.duration > 0.0 {
@@ -572,6 +575,8 @@ pub fn create_demo_mannequin_rig() -> (MeshData, Skeleton, HashMap<String, Anima
     sm.state_clips.insert("Idle".into(), "Idle".into());
     sm.state_clips.insert("Walk".into(), "Walk".into());
     sm.state_clips.insert("Run".into(), "Run".into());
+    sm.state_clips.insert("Jump".into(), "Jump".into());
+    sm.state_clips.insert("Attack_Slash".into(), "Attack_Slash".into());
     sm.transitions.push(AnimTransition { from_state: "Idle".into(), to_state: "Walk".into(), condition_param: "Speed".into(), threshold: 0.4, greater_than: true, blend_duration: 0.25 });
     sm.transitions.push(AnimTransition { from_state: "Walk".into(), to_state: "Idle".into(), condition_param: "Speed".into(), threshold: 0.3, greater_than: false, blend_duration: 0.25 });
     sm.transitions.push(AnimTransition { from_state: "Walk".into(), to_state: "Run".into(), condition_param: "Speed".into(), threshold: 3.2, greater_than: true, blend_duration: 0.2 });
@@ -610,5 +615,22 @@ mod tests {
         assert!((nc - target).length() < 1e-3, "End effector should reach target");
         assert!(((nb - a).length() - 0.5).abs() < 1e-3, "Upper limb length preserved");
         assert!(((nc - nb).length() - 0.5).abs() < 1e-3, "Lower limb length preserved");
+    }
+
+    #[test]
+    fn test_jump_state_and_missing_state_never_tpose() {
+        let (_, skel, clips, mut sm) = create_demo_mannequin_rig();
+        sm.current_state = "Jump".into();
+        let jump_poses = sm.update(0.25, &clips, &skel, None);
+        assert!(
+            jump_poses
+                .iter()
+                .zip(skel.bones.iter())
+                .any(|(p, b)| p.translation != b.local_bind_pose.translation || p.rotation != b.local_bind_pose.rotation),
+            "Jump state must evaluate an animated pose, never T-pose"
+        );
+        sm.current_state = "NonExistentState".into();
+        let fallback_poses = sm.update(0.1, &clips, &skel, None);
+        assert_eq!(fallback_poses.len(), skel.bones.len());
     }
 }

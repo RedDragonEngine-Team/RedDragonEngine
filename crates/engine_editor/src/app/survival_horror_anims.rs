@@ -45,6 +45,121 @@ fn relaxed_upper_pose(
     base_pose
 }
 
+/// Generates expressive `Jump` and `Fall` locomotion clips directly on Remy's 67-bone Mixamo skeleton
+/// from his real imported `Idle` / `FastRun` clips so jumping never falls back to a T-pose in any template.
+pub fn install_locomotion_jump_and_fall_clips(
+    skel: &Skeleton,
+    clips: &mut HashMap<String, AnimationClip>,
+) {
+    let idle_clip = clips
+        .get("Idle")
+        .or_else(|| clips.iter().find(|(k, _)| k.to_lowercase().contains("idle")).map(|(_, v)| v))
+        .cloned();
+    let Some(idle) = idle_clip else { return };
+    let run_clip = clips.get("FastRun").cloned().unwrap_or_else(|| idle.clone());
+    let bone_lowers: Vec<String> = skel.bones.iter().map(|b| b.name.to_lowercase()).collect();
+
+    // 1. `Jump` (non-looping, 0.72s): anticipation crouch -> dynamic launch & knee tuck -> landing prep
+    let dur = 0.72f32;
+    let steps = 24usize;
+    let mut jump_tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    for (bi, b) in skel.bones.iter().enumerate() {
+        let nl = &bone_lowers[bi];
+        let mut keys = Vec::with_capacity(steps + 1);
+        for s in 0..=steps {
+            let u = s as f32 / steps as f32;
+            let t = u * dur;
+            // Blend from Idle into an athletic mid-stride Run pose at apex, then back toward ready stance
+            let arc = (u * std::f32::consts::PI).sin(); // 0 -> 1 -> 0
+            let crouch = if u < 0.22 { (u / 0.22 * std::f32::consts::PI).sin() } else { 0.0 };
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let run_p = sample_or_bind(Some(&run_clip), bi, run_clip.duration * 0.22, b.local_bind_pose);
+            let mut pose = base_p.lerp(run_p, arc * 0.55);
+
+            if nl.contains("hips") {
+                pose.translation.y += arc * 0.14 - crouch * 0.08;
+            } else if nl.contains("spine") {
+                let lean = crouch * 0.18 - arc * 0.08;
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(lean)).normalize();
+            } else if nl.contains("leftupleg") {
+                let flex = -(crouch * 0.45 + arc * 0.85);
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(flex)).normalize();
+            } else if nl.contains("leftleg") {
+                let knee = crouch * 0.75 + arc * 1.15;
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+            } else if nl.contains("rightupleg") {
+                let flex = -(crouch * 0.45 + arc * 0.35);
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(flex)).normalize();
+            } else if nl.contains("rightleg") {
+                let knee = crouch * 0.75 + arc * 0.55;
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+            } else if nl.contains("leftarm") {
+                let swing = crouch * 0.35 - arc * 0.65;
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(swing) * Quat::from_rotation_z(-arc * 0.28)).normalize();
+            } else if nl.contains("rightarm") {
+                let swing = crouch * 0.35 - arc * 0.50;
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(swing) * Quat::from_rotation_z(arc * 0.28)).normalize();
+            }
+            keys.push(Keyframe { time: t, transform: pose });
+        }
+        jump_tracks.insert(bi, keys);
+    }
+    clips.insert(
+        "Jump".into(),
+        AnimationClip {
+            name: "Jump".into(),
+            duration: dur,
+            looping: false,
+            tracks: jump_tracks,
+            notifies: vec![engine_animation::AnimNotify {
+                time: 0.06,
+                hook_name: "anim.jump_takeoff".into(),
+                payload: serde_json::json!({}),
+            }],
+        },
+    );
+
+    // 2. `Fall` (looping airborne hover/descent pose so long falls never freeze or T-pose)
+    let fall_dur = 0.8f32;
+    let fall_steps = 16usize;
+    let mut fall_tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    for (bi, b) in skel.bones.iter().enumerate() {
+        let nl = &bone_lowers[bi];
+        let mut keys = Vec::with_capacity(fall_steps + 1);
+        for s in 0..=fall_steps {
+            let u = s as f32 / fall_steps as f32;
+            let t = u * fall_dur;
+            let sway = (u * std::f32::consts::TAU).sin() * 0.05;
+            let mut pose = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            if nl.contains("leftupleg") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.48 + sway)).normalize();
+            } else if nl.contains("leftleg") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(0.72)).normalize();
+            } else if nl.contains("rightupleg") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.24 - sway)).normalize();
+            } else if nl.contains("rightleg") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(0.45)).normalize();
+            } else if nl.contains("leftarm") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_z(-0.42 + sway)).normalize();
+            } else if nl.contains("rightarm") {
+                pose.rotation = (pose.rotation * Quat::from_rotation_z(0.42 - sway)).normalize();
+            }
+            keys.push(Keyframe { time: t, transform: pose });
+        }
+        fall_tracks.insert(bi, keys);
+    }
+    clips.insert(
+        "Fall".into(),
+        AnimationClip {
+            name: "Fall".into(),
+            duration: fall_dur,
+            looping: true,
+            tracks: fall_tracks,
+            notifies: Vec::new(),
+        },
+    );
+}
+
 /// Generates and inserts all Survival Horror REmake animation clips into `clips`:
 /// `RE_Idle`, `RE_Walk`, `RE_WalkBack`, `RE_TurnLeft`, `RE_TurnRight`.
 pub fn install_survival_horror_remake_clips(
