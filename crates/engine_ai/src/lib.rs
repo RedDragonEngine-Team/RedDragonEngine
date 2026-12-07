@@ -1218,6 +1218,77 @@ impl McpServer {
                     "target_health_remaining": target_attrs.get("Health")
                 }))
             }
+            "engine.input_list_devices_and_contexts" => {
+                let router = self.ctx.input_router.read();
+                let devices: Vec<_> = router.devices.values().cloned().collect();
+                let players: Vec<Value> = router
+                    .players
+                    .values()
+                    .map(|p| {
+                        json!({
+                            "player_id": p.player_id,
+                            "active_device_kind": p.active_device_kind,
+                            "contexts": p.active_contexts.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "total_events_processed": router.total_events_processed,
+                    "devices": devices,
+                    "players": players
+                }))
+            }
+            "engine.input_inject_synthetic" => {
+                use engine_core::input::{PhysicalInput, RawInputEvent};
+                let device_id = args.get("device_id").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let key = args
+                    .get("key")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'key'"))?;
+                let value = args.get("value").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let mut router = self.ctx.input_router.write();
+                let ts = (router.sim_time_sec * 1_000_000.0) as u64;
+                router.push_raw_event(RawInputEvent {
+                    device_id,
+                    input: PhysicalInput::Key(key.to_string()),
+                    value,
+                    timestamp_us: ts,
+                    is_synthetic: true,
+                });
+                router.tick(0.016);
+                Ok(json!({
+                    "ok": true,
+                    "total_events_processed": router.total_events_processed
+                }))
+            }
+            "engine.input_rebind_action" => {
+                use engine_core::input::{PhysicalInput, RebindConflictPolicy};
+                let player_id = args.get("player_id").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let context_id = args
+                    .get("context_id")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'context_id'"))?;
+                let action_id = args
+                    .get("action_id")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'action_id'"))?;
+                let new_key = args
+                    .get("new_key")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'new_key'"))?;
+                let policy = match args.get("policy").and_then(|v| v.as_str()).unwrap_or("SwapBindings") {
+                    "RejectDuplicate" => RebindConflictPolicy::RejectDuplicate,
+                    "AllowDuplicate" => RebindConflictPolicy::AllowDuplicate,
+                    "ReplaceExisting" => RebindConflictPolicy::ReplaceExisting,
+                    _ => RebindConflictPolicy::SwapBindings,
+                };
+                self.ctx
+                    .input_router
+                    .write()
+                    .rebind_action(player_id, context_id, action_id, PhysicalInput::Key(new_key.into()), policy)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                Ok(json!({ "ok": true, "rebound": action_id, "new_key": new_key }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
