@@ -73,7 +73,8 @@ impl EditorApp {
                             ui.separator();
                             if ui.button("📦 Esporta Gioco Standalone (.exe)...").clicked() {
                                 let proj = self.project_name.clone();
-                                self.export_dialog.open_for_project(&proj);
+                                let pdir = self.current_project.project_dir();
+                                self.export_dialog.open_for_project(&proj, &pdir);
                                 ui.close_menu();
                             }
                             if ui.button("Capture Screenshot (screenshots/viewport.png)").clicked() {
@@ -446,7 +447,8 @@ impl EditorApp {
                                     "Apri impostazioni di esportazione e compila il gioco (.exe)",
                                 ) {
                                     let proj = self.project_name.clone();
-                                    self.export_dialog.open_for_project(&proj);
+                                    let pdir = self.current_project.project_dir();
+                                    self.export_dialog.open_for_project(&proj, &pdir);
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -166,8 +166,9 @@ impl EditorApp {
             }
 
             // Global Game Export & Packaging Settings Modal (accessible from any tab)
+            let proj_dir = self.current_project.project_dir();
             if let Some(crate::export_dialog::ExportDialogAction::StartExport(settings)) =
-                crate::export_dialog::draw_export_dialog(ui_ctx, &mut self.export_dialog)
+                crate::export_dialog::draw_export_dialog(ui_ctx, &mut self.export_dialog, &proj_dir)
             {
                 let remy_dir = Some(Self::resolve_remy_dir());
                 let bp_lib = self.blueprints.read();

@@ -1,12 +1,16 @@
-//! Standalone Windows Game Packager & Compiler Pipeline.
-//! Exports a complete, self-contained game folder containing:
+//! Standalone Windows Game Packager, Compiler & Distribution Suite.
+//! Exports a complete, self-contained, portable game folder (and optional `.zip` release archive):
 //! - `<GameName>.exe` (compiled Vulkan 1.3 `engine_runtime` executable)
-//! - `game.config.json` (title, version, resolution, fullscreen, VSync, cursor lock, FPS badge)
+//! - `game.config.json` (title, version, studio, window mode, resolution, graphics preset, FPS cap, splash, audio, EngineSettings)
+//! - `game.icon.png` (optional custom window icon)
 //! - `game.scene.json` (World + Entities)
-//! - `game.materials.json` (Custom PBR Materials & Material Instances)
+//! - `game.meshes.json` (Cooked custom/imported 3D meshes, Sponza, sculpted terrain)
+//! - `game.materials.json` (Custom PBR Materials with portable relative texture paths)
 //! - `game.blueprints.json` (Compiled Blueprints)
-//! - `game.ui.json` (Active UMG HUD)
-//! - `assets/` (Runtime character rigs, textures, audio, and models)
+//! - `game.ui.json` + optional `game.inventory_ui.json` (Template-aware HUD & Inventory)
+//! - `Content/` (User-imported project files) & `assets/` (Only scene-used character/texture assets)
+//! - `manifest.json` (Build metadata & file inventory) + `LEGGIMI.txt`
+//! - Optional `<GameName>_v<Version>_Win64.zip` distribution archive
 
 use engine_core::material::Material;
 use engine_core::mesh::MeshData;
@@ -16,52 +20,111 @@ use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
 use engine_ui::UiTree;
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuildProfile {
-    Release,
+    Shipping,
+    Development,
     Debug,
 }
 
 impl BuildProfile {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Release => "Release (Ottimizzato — Consigliato)",
-            Self::Debug => "Debug (Compilazione veloce)",
+            Self::Shipping => "Shipping (Release Ottimizzato)",
+            Self::Development => "Development (Release + FPS/Debug)",
+            Self::Debug => "Debug (Compilazione Veloce)",
         }
     }
 
+    pub fn is_release(self) -> bool {
+        matches!(self, Self::Shipping | Self::Development)
+    }
+
     pub fn target_subdir(self) -> &'static str {
+        if self.is_release() { "release" } else { "debug" }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WindowMode {
+    Windowed,
+    BorderlessFullscreen,
+    ResizableWindow,
+}
+
+impl WindowMode {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Release => "release",
-            Self::Debug => "debug",
+            Self::Windowed => "Finestra Fissa",
+            Self::BorderlessFullscreen => "Schermo Intero (Borderless)",
+            Self::ResizableWindow => "Finestra Ridimensionabile",
         }
     }
 }
 
-/// User-configurable Game Export & Packaging Settings.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GraphicsPreset {
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+impl GraphicsPreset {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Bassa",
+            Self::Medium => "Media",
+            Self::High => "Alta",
+            Self::Ultra => "Ultra (Lumen GI)",
+        }
+    }
+}
+
+/// Complete, serializable Game Export & Distribution Settings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExportSettings {
+    // 1. Identity & Destination
     pub game_name: String,
     pub version: String,
+    pub company_name: String,
+    pub description: String,
+    pub custom_icon_path: String,
     pub output_parent_dir: String,
     pub build_profile: BuildProfile,
     pub compile_runtime_exe: bool,
+
+    // 2. Window, Graphics & Audio
+    pub window_mode: WindowMode,
     pub window_width: u32,
     pub window_height: u32,
-    pub fullscreen: bool,
+    pub graphics_preset: GraphicsPreset,
+    pub fps_cap: u32, // 0 = Unlimited
     pub vsync: bool,
     pub lock_cursor: bool,
     pub show_fps_overlay: bool,
+    pub enable_splash_screen: bool,
+    pub splash_duration_secs: f32,
+    pub master_volume: f32, // 0.0..=1.0
+
+    // 3. Content & Distribution
     pub include_blueprints: bool,
+    pub include_custom_meshes: bool,
     pub include_all_assets: bool,
+    pub include_metasounds: bool,
+    pub generate_manifest: bool,
+    pub clean_output_dir: bool,
+    pub create_zip_archive: bool,
     pub open_folder_after_export: bool,
+    pub launch_after_export: bool,
 }
 
 impl Default for ExportSettings {
@@ -73,18 +136,32 @@ impl Default for ExportSettings {
         Self {
             game_name: "RedDragonGame".to_string(),
             version: "1.0.0".to_string(),
+            company_name: "RedDragon Studio".to_string(),
+            description: "Realizzato con RedDragonEngine (Rust + Vulkan 1.3)".to_string(),
+            custom_icon_path: String::new(),
             output_parent_dir: default_dir,
-            build_profile: BuildProfile::Release,
+            build_profile: BuildProfile::Shipping,
             compile_runtime_exe: true,
+            window_mode: WindowMode::ResizableWindow,
             window_width: 1920,
             window_height: 1080,
-            fullscreen: false,
+            graphics_preset: GraphicsPreset::High,
+            fps_cap: 0,
             vsync: true,
             lock_cursor: true,
             show_fps_overlay: false,
+            enable_splash_screen: true,
+            splash_duration_secs: 1.8,
+            master_volume: 0.85,
             include_blueprints: true,
+            include_custom_meshes: true,
             include_all_assets: true,
+            include_metasounds: true,
+            generate_manifest: true,
+            clean_output_dir: false,
+            create_zip_archive: false,
             open_folder_after_export: true,
+            launch_after_export: false,
         }
     }
 }
@@ -114,7 +191,7 @@ impl ExportSettings {
 
     pub fn final_export_dir(&self) -> PathBuf {
         let base = if self.output_parent_dir.trim().is_empty() {
-            PathBuf::from("Exports")
+            resolve_workspace_root().join("Exports")
         } else {
             PathBuf::from(self.output_parent_dir.trim())
         };
@@ -125,20 +202,81 @@ impl ExportSettings {
         self.final_export_dir()
             .join(format!("{}.exe", self.safe_stem()))
     }
+
+    pub fn final_zip_path(&self) -> PathBuf {
+        let parent = self
+            .final_export_dir()
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| resolve_workspace_root().join("Exports"));
+        let safe_ver: String = self
+            .version
+            .trim()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+            .collect();
+        let ver = if safe_ver.is_empty() { "1.0.0".to_string() } else { safe_ver };
+        parent.join(format!("{}_v{}_Win64.zip", self.safe_stem(), ver))
+    }
+
+    /// Saves this export configuration as `export_preset.json` inside the given directory.
+    pub fn save_preset_to(&self, dir: &Path) -> Result<PathBuf, String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let path = dir.join("export_preset.json");
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(&path, json).map_err(|e| e.to_string())?;
+        Ok(path)
+    }
+
+    /// Loads `export_preset.json` from the given directory if it exists.
+    pub fn load_preset_from(dir: &Path) -> Option<Self> {
+        let path = dir.join("export_preset.json");
+        let raw = std::fs::read_to_string(path).ok()?;
+        serde_json::from_str(&raw).ok()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 struct ExportedRuntimeConfig {
     game_title: String,
     version: String,
+    company_name: String,
+    description: String,
     project_template: String,
     window_width: u32,
     window_height: u32,
     fullscreen: bool,
+    resizable: bool,
     vsync: bool,
+    fps_cap: u32,
+    graphics_preset: String,
     lock_cursor: bool,
     show_fps_overlay: bool,
+    enable_splash_screen: bool,
+    splash_duration_secs: f32,
+    master_volume: f32,
+    icon_file: Option<String>,
     engine_settings: EngineSettings,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct BuildManifestEntry {
+    path: String,
+    bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct BuildManifest {
+    game_name: String,
+    version: String,
+    company_name: String,
+    description: String,
+    project_template: String,
+    build_profile: String,
+    executable: String,
+    total_files: usize,
+    total_bytes: u64,
+    files: Vec<BuildManifestEntry>,
 }
 
 #[derive(Debug, Clone)]
@@ -151,6 +289,7 @@ pub enum ExportStatus {
     Succeeded {
         export_dir: PathBuf,
         exe_path: PathBuf,
+        zip_path: Option<PathBuf>,
         total_bytes: u64,
         file_count: usize,
         blueprint_count: usize,
@@ -179,13 +318,31 @@ impl Default for ExportProgress {
 impl ExportProgress {
     fn log(&mut self, msg: impl Into<String>) {
         self.logs.push(msg.into());
-        if self.logs.len() > 250 {
+        if self.logs.len() > 300 {
             self.logs.remove(0);
         }
     }
 }
 
 pub type SharedExportProgress = Arc<Mutex<ExportProgress>>;
+
+/// Returns the current Windows user's Desktop path if available.
+pub fn user_desktop_dir() -> Option<String> {
+    std::env::var("USERPROFILE").ok().map(|p| {
+        PathBuf::from(p)
+            .join("Desktop")
+            .to_string_lossy()
+            .to_string()
+    })
+}
+
+/// Returns the default workspace `Exports/` folder path.
+pub fn default_exports_dir() -> String {
+    resolve_workspace_root()
+        .join("Exports")
+        .to_string_lossy()
+        .to_string()
+}
 
 /// Opens a native Windows Folder Browser dialog to choose the export destination directory.
 pub fn pick_export_folder_windows(initial_dir: &str) -> Option<String> {
@@ -200,6 +357,24 @@ pub fn pick_export_folder_windows(initial_dir: &str) -> Option<String> {
     );
     let output = Command::new("powershell")
         .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &script])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if path.is_empty() { None } else { Some(path) }
+}
+
+/// Opens a native Windows File Dialog to pick a `.png` / `.ico` game window icon.
+pub fn pick_icon_file_windows() -> Option<String> {
+    let script = "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.OpenFileDialog; \
+         $d.Title = 'Seleziona icona del gioco (PNG o ICO)'; \
+         $d.Filter = 'Immagini Icona (*.png;*.ico;*.jpg)|*.png;*.ico;*.jpg|Tutti i file (*.*)|*.*'; \
+         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }";
+    let output = Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", script])
         .output()
         .ok()?;
     if !output.status.success() {
@@ -227,7 +402,7 @@ pub fn launch_exported_exe(exe_path: &Path) -> Result<(), String> {
 
 /// Resolves the Cargo workspace root directory (walks up from `current_dir` and `current_exe`
 /// so launching `target/release/engine-editor.exe` directly still finds `Cargo.toml`, `target/`, and `assets/`).
-fn resolve_workspace_root() -> PathBuf {
+pub fn resolve_workspace_root() -> PathBuf {
     let mut seeds = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
         seeds.push(cwd);
@@ -285,25 +460,6 @@ fn copy_character_runtime_dir(src: &Path, dst: &Path) -> std::io::Result<(usize,
     Ok((files, bytes))
 }
 
-fn dir_stats(dir: &Path) -> (usize, u64) {
-    let mut files = 0usize;
-    let mut bytes = 0u64;
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                let (f, b) = dir_stats(&p);
-                files += f;
-                bytes += b;
-            } else if let Ok(meta) = entry.metadata() {
-                files += 1;
-                bytes += meta.len();
-            }
-        }
-    }
-    (files, bytes)
-}
-
 /// Copies all user-imported files inside a project's `Content/` folder into `<export_dir>/Content/`.
 fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u64)> {
     let mut files = 0usize;
@@ -337,6 +493,27 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
     Ok((files, bytes))
 }
 
+fn collect_manifest_entries(root: &Path, dir: &Path, out: &mut Vec<BuildManifestEntry>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                collect_manifest_entries(root, &p, out);
+            } else if let Ok(meta) = entry.metadata() {
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push(BuildManifestEntry {
+                    path: rel,
+                    bytes: meta.len(),
+                });
+            }
+        }
+    }
+}
+
 /// Project-specific metadata passed into the exporter so every template and user-imported asset is preserved.
 pub struct ExportProjectContext {
     pub project_template: String,
@@ -347,7 +524,8 @@ pub struct ExportProjectContext {
 }
 
 /// Snapshots the active editor project and launches a non-blocking background thread that
-/// exports all game data, compiles `engine_runtime` into `<GameName>.exe`, and bundles assets.
+/// exports all game data, compiles `engine_runtime` into `<GameName>.exe`, bundles assets,
+/// and optionally creates a distributable `.zip` archive.
 pub fn start_async_export(
     settings: ExportSettings,
     proj: ExportProjectContext,
@@ -361,7 +539,7 @@ pub fn start_async_export(
             stage: "Preparazione snapshot del progetto...".to_string(),
         },
         logs: vec![format!(
-            "Avvio esportazione '{}' v{} [Template: {}] ({})",
+            "Avvio esportazione '{}' v{} [Template: {} | {}]",
             settings.game_name,
             settings.version,
             proj.project_template,
@@ -375,8 +553,7 @@ pub fn start_async_export(
     let blueprints_snap: BTreeMap<String, BlueprintGraph> = blueprints.graphs.clone();
 
     // Snapshot all non-builtin, non-character custom meshes actually referenced by entities in the scene
-    // (covers user-imported .glb/.obj models, Sponza benchmark, sculpted terrain, procedural buildings, etc.)
-    let custom_meshes_snap: BTreeMap<String, MeshData> = {
+    let custom_meshes_snap: BTreeMap<String, MeshData> = if settings.include_custom_meshes {
         let builtin = ["cube", "sphere", "plane", "cylinder", "cone", "stairs"];
         let meshes_ro = ctx.meshes.read();
         let mut out = BTreeMap::new();
@@ -395,6 +572,8 @@ pub fn start_async_export(
             }
         }
         out
+    } else {
+        BTreeMap::new()
     };
 
     // Always export Gameplay HUD (`WBP_MainHUD`) as `game.ui.json`, and separately export
@@ -473,24 +652,28 @@ fn run_export_worker(
     let export_dir = settings.final_export_dir();
     let exe_path = settings.final_exe_path();
 
-    // Step 1: Create destination folder
+    // Step 1: Optional clean + create destination folder
     {
         let mut p = progress.lock();
         p.status = ExportStatus::Running {
-            progress: 0.12,
-            stage: "Creazione cartella di esportazione...".to_string(),
+            progress: 0.10,
+            stage: "Preparazione cartella di esportazione...".to_string(),
         };
         p.log(format!("Cartella di destinazione: {}", export_dir.display()));
+    }
+    if settings.clean_output_dir && export_dir.exists() {
+        let _ = std::fs::remove_dir_all(&export_dir);
+        progress.lock().log("✓ Vecchia cartella di build ripulita");
     }
     std::fs::create_dir_all(&export_dir)
         .map_err(|e| format!("Impossibile creare la cartella {}: {}", export_dir.display(), e))?;
 
-    // Step 2: Export Scene, Materials, Config, Blueprints, UMG HUD
+    // Step 2: Export Scene, Custom Meshes, Custom Icon, Config, Blueprints, UMG HUD
     {
         let mut p = progress.lock();
         p.status = ExportStatus::Running {
-            progress: 0.25,
-            stage: "Esportazione Scena, Materiali, Blueprint e HUD...".to_string(),
+            progress: 0.22,
+            stage: "Esportazione Scena, Mesh, Blueprint e HUD...".to_string(),
         };
     }
 
@@ -501,7 +684,6 @@ fn run_export_worker(
         .lock()
         .log(format!("✓ Scena esportata ({} entità)", world.entities.len()));
 
-    // Export custom/imported 3D meshes referenced by entities in this scene (GLB/OBJ/Sponza/Terrain)
     if !custom_meshes.is_empty() {
         let meshes_json = serde_json::to_string(&custom_meshes)
             .map_err(|e| format!("Errore serializzazione mesh personalizzate: {}", e))?;
@@ -513,16 +695,45 @@ fn run_export_worker(
         ));
     }
 
+    // Copy optional custom window icon (`game.icon.png`)
+    let mut exported_icon_name: Option<String> = None;
+    let icon_src_str = settings.custom_icon_path.trim();
+    if !icon_src_str.is_empty() {
+        let src_ico = Path::new(icon_src_str);
+        if src_ico.exists() {
+            let ext = src_ico
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("png")
+                .to_ascii_lowercase();
+            let fname = format!("game.icon.{}", ext);
+            if std::fs::copy(src_ico, export_dir.join(&fname)).is_ok() {
+                exported_icon_name = Some(fname.clone());
+                progress.lock().log(format!("✓ Icona personalizzata inclusa ({})", fname));
+            }
+        }
+    }
+
+    let show_fps = settings.show_fps_overlay || settings.build_profile == BuildProfile::Development;
     let runtime_cfg = ExportedRuntimeConfig {
         game_title: settings.game_name.clone(),
         version: settings.version.clone(),
+        company_name: settings.company_name.clone(),
+        description: settings.description.clone(),
         project_template: project_template.to_string(),
         window_width: settings.window_width.max(640),
         window_height: settings.window_height.max(360),
-        fullscreen: settings.fullscreen,
+        fullscreen: settings.window_mode == WindowMode::BorderlessFullscreen,
+        resizable: settings.window_mode == WindowMode::ResizableWindow,
         vsync: settings.vsync,
+        fps_cap: settings.fps_cap,
+        graphics_preset: format!("{:?}", settings.graphics_preset),
         lock_cursor: settings.lock_cursor,
-        show_fps_overlay: settings.show_fps_overlay,
+        show_fps_overlay: show_fps,
+        enable_splash_screen: settings.enable_splash_screen,
+        splash_duration_secs: settings.splash_duration_secs.clamp(0.5, 5.0),
+        master_volume: settings.master_volume.clamp(0.0, 1.0),
+        icon_file: exported_icon_name,
         engine_settings: engine_settings.clone(),
     };
     let cfg_json = serde_json::to_string_pretty(&runtime_cfg)
@@ -530,11 +741,16 @@ fn run_export_worker(
     std::fs::write(export_dir.join("game.config.json"), cfg_json)
         .map_err(|e| format!("Errore scrittura game.config.json: {}", e))?;
     progress.lock().log(format!(
-        "✓ Configurazione runtime scritta ({}x{}, camera={:?}, fullscreen={})",
+        "✓ Configurazione runtime scritta ({}x{}, {:?}, FPS cap={}, qualità={:?})",
         runtime_cfg.window_width,
         runtime_cfg.window_height,
-        runtime_cfg.engine_settings.camera_mode,
-        runtime_cfg.fullscreen
+        settings.window_mode,
+        if runtime_cfg.fps_cap == 0 {
+            "Illimitati".to_string()
+        } else {
+            runtime_cfg.fps_cap.to_string()
+        },
+        settings.graphics_preset
     ));
 
     let bp_count = if settings.include_blueprints {
@@ -576,16 +792,17 @@ fn run_export_worker(
         std::fs::write(export_dir.join("game.inventory_ui.json"), inv_json)
             .map_err(|e| format!("Errore scrittura game.inventory_ui.json: {}", e))?;
         progress.lock().log(format!(
-            "✓ Inventario del template esportato ({} widget — apri in gioco con Tab o I)",
+            "✓ Inventario del template esportato ({} widget — Tab / I)",
             inv_tree.widgets.len()
         ));
     }
 
-    // Export MetaSound patches if present in workspace
-    let ms_src = workspace_root.join("metasound_patches.json");
-    if ms_src.exists() {
-        let _ = std::fs::copy(&ms_src, export_dir.join("metasound_patches.json"));
-        progress.lock().log("✓ MetaSound patches copiati");
+    if settings.include_metasounds {
+        let ms_src = workspace_root.join("metasound_patches.json");
+        if ms_src.exists() {
+            let _ = std::fs::copy(&ms_src, export_dir.join("metasound_patches.json"));
+            progress.lock().log("✓ MetaSound patches inclusi");
+        }
     }
 
     // Step 3: Copy ONLY Runtime Assets Actually Used by This Project's Scene & Materials
@@ -593,14 +810,13 @@ fn run_export_worker(
         {
             let mut p = progress.lock();
             p.status = ExportStatus::Running {
-                progress: 0.42,
+                progress: 0.38,
                 stage: "Copia selettiva degli asset usati nella scena...".to_string(),
             };
         }
         let mut total_files = 0usize;
         let mut total_bytes = 0u64;
 
-        // 3a. Remy character rig — ONLY if Remy_Player exists in the scene and not FirstPerson
         let uses_remy = world.find_by_name("Remy_Player").is_some()
             && engine_settings.camera_mode != GameplayCameraMode::FirstPerson;
         if uses_remy {
@@ -619,7 +835,6 @@ fn run_export_worker(
             }
         }
 
-        // 3b. Zombie enemy rig — ONLY if at least one BP_ZombieEnemy is in the scene
         let uses_zombie = world
             .entities
             .values()
@@ -635,7 +850,6 @@ fn run_export_worker(
             }
         }
 
-        // 3c. Copy user-imported project Content/ folder (models, textures, audio, custom files)
         if let Some(ref content_src) = proj.project_content_dir {
             if content_src.exists() {
                 if let Ok((f, b)) = copy_project_content_dir(content_src, &export_dir.join("Content")) {
@@ -651,7 +865,6 @@ fn run_export_worker(
             }
         }
 
-        // 3d. Copy custom textures referenced by materials used in this scene & rewrite to portable relative paths
         let used_mat_names: std::collections::HashSet<&str> = world
             .entities
             .values()
@@ -694,7 +907,6 @@ fn run_export_worker(
                                 custom_tex_count += 1;
                             }
                         }
-                        // Store portable relative path so the exported folder works on any drive/PC
                         *tex_slot = Some(rel_dst.to_string_lossy().replace('\\', "/"));
                     }
                 }
@@ -707,13 +919,13 @@ fn run_export_worker(
         }
 
         progress.lock().log(format!(
-            "✓ Asset del progetto impacchettati: {} file ({:.1} MB) — nessun asset inutilizzato",
+            "✓ Asset del progetto impacchettati: {} file ({:.1} MB)",
             total_files,
             total_bytes as f64 / (1024.0 * 1024.0)
         ));
     }
 
-    // Write game.materials.json AFTER texture paths have been rewritten to portable relative paths!
+    // Write game.materials.json AFTER texture paths have been rewritten to portable relative paths
     let mats_json = serde_json::to_string_pretty(&materials)
         .map_err(|e| format!("Errore serializzazione materiali: {}", e))?;
     std::fs::write(export_dir.join("game.materials.json"), mats_json)
@@ -733,7 +945,7 @@ fn run_export_worker(
         {
             let mut p = progress.lock();
             p.status = ExportStatus::Running {
-                progress: 0.55,
+                progress: 0.52,
                 stage: format!(
                     "Compilazione eseguibile Rust ({})...",
                     settings.build_profile.target_subdir()
@@ -741,18 +953,14 @@ fn run_export_worker(
             };
             p.log(format!(
                 "Avvio `cargo build {} -p engine_runtime`...",
-                if settings.build_profile == BuildProfile::Release {
-                    "--release"
-                } else {
-                    ""
-                }
+                if settings.build_profile.is_release() { "--release" } else { "" }
             ));
         }
 
         let cargo_bin = resolve_cargo_exe();
         let mut cmd = Command::new(&cargo_bin);
         cmd.current_dir(workspace_root).arg("build");
-        if settings.build_profile == BuildProfile::Release {
+        if settings.build_profile.is_release() {
             cmd.arg("--release");
         }
         cmd.args(["-p", "engine_runtime"])
@@ -769,11 +977,11 @@ fn run_export_worker(
 
         if let Some(stderr) = child.stderr.take() {
             let reader = BufReader::new(stderr);
-            let mut step_p: f32 = 0.58;
+            let mut step_p: f32 = 0.55;
             for line in reader.lines().map_while(Result::ok) {
                 let trimmed = line.trim();
                 if !trimmed.is_empty() {
-                    step_p = (step_p + 0.015).min(0.88);
+                    step_p = (step_p + 0.015).min(0.84);
                     let mut p = progress.lock();
                     p.status = ExportStatus::Running {
                         progress: step_p,
@@ -796,12 +1004,15 @@ fn run_export_worker(
         progress.lock().log("✓ Compilazione Rust completata con successo!");
     }
 
-    // Step 5: Bundle compiled .exe + README into the export folder
+    // Step 5: Bundle compiled .exe + LEGGIMI.txt + optional manifest.json
     {
         let mut p = progress.lock();
         p.status = ExportStatus::Running {
-            progress: 0.92,
-            stage: format!("Creazione {}...", exe_path.file_name().unwrap_or_default().to_string_lossy()),
+            progress: 0.88,
+            stage: format!(
+                "Creazione {}...",
+                exe_path.file_name().unwrap_or_default().to_string_lossy()
+            ),
         };
     }
 
@@ -828,9 +1039,11 @@ fn run_export_worker(
     };
     let readme = format!(
         "{title} v{ver}\r\n\
+         Autore: {studio}\r\n\
+         {desc}\r\n\
          ========================================\r\n\
          Esportato con RedDragonEngine (Rust + Vulkan 1.3)\r\n\
-         Template: {tpl}\r\n\r\n\
+         Template: {tpl} | Profilo: {prof}\r\n\r\n\
          Avvio: fai doppio clic su {exe}\r\n\
          Comandi:\r\n\
          - WASD: Movimento\r\n\
@@ -838,18 +1051,94 @@ fn run_export_worker(
          - Shift: Corsa | Spazio: Salto\r\n\
          {inv}\
          - F11: Schermo intero / Finestra\r\n\
-         - ESC: Esci dal gioco\r\n",
+         - ESC: Chiudi menu / Esci dal gioco\r\n",
         title = settings.game_name,
         ver = settings.version,
+        studio = settings.company_name,
+        desc = settings.description,
         tpl = project_template,
+        prof = settings.build_profile.label(),
         exe = exe_path.file_name().unwrap_or_default().to_string_lossy(),
         inv = inv_line,
     );
     let _ = std::fs::write(export_dir.join("LEGGIMI.txt"), readme);
 
-    let (file_count, total_bytes) = dir_stats(&export_dir);
+    let mut entries = Vec::new();
+    collect_manifest_entries(&export_dir, &export_dir, &mut entries);
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    let file_count = entries.len();
+    let total_bytes: u64 = entries.iter().map(|e| e.bytes).sum();
+
+    if settings.generate_manifest {
+        let manifest = BuildManifest {
+            game_name: settings.game_name.clone(),
+            version: settings.version.clone(),
+            company_name: settings.company_name.clone(),
+            description: settings.description.clone(),
+            project_template: project_template.to_string(),
+            build_profile: format!("{:?}", settings.build_profile),
+            executable: exe_path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+            total_files: file_count,
+            total_bytes,
+            files: entries,
+        };
+        if let Ok(json) = serde_json::to_string_pretty(&manifest) {
+            let _ = std::fs::write(export_dir.join("manifest.json"), json);
+            progress.lock().log("✓ Build manifest.json generato");
+        }
+    }
+
+    // Step 6: Optional Distributable `.zip` Archive via PowerShell Compress-Archive
+    let mut zip_created: Option<PathBuf> = None;
+    if settings.create_zip_archive {
+        let zip_path = settings.final_zip_path();
+        {
+            let mut p = progress.lock();
+            p.status = ExportStatus::Running {
+                progress: 0.94,
+                stage: format!(
+                    "Creazione archivio {}...",
+                    zip_path.file_name().unwrap_or_default().to_string_lossy()
+                ),
+            };
+        }
+        let src_esc = export_dir.to_string_lossy().replace('\'', "''");
+        let dst_esc = zip_path.to_string_lossy().replace('\'', "''");
+        let script = format!(
+            "Compress-Archive -Path '{src_esc}' -DestinationPath '{dst_esc}' -Force"
+        );
+        match Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .status()
+        {
+            Ok(st) if st.success() && zip_path.exists() => {
+                let zmb = std::fs::metadata(&zip_path)
+                    .map(|m| m.len() as f64 / (1024.0 * 1024.0))
+                    .unwrap_or(0.0);
+                progress.lock().log(format!(
+                    "✓ Archivio ZIP pronto: {} ({:.1} MB)",
+                    zip_path.display(),
+                    zmb
+                ));
+                zip_created = Some(zip_path);
+            }
+            _ => {
+                progress
+                    .lock()
+                    .log("⚠ Creazione archivio ZIP non riuscita (la cartella del gioco è comunque pronta).");
+            }
+        }
+    }
+
     if settings.open_folder_after_export {
         open_folder_in_explorer(&export_dir);
+    }
+    if settings.launch_after_export {
+        let _ = launch_exported_exe(&exe_path);
     }
 
     let mut p = progress.lock();
@@ -862,6 +1151,7 @@ fn run_export_worker(
     p.status = ExportStatus::Succeeded {
         export_dir,
         exe_path,
+        zip_path: zip_created,
         total_bytes,
         file_count,
         blueprint_count: bp_count,
