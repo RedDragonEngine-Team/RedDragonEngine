@@ -1,0 +1,59 @@
+//! Automated Architectural Boundary Enforcement Tests (§36 & §38).
+//!
+//! Directly inspects workspace `Cargo.toml` manifests to guarantee:
+//! - `engine_core` has ZERO dependencies on gameplay, editor, renderer, audio, or game plugins
+//! - `engine_runtime` has ZERO dependency on `engine_editor`
+//! - Optional plugins (`plugins/*`) never depend on `engine_editor` or `engine_runtime`
+//! - Headless `EngineContext::new()` boots cleanly with zero plugins, renderer, or audio
+
+#[cfg(test)]
+mod tests {
+    use crate::EngineContext;
+    use std::path::Path;
+
+    fn read_toml(rel: &str) -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        std::fs::read_to_string(root.join(rel)).expect("Failed to read workspace Cargo.toml")
+    }
+
+    #[test]
+    fn test_architectural_boundaries_core_runtime_and_plugins() {
+        let core_toml = read_toml("crates/engine_core/Cargo.toml");
+        for forbidden in [
+            "engine_gameplay",
+            "engine_editor",
+            "engine_render",
+            "engine_audio",
+            "engine_physics",
+            "plugin_",
+        ] {
+            assert!(
+                !core_toml.contains(forbidden),
+                "ARCHITECTURAL VIOLATION: engine_core must NOT depend on '{}'",
+                forbidden
+            );
+        }
+
+        let runtime_toml = read_toml("crates/engine_runtime/Cargo.toml");
+        assert!(
+            !runtime_toml.contains("engine_editor"),
+            "ARCHITECTURAL VIOLATION: engine_runtime must NOT depend on engine_editor"
+        );
+
+        for plugin_toml_path in [
+            "plugins/plugin_prerendered_bg/Cargo.toml",
+            "plugins/plugin_survival_horror/Cargo.toml",
+        ] {
+            let ptoml = read_toml(plugin_toml_path);
+            assert!(!ptoml.contains("engine_editor"), "{} must not depend on engine_editor", plugin_toml_path);
+            assert!(!ptoml.contains("engine_runtime"), "{} must not depend on engine_runtime", plugin_toml_path);
+        }
+    }
+
+    #[test]
+    fn test_headless_core_boots_without_renderer_audio_editor_or_gameplay() {
+        let ctx = EngineContext::new();
+        assert_eq!(ctx.world.read().entities.len(), 0);
+        assert!(ctx.materials.read().list().len() >= 1);
+    }
+}

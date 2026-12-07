@@ -768,6 +768,11 @@ impl McpServer {
                     "properties": { "tier": { "type": "string" } },
                     "required": ["tier"]
                 }
+            },
+            {
+                "name": "engine.discover_capabilities",
+                "description": "Dynamically inspect all available engine modules, plugin catalog, game frameworks, project templates, and MCP tools.",
+                "inputSchema": { "type": "object", "properties": {} }
             }
         ])
     }
