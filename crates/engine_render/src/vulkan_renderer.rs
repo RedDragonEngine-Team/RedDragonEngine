@@ -261,6 +261,10 @@ pub struct VulkanRenderer {
     pre_depth_image: vk::Image,
     pre_depth_memory: vk::DeviceMemory,
     pre_depth_view: vk::ImageView,
+    pre_far_depth_image: vk::Image,
+    pre_far_depth_memory: vk::DeviceMemory,
+    pre_far_depth_view: vk::ImageView,
+    pre_plate_cache: HashMap<String, (vk::Image, vk::DeviceMemory, vk::ImageView, vk::DescriptorSet)>,
     pre_pipeline_layout: vk::PipelineLayout,
     pre_pipeline: vk::Pipeline,
     pub prerendered_mode: bool,
@@ -281,7 +285,7 @@ pub struct VulkanRenderer {
 
     pub settings: RenderSettings,
     pub gi: DynamicGiSystem,
-    elapsed_time: f32,
+    pub elapsed_time: f32,
 }
 
 impl VulkanRenderer {
@@ -583,6 +587,10 @@ impl VulkanRenderer {
             let (pre_depth_image, pre_depth_memory, pre_depth_view) = create_rgba_texture(
                 &instance, physical_device, &device, command_pool, graphics_queue, 256, 256, &pre_depth_px,
             )?;
+            let far_depth_px = vec![255u8; 4 * 4 * 4];
+            let (pre_far_depth_image, pre_far_depth_memory, pre_far_depth_view) = create_rgba_texture(
+                &instance, physical_device, &device, command_pool, graphics_queue, 4, 4, &far_depth_px,
+            )?;
             let pre_bindings = [
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(0)
@@ -605,11 +613,11 @@ impl VulkanRenderer {
                 None,
             )?;
             let pre_pool_sizes = [
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(2),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLER).descriptor_count(1),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(64),
+                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLER).descriptor_count(32),
             ];
             let pre_desc_pool = device.create_descriptor_pool(
-                &vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&pre_pool_sizes),
+                &vk::DescriptorPoolCreateInfo::default().max_sets(32).pool_sizes(&pre_pool_sizes),
                 None,
             )?;
             let pre_desc_set = device.allocate_descriptor_sets(
@@ -778,6 +786,10 @@ impl VulkanRenderer {
                 pre_depth_image,
                 pre_depth_memory,
                 pre_depth_view,
+                pre_far_depth_image,
+                pre_far_depth_memory,
+                pre_far_depth_view,
+                pre_plate_cache: HashMap::new(),
                 pre_pipeline_layout,
                 pre_pipeline,
                 prerendered_mode: false,
@@ -800,6 +812,98 @@ impl VulkanRenderer {
 
     pub fn vram_stats(&self) -> GpuMemoryStats {
         self.mem_mgr.stats()
+    }
+
+    /// Loads (or binds from GPU cache in 0 ms) a high-resolution Resident Evil GameCube-style
+    /// 2D pre-rendered color plate + optional grayscale Z-depth occlusion mask.
+    pub fn load_prerendered_plate(
+        &mut self,
+        color_path: &std::path::Path,
+        depth_path: Option<&std::path::Path>,
+    ) -> Result<()> {
+        let cache_key = format!(
+            "{}|{}",
+            color_path.display(),
+            depth_path.map(|p| p.display().to_string()).unwrap_or_default()
+        );
+        if let Some((_, _, _, ds)) = self.pre_plate_cache.get(&cache_key) {
+            self.pre_desc_set = *ds;
+            return Ok(());
+        }
+
+        let img = image::open(color_path)
+            .map_err(|e| anyhow::anyhow!("Failed loading pre-rendered plate {}: {}", color_path.display(), e))?
+            .to_rgba8();
+        let (w, h) = img.dimensions();
+        let px = img.into_raw();
+
+        unsafe {
+            let (bg_img, bg_mem, bg_view) = create_rgba_texture(
+                &self.instance,
+                self.physical_device,
+                &self.device,
+                self.command_pool,
+                self.graphics_queue,
+                w,
+                h,
+                &px,
+            )?;
+
+            let depth_view = if let Some(dp) = depth_path.filter(|p| p.exists()) {
+                let dimg = image::open(dp)?.to_rgba8();
+                let (dw, dh) = dimg.dimensions();
+                let (di, dm, dv) = create_rgba_texture(
+                    &self.instance,
+                    self.physical_device,
+                    &self.device,
+                    self.command_pool,
+                    self.graphics_queue,
+                    dw,
+                    dh,
+                    &dimg.into_raw(),
+                )?;
+                self.extra_pbr_textures.push((di, dm, dv));
+                dv
+            } else {
+                self.pre_far_depth_view
+            };
+
+            let ds = self.device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(self.pre_desc_pool)
+                    .set_layouts(&[self.pre_desc_layout]),
+            )?[0];
+            let bg_info = [vk::DescriptorImageInfo::default()
+                .image_view(bg_view)
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let depth_info = [vk::DescriptorImageInfo::default()
+                .image_view(depth_view)
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let samp_info = [vk::DescriptorImageInfo::default().sampler(self.pbr_albedo_sampler)];
+            self.device.update_descriptor_sets(
+                &[
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(0)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&bg_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(1)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&depth_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(2)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&samp_info),
+                ],
+                &[],
+            );
+            self.pre_plate_cache.insert(cache_key, (bg_img, bg_mem, bg_view, ds));
+            self.pre_desc_set = ds;
+        }
+        Ok(())
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {

@@ -125,6 +125,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) base_dir: PathBuf,
     pub(crate) ctx: EngineContext,
     pub(crate) config: GameRuntimeConfig,
+    pub(crate) prerendered_bg: PreRenderedBgPlugin,
     pub(crate) plugins: PluginManager,
     pub(crate) physics: PhysicsWorld,
     pub(crate) blueprints: BlueprintLibrary,
@@ -299,6 +300,10 @@ impl StandaloneGame {
         }
         let has_survival_inventory =
             config.project_template == "SurvivalHorror" || base_dir.join("game.inventory_ui.json").exists();
+
+        // 4b. Load Pre-Rendered Camera Zones if exported with this level (`game.prerendered_zones.json`)
+        let prerendered_bg = PreRenderedBgPlugin::load_from_file(&base_dir.join("game.prerendered_zones.json"))
+            .unwrap_or_default();
 
         // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and apply EngineSettings!
         let mut player_ctrl = PlayerController::default();
@@ -520,6 +525,7 @@ impl StandaloneGame {
             base_dir,
             ctx,
             config,
+            prerendered_bg,
             plugins,
             physics,
             blueprints,
@@ -678,6 +684,25 @@ impl ApplicationHandler for StandaloneGame {
             }
             if !pbr_batch.is_empty() {
                 let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
+            }
+
+            // Enable Pre-Rendered GameCube Background Mode & load initial camera plate if present
+            if self.prerendered_bg.enabled {
+                renderer.prerendered_mode = true;
+                if let Some(zone) = self
+                    .prerendered_bg
+                    .active_zone()
+                    .or_else(|| self.prerendered_bg.zones.first())
+                {
+                    let plate = self.base_dir.join(&zone.background_plate_path);
+                    let depth = zone.depth_mask_path.as_ref().map(|d| self.base_dir.join(d));
+                    if plate.exists() {
+                        let _ = renderer.load_prerendered_plate(&plate, depth.as_deref());
+                    }
+                    self.camera.position = zone.camera_pos;
+                    self.camera.target = zone.camera_target;
+                    self.camera.fov_degrees = zone.fov_degrees;
+                }
             }
 
             if self.config.lock_cursor {
@@ -930,8 +955,49 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                     }
-                    // Apply Classic Fixed Camera (Resident Evil style) if configured in EngineSettings
-                    if self.config.engine_settings.camera_mode == GameplayCameraMode::FixedCamera {
+                    // Apply Pre-Rendered Multi-Zone Fixed Camera OR Classic Fixed Camera
+                    if self.prerendered_bg.enabled {
+                        if let Some((zone, switched)) =
+                            self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
+                        {
+                            self.camera.position = zone.camera_pos;
+                            self.camera.target = zone.camera_target;
+                            self.camera.fov_degrees = zone.fov_degrees;
+                            let plate_rel = zone.background_plate_path.clone();
+                            let depth_rel = zone.depth_mask_path.clone();
+                            let title = zone.display_title.clone();
+                            let lights_snap = zone.dynamic_lights.clone();
+                            if switched {
+                                let plate = self.base_dir.join(&plate_rel);
+                                let depth = depth_rel.as_ref().map(|d| self.base_dir.join(d));
+                                if let Some(r) = self.renderer.as_mut() {
+                                    r.prerendered_mode = true;
+                                    let _ = r.load_prerendered_plate(&plate, depth.as_deref());
+                                }
+                                self.show_toast(format!("🎬 {}", title));
+                            }
+                            let t_now = self.elapsed;
+                            let mut w = self.ctx.world.write();
+                            for dl in &lights_snap {
+                                if dl.flicker_amount > 0.001 {
+                                    let target_name = if dl.name.contains("Lantern") {
+                                        "PointLight_Lantern"
+                                    } else if dl.name.contains("Fireplace") {
+                                        "PointLight_Fireplace"
+                                    } else {
+                                        dl.name.as_str()
+                                    };
+                                    if let Some(eid) = w.find_by_name(target_name).map(|e| e.id) {
+                                        if let Some(e) = w.get_mut(eid) {
+                                            if let Some(ref mut lc) = e.light {
+                                                lc.intensity = dl.sampled_intensity(t_now);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if self.config.engine_settings.camera_mode == GameplayCameraMode::FixedCamera {
                         self.camera.position = Vec3::new(3.8, 3.1, 6.2);
                         self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
                         self.camera.fov_degrees = 46.0;

@@ -445,6 +445,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
     let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
+    var min_local_vis: f32 = 1.0;
     for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
         let lp = scene.point_pos_rad[i].xyz;
         let rad = max(scene.point_pos_rad[i].w, 0.1);
@@ -496,6 +497,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
                 }
+                min_local_vis = min(min_local_vis, local_vis);
 
                 let p_ndl = max(dot(n, ldir), 0.0);
                 let p_h = normalize(ldir + v);
@@ -535,6 +537,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     direct = direct * mix(1.0, char_contact, 0.72);
+
+    // Resident Evil GameCube Dynamic Shadow-Catcher Material (`base_color.a < 0.05`):
+    // Invisible where lit; projects real-time directional + local soft shadows & foot contact AO onto 2D pre-rendered plates!
+    if (obj.base_color.a < 0.05) {
+        let combined_vis = min(shadow_vis, min_local_vis) * char_contact;
+        let shadow_alpha = clamp((1.0 - combined_vis) * 0.80, 0.0, 0.84);
+        if (shadow_alpha < 0.015) {
+            discard;
+        }
+        return vec4<f32>(0.012, 0.015, 0.024, shadow_alpha);
+    }
+
     let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
 
     // 7 = Ambient Occlusion Only Debug View

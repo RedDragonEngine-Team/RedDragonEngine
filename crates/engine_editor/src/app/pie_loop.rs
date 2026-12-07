@@ -479,7 +479,52 @@ impl EditorApp {
             }
         }
 
-        if self.re_fixed_camera_mode && self.pie_active {
+        if self.prerendered_bg.enabled && self.pie_active {
+            if let Some((zone, switched)) =
+                self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
+            {
+                self.camera.position = zone.camera_pos;
+                self.camera.target = zone.camera_target;
+                self.camera.fov_degrees = zone.fov_degrees;
+                let plate_rel = zone.background_plate_path.clone();
+                let depth_rel = zone.depth_mask_path.clone();
+                let title = zone.display_title.clone();
+                let lights_snap = zone.dynamic_lights.clone();
+
+                if switched {
+                    let ws = crate::packager::resolve_workspace_root();
+                    let plate_path = ws.join(&plate_rel);
+                    let depth_path = depth_rel.as_ref().map(|d| ws.join(d));
+                    if let Some(r) = self.renderer.as_mut() {
+                        r.prerendered_mode = true;
+                        let _ = r.load_prerendered_plate(&plate_path, depth_path.as_deref());
+                    }
+                    self.show_toast(format!("🎬 {}", title));
+                }
+
+                // Animate flickering dynamic shadow lights (oil lantern / fireplace embers)
+                let t_now = self.renderer.as_ref().map(|r| r.elapsed_time).unwrap_or(0.0);
+                let mut w = self.ctx.world.write();
+                for dl in &lights_snap {
+                    if dl.flicker_amount > 0.001 {
+                        let target_name = if dl.name.contains("Lantern") {
+                            "PointLight_Lantern"
+                        } else if dl.name.contains("Fireplace") {
+                            "PointLight_Fireplace"
+                        } else {
+                            dl.name.as_str()
+                        };
+                        if let Some(eid) = w.find_by_name(target_name).map(|e| e.id) {
+                            if let Some(e) = w.get_mut(eid) {
+                                if let Some(ref mut lc) = e.light {
+                                    lc.intensity = dl.sampled_intensity(t_now);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if self.re_fixed_camera_mode && self.pie_active {
             self.camera.position = Vec3::new(3.8, 3.1, 6.2);
             self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
             self.camera.fov_degrees = 46.0;

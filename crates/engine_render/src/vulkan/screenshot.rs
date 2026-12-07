@@ -154,6 +154,20 @@ impl Drop for VulkanRenderer {
             self.device.destroy_image_view(self.pre_depth_view, None);
             self.device.destroy_image(self.pre_depth_image, None);
             self.device.free_memory(self.pre_depth_memory, None);
+            self.device.destroy_image_view(self.pre_far_depth_view, None);
+            self.device.destroy_image(self.pre_far_depth_image, None);
+            self.device.free_memory(self.pre_far_depth_memory, None);
+            for (_, (img, mem, view, _)) in self.pre_plate_cache.drain() {
+                if view != vk::ImageView::null() {
+                    self.device.destroy_image_view(view, None);
+                }
+                if img != vk::Image::null() {
+                    self.device.destroy_image(img, None);
+                }
+                if mem != vk::DeviceMemory::null() {
+                    self.device.free_memory(mem, None);
+                }
+            }
 
             for (_, (img, mem, view, _)) in self.material_textures.drain() {
                 if view != vk::ImageView::null() {

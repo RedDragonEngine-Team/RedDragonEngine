@@ -521,6 +521,7 @@ pub struct ExportProjectContext {
     pub engine_settings: EngineSettings,
     pub active_widget_name: String,
     pub remy_dir: Option<PathBuf>,
+    pub prerendered_bg: Option<plugin_prerendered_bg::PreRenderedBgPlugin>,
 }
 
 /// Snapshots the active editor project and launches a non-blocking background thread that
@@ -795,6 +796,37 @@ fn run_export_worker(
             "✓ Inventario del template esportato ({} widget — Tab / I)",
             inv_tree.widgets.len()
         ));
+    }
+
+    // Export Pre-Rendered Background Camera Zones & Plates if active in this level!
+    if let Some(ref pre) = proj.prerendered_bg {
+        if pre.enabled && !pre.zones.is_empty() {
+            pre.save_to_file(&export_dir.join("game.prerendered_zones.json"))
+                .map_err(|e| format!("Errore esportazione zone pre-renderizzate: {}", e))?;
+            let mut copied_plates = 0usize;
+            for z in &pre.zones {
+                for rel_opt in [Some(z.background_plate_path.as_str()), z.depth_mask_path.as_deref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    let src = workspace_root.join(rel_opt);
+                    if src.exists() {
+                        let dst = export_dir.join(rel_opt);
+                        if let Some(parent) = dst.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if std::fs::copy(&src, &dst).is_ok() {
+                            copied_plates += 1;
+                        }
+                    }
+                }
+            }
+            progress.lock().log(format!(
+                "✓ Fondali Pre-Renderizzati GC esportati ({} inquadrature, {} tavole)",
+                pre.zones.len(),
+                copied_plates
+            ));
+        }
     }
 
     if settings.include_metasounds {
