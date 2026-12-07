@@ -13,6 +13,7 @@ use engine_core::hooks::core_hooks;
 use engine_core::material::{Material, PhysicalSurfaceType};
 use engine_core::mesh::MeshData;
 use engine_core::plugin::PluginManager;
+use engine_core::settings::{EngineSettings, GameplayCameraMode};
 use engine_core::world::{Entity, EntityId, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
@@ -49,6 +50,7 @@ struct GameRuntimeConfig {
     vsync: bool,
     lock_cursor: bool,
     show_fps_overlay: bool,
+    engine_settings: EngineSettings,
 }
 
 impl Default for GameRuntimeConfig {
@@ -62,6 +64,7 @@ impl Default for GameRuntimeConfig {
             vsync: true,
             lock_cursor: true,
             show_fps_overlay: false,
+            engine_settings: EngineSettings::default(),
         }
     }
 }
@@ -226,8 +229,11 @@ impl StandaloneGame {
             }
         }
 
-        // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and activate Remy_Player!
+        // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and apply EngineSettings!
         let mut player_ctrl = PlayerController::default();
+        player_ctrl.apply_engine_settings(&config.engine_settings);
+        let show_third_person_body =
+            config.engine_settings.camera_mode != GameplayCameraMode::FirstPerson;
         let start_tf = {
             let mut w = ctx.world.write();
             let mut found: Option<(Vec3, Quat)> = None;
@@ -248,7 +254,7 @@ impl StandaloneGame {
                 if e.name == "Remy_Pistol" {
                     e.active = false;
                 } else if is_player_root || is_player_child || e.tags.iter().any(|t| t == "RemyPart") {
-                    e.active = true;
+                    e.active = show_third_person_body;
                 }
             }
             found
@@ -660,6 +666,12 @@ impl ApplicationHandler for StandaloneGame {
                                 self.player_ctrl.velocity_y = 0.0;
                             }
                         }
+                    }
+                    // Apply Classic Fixed Camera (Resident Evil style) if configured in EngineSettings
+                    if self.config.engine_settings.camera_mode == GameplayCameraMode::FixedCamera {
+                        self.camera.position = Vec3::new(3.8, 3.1, 6.2);
+                        self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
+                        self.camera.fov_degrees = 46.0;
                     }
                     if let Some(e) = self.ctx.world.write().get_mut(rid) {
                         e.transform.position = self.player_ctrl.position;
