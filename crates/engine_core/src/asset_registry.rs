@@ -125,6 +125,10 @@ impl AssetRegistry {
         self.max_ram_bytes = max_ram_bytes.max(1024 * 1024);
     }
 
+    pub fn mesh_count(&self) -> usize {
+        self.meshes.len()
+    }
+
     pub fn advance_frame(&mut self) -> u64 {
         self.current_frame = self.current_frame.wrapping_add(1);
         self.current_frame

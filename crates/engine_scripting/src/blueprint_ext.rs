@@ -277,6 +277,48 @@ pub fn make_pin(name: &str, ty: PinType) -> PluginPinSpec {
     }
 }
 
+/// Registers standard Landscape, Vegetation, Biome & Water Blueprint nodes under `"plugin.landscape"` (§23).
+pub fn register_landscape_and_water_nodes(reg: &mut BlueprintNodeRegistry) -> Result<usize, String> {
+    let specs: &[(&str, &str, &str, bool)] = &[
+        ("landscape.get_height", "Get Terrain Height", "Landscape / Terrain", true),
+        ("landscape.get_physical_material", "Get Physical Terrain Material", "Landscape / Terrain", true),
+        ("landscape.apply_brush", "Apply Terrain Brush", "Landscape / Sculpt", false),
+        ("landscape.create_crater", "Create Crater", "Landscape / Deformation", false),
+        ("landscape.paint_material", "Paint Terrain Material", "Landscape / Material", false),
+        ("vegetation.scatter", "Scatter Vegetation", "Landscape / Vegetation", false),
+        ("vegetation.cut_tree", "Cut Tree (Dynamic Promotion)", "Landscape / Vegetation", false),
+        ("biome.get_at_position", "Get Biome At Position", "Landscape / Biome", true),
+        ("water.get_surface_height", "Get Water Surface Height", "Landscape / Water", true),
+        ("water.is_underwater", "Is Underwater", "Landscape / Water", true),
+        ("water.compute_buoyancy", "Compute Buoyancy Force", "Landscape / Water", true),
+        ("water.create_river", "Create Spline River", "Landscape / Water", false),
+    ];
+    for &(id, name, cat, pure) in specs {
+        let node_id = id.to_string();
+        reg.register_node(
+            PluginNodeDescriptor {
+                node_type_id: node_id.clone(),
+                display_name: name.into(),
+                category: cat.into(),
+                provider_plugin: "plugin.landscape".into(),
+                is_pure: pure,
+                inputs: vec![make_pin("position", PinType::String)],
+                outputs: vec![make_pin("result", PinType::String)],
+            },
+            Arc::new(move |inputs| {
+                let mut out = HashMap::new();
+                out.insert("node".into(), serde_json::json!(node_id));
+                out.insert("ok".into(), serde_json::json!(true));
+                if let Some(pos) = inputs.get("position") {
+                    out.insert("position".into(), pos.clone());
+                }
+                out
+            }),
+        )?;
+    }
+    Ok(specs.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,5 +427,19 @@ mod tests {
         // 6th step exceeds max_steps_per_tick=5 -> infinite loop guard triggers!
         assert!(dbg.on_node_step(n1, 5).is_err());
         assert!(dbg.paused);
+    }
+
+    #[test]
+    fn test_landscape_and_water_blueprint_nodes_plugin_gating() {
+        let mut reg = BlueprintNodeRegistry::new();
+        let count = register_landscape_and_water_nodes(&mut reg).unwrap();
+        assert_eq!(count, 12);
+        let disabled: HashSet<String> = HashSet::new();
+        assert!(reg.available_nodes(&disabled).is_empty());
+        let mut enabled: HashSet<String> = HashSet::new();
+        enabled.insert("plugin.landscape".into());
+        assert_eq!(reg.available_nodes(&enabled).len(), 12);
+        let out = reg.execute_node("water.compute_buoyancy", &enabled, &HashMap::new()).unwrap();
+        assert_eq!(out["ok"], json!(true));
     }
 }

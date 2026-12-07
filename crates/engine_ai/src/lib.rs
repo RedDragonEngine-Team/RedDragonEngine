@@ -1451,6 +1451,133 @@ impl McpServer {
                     "snowline_altitude_m": snowline
                 }))
             }
+            "engine.landscape_spawn_demo" => {
+                use engine_world::landscape_demos::{spawn_landscape_demo_into_world, LandscapeDemoKind};
+                let kind = match args.get("demo").and_then(|v| v.as_str()).unwrap_or("mediterranean").to_lowercase().as_str() {
+                    "terrain_lab" => LandscapeDemoKind::Demo1TerrainLab,
+                    "mountain_valley" => LandscapeDemoKind::Demo3MountainValley,
+                    "desert" => LandscapeDemoKind::Demo4Desert,
+                    "tropical_island" => LandscapeDemoKind::Demo5TropicalIsland,
+                    "water_physics" => LandscapeDemoKind::Demo6WaterPhysicsLab,
+                    "large_world" => LandscapeDemoKind::Demo7LargeWorldStreaming,
+                    "dynamic_terrain" => LandscapeDemoKind::Demo8DynamicTerrain,
+                    "procedural_ai" => LandscapeDemoKind::Demo9ProceduralAiWorld,
+                    _ => LandscapeDemoKind::Demo2Mediterranean,
+                };
+                let msg = spawn_landscape_demo_into_world(kind, &self.ctx);
+                Ok(json!({ "status": "ok", "message": msg }))
+            }
+            "engine.landscape_create_world" => {
+                use engine_world::landscape_demos::{build_landscape_demo, spawn_landscape_demo_into_world, LandscapeDemoKind};
+                let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+                let spawn_in_editor = args.get("spawn_in_editor").and_then(|v| v.as_bool()).unwrap_or(false);
+                let kind = match args.get("preset").and_then(|v| v.as_str()).unwrap_or("mediterranean").to_lowercase().as_str() {
+                    "terrain_lab" => LandscapeDemoKind::Demo1TerrainLab,
+                    "mountain_valley" => LandscapeDemoKind::Demo3MountainValley,
+                    "desert" => LandscapeDemoKind::Demo4Desert,
+                    "tropical_island" => LandscapeDemoKind::Demo5TropicalIsland,
+                    _ => LandscapeDemoKind::Demo2Mediterranean,
+                };
+                let demo = build_landscape_demo(kind);
+                let spawned_msg = if !dry_run && spawn_in_editor {
+                    Some(spawn_landscape_demo_into_world(kind, &self.ctx))
+                } else {
+                    None
+                };
+                Ok(json!({
+                    "dry_run": dry_run,
+                    "preset": kind.display_name(),
+                    "tiles": demo.landscape.tiles.len(),
+                    "layers": demo.landscape.layers.len(),
+                    "water_bodies": demo.water.bodies.len(),
+                    "packed_vegetation_instances": demo.vegetation.total_instances(),
+                    "spawned": spawned_msg
+                }))
+            }
+            "engine.water_query_and_buoyancy" => {
+                use engine_world::water::WaterEngine;
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, -1.0, 0.0));
+                let sea_level = args.get("sea_level_m").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let time_s = args.get("time_s").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let vol = args.get("object_volume_m3").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let mut water = WaterEngine::new();
+                water.add_ocean("QueryOcean", sea_level);
+                let query = water.query_water_at(pos, time_s);
+                let underwater = water.compute_underwater_state(pos, time_s);
+                let buoyancy = water.compute_buoyancy_force(pos, Vec3::ZERO, 1.5, vol, 1.0, time_s);
+                Ok(json!({
+                    "query": query,
+                    "underwater": underwater,
+                    "buoyancy": buoyancy
+                }))
+            }
+            "engine.command_execute" => {
+                use engine_core::command::EngineCommand;
+                let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("spawn_entity");
+                let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+                match action {
+                    "undo" => {
+                        let ok = self.ctx.command_processor.write().undo(&self.ctx);
+                        Ok(json!({ "action": "undo", "applied": ok }))
+                    }
+                    "redo" => {
+                        let ok = self.ctx.command_processor.write().redo(&self.ctx);
+                        Ok(json!({ "action": "redo", "applied": ok }))
+                    }
+                    _ => {
+                        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("CmdEntity").to_string();
+                        let mesh = args.get("mesh").and_then(|v| v.as_str()).map(String::from);
+                        let material = args.get("material").and_then(|v| v.as_str()).map(String::from);
+                        let pos = parse_vec3(args.get("position"), Vec3::ZERO);
+                        let cmd = EngineCommand::SpawnEntity {
+                            name,
+                            class_name: Some("CommandActor".into()),
+                            transform: Transform::from_xyz(pos.x, pos.y, pos.z),
+                            mesh,
+                            material,
+                        };
+                        let receipt = self
+                            .ctx
+                            .command_processor
+                            .write()
+                            .execute(&self.ctx, cmd, dry_run)
+                            .map_err(|e| anyhow::anyhow!(e))?;
+                        Ok(json!({ "receipt": receipt }))
+                    }
+                }
+            }
+            "engine.geometry_create_primitive" => {
+                use engine_core::command::EngineCommand;
+                use engine_world::geometry_kernel::{primitive_arch, primitive_dome, primitive_ellipsoid, primitive_helix};
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("KernelPrim").to_string();
+                let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("dome").to_lowercase();
+                let r = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
+                let mat = args.get("material").and_then(|v| v.as_str()).unwrap_or("concrete").to_string();
+                let pos = parse_vec3(args.get("position"), Vec3::ZERO);
+                let mesh = match kind.as_str() {
+                    "ellipsoid" => primitive_ellipsoid(&name, Vec3::new(r, r * 0.7, r * 1.2), 12, 16),
+                    "arch" => primitive_arch(&name, r * 2.0, r * 0.25, r * 0.5, 12),
+                    "helix" => primitive_helix(&name, r, r * 0.6, 3.0, r * 0.12, 48),
+                    _ => primitive_dome(&name, r, 10, 16),
+                };
+                let tris = mesh.triangle_count();
+                let mesh_name = format!("prim_{}_{}", kind, name);
+                self.ctx.register_mesh_shared(mesh_name.clone(), mesh, false);
+                let cmd = EngineCommand::SpawnEntity {
+                    name,
+                    class_name: Some("GeometryActor".into()),
+                    transform: Transform::from_xyz(pos.x, pos.y, pos.z),
+                    mesh: Some(mesh_name),
+                    material: Some(mat),
+                };
+                let receipt = self
+                    .ctx
+                    .command_processor
+                    .write()
+                    .execute(&self.ctx, cmd, false)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                Ok(json!({ "triangles": tris, "receipt": receipt }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
