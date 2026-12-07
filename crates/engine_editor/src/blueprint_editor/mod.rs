@@ -14,7 +14,8 @@ use crate::theme;
 use egui::{Color32, Pos2, Rounding, Vec2};
 use engine_core::EngineContext;
 use engine_scripting::{
-    BlueprintGraph, BlueprintNodeKind, BlueprintVariable, CompileStatus, NodeId, PinType,
+    BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, CompileStatus,
+    NodeId, PinType,
 };
 use std::path::Path;
 
@@ -34,6 +35,7 @@ pub enum ActiveGraphTab {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BpSelection {
     ClassDefaults,
+    Component(u64),
     Node(NodeId),
     Comment(NodeId),
     Variable(String),
@@ -212,8 +214,10 @@ pub fn draw_blueprint_editor(
     state: &mut BlueprintEditorState,
     ctx: &EngineContext,
 ) {
-    // Validate active tab still exists
-    if !state.allow_viewport && state.active_tab == ActiveGraphTab::Viewport {
+    // Validate active tab still exists & ensure UE5 default Components exist on Actor Blueprints
+    if state.allow_viewport {
+        graph.ensure_default_components();
+    } else if state.active_tab == ActiveGraphTab::Viewport {
         state.active_tab = ActiveGraphTab::EventGraph;
     }
     match &state.active_tab {
@@ -246,6 +250,16 @@ pub fn draw_blueprint_editor(
                     state.push_undo(active);
                     active.comments.retain(|c| c.id != cid);
                     state.selection = BpSelection::ClassDefaults;
+                }
+                BpSelection::Component(cid) => {
+                    state.push_undo(graph);
+                    if graph.remove_component(cid) {
+                        state.selection = graph
+                            .components
+                            .first()
+                            .map(|c| BpSelection::Component(c.id))
+                            .unwrap_or(BpSelection::ClassDefaults);
+                    }
                 }
                 _ => {}
             }
@@ -436,12 +450,134 @@ pub fn draw_blueprint_editor(
     let mut spawn_node_req: Option<(String, BlueprintNodeKind)> = None;
 
     ui.horizontal_top(|ui| {
-        // 2. LEFT COLUMN: UE5 "MY BLUEPRINT" PANEL
+        // 2. LEFT COLUMN: UE5 "COMPONENTS" + "MY BLUEPRINT" PANEL
         ui.allocate_ui_with_layout(
             Vec2::new(left_w, body_h),
             egui::Layout::top_down(egui::Align::LEFT),
             |ui| {
                 ui.set_max_width(left_w);
+
+                // 2.0 UE5 COMPONENTS HIERARCHY PANEL (with "+ Add" Component Menu!)
+                if state.allow_viewport {
+                    ui.horizontal(|ui| {
+                        ui.small(egui::RichText::new("COMPONENTS").strong().color(Color32::from_rgb(205, 214, 228)));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let add_btn = egui::RichText::new("+ Add")
+                                .small()
+                                .strong()
+                                .color(Color32::WHITE);
+                            ui.scope(|ui| {
+                                ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
+                                ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 168, 92);
+                                ui.menu_button(add_btn, |ui| {
+                                    ui.set_min_width(185.0);
+                                    ui.small(
+                                        egui::RichText::new("Aggiungi Componente UE5")
+                                            .strong()
+                                            .color(theme::UE5_ACCENT),
+                                    );
+                                    ui.separator();
+                                    let parent_id = match state.selection {
+                                        BpSelection::Component(cid) => Some(cid),
+                                        _ => graph.components.first().map(|c| c.id),
+                                    };
+                                    for &kind in BlueprintComponentKind::addable_kinds() {
+                                        let lbl = format!("{}  {}", kind.icon(), kind.display_name());
+                                        if ui.button(lbl).clicked() {
+                                            state.push_undo(graph);
+                                            let new_id = graph.add_component(kind, parent_id);
+                                            state.selection = BpSelection::Component(new_id);
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
+                            });
+                        });
+                    });
+                    ui.add_space(2.0);
+                    let comp_box_h = (body_h * 0.34).clamp(105.0, 210.0);
+                    egui::Frame::none()
+                        .fill(Color32::from_rgb(22, 25, 31))
+                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(48, 54, 66)))
+                        .rounding(Rounding::same(4.0))
+                        .inner_margin(egui::Margin::same(4.0))
+                        .show(ui, |ui| {
+                            egui::ScrollArea::vertical()
+                                .id_salt("ue5_bp_components_scroll")
+                                .max_height(comp_box_h)
+                                .show(ui, |ui| {
+                                    let mut del_comp: Option<u64> = None;
+                                    let root_id = graph.components.first().map(|c| c.id);
+                                    let comps_snap: Vec<(u64, String, BlueprintComponentKind, Option<u64>, bool)> = graph
+                                        .components
+                                        .iter()
+                                        .map(|c| (c.id, c.name.clone(), c.kind, c.parent_id, c.visible))
+                                        .collect();
+                                    for (cid, cname, ckind, parent_id, is_vis) in comps_snap {
+                                        let is_root = root_id == Some(cid);
+                                        let depth = if is_root {
+                                            0
+                                        } else if parent_id == root_id || parent_id.is_none() {
+                                            1
+                                        } else {
+                                            2
+                                        };
+                                        let is_sel = state.selection == BpSelection::Component(cid);
+                                        ui.horizontal(|ui| {
+                                            if depth > 0 {
+                                                ui.add_space(depth as f32 * 10.0);
+                                            }
+                                            let lbl = format!("{} {}", ckind.icon(), cname);
+                                            if ui
+                                                .selectable_label(
+                                                    is_sel,
+                                                    egui::RichText::new(lbl).small().color(if is_sel {
+                                                        Color32::WHITE
+                                                    } else if is_vis {
+                                                        Color32::from_rgb(200, 208, 220)
+                                                    } else {
+                                                        Color32::from_rgb(115, 122, 134)
+                                                    }),
+                                                )
+                                                .clicked()
+                                            {
+                                                state.selection = BpSelection::Component(cid);
+                                            }
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if !is_root
+                                                    && ui
+                                                        .small_button("✕")
+                                                        .on_hover_text("Rimuovi componente (Del)")
+                                                        .clicked()
+                                                {
+                                                    del_comp = Some(cid);
+                                                }
+                                                let eye = if is_vis { "👁" } else { "—" };
+                                                if ui
+                                                    .small_button(eye)
+                                                    .on_hover_text("Mostra/Nascondi nella Viewport")
+                                                    .clicked()
+                                                {
+                                                    if let Some(c) = graph.components.iter_mut().find(|c| c.id == cid) {
+                                                        c.visible = !c.visible;
+                                                    }
+                                                }
+                                            });
+                                        });
+                                    }
+                                    if let Some(cid) = del_comp {
+                                        state.push_undo(graph);
+                                        if graph.remove_component(cid) && state.selection == BpSelection::Component(cid) {
+                                            state.selection = root_id
+                                                .map(BpSelection::Component)
+                                                .unwrap_or(BpSelection::ClassDefaults);
+                                        }
+                                    }
+                                });
+                        });
+                    ui.add_space(6.0);
+                }
+
                 ui.small("MY BLUEPRINT");
                 ui.separator();
 
@@ -720,14 +856,23 @@ pub fn draw_blueprint_editor(
 
                 let canvas_h = (body_h - 34.0).max(180.0);
                 if state.active_tab == ActiveGraphTab::Viewport {
-                    let bp_name = graph.name.clone();
+                    let mut sel_comp = match state.selection {
+                        BpSelection::Component(cid) => Some(cid),
+                        _ => None,
+                    };
                     crate::blueprint_viewport::draw_blueprint_3d_viewport(
                         ui,
-                        &bp_name,
+                        graph,
+                        &mut sel_comp,
                         Vec2::new(center_w, canvas_h),
                         &mut state.viewport_state,
                         ctx,
                     );
+                    if let Some(cid) = sel_comp {
+                        if state.selection != BpSelection::Component(cid) {
+                            state.selection = BpSelection::Component(cid);
+                        }
+                    }
                 } else {
                     draw_bp_canvas(
                         ui,
