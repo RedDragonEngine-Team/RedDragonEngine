@@ -9,6 +9,8 @@ pub mod dialogue;
 pub mod enemy_ai;
 pub mod foundation;
 pub mod gas;
+pub mod interaction;
+pub mod interaction_plugins;
 pub mod items_inventory;
 pub mod player_controller;
 pub mod quest;

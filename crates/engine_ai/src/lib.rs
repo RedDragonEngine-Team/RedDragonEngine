@@ -1578,6 +1578,37 @@ impl McpServer {
                     .map_err(|e| anyhow::anyhow!(e))?;
                 Ok(json!({ "triangles": tris, "receipt": receipt }))
             }
+            "engine.interaction_create_door_preset" => {
+                use engine_core::command::EngineCommand;
+                use engine_gameplay::interaction_plugins::OpeningMechanism;
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("InteractiveDoor").to_string();
+                let material = args.get("material").and_then(|v| v.as_str()).unwrap_or("wood").to_string();
+                let max_angle = args.get("max_angle_deg").and_then(|v| v.as_f64()).unwrap_or(110.0) as f32;
+                let req_key = args.get("required_key").and_then(|v| v.as_str()).map(String::from);
+                let pos = parse_vec3(args.get("position"), Vec3::ZERO);
+
+                let mut door = OpeningMechanism::wooden_door(1, name.clone(), max_angle, req_key);
+                door.material_tag = material.clone();
+                let interactable = door.to_interactable(pos);
+                let cmd = EngineCommand::SpawnEntity {
+                    name,
+                    class_name: Some("InteractiveDoorActor".into()),
+                    transform: Transform::from_xyz(pos.x, pos.y, pos.z),
+                    mesh: Some("cube".into()),
+                    material: Some(material),
+                };
+                let receipt = self
+                    .ctx
+                    .command_processor
+                    .write()
+                    .execute(&self.ctx, cmd, false)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                Ok(json!({
+                    "door": door,
+                    "interactable": interactable,
+                    "receipt": receipt
+                }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

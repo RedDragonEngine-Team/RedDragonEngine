@@ -1017,6 +1017,21 @@ impl McpServer {
                     },
                     "required": ["name", "kind"]
                 }
+            },
+            {
+                "name": "engine.interaction_create_door_preset",
+                "description": "Create and spawn a configured interactive Door (material, max opening angle, optional lock/key, audio, hand IK animation) via the Universal Command System.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "material": { "type": "string" },
+                        "max_angle_deg": { "type": "number" },
+                        "required_key": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } }
+                    },
+                    "required": ["name"]
+                }
             }
         ])
     }
