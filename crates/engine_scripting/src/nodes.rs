@@ -157,6 +157,104 @@ pub enum BlueprintNodeKind {
     MacroOutput,
     CallMacro { macro_name: String },
     CallDispatcher { dispatcher_name: String },
+
+    // === FULL RUST LANGUAGE NODES ===
+    // Option & Result (Error handling without panics)
+    RustOptionSome,
+    RustOptionNone,
+    RustOptionIsSome,
+    RustOptionUnwrapOr,
+    RustResultOk,
+    RustResultErr,
+    RustResultIsOk,
+    RustTryPropagate,
+
+    // Enum, Struct, Tuple & Exhaustive Pattern Matching
+    RustMakeStruct { struct_name: String, field_a: String, field_b: String },
+    RustBreakStruct { struct_name: String, field: String },
+    RustMakeEnum { enum_name: String, variant: String },
+    RustMatchEnum { enum_name: String, arm_a: String, arm_b: String, arm_c: String },
+    RustMakeTuple,
+    RustBreakTuple,
+
+    // Ownership, Borrowing & Mutability
+    RustBorrowRef { var_name: String },
+    RustBorrowMut { var_name: String },
+    RustCloneValue,
+    RustMoveValue { from_var: String, to_var: String },
+
+    // Traits, Interfaces & Generics
+    RustCallTraitMethod { trait_name: String, method_name: String },
+    RustImplementsTrait { trait_name: String },
+    RustGenericCast { target_type: String },
+
+    // Iterators, Vec & HashMap Collections
+    RustForEach { array_var: String },
+    RustVecPop { array_var: String },
+    RustVecRemove { array_var: String },
+    RustVecContains { array_var: String },
+    RustVecFilterGt { array_var: String, threshold: f64 },
+    RustVecMapScale { array_var: String, factor: f64 },
+    RustMapInsert { map_var: String },
+    RustMapGet { map_var: String },
+    RustMapRemove { map_var: String },
+    RustMapContainsKey { map_var: String },
+    RustMapLen { map_var: String },
+    RustLoopBreak,
+    RustLoopContinue,
+
+    // Bitwise & Advanced Math / Trigonometry / Quaternions
+    BitAnd,
+    BitOr,
+    BitXor,
+    BitNot,
+    BitShl,
+    BitShr,
+    MathSqrt,
+    MathFloor,
+    MathCeil,
+    MathRound,
+    MathTan,
+    MathAtan2,
+    MathSignum,
+    MathDegToRad,
+    MathRadToDeg,
+    MathSmoothStep,
+    Vec3Dot,
+    Vec3Cross,
+    Vec3Length,
+    Vec3Reflect,
+    Vec3Project,
+    QuatFromEuler,
+    QuatMultiply,
+    QuatSlerp,
+    QuatRotateVec3,
+
+    // Advanced String Operations
+    StringLen,
+    StringSplit { delimiter: String },
+    StringReplace { from: String, to: String },
+    StringToLower,
+    StringToUpper,
+    StringTrim,
+    StringFormat,
+
+    // Engine-Wide APIs (Camera, Weather, Materials, Audio, Destruction, Input & Time)
+    SetCameraFov { fov_deg: f32 },
+    BlendToVirtualCamera { camera_name: String, blend_s: f32 },
+    PlayCinematicSequence { sequence_name: String },
+    SetWeatherPreset { preset: String },
+    SetTimeOfDay { hour: f32 },
+    SampleWindAt,
+    SetSurfaceWetness { entity_name: String, wetness: f32 },
+    PlaySpatialSound { cue_id: String },
+    SetAcousticPortal { portal_name: String, openness: f32 },
+    TriggerFracture { entity_name: String, energy_j: f32 },
+    GetInputAxis { axis_name: String },
+    IsKeyDown { key: String },
+    SetTimeDilation { scale: f32 },
+    GetDeltaTime,
+    GetGameTime,
 }
 
 impl BlueprintNodeKind {
@@ -487,10 +585,7 @@ impl BlueprintNodeKind {
                 ],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
-            _ => (
-                vec![PinDef::new("exec_in", "In", Exec)],
-                vec![PinDef::new("exec_out", "Out", Exec)],
-            ),
+            _ => crate::nodes_rust::rust_node_pins(self),
         }
     }
 }
