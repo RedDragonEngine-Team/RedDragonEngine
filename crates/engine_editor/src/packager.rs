@@ -130,6 +130,7 @@ impl ExportSettings {
 struct ExportedRuntimeConfig {
     game_title: String,
     version: String,
+    project_template: String,
     window_width: u32,
     window_height: u32,
     fullscreen: bool,
@@ -306,6 +307,7 @@ fn dir_stats(dir: &Path) -> (usize, u64) {
 /// exports all game data, compiles `engine_runtime` into `<GameName>.exe`, and bundles assets.
 pub fn start_async_export(
     settings: ExportSettings,
+    project_template: String,
     engine_settings: EngineSettings,
     ctx: &EngineContext,
     blueprints: &BlueprintLibrary,
@@ -319,9 +321,10 @@ pub fn start_async_export(
             stage: "Preparazione snapshot del progetto...".to_string(),
         },
         logs: vec![format!(
-            "Avvio esportazione '{}' v{} ({})",
+            "Avvio esportazione '{}' v{} [Template: {}] ({})",
             settings.game_name,
             settings.version,
+            project_template,
             settings.build_profile.label()
         )],
     }));
@@ -330,7 +333,8 @@ pub fn start_async_export(
     let world_snap: World = ctx.world.read().clone();
     let materials_snap: Vec<Material> = ctx.materials.read().list().into_iter().cloned().collect();
     let blueprints_snap: BTreeMap<String, BlueprintGraph> = blueprints.graphs.clone();
-    // Always export the Gameplay HUD (`WBP_MainHUD`) — never an Inventory/Pause Menu modal!
+    // Always export Gameplay HUD (`WBP_MainHUD`) as `game.ui.json`, and separately export
+    // `WBP_RE_Inventory` as `game.inventory_ui.json` ONLY if present in this project/template!
     let is_modal_menu = |name: &str| {
         let low = name.to_lowercase();
         low.contains("inventory") || low.contains("menu") || low.contains("pause")
@@ -351,18 +355,29 @@ pub fn start_async_export(
                 .map(|(_, v)| v)
         })
         .cloned();
+    let inventory_hud_snap: Option<UiTree> = ui_widgets
+        .get("WBP_RE_Inventory")
+        .or_else(|| {
+            ui_widgets
+                .iter()
+                .find(|(k, _)| k.to_lowercase().contains("inventory"))
+                .map(|(_, v)| v)
+        })
+        .cloned();
     let workspace_root = resolve_workspace_root();
 
     let progress_bg = Arc::clone(&progress);
     std::thread::spawn(move || {
         let res = run_export_worker(
             &settings,
+            &project_template,
             &engine_settings,
             &workspace_root,
             &world_snap,
             &materials_snap,
             blueprints_snap,
             hud_snap.as_ref(),
+            inventory_hud_snap.as_ref(),
             remy_dir.as_deref(),
             &progress_bg,
         );
@@ -379,12 +394,14 @@ pub fn start_async_export(
 #[allow(clippy::too_many_arguments)]
 fn run_export_worker(
     settings: &ExportSettings,
+    project_template: &str,
     engine_settings: &EngineSettings,
     workspace_root: &Path,
     world: &World,
     materials: &[Material],
     mut blueprints: BTreeMap<String, BlueprintGraph>,
     hud: Option<&UiTree>,
+    inventory_hud: Option<&UiTree>,
     remy_dir: Option<&Path>,
     progress: &SharedExportProgress,
 ) -> Result<(), String> {
@@ -430,6 +447,7 @@ fn run_export_worker(
     let runtime_cfg = ExportedRuntimeConfig {
         game_title: settings.game_name.clone(),
         version: settings.version.clone(),
+        project_template: project_template.to_string(),
         window_width: settings.window_width.max(640),
         window_height: settings.window_height.max(360),
         fullscreen: settings.fullscreen,
@@ -481,6 +499,17 @@ fn run_export_worker(
         progress
             .lock()
             .log(format!("✓ HUD UMG esportato ({} widget)", tree.widgets.len()));
+    }
+
+    if let Some(inv_tree) = inventory_hud {
+        let inv_json = serde_json::to_string_pretty(inv_tree)
+            .map_err(|e| format!("Errore serializzazione Inventario UMG: {}", e))?;
+        std::fs::write(export_dir.join("game.inventory_ui.json"), inv_json)
+            .map_err(|e| format!("Errore scrittura game.inventory_ui.json: {}", e))?;
+        progress.lock().log(format!(
+            "✓ Inventario del template esportato ({} widget — apri in gioco con Tab o I)",
+            inv_tree.widgets.len()
+        ));
     }
 
     // Export MetaSound patches if present in workspace
@@ -687,20 +716,29 @@ fn run_export_worker(
         )
     })?;
 
+    let inv_line = if inventory_hud.is_some() {
+        "- Tab / I: Apri/Chiudi Inventario\r\n"
+    } else {
+        ""
+    };
     let readme = format!(
         "{title} v{ver}\r\n\
          ========================================\r\n\
-         Esportato con RedDragonEngine (Rust + Vulkan 1.3)\r\n\r\n\
+         Esportato con RedDragonEngine (Rust + Vulkan 1.3)\r\n\
+         Template: {tpl}\r\n\r\n\
          Avvio: fai doppio clic su {exe}\r\n\
          Comandi:\r\n\
          - WASD: Movimento\r\n\
          - Mouse: Visuale\r\n\
          - Shift: Corsa | Spazio: Salto\r\n\
+         {inv}\
          - F11: Schermo intero / Finestra\r\n\
          - ESC: Esci dal gioco\r\n",
         title = settings.game_name,
         ver = settings.version,
+        tpl = project_template,
         exe = exe_path.file_name().unwrap_or_default().to_string_lossy(),
+        inv = inv_line,
     );
     let _ = std::fs::write(export_dir.join("LEGGIMI.txt"), readme);
 
