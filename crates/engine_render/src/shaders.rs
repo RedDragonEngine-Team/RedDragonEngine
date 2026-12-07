@@ -271,6 +271,34 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     return vec2<f32>(direct_vis, macro_ao);
 }
 
+// Noise-free deterministic 3x3 Gaussian-weighted PCF shadow sampler for Pre-Rendered Shadow-Catcher floors.
+// Eliminates per-pixel IGN stippling / dashed edges so 3D character shadows blend silky-smooth onto 2D plates!
+fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>) -> f32 {
+    let bias_pos = world_pos + normal * 0.035;
+    let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
+    let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
+    let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+    let depth = ndc.z;
+    if (uv01.x < 0.005 || uv01.x > 0.995 || uv01.y < 0.005 || uv01.y > 0.995 || depth <= 0.0 || depth >= 1.0) {
+        return 1.0;
+    }
+    let uv = uv01 * 0.5;
+    let slope_bias = max(0.0018 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.0006);
+    let ref_z = depth - slope_bias;
+    let texel = (1.0 / 2048.0) * 1.45;
+    var sum = 0.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel, -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( 0.0,   -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel, -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel,  0.0  ), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv,                              vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 4.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel,  0.0  ), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel,  texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( 0.0,    texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
+    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel,  texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
+    return sum / 16.0;
+}
+
 // Dynamic Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!
 fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f32>, slot: u32, clip_xy: vec2<f32>) -> f32 {
     let vp = scene.local_shadow_vp[slot];
@@ -542,14 +570,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     direct = direct * mix(1.0, char_contact, 0.72);
 
     // Resident Evil GameCube Dynamic Shadow-Catcher Material (`base_color.a < 0.05`):
-    // Invisible where lit (`discard`); blends attenuation-weighted directional + local soft shadows & foot contact AO onto 2D plates!
+    // Invisible where lit; projects silky-smooth noise-free 3x3 Gaussian shadows & foot contact AO onto 2D plates!
     if (obj.base_color.a < 0.05) {
-        let dir_shadow = (1.0 - shadow_vis) * 0.68;
-        let loc_shadow = select(0.0, clamp(local_shadow_acc / max(local_weight_acc, 0.35), 0.0, 1.0) * 0.55, local_weight_acc > 0.02);
+        let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
+        let dir_shadow = (1.0 - smooth_dir_vis) * 0.70;
         let contact_shadow = (1.0 - char_contact) * 0.85;
-        let raw_s = clamp(max(max(dir_shadow, loc_shadow), contact_shadow), 0.0, 1.0);
-        let shadow_alpha = smoothstep(0.03, 0.92, raw_s) * 0.76;
-        if (shadow_alpha < 0.012) {
+        let raw_s = clamp(max(dir_shadow, contact_shadow), 0.0, 1.0);
+        let shadow_alpha = smoothstep(0.02, 0.94, raw_s) * 0.72;
+        if (shadow_alpha < 0.003) {
             discard;
         }
         return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
