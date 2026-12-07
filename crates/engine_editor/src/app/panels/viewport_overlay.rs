@@ -15,10 +15,12 @@ impl EditorApp {
                     let vp_rect = ui.max_rect();
                     self.viewport_rect_logical = vp_rect;
 
-                    // Floating UE5 Viewport Header Bar (Perspective | Lit | Show  ...  Select/Move/Rotate/Scale | Snaps)
+                    // Floating UE5 Viewport Header Bar (responsive: 1 row when wide, 2 clean stacked rows when narrow so pills NEVER overlap!)
+                    let compact_two_rows = vp_rect.width() < 1040.0;
+                    let bar_h = if compact_two_rows { 62.0 } else { 30.0 };
                     let bar_rect = egui::Rect::from_min_size(
                         vp_rect.min + egui::vec2(8.0, 6.0),
-                        egui::vec2((vp_rect.width() - 16.0).max(100.0), 30.0),
+                        egui::vec2((vp_rect.width() - 16.0).max(100.0), bar_h),
                     );
                     self.viewport_bar_rect = bar_rect;
                     let over_floating_win = ui_ctx
@@ -29,20 +31,20 @@ impl EditorApp {
                         && !bar_rect.contains(self.mouse_pos)
                         && !over_floating_win;
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
-                        ui.horizontal(|ui| {
-                            let pill = egui::Frame::none()
-                                .fill(Color32::from_rgba_unmultiplied(24, 24, 28, 215))
-                                .rounding(egui::Rounding::same(12.0))
-                                .inner_margin(egui::Margin::symmetric(8.0, 3.0));
+                        let pill = egui::Frame::none()
+                            .fill(Color32::from_rgba_unmultiplied(24, 24, 28, 215))
+                            .rounding(egui::Rounding::same(12.0))
+                            .inner_margin(egui::Margin::symmetric(8.0, 3.0));
 
+                        let draw_left_pill = |app: &mut EditorApp, ui: &mut egui::Ui| {
                             pill.show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.small("Perspective");
                                     ui.separator();
-                                    if let Some(r) = self.renderer.as_mut() {
+                                    if let Some(r) = app.renderer.as_mut() {
                                         egui::ComboBox::from_id_salt("vp_lit_combo")
                                             .selected_text(r.settings.view_mode.label())
-                                            .width(106.0)
+                                            .width(96.0)
                                             .show_ui(ui, |ui| {
                                                 for m in ViewportMode::ALL {
                                                     ui.selectable_value(&mut r.settings.view_mode, m, m.label());
@@ -64,90 +66,104 @@ impl EditorApp {
                                         });
                                     }
                                     ui.menu_button("Show", |ui| {
-                                        ui.checkbox(&mut self.show_gizmo, "Transform Gizmos");
-                                        ui.checkbox(&mut self.show_hud_overlay, "UMG HUD");
+                                        ui.checkbox(&mut app.show_gizmo, "Transform Gizmos");
+                                        ui.checkbox(&mut app.show_hud_overlay, "UMG HUD");
                                     });
                                     ui.separator();
                                     landscape_tools::draw_landscape_controls(
                                         ui,
-                                        &mut self.landscape_state,
-                                        &mut self.terrain,
-                                        &self.ctx,
+                                        &mut app.landscape_state,
+                                        &mut app.terrain,
+                                        &app.ctx,
                                     );
                                 });
                             });
+                        };
 
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill.show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        // UE5 Camera Fly Speed selector
-                                        ui.menu_button(format!("Cam {:.0}", self.camera_fly_speed), |ui| {
-                                            ui.small("Viewport Camera Speed");
-                                            for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
-                                                if ui.selectable_label((self.camera_fly_speed - spd).abs() < 0.5, lbl).clicked() {
-                                                    self.camera_fly_speed = spd;
-                                                    ui.close_menu();
-                                                }
+                        let draw_right_pill = |app: &mut EditorApp, ui: &mut egui::Ui| {
+                            pill.show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.menu_button(format!("Cam {:.0}", app.camera_fly_speed), |ui| {
+                                        ui.small("Viewport Camera Speed");
+                                        for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
+                                            if ui.selectable_label((app.camera_fly_speed - spd).abs() < 0.5, lbl).clicked() {
+                                                app.camera_fly_speed = spd;
+                                                ui.close_menu();
                                             }
-                                        });
-                                        // Scale Snap
-                                        let sc_lbl = if self.scale_snap <= 0.001 {
-                                            "S:Off".to_string()
-                                        } else {
-                                            format!("S:{:.2}", self.scale_snap)
-                                        };
-                                        ui.menu_button(sc_lbl, |ui| {
-                                            ui.small("Scale Snap");
-                                            for (lbl, v) in [("Off", 0.0), ("0.10", 0.1), ("0.25", 0.25), ("0.50", 0.5)] {
-                                                if ui.button(lbl).clicked() { self.scale_snap = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // Rotation Snap
-                                        let rot_lbl = if self.rot_snap_deg <= 0.1 {
-                                            "R:Off".to_string()
-                                        } else {
-                                            format!("R:{:.0}°", self.rot_snap_deg)
-                                        };
-                                        ui.menu_button(rot_lbl, |ui| {
-                                            ui.small("Rotation Snap");
-                                            for (lbl, v) in [("Off", 0.0), ("5°", 5.0), ("15°", 15.0), ("30°", 30.0), ("45°", 45.0), ("90°", 90.0)] {
-                                                if ui.button(lbl).clicked() { self.rot_snap_deg = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // Grid Location Snap
-                                        let snap_lbl = if self.grid_snap <= 0.001 {
-                                            "G:Off".to_string()
-                                        } else {
-                                            format!("G:{:.2}", self.grid_snap)
-                                        };
-                                        ui.menu_button(snap_lbl, |ui| {
-                                            ui.small("Location Grid Snap");
-                                            for (lbl, v) in [("Off (Smooth)", 0.0), ("0.10 m", 0.1), ("0.25 m", 0.25), ("0.50 m", 0.5), ("1.00 m", 1.0)] {
-                                                if ui.button(lbl).clicked() { self.grid_snap = v; ui.close_menu(); }
-                                            }
-                                        });
-                                        // World / Local Coordinate Space toggle
-                                        let space_btn = egui::Button::new(self.gizmo_space.label())
-                                            .fill(if self.gizmo_space == gizmo::GizmoSpace::Local {
-                                                theme::UE5_ACCENT
-                                            } else {
-                                                Color32::from_rgb(42, 46, 56)
-                                            });
-                                        if ui.add(space_btn).on_hover_text("Toggle World / Local Transform Space").clicked() {
-                                            self.gizmo_space = match self.gizmo_space {
-                                                gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
-                                                gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
-                                            };
                                         }
-                                        ui.separator();
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Scale, "Scale");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Rotate, "Rot");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Translate, "Move");
-                                        ui.selectable_value(&mut self.gizmo_tool, GizmoTool::Select, "Sel");
                                     });
+                                    let sc_lbl = if app.scale_snap <= 0.001 {
+                                        "S:Off".to_string()
+                                    } else {
+                                        format!("S:{:.2}", app.scale_snap)
+                                    };
+                                    ui.menu_button(sc_lbl, |ui| {
+                                        ui.small("Scale Snap");
+                                        for (lbl, v) in [("Off", 0.0), ("0.10", 0.1), ("0.25", 0.25), ("0.50", 0.5)] {
+                                            if ui.button(lbl).clicked() { app.scale_snap = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    let rot_lbl = if app.rot_snap_deg <= 0.1 {
+                                        "R:Off".to_string()
+                                    } else {
+                                        format!("R:{:.0}°", app.rot_snap_deg)
+                                    };
+                                    ui.menu_button(rot_lbl, |ui| {
+                                        ui.small("Rotation Snap");
+                                        for (lbl, v) in [("Off", 0.0), ("5°", 5.0), ("15°", 15.0), ("30°", 30.0), ("45°", 45.0), ("90°", 90.0)] {
+                                            if ui.button(lbl).clicked() { app.rot_snap_deg = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    let snap_lbl = if app.grid_snap <= 0.001 {
+                                        "G:Off".to_string()
+                                    } else {
+                                        format!("G:{:.2}", app.grid_snap)
+                                    };
+                                    ui.menu_button(snap_lbl, |ui| {
+                                        ui.small("Location Grid Snap");
+                                        for (lbl, v) in [("Off (Smooth)", 0.0), ("0.10 m", 0.1), ("0.25 m", 0.25), ("0.50 m", 0.5), ("1.00 m", 1.0)] {
+                                            if ui.button(lbl).clicked() { app.grid_snap = v; ui.close_menu(); }
+                                        }
+                                    });
+                                    let space_btn = egui::Button::new(app.gizmo_space.label())
+                                        .fill(if app.gizmo_space == gizmo::GizmoSpace::Local {
+                                            theme::UE5_ACCENT
+                                        } else {
+                                            Color32::from_rgb(42, 46, 56)
+                                        });
+                                    if ui.add(space_btn).on_hover_text("Toggle World / Local Transform Space").clicked() {
+                                        app.gizmo_space = match app.gizmo_space {
+                                            gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
+                                            gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
+                                        };
+                                    }
+                                    ui.separator();
+                                    ui.selectable_value(&mut app.gizmo_tool, GizmoTool::Scale, "Scale");
+                                    ui.selectable_value(&mut app.gizmo_tool, GizmoTool::Rotate, "Rot");
+                                    ui.selectable_value(&mut app.gizmo_tool, GizmoTool::Translate, "Move");
+                                    ui.selectable_value(&mut app.gizmo_tool, GizmoTool::Select, "Sel");
                                 });
                             });
-                        });
+                        };
+
+                        if compact_two_rows {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 4.0;
+                                ui.horizontal(|ui| {
+                                    draw_left_pill(self, ui);
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    draw_right_pill(self, ui);
+                                });
+                            });
+                        } else {
+                            ui.horizontal(|ui| {
+                                draw_left_pill(self, ui);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    draw_right_pill(self, ui);
+                                });
+                            });
+                        }
                     });
 
                     // Multi-Axis 3D Transform Gizmo (X/Y/Z + XY/XZ/YZ planes + Center Free)
