@@ -258,6 +258,22 @@ impl BlueprintGraph {
             IsKeyDown { key } => self.variables.get(&format!("key.{key}")).cloned().or(Some(json!(false))),
             GetDeltaTime => Some(json!(self.last_dt)),
             GetGameTime => self.variables.get("__game_time").cloned().or(Some(json!(self.last_dt))),
+            GetActiveCameraZone => Some(
+                self.variables
+                    .get("__active_camera_zone")
+                    .cloned()
+                    .unwrap_or_else(|| json!("cam01_entry")),
+            ),
+            IsPlayerInCameraZone { zone_id } => {
+                let target = self.eval_string_input(src_id, "zone_id", ctx);
+                let expected = if target.is_empty() { zone_id.as_str() } else { target.as_str() };
+                let active = self
+                    .variables
+                    .get("__active_camera_zone")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                Some(json!(active == expected))
+            }
             _ => None,
         }
     }
@@ -404,6 +420,93 @@ impl BlueprintGraph {
             }
             SetTimeDilation { scale } => {
                 ctx.hooks.do_action("engine.set_time_dilation", &self.name, &json!({ "scale": scale }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            // Pre-Rendered Backgrounds & Fixed Camera Hooks
+            SetPreRenderedMode { enabled } => {
+                let en = self.eval_data_input(id, "enabled", ctx).and_then(|v| v.as_bool()).unwrap_or(*enabled);
+                ctx.hooks.do_action("prerendered.set_mode", &self.name, &json!({ "enabled": en }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetPreRenderedPlate { plate_path, depth_mask_path } => {
+                let p_in = self.eval_string_input(id, "plate_path", ctx);
+                let d_in = self.eval_string_input(id, "depth_mask_path", ctx);
+                let plate = if p_in.is_empty() { plate_path.clone() } else { p_in };
+                let depth = if d_in.is_empty() { depth_mask_path.clone() } else { d_in };
+                ctx.hooks.do_action(
+                    "prerendered.set_plate",
+                    &self.name,
+                    &json!({ "plate_path": plate, "depth_mask_path": depth }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            AddFixedCameraZone { zone_id, plate_path, fov_deg } => {
+                let tmin = self.eval_vec3_input(id, "trigger_min", ctx);
+                let tmax = self.eval_vec3_input(id, "trigger_max", ctx);
+                let cpos = self.eval_vec3_input(id, "camera_pos", ctx);
+                let ctgt = self.eval_vec3_input(id, "camera_target", ctx);
+                ctx.hooks.do_action(
+                    "prerendered.add_zone",
+                    &self.name,
+                    &json!({
+                        "zone_id": zone_id,
+                        "plate_path": plate_path,
+                        "fov": fov_deg,
+                        "trigger_min": [tmin.x, tmin.y, tmin.z],
+                        "trigger_max": [tmax.x, tmax.y, tmax.z],
+                        "camera_pos": [cpos.x, cpos.y, cpos.z],
+                        "camera_target": [ctgt.x, ctgt.y, ctgt.z],
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetFixedCamera { fov_deg } => {
+                let cpos = self.eval_vec3_input(id, "camera_pos", ctx);
+                let ctgt = self.eval_vec3_input(id, "camera_target", ctx);
+                let fov = self
+                    .eval_data_input(id, "fov", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*fov_deg);
+                ctx.hooks.do_action(
+                    "prerendered.set_camera",
+                    &self.name,
+                    &json!({
+                        "camera_pos": [cpos.x, cpos.y, cpos.z],
+                        "camera_target": [ctgt.x, ctgt.y, ctgt.z],
+                        "fov": fov,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetShadowCatcherOpacity { opacity } => {
+                let op = self
+                    .eval_data_input(id, "opacity", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*opacity);
+                ctx.hooks.do_action("prerendered.set_shadow_opacity", &self.name, &json!({ "opacity": op }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetZoneLightFlicker { light_name, speed, amount } => {
+                let spd = self.eval_data_input(id, "speed", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*speed);
+                let amt = self.eval_data_input(id, "amount", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*amount);
+                ctx.hooks.do_action(
+                    "prerendered.set_light_flicker",
+                    &self.name,
+                    &json!({ "light": light_name, "speed": spd, "amount": amt }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TriggerCameraCut { zone_id, fade_s } => {
+                let z_in = self.eval_string_input(id, "zone_id", ctx);
+                let zid = if z_in.is_empty() { zone_id.clone() } else { z_in };
+                self.variables.insert("__active_camera_zone".into(), json!(zid));
+                ctx.hooks.do_action(
+                    "prerendered.trigger_cut",
+                    &self.name,
+                    &json!({ "zone_id": zid, "fade_s": fade_s }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => {}

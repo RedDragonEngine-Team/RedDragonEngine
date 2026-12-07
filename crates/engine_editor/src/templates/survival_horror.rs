@@ -14,7 +14,7 @@ pub struct SurvivalHorrorTemplate;
 
 impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
     fn content_folders(&self) -> &'static [&'static str] {
-        &["Blueprints", "Meshes", "Materials", "Audio", "UI"]
+        &["Maps", "Blueprints", "Meshes", "Materials", "Audio", "UI"]
     }
 
     fn required_plugins(&self) -> &'static [&'static str] {
@@ -23,6 +23,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
 
     fn build(&self, app: &mut EditorApp) {
         app.ctx.world.write().level_name = format!("{}_Horror", app.project_name);
+        app.prerendered_bg.enabled = false;
         app.re_fixed_camera_mode = true;
         app.player_ctrl.scheme = ControlScheme::TankSurvivalHorror;
 
@@ -211,6 +212,8 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
             engine_core::material::PhysicalSurfaceType::Rock,
         );
         mat.base_color = [0.0, 0.0, 0.0, 0.02];
+        mat.opacity = 0.02;
+        mat.blend_mode = engine_core::material::MaterialBlendMode::Translucent;
         mat.roughness = 1.0;
         mat.metallic = 0.0;
         app.ctx.materials.write().insert(mat);
