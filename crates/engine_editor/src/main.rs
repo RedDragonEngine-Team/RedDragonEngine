@@ -225,6 +225,7 @@ pub(crate) struct EditorApp {
     mat_editor_state: material_editor::MaterialEditorState,
     project_browser: project_browser::ProjectBrowserState,
     export_dialog: export_dialog::ExportDialogState,
+    pub(crate) prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin,
     current_project: ProjectManifest,
     project_name: String,
     content_folders: Vec<String>,
@@ -710,6 +711,7 @@ impl EditorApp {
             mat_editor_state: material_editor::MaterialEditorState::default(),
             project_browser: project_browser::ProjectBrowserState::default(),
             export_dialog: export_dialog::ExportDialogState::default(),
+            prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin::new(),
             current_project: ProjectManifest::new("EngineProject", "StarterBase", false),
             project_name: "EngineProject".into(),
             content_folders: vec![

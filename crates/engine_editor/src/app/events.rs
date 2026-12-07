@@ -178,6 +178,7 @@ impl EditorApp {
                     engine_settings: self.engine_settings.clone(),
                     active_widget_name: self.active_widget_name.clone(),
                     remy_dir,
+                    prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
                 };
                 let job = crate::packager::start_async_export(
                     settings,

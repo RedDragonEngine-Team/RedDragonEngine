@@ -573,6 +573,10 @@ impl VulkanRenderer {
                     );
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &draw_list {
+                        // Skip transparent Shadow-Catcher floor planes so they receive shadows without self-shadowing!
+                        if item.color[3] < 0.05 {
+                            continue;
+                        }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                             let light_mvp = (*tile_vp * item.model).to_cols_array_2d();
                             self.device.cmd_push_constants(
