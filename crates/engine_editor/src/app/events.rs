@@ -173,6 +173,7 @@ impl EditorApp {
                 let bp_lib = self.blueprints.read();
                 let job = crate::packager::start_async_export(
                     settings,
+                    self.current_project.template.clone(),
                     self.engine_settings.clone(),
                     &self.ctx,
                     &bp_lib,

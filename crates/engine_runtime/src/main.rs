@@ -43,6 +43,8 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 struct GameRuntimeConfig {
     game_title: String,
     version: String,
+    #[allow(dead_code)]
+    project_template: String,
     window_width: u32,
     window_height: u32,
     fullscreen: bool,
@@ -58,6 +60,7 @@ impl Default for GameRuntimeConfig {
         Self {
             game_title: String::new(),
             version: "1.0.0".to_string(),
+            project_template: String::new(),
             window_width: 1280,
             window_height: 720,
             fullscreen: false,
@@ -89,6 +92,8 @@ struct StandaloneGame {
     physics: PhysicsWorld,
     blueprints: BlueprintLibrary,
     hud: Option<UiTree>,
+    inventory_hud: Option<UiTree>,
+    inventory_open: bool,
     player_ctrl: PlayerController,
     remy_skel: Option<Skeleton>,
     remy_sm: Option<AnimStateMachine>,
@@ -219,13 +224,21 @@ impl StandaloneGame {
             }
         }
 
-        // 4. Load Packaged UMG HUD (game.ui.json)
+        // 4. Load Packaged UMG HUD (game.ui.json) & Optional Template Inventory (game.inventory_ui.json)
         let mut hud = None;
         let ui_path = base_dir.join("game.ui.json");
         if let Ok(text) = std::fs::read_to_string(&ui_path) {
             if let Ok(tree) = serde_json::from_str::<UiTree>(&text) {
                 ctx.logger.info("Runtime", format!("Loaded UMG HUD ({} widgets)", tree.widgets.len()));
                 hud = Some(tree);
+            }
+        }
+        let mut inventory_hud = None;
+        let inv_path = base_dir.join("game.inventory_ui.json");
+        if let Ok(text) = std::fs::read_to_string(&inv_path) {
+            if let Ok(tree) = serde_json::from_str::<UiTree>(&text) {
+                ctx.logger.info("Runtime", format!("Loaded Template Inventory UI ({} widgets)", tree.widgets.len()));
+                inventory_hud = Some(tree);
             }
         }
 
@@ -427,6 +440,8 @@ impl StandaloneGame {
             physics,
             blueprints,
             hud,
+            inventory_hud,
+            inventory_open: false,
             player_ctrl,
             remy_skel,
             remy_sm,
@@ -558,6 +573,9 @@ impl ApplicationHandler for StandaloneGame {
         _device_id: DeviceId,
         event: DeviceEvent,
     ) {
+        if self.inventory_open {
+            return;
+        }
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
             self.player_ctrl.look(dx as f32, dy as f32);
         }
@@ -593,9 +611,35 @@ impl ApplicationHandler for StandaloneGame {
                             });
                         }
                     }
+                    if (code == KeyCode::Tab || code == KeyCode::KeyI) && self.inventory_hud.is_some() {
+                        self.inventory_open = !self.inventory_open;
+                        if let Some(w) = self.window.as_ref() {
+                            if self.inventory_open {
+                                let _ = w.set_cursor_grab(CursorGrabMode::None);
+                                w.set_cursor_visible(true);
+                            } else if self.config.lock_cursor {
+                                let _ = w
+                                    .set_cursor_grab(CursorGrabMode::Locked)
+                                    .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                                w.set_cursor_visible(false);
+                            }
+                        }
+                    }
                     if code == KeyCode::Escape {
-                        self.plugins.unload_all(&self.ctx);
-                        event_loop.exit();
+                        if self.inventory_open {
+                            self.inventory_open = false;
+                            if let Some(w) = self.window.as_ref() {
+                                if self.config.lock_cursor {
+                                    let _ = w
+                                        .set_cursor_grab(CursorGrabMode::Locked)
+                                        .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                                    w.set_cursor_visible(false);
+                                }
+                            }
+                        } else {
+                            self.plugins.unload_all(&self.ctx);
+                            event_loop.exit();
+                        }
                     }
                 } else {
                     self.keys.remove(&code);
@@ -624,9 +668,15 @@ impl ApplicationHandler for StandaloneGame {
                 self.last_frame = now;
                 self.elapsed += dt;
 
-                // 1. Update Playable Remy Character (or Free Camera if no Remy_Player)
-                let fwd = (self.keys.contains(&KeyCode::KeyW) as i32 - self.keys.contains(&KeyCode::KeyS) as i32) as f32;
-                let right = (self.keys.contains(&KeyCode::KeyD) as i32 - self.keys.contains(&KeyCode::KeyA) as i32) as f32;
+                // 1. Update Playable Remy Character (paused while Inventory is open)
+                let (fwd, right) = if self.inventory_open {
+                    (0.0, 0.0)
+                } else {
+                    (
+                        (self.keys.contains(&KeyCode::KeyW) as i32 - self.keys.contains(&KeyCode::KeyS) as i32) as f32,
+                        (self.keys.contains(&KeyCode::KeyD) as i32 - self.keys.contains(&KeyCode::KeyA) as i32) as f32,
+                    )
+                };
                 let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
                 if let Some(rid) = remy_id {
                     // Live-sync BP_ThirdPersonCharacter exposed variables into PlayerController
@@ -707,8 +757,8 @@ impl ApplicationHandler for StandaloneGame {
                     self.camera.fly_move(fwd, right, 0.0, dt * 8.0);
                 }
 
-                // 1b. Update Animated Zombie Enemies (Chase AI + CPU Skinning)
-                if !self.zombies.is_empty() {
+                // 1b. Update Animated Zombie Enemies (Chase AI + CPU Skinning, paused while Inventory is open)
+                if !self.zombies.is_empty() && !self.inventory_open {
                     let player_pos = self.player_ctrl.position;
                     for z in &mut self.zombies {
                         z.anim_time += dt;
@@ -768,9 +818,9 @@ impl ApplicationHandler for StandaloneGame {
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
 
-                // 3. Render Optional Live UMG HUD & FPS Overlay
+                // 3. Render Optional Live UMG HUD, Template Inventory (Tab/I) & FPS Overlay
                 let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
-                    if self.hud.is_some() || self.config.show_fps_overlay {
+                    if self.hud.is_some() || self.inventory_hud.is_some() || self.config.show_fps_overlay {
                         let ppp = win.scale_factor() as f32;
                         let sz = win.inner_size();
                         let raw = egui::RawInput {
@@ -782,10 +832,27 @@ impl ApplicationHandler for StandaloneGame {
                         };
                         let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
                         let show_fps = self.config.show_fps_overlay;
-                        let hud_opt = &self.hud;
+                        let active_tree = if self.inventory_open {
+                            self.inventory_hud.as_ref()
+                        } else {
+                            self.hud.as_ref()
+                        };
+                        let has_inventory = self.inventory_hud.is_some();
+                        let inv_open = self.inventory_open;
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
-                            if let Some(hud) = hud_opt {
+                            if inv_open {
+                                egui::Area::new(egui::Id::new("runtime_inv_backdrop"))
+                                    .fixed_pos(scr.min)
+                                    .show(ui_ctx, |ui| {
+                                        ui.painter().rect_filled(
+                                            scr,
+                                            0.0,
+                                            egui::Color32::from_rgba_unmultiplied(4, 6, 10, 175),
+                                        );
+                                    });
+                            }
+                            if let Some(hud) = active_tree {
                                 let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
                                 let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
                                 let to_col = |c: &engine_ui::UiColor| {
@@ -867,6 +934,23 @@ impl ApplicationHandler for StandaloneGame {
                                                 _ => {}
                                             }
                                         }
+                                    });
+                            }
+                            if has_inventory && !inv_open {
+                                egui::Area::new(egui::Id::new("runtime_inv_hint"))
+                                    .fixed_pos(egui::pos2(scr.right() - 225.0, scr.bottom() - 44.0))
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(egui::Color32::from_rgba_unmultiplied(14, 18, 26, 205))
+                                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(60, 72, 92)))
+                                            .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                                            .rounding(egui::Rounding::same(5.0))
+                                            .show(ui, |ui| {
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(205, 220, 240),
+                                                    egui::RichText::new("[Tab / I] Inventario").strong().size(12.0),
+                                                );
+                                            });
                                     });
                             }
                             if show_fps {
