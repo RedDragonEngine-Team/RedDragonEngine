@@ -164,6 +164,25 @@ impl EditorApp {
                 self.draw_global_modals(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
             }
+
+            // Global Game Export & Packaging Settings Modal (accessible from any tab)
+            if let Some(crate::export_dialog::ExportDialogAction::StartExport(settings)) =
+                crate::export_dialog::draw_export_dialog(ui_ctx, &mut self.export_dialog)
+            {
+                let remy_dir = Some(Self::resolve_remy_dir());
+                let bp_lib = self.blueprints.read();
+                let job = crate::packager::start_async_export(
+                    settings,
+                    &self.ctx,
+                    &bp_lib,
+                    &self.ui_widgets,
+                    &self.active_widget_name,
+                    remy_dir,
+                );
+                drop(bp_lib);
+                self.export_dialog.job = Some(job);
+                self.ctx.logger.info("Export", "Avviata esportazione e compilazione gioco standalone...");
+            }
         })
     }
     /// Renders the UI for a popped-out native Windows OS window (`ExternalPanelWindow`).
