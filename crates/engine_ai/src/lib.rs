@@ -1020,6 +1020,31 @@ impl McpServer {
                 self.coordinator.record_activity(agent_id, name, format!("Created MaterialInstance '{}'", inst_name), &self.ctx);
                 Ok(json!({ "material": resolved.name, "roughness": resolved.roughness, "metallic": resolved.metallic }))
             }
+            "engine.spawn_visual_lab" => {
+                let lab_name = args.get("lab").and_then(|v| v.as_str()).unwrap_or("lighting");
+                let kind = engine_world::visual_labs::VisualLabKind::from_name(lab_name)
+                    .unwrap_or(engine_world::visual_labs::VisualLabKind::LightingLaboratory);
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let sum = engine_world::visual_labs::build_visual_lab(&self.ctx, kind);
+                self.coordinator.record_activity(agent_id, name, format!("Loaded visual lab '{}'", sum.scene), &self.ctx);
+                Ok(serde_json::to_value(sum)?)
+            }
+            "engine.set_tone_mapper" => {
+                let tm = args.get("tone_mapper").and_then(|v| v.as_str()).unwrap_or("aces");
+                let mut payload = args.clone();
+                payload["action"] = json!("set_tone_mapper");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, format!("Set tone mapper -> {}", tm), &self.ctx);
+                Ok(json!({ "queued": true, "tone_mapper": tm }))
+            }
+            "engine.set_quality_profile" => {
+                let tier = args.get("tier").and_then(|v| v.as_str()).unwrap_or("high");
+                let mut payload = args.clone();
+                payload["action"] = json!("set_quality_profile");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, format!("Set quality tier -> {}", tier), &self.ctx);
+                Ok(json!({ "queued": true, "tier": tier }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

@@ -148,6 +148,40 @@ fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+fn agx_tonemap(x: vec3<f32>) -> vec3<f32> {
+    // Troy Sobotka AgX-inspired inset + sigmoid curve for natural highlight desaturation
+    let v = max(x, vec3<f32>(1e-5));
+    let log_v = clamp((log2(v) + 10.0) / 16.5, vec3<f32>(0.0), vec3<f32>(1.0));
+    let x2 = log_v * log_v;
+    let x4 = x2 * x2;
+    let sig = 15.5 * x4 * x2 - 40.14 * x4 * log_v + 31.96 * x4 - 6.868 * x2 * log_v + 0.4298 * x2 + 0.1191 * log_v - 0.00232;
+    return clamp(sig, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn filmic_tonemap(x: vec3<f32>) -> vec3<f32> {
+    let c = max(x - vec3<f32>(0.004), vec3<f32>(0.0));
+    let mapped = (c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06);
+    return clamp(pow(mapped, vec3<f32>(2.2)), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn reinhard_tonemap(x: vec3<f32>) -> vec3<f32> {
+    let c = max(x, vec3<f32>(0.0));
+    return clamp(c / (vec3<f32>(1.0) + c), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn apply_tonemap(x: vec3<f32>, tm_id: u32) -> vec3<f32> {
+    if (tm_id == 1u) {
+        return agx_tonemap(x);
+    }
+    if (tm_id == 2u) {
+        return filmic_tonemap(x);
+    }
+    if (tm_id == 3u) {
+        return reinhard_tonemap(x);
+    }
+    return aces_tonemap(x);
+}
+
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
 }
@@ -395,11 +429,30 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(vis, vis, vis, 1.0);
     }
 
-    // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7)
+    // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7), BaseColor (8), Metallic (9), Roughness (10), DirectLighting (11), LightComplexity (12)
     let base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
     let metallic = clamp(obj.pbr_params.x * mr_sample.b, 0.0, 1.0);
     let roughness = clamp(obj.pbr_params.y * mr_sample.g, 0.06, 1.0);
     let mat_ao = clamp(obj.pbr_params.w, 0.1, 1.0);
+
+    // Diagnostic Buffer Views (UE5 Buffer Visualization!)
+    if (mode == 8u) {
+        return vec4<f32>(raw_albedo, 1.0);
+    }
+    if (mode == 9u) {
+        return vec4<f32>(vec3<f32>(metallic), 1.0);
+    }
+    if (mode == 10u) {
+        return vec4<f32>(vec3<f32>(roughness), 1.0);
+    }
+
+    // Real-time Animated Water / Liquid Wave Normals (when translucent + low roughness)
+    if (alpha < 0.92 && roughness < 0.18 && n_geom.y > 0.6) {
+        let t_w = scene.mode_snap.z * 1.4;
+        let wx = sin(in.world_pos.x * 2.3 + t_w) * cos(in.world_pos.z * 1.9 - t_w * 0.7);
+        let wz = cos(in.world_pos.z * 2.7 + t_w * 1.1) * sin(in.world_pos.x * 1.6 + t_w * 0.5);
+        n = normalize(n + vec3<f32>(wx * 0.09, 0.0, wz * 0.09));
+    }
 
     let l = normalize(scene.sun_dir_int.xyz);
     let v = normalize(scene.cam_pos_exp.xyz - in.world_pos);
@@ -426,9 +479,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         diff_sun = kd_sun * base_albedo * (1.0 / PI) * (wrap + back_scatter);
     }
 
+    let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
+    let sun_casts_sh = (scene.sun_color_sh.w - f32(tm_id) * 10.0) > 0.5;
     let sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
-    let shadow_vis = select(1.0, sh_res.x, scene.sun_color_sh.w > 0.5);
-    let macro_ao = select(1.0, sh_res.y, scene.sun_color_sh.w > 0.5);
+    let shadow_vis = select(1.0, sh_res.x, sun_casts_sh);
+    let macro_ao = select(1.0, sh_res.y, sun_casts_sh);
     let horizon_fade = smoothstep(-0.08, 0.08, l.y);
     let sun_col = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0)));
     let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
@@ -563,6 +618,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(gi_vis, 1.0);
     }
 
+    // 11 = Direct Lighting Only | 12 = Light Complexity Heatmap
+    if (mode == 11u) {
+        let d_vis = linear_to_srgb(apply_tonemap(direct * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(d_vis, 1.0);
+    }
+    if (mode == 12u) {
+        let lc_ratio = clamp(f32(pl_count) / 8.0, 0.0, 1.0);
+        let heat = mix(vec3<f32>(0.08, 0.28, 0.85), vec3<f32>(0.95, 0.22, 0.12), lc_ratio);
+        return vec4<f32>(heat, 1.0);
+    }
+
     // Emissive RGB contribution (modulated by optional emissive_tex)
     let emissive = srgb_to_linear(obj.emissive_flags.xyz) * emissive_sample * obj.pbr_params.z;
 
@@ -590,7 +656,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (luma > 1.0 && scene.post_fx.x > 0.001) {
         color = color + color * (luma - 1.0) * scene.post_fx.x;
     }
-    color = aces_tonemap(color);
+    color = apply_tonemap(color, tm_id);
     color = linear_to_srgb(color);
 
     let grey = vec3<f32>(dot(color, vec3<f32>(0.299, 0.587, 0.114)));
@@ -667,10 +733,21 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let world_far = far_h.xyz / max(abs(far_h.w), 0.0001);
     let dir = normalize(world_far - scene.cam_pos_exp.xyz);
 
+    let sun_dir = normalize(scene.sun_dir_int.xyz);
+    let sun_elev = clamp(sun_dir.y, -0.35, 1.0);
+    let sunset_f = smoothstep(0.32, -0.04, sun_elev) * smoothstep(-0.32, 0.02, sun_elev);
+    let night_f = smoothstep(0.05, -0.25, sun_elev);
+
     let up = clamp(dir.y, 0.0, 1.0);
-    let horizon = vec3<f32>(0.72, 0.84, 0.96);
-    let zenith = vec3<f32>(0.15, 0.42, 0.85);
-    let ground = vec3<f32>(0.18, 0.19, 0.22);
+    let day_horizon = vec3<f32>(0.72, 0.84, 0.96);
+    let day_zenith = vec3<f32>(0.14, 0.40, 0.84);
+    let sunset_horizon = vec3<f32>(0.96, 0.46, 0.18);
+    let night_zenith = vec3<f32>(0.02, 0.04, 0.10);
+    let night_horizon = vec3<f32>(0.05, 0.08, 0.16);
+
+    let horizon = mix(mix(day_horizon, sunset_horizon, sunset_f), night_horizon, night_f);
+    let zenith = mix(day_zenith, night_zenith, night_f);
+    let ground = mix(vec3<f32>(0.18, 0.19, 0.22), vec3<f32>(0.04, 0.04, 0.06), night_f);
 
     var col = select(
         mix(horizon, ground, clamp(-dir.y * 3.0, 0.0, 1.0)),
@@ -683,15 +760,16 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let cu = dir.xz / (dir.y + 0.18) * 1.8 + vec2<f32>(scene.mode_snap.z * 0.015, 0.0);
         let c1 = sin(cu.x * 2.1 + cos(cu.y * 1.7)) * cos(cu.y * 2.3 - sin(cu.x * 1.4));
         let cloud = smoothstep(0.32, 0.85, c1 * 0.5 + 0.5) * smoothstep(0.04, 0.28, dir.y);
-        col = mix(col, vec3<f32>(0.96, 0.97, 0.99), cloud * 0.42);
+        let cloud_col = mix(vec3<f32>(0.96, 0.97, 0.99), vec3<f32>(1.0, 0.62, 0.36), sunset_f);
+        col = mix(col, cloud_col * (1.0 - night_f * 0.78), cloud * 0.42);
     }
 
-    // Sun disk & atmospheric halo
-    let sun_dir = normalize(scene.sun_dir_int.xyz);
+    // Sun disk & Rayleigh/Mie atmospheric halo
     let sdot = max(dot(dir, sun_dir), 0.0);
-    let halo = pow(sdot, 12.0) * 0.42;
-    let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8;
-    col = col + vec3<f32>(1.0, 0.95, 0.82) * (halo + disk);
+    let mie_halo = pow(sdot, 10.0) * (0.42 + sunset_f * 0.55) * (1.0 - night_f * 0.85);
+    let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8 * (1.0 - night_f);
+    let sun_tint = mix(vec3<f32>(1.0, 0.95, 0.82), vec3<f32>(1.0, 0.52, 0.20), sunset_f);
+    col = col + sun_tint * (mie_halo + disk);
 
     // Optional PS1 sky banding
     if (scene.ground_ps1.w > 1.0) {

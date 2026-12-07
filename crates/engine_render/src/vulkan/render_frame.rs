@@ -493,7 +493,7 @@ impl VulkanRenderer {
                     self.settings.sun_color[0],
                     self.settings.sun_color[1],
                     self.settings.sun_color[2],
-                    if sun_cast_shadows { 1.0 } else { 0.0 },
+                    (if sun_cast_shadows { 1.0 } else { 0.0 }) + (self.settings.tone_mapper as u32 as f32) * 10.0,
                 ],
                 character_contact_ao: {
                     let w = ctx.world.read();
