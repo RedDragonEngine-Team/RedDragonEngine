@@ -17,6 +17,7 @@ pub mod collider_baking;
 pub mod collision_system;
 pub mod destruction;
 pub mod impact;
+pub mod material_physics;
 pub mod materials;
 pub mod precision;
 pub mod prefab;
