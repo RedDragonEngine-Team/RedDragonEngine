@@ -458,6 +458,22 @@
       "limitations": "Full lowering of all 65+ visual Blueprint nodes onto BlueprintVm (beyond constants/events/arithmetic/loops) is progressive while runtime.rs preserves 100% backward parity",
       "dependencies": ["BLUEPRINT-001", "ARCH-001"],
       "next_action": "Extend compile_graph_to_bytecode lowering to all ECS/World/Gameplay native opcodes"
+    },
+    {
+      "id": "PERF-001",
+      "description": "Unified Streaming, Predictive World Partition, 11-State Resource Residency, Subsystem Memory Pressure Tracker, Bottleneck Classifier, Frame Pacing (P50/P95/P99/1% Low), Screen-Space LOD, HLOD Planner & Automatic Optimization Analyzer",
+      "mandate_origin": "Engine Performance, Rendering Quality & Architectural Optimization Mandate §7, §29-§30, §37-§41, §52-§57, §61, §78",
+      "subsystem": "Performance, Streaming & Optimization",
+      "priority": "P0",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_core/src/streaming.rs", "crates/engine_core/src/perf_budget.rs", "crates/engine_assets/src/opt_analyzer.rs", "crates/engine_scripting/src/vm.rs"],
+      "tests": ["engine_core::streaming::tests::test_residency_manager_eviction_respects_pinned_and_gpu_in_flight", "engine_core::streaming::tests::test_predictive_world_partition_prefetch_and_hysteresis", "engine_core::perf_budget::tests::test_memory_pressure_bottleneck_and_frame_pacing_percentiles", "engine_assets::opt_analyzer::tests::test_screen_space_lod_with_hysteresis_and_hlod_clusters", "engine_assets::opt_analyzer::tests::test_optimization_analyzer_detects_missing_lods_mips_and_uncompressed_textures"],
+      "evidence": "123/123 release tests pass across workspace with 0 warnings; independent reviewer audit (§78) caught 4 real bugs (EmergencyMemoryRecovery upload bypass, VM register bounds check, cross-type constant folding stale map, tall texture audit) — ALL 4 fixed and re-verified",
+      "benchmark": "Zero unsafe code across streaming, perf_budget, vm, and opt_analyzer; 0.01s core test suite",
+      "limitations": "egui remains linked in engine_render/engine_runtime (feature-gating planned); runtime plugins (plugin_prerendered_bg/plugin_survival_horror) should be Cargo feature-gated in engine_runtime; GPU-driven Virtual Geometry / Meshlet shaders & DLSS/FSR SDKs remain future optional plugins",
+      "dependencies": ["CORE-001", "RENDER-002", "ASSET-001", "BLUEPRINT-002"],
+      "next_action": "Feature-gate egui in engine_render/engine_runtime and optional genre plugins in engine_runtime for ultra-lean shipping binaries"
     }
   ]
 }
