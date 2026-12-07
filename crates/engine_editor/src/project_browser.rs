@@ -77,7 +77,7 @@ impl ProjectTemplate {
             Self::Blank => "Completamente vuoto: zero attori, zero blueprint demo, cartella Content vuota pronta per le tue cartelle.",
             Self::StarterBase => "Template base completo: terreno scolpito, fisica, Blueprint, Niagara VFX, Remy BP_ThirdPersonCharacter e materiali PBR.",
             Self::ThirdPerson => "Progetto pronto in terza persona con BP_ThirdPersonCharacter, collisioni 3D, pavimento fisico e ostacoli.",
-            Self::FirstPerson => "Progetto in prima persona con mouse-look nativo, poligono con bersagli, scale blockout e BP_ThirdPersonCharacter.",
+            Self::FirstPerson => "Progetto in prima persona con mouse-look nativo, poligono con bersagli, scale blockout e BP_FirstPersonCharacter.",
             Self::SurvivalHorror => "Atmosfera survival horror con plugin PreRenderedBG + SurvivalHorror, telecamera fissa RE, spotlight e inventario modale.",
             Self::BenchmarkSponza => "Scena GPU Benchmark completa con Crytek Sponza (~260k triangoli, texture TGA + Normal Maps, 6 luci dinamiche e flythrough).",
         }

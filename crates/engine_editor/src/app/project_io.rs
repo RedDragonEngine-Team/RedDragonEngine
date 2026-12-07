@@ -52,6 +52,9 @@ impl EditorApp {
         self.shoot_anim_timer = 0.0;
         self.muzzle_flash_timer = 0.0;
         self.zombie_enemies.clear();
+        self.bt_editor = crate::behavior_tree_editor::BehaviorTreeEditorState::default();
+        self.engine_settings = engine_core::settings::EngineSettings::default();
+        self.apply_engine_settings_live();
         self.content_folders.clear();
         self.selected_folder = "All Content".into();
     }
@@ -328,6 +331,7 @@ impl EditorApp {
             if manifest.template == "SurvivalHorror" {
                 self.re_fixed_camera_mode = true;
                 self.configure_survival_horror_anim_mode();
+                self.bt_editor.install_zombie_behavior_tree();
                 self.install_zombie_enemy_blueprint();
                 self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
@@ -356,31 +360,33 @@ impl EditorApp {
                     ctrl_bp.name = "BP_REmakeInventoryController".into();
                     self.blueprints.write().insert(ctrl_bp);
                 }
-            }
-            let zombie_roots: Vec<(engine_core::world::EntityId, Vec3)> = self
-                .ctx
-                .world
-                .read()
-                .entities
-                .values()
-                .filter(|e| {
-                    e.class_name == "BP_ZombieEnemy"
-                        || (e.tags.iter().any(|t| t == "Zombie") && !e.tags.iter().any(|t| t == "ZombiePart"))
-                })
-                .map(|e| (e.id, e.transform.position))
-                .collect();
-            for (idx, (zid, zpos)) in zombie_roots.into_iter().enumerate() {
-                if let Some(rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
-                    &self.ctx,
-                    self.renderer.as_mut(),
-                    idx + 1,
-                    zpos,
-                    Some(zid),
-                ) {
-                    self.zombie_enemies.push(rig);
+                let zombie_roots: Vec<(engine_core::world::EntityId, Vec3)> = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .filter(|e| {
+                        e.class_name == "BP_ZombieEnemy"
+                            || (e.tags.iter().any(|t| t == "Zombie") && !e.tags.iter().any(|t| t == "ZombiePart"))
+                    })
+                    .map(|e| (e.id, e.transform.position))
+                    .collect();
+                for (idx, (zid, zpos)) in zombie_roots.into_iter().enumerate() {
+                    if let Some(rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
+                        &self.ctx,
+                        self.renderer.as_mut(),
+                        idx + 1,
+                        zpos,
+                        Some(zid),
+                    ) {
+                        self.zombie_enemies.push(rig);
+                    }
                 }
             }
-            if !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter") {
+            if manifest.template != "FirstPerson"
+                && !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter")
+            {
                 self.install_third_person_character_blueprint();
             }
         }
@@ -442,12 +448,10 @@ impl EditorApp {
         // 5d. Load persistent Engine & Project Settings (`Saved/engine_settings.json`)
         let settings_path = manifest.saved_dir().join("engine_settings.json");
         self.engine_settings = engine_core::settings::EngineSettings::load_from_file(&settings_path)
-            .unwrap_or_else(|_| {
-                if manifest.template == "SurvivalHorror" {
-                    engine_core::settings::EngineSettings::survival_horror_preset()
-                } else {
-                    engine_core::settings::EngineSettings::default()
-                }
+            .unwrap_or_else(|_| match manifest.template.as_str() {
+                "SurvivalHorror" => engine_core::settings::EngineSettings::survival_horror_preset(),
+                "FirstPerson" => engine_core::settings::EngineSettings::first_person_preset(),
+                _ => engine_core::settings::EngineSettings::default(),
             });
         self.apply_engine_settings_live();
 

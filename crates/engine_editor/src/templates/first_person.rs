@@ -1,4 +1,5 @@
-//! First-Person Shooter / Explorer Template: First-Person mouse-look controller, target pillars, stairs & BP_ThirdPersonCharacter.
+//! First-Person Shooter / Explorer Template: True First-Person eye-level mouse-look controller,
+//! target pillars, stairs & BP_FirstPersonCharacter (no third-person body mesh).
 
 use super::ProjectTemplateBuilder;
 use crate::EditorApp;
@@ -18,11 +19,20 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
     fn build(&self, app: &mut EditorApp) {
         app.ctx.world.write().level_name = format!("{}_FirstPerson", app.project_name);
         app.spawn_default_level_lights();
+
+        // Configure true First-Person Engine Settings & Controller (persisted into PIE!)
+        app.engine_settings = engine_core::settings::EngineSettings::first_person_preset();
+        app.apply_engine_settings_live();
         app.player_ctrl.scheme = ControlScheme::FirstPerson;
+        app.player_ctrl.position = Vec3::new(0.0, 0.0, 5.0);
 
         let mut hud = UiTree::new();
         hud.create_default_hud();
         app.ui_widgets.insert("WBP_MainHUD".into(), hud);
+        app.widget_graphs.insert(
+            "WBP_MainHUD".into(),
+            EditorApp::make_default_widget_graph("WBP_MainHUD"),
+        );
         app.active_widget_name = "WBP_MainHUD".into();
 
         let floor = app.ctx.world.write().spawn(
@@ -42,18 +52,7 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
             },
         );
 
-        let (parts, rscale, skel, clips, sm) = EditorApp::load_remy_or_fallback_rig(&app.ctx);
-        app.player_rig_parts = parts;
-        app.player_rig_scale = rscale;
-        app.mannequin_skel = skel;
-        app.mannequin_clips = clips;
-        app.mannequin_sm = sm;
-        let _hero = EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::new(0.0, 0.0, 5.0));
-        if let Some(r) = app.renderer.as_mut() {
-            EditorApp::load_remy_gpu_textures(&app.ctx, r);
-        }
-        app.install_third_person_character_blueprint();
-        app.set_player_visible_in_world(false);
+        app.install_first_person_character_blueprint();
         let ps = app.spawn_player_start(Vec3::new(0.0, 0.0, 5.0), Quat::IDENTITY);
         app.selected_entity = Some(ps);
 
@@ -76,5 +75,10 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
         );
         let spot_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.6, 0.0);
         app.spawn_light_actor("SpotLight_Range", Vec3::new(0.0, 5.5, -1.0), spot_rot, LightComponent::spot([1.0, 0.92, 0.78], 5.5, 18.0, 22.0, 42.0));
+
+        // Eye-level initial Editor camera framing the target range
+        app.camera.position = Vec3::new(0.0, 2.4, 8.5);
+        app.camera.target = Vec3::new(0.0, 1.4, -4.0);
+        app.camera.fov_degrees = 75.0;
     }
 }
