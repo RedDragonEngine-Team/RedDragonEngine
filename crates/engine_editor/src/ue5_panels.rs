@@ -172,8 +172,8 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             p.circle_filled(Pos2::new(c.x + r * 0.52, c.y + r * 0.16), r * 0.38, accent);
         }
         ActorIconKind::Niagara => {
-            // Spark star
-            let pts = vec![
+            // Spark star (stack array — zero heap allocation!)
+            let pts = [
                 Pos2::new(c.x, c.y - r),
                 Pos2::new(c.x + r * 0.28, c.y - r * 0.28),
                 Pos2::new(c.x + r, c.y),
@@ -243,6 +243,7 @@ pub fn draw_inline_actor_icon(ui: &mut Ui, kind: ActorIconKind, accent: Color32)
 
 /// Crisp vector icon types for Editor Toolbars, Outliner, and Content Browser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum UiIconKind {
     Save,
     Export,

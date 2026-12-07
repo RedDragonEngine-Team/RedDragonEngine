@@ -20,6 +20,7 @@ use engine_scripting::{
 use std::path::Path;
 
 mod canvas;
+mod class_settings;
 mod details;
 use canvas::draw_bp_canvas;
 use details::draw_bp_details_panel;

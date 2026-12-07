@@ -246,11 +246,11 @@ pub fn pack_orm_texture(ao: &[u8], roughness: &[u8], metallic: &[u8]) -> Vec<u8>
 /// Non-destructive brightness / contrast / normal-Y-invert filter on an RGBA8 copy.
 pub fn apply_brightness_contrast(rgba8: &[u8], brightness: f32, contrast: f32) -> Vec<u8> {
     let mut out = rgba8.to_vec();
-    for px in out.chunks_exact_mut(4) {
-        for c in 0..3 {
-            let v = px[c] as f32 / 255.0;
+    for px in out.as_chunks_mut::<4>().0 {
+        for ch in px.iter_mut().take(3) {
+            let v = *ch as f32 / 255.0;
             let adj = ((v - 0.5) * contrast + 0.5 + brightness).clamp(0.0, 1.0);
-            px[c] = (adj * 255.0) as u8;
+            *ch = (adj * 255.0) as u8;
         }
     }
     out
@@ -258,7 +258,7 @@ pub fn apply_brightness_contrast(rgba8: &[u8], brightness: f32, contrast: f32) -
 
 pub fn invert_normal_y(rgba8: &[u8]) -> Vec<u8> {
     let mut out = rgba8.to_vec();
-    for px in out.chunks_exact_mut(4) {
+    for px in out.as_chunks_mut::<4>().0 {
         px[1] = 255u8.saturating_sub(px[1]);
     }
     out
