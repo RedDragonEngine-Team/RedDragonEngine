@@ -215,7 +215,7 @@ pub fn draw_blueprint_3d_viewport(
 
         // Render full solid mesh without sparse confetti holes (backface culling halves triangle count)
         let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
-        let stride = if total_tris > 45_000 { 2 } else { 1 };
+        let stride = if total_tris > 150_000 { 2 } else { 1 };
         let is_skinned_char = is_third_person || lower_bp.contains("zombie");
         let max_edge_sq = if is_skinned_char { 0.35 * 0.35 } else { 100.0 };
         let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity((total_tris / (stride * 2)).max(256));
