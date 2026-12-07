@@ -10,6 +10,7 @@ mod bottom_drawer;
 pub(crate) mod engine_settings_window;
 pub(crate) mod niagara;
 mod plugins_window;
+mod prerendered_inspector;
 mod side_panels;
 pub(crate) mod static_mesh_editor;
 mod top_bar;
