@@ -64,8 +64,7 @@ pub struct ExportSettings {
 
 impl Default for ExportSettings {
     fn default() -> Self {
-        let default_dir = std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
+        let default_dir = resolve_workspace_root()
             .join("Exports")
             .to_string_lossy()
             .to_string();
@@ -222,6 +221,28 @@ pub fn launch_exported_exe(exe_path: &Path) -> Result<(), String> {
         .map_err(|e| format!("Impossibile avviare {}: {}", exe_path.display(), e))
 }
 
+/// Resolves the Cargo workspace root directory (walks up from `current_dir` and `current_exe`
+/// so launching `target/release/engine-editor.exe` directly still finds `Cargo.toml`, `target/`, and `assets/`).
+fn resolve_workspace_root() -> PathBuf {
+    let mut seeds = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        seeds.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            seeds.push(dir.to_path_buf());
+        }
+    }
+    for start in seeds {
+        for ancestor in start.ancestors() {
+            if ancestor.join("Cargo.toml").exists() && ancestor.join("crates").is_dir() {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
 /// Resolves the `cargo` executable on Windows (checks PATH and `%USERPROFILE%\.cargo\bin\cargo.exe`).
 fn resolve_cargo_exe() -> PathBuf {
     if let Ok(profile) = std::env::var("USERPROFILE") {
@@ -316,7 +337,7 @@ pub fn start_async_export(
         .get(active_widget_name)
         .or_else(|| ui_widgets.values().next())
         .cloned();
-    let workspace_root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let workspace_root = resolve_workspace_root();
 
     let progress_bg = Arc::clone(&progress);
     std::thread::spawn(move || {
