@@ -549,15 +549,27 @@ impl EditorApp {
                                                         }
                                                     }
 
-                                                    // 2. All Template Levels (double-click to load & play immediately!)
-                                                    let template_maps: &[(&'static str, &'static str, &'static str)] = &[
-                                                        ("VictorianLibrary_PreRendered", "Survival Horror • 3 Cam GC", "victorian"),
-                                                        ("MansionHallway_Horror", "Survival Horror • 3D Hall", "horror"),
-                                                        ("ThirdPerson_Playground", "Third Person • Remy", "third_person"),
-                                                        ("FirstPerson_Arena", "First Person • True FPS", "first_person"),
-                                                        ("StarterBase_Demo", "Starter Base • Demo", "starter"),
-                                                        ("CrytekSponza_Benchmark", "Benchmark PBR • Sponza", "sponza"),
-                                                    ];
+                                                    // 2. Template-specific Levels ONLY for the active project's template!
+                                                    let template_maps: &[(&'static str, &'static str, &'static str)] =
+                                                        match self.current_project.template.as_str() {
+                                                            "SurvivalHorror" => &[
+                                                                ("MansionHallway_Horror", "Survival Horror - 3D Hall", "horror"),
+                                                                ("VictorianLibrary_PreRendered", "Survival Horror - 3 Cam GC", "victorian"),
+                                                            ],
+                                                            "ThirdPerson" => &[
+                                                                ("ThirdPerson_Playground", "Third Person - Remy", "third_person"),
+                                                            ],
+                                                            "FirstPerson" => &[
+                                                                ("FirstPerson_Arena", "First Person - True FPS", "first_person"),
+                                                            ],
+                                                            "StarterBase" => &[
+                                                                ("StarterBase_Demo", "Starter Base - Demo", "starter"),
+                                                            ],
+                                                            "BenchmarkSponza" => &[
+                                                                ("CrytekSponza_Benchmark", "Benchmark PBR - Sponza", "sponza"),
+                                                            ],
+                                                            _ => &[],
+                                                        };
                                                     for (mname, msub, mid) in template_maps {
                                                         if !q.is_empty()
                                                             && !mname.to_lowercase().contains(&q)

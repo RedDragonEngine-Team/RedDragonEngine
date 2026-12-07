@@ -141,13 +141,26 @@ pub fn draw_blueprint_3d_viewport(
         }
     }
 
-    // 3. Gather Blueprint Meshes from `ctx.meshes` (FirstPerson = camera-only, ThirdPerson = character + SpringArm + camera, Zombie, or static mesh)
+    // 3. Gather Blueprint Meshes & Component Types from `ctx.meshes` / `bp_name`
     let lower_bp = bp_name.to_lowercase();
     let is_player_start = lower_bp.contains("playerstart") || lower_bp.contains("player_start");
     let is_first_person = lower_bp.contains("firstperson") || lower_bp.contains("fps");
+    let is_zombie = lower_bp.contains("zombie");
     let is_third_person = !is_first_person
         && !is_player_start
+        && !is_zombie
         && (lower_bp.contains("thirdperson") || lower_bp.contains("character") || lower_bp.contains("player"));
+    let is_light_bp = lower_bp.contains("lantern") || lower_bp.contains("light");
+    let is_camera_zone = lower_bp.contains("camerazone") || lower_bp.contains("trigger");
+    let is_prerendered_mgr = lower_bp.contains("prerenderedlevelmanager") || lower_bp.contains("levelmanager");
+    let is_pickup = lower_bp.contains("pickup");
+    let is_jump_pad = lower_bp.contains("jumppad");
+    let is_door = lower_bp.contains("door");
+    let is_typewriter = lower_bp.contains("typewriter") || lower_bp.contains("save");
+    let is_target_pillar = lower_bp.contains("targetpillar") || lower_bp.contains("pillar");
+    let is_character_bp = is_first_person || is_third_person || is_zombie || is_player_start;
+    let is_gizmo_only_bp = is_first_person || is_light_bp || is_camera_zone || is_prerendered_mgr;
+
     let mut preview_meshes: Vec<(engine_core::mesh::MeshData, Color32)> = Vec::new();
     let world_mesh_match: Option<String> = {
         let w = ctx.world.read();
@@ -156,9 +169,9 @@ pub fn draw_blueprint_3d_viewport(
             .find(|e| e.class_name == bp_name || e.name == bp_name)
             .and_then(|e| e.mesh.clone())
     };
-    if !is_first_person {
+    if !is_gizmo_only_bp {
         let meshes = ctx.meshes.read();
-        if lower_bp.contains("zombie") {
+        if is_zombie {
             let prefix = meshes
                 .keys()
                 .find(|k| k.starts_with("Zombie_"))
@@ -186,6 +199,26 @@ pub fn draw_blueprint_3d_viewport(
                     };
                     preview_meshes.push((m.clone(), col));
                 }
+            }
+        } else if is_pickup {
+            if let Some(m) = meshes.get("sphere") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(232, 192, 68)));
+            }
+        } else if is_jump_pad {
+            if let Some(m) = meshes.get("cylinder") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(56, 175, 228)));
+            }
+        } else if is_door {
+            if let Some(m) = meshes.get("cube") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(138, 92, 58)));
+            }
+        } else if is_typewriter {
+            if let Some(m) = meshes.get("cube") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(122, 132, 145)));
+            }
+        } else if is_target_pillar {
+            if let Some(m) = meshes.get("cube") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(168, 162, 156)));
             }
         } else if let Some(ref wm) = world_mesh_match {
             if let Some(m) = meshes.get(wm) {
@@ -366,6 +399,52 @@ pub fn draw_blueprint_3d_viewport(
         }
     };
 
+    // 3c. UE5 3D Component Gizmos (PointLight Attenuation Sphere, Trigger Volume Box, CineCamera, Jump Arrow, SphereCollision)
+    let draw_box_3d = |center: Vec3, half: Vec3, col: Color32, width: f32, label: Option<&str>| {
+        let c = [
+            center + Vec3::new(-half.x, -half.y, -half.z),
+            center + Vec3::new( half.x, -half.y, -half.z),
+            center + Vec3::new( half.x,  half.y, -half.z),
+            center + Vec3::new(-half.x,  half.y, -half.z),
+            center + Vec3::new(-half.x, -half.y,  half.z),
+            center + Vec3::new( half.x, -half.y,  half.z),
+            center + Vec3::new( half.x,  half.y,  half.z),
+            center + Vec3::new(-half.x,  half.y,  half.z),
+        ];
+        for (a, b) in [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ] {
+            if let (Some((pa, _)), Some((pb, _))) = (project(c[a]), project(c[b])) {
+                p.line_segment([pa, pb], Stroke::new(width, col));
+            }
+        }
+        if let (Some(lbl), Some((top_pt, _))) = (label, project(center + Vec3::new(0.0, half.y + 0.16, 0.0))) {
+            p.text(top_pt, Align2::CENTER_BOTTOM, lbl, FontId::proportional(11.0), col);
+        }
+    };
+
+    let draw_sphere_3d = |center: Vec3, radius: f32, col: Color32, width: f32| {
+        let segs = 28;
+        for plane in 0..3 {
+            let mut prev = None;
+            for i in 0..=segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                let offset = match plane {
+                    0 => Vec3::new(a.cos() * radius, 0.0, a.sin() * radius),
+                    1 => Vec3::new(a.cos() * radius, a.sin() * radius, 0.0),
+                    _ => Vec3::new(0.0, a.sin() * radius, a.cos() * radius),
+                };
+                let cur = project(center + offset).map(|(pt, _)| pt);
+                if let (Some(p0), Some(p1)) = (prev, cur) {
+                    p.line_segment([p0, p1], Stroke::new(width, col));
+                }
+                prev = cur;
+            }
+        }
+    };
+
     if is_first_person {
         // Eye-level FirstPersonCamera inside the capsule looking forward (-Z)
         draw_camera_3d(Vec3::new(0.0, 1.55, 0.0), -Vec3::Z, "FirstPersonCamera");
@@ -377,10 +456,75 @@ pub fn draw_blueprint_3d_viewport(
             p.line_segment([a, b], Stroke::new(2.2_f32, Color32::from_rgb(235, 72, 72)));
         }
         draw_camera_3d(follow_cam, (pivot - follow_cam).normalize(), "FollowCamera");
+    } else if is_light_bp {
+        // UE5 PointLight Attenuation Sphere + Glowing Warm Lantern Bulb Core + Light Rays
+        let bulb = Vec3::new(0.0, 1.10, 0.0);
+        draw_sphere_3d(bulb, 1.25, Color32::from_rgba_unmultiplied(245, 190, 68, 155), 1.2);
+        draw_sphere_3d(bulb, 0.24, Color32::from_rgb(255, 224, 128), 1.6);
+        if let Some((cp, _)) = project(bulb) {
+            p.circle_filled(cp, 14.0, Color32::from_rgba_unmultiplied(255, 198, 72, 85));
+            p.circle_filled(cp, 6.5, Color32::from_rgb(255, 240, 185));
+            p.text(
+                cp + Vec2::new(0.0, -24.0),
+                Align2::CENTER_BOTTOM,
+                "PointLightComponent (Flicker)",
+                FontId::proportional(11.0),
+                Color32::from_rgb(255, 215, 115),
+            );
+        }
+        for dir in [
+            Vec3::X, -Vec3::X, Vec3::Y, -Vec3::Y, Vec3::Z, -Vec3::Z,
+            Vec3::new(0.7, 0.7, 0.0), Vec3::new(-0.7, 0.7, 0.0),
+        ] {
+            if let (Some((a, _)), Some((b, _))) = (project(bulb + dir * 0.26), project(bulb + dir * 0.52)) {
+                p.line_segment([a, b], Stroke::new(1.3_f32, Color32::from_rgb(255, 215, 102)));
+            }
+        }
+    } else if is_camera_zone {
+        // UE5 Orange BoxTrigger Volume + Fixed CineCameraComponent aimed into the zone
+        let zone_center = Vec3::new(0.0, 0.90, 0.0);
+        draw_box_3d(
+            zone_center,
+            Vec3::new(1.05, 0.90, 1.05),
+            Color32::from_rgb(245, 165, 52),
+            1.6,
+            Some("BoxTriggerComponent"),
+        );
+        let cam_p = Vec3::new(1.45, 1.75, 1.45);
+        draw_camera_3d(cam_p, (zone_center - cam_p).normalize(), "FixedCameraComponent");
+    } else if is_prerendered_mgr {
+        // UE5 CineCamera projecting onto a 2D Pre-Rendered Background Plate Frame
+        let cam_p = Vec3::new(0.0, 1.15, 1.45);
+        let plate_c = Vec3::new(0.0, 1.15, -0.95);
+        draw_camera_3d(cam_p, (plate_c - cam_p).normalize(), "PreRenderedCineCam");
+        draw_box_3d(
+            plate_c,
+            Vec3::new(1.25, 0.88, 0.03),
+            Color32::from_rgb(82, 185, 255),
+            1.8,
+            Some("2D Pre-Rendered Plate + Z-Depth"),
+        );
+    } else if is_pickup {
+        draw_sphere_3d(Vec3::new(0.0, 0.90, 0.0), 1.15, Color32::from_rgba_unmultiplied(72, 225, 132, 180), 1.3);
+        if let Some((pt, _)) = project(Vec3::new(0.0, 2.15, 0.0)) {
+            p.text(pt, Align2::CENTER_BOTTOM, "SphereTriggerComponent", FontId::proportional(11.0), Color32::from_rgb(95, 235, 145));
+        }
+    } else if is_jump_pad {
+        draw_box_3d(Vec3::new(0.0, 0.90, 0.0), Vec3::new(1.05, 0.95, 1.05), Color32::from_rgb(245, 165, 52), 1.3, None);
+        if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(0.0, 1.0, 0.0)), project(Vec3::new(0.0, 2.35, 0.0))) {
+            p.line_segment([a, b], Stroke::new(2.6_f32, Color32::from_rgb(82, 245, 128)));
+            p.text(b + Vec2::new(0.0, -6.0), Align2::CENTER_BOTTOM, "Impulse ↑", FontId::proportional(11.5), Color32::from_rgb(82, 245, 128));
+        }
+    } else if is_door {
+        draw_box_3d(Vec3::new(0.0, 0.95, 0.95), Vec3::new(0.95, 0.95, 0.65), Color32::from_rgb(245, 165, 52), 1.4, Some("DoorInteractionTrigger"));
+    } else if is_typewriter {
+        draw_sphere_3d(Vec3::new(0.0, 0.90, 0.0), 1.20, Color32::from_rgba_unmultiplied(82, 195, 245, 175), 1.3);
+    } else if is_target_pillar {
+        draw_box_3d(Vec3::new(0.0, 0.90, 0.0), Vec3::new(0.95, 0.95, 0.95), Color32::from_rgb(235, 78, 78), 1.4, Some("DestructibleCollider"));
     }
 
-    // 4. UE5 Cyan Collision Capsule Overlay
-    if state.show_capsule {
+    // 4. UE5 Cyan Collision Capsule Overlay (shown on Character Blueprints)
+    if state.show_capsule && is_character_bp {
         let cap_col = Color32::from_rgba_unmultiplied(72, 218, 255, 175);
         let r = 0.38_f32;
         let segs = 20;
