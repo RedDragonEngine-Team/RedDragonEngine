@@ -9,6 +9,7 @@
 //! - `assets/` (Runtime character rigs, textures, audio, and models)
 
 use engine_core::material::Material;
+use engine_core::settings::{EngineSettings, GameplayCameraMode};
 use engine_core::world::World;
 use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
@@ -135,6 +136,7 @@ struct ExportedRuntimeConfig {
     vsync: bool,
     lock_cursor: bool,
     show_fps_overlay: bool,
+    engine_settings: EngineSettings,
 }
 
 #[derive(Debug, Clone)]
@@ -254,30 +256,24 @@ fn resolve_cargo_exe() -> PathBuf {
     PathBuf::from("cargo")
 }
 
-/// Copies a directory recursively while skipping oversized raw `.fbx` source files not used at runtime.
-fn copy_runtime_assets_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u64)> {
+/// Copies only the specific runtime files (`.glb`, `.png`, `.jpg`, `.wav`, `.ogg`) from a character asset folder.
+fn copy_character_runtime_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u64)> {
     std::fs::create_dir_all(dst)?;
     let mut files = 0usize;
     let mut bytes = 0u64;
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let path = entry.path();
-        let ty = entry.file_type()?;
-        let to = dst.join(entry.file_name());
-        if ty.is_dir() {
-            let (f, b) = copy_runtime_assets_dir(&path, &to)?;
-            files += f;
-            bytes += b;
-        } else {
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|s| s.to_ascii_lowercase())
-                .unwrap_or_default();
-            // Skip raw FBX editor source files (runtime uses optimized .glb + .png/.wav/.json)
-            if ext == "fbx" {
-                continue;
-            }
+        if path.is_dir() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        if matches!(ext.as_str(), "glb" | "gltf" | "png" | "jpg" | "jpeg" | "wav" | "ogg") {
+            let to = dst.join(entry.file_name());
             if let Ok(copied) = std::fs::copy(&path, &to) {
                 files += 1;
                 bytes += copied;
@@ -310,6 +306,7 @@ fn dir_stats(dir: &Path) -> (usize, u64) {
 /// exports all game data, compiles `engine_runtime` into `<GameName>.exe`, and bundles assets.
 pub fn start_async_export(
     settings: ExportSettings,
+    engine_settings: EngineSettings,
     ctx: &EngineContext,
     blueprints: &BlueprintLibrary,
     ui_widgets: &BTreeMap<String, UiTree>,
@@ -333,9 +330,26 @@ pub fn start_async_export(
     let world_snap: World = ctx.world.read().clone();
     let materials_snap: Vec<Material> = ctx.materials.read().list().into_iter().cloned().collect();
     let blueprints_snap: BTreeMap<String, BlueprintGraph> = blueprints.graphs.clone();
+    // Always export the Gameplay HUD (`WBP_MainHUD`) — never an Inventory/Pause Menu modal!
+    let is_modal_menu = |name: &str| {
+        let low = name.to_lowercase();
+        low.contains("inventory") || low.contains("menu") || low.contains("pause")
+    };
     let hud_snap: Option<UiTree> = ui_widgets
-        .get(active_widget_name)
-        .or_else(|| ui_widgets.values().next())
+        .get("WBP_MainHUD")
+        .or_else(|| {
+            if !is_modal_menu(active_widget_name) {
+                ui_widgets.get(active_widget_name)
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
+            ui_widgets
+                .iter()
+                .find(|(k, _)| !is_modal_menu(k))
+                .map(|(_, v)| v)
+        })
         .cloned();
     let workspace_root = resolve_workspace_root();
 
@@ -343,6 +357,7 @@ pub fn start_async_export(
     std::thread::spawn(move || {
         let res = run_export_worker(
             &settings,
+            &engine_settings,
             &workspace_root,
             &world_snap,
             &materials_snap,
@@ -364,6 +379,7 @@ pub fn start_async_export(
 #[allow(clippy::too_many_arguments)]
 fn run_export_worker(
     settings: &ExportSettings,
+    engine_settings: &EngineSettings,
     workspace_root: &Path,
     world: &World,
     materials: &[Material],
@@ -420,14 +436,18 @@ fn run_export_worker(
         vsync: settings.vsync,
         lock_cursor: settings.lock_cursor,
         show_fps_overlay: settings.show_fps_overlay,
+        engine_settings: engine_settings.clone(),
     };
     let cfg_json = serde_json::to_string_pretty(&runtime_cfg)
         .map_err(|e| format!("Errore serializzazione config: {}", e))?;
     std::fs::write(export_dir.join("game.config.json"), cfg_json)
         .map_err(|e| format!("Errore scrittura game.config.json: {}", e))?;
     progress.lock().log(format!(
-        "✓ Configurazione runtime scritta ({}x{}, fullscreen={})",
-        runtime_cfg.window_width, runtime_cfg.window_height, runtime_cfg.fullscreen
+        "✓ Configurazione runtime scritta ({}x{}, camera={:?}, fullscreen={})",
+        runtime_cfg.window_width,
+        runtime_cfg.window_height,
+        runtime_cfg.engine_settings.camera_mode,
+        runtime_cfg.fullscreen
     ));
 
     let bp_count = if settings.include_blueprints {
@@ -470,35 +490,102 @@ fn run_export_worker(
         progress.lock().log("✓ MetaSound patches copiati");
     }
 
-    // Step 3: Copy Runtime Assets
+    // Step 3: Copy ONLY Runtime Assets Actually Used by This Project's Scene & Materials
     if settings.include_all_assets {
         {
             let mut p = progress.lock();
             p.status = ExportStatus::Running {
                 progress: 0.42,
-                stage: "Copia asset di gioco (personaggi, texture, audio)...".to_string(),
+                stage: "Copia selettiva degli asset usati nella scena...".to_string(),
             };
         }
-        let assets_src = workspace_root.join("assets");
-        if assets_src.exists() {
-            match copy_runtime_assets_dir(&assets_src, &export_dir.join("assets")) {
-                Ok((f, b)) => {
-                    progress.lock().log(format!(
-                        "✓ Asset copiati: {} file ({:.1} MB)",
-                        f,
-                        b as f64 / (1024.0 * 1024.0)
-                    ));
+        let mut total_files = 0usize;
+        let mut total_bytes = 0u64;
+
+        // 3a. Remy character rig — ONLY if Remy_Player exists in the scene and not FirstPerson
+        let uses_remy = world.find_by_name("Remy_Player").is_some()
+            && engine_settings.camera_mode != GameplayCameraMode::FirstPerson;
+        if uses_remy {
+            let src = workspace_root.join("assets/characters/remy");
+            let remy_src = if src.exists() {
+                Some(src)
+            } else {
+                remy_dir.filter(|p| p.exists()).map(Path::to_path_buf)
+            };
+            if let Some(rsrc) = remy_src {
+                if let Ok((f, b)) = copy_character_runtime_dir(&rsrc, &export_dir.join("assets/characters/remy")) {
+                    total_files += f;
+                    total_bytes += b;
+                    progress.lock().log(format!("✓ Asset Remy inclusi ({} file)", f));
                 }
-                Err(e) => {
-                    progress.lock().log(format!("⚠ Avviso copia assets/: {}", e));
-                }
-            }
-        } else if let Some(rdir) = remy_dir {
-            if rdir.exists() {
-                let _ = copy_runtime_assets_dir(rdir, &export_dir.join("assets/characters/remy"));
-                progress.lock().log("✓ Asset personaggio Remy copiati");
             }
         }
+
+        // 3b. Zombie enemy rig — ONLY if at least one BP_ZombieEnemy is in the scene
+        let uses_zombie = world
+            .entities
+            .values()
+            .any(|e| e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy"));
+        if uses_zombie {
+            let zsrc = workspace_root.join("assets/characters/zombie");
+            if zsrc.exists() {
+                if let Ok((f, b)) = copy_character_runtime_dir(&zsrc, &export_dir.join("assets/characters/zombie")) {
+                    total_files += f;
+                    total_bytes += b;
+                    progress.lock().log(format!("✓ Asset Zombie inclusi ({} file)", f));
+                }
+            }
+        }
+
+        // 3c. Any custom texture explicitly referenced by materials used in this scene
+        let used_mat_names: std::collections::HashSet<&str> = world
+            .entities
+            .values()
+            .filter_map(|e| e.material.as_deref())
+            .collect();
+        let mut custom_tex_count = 0usize;
+        for m in materials {
+            if !used_mat_names.contains(m.name.as_str()) {
+                continue;
+            }
+            for tex_str in [m.albedo_texture.as_deref(), m.normal_texture.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                let src_path = Path::new(tex_str);
+                if src_path.exists() {
+                    // Compute relative path under assets/ if inside workspace, else assets/textures/<filename>
+                    let dst_path = if let Ok(rel) = src_path.strip_prefix(workspace_root) {
+                        export_dir.join(rel)
+                    } else if let Some(fname) = src_path.file_name() {
+                        export_dir.join("assets/textures").join(fname)
+                    } else {
+                        continue;
+                    };
+                    if !dst_path.exists() {
+                        if let Some(parent) = dst_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(copied) = std::fs::copy(src_path, &dst_path) {
+                            total_files += 1;
+                            total_bytes += copied;
+                            custom_tex_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if custom_tex_count > 0 {
+            progress
+                .lock()
+                .log(format!("✓ Texture personalizzate della scena incluse ({})", custom_tex_count));
+        }
+
+        progress.lock().log(format!(
+            "✓ Asset del progetto impacchettati: {} file ({:.1} MB) — nessun asset inutilizzato",
+            total_files,
+            total_bytes as f64 / (1024.0 * 1024.0)
+        ));
     }
 
     // Step 4: Compile Standalone Vulkan 1.3 Runtime Executable (`engine-runtime.exe`)
