@@ -809,6 +809,33 @@ impl McpServer {
                     },
                     "required": ["mesh_name"]
                 }
+            },
+            {
+                "name": "engine.blueprint_validate_graph",
+                "description": "Validate a Blueprint graph for dangling links, self-loops, and disabled plugin node dependencies.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "blueprint_name": { "type": "string" },
+                        "enabled_plugins": { "type": "array", "items": { "type": "string" } }
+                    },
+                    "required": ["blueprint_name"]
+                }
+            },
+            {
+                "name": "engine.gameplay_simulate_ability",
+                "description": "Simulate a GAS Ability + DamagePipeline execution in an isolated sandbox without mutating live scene assets.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "ability_name": { "type": "string" },
+                        "cost_amount": { "type": "number" },
+                        "actor_resource": { "type": "number" },
+                        "base_damage": { "type": "number" },
+                        "target_health": { "type": "number" },
+                        "target_armor": { "type": "number" }
+                    }
+                }
             }
         ])
     }

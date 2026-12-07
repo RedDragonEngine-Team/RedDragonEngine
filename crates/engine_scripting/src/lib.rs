@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
+pub mod blueprint_ext;
 pub mod nodes;
 pub mod rust_nodes;
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
