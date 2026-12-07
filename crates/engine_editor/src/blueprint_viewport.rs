@@ -1,0 +1,334 @@
+//! UE5-Style Embedded 3D Viewport for Blueprint Classes (`blueprint_viewport.rs`).
+//! Renders an interactive, orbitable 3D preview of the Blueprint's skeletal/static meshes,
+//! UE5 collision capsule, perspective floor grid, RGB axes, and Components hierarchy overlay.
+
+use crate::theme;
+use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Shape, Stroke, Vec2};
+use engine_core::EngineContext;
+use glam::{Mat4, Vec3, Vec4};
+
+#[derive(Debug, Clone)]
+pub struct BlueprintViewportState {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    pub target_y: f32,
+    pub wireframe: bool,
+    pub show_grid: bool,
+    pub show_capsule: bool,
+    pub selected_component: usize,
+}
+
+impl Default for BlueprintViewportState {
+    fn default() -> Self {
+        Self {
+            yaw: 0.55,
+            pitch: 0.28,
+            distance: 3.4,
+            target_y: 0.95,
+            wireframe: false,
+            show_grid: true,
+            show_capsule: true,
+            selected_component: 0,
+        }
+    }
+}
+
+/// Renders the embedded UE5 Blueprint 3D Viewport inside `ui`.
+pub fn draw_blueprint_3d_viewport(
+    ui: &mut egui::Ui,
+    bp_name: &str,
+    size: Vec2,
+    state: &mut BlueprintViewportState,
+    ctx: &EngineContext,
+) {
+    // 1. Viewport Top Controls Bar
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut state.wireframe, false, "Lit");
+        ui.selectable_value(&mut state.wireframe, true, "Wireframe");
+        ui.separator();
+        ui.checkbox(&mut state.show_grid, "Grid");
+        ui.checkbox(&mut state.show_capsule, "Collision Capsule");
+        ui.separator();
+        if ui.small_button("Reset View").clicked() {
+            let wf = state.wireframe;
+            *state = BlueprintViewportState { wireframe: wf, ..Default::default() };
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.small(
+                egui::RichText::new("Drag: Orbit  |  Wheel: Zoom")
+                    .color(Color32::from_rgb(145, 155, 170)),
+            );
+        });
+    });
+    ui.add_space(2.0);
+
+    let vp_size = Vec2::new(size.x.max(200.0), (size.y - 26.0).max(160.0));
+    let (rect, resp) = ui.allocate_exact_size(vp_size, Sense::click_and_drag());
+
+    // Orbit & Zoom controls
+    if resp.dragged() {
+        let d = resp.drag_delta();
+        state.yaw -= d.x * 0.012;
+        state.pitch = (state.pitch + d.y * 0.010).clamp(-1.1, 1.35);
+    }
+    if resp.hovered() {
+        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+        if scroll.abs() > 0.1 {
+            state.distance = (state.distance * (1.0 - scroll * 0.0015)).clamp(1.2, 12.0);
+        }
+    }
+
+    let p = ui.painter_at(rect);
+
+    // UE5 Studio Gradient Background
+    p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(20, 23, 29));
+    let horizon = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + rect.height() * 0.55));
+    p.rect_filled(horizon, Rounding::ZERO, Color32::from_rgb(26, 31, 40));
+
+    // Build 3D Perspective Camera
+    let target = Vec3::new(0.0, state.target_y, 0.0);
+    let cam_pos = target
+        + Vec3::new(
+            state.yaw.sin() * state.pitch.cos() * state.distance,
+            state.pitch.sin() * state.distance,
+            state.yaw.cos() * state.pitch.cos() * state.distance,
+        );
+    let aspect = (rect.width() / rect.height().max(1.0)).max(0.2);
+    let view = Mat4::look_at_rh(cam_pos, target, Vec3::Y);
+    let proj = Mat4::perspective_rh(48.0_f32.to_radians(), aspect, 0.1, 80.0);
+    let vp = proj * view;
+
+    let project = |wpos: Vec3| -> Option<(Pos2, f32)> {
+        let c = vp * Vec4::new(wpos.x, wpos.y, wpos.z, 1.0);
+        if c.w <= 0.05 {
+            return None;
+        }
+        let ndc = c.truncate() / c.w;
+        let sx = rect.left() + (ndc.x * 0.5 + 0.5) * rect.width();
+        let sy = rect.top() + (0.5 - ndc.y * 0.5) * rect.height();
+        Some((Pos2::new(sx, sy), ndc.z))
+    };
+
+    // 2. 3D Floor Grid + RGB Origin Axes
+    if state.show_grid {
+        let grid_col = Color32::from_rgba_unmultiplied(95, 108, 126, 75);
+        for i in -5..=5 {
+            let f = i as f32 * 0.5;
+            if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(f, 0.0, -2.5)), project(Vec3::new(f, 0.0, 2.5))) {
+                p.line_segment([a, b], Stroke::new(1.0_f32, grid_col));
+            }
+            if let (Some((a, _)), Some((b, _))) = (project(Vec3::new(-2.5, 0.0, f)), project(Vec3::new(2.5, 0.0, f))) {
+                p.line_segment([a, b], Stroke::new(1.0_f32, grid_col));
+            }
+        }
+        if let Some((o, _)) = project(Vec3::ZERO) {
+            if let Some((x, _)) = project(Vec3::new(1.2, 0.0, 0.0)) {
+                p.line_segment([o, x], Stroke::new(2.0_f32, theme::UE5_AXIS_X));
+            }
+            if let Some((y, _)) = project(Vec3::new(0.0, 1.2, 0.0)) {
+                p.line_segment([o, y], Stroke::new(2.0_f32, theme::UE5_AXIS_Y));
+            }
+            if let Some((z, _)) = project(Vec3::new(0.0, 0.0, 1.2)) {
+                p.line_segment([o, z], Stroke::new(2.0_f32, theme::UE5_AXIS_Z));
+            }
+        }
+    }
+
+    // 3. Gather Blueprint Meshes from `ctx.meshes` (matching World instance mesh, Remy, Zombie, or fallback cube)
+    let lower_bp = bp_name.to_lowercase();
+    let mut preview_meshes: Vec<(engine_core::mesh::MeshData, Color32)> = Vec::new();
+    let world_mesh_match: Option<String> = {
+        let w = ctx.world.read();
+        w.entities
+            .values()
+            .find(|e| e.class_name == bp_name || e.name == bp_name)
+            .and_then(|e| e.mesh.clone())
+    };
+    {
+        let meshes = ctx.meshes.read();
+        if lower_bp.contains("zombie") {
+            let prefix = meshes
+                .keys()
+                .find(|k| k.starts_with("Zombie_"))
+                .and_then(|k| {
+                    let mut parts = k.splitn(3, '_');
+                    Some(format!("{}_{}_", parts.next()?, parts.next()?))
+                })
+                .unwrap_or_else(|| "Zombie_1_".to_string());
+            for (k, m) in meshes.iter() {
+                if k.starts_with(&prefix) {
+                    preview_meshes.push((m.clone(), Color32::from_rgb(138, 152, 128)));
+                }
+            }
+        } else if lower_bp.contains("character") || lower_bp.contains("player") {
+            for (k, m) in meshes.iter() {
+                if k.starts_with("Remy_") {
+                    let col = if k.to_lowercase().contains("top") {
+                        Color32::from_rgb(185, 130, 88)
+                    } else if k.to_lowercase().contains("bottom") {
+                        Color32::from_rgb(76, 98, 135)
+                    } else if k.to_lowercase().contains("hair") {
+                        Color32::from_rgb(65, 50, 42)
+                    } else {
+                        Color32::from_rgb(208, 174, 148)
+                    };
+                    preview_meshes.push((m.clone(), col));
+                }
+            }
+        } else if let Some(ref wm) = world_mesh_match {
+            if let Some(m) = meshes.get(wm) {
+                preview_meshes.push((m.clone(), Color32::from_rgb(132, 168, 212)));
+            }
+        }
+        if preview_meshes.is_empty() {
+            if let Some(m) = meshes.get("cube") {
+                preview_meshes.push((m.clone(), Color32::from_rgb(112, 158, 212)));
+            }
+        }
+    }
+
+    // Normalize preview meshes so they sit neatly on Y=0 with height ~1.80m
+    let mut min_b = Vec3::splat(f32::INFINITY);
+    let mut max_b = Vec3::splat(f32::NEG_INFINITY);
+    for (m, _) in &preview_meshes {
+        let a = m.aabb();
+        min_b = min_b.min(a.min);
+        max_b = max_b.max(a.max);
+    }
+    let raw_h = (max_b.y - min_b.y).max(0.01);
+    let norm_scale = 1.80 / raw_h;
+    let center_xz = Vec3::new((min_b.x + max_b.x) * 0.5, min_b.y, (min_b.z + max_b.z) * 0.5);
+
+    // Collect & Z-sort triangles (strided gracefully for 60+ FPS even on 20k-tri characters!)
+    let light_dir = Vec3::new(0.55, 0.78, 0.48).normalize();
+    let mut tris: Vec<(f32, [Pos2; 3], Color32)> = Vec::with_capacity(1400);
+    let total_tris: usize = preview_meshes.iter().map(|(m, _)| m.indices.len() / 3).sum();
+    let stride = (total_tris / 950).max(1);
+
+    for (m, base_col) in &preview_meshes {
+        let tri_cnt = m.indices.len() / 3;
+        for ti in (0..tri_cnt).step_by(stride) {
+            let i0 = m.indices[ti * 3] as usize;
+            let i1 = m.indices[ti * 3 + 1] as usize;
+            let i2 = m.indices[ti * 3 + 2] as usize;
+            if i0 >= m.vertices.len() || i1 >= m.vertices.len() || i2 >= m.vertices.len() {
+                continue;
+            }
+            let v0 = (Vec3::from_array(m.vertices[i0].position) - center_xz) * norm_scale;
+            let v1 = (Vec3::from_array(m.vertices[i1].position) - center_xz) * norm_scale;
+            let v2 = (Vec3::from_array(m.vertices[i2].position) - center_xz) * norm_scale;
+
+            let n = (v1 - v0).cross(v2 - v0).normalize_or_zero();
+            let centroid = (v0 + v1 + v2) / 3.0;
+            // Backface culling in Lit mode
+            if !state.wireframe && n.dot(cam_pos - centroid) < -0.05 {
+                continue;
+            }
+            let (Some((p0, z0)), Some((p1, z1)), Some((p2, z2))) = (project(v0), project(v1), project(v2)) else {
+                continue;
+            };
+            let avg_z = (z0 + z1 + z2) / 3.0;
+            let ndl = n.dot(light_dir).max(0.0);
+            let hemi = 0.28 + 0.72 * ndl;
+            let col = Color32::from_rgb(
+                ((base_col.r() as f32 * hemi).min(255.0)) as u8,
+                ((base_col.g() as f32 * hemi).min(255.0)) as u8,
+                ((base_col.b() as f32 * hemi).min(255.0)) as u8,
+            );
+            tris.push((avg_z, [p0, p1, p2], col));
+        }
+    }
+    tris.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    for (_, pts, col) in tris {
+        if state.wireframe {
+            let wc = Color32::from_rgba_unmultiplied(64, 212, 255, 190);
+            p.line_segment([pts[0], pts[1]], Stroke::new(1.0_f32, wc));
+            p.line_segment([pts[1], pts[2]], Stroke::new(1.0_f32, wc));
+            p.line_segment([pts[2], pts[0]], Stroke::new(1.0_f32, wc));
+        } else {
+            p.add(Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
+        }
+    }
+
+    // 4. UE5 Cyan Collision Capsule Overlay
+    if state.show_capsule {
+        let cap_col = Color32::from_rgba_unmultiplied(72, 218, 255, 175);
+        let r = 0.38_f32;
+        let segs = 20;
+        for y in [0.22_f32, 1.62_f32] {
+            let mut prev = None;
+            for i in 0..=segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                let cur = project(Vec3::new(a.cos() * r, y, a.sin() * r)).map(|(pt, _)| pt);
+                if let (Some(a0), Some(a1)) = (prev, cur) {
+                    p.line_segment([a0, a1], Stroke::new(1.2_f32, cap_col));
+                }
+                prev = cur;
+            }
+        }
+        for a in [0.0_f32, std::f32::consts::FRAC_PI_2, std::f32::consts::PI, 3.0 * std::f32::consts::FRAC_PI_2] {
+            if let (Some((b, _)), Some((t, _))) = (
+                project(Vec3::new(a.cos() * r, 0.22, a.sin() * r)),
+                project(Vec3::new(a.cos() * r, 1.62, a.sin() * r)),
+            ) {
+                p.line_segment([b, t], Stroke::new(1.2_f32, cap_col));
+            }
+        }
+    }
+
+    // 5. Floating UE5 Components Hierarchy Panel (Top-Left inside Viewport)
+    let comps: Vec<String> = ctx
+        .classes
+        .read()
+        .get(bp_name)
+        .map(|c| c.default_components.clone())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| {
+            vec![
+                "DefaultSceneRoot".into(),
+                "CapsuleComponent".into(),
+                "SkeletalMeshComponent".into(),
+            ]
+        });
+    let comp_rect = Rect::from_min_size(
+        rect.min + Vec2::new(8.0, 8.0),
+        Vec2::new(195.0, (28.0 + comps.len() as f32 * 20.0).min(rect.height() - 16.0)),
+    );
+    p.rect_filled(comp_rect, Rounding::same(6.0), Color32::from_rgba_unmultiplied(18, 21, 27, 215));
+    p.rect_stroke(comp_rect, Rounding::same(6.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)));
+    p.text(
+        comp_rect.min + Vec2::new(8.0, 6.0),
+        Align2::LEFT_TOP,
+        format!("Components ({})", bp_name),
+        FontId::proportional(11.5),
+        theme::UE5_ACCENT,
+    );
+    for (idx, cname) in comps.iter().enumerate() {
+        let indent = if idx == 0 { 8.0 } else { 18.0 };
+        let y = comp_rect.min.y + 24.0 + idx as f32 * 19.0;
+        let col = if idx == state.selected_component {
+            Color32::WHITE
+        } else {
+            Color32::from_rgb(184, 192, 206)
+        };
+        p.text(
+            Pos2::new(comp_rect.min.x + indent, y),
+            Align2::LEFT_TOP,
+            format!("▸ {}", cname),
+            FontId::proportional(11.0),
+            col,
+        );
+    }
+
+    // Bottom-right Viewport stats badge
+    p.text(
+        Pos2::new(rect.right() - 10.0, rect.bottom() - 10.0),
+        Align2::RIGHT_BOTTOM,
+        format!("{} | {} tris | {}", bp_name, total_tris, if state.wireframe { "Wireframe" } else { "Lit" }),
+        FontId::monospace(10.5),
+        Color32::from_rgb(155, 165, 180),
+    );
+    p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(52, 58, 70)));
+}

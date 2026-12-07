@@ -1,0 +1,20 @@
+[package]
+name = "engine_assets"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+engine_animation.workspace = true
+glam.workspace = true
+gltf.workspace = true
+tobj.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+bytemuck.workspace = true
+blake3.workspace = true
+lz4_flex.workspace = true
+meshopt.workspace = true
+half.workspace = true

@@ -1,0 +1,342 @@
+//! Advanced Style Engine, State-Based Styling, Nine-Slice & Design Token Theme System (`engine_ui::style`).
+
+use crate::UiColor;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Per-side edge spacing (CSS/UMG order: top, right, bottom, left).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct EdgeInsets {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+impl EdgeInsets {
+    pub const ZERO: Self = Self { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 };
+    pub const fn all(v: f32) -> Self { Self { top: v, right: v, bottom: v, left: v } }
+    pub const fn symmetric(v: f32, h: f32) -> Self { Self { top: v, right: h, bottom: v, left: h } }
+    pub const fn horizontal(self) -> f32 { self.left + self.right }
+    pub const fn vertical(self) -> f32 { self.top + self.bottom }
+}
+
+impl Default for EdgeInsets {
+    fn default() -> Self { Self::ZERO }
+}
+
+/// Independent corner radii (top-left, top-right, bottom-right, bottom-left).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CornerRadii {
+    pub tl: f32,
+    pub tr: f32,
+    pub br: f32,
+    pub bl: f32,
+}
+
+impl CornerRadii {
+    pub const ZERO: Self = Self { tl: 0.0, tr: 0.0, br: 0.0, bl: 0.0 };
+    pub const fn all(r: f32) -> Self { Self { tl: r, tr: r, br: r, bl: r } }
+}
+
+impl Default for CornerRadii {
+    fn default() -> Self { Self::all(6.0) }
+}
+
+/// Nine-slice texture margins in pixels so resizable panels/buttons preserve sharp corners & borders.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NineSlice {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub tile_center: bool,
+}
+
+/// Flexible multi-mode widget background (Solid, Gradient, Texture, Nine-Slice).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum UiBackground {
+    Transparent,
+    Solid(UiColor),
+    LinearGradient { start: UiColor, end: UiColor, angle_deg: f32 },
+    RadialGradient { center: UiColor, edge: UiColor },
+    Texture { asset_path: String, tint: UiColor, fit: ImageFit },
+    NineSlice { asset_path: String, tint: UiColor, slice: NineSlice },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImageFit {
+    Stretch,
+    Contain,
+    Cover,
+    Tile,
+}
+
+/// Bitflag set of simultaneously active widget interaction & semantic states.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct WidgetStateFlags(u32);
+
+impl WidgetStateFlags {
+    pub const DEFAULT: Self = Self(0);
+    pub const HOVERED: Self = Self(1 << 0);
+    pub const PRESSED: Self = Self(1 << 1);
+    pub const FOCUSED: Self = Self(1 << 2);
+    pub const FOCUS_VISIBLE: Self = Self(1 << 3);
+    pub const DISABLED: Self = Self(1 << 4);
+    pub const SELECTED: Self = Self(1 << 5);
+    pub const CHECKED: Self = Self(1 << 6);
+    pub const EXPANDED: Self = Self(1 << 7);
+    pub const DRAGGING: Self = Self(1 << 8);
+    pub const DRAG_OVER: Self = Self(1 << 9);
+    pub const ERROR: Self = Self(1 << 10);
+    pub const WARNING: Self = Self(1 << 11);
+    pub const SUCCESS: Self = Self(1 << 12);
+    pub const LOADING: Self = Self(1 << 13);
+
+    #[inline]
+    pub const fn contains(self, flag: Self) -> bool {
+        (self.0 & flag.0) == flag.0
+    }
+    #[inline]
+    pub const fn with(self, flag: Self) -> Self {
+        Self(self.0 | flag.0)
+    }
+    #[inline]
+    pub const fn without(self, flag: Self) -> Self {
+        Self(self.0 & !flag.0)
+    }
+}
+
+/// Optional visual overrides applied when a specific widget state is active.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StateStyleOverride {
+    pub background: Option<UiColor>,
+    pub border_color: Option<UiColor>,
+    pub text_color: Option<UiColor>,
+    pub opacity: Option<f32>,
+    pub scale: Option<[f32; 2]>,
+    pub border_width: Option<f32>,
+}
+
+/// Resolved visual appearance after applying deterministic state precedence:
+/// `Default -> Selected/Checked -> Error/Warning/Success -> Hovered -> Focused -> Pressed -> Disabled`.
+#[derive(Debug, Clone, Copy)]
+pub struct ResolvedVisualStyle {
+    pub background: UiColor,
+    pub border_color: UiColor,
+    pub text_color: UiColor,
+    pub opacity: f32,
+    pub scale: [f32; 2],
+    pub border_width: f32,
+}
+
+/// Style sheet entry supporting state-based overrides without rebuilding widgets.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StyleClass {
+    pub name: String,
+    pub base_bg: Option<UiColor>,
+    pub base_border: Option<UiColor>,
+    pub base_text: Option<UiColor>,
+    pub hovered: Option<StateStyleOverride>,
+    pub pressed: Option<StateStyleOverride>,
+    pub focused: Option<StateStyleOverride>,
+    pub selected: Option<StateStyleOverride>,
+    pub checked: Option<StateStyleOverride>,
+    pub disabled: Option<StateStyleOverride>,
+    pub error: Option<StateStyleOverride>,
+}
+
+impl StyleClass {
+    /// Deterministic state-precedence resolver when multiple states are active simultaneously
+    /// (e.g., `CHECKED | HOVERED | FOCUSED`).
+    pub fn resolve(&self, base: ResolvedVisualStyle, state: WidgetStateFlags) -> ResolvedVisualStyle {
+        let mut out = base;
+        if let Some(bg) = self.base_bg { out.background = bg; }
+        if let Some(bc) = self.base_border { out.border_color = bc; }
+        if let Some(tc) = self.base_text { out.text_color = tc; }
+
+        let apply = |dst: &mut ResolvedVisualStyle, ov: &Option<StateStyleOverride>| {
+            if let Some(o) = ov {
+                if let Some(v) = o.background { dst.background = v; }
+                if let Some(v) = o.border_color { dst.border_color = v; }
+                if let Some(v) = o.text_color { dst.text_color = v; }
+                if let Some(v) = o.opacity { dst.opacity = v; }
+                if let Some(v) = o.scale { dst.scale = v; }
+                if let Some(v) = o.border_width { dst.border_width = v; }
+            }
+        };
+
+        // Strict deterministic precedence (lowest -> highest)
+        if state.contains(WidgetStateFlags::SELECTED) { apply(&mut out, &self.selected); }
+        if state.contains(WidgetStateFlags::CHECKED) { apply(&mut out, &self.checked); }
+        if state.contains(WidgetStateFlags::ERROR) { apply(&mut out, &self.error); }
+        if state.contains(WidgetStateFlags::HOVERED) { apply(&mut out, &self.hovered); }
+        if state.contains(WidgetStateFlags::FOCUSED) || state.contains(WidgetStateFlags::FOCUS_VISIBLE) {
+            apply(&mut out, &self.focused);
+        }
+        if state.contains(WidgetStateFlags::PRESSED) { apply(&mut out, &self.pressed); }
+        if state.contains(WidgetStateFlags::DISABLED) { apply(&mut out, &self.disabled); }
+        out
+    }
+}
+
+/// Centralized Design Token Theme (Editor & In-Game switchable without touching individual widgets).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThemeTokens {
+    pub name: String,
+    pub primary: UiColor,
+    pub secondary: UiColor,
+    pub surface: UiColor,
+    pub background: UiColor,
+    pub text_primary: UiColor,
+    pub text_secondary: UiColor,
+    pub border: UiColor,
+    pub accent: UiColor,
+    pub error: UiColor,
+    pub warning: UiColor,
+    pub success: UiColor,
+    pub spacing_sm: f32,
+    pub spacing_md: f32,
+    pub spacing_lg: f32,
+    pub radius_sm: f32,
+    pub radius_md: f32,
+    pub radius_lg: f32,
+    pub reduced_motion: bool,
+    pub ui_scale: f32,
+    pub classes: BTreeMap<String, StyleClass>,
+}
+
+impl ThemeTokens {
+    pub fn ue5_dark() -> Self {
+        let mut classes = BTreeMap::new();
+        classes.insert(
+            "button.primary".into(),
+            StyleClass {
+                name: "button.primary".into(),
+                base_bg: Some(UiColor::from_hex("#1780F5").unwrap_or(UiColor::ACCENT)),
+                base_border: Some(UiColor::from_hex("#4BA3FF").unwrap_or(UiColor::WHITE)),
+                base_text: Some(UiColor::WHITE),
+                hovered: Some(StateStyleOverride {
+                    background: UiColor::from_hex("#2B8FFF"),
+                    scale: Some([1.02, 1.02]),
+                    ..Default::default()
+                }),
+                pressed: Some(StateStyleOverride {
+                    background: UiColor::from_hex("#0E62C4"),
+                    scale: Some([0.98, 0.98]),
+                    ..Default::default()
+                }),
+                focused: Some(StateStyleOverride {
+                    border_color: UiColor::from_hex("#99CCFF"),
+                    border_width: Some(2.0),
+                    ..Default::default()
+                }),
+                disabled: Some(StateStyleOverride {
+                    opacity: Some(0.45),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+        Self {
+            name: "UE5 Dark".into(),
+            primary: UiColor::from_hex("#1780F5").unwrap(),
+            secondary: UiColor::from_hex("#2A303C").unwrap(),
+            surface: UiColor::from_hex("#1C1F26").unwrap(),
+            background: UiColor::from_hex("#111318").unwrap(),
+            text_primary: UiColor::from_hex("#EAECEF").unwrap(),
+            text_secondary: UiColor::from_hex("#98A2B3").unwrap(),
+            border: UiColor::from_hex("#384050").unwrap(),
+            accent: UiColor::from_hex("#3BA4FF").unwrap(),
+            error: UiColor::from_hex("#E5484D").unwrap(),
+            warning: UiColor::from_hex("#F5A524").unwrap(),
+            success: UiColor::from_hex("#30A46C").unwrap(),
+            spacing_sm: 4.0,
+            spacing_md: 8.0,
+            spacing_lg: 16.0,
+            radius_sm: 3.0,
+            radius_md: 6.0,
+            radius_lg: 10.0,
+            reduced_motion: false,
+            ui_scale: 1.0,
+            classes,
+        }
+    }
+
+    pub fn high_contrast() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "High Contrast".into();
+        t.background = UiColor::BLACK;
+        t.surface = UiColor::from_hex("#0D0D0D").unwrap();
+        t.text_primary = UiColor::WHITE;
+        t.border = UiColor::from_hex("#FFE600").unwrap();
+        t.primary = UiColor::from_hex("#00E5FF").unwrap();
+        t.accent = UiColor::from_hex("#FFE600").unwrap();
+        t
+    }
+
+    pub fn studio_light() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Studio Light".into();
+        t.background = UiColor::from_hex("#F2F4F8").unwrap();
+        t.surface = UiColor::WHITE;
+        t.secondary = UiColor::from_hex("#E4E8F0").unwrap();
+        t.text_primary = UiColor::from_hex("#141820").unwrap();
+        t.text_secondary = UiColor::from_hex("#4E5869").unwrap();
+        t.border = UiColor::from_hex("#C4CCD9").unwrap();
+        t
+    }
+
+    pub fn retro_ps1() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Retro PS1 Horror".into();
+        t.background = UiColor::from_hex("#090B10").unwrap();
+        t.surface = UiColor::from_hex("#141822").unwrap();
+        t.primary = UiColor::from_hex("#B8292F").unwrap();
+        t.accent = UiColor::from_hex("#D4AF37").unwrap();
+        t.border = UiColor::from_hex("#5A6270").unwrap();
+        t.radius_sm = 0.0;
+        t.radius_md = 0.0;
+        t.radius_lg = 2.0;
+        t
+    }
+}
+
+/// Hex & sRGB/Linear color helpers on `UiColor`.
+impl UiColor {
+    /// Parses `#RGB`, `#RRGGBB`, or `#RRGGBBAA` hex color strings.
+    pub fn from_hex(hex: &str) -> Option<Self> {
+        let s = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+        match s.len() {
+            6 => {
+                let r = u8::from_str_radix(&s[0..2], 16).ok()? as f32 / 255.0;
+                let g = u8::from_str_radix(&s[2..4], 16).ok()? as f32 / 255.0;
+                let b = u8::from_str_radix(&s[4..6], 16).ok()? as f32 / 255.0;
+                Some(Self::rgba(r, g, b, 1.0))
+            }
+            8 => {
+                let r = u8::from_str_radix(&s[0..2], 16).ok()? as f32 / 255.0;
+                let g = u8::from_str_radix(&s[2..4], 16).ok()? as f32 / 255.0;
+                let b = u8::from_str_radix(&s[4..6], 16).ok()? as f32 / 255.0;
+                let a = u8::from_str_radix(&s[6..8], 16).ok()? as f32 / 255.0;
+                Some(Self::rgba(r, g, b, a))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn to_linear(self) -> Self {
+        let f = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+        Self::rgba(f(self.r), f(self.g), f(self.b), self.a)
+    }
+
+    pub fn lerp(self, other: Self, t: f32) -> Self {
+        let t = t.clamp(0.0, 1.0);
+        Self::rgba(
+            self.r + (other.r - self.r) * t,
+            self.g + (other.g - self.g) * t,
+            self.b + (other.b - self.b) * t,
+            self.a + (other.a - self.a) * t,
+        )
+    }
+}

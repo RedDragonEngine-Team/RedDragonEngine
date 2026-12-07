@@ -1,0 +1,14 @@
+[package]
+name = "engine_audio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+cpal.workspace = true
+hound.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true

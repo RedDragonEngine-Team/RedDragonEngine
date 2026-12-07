@@ -1,0 +1,16 @@
+[package]
+name = "engine_physics"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+glam.workspace = true
+rapier3d.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ron.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+lz4_flex.workspace = true
+uuid.workspace = true

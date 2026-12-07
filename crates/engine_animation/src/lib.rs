@@ -1,0 +1,614 @@
+//! Unreal-style Animation & Rigging System.
+//! Supports Skeletons, Rigs, Keyframe Animation Clips, Skeletal Skinning,
+//! Animation State Machines with smooth cross-fade blending, Notifies (hooks),
+//! Object/Transform animations, and UE5 Animation Blueprints (`abp`).
+
+pub mod abp;
+pub mod horror_locomotion;
+pub mod ik_blend;
+pub mod motion_ai;
+pub mod retarget;
+pub mod skinning;
+#[cfg(test)]
+mod tests_advanced;
+
+use engine_core::mesh::MeshData;
+use engine_core::EngineContext;
+use glam::{Mat4, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Bone {
+    pub name: String,
+    pub parent: Option<usize>,
+    pub local_bind_pose: BoneTransform,
+    pub inverse_bind_matrix: Mat4,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct BoneTransform {
+    pub translation: Vec3,
+    pub rotation: Quat,
+    pub scale: Vec3,
+}
+
+impl Default for BoneTransform {
+    fn default() -> Self {
+        Self {
+            translation: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
+        }
+    }
+}
+
+impl BoneTransform {
+    pub fn to_mat4(self) -> Mat4 {
+        Mat4::from_scale_rotation_translation(self.scale, self.rotation, self.translation)
+    }
+
+    pub fn lerp(self, other: Self, t: f32) -> Self {
+        Self {
+            translation: self.translation.lerp(other.translation, t),
+            rotation: self.rotation.slerp(other.rotation, t),
+            scale: self.scale.lerp(other.scale, t),
+        }
+    }
+}
+
+fn identity_mat4() -> Mat4 {
+    Mat4::IDENTITY
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Skeleton {
+    pub name: String,
+    pub bones: Vec<Bone>,
+    /// World transform of the skeleton's parent node (e.g. Mixamo/Blender `Armature` scale 0.01 + rot X 90°).
+    #[serde(default = "identity_mat4")]
+    pub root_transform: Mat4,
+}
+
+impl Skeleton {
+    pub fn find_bone(&self, name: &str) -> Option<usize> {
+        self.bones.iter().position(|b| b.name == name)
+    }
+
+    /// Compute global model-space bone matrices (`global_pose`) for all bones in any parent ordering.
+    /// Ideal for attaching weapons/props to skeletal sockets (e.g. `RightHand` pistol attachment).
+    pub fn compute_global_bone_matrices(&self, local_poses: &[BoneTransform]) -> Vec<Mat4> {
+        let n = self.bones.len();
+        let mut globals: Vec<Option<Mat4>> = vec![None; n];
+
+        fn resolve_global(
+            idx: usize,
+            bones: &[Bone],
+            local_poses: &[BoneTransform],
+            root_transform: Mat4,
+            globals: &mut [Option<Mat4>],
+            depth: usize,
+        ) -> Mat4 {
+            if let Some(m) = globals[idx] {
+                return m;
+            }
+            let local = local_poses
+                .get(idx)
+                .copied()
+                .unwrap_or(bones[idx].local_bind_pose)
+                .to_mat4();
+            let g = if depth < 128 {
+                if let Some(p) = bones[idx].parent {
+                    if p < bones.len() && p != idx {
+                        resolve_global(p, bones, local_poses, root_transform, globals, depth + 1) * local
+                    } else {
+                        root_transform * local
+                    }
+                } else {
+                    root_transform * local
+                }
+            } else {
+                root_transform * local
+            };
+            globals[idx] = Some(g);
+            g
+        }
+
+        for i in 0..n {
+            resolve_global(i, &self.bones, local_poses, self.root_transform, &mut globals, 0);
+        }
+
+        globals.into_iter().map(|g| g.unwrap_or(Mat4::IDENTITY)).collect()
+    }
+
+    /// Compute global skinning matrices (`global_pose * inverse_bind_matrix`) for all bones
+    /// in any parent ordering (supports Mixamo/Blender glTF skeletons where parent index may be > child index).
+    pub fn compute_skin_matrices(&self, local_poses: &[BoneTransform]) -> Vec<Mat4> {
+        self.compute_global_bone_matrices(local_poses)
+            .into_iter()
+            .zip(self.bones.iter())
+            .map(|(g, b)| g * b.inverse_bind_matrix)
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Keyframe {
+    pub time: f32,
+    pub transform: BoneTransform,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimNotify {
+    pub time: f32,
+    pub hook_name: String,
+    pub payload: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimationClip {
+    pub name: String,
+    pub duration: f32,
+    pub looping: bool,
+    /// Map of bone index -> sorted keyframes.
+    pub tracks: HashMap<usize, Vec<Keyframe>>,
+    pub notifies: Vec<AnimNotify>,
+}
+
+impl AnimationClip {
+    pub fn sample_bone(&self, bone_idx: usize, time: f32, fallback: BoneTransform) -> BoneTransform {
+        let Some(keys) = self.tracks.get(&bone_idx) else {
+            return fallback;
+        };
+        if keys.is_empty() {
+            return fallback;
+        }
+        if keys.len() == 1 || time <= keys[0].time {
+            return keys[0].transform;
+        }
+        for w in keys.windows(2) {
+            if time >= w[0].time && time <= w[1].time {
+                let span = (w[1].time - w[0].time).max(1e-5);
+                let alpha = (time - w[0].time) / span;
+                return w[0].transform.lerp(w[1].transform, alpha);
+            }
+        }
+        keys.last().unwrap().transform
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimTransition {
+    pub from_state: String,
+    pub to_state: String,
+    pub condition_param: String,
+    pub threshold: f32,
+    pub greater_than: bool,
+    pub blend_duration: f32,
+}
+
+/// Unreal-style Animation State Machine with smooth cross-fading and parameter triggers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnimStateMachine {
+    pub current_state: String,
+    pub state_clips: HashMap<String, String>,
+    pub transitions: Vec<AnimTransition>,
+    pub float_params: HashMap<String, f32>,
+    pub current_time: f32,
+    pub blend_from_state: Option<String>,
+    pub blend_elapsed: f32,
+    pub blend_duration: f32,
+}
+
+impl AnimStateMachine {
+    pub fn new(initial_state: impl Into<String>) -> Self {
+        Self {
+            current_state: initial_state.into(),
+            state_clips: HashMap::new(),
+            transitions: Vec::new(),
+            float_params: HashMap::new(),
+            current_time: 0.0,
+            blend_from_state: None,
+            blend_elapsed: 0.0,
+            blend_duration: 0.0,
+        }
+    }
+
+    pub fn set_param(&mut self, name: impl Into<String>, value: f32) {
+        self.float_params.insert(name.into(), value);
+    }
+
+    pub fn update(
+        &mut self,
+        dt: f32,
+        clips: &HashMap<String, AnimationClip>,
+        skeleton: &Skeleton,
+        ctx: Option<&EngineContext>,
+    ) -> Vec<BoneTransform> {
+        let prev_time = self.current_time;
+        self.current_time += dt;
+
+        // Evaluate transitions
+        for tr in &self.transitions {
+            if tr.from_state == self.current_state {
+                let val = self.float_params.get(&tr.condition_param).copied().unwrap_or(0.0);
+                let ok = if tr.greater_than { val > tr.threshold } else { val < tr.threshold };
+                if ok {
+                    self.blend_from_state = Some(self.current_state.clone());
+                    self.current_state = tr.to_state.clone();
+                    self.blend_elapsed = 0.0;
+                    self.blend_duration = tr.blend_duration.max(0.01);
+                    self.current_time = 0.0;
+                    break;
+                }
+            }
+        }
+
+        let current_clip = self
+            .state_clips
+            .get(&self.current_state)
+            .and_then(|c| clips.get(c));
+
+        if let Some(clip) = current_clip {
+            if clip.duration > 0.0 {
+                if clip.looping {
+                    self.current_time %= clip.duration;
+                } else {
+                    self.current_time = self.current_time.min(clip.duration);
+                }
+            }
+            // Fire animation notifies via WordPress-style hooks
+            if let Some(ctx) = ctx {
+                for n in &clip.notifies {
+                    if n.time > prev_time && n.time <= self.current_time {
+                        ctx.hooks.do_action(
+                            &n.hook_name,
+                            "engine_animation",
+                            &json!({ "clip": clip.name, "payload": n.payload }),
+                        );
+                    }
+                }
+            }
+        }
+
+        let mut poses: Vec<BoneTransform> = skeleton
+            .bones
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                current_clip
+                    .map(|c| c.sample_bone(i, self.current_time, b.local_bind_pose))
+                    .unwrap_or(b.local_bind_pose)
+            })
+            .collect();
+
+        // Cross-fade blend if transitioning
+        if let Some(from_state) = &self.blend_from_state {
+            self.blend_elapsed += dt;
+            let alpha = (self.blend_elapsed / self.blend_duration).clamp(0.0, 1.0);
+            if let Some(from_clip) = self.state_clips.get(from_state).and_then(|c| clips.get(c)) {
+                for (i, pose) in poses.iter_mut().enumerate() {
+                    let from_pose =
+                        from_clip.sample_bone(i, self.current_time, skeleton.bones[i].local_bind_pose);
+                    *pose = from_pose.lerp(*pose, alpha);
+                }
+            }
+            if alpha >= 1.0 {
+                self.blend_from_state = None;
+            }
+        }
+
+        poses
+    }
+}
+
+/// High-performance multi-core (`rayon`) CPU linear-blend skinning returning only the transformed
+/// `Vec<Vertex>` — avoids cloning `indices` and `skin_weights` every frame and pairs with
+/// `VulkanRenderer::update_mesh_vertices_in_place` for zero-stall 120+ FPS animation.
+pub fn apply_cpu_skinning_vertices(
+    base_mesh: &MeshData,
+    skin_matrices: &[Mat4],
+) -> Vec<engine_core::mesh::Vertex> {
+    use rayon::prelude::*;
+    if base_mesh.skin_weights.len() != base_mesh.vertices.len() || skin_matrices.is_empty() {
+        return base_mesh.vertices.clone();
+    }
+    base_mesh
+        .vertices
+        .par_iter()
+        .zip(base_mesh.skin_weights.par_iter())
+        .map(|(v, sw)| {
+            let mut mat = Mat4::ZERO;
+            for k in 0..4 {
+                let w = sw.weights[k];
+                if w > 0.0 {
+                    let j = sw.joints[k] as usize;
+                    if j < skin_matrices.len() {
+                        mat += skin_matrices[j] * w;
+                    }
+                }
+            }
+            let pos = mat.transform_point3(Vec3::from_array(v.position));
+            let norm = mat.transform_vector3(Vec3::from_array(v.normal)).normalize_or_zero();
+            engine_core::mesh::Vertex {
+                position: pos.to_array(),
+                normal: norm.to_array(),
+                uv: v.uv,
+                color: v.color,
+            }
+        })
+        .collect()
+}
+
+/// Apply CPU linear-blend skinning to a `MeshData` given computed bone skin matrices.
+pub fn apply_cpu_skinning(base_mesh: &MeshData, skin_matrices: &[Mat4]) -> MeshData {
+    let mut out = base_mesh.clone();
+    out.vertices = apply_cpu_skinning_vertices(base_mesh, skin_matrices);
+    out.recalculate_bounds();
+    out
+}
+
+/// 1D Locomotion BlendSpace (e.g. Idle @ 0.0 -> Walk @ 1.5 -> Run @ 4.5).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlendSpace1D {
+    pub name: String,
+    pub param_name: String,
+    pub samples: Vec<(f32, String)>,
+}
+
+impl BlendSpace1D {
+    pub fn new(name: impl Into<String>, param_name: impl Into<String>) -> Self {
+        Self { name: name.into(), param_name: param_name.into(), samples: Vec::new() }
+    }
+
+    pub fn add_sample(&mut self, value: f32, clip_name: impl Into<String>) {
+        self.samples.push((value, clip_name.into()));
+        self.samples.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    }
+
+    pub fn evaluate(
+        &self,
+        param_value: f32,
+        normalized_time: f32,
+        clips: &HashMap<String, AnimationClip>,
+        skeleton: &Skeleton,
+    ) -> Vec<BoneTransform> {
+        if self.samples.is_empty() {
+            return skeleton.bones.iter().map(|b| b.local_bind_pose).collect();
+        }
+        if self.samples.len() == 1 || param_value <= self.samples[0].0 {
+            return sample_clip_normalized(clips.get(&self.samples[0].1), normalized_time, skeleton);
+        }
+        let last = self.samples.last().unwrap();
+        if param_value >= last.0 {
+            return sample_clip_normalized(clips.get(&last.1), normalized_time, skeleton);
+        }
+        for w in self.samples.windows(2) {
+            if param_value >= w[0].0 && param_value <= w[1].0 {
+                let alpha = ((param_value - w[0].0) / (w[1].0 - w[0].0).max(1e-5)).clamp(0.0, 1.0);
+                let pose_a = sample_clip_normalized(clips.get(&w[0].1), normalized_time, skeleton);
+                let pose_b = sample_clip_normalized(clips.get(&w[1].1), normalized_time, skeleton);
+                return pose_a.into_iter().zip(pose_b).map(|(a, b)| a.lerp(b, alpha)).collect();
+            }
+        }
+        skeleton.bones.iter().map(|b| b.local_bind_pose).collect()
+    }
+}
+
+pub fn sample_clip_normalized(
+    clip: Option<&AnimationClip>,
+    normalized_time: f32,
+    skeleton: &Skeleton,
+) -> Vec<BoneTransform> {
+    let t = clip.map(|c| (normalized_time.fract().abs()) * c.duration.max(0.01)).unwrap_or(0.0);
+    skeleton
+        .bones
+        .iter()
+        .enumerate()
+        .map(|(i, b)| clip.map(|c| c.sample_bone(i, t, b.local_bind_pose)).unwrap_or(b.local_bind_pose))
+        .collect()
+}
+
+/// Blends an upper-body action pose on top of a base locomotion pose using per-bone mask weights (`0.0..=1.0`).
+pub fn blend_layered_pose(
+    base: &[BoneTransform],
+    overlay: &[BoneTransform],
+    bone_weights: &[f32],
+    global_weight: f32,
+) -> Vec<BoneTransform> {
+    let gw = global_weight.clamp(0.0, 1.0);
+    base.iter()
+        .enumerate()
+        .map(|(i, &b)| {
+            let w = bone_weights.get(i).copied().unwrap_or(0.0).clamp(0.0, 1.0) * gw;
+            if w > 0.001 {
+                if let Some(&ov) = overlay.get(i) {
+                    return b.lerp(ov, w);
+                }
+            }
+            b
+        })
+        .collect()
+}
+
+/// Analytical 2-Bone Inverse Kinematics solver (for Foot Placement on terrain/stairs or Hand Reaching).
+pub fn solve_two_bone_ik(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole_hint: Vec3) -> (Vec3, Vec3) {
+    let l1 = (b - a).length().max(1e-4);
+    let l2 = (c - b).length().max(1e-4);
+    let to_target = target - a;
+    let dist = to_target.length().clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
+    let dir = to_target.normalize_or_zero();
+
+    let cos_angle = ((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)).clamp(-1.0, 1.0);
+    let sin_angle = (1.0 - cos_angle * cos_angle).max(0.0).sqrt();
+
+    let mut bend_axis = (pole_hint - a) - dir * (pole_hint - a).dot(dir);
+    if bend_axis.length_squared() < 1e-5 {
+        bend_axis = if dir.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+        bend_axis = bend_axis - dir * bend_axis.dot(dir);
+    }
+    let bend_dir = bend_axis.normalize_or_zero();
+
+    let new_b = a + dir * (l1 * cos_angle) + bend_dir * (l1 * sin_angle);
+    let new_c = a + dir * dist;
+    (new_b, new_c)
+}
+
+/// Build a ready-to-animate procedural skinned character (5-bone rig + Idle/Walk/Run/Jump/Attack clips + AnimNotifies + State Machine).
+pub fn create_demo_mannequin_rig() -> (MeshData, Skeleton, HashMap<String, AnimationClip>, AnimStateMachine) {
+    let mut base = MeshData::cube(1.0);
+    base.name = "SK_Mannequin".into();
+    base.material_name = "plastic".into();
+    let mut weights = Vec::with_capacity(base.vertices.len());
+    for v in &mut base.vertices {
+        v.position[0] *= 0.55;
+        v.position[1] = (v.position[1] + 0.5) * 1.8;
+        v.position[2] *= 0.40;
+        let upper = (v.position[1] / 1.8).clamp(0.0, 1.0);
+        weights.push(engine_core::mesh::SkinWeight {
+            joints: [0, 1, 2, 0],
+            weights: [(1.0 - upper).max(0.0), (upper * 0.5).max(0.0), (upper * 0.5).max(0.0), 0.0],
+        });
+    }
+    base.skin_weights = weights;
+
+    let skeleton = Skeleton {
+        name: "MannequinRig".into(),
+        root_transform: Mat4::IDENTITY,
+        bones: vec![
+            Bone { name: "Pelvis".into(), parent: None, local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+            Bone { name: "Spine".into(), parent: Some(0), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+            Bone { name: "Chest".into(), parent: Some(1), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+            Bone { name: "Head".into(), parent: Some(2), local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.25, 0.0), ..Default::default() }, inverse_bind_matrix: Mat4::IDENTITY },
+            Bone { name: "RightArm".into(), parent: Some(2), local_bind_pose: BoneTransform { translation: Vec3::new(0.35, 0.1, 0.0), ..Default::default() }, inverse_bind_matrix: Mat4::IDENTITY },
+        ],
+    };
+
+    let mut idle_tracks = HashMap::new();
+    idle_tracks.insert(
+        2,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform::default() },
+            Keyframe { time: 1.0, transform: BoneTransform { translation: Vec3::new(0.0, 0.05, 0.0), rotation: Quat::from_rotation_z(0.04), scale: Vec3::new(1.02, 1.02, 1.02) } },
+            Keyframe { time: 2.0, transform: BoneTransform::default() },
+        ],
+    );
+
+    let mut walk_tracks = HashMap::new();
+    walk_tracks.insert(
+        0,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_y(-0.15), scale: Vec3::ONE } },
+            Keyframe { time: 0.35, transform: BoneTransform { translation: Vec3::new(0.0, 0.12, 0.0), rotation: Quat::from_rotation_y(0.15), scale: Vec3::ONE } },
+            Keyframe { time: 0.70, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_y(-0.15), scale: Vec3::ONE } },
+        ],
+    );
+    walk_tracks.insert(
+        2,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_x(0.10), scale: Vec3::ONE } },
+            Keyframe { time: 0.35, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_x(-0.06), scale: Vec3::ONE } },
+            Keyframe { time: 0.70, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_x(0.10), scale: Vec3::ONE } },
+        ],
+    );
+
+    let mut run_tracks = HashMap::new();
+    run_tracks.insert(
+        0,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_x(0.22), scale: Vec3::ONE } },
+            Keyframe { time: 0.25, transform: BoneTransform { translation: Vec3::new(0.0, 0.18, 0.0), rotation: Quat::from_rotation_x(0.28), scale: Vec3::ONE } },
+            Keyframe { time: 0.50, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_x(0.22), scale: Vec3::ONE } },
+        ],
+    );
+
+    let mut jump_tracks = HashMap::new();
+    jump_tracks.insert(
+        0,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform { translation: Vec3::new(0.0, -0.1, 0.0), rotation: Quat::IDENTITY, scale: Vec3::new(1.06, 0.92, 1.06) } },
+            Keyframe { time: 0.35, transform: BoneTransform { translation: Vec3::new(0.0, 0.45, 0.0), rotation: Quat::from_rotation_x(-0.12), scale: Vec3::new(0.94, 1.08, 0.94) } },
+            Keyframe { time: 0.75, transform: BoneTransform::default() },
+        ],
+    );
+
+    let mut attack_tracks = HashMap::new();
+    attack_tracks.insert(
+        2,
+        vec![
+            Keyframe { time: 0.0, transform: BoneTransform { translation: Vec3::ZERO, rotation: Quat::from_rotation_y(-0.55), scale: Vec3::ONE } },
+            Keyframe { time: 0.22, transform: BoneTransform { translation: Vec3::new(0.0, 0.04, 0.12), rotation: Quat::from_rotation_y(0.65), scale: Vec3::new(1.05, 1.0, 1.05) } },
+            Keyframe { time: 0.55, transform: BoneTransform::default() },
+        ],
+    );
+
+    let mut clips = HashMap::new();
+    clips.insert("Idle".into(), AnimationClip { name: "Idle".into(), duration: 2.0, looping: true, tracks: idle_tracks, notifies: Vec::new() });
+    clips.insert("Walk".into(), AnimationClip {
+        name: "Walk".into(), duration: 0.70, looping: true, tracks: walk_tracks,
+        notifies: vec![
+            AnimNotify { time: 0.18, hook_name: "anim.footstep".into(), payload: json!({"foot": "L"}) },
+            AnimNotify { time: 0.52, hook_name: "anim.footstep".into(), payload: json!({"foot": "R"}) },
+        ],
+    });
+    clips.insert("Run".into(), AnimationClip {
+        name: "Run".into(), duration: 0.50, looping: true, tracks: run_tracks,
+        notifies: vec![
+            AnimNotify { time: 0.12, hook_name: "anim.footstep".into(), payload: json!({"foot": "L", "run": true}) },
+            AnimNotify { time: 0.37, hook_name: "anim.footstep".into(), payload: json!({"foot": "R", "run": true}) },
+        ],
+    });
+    clips.insert("Jump".into(), AnimationClip {
+        name: "Jump".into(), duration: 0.75, looping: false, tracks: jump_tracks,
+        notifies: vec![AnimNotify { time: 0.05, hook_name: "anim.jump_takeoff".into(), payload: json!({}) }],
+    });
+    clips.insert("Attack_Slash".into(), AnimationClip {
+        name: "Attack_Slash".into(), duration: 0.55, looping: true, tracks: attack_tracks,
+        notifies: vec![AnimNotify { time: 0.22, hook_name: "anim.attack_hit".into(), payload: json!({"damage": 25}) }],
+    });
+
+    let mut sm = AnimStateMachine::new("Idle");
+    sm.state_clips.insert("Idle".into(), "Idle".into());
+    sm.state_clips.insert("Walk".into(), "Walk".into());
+    sm.state_clips.insert("Run".into(), "Run".into());
+    sm.transitions.push(AnimTransition { from_state: "Idle".into(), to_state: "Walk".into(), condition_param: "Speed".into(), threshold: 0.4, greater_than: true, blend_duration: 0.25 });
+    sm.transitions.push(AnimTransition { from_state: "Walk".into(), to_state: "Idle".into(), condition_param: "Speed".into(), threshold: 0.3, greater_than: false, blend_duration: 0.25 });
+    sm.transitions.push(AnimTransition { from_state: "Walk".into(), to_state: "Run".into(), condition_param: "Speed".into(), threshold: 3.2, greater_than: true, blend_duration: 0.2 });
+    sm.transitions.push(AnimTransition { from_state: "Run".into(), to_state: "Walk".into(), condition_param: "Speed".into(), threshold: 2.8, greater_than: false, blend_duration: 0.2 });
+
+    (base, skeleton, clips, sm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_blendspace1d_ik_and_layered_blending() {
+        let (_, skel, clips, _) = create_demo_mannequin_rig();
+        assert_eq!(skel.bones.len(), 5);
+        assert!(clips.contains_key("Run"));
+        assert!(clips.contains_key("Attack_Slash"));
+
+        let mut bs = BlendSpace1D::new("Locomotion", "Speed");
+        bs.add_sample(0.0, "Idle");
+        bs.add_sample(2.0, "Walk");
+        bs.add_sample(5.0, "Run");
+        let mid_pose = bs.evaluate(3.5, 0.5, &clips, &skel);
+        assert_eq!(mid_pose.len(), 5);
+
+        let attack_pose = sample_clip_normalized(clips.get("Attack_Slash"), 0.4, &skel);
+        let layered = blend_layered_pose(&mid_pose, &attack_pose, &[0.0, 0.0, 1.0, 1.0, 1.0], 1.0);
+        assert_eq!(layered.len(), 5);
+
+        let a = Vec3::new(0.0, 1.0, 0.0);
+        let b = Vec3::new(0.0, 0.5, 0.0);
+        let c = Vec3::new(0.0, 0.0, 0.0);
+        let target = Vec3::new(0.4, 0.3, 0.0);
+        let (nb, nc) = solve_two_bone_ik(a, b, c, target, Vec3::new(0.0, 0.5, 1.0));
+        assert!((nc - target).length() < 1e-3, "End effector should reach target");
+        assert!(((nb - a).length() - 0.5).abs() < 1e-3, "Upper limb length preserved");
+        assert!(((nc - nb).length() - 0.5).abs() < 1e-3, "Lower limb length preserved");
+    }
+}

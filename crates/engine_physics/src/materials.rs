@@ -1,0 +1,249 @@
+//! SI Physical Units, Physical Material Catalog (20+ materials), Pairwise Material Interaction Matrix,
+//! and Exact Geometric Volume / Mass / Compound Center-of-Mass Computation (`engine_physics::materials`).
+
+use crate::ColliderShapeDesc;
+use engine_core::mesh::MeshData;
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::f32::consts::PI;
+
+/// Standard SI physical constants shared across the entire engine (zero duplicated magic numbers).
+pub const STANDARD_GRAVITY_M_S2: f32 = 9.80665;
+pub const WATER_DENSITY_KG_M3: f32 = 1000.0;
+pub const AIR_DENSITY_KG_M3: f32 = 1.225;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MaterialKind {
+    Steel,
+    Iron,
+    Aluminum,
+    Concrete,
+    ReinforcedConcrete,
+    Brick,
+    Stone,
+    Marble,
+    Tuff,
+    WoodLight,
+    WoodHard,
+    Glass,
+    TemperedGlass,
+    Ceramic,
+    Plastic,
+    Rubber,
+    Fabric,
+    Dirt,
+    Sand,
+    Gravel,
+    Asphalt,
+    AsphaltWet,
+    Grass,
+    Mud,
+    Snow,
+    Ice,
+    Water,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImpactEffectProfile {
+    MetalSparks,
+    StoneDust,
+    WoodSplinters,
+    GlassShatter,
+    SoftThud,
+    WaterSplash,
+    MudSpray,
+    SnowPuff,
+}
+
+/// Complete SI physical material definition distinguishing solver properties from destruction/audio/VFX properties.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhysicalMaterial {
+    pub kind: MaterialKind,
+    pub name: String,
+    // --- Solver properties ---
+    pub density_kg_m3: f32,
+    pub static_friction: f32,
+    pub dynamic_friction: f32,
+    pub restitution: f32,
+    pub rolling_resistance: f32,
+    pub damping: f32,
+    // --- Structural / Damage / Destruction properties ---
+    pub yield_strength_mpa: f32,
+    pub fracture_energy_j: f32,
+    pub brittleness: f32, // 0.0 = ductile (steel), 1.0 = brittle (glass)
+    pub energy_absorption: f32,
+    // --- Audio / VFX / Surface properties ---
+    pub effect_profile: ImpactEffectProfile,
+}
+
+impl PhysicalMaterial {
+    pub fn preset(kind: MaterialKind) -> Self {
+        let mk = |name: &str, d, sf, df, r, rr, damp, ys, fe, brit, ea, fx| Self {
+            kind,
+            name: name.into(),
+            density_kg_m3: d,
+            static_friction: sf,
+            dynamic_friction: df,
+            restitution: r,
+            rolling_resistance: rr,
+            damping: damp,
+            yield_strength_mpa: ys,
+            fracture_energy_j: fe,
+            brittleness: brit,
+            energy_absorption: ea,
+            effect_profile: fx,
+        };
+        use ImpactEffectProfile::*;
+        match kind {
+            MaterialKind::Steel => mk("Steel", 7850.0, 0.74, 0.57, 0.35, 0.005, 0.02, 250.0, 4500.0, 0.10, 0.25, MetalSparks),
+            MaterialKind::Iron => mk("Iron", 7870.0, 0.72, 0.55, 0.30, 0.006, 0.03, 210.0, 3200.0, 0.25, 0.30, MetalSparks),
+            MaterialKind::Aluminum => mk("Aluminum", 2700.0, 0.61, 0.47, 0.38, 0.006, 0.03, 95.0, 1800.0, 0.15, 0.35, MetalSparks),
+            MaterialKind::Concrete => mk("Concrete", 2400.0, 0.85, 0.70, 0.15, 0.015, 0.05, 30.0, 900.0, 0.82, 0.55, StoneDust),
+            MaterialKind::ReinforcedConcrete => mk("Reinforced Concrete", 2500.0, 0.85, 0.70, 0.15, 0.015, 0.05, 55.0, 2600.0, 0.55, 0.50, StoneDust),
+            MaterialKind::Brick => mk("Brick", 1920.0, 0.80, 0.65, 0.12, 0.020, 0.06, 18.0, 420.0, 0.85, 0.60, StoneDust),
+            MaterialKind::Stone => mk("Stone", 2650.0, 0.82, 0.68, 0.18, 0.018, 0.05, 45.0, 1400.0, 0.78, 0.50, StoneDust),
+            MaterialKind::Marble => mk("Marble", 2710.0, 0.65, 0.50, 0.25, 0.010, 0.04, 40.0, 1100.0, 0.80, 0.45, StoneDust),
+            MaterialKind::Tuff => mk("Tuff", 1600.0, 0.78, 0.64, 0.10, 0.025, 0.08, 10.0, 260.0, 0.88, 0.68, StoneDust),
+            MaterialKind::WoodLight => mk("Light Wood", 450.0, 0.55, 0.42, 0.22, 0.020, 0.08, 25.0, 160.0, 0.45, 0.58, WoodSplinters),
+            MaterialKind::WoodHard => mk("Hard Wood", 780.0, 0.62, 0.48, 0.25, 0.015, 0.06, 50.0, 420.0, 0.40, 0.50, WoodSplinters),
+            MaterialKind::Glass => mk("Glass", 2500.0, 0.40, 0.25, 0.45, 0.005, 0.02, 33.0, 35.0, 0.98, 0.15, GlassShatter),
+            MaterialKind::TemperedGlass => mk("Tempered Glass", 2500.0, 0.40, 0.25, 0.50, 0.005, 0.02, 120.0, 140.0, 0.95, 0.18, GlassShatter),
+            MaterialKind::Ceramic => mk("Ceramic", 2300.0, 0.50, 0.38, 0.32, 0.008, 0.03, 28.0, 55.0, 0.95, 0.25, GlassShatter),
+            MaterialKind::Plastic => mk("Plastic", 1150.0, 0.42, 0.32, 0.40, 0.012, 0.06, 40.0, 220.0, 0.30, 0.45, SoftThud),
+            MaterialKind::Rubber => mk("Rubber", 1200.0, 1.05, 0.88, 0.78, 0.018, 0.12, 15.0, 600.0, 0.05, 0.35, SoftThud),
+            MaterialKind::Fabric => mk("Fabric", 320.0, 0.68, 0.55, 0.05, 0.080, 0.28, 8.0, 90.0, 0.10, 0.85, SoftThud),
+            MaterialKind::Dirt => mk("Dirt", 1500.0, 0.72, 0.58, 0.06, 0.065, 0.18, 4.0, 120.0, 0.60, 0.82, StoneDust),
+            MaterialKind::Sand => mk("Sand", 1600.0, 0.62, 0.48, 0.03, 0.120, 0.26, 2.0, 80.0, 0.70, 0.92, StoneDust),
+            MaterialKind::Gravel => mk("Gravel", 1750.0, 0.68, 0.54, 0.08, 0.090, 0.20, 5.0, 140.0, 0.75, 0.84, StoneDust),
+            MaterialKind::Asphalt => mk("Asphalt", 2350.0, 0.92, 0.78, 0.14, 0.012, 0.05, 25.0, 750.0, 0.72, 0.58, StoneDust),
+            MaterialKind::AsphaltWet => mk("Wet Asphalt", 2350.0, 0.58, 0.44, 0.10, 0.016, 0.07, 25.0, 750.0, 0.72, 0.62, WaterSplash),
+            MaterialKind::Grass => mk("Grass", 900.0, 0.56, 0.42, 0.08, 0.055, 0.16, 3.0, 80.0, 0.20, 0.80, SoftThud),
+            MaterialKind::Mud => mk("Mud", 1730.0, 0.36, 0.24, 0.02, 0.180, 0.35, 1.5, 50.0, 0.10, 0.95, MudSpray),
+            MaterialKind::Snow => mk("Snow", 400.0, 0.30, 0.20, 0.04, 0.140, 0.30, 1.0, 40.0, 0.35, 0.92, SnowPuff),
+            MaterialKind::Ice => mk("Ice", 917.0, 0.09, 0.04, 0.22, 0.004, 0.01, 6.0, 95.0, 0.90, 0.30, GlassShatter),
+            MaterialKind::Water => mk("Water", WATER_DENSITY_KG_M3, 0.02, 0.01, 0.0, 0.0, 0.40, 0.0, 0.0, 0.0, 0.98, WaterSplash),
+        }
+    }
+}
+
+/// Combined interaction parameters for a specific pair `(A, B)` of materials.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct MaterialInteraction {
+    pub static_friction: f32,
+    pub dynamic_friction: f32,
+    pub restitution: f32,
+    pub rolling_resistance: f32,
+    pub impact_absorption: f32,
+    pub effect: ImpactEffectProfile,
+}
+
+/// Pairwise material interaction resolver with automatic geometric combination + explicit pair overrides
+/// (avoids maintaining a mandatory N×N manual matrix!).
+#[derive(Debug, Clone)]
+pub struct MaterialInteractionMatrix {
+    overrides: HashMap<(MaterialKind, MaterialKind), MaterialInteraction>,
+}
+
+impl Default for MaterialInteractionMatrix {
+    fn default() -> Self {
+        let mut m = Self { overrides: HashMap::new() };
+        // Real-world calibrated pair overrides
+        m.set_override(MaterialKind::Rubber, MaterialKind::Asphalt, MaterialInteraction {
+            static_friction: 1.05, dynamic_friction: 0.90, restitution: 0.25,
+            rolling_resistance: 0.015, impact_absorption: 0.45, effect: ImpactEffectProfile::SoftThud,
+        });
+        m.set_override(MaterialKind::Rubber, MaterialKind::AsphaltWet, MaterialInteraction {
+            static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
+            rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
+        });
+        m.set_override(MaterialKind::Rubber, MaterialKind::Ice, MaterialInteraction {
+            static_friction: 0.10, dynamic_friction: 0.06, restitution: 0.22,
+            rolling_resistance: 0.006, impact_absorption: 0.35, effect: ImpactEffectProfile::SoftThud,
+        });
+        m.set_override(MaterialKind::Rubber, MaterialKind::Mud, MaterialInteraction {
+            static_friction: 0.38, dynamic_friction: 0.26, restitution: 0.05,
+            rolling_resistance: 0.180, impact_absorption: 0.85, effect: ImpactEffectProfile::MudSpray,
+        });
+        m.set_override(MaterialKind::Steel, MaterialKind::Steel, MaterialInteraction {
+            static_friction: 0.74, dynamic_friction: 0.57, restitution: 0.42,
+            rolling_resistance: 0.004, impact_absorption: 0.20, effect: ImpactEffectProfile::MetalSparks,
+        });
+        m.set_override(MaterialKind::Glass, MaterialKind::Stone, MaterialInteraction {
+            static_friction: 0.45, dynamic_friction: 0.32, restitution: 0.20,
+            rolling_resistance: 0.010, impact_absorption: 0.25, effect: ImpactEffectProfile::GlassShatter,
+        });
+        m
+    }
+}
+
+impl MaterialInteractionMatrix {
+    fn canonical(a: MaterialKind, b: MaterialKind) -> (MaterialKind, MaterialKind) {
+        if (a as u32) <= (b as u32) { (a, b) } else { (b, a) }
+    }
+
+    pub fn set_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction) {
+        self.overrides.insert(Self::canonical(a, b), interaction);
+    }
+
+    pub fn resolve(&self, a: MaterialKind, b: MaterialKind) -> MaterialInteraction {
+        if let Some(&ov) = self.overrides.get(&Self::canonical(a, b)) {
+            return ov;
+        }
+        let ma = PhysicalMaterial::preset(a);
+        let mb = PhysicalMaterial::preset(b);
+        MaterialInteraction {
+            static_friction: (ma.static_friction * mb.static_friction).sqrt(),
+            dynamic_friction: (ma.dynamic_friction * mb.dynamic_friction).sqrt(),
+            restitution: ma.restitution.max(mb.restitution) * 0.5 + (ma.restitution * mb.restitution).sqrt() * 0.5,
+            rolling_resistance: (ma.rolling_resistance + mb.rolling_resistance) * 0.5,
+            impact_absorption: (ma.energy_absorption + mb.energy_absorption) * 0.5,
+            effect: if ma.brittleness >= mb.brittleness { ma.effect_profile } else { mb.effect_profile },
+        }
+    }
+}
+
+/// Computes exact geometric volume in `m³` for primitive collider shapes (never approximates with AABB!).
+pub fn compute_shape_volume_m3(shape: &ColliderShapeDesc) -> f32 {
+    match *shape {
+        ColliderShapeDesc::Box { half_extents: [hx, hy, hz] } => (2.0 * hx) * (2.0 * hy) * (2.0 * hz),
+        ColliderShapeDesc::Sphere { radius: r } => (4.0 / 3.0) * PI * r * r * r,
+        ColliderShapeDesc::CapsuleY { half_height: hh, radius: r } => {
+            PI * r * r * (2.0 * hh) + (4.0 / 3.0) * PI * r * r * r
+        }
+        ColliderShapeDesc::CylinderY { half_height: hh, radius: r } => PI * r * r * (2.0 * hh),
+        ColliderShapeDesc::ConeY { half_height: hh, radius: r } => (1.0 / 3.0) * PI * r * r * (2.0 * hh),
+    }
+    .max(1e-5)
+}
+
+/// Computes exact signed volume in `m³` of a closed triangle mesh using divergence theorem (`1/6 Σ v0 · (v1 × v2)`).
+pub fn compute_closed_mesh_volume_m3(mesh: &MeshData) -> f32 {
+    let mut vol6 = 0.0f64;
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        if i0 < mesh.vertices.len() && i1 < mesh.vertices.len() && i2 < mesh.vertices.len() {
+            let v0 = Vec3::from_array(mesh.vertices[i0].position).as_dvec3();
+            let v1 = Vec3::from_array(mesh.vertices[i1].position).as_dvec3();
+            let v2 = Vec3::from_array(mesh.vertices[i2].position).as_dvec3();
+            vol6 += v0.dot(v1.cross(v2));
+        }
+    }
+    (vol6.abs() / 6.0) as f32
+}
+
+/// Aggregates total mass and combined center-of-mass for multi-material compound objects (e.g. chassis + engine + wheels).
+pub fn compute_compound_mass_and_com(parts: &[(Vec3, f32)]) -> (f32, Vec3) {
+    let mut total_mass = 0.0f32;
+    let mut weighted_pos = Vec3::ZERO;
+    for &(local_com, mass) in parts {
+        let m = mass.max(0.0);
+        total_mass += m;
+        weighted_pos += local_com * m;
+    }
+    if total_mass <= 1e-6 {
+        (0.0, Vec3::ZERO)
+    } else {
+        (total_mass, weighted_pos / total_mass)
+    }
+}

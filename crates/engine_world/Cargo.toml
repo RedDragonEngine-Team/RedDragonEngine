@@ -1,0 +1,14 @@
+[package]
+name = "engine_world"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+rand.workspace = true
+anyhow.workspace = true
+earcutr.workspace = true

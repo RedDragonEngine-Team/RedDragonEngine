@@ -1,0 +1,833 @@
+//! Pure-Rust WGSL -> SPIR-V shader compiler using `naga` (zero external glslc SDK required!).
+//! Contains:
+//! 1. Unified 3D Scene Shader (PBR Metallic-Roughness + Dynamic GI + Unreal Viewport Modes + PS1-to-PS5 toggles)
+//! 2. Native Vulkan egui Overlay Shader for the Unreal-style Editor UI
+
+use anyhow::Result;
+
+pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::ShaderStage) -> Result<Vec<u32>> {
+    let module = naga::front::wgsl::parse_str(wgsl_src)
+        .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(wgsl_src)))?;
+    let info = naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::PUSH_CONSTANT,
+    )
+    .validate(&module)
+    .map_err(|e| anyhow::anyhow!("WGSL validation error: {:?}", e))?;
+
+    let options = naga::back::spv::Options {
+        lang_version: (1, 3),
+        flags: naga::back::spv::WriterFlags::empty(),
+        ..Default::default()
+    };
+    let pipeline_opts = naga::back::spv::PipelineOptions {
+        shader_stage: stage,
+        entry_point: entry_point.to_string(),
+    };
+    let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
+        .map_err(|e| anyhow::anyhow!("SPIR-V codegen error: {:?}", e))?;
+    Ok(spv)
+}
+
+/// Unified Vulkan 3D PBR + Dynamic GI + Viewport Modes + PS1-to-PS5 WGSL Shader.
+/// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
+pub const SCENE_WGSL: &str = r#"
+struct SceneUniforms {
+    view_proj: mat4x4<f32>,
+    light_view_proj: mat4x4<f32>,
+    sun_dir_int: vec4<f32>,  // xyz=sun_dir, w=sun_intensity
+    sky_gi: vec4<f32>,       // xyz=sky_color, w=gi_intensity
+    ground_ps1: vec4<f32>,   // xyz=ground_bounce, w=ps1_color_levels
+    cam_pos_exp: vec4<f32>,  // xyz=camera_pos, w=exposure
+    mode_snap: vec4<f32>,                 // x=view_mode, y=ps1_vertex_snap, z=time, w=local_light_count
+    point_pos_rad: array<vec4<f32>, 8>,   // xyz=pos, w=radius
+    point_col_int: array<vec4<f32>, 8>,   // xyz=color, w=intensity
+    point_dir_type: array<vec4<f32>, 8>,  // xyz=forward dir, w=type (0=Point, 1=Spot, 2=Rect)
+    point_spot_rect: array<vec4<f32>, 8>, // x=cos(inner), y=cos(outer), z=rect_w, w=rect_h
+    post_fx: vec4<f32>,                   // x=bloom, y=vignette, z=saturation, w=crt_scanlines
+    gi_px: vec4<f32>,                   // xyz=+X bounce RGB, w=gi_quality (0=Low,1=Med,2=High,3=Ultra)
+    gi_nx: vec4<f32>,                   // xyz=-X bounce RGB, w=fog_density
+    gi_pz: vec4<f32>,                     // xyz=+Z bounce RGB, w=gi_bounce_strength
+    gi_nz: vec4<f32>,                     // xyz=-Z bounce RGB, w=gi_ao_strength
+    local_shadow_vp: array<mat4x4<f32>, 3>, // Atlas Tiles 1, 2, 3 shadow view-proj matrices
+    local_shadow_idx: vec4<f32>,          // xyz=local light index for tile 1,2,3 (-1 if none), w=active count
+    sun_color_sh: vec4<f32>,              // xyz=directional sun RGB color, w=1.0 if sun casts shadows else 0.0
+    character_contact_ao: vec4<f32>,      // xyz=active player foot world position, w=contact shadow strength (0..1)
+};
+
+@group(0) @binding(0)
+var<uniform> scene: SceneUniforms;
+
+@group(0) @binding(1)
+var shadow_map: texture_depth_2d;
+
+@group(0) @binding(2)
+var shadow_sampler: sampler_comparison;
+
+@group(0) @binding(3)
+var albedo_tex: texture_2d<f32>;
+
+@group(0) @binding(4)
+var albedo_sampler: sampler;
+
+@group(0) @binding(5)
+var normal_tex: texture_2d<f32>;
+
+@group(0) @binding(6)
+var mr_tex: texture_2d<f32>;
+
+@group(0) @binding(7)
+var emissive_tex: texture_2d<f32>;
+
+struct SkinningUniform {
+    bones: array<mat4x4<f32>, 64>,
+    flags: vec4<u32>,
+};
+
+@group(0) @binding(8)
+var<uniform> skin: SkinningUniform;
+
+struct ObjectPush {
+    model: mat4x4<f32>,
+    base_color: vec4<f32>,
+    pbr_params: vec4<f32>,     // x=metallic, y=roughness, z=emissive_strength, w=ao
+    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (0=Lit,1=Unlit,2=ClearCoat,3=Subsurface)
+};
+
+var<push_constant> obj: ObjectPush;
+
+struct VsIn {
+    @location(0) pos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
+struct VsOut {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) world_pos: vec3<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
+@vertex
+fn vs_main(in: VsIn) -> VsOut {
+    var out: VsOut;
+    let wp = obj.model * vec4<f32>(in.pos, 1.0);
+    var clip = scene.view_proj * wp;
+
+    // Optional PS1 retro vertex snapping (0.0 = smooth PS5/PC, >0 = PS1 grid snap)
+    if (scene.mode_snap.y > 1.0 && abs(clip.w) > 0.0001) {
+        let grid = scene.mode_snap.y;
+        let ndc = clip.xy / clip.w;
+        let snapped = floor(ndc * grid + 0.5) / grid;
+        clip.x = snapped.x * clip.w;
+        clip.y = snapped.y * clip.w;
+    }
+
+    out.clip_pos = clip;
+    out.world_pos = wp.xyz;
+    let n3 = (obj.model * vec4<f32>(in.normal, 0.0)).xyz;
+    out.world_normal = normalize(n3 + vec3<f32>(0.0, 0.0001, 0.0));
+    out.uv = in.uv;
+    out.color = in.color;
+    return out;
+}
+
+fn pc_exp_or_default(e: f32) -> f32 {
+    return max(e, 0.05);
+}
+
+fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
+    let a = 2.51;
+    let b = 0.03;
+    let c = 2.43;
+    let d = 0.59;
+    let e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
+    return pow(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
+}
+
+fn sample_ambient_cube(dir: vec3<f32>) -> vec3<f32> {
+    let n2 = dir * dir;
+    let cx = select(scene.gi_nx.xyz, scene.gi_px.xyz, dir.x >= 0.0);
+    let cy = select(scene.ground_ps1.xyz, scene.sky_gi.xyz, dir.y >= 0.0);
+    let cz = select(scene.gi_nz.xyz, scene.gi_pz.xyz, dir.z >= 0.0);
+    return cx * n2.x + cy * n2.y + cz * n2.z;
+}
+
+// Physical Cook-Torrance GGX Microfacet PBR functions (UE5 / Filament standard)
+const PI: f32 = 3.14159265;
+
+fn d_ggx(ndh: f32, roughness: f32) -> f32 {
+    let a = roughness * roughness;
+    let a2 = a * a;
+    let denom = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * denom * denom, 0.0001);
+}
+
+fn g_schlick_ggx(ndv: f32, roughness: f32) -> f32 {
+    let r = roughness + 1.0;
+    let k = (r * r) * 0.125;
+    return ndv / max(ndv * (1.0 - k) + k, 0.0001);
+}
+
+fn g_smith(ndv: f32, ndl: f32, roughness: f32) -> f32 {
+    return g_schlick_ggx(ndv, roughness) * g_schlick_ggx(ndl, roughness);
+}
+
+fn f_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
+    let t = clamp(1.0 - cos_theta, 0.0, 1.0);
+    let t2 = t * t;
+    return f0 + (vec3<f32>(1.0) - f0) * (t2 * t2 * t);
+}
+
+fn f_schlick_roughness(cos_theta: f32, f0: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let t = clamp(1.0 - cos_theta, 0.0, 1.0);
+    let t2 = t * t;
+    let max_f = max(vec3<f32>(1.0 - roughness), f0);
+    return f0 + (max_f - f0) * (t2 * t2 * t);
+}
+
+// Jiménez / GTAO Multi-Bounce Colored Ambient Occlusion (keeps shadowed crevices rich & realistic!)
+fn gtao_multi_bounce(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let a =  2.0404 * albedo - vec3<f32>(0.3324);
+    let b = -4.7951 * albedo + vec3<f32>(0.6417);
+    let c =  2.7552 * albedo + vec3<f32>(0.6903);
+    return max(vec3<f32>(ao), ((ao * a + b) * ao + c) * ao);
+}
+
+// Lagarde / Frostbite Specular Occlusion (prevents fake bright specular inside dark occluded corners)
+fn compute_specular_occlusion(ndv: f32, ao: f32, roughness: f32) -> f32 {
+    return clamp(pow(ndv + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
+}
+
+// Fast per-pixel Interleaved Gradient Noise (for noise-free rotated Poisson soft shadows!)
+fn ign_noise(pixel: vec2<f32>) -> f32 {
+    let m = vec3<f32>(0.06711056, 0.00583715, 52.9829189);
+    return fract(m.z * fract(dot(pixel, m.xy)));
+}
+
+fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
+    // Tile 0 of the 2x2 2048x2048 Shadow Atlas: UV in [0.0..0.5, 0.0..0.5]
+    let bias_pos = world_pos + normal * 0.016;
+    let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
+    let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
+    let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+    let depth = ndc.z;
+    if (uv01.x < 0.004 || uv01.x > 0.996 || uv01.y < 0.004 || uv01.y > 0.996 || depth <= 0.0 || depth >= 1.0) {
+        return vec2<f32>(1.0, 1.0);
+    }
+    let uv = uv01 * 0.5;
+    let slope_bias = max(0.0022 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.0007);
+    let ref_z = depth - slope_bias;
+    let texel = 1.0 / 2048.0;
+    let quality = scene.gi_px.w;
+
+    // Low (iGPU): ultra-fast 1-tap shadow
+    if (quality < 0.5) {
+        let s = textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
+        return vec2<f32>(s, mix(0.72, 1.0, s));
+    }
+
+    // Per-pixel rotated Poisson disk (smooth cinema penumbra without grid artifacts!)
+    let angle = ign_noise(clip_xy) * 6.2831853;
+    let ca = cos(angle);
+    let sa = sin(angle);
+
+    var poisson: array<vec2<f32>, 12> = array<vec2<f32>, 12>(
+        vec2<f32>(-0.326, -0.406), vec2<f32>(-0.840, -0.074),
+        vec2<f32>(-0.696,  0.457), vec2<f32>(-0.203,  0.621),
+        vec2<f32>( 0.962, -0.195), vec2<f32>( 0.473, -0.480),
+        vec2<f32>( 0.519,  0.767), vec2<f32>( 0.185, -0.893),
+        vec2<f32>( 0.507,  0.064), vec2<f32>( 0.896,  0.412),
+        vec2<f32>(-0.322, -0.933), vec2<f32>(-0.792, -0.598),
+    );
+
+    let taps = select(select(4u, 8u, quality >= 1.5), 12u, quality >= 2.5);
+    let spread = select(1.6, 2.2, quality >= 1.5) * texel;
+    var vis = 0.0;
+    var wide_vis = 0.0;
+    for (var i: u32 = 0u; i < taps; i = i + 1u) {
+        let p = poisson[i];
+        let rot = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+        let suv = clamp(uv + rot * spread, vec2<f32>(0.001), vec2<f32>(0.499));
+        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+        if (i < 4u) {
+            let wuv = clamp(uv + rot * (texel * 8.0), vec2<f32>(0.001), vec2<f32>(0.499));
+            wide_vis = wide_vis + textureSampleCompare(shadow_map, shadow_sampler, wuv, ref_z - 0.002);
+        }
+    }
+    let direct_vis = vis / f32(taps);
+    let macro_ao = mix(0.28, 1.0, wide_vis * 0.25);
+    return vec2<f32>(direct_vis, macro_ao);
+}
+
+// Dynamic Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!
+fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f32>, slot: u32, clip_xy: vec2<f32>) -> f32 {
+    let vp = scene.local_shadow_vp[slot];
+    let bias_pos = world_pos + normal * 0.04;
+    let light_clip = vp * vec4<f32>(bias_pos, 1.0);
+    if (light_clip.w <= 0.05) {
+        return 1.0;
+    }
+    let ndc = light_clip.xyz / light_clip.w;
+    let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+    let depth = ndc.z;
+    if (uv01.x < 0.008 || uv01.x > 0.992 || uv01.y < 0.008 || uv01.y > 0.992 || depth <= 0.0 || depth >= 1.0) {
+        return 1.0;
+    }
+    // Tile 1 -> (0.5, 0.0), Tile 2 -> (0.0, 0.5), Tile 3 -> (0.5, 0.5)
+    let tile_off = select(
+        select(vec2<f32>(0.5, 0.0), vec2<f32>(0.0, 0.5), slot == 1u),
+        vec2<f32>(0.5, 0.5),
+        slot == 2u,
+    );
+    let uv = tile_off + uv01 * 0.5;
+    let slope_bias = max(0.0028 * (1.0 - max(dot(normal, ldir), 0.0)), 0.0009);
+    let ref_z = depth - slope_bias;
+    let quality = scene.gi_px.w;
+    if (quality < 0.5) {
+        return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
+    }
+    let texel = 1.0 / 2048.0;
+    let angle = ign_noise(clip_xy + vec2<f32>(f32(slot) * 17.0, 9.0)) * 6.2831853;
+    let ca = cos(angle);
+    let sa = sin(angle);
+    var p4: array<vec2<f32>, 4> = array<vec2<f32>, 4>(
+        vec2<f32>(-0.45, -0.45), vec2<f32>( 0.45, -0.45),
+        vec2<f32>(-0.45,  0.45), vec2<f32>( 0.45,  0.45),
+    );
+    let min_b = tile_off + vec2<f32>(0.001);
+    let max_b = tile_off + vec2<f32>(0.499);
+    var vis = 0.0;
+    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
+        let p = p4[k];
+        let rot = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+        let suv = clamp(uv + rot * (texel * 2.0), min_b, max_b);
+        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+    }
+    return vis * 0.25;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let mode = u32(scene.mode_snap.x + 0.5);
+    let n_geom = normalize(in.world_normal);
+    let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
+    let raw_albedo = obj.base_color.rgb * in.color.rgb * tex_sample.rgb;
+    let alpha = clamp(obj.base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
+    if (alpha < 0.02) {
+        discard;
+    }
+
+    // Tangent-space Normal Map perturbation (supports BOTH RGBA8 RGB and BC5 2-channel XY normal maps!)
+    let gi_quality = scene.gi_px.w;
+    let n_raw = textureSample(normal_tex, albedo_sampler, in.uv).rgb;
+    let n_xy = n_raw.xy * 2.0 - vec2<f32>(1.0);
+    let n_z = select(n_raw.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(n_xy, n_xy))), n_raw.z < 0.05);
+    let n_sample = vec3<f32>(n_xy, n_z);
+    var n = n_geom;
+    if (abs(n_sample.x) > 0.025 || abs(n_sample.y) > 0.025) {
+        let dp1 = dpdx(in.world_pos);
+        let dp2 = dpdy(in.world_pos);
+        let duv1 = dpdx(in.uv);
+        let duv2 = dpdy(in.uv);
+        let dp2perp = cross(dp2, n_geom);
+        let dp1perp = cross(n_geom, dp1);
+        let t_vec = dp2perp * duv1.x + dp1perp * duv2.x;
+        let b_vec = dp2perp * duv1.y + dp1perp * duv2.y;
+        let invmax = inverseSqrt(max(dot(t_vec, t_vec), dot(b_vec, b_vec)) + 1e-6);
+        let t_n = t_vec * invmax;
+        let b_n = b_vec * invmax;
+        n = normalize(t_n * n_sample.x + b_n * n_sample.y + n_geom * max(n_sample.z, 0.1));
+    }
+
+    // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
+    let mr_sample = textureSample(mr_tex, albedo_sampler, in.uv);
+    let emissive_sample = srgb_to_linear(textureSample(emissive_tex, albedo_sampler, in.uv).rgb);
+
+    // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
+    let albedo = srgb_to_linear(raw_albedo);
+
+    // 1 = Unlit viewport mode OR Material Unlit shading model
+    let shading_model = u32(obj.emissive_flags.w + 0.5);
+    if (shading_model == 2u) {
+        // Dedicated Niagara Volumetric Soft-Glow Particle Shader (radial falloff + organic flame turbulence + HDR core)
+        let centered = in.uv * 2.0 - vec2<f32>(1.0, 1.0);
+        let t_anim = scene.mode_snap.z * 3.8;
+        let wisp = sin(centered.x * 5.2 + t_anim + in.world_pos.y * 4.0)
+                 * cos(centered.y * 4.8 - t_anim * 0.8 + in.world_pos.x * 3.5) * 0.14;
+        let dist = clamp(length(centered) + wisp, 0.0, 1.0);
+        let radial = pow(max(1.0 - dist, 0.0), 1.85);
+        let p_alpha = clamp(in.color.a * radial, 0.0, 1.0);
+        if (p_alpha < 0.025) {
+            discard;
+        }
+        let core_boost = 1.0 + pow(max(1.0 - dist, 0.0), 3.5) * 1.45;
+        let hdr_col = srgb_to_linear(in.color.rgb) * core_boost * scene.cam_pos_exp.w;
+        return vec4<f32>(linear_to_srgb(aces_tonemap(hdr_col)), p_alpha);
+    }
+    if (mode == 1u || shading_model == 1u) {
+        let unlit_col = albedo + srgb_to_linear(obj.emissive_flags.xyz) * obj.pbr_params.z;
+        return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
+    }
+    // 2 = Wireframe
+    if (mode == 2u) {
+        return vec4<f32>(0.22, 0.88, 1.0, 1.0);
+    }
+    // 4 = World Normals
+    if (mode == 4u) {
+        return vec4<f32>(n * 0.5 + 0.5, 1.0);
+    }
+    // 5 = Depth Buffer visualization
+    if (mode == 5u) {
+        let d = clamp(in.clip_pos.z * 20.0, 0.0, 1.0);
+        let vis = 1.0 - d;
+        return vec4<f32>(vis, vis, vis, 1.0);
+    }
+
+    // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7)
+    let base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
+    let metallic = clamp(obj.pbr_params.x * mr_sample.b, 0.0, 1.0);
+    let roughness = clamp(obj.pbr_params.y * mr_sample.g, 0.06, 1.0);
+    let mat_ao = clamp(obj.pbr_params.w, 0.1, 1.0);
+
+    let l = normalize(scene.sun_dir_int.xyz);
+    let v = normalize(scene.cam_pos_exp.xyz - in.world_pos);
+    let h = normalize(l + v);
+
+    let ndl = max(dot(n, l), 0.0);
+    let ndh = max(dot(n, h), 0.0);
+    let ndv = max(dot(n, v), 0.001);
+    let hdv = max(dot(h, v), 0.0);
+
+    // Physical Cook-Torrance GGX Microfacet Direct Sun Lighting (in true Linear HDR space!)
+    let f0 = mix(vec3<f32>(0.04), base_albedo, metallic);
+    let f_sun = f_schlick(hdv, f0);
+    let d_term = d_ggx(ndh, roughness);
+    let g_term = g_smith(ndv, max(ndl, 0.001), roughness);
+    let spec_sun = (d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
+    let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
+    var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;
+
+    // Subsurface Scattering wrap lighting (shading_model == 3)
+    if (shading_model == 3u) {
+        let wrap = max((dot(n, l) + 0.45) / 1.45, 0.0);
+        let back_scatter = pow(max(dot(v, -l), 0.0), 3.0) * 0.35;
+        diff_sun = kd_sun * base_albedo * (1.0 / PI) * (wrap + back_scatter);
+    }
+
+    let sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
+    let shadow_vis = select(1.0, sh_res.x, scene.sun_color_sh.w > 0.5);
+    let macro_ao = select(1.0, sh_res.y, scene.sun_color_sh.w > 0.5);
+    let horizon_fade = smoothstep(-0.08, 0.08, l.y);
+    let sun_col = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0)));
+    let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
+    var direct = (diff_sun + spec_sun * ndl) * sun_radiance * shadow_vis;
+
+    // ClearCoat secondary dielectric GGX lobe (shading_model == 2)
+    if (shading_model == 2u) {
+        let cc_d = d_ggx(ndh, 0.08);
+        let cc_f = f_schlick(hdv, vec3<f32>(0.04));
+        let cc_g = g_smith(ndv, max(ndl, 0.001), 0.08);
+        let cc_spec = (cc_d * cc_g * cc_f) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
+        direct = direct + cc_spec * ndl * sun_radiance * shadow_vis * 0.75;
+    }
+
+    // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
+    let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
+    for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
+        let lp = scene.point_pos_rad[i].xyz;
+        let rad = max(scene.point_pos_rad[i].w, 0.1);
+        let ltype = u32(scene.point_dir_type[i].w + 0.5);
+        let lfwd = normalize(scene.point_dir_type[i].xyz + vec3<f32>(0.0, 0.0001, 0.0));
+
+        // For Rect Light (type == 2): clamp fragment onto light rectangle plane for soft area illumination!
+        var sample_pos = lp;
+        var area_boost = 1.0;
+        if (ltype == 2u) {
+            let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(lfwd.y) > 0.95);
+            let r_right = normalize(cross(up_ref, lfwd));
+            let r_up = normalize(cross(lfwd, r_right));
+            let half_w = max(scene.point_spot_rect[i].z * 0.5, 0.05);
+            let half_h = max(scene.point_spot_rect[i].w * 0.5, 0.05);
+            let rel = in.world_pos - lp;
+            let cx = clamp(dot(rel, r_right), -half_w, half_w);
+            let cy = clamp(dot(rel, r_up), -half_h, half_h);
+            sample_pos = lp + r_right * cx + r_up * cy;
+            area_boost = 1.25;
+        }
+
+        let to_l = sample_pos - in.world_pos;
+        let dist = length(to_l);
+        if (dist < rad) {
+            let ldir = to_l / max(dist, 0.001);
+            var att = pow(1.0 - dist / rad, 2.0) / (1.0 + dist * dist * 0.16);
+
+            // Spot Light (type == 1): smoothstep inner/outer cone falloff!
+            if (ltype == 1u) {
+                let cos_ang = dot(-ldir, lfwd);
+                let cos_inner = scene.point_spot_rect[i].x;
+                let cos_outer = scene.point_spot_rect[i].y;
+                att = att * smoothstep(cos_outer, cos_inner, cos_ang);
+            } else if (ltype == 2u) {
+                // Rect Light is one-sided along its forward normal
+                let front = max(dot(-ldir, lfwd), 0.0);
+                att = att * smoothstep(0.0, 0.25, front) * area_boost;
+            }
+
+            if (att > 0.0005) {
+                // Sample real-time Shadow Atlas if this local light owns tile 1, 2, or 3!
+                var local_vis = 1.0;
+                let fi = f32(i);
+                if (abs(scene.local_shadow_idx.x - fi) < 0.25) {
+                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 0u, in.clip_pos.xy);
+                } else if (abs(scene.local_shadow_idx.y - fi) < 0.25) {
+                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 1u, in.clip_pos.xy);
+                } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
+                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
+                }
+
+                let p_ndl = max(dot(n, ldir), 0.0);
+                let p_h = normalize(ldir + v);
+                let p_ndh = max(dot(n, p_h), 0.0);
+                let p_hdv = max(dot(p_h, v), 0.0);
+                let p_f = f_schlick(p_hdv, f0);
+                let eff_r = select(roughness, max(roughness, 0.22), ltype == 2u);
+                let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f)
+                    / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
+                let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);
+                let p_col = srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * local_vis * PI * 1.35;
+                direct = direct + (p_kd * base_albedo * (1.0 / PI) * p_ndl + p_spec * p_ndl) * p_col;
+            }
+        }
+    }
+
+    // Photorealistic Multi-Scale Ambient Occlusion (Noise-Free Deep Vaults, Arches & Sky Occlusion!)
+    let ao_str = clamp(scene.gi_nz.w, 0.0, 1.0);
+    let height_ao = mix(1.0, clamp(0.58 + in.world_pos.y * 0.09, 0.48, 1.0), ao_str * 0.65);
+    let geom_macro_ao = mix(1.0, macro_ao, ao_str);
+
+    // Smooth analytic sky & underside occlusion (zero 2x2 quad-derivative noise!)
+    let sky_vis = clamp(n_geom.y * 0.5 + 0.5, 0.0, 1.0);
+    let sky_occ = mix(1.0, mix(0.46, 1.0, sky_vis), ao_str * 0.85);
+
+    // UE5-style Analytical Character Capsule & Foot Contact Shadow (anchors character firmly to any floor!)
+    var char_contact = 1.0;
+    if (scene.character_contact_ao.w > 0.01 && n_geom.y > 0.45) {
+        let foot = scene.character_contact_ao.xyz;
+        let dy = foot.y - in.world_pos.y;
+        if (dy > -0.10 && dy < 2.2) {
+            let d_xz = length(in.world_pos.xz - foot.xz);
+            let h_fade = exp(-max(dy, 0.0) * 1.35);
+            let core_ao = 1.0 - 0.68 * exp(-(d_xz * d_xz) / (0.24 * 0.24)) * h_fade;
+            let soft_ao = 1.0 - 0.34 * exp(-(d_xz * d_xz) / (0.62 * 0.62)) * h_fade;
+            char_contact = mix(1.0, core_ao * soft_ao, scene.character_contact_ao.w);
+        }
+    }
+    direct = direct * mix(1.0, char_contact, 0.72);
+    let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
+
+    // 7 = Ambient Occlusion Only Debug View
+    if (mode == 7u) {
+        return vec4<f32>(vec3<f32>(scalar_ao), 1.0);
+    }
+
+    // Jiménez Multi-Bounce Colored AO + Lagarde Specular Occlusion
+    let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
+    let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
+
+    // 6-Axis Directional Irradiance (in Linear space, balanced so shadows have deep dramatic relief!)
+    let f_ibl = f_schlick_roughness(ndv, f0, roughness);
+    let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
+    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * 0.58;
+    let ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao;
+
+    let refl = reflect(-v, n);
+    let ibl_env = srgb_to_linear(sample_ambient_cube(refl));
+    let ibl_sun = pow(max(dot(refl, l), 0.0), mix(64.0, 4.0, roughness)) * scene.sun_dir_int.w * 0.35;
+    let ibl_spec = (ibl_env * 0.85 + vec3<f32>(ibl_sun)) * f_ibl * (1.0 - roughness * 0.72) * scene.sky_gi.w * spec_occ;
+
+    // 6 = GI & Indirect Only Debug View (UE5 Lumen Overview!)
+    if (mode == 6u) {
+        let gi_vis = linear_to_srgb(aces_tonemap((gi_irrad * colored_ao + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w)));
+        return vec4<f32>(gi_vis, 1.0);
+    }
+
+    // Emissive RGB contribution (modulated by optional emissive_tex)
+    let emissive = srgb_to_linear(obj.emissive_flags.xyz) * emissive_sample * obj.pbr_params.z;
+
+    // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
+    var color = (direct + ambient_gi + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
+
+    // Atmospheric Aerial Perspective & Sun In-Scattering Haze (High/Ultra)
+    let fog_d = scene.gi_nx.w;
+    if (gi_quality >= 1.5 && fog_d > 0.0002 && mode == 0u) {
+        let cam_dist = length(scene.cam_pos_exp.xyz - in.world_pos);
+        let fog_f = clamp(1.0 - exp(-cam_dist * fog_d), 0.0, 0.55);
+        let sun_scatter = pow(max(dot(-v, l), 0.0), 6.0) * 0.38;
+        let fog_col = srgb_to_linear(scene.sky_gi.xyz) * 0.65 + vec3<f32>(1.0, 0.84, 0.58) * sun_scatter;
+        color = mix(color, fog_col, fog_f);
+    }
+    if (abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
+        let gx = abs(fract(in.world_pos.x + 0.5) - 0.5);
+        let gz = abs(fract(in.world_pos.z + 0.5) - 0.5);
+        let line = 1.0 - smoothstep(0.015, 0.035, min(gx, gz));
+        let fade = clamp(1.0 - length(in.world_pos.xz - scene.cam_pos_exp.xz) / 38.0, 0.0, 1.0);
+        color = mix(color, vec3<f32>(0.18, 0.21, 0.26), line * fade * 0.32);
+    }
+    // Real-time Post-Processing: HDR Bloom glow + ACES Filmic Tone Mapping + Linear->sRGB + Saturation
+    let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (luma > 1.0 && scene.post_fx.x > 0.001) {
+        color = color + color * (luma - 1.0) * scene.post_fx.x;
+    }
+    color = aces_tonemap(color);
+    color = linear_to_srgb(color);
+
+    let grey = vec3<f32>(dot(color, vec3<f32>(0.299, 0.587, 0.114)));
+    color = clamp(mix(grey, color, max(scene.post_fx.z, 0.0)), vec3<f32>(0.0), vec3<f32>(1.0));
+
+    if (scene.post_fx.w > 0.01) {
+        let scan = 1.0 - scene.post_fx.w * (0.5 + 0.5 * sin(in.clip_pos.y * 3.14159));
+        color = color * scan;
+    }
+
+    // Optional PS1 color quantization
+    if (scene.ground_ps1.w > 1.0) {
+        let levels = scene.ground_ps1.w;
+        color = floor(color * levels + 0.5) / levels;
+    }
+
+    return vec4<f32>(color, alpha);
+}
+"#;
+
+/// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> Sun Disk + PS1 banding).
+pub const SKY_WGSL: &str = r#"
+struct SceneUniforms {
+    view_proj: mat4x4<f32>,
+    light_view_proj: mat4x4<f32>,
+    sun_dir_int: vec4<f32>,
+    sky_gi: vec4<f32>,
+    ground_ps1: vec4<f32>,
+    cam_pos_exp: vec4<f32>,
+    mode_snap: vec4<f32>,
+    point_pos_rad: array<vec4<f32>, 8>,
+    point_col_int: array<vec4<f32>, 8>,
+    point_dir_type: array<vec4<f32>, 8>,
+    point_spot_rect: array<vec4<f32>, 8>,
+    post_fx: vec4<f32>,
+    gi_px: vec4<f32>,
+    gi_nx: vec4<f32>,
+    gi_pz: vec4<f32>,
+    gi_nz: vec4<f32>,
+    local_shadow_vp: array<mat4x4<f32>, 3>,
+    local_shadow_idx: vec4<f32>,
+};
+
+@group(0) @binding(0)
+var<uniform> scene: SceneUniforms;
+
+struct SkyPush {
+    inv_view_proj: mat4x4<f32>,
+};
+var<push_constant> sky_pc: SkyPush;
+
+struct SkyOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_sky(@builtin(vertex_index) vid: u32) -> SkyOut {
+    var pts = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>( 3.0, -1.0),
+        vec2<f32>(-1.0,  3.0),
+    );
+    var out: SkyOut;
+    let p = pts[vid];
+    out.pos = vec4<f32>(p, 0.9999, 1.0);
+    out.ndc = p;
+    return out;
+}
+
+@fragment
+fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
+    let far_h = sky_pc.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
+    let world_far = far_h.xyz / max(abs(far_h.w), 0.0001);
+    let dir = normalize(world_far - scene.cam_pos_exp.xyz);
+
+    let up = clamp(dir.y, 0.0, 1.0);
+    let horizon = vec3<f32>(0.72, 0.84, 0.96);
+    let zenith = vec3<f32>(0.15, 0.42, 0.85);
+    let ground = vec3<f32>(0.18, 0.19, 0.22);
+
+    var col = select(
+        mix(horizon, ground, clamp(-dir.y * 3.0, 0.0, 1.0)),
+        mix(horizon, zenith, pow(up, 0.52)),
+        dir.y >= 0.0,
+    );
+
+    // Subtle procedural volumetric cloud wisps in the upper sky
+    if (dir.y > 0.04) {
+        let cu = dir.xz / (dir.y + 0.18) * 1.8 + vec2<f32>(scene.mode_snap.z * 0.015, 0.0);
+        let c1 = sin(cu.x * 2.1 + cos(cu.y * 1.7)) * cos(cu.y * 2.3 - sin(cu.x * 1.4));
+        let cloud = smoothstep(0.32, 0.85, c1 * 0.5 + 0.5) * smoothstep(0.04, 0.28, dir.y);
+        col = mix(col, vec3<f32>(0.96, 0.97, 0.99), cloud * 0.42);
+    }
+
+    // Sun disk & atmospheric halo
+    let sun_dir = normalize(scene.sun_dir_int.xyz);
+    let sdot = max(dot(dir, sun_dir), 0.0);
+    let halo = pow(sdot, 12.0) * 0.42;
+    let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8;
+    col = col + vec3<f32>(1.0, 0.95, 0.82) * (halo + disk);
+
+    // Optional PS1 sky banding
+    if (scene.ground_ps1.w > 1.0) {
+        let levels = scene.ground_ps1.w;
+        col = floor(col * levels + 0.5) / levels;
+    }
+    return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+}
+"#;
+
+/// Resident Evil (GameCube) Pre-Rendered Background + Z-Depth Mask Occlusion Shader.
+/// Renders a 2D pre-rendered room plate AND writes its matching depth-mask value to `frag_depth`,
+/// allowing 3D characters to walk *behind* foreground pillars/furniture in hardware Vulkan Z-buffer!
+pub const PRERENDERED_WGSL: &str = r#"
+@group(0) @binding(0) var bg_plate: texture_2d<f32>;
+@group(0) @binding(1) var depth_plate: texture_2d<f32>;
+@group(0) @binding(2) var plate_sampler: sampler;
+
+struct PreOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_prerendered(@builtin(vertex_index) vid: u32) -> PreOut {
+    var pts = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>( 3.0, -1.0),
+        vec2<f32>(-1.0,  3.0),
+    );
+    var out: PreOut;
+    let p = pts[vid];
+    out.pos = vec4<f32>(p, 0.5, 1.0);
+    out.uv = vec2<f32>(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+    return out;
+}
+
+struct FragOut {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn fs_prerendered(in: PreOut) -> FragOut {
+    let col = textureSample(bg_plate, plate_sampler, in.uv);
+    let d = textureSample(depth_plate, plate_sampler, in.uv).r;
+    var out: FragOut;
+    out.color = vec4<f32>(col.rgb, 1.0);
+    out.depth = clamp(d, 0.01, 0.9999);
+    return out;
+}
+"#;
+
+/// Depth-only Vulkan Shadow Map vertex shader.
+pub const SHADOW_WGSL: &str = r#"
+struct ShadowPush {
+    light_mvp: mat4x4<f32>,
+};
+var<push_constant> spc: ShadowPush;
+
+struct VsIn {
+    @location(0) pos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+};
+
+@vertex
+fn vs_shadow(in: VsIn) -> @builtin(position) vec4<f32> {
+    return spc.light_mvp * vec4<f32>(in.pos, 1.0);
+}
+"#;
+
+/// Native Vulkan egui UI overlay shader (renders the Unreal-style Editor UI directly on Vulkan).
+pub const EGUI_WGSL: &str = r#"
+struct UiPush {
+    screen_size: vec2<f32>,
+};
+var<push_constant> ui_pc: UiPush;
+
+@group(0) @binding(0) var font_tex: texture_2d<f32>;
+@group(0) @binding(1) var font_sampler: sampler;
+
+struct VsIn {
+    @location(0) pos: vec2<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) color: vec4<f32>,
+};
+
+struct VsOut {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) color: vec4<f32>,
+};
+
+@vertex
+fn vs_ui(in: VsIn) -> VsOut {
+    var out: VsOut;
+    let x = 2.0 * in.pos.x / ui_pc.screen_size.x - 1.0;
+    let y = 2.0 * in.pos.y / ui_pc.screen_size.y - 1.0;
+    out.clip_pos = vec4<f32>(x, y, 0.0, 1.0);
+    out.uv = in.uv;
+    out.color = in.color;
+    return out;
+}
+
+@fragment
+fn fs_ui(in: VsOut) -> @location(0) vec4<f32> {
+    let tex = textureSample(font_tex, font_sampler, in.uv);
+    return in.color * tex;
+}
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_shaders_compile_to_spirv() {
+        let vs = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex).unwrap();
+        let fs = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment).unwrap();
+        assert!(!vs.is_empty() && !fs.is_empty());
+
+        let uvs = compile_wgsl_to_spirv(EGUI_WGSL, "vs_ui", naga::ShaderStage::Vertex).unwrap();
+        let ufs = compile_wgsl_to_spirv(EGUI_WGSL, "fs_ui", naga::ShaderStage::Fragment).unwrap();
+        assert!(!uvs.is_empty() && !ufs.is_empty());
+
+        let svs = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow", naga::ShaderStage::Vertex).unwrap();
+        assert!(!svs.is_empty());
+
+        let sky_v = compile_wgsl_to_spirv(SKY_WGSL, "vs_sky", naga::ShaderStage::Vertex).unwrap();
+        let sky_f = compile_wgsl_to_spirv(SKY_WGSL, "fs_sky", naga::ShaderStage::Fragment).unwrap();
+        assert!(!sky_v.is_empty() && !sky_f.is_empty());
+
+        let pre_v = compile_wgsl_to_spirv(PRERENDERED_WGSL, "vs_prerendered", naga::ShaderStage::Vertex).unwrap();
+        let pre_f = compile_wgsl_to_spirv(PRERENDERED_WGSL, "fs_prerendered", naga::ShaderStage::Fragment).unwrap();
+        assert!(!pre_v.is_empty() && !pre_f.is_empty());
+    }
+}

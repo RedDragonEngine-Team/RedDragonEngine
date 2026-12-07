@@ -1,0 +1,871 @@
+//! Per-Frame Vulkan 1.3 Command Buffer Recording, Frustum Culling, Shadows, Scene, Sky, Particles & Egui UI.
+
+use super::{
+    extract_frustum_planes, sphere_in_frustum, DrawItem, ObjectPush, SceneUniforms, UiVertex,
+    VulkanRenderer, SHADOW_MAP_SIZE,
+};
+use crate::view_mode::ViewportMode;
+use crate::vulkan_helpers::*;
+use anyhow::Result;
+use ash::vk;
+use engine_core::mesh::MeshData;
+use engine_core::EngineContext;
+use engine_gameplay::camera::Camera;
+use glam::Mat4;
+
+/// Typed local light entry collected per frame from the `World` (replaces raw 8-tuple).
+struct LocalLightEntry {
+    pos: glam::Vec3,
+    radius: f32,
+    color: [f32; 3],
+    intensity: f32,
+    forward: glam::Vec3,
+    light_type: f32,
+    spot_rect: [f32; 4],
+    cast_shadows: bool,
+}
+
+impl VulkanRenderer {
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_frame(
+        &mut self,
+        ctx: &EngineContext,
+        camera: &Camera,
+        viewport_rect: Option<[f32; 4]>, // [x, y, width, height] in physical pixels
+        niagara_mesh: Option<&MeshData>,
+        egui_primitives: &[egui::ClippedPrimitive],
+        pixels_per_point: f32,
+        dt: f32,
+    ) -> Result<()> {
+        // Guard against Windows minimized 0x0 swapchain (prevents VK_ERROR_OUT_OF_DATE_KHR)
+        if self.extent.width == 0 || self.extent.height == 0 {
+            return Ok(());
+        }
+        let _guard = ctx.profiler.scope("vulkan.render_frame", "Render");
+        self.elapsed_time += dt;
+
+        // Sync all active Light Actors from World into GI + Sun + Local Lights (Directional, Point, Spot, Rect, SkyLight!)
+        let mut world_local_lights: Vec<LocalLightEntry> = Vec::new();
+        let mut sun_cast_shadows = true;
+        {
+            let world = ctx.world.read();
+            let mut gi_points = Vec::new();
+            let mut has_any_directional = false;
+            let mut found_active_directional = false;
+            let mut has_any_skylight = false;
+            let mut found_active_skylight = false;
+            for ent in world.entities.values() {
+                if let Some(ref lc) = ent.light {
+                    if lc.kind == engine_core::world::LightKind::Directional {
+                        has_any_directional = true;
+                    } else if lc.kind == engine_core::world::LightKind::SkyLight {
+                        has_any_skylight = true;
+                    }
+                }
+                if !ent.active {
+                    continue;
+                }
+                if let Some(ref lc) = ent.light {
+                    let fwd = ent.transform.forward().normalize_or_zero();
+                    match lc.kind {
+                        engine_core::world::LightKind::Directional => {
+                            found_active_directional = true;
+                            let sdir = (-fwd).normalize_or_zero();
+                            if sdir.length_squared() > 0.01 {
+                                self.settings.sun_direction = sdir;
+                            }
+                            self.settings.sun_color = lc.color;
+                            self.settings.sun_intensity = lc.intensity;
+                            sun_cast_shadows = lc.cast_shadows;
+                        }
+                        engine_core::world::LightKind::SkyLight => {
+                            found_active_skylight = true;
+                            self.settings.sky_color = lc.color;
+                            self.settings.gi_intensity = lc.intensity;
+                        }
+                        engine_core::world::LightKind::Point => {
+                            gi_points.push(crate::gi::PointLight {
+                                position: ent.transform.position,
+                                color: lc.color,
+                                intensity: lc.intensity,
+                                radius: lc.radius,
+                            });
+                            world_local_lights.push(LocalLightEntry {
+                                pos: ent.transform.position,
+                                radius: lc.radius,
+                                color: lc.color,
+                                intensity: lc.intensity,
+                                forward: fwd,
+                                light_type: 0.0,
+                                spot_rect: [1.0, 0.0, 0.0, 0.0],
+                                cast_shadows: lc.cast_shadows,
+                            });
+                        }
+                        engine_core::world::LightKind::Spot => {
+                            gi_points.push(crate::gi::PointLight {
+                                position: ent.transform.position,
+                                color: lc.color,
+                                intensity: lc.intensity * 0.7,
+                                radius: lc.radius,
+                            });
+                            let inner_c = lc.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos();
+                            let outer_c = lc.outer_cone_deg.max(lc.inner_cone_deg + 1.0).clamp(2.0, 89.0).to_radians().cos();
+                            world_local_lights.push(LocalLightEntry {
+                                pos: ent.transform.position,
+                                radius: lc.radius,
+                                color: lc.color,
+                                intensity: lc.intensity,
+                                forward: fwd,
+                                light_type: 1.0,
+                                spot_rect: [inner_c, outer_c, lc.outer_cone_deg, 0.0],
+                                cast_shadows: lc.cast_shadows,
+                            });
+                        }
+                        engine_core::world::LightKind::Rect => {
+                            gi_points.push(crate::gi::PointLight {
+                                position: ent.transform.position,
+                                color: lc.color,
+                                intensity: lc.intensity * 0.8,
+                                radius: lc.radius,
+                            });
+                            world_local_lights.push(LocalLightEntry {
+                                pos: ent.transform.position,
+                                radius: lc.radius,
+                                color: lc.color,
+                                intensity: lc.intensity,
+                                forward: fwd,
+                                light_type: 2.0,
+                                spot_rect: [1.0, 0.0, lc.rect_width.max(0.1), lc.rect_height.max(0.1)],
+                                cast_shadows: lc.cast_shadows,
+                            });
+                        }
+                    }
+                }
+            }
+            if has_any_directional && !found_active_directional {
+                self.settings.sun_intensity = 0.0;
+                sun_cast_shadows = false;
+            }
+            if has_any_skylight && !found_active_skylight {
+                self.settings.gi_intensity = 0.0;
+            }
+            // Always update GI point lights so deleting/disabling all PointLights removes ghost lights!
+            self.gi.point_lights = gi_points;
+        }
+
+        // Update Dynamic 6-Axis Global Illumination probes (amortized by GiQuality for low-end GPUs!)
+        self.gi.update_probes_with_world(
+            ctx,
+            camera.target,
+            self.settings.sun_direction,
+            glam::Vec3::from_array(self.settings.sun_color),
+            glam::Vec3::from_array(self.settings.sky_color),
+            glam::Vec3::from_array(self.settings.ground_bounce_color),
+            self.settings.gi_bounce_strength,
+            self.settings.gi_quality,
+        );
+
+        // Ensure all referenced meshes are uploaded to Vulkan VRAM
+        let mut draw_list: Vec<DrawItem> = {
+            let world = ctx.world.read();
+            let mats = ctx.materials.read();
+            let meshes = ctx.meshes.read();
+            let mut list = Vec::new();
+            for entity in world.entities.values() {
+                if !entity.active {
+                    continue;
+                }
+                if let Some(mesh_name) = &entity.mesh {
+                    if let Some(md) = meshes.get(mesh_name) {
+                        let mat_name = entity.material.clone().unwrap_or_else(|| "default".into());
+                        let mat = mats.get(&mat_name).or_else(|| mats.get("default"));
+                        let (color, pbr_params, emissive_flags, translucent) = match mat {
+                            Some(m) => {
+                                let sm = match m.shading_model {
+                                    engine_core::material::MaterialShadingModel::DefaultLit => 0.0,
+                                    engine_core::material::MaterialShadingModel::Unlit => 1.0,
+                                    engine_core::material::MaterialShadingModel::ClearCoat => 2.0,
+                                    engine_core::material::MaterialShadingModel::Subsurface
+                                    | engine_core::material::MaterialShadingModel::TwoSidedFoliage => 3.0,
+                                };
+                                let col = [m.base_color[0], m.base_color[1], m.base_color[2], m.opacity];
+                                let trans = m.opacity < 0.98
+                                    || m.blend_mode == engine_core::material::MaterialBlendMode::Translucent
+                                    || m.blend_mode == engine_core::material::MaterialBlendMode::Additive;
+                                (
+                                    col,
+                                    [m.metallic, m.effective_roughness(), m.emissive_strength, m.ambient_occlusion],
+                                    [m.emissive[0], m.emissive[1], m.emissive[2], sm],
+                                    trans,
+                                )
+                            }
+                            None => ([0.75, 0.75, 0.75, 1.0], [0.0, 0.5, 0.0, 1.0], [0.0; 4], false),
+                        };
+                        let model = world.world_matrix(entity.id);
+                        let aabb = md.aabb();
+                        let world_center = model.transform_point3(aabb.center());
+                        let scale_max = entity.transform.scale.abs().max_element().max(1.0);
+                        let world_radius = (aabb.extents().length() * scale_max).max(1.5);
+                        list.push(DrawItem {
+                            entity_id: entity.id,
+                            mesh_name: mesh_name.clone(),
+                            mat_name,
+                            model,
+                            color,
+                            pbr_params,
+                            emissive_flags,
+                            world_center,
+                            world_radius,
+                            translucent,
+                        });
+                    }
+                }
+            }
+            list
+        };
+        // Sort opaque by (material, mesh) to minimize Vulkan descriptor/VB/IB state changes;
+        // translucent last (back-to-front by camera distance) for proper alpha blending!
+        let cam_pos = camera.position;
+        draw_list.sort_by(|a, b| {
+            a.translucent.cmp(&b.translucent).then_with(|| {
+                if a.translucent {
+                    let da = a.world_center.distance_squared(cam_pos);
+                    let db = b.world_center.distance_squared(cam_pos);
+                    db.partial_cmp(&da).unwrap_or(std::cmp::Ordering::Equal)
+                } else {
+                    a.mat_name.cmp(&b.mat_name).then_with(|| a.mesh_name.cmp(&b.mesh_name))
+                }
+            })
+        });
+
+        {
+            let meshes = ctx.meshes.read();
+            for item in &draw_list {
+                if let Some(md) = meshes.get(&item.mesh_name) {
+                    self.ensure_mesh_uploaded(&item.mesh_name, md)?;
+                }
+            }
+        }
+
+        // Flatten egui vertices/indices into single host-visible buffers for this frame
+        let mut ui_verts = Vec::<UiVertex>::new();
+        let mut ui_indices = Vec::<u32>::new();
+        let mut ui_draws = Vec::<(vk::Rect2D, egui::TextureId, u32, u32, i32)>::new();
+        for prim in egui_primitives {
+            if let egui::epaint::Primitive::Mesh(mesh) = &prim.primitive {
+                if mesh.vertices.is_empty() || mesh.indices.is_empty() {
+                    continue;
+                }
+                let v_offset = ui_verts.len() as i32;
+                let i_offset = ui_indices.len() as u32;
+                for v in &mesh.vertices {
+                    let c = v.color;
+                    ui_verts.push(UiVertex {
+                        pos: [v.pos.x, v.pos.y],
+                        uv: [v.uv.x, v.uv.y],
+                        color: [
+                            c.r() as f32 / 255.0,
+                            c.g() as f32 / 255.0,
+                            c.b() as f32 / 255.0,
+                            c.a() as f32 / 255.0,
+                        ],
+                    });
+                }
+                ui_indices.extend_from_slice(&mesh.indices);
+                let clip = prim.clip_rect;
+                let x = (clip.min.x * pixels_per_point).max(0.0) as i32;
+                let y = (clip.min.y * pixels_per_point).max(0.0) as i32;
+                let w = ((clip.max.x - clip.min.x) * pixels_per_point).max(0.0) as u32;
+                let h = ((clip.max.y - clip.min.y) * pixels_per_point).max(0.0) as u32;
+                let scissor = vk::Rect2D {
+                    offset: vk::Offset2D { x, y },
+                    extent: vk::Extent2D {
+                        width: w.min(self.extent.width.saturating_sub(x as u32)),
+                        height: h.min(self.extent.height.saturating_sub(y as u32)),
+                    },
+                };
+                ui_draws.push((scissor, mesh.texture_id, mesh.indices.len() as u32, i_offset, v_offset));
+            }
+        }
+
+        unsafe {
+            self.device.wait_for_fences(&[self.in_flight], true, u64::MAX)?;
+            if self.frame_counter > 0 && self.timestamp_period_ns > 0.0 {
+                let mut ts = [0u64; 3];
+                if self
+                    .device
+                    .get_query_pool_results(
+                        self.timestamp_query_pool,
+                        0,
+                        &mut ts,
+                        vk::QueryResultFlags::TYPE_64,
+                    )
+                    .is_ok()
+                {
+                    let ns_per_tick = self.timestamp_period_ns as f64;
+                    self.last_gpu_frame_ms = (ts[2].saturating_sub(ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                    self.last_ui_gpu_ms = (ts[2].saturating_sub(ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
+                }
+            }
+            self.frame_counter = self.frame_counter.wrapping_add(1);
+            self.mem_mgr.drain_deferred(&self.device, self.frame_counter);
+            let mem_stats = self.mem_mgr.stats();
+            ctx.profiler.set_gpu_stats(
+                self.last_gpu_frame_ms,
+                mem_stats.allocated_bytes,
+                mem_stats.device_local_bytes,
+            );
+            ctx.profiler.set_ui_gpu_ms(self.last_ui_gpu_ms);
+
+            let mut particle_index_count = 0u32;
+            if let Some(pm) = niagara_mesh {
+                if !pm.vertices.is_empty() && !pm.indices.is_empty() {
+                    let pvb_bytes = bytemuck::cast_slice(&pm.vertices);
+                    let pib_bytes = bytemuck::cast_slice(&pm.indices);
+                    self.particle_vb.upload(&self.instance, self.physical_device, &self.device, pvb_bytes)?;
+                    self.particle_ib.upload(&self.instance, self.physical_device, &self.device, pib_bytes)?;
+                    particle_index_count = pm.indices.len() as u32;
+                }
+            }
+
+            if !ui_verts.is_empty() && !ui_indices.is_empty() {
+                let vb_bytes = bytemuck::cast_slice(&ui_verts);
+                let ib_bytes = bytemuck::cast_slice(&ui_indices);
+                self.ui_vb.upload(&self.instance, self.physical_device, &self.device, vb_bytes)?;
+                self.ui_ib.upload(&self.instance, self.physical_device, &self.device, ib_bytes)?;
+            }
+
+            let (image_index, _suboptimal) = match self.swapchain_loader.acquire_next_image(
+                self.swapchain,
+                u64::MAX,
+                self.image_available,
+                vk::Fence::null(),
+            ) {
+                Ok(v) => v,
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                    let _ = self.resize(self.extent.width, self.extent.height);
+                    return Ok(());
+                }
+                Err(e) => return Err(e.into()),
+            };
+
+            self.device.reset_fences(&[self.in_flight])?;
+
+            let [vp_x, vp_y, vp_w, vp_h] = viewport_rect.unwrap_or([
+                0.0,
+                0.0,
+                self.extent.width as f32,
+                self.extent.height as f32,
+            ]);
+            let vp_w = vp_w.max(1.0);
+            let vp_h = vp_h.max(1.0);
+            let aspect = vp_w / vp_h;
+            let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+            let gi_cube = self.gi.sample_cube(camera.target);
+            let gi_up = gi_cube.pos_y;
+            let gi_down = gi_cube.neg_y;
+
+            let mut point_pos_rad = [[0.0_f32; 4]; 8];
+            let mut point_col_int = [[0.0_f32; 4]; 8];
+            let mut point_dir_type = [[0.0_f32; 4]; 8];
+            let mut point_spot_rect = [[0.0_f32; 4]; 8];
+            let mut local_shadow_vp_mat = [Mat4::IDENTITY; 3];
+            let mut local_shadow_idx = [-1.0_f32, -1.0, -1.0, 0.0];
+            let max_local_shadows: usize = match self.settings.gi_quality {
+                crate::gi::GiQuality::Low => 1,
+                crate::gi::GiQuality::Medium => 2,
+                crate::gi::GiQuality::High | crate::gi::GiQuality::Ultra => 3,
+            };
+            let mut local_shadow_count = 0usize;
+
+            let pl_count = if !world_local_lights.is_empty() {
+                let cnt = world_local_lights.len().min(8);
+                for (i, lt) in world_local_lights.iter().take(8).enumerate() {
+                    point_pos_rad[i] = [lt.pos.x, lt.pos.y, lt.pos.z, lt.radius];
+                    point_col_int[i] = [lt.color[0], lt.color[1], lt.color[2], lt.intensity];
+                    point_dir_type[i] = [lt.forward.x, lt.forward.y, lt.forward.z, lt.light_type];
+                    point_spot_rect[i] = lt.spot_rect;
+
+                    // Assign Shadow Atlas Tile (1, 2, or 3) to up to 3 shadow-casting local lights!
+                    if lt.cast_shadows && lt.intensity > 0.05 && local_shadow_count < max_local_shadows {
+                        let aim_dir = if lt.light_type < 0.5 {
+                            // Point light: fixed stable world aim (never chases camera, zero shadow popping!)
+                            let to_floor = glam::Vec3::new(-lt.pos.x * 0.25, -2.5, -lt.pos.z * 0.25).normalize_or_zero();
+                            if to_floor.length_squared() > 0.05 { to_floor } else { glam::Vec3::NEG_Y }
+                        } else {
+                            let d = lt.forward.normalize_or_zero();
+                            if d.length_squared() > 0.05 { d } else { glam::Vec3::NEG_Y }
+                        };
+                        let up_ref = if aim_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
+                        let lview = Mat4::look_at_rh(lt.pos, lt.pos + aim_dir, up_ref);
+                        let fov_deg = if (lt.light_type - 1.0).abs() < 0.25 {
+                            (lt.spot_rect[2] * 2.05).clamp(24.0, 145.0)
+                        } else {
+                            118.0
+                        };
+                        let mut lproj = Mat4::perspective_rh(fov_deg.to_radians(), 1.0, 0.2, lt.radius.max(2.0));
+                        lproj.y_axis.y *= -1.0;
+                        local_shadow_vp_mat[local_shadow_count] = lproj * lview;
+                        local_shadow_idx[local_shadow_count] = i as f32;
+                        local_shadow_count += 1;
+                    }
+                }
+                local_shadow_idx[3] = local_shadow_count as f32;
+                cnt
+            } else {
+                let cnt = self.gi.point_lights.len().min(8);
+                for (i, pl) in self.gi.point_lights.iter().take(8).enumerate() {
+                    point_pos_rad[i] = [pl.position.x, pl.position.y, pl.position.z, pl.radius];
+                    point_col_int[i] = [pl.color[0], pl.color[1], pl.color[2], pl.intensity];
+                }
+                cnt
+            };
+
+            // Compute Texel-Snapped Directional Sun Shadow Matrix (60m x 60m coverage, ZERO shadow swimming/pop-in!)
+            let sun_dir = self.settings.sun_direction.normalize_or_zero();
+            let shadow_radius = 30.0_f32;
+            let tile_res = (SHADOW_MAP_SIZE / 2) as f32; // 1024.0
+            let world_units_per_texel = (shadow_radius * 2.0) / tile_res;
+            let light_up = if sun_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
+            let basis_view = Mat4::look_at_rh(sun_dir * 40.0, glam::Vec3::ZERO, light_up);
+            let focus_ls = basis_view.transform_point3(camera.target);
+            let snapped_x = (focus_ls.x / world_units_per_texel).floor() * world_units_per_texel;
+            let snapped_y = (focus_ls.y / world_units_per_texel).floor() * world_units_per_texel;
+            let snapped_focus = basis_view.inverse().transform_point3(glam::Vec3::new(snapped_x, snapped_y, focus_ls.z));
+
+            let light_pos = snapped_focus + sun_dir * 42.0;
+            let light_view = Mat4::look_at_rh(light_pos, snapped_focus, light_up);
+            let mut light_proj = Mat4::orthographic_rh(
+                -shadow_radius,
+                shadow_radius,
+                -shadow_radius,
+                shadow_radius,
+                0.5,
+                110.0,
+            );
+            light_proj.y_axis.y *= -1.0;
+            let light_view_proj = light_proj * light_view;
+
+            let uniforms = SceneUniforms {
+                view_proj: view_proj.to_cols_array_2d(),
+                light_view_proj: light_view_proj.to_cols_array_2d(),
+                sun_dir_int: [
+                    self.settings.sun_direction.x,
+                    self.settings.sun_direction.y,
+                    self.settings.sun_direction.z,
+                    self.settings.sun_intensity,
+                ],
+                sky_gi: [gi_up.x, gi_up.y, gi_up.z, self.settings.gi_intensity],
+                ground_ps1: [gi_down.x, gi_down.y, gi_down.z, self.settings.ps1_color_levels],
+                cam_pos_exp: [
+                    camera.position.x,
+                    camera.position.y,
+                    camera.position.z,
+                    self.settings.exposure,
+                ],
+                mode_snap: [
+                    self.settings.view_mode as u32 as f32,
+                    self.settings.ps1_vertex_snap,
+                    self.elapsed_time,
+                    pl_count as f32,
+                ],
+                point_pos_rad,
+                point_col_int,
+                point_dir_type,
+                point_spot_rect,
+                post_fx: [
+                    self.settings.bloom_intensity,
+                    self.settings.vignette,
+                    self.settings.saturation,
+                    self.settings.crt_scanlines,
+                ],
+                gi_px: [gi_cube.pos_x.x, gi_cube.pos_x.y, gi_cube.pos_x.z, self.settings.gi_quality as u32 as f32],
+                gi_nx: [gi_cube.neg_x.x, gi_cube.neg_x.y, gi_cube.neg_x.z, self.settings.fog_density],
+                gi_pz: [gi_cube.pos_z.x, gi_cube.pos_z.y, gi_cube.pos_z.z, self.settings.gi_bounce_strength],
+                gi_nz: [gi_cube.neg_z.x, gi_cube.neg_z.y, gi_cube.neg_z.z, self.settings.gi_ao_strength],
+                local_shadow_vp: [
+                    local_shadow_vp_mat[0].to_cols_array_2d(),
+                    local_shadow_vp_mat[1].to_cols_array_2d(),
+                    local_shadow_vp_mat[2].to_cols_array_2d(),
+                ],
+                local_shadow_idx,
+                sun_color_sh: [
+                    self.settings.sun_color[0],
+                    self.settings.sun_color[1],
+                    self.settings.sun_color[2],
+                    if sun_cast_shadows { 1.0 } else { 0.0 },
+                ],
+                character_contact_ao: {
+                    let w = ctx.world.read();
+                    w.find_by_name("Remy_Player")
+                        .or_else(|| w.find_by_name("SK_Mannequin_01"))
+                        .filter(|e| e.active)
+                        .map(|e| [e.transform.position.x, e.transform.position.y, e.transform.position.z, 1.0])
+                        .unwrap_or([0.0, -999.0, 0.0, 0.0])
+                },
+            };
+            upload_to_buffer(&self.device, &self.scene_ubo, bytemuck::bytes_of(&uniforms))?;
+
+            let cmd = self.command_buffer;
+            self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+            self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?;
+            self.device.cmd_reset_query_pool(cmd, self.timestamp_query_pool, 0, 3);
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                self.timestamp_query_pool,
+                0,
+            );
+
+            // 0. Unified 2x2 Shadow Atlas Pass (Tile 0 = Sun, Tiles 1..3 = Dynamic Local Lights!)
+            // Cached via `ShadowAtlasCache`: skips the entire 2048x2048 depth pass when scene & lights are unchanged!
+            let half_sh = SHADOW_MAP_SIZE / 2;
+            let atlas_tiles: [(i32, i32, Mat4); 4] = [
+                (0, 0, light_view_proj),
+                (half_sh as i32, 0, local_shadow_vp_mat[0]),
+                (0, half_sh as i32, local_shadow_vp_mat[1]),
+                (half_sh as i32, half_sh as i32, local_shadow_vp_mat[2]),
+            ];
+            let active_tiles = 1 + local_shadow_count;
+            let scene_caster_hash = crate::shadow_cache::ShadowAtlasCache::hash_scene_casters(
+                draw_list.iter().map(|it| &it.model),
+            );
+            let mut any_tile_dirty = false;
+            for (idx, (_, _, tile_vp)) in atlas_tiles.iter().take(active_tiles).enumerate() {
+                if self.shadow_cache.needs_rebuild(idx, tile_vp, scene_caster_hash) {
+                    any_tile_dirty = true;
+                }
+            }
+            if any_tile_dirty {
+                let shadow_clear = [vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
+                }];
+                let shadow_rp_info = vk::RenderPassBeginInfo::default()
+                    .render_pass(self.shadow_render_pass)
+                    .framebuffer(self.shadow_framebuffer)
+                    .render_area(vk::Rect2D {
+                        offset: vk::Offset2D { x: 0, y: 0 },
+                        extent: vk::Extent2D { width: SHADOW_MAP_SIZE, height: SHADOW_MAP_SIZE },
+                    })
+                    .clear_values(&shadow_clear);
+                self.device.cmd_begin_render_pass(cmd, &shadow_rp_info, vk::SubpassContents::INLINE);
+                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.shadow_pipeline);
+                for (tx, ty, tile_vp) in atlas_tiles.iter().take(active_tiles) {
+                    self.device.cmd_set_viewport(
+                        cmd,
+                        0,
+                        &[vk::Viewport {
+                            x: *tx as f32,
+                            y: *ty as f32,
+                            width: half_sh as f32,
+                            height: half_sh as f32,
+                            min_depth: 0.0,
+                            max_depth: 1.0,
+                        }],
+                    );
+                    self.device.cmd_set_scissor(
+                        cmd,
+                        0,
+                        &[vk::Rect2D {
+                            offset: vk::Offset2D { x: *tx, y: *ty },
+                            extent: vk::Extent2D { width: half_sh, height: half_sh },
+                        }],
+                    );
+                    let mut last_shadow_vb: Option<vk::Buffer> = None;
+                    for item in &draw_list {
+                        if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                            let light_mvp = (*tile_vp * item.model).to_cols_array_2d();
+                            self.device.cmd_push_constants(
+                                cmd,
+                                self.shadow_pipeline_layout,
+                                vk::ShaderStageFlags::VERTEX,
+                                0,
+                                bytemuck::bytes_of(&light_mvp),
+                            );
+                            if last_shadow_vb != Some(gm.vb.buffer) {
+                                self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                                self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
+                                last_shadow_vb = Some(gm.vb.buffer);
+                            }
+                            let sh_lod = gm.lod_ranges.last().copied().unwrap_or(super::GpuLodRange {
+                                first_index: 0,
+                                index_count: gm.index_count,
+                                threshold: 0.0,
+                            });
+                            self.device.cmd_draw_indexed(cmd, sh_lod.index_count, 1, sh_lod.first_index, 0, 0);
+                        }
+                    }
+                }
+                self.device.cmd_end_render_pass(cmd);
+            }
+
+            let clear_values = [
+                vk::ClearValue {
+                    color: vk::ClearColorValue {
+                        float32: [
+                            self.settings.sky_color[0] * 0.35,
+                            self.settings.sky_color[1] * 0.35,
+                            self.settings.sky_color[2] * 0.45,
+                            1.0,
+                        ],
+                    },
+                },
+                vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
+                },
+            ];
+
+            let rp_info = vk::RenderPassBeginInfo::default()
+                .render_pass(self.render_pass)
+                .framebuffer(self.framebuffers[image_index as usize])
+                .render_area(vk::Rect2D {
+                    offset: vk::Offset2D { x: 0, y: 0 },
+                    extent: self.extent,
+                })
+                .clear_values(&clear_values);
+
+            self.device.cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
+
+            let scene_viewport = vk::Viewport {
+                x: vp_x,
+                y: vp_y,
+                width: vp_w,
+                height: vp_h,
+                min_depth: 0.0,
+                max_depth: 1.0,
+            };
+            let scene_scissor = vk::Rect2D {
+                offset: vk::Offset2D { x: vp_x.max(0.0) as i32, y: vp_y.max(0.0) as i32 },
+                extent: vk::Extent2D {
+                    width: (vp_w as u32).min(self.extent.width),
+                    height: (vp_h as u32).min(self.extent.height),
+                },
+            };
+            let full_viewport = vk::Viewport {
+                x: 0.0,
+                y: 0.0,
+                width: self.extent.width as f32,
+                height: self.extent.height as f32,
+                min_depth: 0.0,
+                max_depth: 1.0,
+            };
+            self.device.cmd_set_viewport(cmd, 0, &[scene_viewport]);
+            self.device.cmd_set_scissor(cmd, 0, &[scene_scissor]);
+
+            // 0b. Draw either Resident Evil GameCube Pre-Rendered Background + Z-Depth Mask OR Atmospheric Sky Dome
+            if self.prerendered_mode {
+                self.device
+                    .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.pre_pipeline);
+                self.device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.pre_pipeline_layout,
+                    0,
+                    &[self.pre_desc_set],
+                    &[],
+                );
+                self.device.cmd_draw(cmd, 3, 1, 0, 0);
+            } else if self.settings.view_mode != ViewportMode::Wireframe {
+                self.device
+                    .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.sky_pipeline);
+                self.device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.sky_pipeline_layout,
+                    0,
+                    &[self.scene_desc_set],
+                    &[],
+                );
+                let inv_vp = view_proj.inverse().to_cols_array_2d();
+                self.device.cmd_push_constants(
+                    cmd,
+                    self.sky_pipeline_layout,
+                    vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    bytemuck::bytes_of(&inv_vp),
+                );
+                self.device.cmd_draw(cmd, 3, 1, 0, 0);
+            }
+
+            // 1. Draw 3D Scene (Fill or Wireframe pipeline depending on ViewportMode)
+            let active_pipeline = if self.settings.view_mode == ViewportMode::Wireframe {
+                self.pipeline_wireframe
+            } else {
+                self.pipeline_fill
+            };
+            self.device
+                .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, active_pipeline);
+            self.device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.scene_pipeline_layout,
+                0,
+                &[self.scene_desc_set],
+                &[],
+            );
+
+            let frustum_planes = extract_frustum_planes(view_proj);
+            let mut draw_calls = 0u32;
+            let mut state_binds = 0u32;
+            let mut culled_entities = 0u32;
+            let mut triangles = 0u64;
+            let mut last_bound_ds = self.scene_desc_set;
+            let mut last_bound_vb: Option<vk::Buffer> = None;
+            for item in &draw_list {
+                // Fast bounding-sphere Frustum Culling!
+                if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+                    culled_entities += 1;
+                    continue;
+                }
+                if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                    let ds = self
+                        .material_textures
+                        .get(&item.mat_name)
+                        .map(|(_, _, _, d)| *d)
+                        .unwrap_or(self.scene_desc_set);
+                    if ds != last_bound_ds {
+                        self.device.cmd_bind_descriptor_sets(
+                            cmd,
+                            vk::PipelineBindPoint::GRAPHICS,
+                            self.scene_pipeline_layout,
+                            0,
+                            &[ds],
+                            &[],
+                        );
+                        last_bound_ds = ds;
+                        state_binds += 1;
+                    }
+                    let pc = ObjectPush {
+                        model: item.model.to_cols_array_2d(),
+                        base_color: item.color,
+                        pbr_params: item.pbr_params,
+                        emissive_flags: item.emissive_flags,
+                    };
+                    self.device.cmd_push_constants(
+                        cmd,
+                        self.scene_pipeline_layout,
+                        vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                        0,
+                        bytemuck::bytes_of(&pc),
+                    );
+                    let dist = item.world_center.distance(cam_pos);
+                    let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                    let eff_dist = dist * fov_scale;
+                    let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
+                    let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(eff_dist, prev_lod);
+                    self.entity_lod_state.insert(item.entity_id, chosen_lod);
+
+                    if last_bound_vb != Some(gm.vb.buffer) {
+                        self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                        self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
+                        last_bound_vb = Some(gm.vb.buffer);
+                        state_binds += 1;
+                    }
+                    self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                    draw_calls += 1;
+                    triangles += (lod_range.index_count / 3) as u64;
+                }
+            }
+
+            // 1b. Draw Niagara Particle VFX billboards in 3D space
+            if let (Some(pvb), Some(pib)) = (self.particle_vb.raw(), self.particle_ib.raw()) {
+                if particle_index_count > 0 {
+                    let pc = ObjectPush {
+                        model: Mat4::IDENTITY.to_cols_array_2d(),
+                        base_color: [1.0, 1.0, 1.0, 1.0],
+                        pbr_params: [0.0, 1.0, 1.0, 1.0],
+                        emissive_flags: [0.0, 0.0, 0.0, 2.0],
+                    };
+                    self.device.cmd_push_constants(
+                        cmd,
+                        self.scene_pipeline_layout,
+                        vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                        0,
+                        bytemuck::bytes_of(&pc),
+                    );
+                    self.device.cmd_bind_vertex_buffers(cmd, 0, &[pvb], &[0]);
+                    self.device.cmd_bind_index_buffer(cmd, pib, 0, vk::IndexType::UINT32);
+                    self.device.cmd_draw_indexed(cmd, particle_index_count, 1, 0, 0, 0);
+                    draw_calls += 1;
+                    triangles += (particle_index_count / 3) as u64;
+                }
+            }
+            ctx.profiler.set_render_batch_stats(draw_calls, triangles, state_binds, culled_entities);
+
+            // 2. Draw egui Unreal-style Editor UI Overlay natively on Vulkan (full window viewport)
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.timestamp_query_pool,
+                1,
+            );
+            self.device.cmd_set_viewport(cmd, 0, &[full_viewport]);
+            if let (Some(vb), Some(ib)) = (self.ui_vb.raw(), self.ui_ib.raw()) {
+                self.device
+                    .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
+                self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
+                self.device.cmd_bind_index_buffer(cmd, ib, 0, vk::IndexType::UINT32);
+                let screen = [
+                    self.extent.width as f32 / pixels_per_point,
+                    self.extent.height as f32 / pixels_per_point,
+                ];
+                self.device.cmd_push_constants(
+                    cmd,
+                    self.ui_pipeline_layout,
+                    vk::ShaderStageFlags::VERTEX,
+                    0,
+                    bytemuck::bytes_of(&screen),
+                );
+                for (scissor, tex_id, count, first_index, v_offset) in ui_draws {
+                    if scissor.extent.width == 0 || scissor.extent.height == 0 {
+                        continue;
+                    }
+                    if let Some(tex) = self.ui_textures.get(&tex_id) {
+                        self.device.cmd_set_scissor(cmd, 0, &[scissor]);
+                        self.device.cmd_bind_descriptor_sets(
+                            cmd,
+                            vk::PipelineBindPoint::GRAPHICS,
+                            self.ui_pipeline_layout,
+                            0,
+                            &[tex.descriptor_set],
+                            &[],
+                        );
+                        self.device.cmd_draw_indexed(cmd, count, 1, first_index, v_offset, 0);
+                    }
+                }
+            }
+
+            self.device.cmd_end_render_pass(cmd);
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.timestamp_query_pool,
+                2,
+            );
+            self.device.end_command_buffer(cmd)?;
+
+            let wait_sems = [self.image_available];
+            let wait_stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
+            let sig_sems = [self.render_finished];
+            let cmds = [cmd];
+            let submit = vk::SubmitInfo::default()
+                .wait_semaphores(&wait_sems)
+                .wait_dst_stage_mask(&wait_stages)
+                .command_buffers(&cmds)
+                .signal_semaphores(&sig_sems);
+            self.device
+                .queue_submit(self.graphics_queue, &[submit], self.in_flight)?;
+
+            let swapchains = [self.swapchain];
+            let indices = [image_index];
+            let present = vk::PresentInfoKHR::default()
+                .wait_semaphores(&sig_sems)
+                .swapchains(&swapchains)
+                .image_indices(&indices);
+            let _ = self.swapchain_loader.queue_present(self.graphics_queue, &present);
+            self.last_presented_image = image_index as usize;
+        }
+        Ok(())
+    }
+
+}

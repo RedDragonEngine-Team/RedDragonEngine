@@ -1,0 +1,496 @@
+﻿//! Blueprint Typed Pins & 65+ Visual Scripting Node Definitions (PinType, PinDef, BlueprintNodeKind).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+pub type NodeId = Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PinType {
+    Exec,
+    Bool,
+    Float,
+    Int,
+    String,
+    Vec3,
+    Any,
+}
+
+#[derive(Debug, Clone)]
+pub struct PinDef {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub pin_type: PinType,
+}
+
+impl PinDef {
+    pub const fn new(name: &'static str, label: &'static str, pin_type: PinType) -> Self {
+        Self { name, label, pin_type }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum BlueprintNodeKind {
+    // Events
+    EventBeginPlay,
+    EventTick,
+    EventOnHook { hook_name: String },
+    EventCustom { event_name: String },
+    EventInputKey { key: String },
+    EventOnOverlap { tag_filter: String },
+    EventTimer { timer_name: String, interval: f32 },
+
+    // Flow Control
+    Branch,
+    Sequence { count: usize },
+    ForLoop { start: i64, end: i64 },
+    WhileLoop { max_iterations: usize },
+    FlipFlop,
+    DoOnce,
+    Gate { start_open: bool },
+    SwitchOnInt,
+    SwitchOnString { case_a: String, case_b: String },
+    Select,
+    Delay { seconds: f32 },
+    CallCustomEvent { event_name: String },
+
+    // Variables, Constants & Arrays
+    ConstFloat(f64),
+    ConstInt(i64),
+    ConstBool(bool),
+    ConstString(String),
+    ConstVec3([f32; 3]),
+    GetVariable { name: String },
+    SetVariable { name: String },
+    IncrementVar { name: String, delta: f64 },
+    ArrayPush { array_var: String },
+    ArrayGet { array_var: String },
+    ArrayLength { array_var: String },
+    ArrayClear { array_var: String },
+
+    // Math, Logic, Vector3 & String
+    MathAdd,
+    MathSub,
+    MathMul,
+    MathDiv,
+    MathMod,
+    MathAbs,
+    MathSin,
+    MathCos,
+    MathPow,
+    MathMin,
+    MathMax,
+    MathLerp,
+    MathClamp { min: f64, max: f64 },
+    RandomFloat { min: f64, max: f64 },
+    RandomInt { min: i64, max: i64 },
+    GetDistance { entity_a: String, entity_b: String },
+    CompareGreater,
+    CompareLess,
+    CompareGreaterEq,
+    CompareLessEq,
+    CompareEqual,
+    CompareNotEqual,
+    LogicAnd,
+    LogicOr,
+    LogicXor,
+    LogicNot,
+    MakeVec3,
+    BreakVec3,
+    Vec3Add,
+    Vec3Sub,
+    Vec3Scale,
+    Vec3Normalize,
+    Vec3Distance,
+    Vec3Lerp,
+    StringAppend,
+    StringContains,
+    ToString,
+
+    // World, Entities, Prefabs, Physics, Animation, AI, UI & Gameplay
+    PrintLog { message: String },
+    SpawnEntity { name: String, mesh: String, material: String, position: [f32; 3] },
+    SpawnPrefab { prefab_name: String, position: [f32; 3] },
+    DestroyEntity { entity_name: String },
+    GetActorLocation { entity_name: String },
+    MoveEntity { entity_name: String, delta: [f32; 3] },
+    SetEntityPosition { entity_name: String, position: [f32; 3] },
+    RotateEntityYaw { entity_name: String, degrees_per_sec: f32 },
+    SetActorScale { entity_name: String, scale: [f32; 3] },
+    LookAtTarget { entity_name: String, target_name: String },
+    SetEntityMaterial { entity_name: String, material: String },
+    SetEntityActive { entity_name: String, active: bool },
+    ApplyDamage { target_name: String, amount: f64 },
+    AddPhysicsImpulse { entity_name: String, impulse: [f32; 3] },
+    PlayAnimation { entity_name: String, state_name: String },
+    MoveNpcTo { entity_name: String, destination: [f32; 3] },
+    LineTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        out_hit_actor_var: String,
+        out_hit_distance_var: String,
+        log_hit: bool,
+    },
+    SetHudText { widget_name: String, text: String },
+    OpenLevel { level_name: String },
+    SaveGameSlot { slot_name: String },
+    LoadGameSlot { slot_name: String },
+    CameraShake { intensity: f32 },
+    NotifyQuestEvent { event_key: String, amount: u32 },
+
+    // Audio, Niagara VFX, Animation Blueprint, Hooks & Persistence
+    PlaySoundSurface { surface: String },
+    NiagaraSpawnAtLocation { system_name: String, location: [f32; 3], scale: f32, tag: String },
+    NiagaraSetUserParam { instance_tag: String, param_name: String, value: f32 },
+    NiagaraTriggerSurfaceImpact { surface: String, location: [f32; 3], intensity: f32 },
+    AbpLinkAnimLayer { layer_name: String, blend_time: f32 },
+    AbpPlayMontage { montage_name: String, slot: String, blend_in: f32, blend_out: f32 },
+    FireHook { hook_name: String, payload: Value },
+    SetPersistenceFlag { key: String, value: Value },
+
+    // UE5 Functions, Macros & Event Dispatchers
+    FunctionEntry { function_name: String },
+    FunctionReturn,
+    CallFunction { function_name: String },
+    MacroEntry { macro_name: String },
+    MacroOutput,
+    CallMacro { macro_name: String },
+    CallDispatcher { dispatcher_name: String },
+}
+
+impl BlueprintNodeKind {
+    /// Return `(input_pins, output_pins)` for UE5 multi-pin rendering & typed wiring.
+    pub fn pins(&self) -> (Vec<PinDef>, Vec<PinDef>) {
+        use PinType::*;
+        match self {
+            Self::EventBeginPlay
+            | Self::EventOnHook { .. }
+            | Self::EventCustom { .. }
+            | Self::EventInputKey { .. }
+            | Self::EventOnOverlap { .. }
+            | Self::EventTimer { .. }
+            | Self::FunctionEntry { .. }
+            | Self::MacroEntry { .. } => {
+                (vec![], vec![PinDef::new("exec_out", "Exec", Exec)])
+            }
+            Self::FunctionReturn | Self::MacroOutput => {
+                (vec![PinDef::new("exec_in", "In", Exec)], vec![])
+            }
+            Self::EventTick => (
+                vec![],
+                vec![
+                    PinDef::new("exec_out", "Exec", Exec),
+                    PinDef::new("dt", "DeltaTime", Float),
+                ],
+            ),
+            Self::Branch => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("condition", "Cond", Bool),
+                ],
+                vec![
+                    PinDef::new("true", "True", Exec),
+                    PinDef::new("false", "False", Exec),
+                ],
+            ),
+            Self::LineTraceByChannel { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![
+                    PinDef::new("hit", "Hit", Exec),
+                    PinDef::new("miss", "Miss", Exec),
+                    PinDef::new("hit_actor", "Hit Actor", String),
+                    PinDef::new("hit_distance", "Distance", Float),
+                ],
+            ),
+            Self::Sequence { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![
+                    PinDef::new("then_0", "Then 0", Exec),
+                    PinDef::new("then_1", "Then 1", Exec),
+                    PinDef::new("then_2", "Then 2", Exec),
+                ],
+            ),
+            Self::ForLoop { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![
+                    PinDef::new("loop_body", "Loop", Exec),
+                    PinDef::new("completed", "Done", Exec),
+                ],
+            ),
+            Self::WhileLoop { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("condition", "Cond", Bool),
+                ],
+                vec![
+                    PinDef::new("loop_body", "Loop", Exec),
+                    PinDef::new("completed", "Done", Exec),
+                ],
+            ),
+            Self::FlipFlop => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![
+                    PinDef::new("a", "A", Exec),
+                    PinDef::new("b", "B", Exec),
+                ],
+            ),
+            Self::DoOnce => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("reset", "Reset", Exec),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::Gate { .. } => (
+                vec![
+                    PinDef::new("exec_in", "Enter", Exec),
+                    PinDef::new("open", "Open", Exec),
+                    PinDef::new("close", "Close", Exec),
+                    PinDef::new("toggle", "Toggle", Exec),
+                ],
+                vec![PinDef::new("exec_out", "Exit", Exec)],
+            ),
+            Self::SwitchOnInt => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("selection", "Index", Int),
+                ],
+                vec![
+                    PinDef::new("case_0", "0", Exec),
+                    PinDef::new("case_1", "1", Exec),
+                    PinDef::new("case_2", "2", Exec),
+                    PinDef::new("default", "Default", Exec),
+                ],
+            ),
+            Self::SwitchOnString { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("selection", "Str", String),
+                ],
+                vec![
+                    PinDef::new("case_a", "Case A", Exec),
+                    PinDef::new("case_b", "Case B", Exec),
+                    PinDef::new("default", "Default", Exec),
+                ],
+            ),
+            Self::Select => (
+                vec![
+                    PinDef::new("condition", "Pick A", Bool),
+                    PinDef::new("a", "True (A)", Any),
+                    PinDef::new("b", "False (B)", Any),
+                ],
+                vec![PinDef::new("out", "Result", Any)],
+            ),
+            Self::Delay { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![PinDef::new("completed", "Done", Exec)],
+            ),
+            Self::ConstFloat(_) => (vec![], vec![PinDef::new("out", "Float", Float)]),
+            Self::ConstInt(_) => (vec![], vec![PinDef::new("out", "Int", Int)]),
+            Self::ConstBool(_) => (vec![], vec![PinDef::new("out", "Bool", Bool)]),
+            Self::ConstString(_) => (vec![], vec![PinDef::new("out", "Str", String)]),
+            Self::ConstVec3(_) => (vec![], vec![PinDef::new("out", "Vec3", Vec3)]),
+            Self::GetVariable { .. } => (vec![], vec![PinDef::new("out", "Val", Any)]),
+            Self::SetVariable { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("value", "Val", Any),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::IncrementVar { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![
+                    PinDef::new("exec_out", "Out", Exec),
+                    PinDef::new("out", "NewVal", Float),
+                ],
+            ),
+            Self::ArrayPush { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("item", "Item", Any),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::ArrayGet { .. } => (
+                vec![PinDef::new("index", "Index", Int)],
+                vec![PinDef::new("out", "Item", Any)],
+            ),
+            Self::ArrayLength { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Length", Int)],
+            ),
+            Self::ArrayClear { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::MathAdd
+            | Self::MathSub
+            | Self::MathMul
+            | Self::MathDiv
+            | Self::MathMod
+            | Self::MathPow
+            | Self::MathMin
+            | Self::MathMax => (
+                vec![
+                    PinDef::new("a", "A", Float),
+                    PinDef::new("b", "B", Float),
+                ],
+                vec![PinDef::new("out", "Res", Float)],
+            ),
+            Self::MathSin | Self::MathCos | Self::MathAbs => (
+                vec![PinDef::new("a", "In", Float)],
+                vec![PinDef::new("out", "Res", Float)],
+            ),
+            Self::MathLerp => (
+                vec![
+                    PinDef::new("a", "A", Float),
+                    PinDef::new("b", "B", Float),
+                    PinDef::new("alpha", "Alpha", Float),
+                ],
+                vec![PinDef::new("out", "Res", Float)],
+            ),
+            Self::MathClamp { .. } => (
+                vec![PinDef::new("a", "Val", Float)],
+                vec![PinDef::new("out", "Res", Float)],
+            ),
+            Self::RandomFloat { .. } | Self::GetDistance { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Float", Float)],
+            ),
+            Self::RandomInt { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Int", Int)],
+            ),
+            Self::CompareGreater
+            | Self::CompareLess
+            | Self::CompareGreaterEq
+            | Self::CompareLessEq
+            | Self::CompareEqual
+            | Self::CompareNotEqual => (
+                vec![
+                    PinDef::new("a", "A", Float),
+                    PinDef::new("b", "B", Float),
+                ],
+                vec![PinDef::new("out", "Bool", Bool)],
+            ),
+            Self::LogicAnd | Self::LogicOr | Self::LogicXor => (
+                vec![
+                    PinDef::new("a", "A", Bool),
+                    PinDef::new("b", "B", Bool),
+                ],
+                vec![PinDef::new("out", "Bool", Bool)],
+            ),
+            Self::LogicNot => (
+                vec![PinDef::new("a", "In", Bool)],
+                vec![PinDef::new("out", "Not", Bool)],
+            ),
+            Self::MakeVec3 => (
+                vec![
+                    PinDef::new("x", "X", Float),
+                    PinDef::new("y", "Y", Float),
+                    PinDef::new("z", "Z", Float),
+                ],
+                vec![PinDef::new("out", "Vec3", Vec3)],
+            ),
+            Self::BreakVec3 => (
+                vec![PinDef::new("vec", "Vec3", Vec3)],
+                vec![
+                    PinDef::new("x", "X", Float),
+                    PinDef::new("y", "Y", Float),
+                    PinDef::new("z", "Z", Float),
+                ],
+            ),
+            Self::Vec3Add | Self::Vec3Sub => (
+                vec![
+                    PinDef::new("a", "A", Vec3),
+                    PinDef::new("b", "B", Vec3),
+                ],
+                vec![PinDef::new("out", "Vec3", Vec3)],
+            ),
+            Self::Vec3Scale => (
+                vec![
+                    PinDef::new("vec", "Vec", Vec3),
+                    PinDef::new("scale", "Scale", Float),
+                ],
+                vec![PinDef::new("out", "Vec3", Vec3)],
+            ),
+            Self::Vec3Normalize => (
+                vec![PinDef::new("vec", "Vec", Vec3)],
+                vec![PinDef::new("out", "Norm", Vec3)],
+            ),
+            Self::Vec3Distance => (
+                vec![
+                    PinDef::new("a", "A", Vec3),
+                    PinDef::new("b", "B", Vec3),
+                ],
+                vec![PinDef::new("out", "Dist", Float)],
+            ),
+            Self::Vec3Lerp => (
+                vec![
+                    PinDef::new("a", "A", Vec3),
+                    PinDef::new("b", "B", Vec3),
+                    PinDef::new("alpha", "Alpha", Float),
+                ],
+                vec![PinDef::new("out", "Vec3", Vec3)],
+            ),
+            Self::StringAppend => (
+                vec![
+                    PinDef::new("a", "A", String),
+                    PinDef::new("b", "B", String),
+                ],
+                vec![PinDef::new("out", "Str", String)],
+            ),
+            Self::StringContains => (
+                vec![
+                    PinDef::new("a", "Text", String),
+                    PinDef::new("b", "Sub", String),
+                ],
+                vec![PinDef::new("out", "Found", Bool)],
+            ),
+            Self::ToString => (
+                vec![PinDef::new("a", "Val", Any)],
+                vec![PinDef::new("out", "Str", String)],
+            ),
+            Self::GetActorLocation { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Loc", Vec3)],
+            ),
+            Self::PrintLog { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("msg", "Text", Any),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::NiagaraSpawnAtLocation { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("location", "Location", Vec3),
+                    PinDef::new("scale", "Scale", Float),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::NiagaraSetUserParam { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("value", "Value", Float),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::NiagaraTriggerSurfaceImpact { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("location", "Location", Vec3),
+                    PinDef::new("intensity", "Intensity", Float),
+                ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            _ => (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+        }
+    }
+}

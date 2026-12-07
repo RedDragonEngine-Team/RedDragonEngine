@@ -1,0 +1,196 @@
+//! Persistent UE5-Style Engine & Project Settings (`engine_core::settings`).
+//! Centralizes Gameplay (Modern/Tank movement, Third/First/Fixed Camera), Rendering, Physics,
+//! Audio, AI/MCP, and Editor Viewport configuration with clean JSON save/load persistence.
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Character movement control scheme (decoupled from camera mode so all 6 combinations work!).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MovementMode {
+    /// Camera-relative 360° directional movement (Modern AAA / Resident Evil HD Alternative controls).
+    Modern,
+    /// Classic Tank controls (A/D rotate character in place, W forward, S cautious backstep, Q 180° Quick-Turn).
+    Tank,
+}
+
+impl MovementMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Modern => "Modern (Camera-Relative 360°)",
+            Self::Tank => "Tank (Classic Survival Horror)",
+        }
+    }
+}
+
+/// Active gameplay camera perspective.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameplayCameraMode {
+    /// Over-the-shoulder / orbiting spring-arm camera behind the character.
+    ThirdPerson,
+    /// Eye-level First-Person camera.
+    FirstPerson,
+    /// Classic Resident Evil cinematic fixed security camera tracking the player.
+    FixedCamera,
+}
+
+impl GameplayCameraMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ThirdPerson => "Third Person",
+            Self::FirstPerson => "First Person",
+            Self::FixedCamera => "Fixed Camera (Cinematic)",
+        }
+    }
+}
+
+/// Complete serializable Engine & Project Settings asset (`Saved/engine_settings.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineSettings {
+    // 1. Gameplay & Controls
+    pub movement_mode: MovementMode,
+    pub camera_mode: GameplayCameraMode,
+    pub walk_speed: f32,
+    pub sprint_multiplier: f32,
+    pub jump_velocity: f32,
+    pub tank_turn_speed: f32,
+    pub mouse_sensitivity: f32,
+    pub camera_distance: f32,
+    pub camera_fov: f32,
+    pub fixed_camera_pos: [f32; 3],
+    pub invert_y: bool,
+
+    // 2. Rendering & Vulkan 1.3
+    pub gi_intensity: f32,
+    pub gi_bounce_strength: f32,
+    pub gi_ao_strength: f32,
+    pub sun_intensity: f32,
+    pub bloom_intensity: f32,
+    pub exposure: f32,
+    pub saturation: f32,
+    pub vignette: f32,
+    pub fog_density: f32,
+    pub retro_ps1_mode: bool,
+
+    // 3. Physics (Rapier3D)
+    pub gravity_y: f32,
+    pub physics_time_scale: f32,
+    pub water_buoyancy_enabled: bool,
+    pub water_level: f32,
+
+    // 4. Audio (MetaSound / WASAPI)
+    pub master_volume: f32,
+    pub sfx_volume: f32,
+    pub ambient_volume: f32,
+    pub mute_audio: bool,
+
+    // 5. AI & MCP Bridge
+    pub max_attack_tokens: usize,
+    pub ai_enabled: bool,
+    pub mcp_port: u16,
+
+    // 6. Editor & Viewport
+    pub camera_fly_speed: f32,
+    pub grid_snap: f32,
+    pub rot_snap_deg: f32,
+    pub scale_snap: f32,
+    pub show_gizmo: bool,
+    pub auto_save_enabled: bool,
+}
+
+impl Default for EngineSettings {
+    fn default() -> Self {
+        Self {
+            movement_mode: MovementMode::Modern,
+            camera_mode: GameplayCameraMode::ThirdPerson,
+            walk_speed: 4.5,
+            sprint_multiplier: 1.75,
+            jump_velocity: 6.2,
+            tank_turn_speed: 2.4,
+            mouse_sensitivity: 1.0,
+            camera_distance: 4.8,
+            camera_fov: 60.0,
+            fixed_camera_pos: [3.8, 3.1, 6.2],
+            invert_y: false,
+
+            gi_intensity: 0.72,
+            gi_bounce_strength: 1.1,
+            gi_ao_strength: 0.65,
+            sun_intensity: 2.4,
+            bloom_intensity: 0.25,
+            exposure: 1.0,
+            saturation: 1.0,
+            vignette: 0.22,
+            fog_density: 0.008,
+            retro_ps1_mode: false,
+
+            gravity_y: -9.81,
+            physics_time_scale: 1.0,
+            water_buoyancy_enabled: false,
+            water_level: 1.6,
+
+            master_volume: 0.85,
+            sfx_volume: 0.90,
+            ambient_volume: 0.65,
+            mute_audio: false,
+
+            max_attack_tokens: 2,
+            ai_enabled: true,
+            mcp_port: 7777,
+
+            camera_fly_speed: 10.0,
+            grid_snap: 0.0,
+            rot_snap_deg: 0.0,
+            scale_snap: 0.0,
+            show_gizmo: true,
+            auto_save_enabled: true,
+        }
+    }
+}
+
+impl EngineSettings {
+    pub fn survival_horror_preset() -> Self {
+        Self {
+            movement_mode: MovementMode::Tank,
+            camera_mode: GameplayCameraMode::FixedCamera,
+            walk_speed: 3.4,
+            sprint_multiplier: 1.65,
+            camera_fov: 46.0,
+            vignette: 0.42,
+            saturation: 0.78,
+            gi_intensity: 0.45,
+            ..Self::default()
+        }
+    }
+
+    pub fn save_to_file(&self, path: &Path) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self)?;
+        std::fs::write(path, json)?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path) -> anyhow::Result<Self> {
+        let txt = std::fs::read_to_string(path)?;
+        Ok(serde_json::from_str(&txt)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_engine_settings_roundtrip() {
+        let mut s = EngineSettings::survival_horror_preset();
+        s.movement_mode = MovementMode::Modern;
+        s.camera_mode = GameplayCameraMode::FixedCamera;
+        let json = serde_json::to_string(&s).unwrap();
+        let back: EngineSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.movement_mode, MovementMode::Modern);
+        assert_eq!(back.camera_mode, GameplayCameraMode::FixedCamera);
+        assert!((back.walk_speed - 3.4).abs() < 1e-4);
+    }
+}

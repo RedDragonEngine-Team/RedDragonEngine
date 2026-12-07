@@ -1,0 +1,83 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/engine_core",
+    "crates/engine_physics",
+    "crates/engine_animation",
+    "crates/engine_audio",
+    "crates/engine_ui",
+    "crates/engine_scripting",
+    "crates/engine_gameplay",
+    "crates/engine_world",
+    "crates/engine_assets",
+    "crates/engine_render",
+    "crates/engine_ai",
+    "crates/engine_editor",
+    "crates/engine_runtime",
+    "crates/engine_cli",
+    "plugins/plugin_prerendered_bg",
+    "plugins/plugin_survival_horror",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+glam = { version = "0.29", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+parking_lot = "0.12"
+anyhow = "1.0"
+rayon = "1.10"
+chrono = { version = "0.4", features = ["serde"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tga", "bmp", "hdr"] }
+bytemuck = { version = "1.20", features = ["derive"] }
+ash = "0.38"
+ash-window = "0.13"
+winit = "0.30"
+raw-window-handle = { version = "0.6", features = ["std"] }
+naga = { version = "23.1", features = ["wgsl-in", "spv-out"] }
+egui = "0.29"
+rapier3d = { version = "0.22", features = ["serde-serialize"] }
+gltf = "1.4"
+tobj = "4.0"
+clap = { version = "4.5", features = ["derive"] }
+rand = "0.8"
+cpal = "0.15"
+hound = "3.5"
+blake3 = "1.5"
+lz4_flex = "0.11"
+slotmap = { version = "1.0", features = ["serde"] }
+gpu-allocator = { version = "0.27", default-features = false, features = ["vulkan"] }
+meshopt = "0.4"
+half = { version = "2.4", features = ["bytemuck", "serde"] }
+earcutr = "0.4"
+ron = "0.8"
+
+# Internal workspace crates
+engine_core = { path = "crates/engine_core" }
+engine_physics = { path = "crates/engine_physics" }
+engine_animation = { path = "crates/engine_animation" }
+engine_audio = { path = "crates/engine_audio" }
+engine_ui = { path = "crates/engine_ui" }
+engine_scripting = { path = "crates/engine_scripting" }
+engine_gameplay = { path = "crates/engine_gameplay" }
+engine_world = { path = "crates/engine_world" }
+engine_assets = { path = "crates/engine_assets" }
+engine_render = { path = "crates/engine_render" }
+engine_ai = { path = "crates/engine_ai" }
+plugin_prerendered_bg = { path = "plugins/plugin_prerendered_bg" }
+plugin_survival_horror = { path = "plugins/plugin_survival_horror" }
+
+# Keep incremental rebuilds of `engine_editor` instant while running math, physics,
+# rendering & multi-core skeletal skinning at near-release speed even in `cargo run`!
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.engine_animation]
+opt-level = 3
+
+[profile.dev.package.engine_render]
+opt-level = 2

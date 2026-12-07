@@ -1,0 +1,311 @@
+//! Deterministic Asset Registry, Generational Handles & Budgeted LRU RAM Cache (`engine_core::asset_registry`).
+//!
+//! Provides:
+//! - `ContentHash` (`blake3` 256-bit deterministic fingerprint for DDC & deduplication)
+//! - `AssetId(u64)` stable identifier derived from `ContentHash`
+//! - O(1) generational handles (`MeshHandle`, `TextureHandle`, `ColliderHandle`) via `slotmap`
+//! - Size-weighted LRU RAM budget with pinning & stale-handle safety
+
+use crate::mesh::MeshData;
+use serde::{Deserialize, Serialize};
+use slotmap::{new_key_type, SlotMap};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+new_key_type! {
+    /// Generational O(1) handle to a registered 3D mesh asset.
+    pub struct MeshHandle;
+    /// Generational O(1) handle to a registered texture asset.
+    pub struct TextureHandle;
+    /// Generational O(1) handle to a precompiled collision asset.
+    pub struct ColliderHandle;
+}
+
+/// 256-bit deterministic content fingerprint powered by `blake3`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct ContentHash(pub [u8; 32]);
+
+impl ContentHash {
+    pub fn from_bytes(bytes: &[u8]) -> Self {
+        Self(*blake3::hash(bytes).as_bytes())
+    }
+
+    /// Computes a deterministic fingerprint for a `MeshData` (vertices, indices, skin weights, material).
+    pub fn for_mesh(mesh: &MeshData) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"EMSH_CONTENT_V1");
+        hasher.update(bytemuck::cast_slice(&mesh.vertices));
+        hasher.update(bytemuck::cast_slice(&mesh.indices));
+        hasher.update(&(mesh.skin_weights.len() as u64).to_le_bytes());
+        hasher.update(mesh.material_name.as_bytes());
+        Self(*hasher.finalize().as_bytes())
+    }
+
+    /// Stable 64-bit `AssetId` derived from the first 8 bytes of the `blake3` digest.
+    #[inline]
+    pub fn to_asset_id(self) -> AssetId {
+        let mut le = [0u8; 8];
+        le.copy_from_slice(&self.0[..8]);
+        AssetId(u64::from_le_bytes(le))
+    }
+
+    /// Lowercase 16-char hex prefix suitable for Derived Data Cache (DDC) filenames.
+    pub fn short_hex(self) -> String {
+        let mut s = String::with_capacity(16);
+        for b in &self.0[..8] {
+            s.push_str(&format!("{:02x}", b));
+        }
+        s
+    }
+}
+
+/// Stable 64-bit Asset identifier (survives reloads & maps deterministically to DDC keys).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct AssetId(pub u64);
+
+/// Metadata & residency statistics for a single cached mesh asset.
+#[derive(Debug, Clone)]
+pub struct MeshAssetEntry {
+    pub name: String,
+    pub asset_id: AssetId,
+    pub content_hash: ContentHash,
+    pub data: Arc<MeshData>,
+    pub ram_bytes: usize,
+    pub last_used_frame: u64,
+    pub pinned: bool,
+}
+
+/// Memory budget & hit/miss telemetry for the Asset Registry RAM cache.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct CacheBudgetStats {
+    pub max_ram_bytes: usize,
+    pub used_ram_bytes: usize,
+    pub mesh_count: usize,
+    pub hits: u64,
+    pub misses: u64,
+    pub evictions: u64,
+}
+
+/// Central Asset Registry with generational handles, content deduplication & size-weighted LRU eviction.
+pub struct AssetRegistry {
+    meshes: SlotMap<MeshHandle, MeshAssetEntry>,
+    name_to_mesh: HashMap<String, MeshHandle>,
+    hash_to_mesh: HashMap<ContentHash, MeshHandle>,
+    max_ram_bytes: usize,
+    used_ram_bytes: usize,
+    hits: u64,
+    misses: u64,
+    evictions: u64,
+    current_frame: u64,
+}
+
+impl Default for AssetRegistry {
+    fn default() -> Self {
+        // Default 1 GiB RAM cache budget for geometry assets
+        Self::with_ram_budget(1024 * 1024 * 1024)
+    }
+}
+
+impl AssetRegistry {
+    pub fn with_ram_budget(max_ram_bytes: usize) -> Self {
+        Self {
+            meshes: SlotMap::with_key(),
+            name_to_mesh: HashMap::new(),
+            hash_to_mesh: HashMap::new(),
+            max_ram_bytes: max_ram_bytes.max(1024 * 1024),
+            used_ram_bytes: 0,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+            current_frame: 0,
+        }
+    }
+
+    pub fn set_ram_budget(&mut self, max_ram_bytes: usize) {
+        self.max_ram_bytes = max_ram_bytes.max(1024 * 1024);
+    }
+
+    pub fn advance_frame(&mut self) -> u64 {
+        self.current_frame = self.current_frame.wrapping_add(1);
+        self.current_frame
+    }
+
+    pub fn estimate_mesh_bytes(mesh: &MeshData) -> usize {
+        let v_bytes = mesh.vertices.len() * std::mem::size_of::<crate::mesh::Vertex>();
+        let i_bytes = mesh.indices.len() * std::mem::size_of::<u32>();
+        let s_bytes = mesh.skin_weights.len() * std::mem::size_of::<crate::mesh::SkinWeight>();
+        let lod_bytes: usize = mesh
+            .lod_meshes
+            .iter()
+            .map(|(_, idx)| idx.len() * std::mem::size_of::<u32>())
+            .sum();
+        v_bytes + i_bytes + s_bytes + lod_bytes + 128
+    }
+
+    /// Registers a mesh (deduplicating identical geometry by `ContentHash`), returning its generational `MeshHandle`.
+    pub fn register_mesh(&mut self, name: impl Into<String>, mesh: MeshData, pinned: bool) -> MeshHandle {
+        let name = name.into();
+        let hash = ContentHash::for_mesh(&mesh);
+
+        // Deduplicate by content hash if an identical mesh is already resident
+        if let Some(&existing_h) = self.hash_to_mesh.get(&hash) {
+            if let Some(entry) = self.meshes.get_mut(existing_h) {
+                entry.last_used_frame = self.current_frame;
+                if pinned {
+                    entry.pinned = true;
+                }
+                self.name_to_mesh.insert(name, existing_h);
+                self.hits += 1;
+                return existing_h;
+            }
+        }
+
+        // If replacing an existing name with different geometry, remove old entry first
+        if let Some(old_h) = self.name_to_mesh.remove(&name) {
+            self.remove_mesh_by_handle(old_h);
+        }
+
+        let ram_bytes = Self::estimate_mesh_bytes(&mesh);
+        let entry = MeshAssetEntry {
+            name: name.clone(),
+            asset_id: hash.to_asset_id(),
+            content_hash: hash,
+            data: Arc::new(mesh),
+            ram_bytes,
+            last_used_frame: self.current_frame,
+            pinned,
+        };
+        let handle = self.meshes.insert(entry);
+        self.name_to_mesh.insert(name, handle);
+        self.hash_to_mesh.insert(hash, handle);
+        self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
+        self.misses += 1;
+        handle
+    }
+
+    pub fn lookup_mesh_handle(&self, name: &str) -> Option<MeshHandle> {
+        self.name_to_mesh.get(name).copied()
+    }
+
+    pub fn get_mesh(&mut self, handle: MeshHandle) -> Option<Arc<MeshData>> {
+        if let Some(entry) = self.meshes.get_mut(handle) {
+            entry.last_used_frame = self.current_frame;
+            self.hits += 1;
+            Some(Arc::clone(&entry.data))
+        } else {
+            self.misses += 1;
+            None
+        }
+    }
+
+    pub fn get_mesh_by_name(&mut self, name: &str) -> Option<Arc<MeshData>> {
+        let h = self.name_to_mesh.get(name).copied()?;
+        self.get_mesh(h)
+    }
+
+    pub fn get_mesh_entry(&self, handle: MeshHandle) -> Option<&MeshAssetEntry> {
+        self.meshes.get(handle)
+    }
+
+    pub fn set_mesh_pinned(&mut self, handle: MeshHandle, pinned: bool) {
+        if let Some(entry) = self.meshes.get_mut(handle) {
+            entry.pinned = pinned;
+        }
+    }
+
+    /// Invalidates a mesh by name (invalidating any previously issued generational handles).
+    pub fn invalidate_mesh_by_name(&mut self, name: &str) -> bool {
+        if let Some(h) = self.name_to_mesh.remove(name) {
+            self.remove_mesh_by_handle(h)
+        } else {
+            false
+        }
+    }
+
+    fn remove_mesh_by_handle(&mut self, handle: MeshHandle) -> bool {
+        if let Some(removed) = self.meshes.remove(handle) {
+            self.used_ram_bytes = self.used_ram_bytes.saturating_sub(removed.ram_bytes);
+            self.hash_to_mesh.remove(&removed.content_hash);
+            self.name_to_mesh.retain(|_, v| *v != handle);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Evicts unpinned least-recently-used meshes until `used_ram_bytes <= max_ram_bytes`.
+    /// Returns the number of evicted meshes.
+    pub fn evict_lru_to_budget(&mut self) -> usize {
+        if self.used_ram_bytes <= self.max_ram_bytes {
+            return 0;
+        }
+        let mut candidates: Vec<(MeshHandle, u64, usize)> = self
+            .meshes
+            .iter()
+            .filter(|(_, e)| !e.pinned)
+            .map(|(h, e)| (h, e.last_used_frame, e.ram_bytes))
+            .collect();
+        // Oldest last_used_frame first; break ties by evicting larger assets first
+        candidates.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| b.2.cmp(&a.2)));
+
+        let mut evicted = 0usize;
+        for (h, _, _) in candidates {
+            if self.used_ram_bytes <= self.max_ram_bytes {
+                break;
+            }
+            if self.remove_mesh_by_handle(h) {
+                evicted += 1;
+                self.evictions += 1;
+            }
+        }
+        evicted
+    }
+
+    pub fn stats(&self) -> CacheBudgetStats {
+        CacheBudgetStats {
+            max_ram_bytes: self.max_ram_bytes,
+            used_ram_bytes: self.used_ram_bytes,
+            mesh_count: self.meshes.len(),
+            hits: self.hits,
+            misses: self.misses,
+            evictions: self.evictions,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_generational_handles_and_content_deduplication() {
+        let mut reg = AssetRegistry::default();
+        let h1 = reg.register_mesh("cube_a", MeshData::cube(1.0), false);
+        let h2 = reg.register_mesh("cube_b", MeshData::cube(1.0), false);
+        // Identical geometry deduplicates to the exact same handle!
+        assert_eq!(h1, h2);
+        assert_eq!(reg.stats().mesh_count, 1);
+
+        assert!(reg.invalidate_mesh_by_name("cube_a"));
+        // Stale handle is rejected safely (generational protection!)
+        assert!(reg.get_mesh(h1).is_none());
+    }
+
+    #[test]
+    fn test_lru_budget_eviction_respects_pinned_assets() {
+        let mut reg = AssetRegistry::with_ram_budget(1024 * 1024);
+        // Set a tight budget after construction via test helper
+        reg.max_ram_bytes = 3500;
+        let h_pinned = reg.register_mesh("pinned_cube", MeshData::cube(1.0), true);
+        reg.advance_frame();
+        let h_old = reg.register_mesh("old_sphere", MeshData::sphere(1.0, 12, 16), false);
+        reg.advance_frame();
+        let h_recent = reg.register_mesh("recent_plane", MeshData::plane(4.0, 4.0, 2), false);
+
+        let evicted = reg.evict_lru_to_budget();
+        assert!(evicted >= 1, "Expected at least 1 unpinned mesh evicted");
+        assert!(reg.get_mesh(h_pinned).is_some(), "Pinned asset must never be evicted");
+        assert!(reg.get_mesh(h_old).is_none(), "Oldest unpinned mesh should be evicted first");
+        assert!(reg.get_mesh(h_recent).is_some() || reg.stats().used_ram_bytes <= reg.stats().max_ram_bytes);
+    }
+}

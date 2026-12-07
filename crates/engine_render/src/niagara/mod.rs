@@ -1,0 +1,68 @@
+//! Modular, Data-Driven UE5-Style Niagara VFX Subsystem (`engine_render::niagara`).
+//! Combines reusable `NiagaraEmitterAsset`s, custom `NiagaraModuleScript`s, `NiagaraDataInterface`s,
+//! `NiagaraEffectType` scalability/culling, `DT_SurfaceVFX`, and pooled `VfxController` (`AC_VFXController`).
+
+pub mod assets;
+pub mod budget;
+pub mod geometry_vfx;
+pub mod graph;
+pub mod sim;
+pub mod soa_sim;
+#[cfg(test)]
+mod tests_vfx;
+
+pub use assets::{
+    AnimNotifyVfx, ExportedParticleEvent, NiagaraDataInterface, NiagaraEffectType,
+    NiagaraEmitterAsset, NiagaraEmitterRole, NiagaraModuleScript, NiagaraSystemAsset,
+    NiagaraUserParams, ScalabilityTier, SurfaceVfxTable, VfxImpactEvent, VfxProfileEntry,
+};
+pub use sim::{NiagaraComponentInstance, SimParticle, VfxController};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::material::PhysicalSurfaceType;
+    use glam::Vec3;
+
+    #[test]
+    fn test_niagara_modular_vfx_pooling_scalability_and_bp_export() {
+        let mut ctrl = VfxController::default();
+        assert!(ctrl.library.contains_key("NS_Impact_MetalSparks"));
+        assert!(ctrl.library.contains_key("NS_Impact_BloodBurst"));
+        assert!(ctrl.library.contains_key("NS_Elemental_Fire"));
+
+        // 1. Data-Driven Surface Reaction (`BPI_SurfaceReaction` -> `DT_SurfaceVFX`)
+        let (id1, audio_hook) = ctrl
+            .trigger_surface_impact(&VfxImpactEvent {
+                surface: PhysicalSurfaceType::Metal,
+                location: Vec3::new(0.0, 0.3, 0.0),
+                normal: Vec3::Y,
+                intensity: 1.5,
+            })
+            .expect("Metal surface should spawn NS_Impact_MetalSparks");
+        assert_eq!(audio_hook.as_deref(), Some("metal"));
+        assert_eq!(ctrl.active_instance_count(), 1);
+
+        // 2. Live Blueprint `Set Variable` update
+        ctrl.set_user_param_float("SurfaceImpact", "User.Intensity", 2.0);
+
+        // 3. Step simulation -> particles burst, fall under gravity, bounce off floor & export BP events!
+        let mut saw_exported_collision = false;
+        for _ in 0..80 {
+            ctrl.update(0.03, Vec3::new(0.0, 2.0, 5.0));
+            if !ctrl.exported_events.is_empty() {
+                saw_exported_collision = true;
+            }
+        }
+        assert!(saw_exported_collision, "GroundCollisionBounce should export particle events to Blueprints");
+
+        // 4. Finished non-looping instance automatically returns to Object Pool and is reused!
+        assert_eq!(ctrl.active_instance_count(), 0);
+        assert_eq!(ctrl.pooled_instance_count(), 1);
+
+        let id2 = ctrl
+            .spawn_system_at_location("NS_Impact_BloodBurst", Vec3::ZERO, 1.0, "Reused", None)
+            .expect("Should reuse pooled slot");
+        assert_eq!(id1, id2, "Pooled NiagaraComponentInstance should be reused without reallocating");
+    }
+}

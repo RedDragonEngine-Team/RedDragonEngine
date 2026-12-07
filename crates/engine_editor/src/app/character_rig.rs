@@ -1,0 +1,585 @@
+//! Character Rig Loader, GPU Texture Uploader & BP_ThirdPersonCharacter Lifecycle.
+
+use crate::EditorApp;
+use engine_animation::{create_demo_mannequin_rig, AnimStateMachine, AnimationClip, Skeleton};
+use engine_core::world::{Entity, EntityId, Transform};
+use engine_core::EngineContext;
+use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_scripting::{BlueprintGraph, BlueprintNodeKind};
+use glam::{Quat, Vec3};
+use serde_json::json;
+
+pub(crate) type LoadedCharacterRig = (
+    Vec<(String, engine_core::mesh::MeshData, String)>,
+    f32,
+    Skeleton,
+    std::collections::HashMap<String, AnimationClip>,
+    AnimStateMachine,
+);
+
+impl EditorApp {
+    /// Loads Remy (`assets/characters/remy/Remy.glb`) with his Mixamo skeleton, materials, and `Idle`/`Walking`
+    /// animations; falls back gracefully to the procedural mannequin rig if `Remy.glb` is not present.
+    pub(crate) fn load_remy_or_fallback_rig(ctx: &EngineContext) -> LoadedCharacterRig {
+        let remy_path = Self::resolve_remy_dir().join("Remy.glb");
+        if remy_path.exists() {
+            if let Ok(bundle) = engine_assets::import_gltf(&remy_path) {
+                if !bundle.meshes.is_empty() && !bundle.skeletons.is_empty() {
+                    {
+                        let mut mats = ctx.materials.write();
+                        for m in &bundle.materials {
+                            mats.insert(m.clone());
+                        }
+                    }
+                    let mut min_y = f32::INFINITY;
+                    let mut max_y = f32::NEG_INFINITY;
+                    let mut parts = Vec::new();
+                    for mesh in bundle.meshes {
+                        let aabb = mesh.aabb();
+                        min_y = min_y.min(aabb.min.y);
+                        max_y = max_y.max(aabb.max.y);
+                        let key = format!("Remy_{}", mesh.name);
+                        let mat_name = mesh.material_name.clone();
+                        ctx.meshes.write().insert(key.clone(), mesh.clone());
+                        parts.push((key, mesh, mat_name));
+                    }
+                    let raw_h = (max_y - min_y).max(0.01);
+                    let scale = 1.80 / raw_h;
+
+                    let skel = bundle.skeletons[0].clone();
+                    let mut clips = std::collections::HashMap::new();
+                    for mut clip in bundle.animations {
+                        if clip.name.to_lowercase().contains("walk") {
+                            clip.notifies.push(engine_animation::AnimNotify {
+                                time: clip.duration * 0.25,
+                                hook_name: "anim.footstep".into(),
+                                payload: json!({"foot": "L"}),
+                            });
+                            clip.notifies.push(engine_animation::AnimNotify {
+                                time: clip.duration * 0.75,
+                                hook_name: "anim.footstep".into(),
+                                payload: json!({"foot": "R"}),
+                            });
+                        }
+                        clips.insert(clip.name.clone(), clip);
+                    }
+
+                    // Load companion Mixamo animation-only GLB clips (FastRun, PistolIdle, Shooting)
+                    let remy_dir = Self::resolve_remy_dir();
+                    for (fname, canonical, looping) in [
+                        ("FastRun.glb", "FastRun", true),
+                        ("PistolIdle.glb", "PistolIdle", true),
+                        ("Shooting.glb", "Shooting", false),
+                    ] {
+                        let cpath = remy_dir.join(fname);
+                        if cpath.exists() {
+                            if let Ok(extra) = engine_assets::import_gltf_animations_for_skeleton(&cpath, &skel) {
+                                if let Some(mut clip) = extra.into_iter().next() {
+                                    clip.name = canonical.into();
+                                    clip.looping = looping;
+                                    if canonical == "FastRun" {
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.22,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "L", "sprint": true}),
+                                        });
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.72,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "R", "sprint": true}),
+                                        });
+                                    }
+                                    clips.insert(canonical.into(), clip);
+                                }
+                            }
+                        }
+                    }
+
+                    let idle_name = clips
+                        .keys()
+                        .find(|k| k.to_lowercase() == "idle")
+                        .cloned()
+                        .or_else(|| clips.keys().find(|k| k.to_lowercase().contains("idle")).cloned())
+                        .or_else(|| clips.keys().next().cloned())
+                        .unwrap_or_else(|| "Idle".into());
+                    let walk_name = clips
+                        .keys()
+                        .find(|k| k.to_lowercase().contains("walk"))
+                        .cloned()
+                        .unwrap_or_else(|| idle_name.clone());
+                    let run_name = if clips.contains_key("FastRun") {
+                        "FastRun".to_string()
+                    } else {
+                        walk_name.clone()
+                    };
+
+                    let mut sm = AnimStateMachine::new("Idle");
+                    sm.state_clips.insert("Idle".into(), idle_name);
+                    sm.state_clips.insert("Walk".into(), walk_name);
+                    sm.state_clips.insert("Run".into(), run_name);
+                    if clips.contains_key("Shooting") {
+                        sm.state_clips.insert("Shooting".into(), "Shooting".into());
+                    }
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Idle".into(),
+                        to_state: "Walk".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.25,
+                        greater_than: true,
+                        blend_duration: 0.18,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Walk".into(),
+                        to_state: "Idle".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.18,
+                        greater_than: false,
+                        blend_duration: 0.20,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Walk".into(),
+                        to_state: "Run".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 5.8,
+                        greater_than: true,
+                        blend_duration: 0.16,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Run".into(),
+                        to_state: "Walk".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 5.2,
+                        greater_than: false,
+                        blend_duration: 0.18,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Run".into(),
+                        to_state: "Idle".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.20,
+                        greater_than: false,
+                        blend_duration: 0.22,
+                    });
+                    ctx.logger.info(
+                        "Character",
+                        format!(
+                            "Loaded Remy character ({} parts, {} bones, {} anim clips, scale={:.4})",
+                            parts.len(),
+                            skel.bones.len(),
+                            clips.len(),
+                            scale
+                        ),
+                    );
+                    return (parts, scale, skel, clips, sm);
+                }
+            }
+        }
+
+        let (base, skel, clips, sm) = create_demo_mannequin_rig();
+        ctx.meshes.write().insert("SK_Mannequin".into(), base.clone());
+        (vec![("SK_Mannequin".into(), base, "plastic".into())], 1.0, skel, clips, sm)
+    }
+
+    /// Spawns the root `Remy_Player` Character entity (instance of `BP_ThirdPersonCharacter`)
+    /// and attaches all of Remy's skinned sub-meshes as children.
+    pub(crate) fn spawn_player_character_into_world(
+        ctx: &EngineContext,
+        parts: &[(String, engine_core::mesh::MeshData, String)],
+        rig_scale: f32,
+        pos: Vec3,
+    ) -> EntityId {
+        let mut w = ctx.world.write();
+        let root_id = w.spawn(
+            Entity::new("Remy_Player")
+                .with_class("BP_ThirdPersonCharacter")
+                .with_transform(Transform {
+                    position: pos,
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::splat(rig_scale),
+                })
+                .with_tag("Player"),
+        );
+        for (mesh_key, _, mat_name) in parts {
+            let mut child = Entity::new(mesh_key.clone())
+                .with_class("StaticMeshActor")
+                .with_mesh(mesh_key.clone(), mat_name.clone())
+                .with_tag("RemyPart");
+            child.parent = Some(root_id);
+            w.spawn(child);
+        }
+        root_id
+    }
+
+    /// Builds the complete UE5-style `BP_ThirdPersonCharacter` Blueprint with all movement/camera/combat
+    /// variables, EventGraph programming, Comment Boxes, Functions, Macro, and Event Dispatcher.
+    pub(crate) fn make_third_person_character_blueprint() -> BlueprintGraph {
+        use engine_scripting::{BlueprintVariable, PinType};
+        let mut bp = BlueprintGraph::new("BP_ThirdPersonCharacter");
+
+        let mut add_var = |name: &str, vt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
+            let mut v = BlueprintVariable::new(name, vt);
+            v.default_value = val;
+            v.category = cat.into();
+            v.tooltip = tip.into();
+            v.instance_editable = true;
+            bp.add_variable(v);
+        };
+        add_var("WalkSpeed", PinType::Float, json!(4.5), "Movement", "Base walking speed (m/s) — synced live to PlayerController");
+        add_var("SprintMultiplier", PinType::Float, json!(1.75), "Movement", "Speed multiplier while holding Shift");
+        add_var("JumpVelocity", PinType::Float, json!(6.2), "Movement", "Initial vertical jump velocity (m/s)");
+        add_var("Gravity", PinType::Float, json!(-18.0), "Movement", "Gravity acceleration (m/s^2)");
+        add_var("CameraDistance", PinType::Float, json!(4.8), "Camera", "Third-person spring arm boom length (m)");
+        add_var("Health", PinType::Float, json!(100.0), "Combat", "Current character health points");
+        add_var("MaxHealth", PinType::Float, json!(100.0), "Combat", "Maximum character health points");
+        add_var("Stamina", PinType::Float, json!(100.0), "Combat", "Current sprint stamina");
+        add_var("bCanDoubleJump", PinType::Bool, json!(false), "Movement", "Allow mid-air double jump");
+
+        // 1. Initialization (BeginPlay)
+        bp.add_comment("Initialization (BeginPlay)", [20.0, 20.0], [720.0, 175.0], [45, 92, 152]);
+        let n_begin = bp.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
+        let n_log = bp.add_node(
+            "Print Log",
+            [260.0, 75.0],
+            BlueprintNodeKind::PrintLog {
+                message: "BP_ThirdPersonCharacter active (WASD + Mouse | Shift+F1 Edit)".into(),
+            },
+        );
+        let n_hud = bp.add_node(
+            "Set HUD Text",
+            [495.0, 75.0],
+            BlueprintNodeKind::SetHudText {
+                widget_name: "WBP_MainHUD".into(),
+                text: "HP: 100 | WASD Move | Shift Sprint | Space Jump | E Interact".into(),
+            },
+        );
+        bp.connect(n_begin, "exec_out", n_log, "exec_in");
+        bp.connect(n_log, "exec_out", n_hud, "exec_in");
+
+        // 2. Input Actions (Jump / Interact / Heal)
+        bp.add_comment("Input Actions (Space: Jump | E: Interact | F: Heal)", [20.0, 225.0], [760.0, 325.0], [42, 128, 82]);
+        let n_jump = bp.add_node(
+            "Input: Space (Jump)",
+            [45.0, 275.0],
+            BlueprintNodeKind::EventInputKey { key: "Space".into() },
+        );
+        let n_jump_sfx = bp.add_node(
+            "Play Footstep SFX",
+            [285.0, 275.0],
+            BlueprintNodeKind::PlaySoundSurface { surface: "concrete".into() },
+        );
+        let n_jump_anim = bp.add_node(
+            "Play Anim: Jump",
+            [525.0, 275.0],
+            BlueprintNodeKind::PlayAnimation {
+                entity_name: "Remy_Player".into(),
+                state_name: "Jump".into(),
+            },
+        );
+        bp.connect(n_jump, "exec_out", n_jump_sfx, "exec_in");
+        bp.connect(n_jump_sfx, "exec_out", n_jump_anim, "exec_in");
+
+        let n_interact = bp.add_node(
+            "Input: E (Interact / Raycast)",
+            [45.0, 375.0],
+            BlueprintNodeKind::EventInputKey { key: "E".into() },
+        );
+        let n_trace = bp.add_node(
+            "Line Trace By Channel",
+            [285.0, 375.0],
+            BlueprintNodeKind::LineTraceByChannel {
+                origin_entity: "Remy_Player".into(),
+                distance: 35.0,
+                out_hit_actor_var: "LastHitActor".into(),
+                out_hit_distance_var: "LastHitDistance".into(),
+                log_hit: true,
+            },
+        );
+        let n_call_interact = bp.add_node(
+            "Call InteractAction",
+            [545.0, 375.0],
+            BlueprintNodeKind::CallFunction { function_name: "InteractAction".into() },
+        );
+        bp.connect(n_interact, "exec_out", n_trace, "exec_in");
+        bp.connect(n_trace, "hit", n_call_interact, "exec_in");
+
+        let n_heal_key = bp.add_node(
+            "Input: F (Heal)",
+            [45.0, 465.0],
+            BlueprintNodeKind::EventInputKey { key: "F".into() },
+        );
+        let n_call_heal = bp.add_node(
+            "Call HealPlayer",
+            [285.0, 465.0],
+            BlueprintNodeKind::CallFunction { function_name: "HealPlayer".into() },
+        );
+        bp.connect(n_heal_key, "exec_out", n_call_heal, "exec_in");
+
+        // 3. Combat & Damage (TakeDamage)
+        bp.add_comment("Combat & Damage (TakeDamage)", [20.0, 580.0], [920.0, 185.0], [150, 56, 56]);
+        let n_dmg = bp.add_node(
+            "Custom Event: TakeDamage",
+            [45.0, 635.0],
+            BlueprintNodeKind::EventCustom { event_name: "TakeDamage".into() },
+        );
+        let n_sub_hp = bp.add_node(
+            "Health -= 15",
+            [285.0, 635.0],
+            BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: -15.0 },
+        );
+        let n_shake = bp.add_node(
+            "Camera Shake",
+            [485.0, 635.0],
+            BlueprintNodeKind::CameraShake { intensity: 0.25 },
+        );
+        let n_disp = bp.add_node(
+            "Call OnPlayerDamaged",
+            [685.0, 635.0],
+            BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnPlayerDamaged".into() },
+        );
+        bp.connect(n_dmg, "exec_out", n_sub_hp, "exec_in");
+        bp.connect(n_sub_hp, "exec_out", n_shake, "exec_in");
+        bp.connect(n_shake, "exec_out", n_disp, "exec_in");
+
+        // Reusable Functions, Macro & Event Dispatcher
+        bp.add_function("InteractAction");
+        if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "InteractAction") {
+            f.category = "Gameplay".into();
+            let log_n = f.graph.add_node(
+                "Print Log",
+                [180.0, 140.0],
+                BlueprintNodeKind::PrintLog { message: "BP_ThirdPersonCharacter: InteractAction triggered!".into() },
+            );
+            let hook_n = f.graph.add_node(
+                "Fire Hook: player_interact",
+                [420.0, 140.0],
+                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Remy_Player" }) },
+            );
+            f.graph.connect(log_n, "exec_out", hook_n, "exec_in");
+        }
+        bp.add_function("HealPlayer");
+        if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "HealPlayer") {
+            f.category = "Combat".into();
+            let inc_n = f.graph.add_node(
+                "Health += 20",
+                [180.0, 140.0],
+                BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: 20.0 },
+            );
+            let sfx_n = f.graph.add_node(
+                "Play Heal SFX",
+                [420.0, 140.0],
+                BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() },
+            );
+            f.graph.connect(inc_n, "exec_out", sfx_n, "exec_in");
+        }
+        bp.add_macro("CheckAlive");
+        bp.add_dispatcher("OnPlayerDamaged");
+        bp.compile();
+        bp
+    }
+
+    /// Installs `BP_ThirdPersonCharacter` into the Blueprint Library and registers it as a
+    /// reflected `Character` subclass in `ctx.classes` so it is editable anywhere in the Editor.
+    pub(crate) fn install_third_person_character_blueprint(&mut self) {
+        let bp = Self::make_third_person_character_blueprint();
+        self.blueprints.write().insert(bp);
+        self.active_blueprint_name = "BP_ThirdPersonCharacter".into();
+
+        let mut cls = engine_core::actor_class::ClassDef::new(
+            "BP_ThirdPersonCharacter",
+            Some("Character"),
+            engine_core::actor_class::ClassCategory::Custom,
+            "Editable Third-Person Character Blueprint with exposed Movement, Camera, Input & Combat logic.",
+        );
+        cls.icon = "BP".into();
+        cls.color = [45, 130, 225];
+        cls.blueprint_name = Some("BP_ThirdPersonCharacter".into());
+        cls.folder = "Blueprints".into();
+        cls.default_components = vec![
+            "CapsuleComponent".into(),
+            "SkeletalMeshComponent (Remy)".into(),
+            "SpringArmComponent".into(),
+            "CameraComponent".into(),
+            "CharacterMovementComponent".into(),
+        ];
+        cls.properties = vec![
+            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(4.5), "Base walking speed (m/s)"),
+            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.75), "Sprint speed multiplier"),
+            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(6.2), "Jump velocity (m/s)"),
+            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-18.0), "Gravity acceleration (m/s^2)"),
+            engine_core::actor_class::PropertyDef::new("CameraDistance", "Camera", json!(4.8), "Third-person camera boom distance"),
+            engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
+        ];
+        self.ctx.classes.write().classes.insert("BP_ThirdPersonCharacter".into(), cls);
+    }
+
+    /// Live-syncs exposed Blueprint variables from `BP_ThirdPersonCharacter` into `self.player_ctrl`
+    /// so editing `WalkSpeed`, `SprintMultiplier`, `JumpVelocity`, `Gravity`, or `CameraDistance`
+    /// in the Blueprint Editor takes effect immediately (even live during PIE via Shift+F1!).
+    pub(crate) fn sync_character_blueprint_to_controller(&mut self) {
+        let bps = self.blueprints.read();
+        let Some(bp) = bps.graphs.get("BP_ThirdPersonCharacter") else { return };
+        let get_f32 = |name: &str| -> Option<f32> {
+            bp.var_defs
+                .iter()
+                .find(|v| v.name == name)
+                .and_then(|v| v.default_value.as_f64())
+                .map(|v| v as f32)
+        };
+        if let Some(v) = get_f32("WalkSpeed") {
+            self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
+        }
+        if let Some(v) = get_f32("SprintMultiplier") {
+            self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0);
+        }
+        if let Some(v) = get_f32("JumpVelocity") {
+            self.player_ctrl.jump_speed = v.clamp(1.0, 25.0);
+        }
+        if let Some(v) = get_f32("Gravity") {
+            self.player_ctrl.gravity = v.clamp(-60.0, -1.0);
+        }
+        if let Some(v) = get_f32("CameraDistance") {
+            self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
+        }
+    }
+
+    /// Loads Remy's PNG Diffuse + Normal PBR maps in parallel via `load_material_pbr_maps_batch`
+    /// and records their paths on Remy's materials so project save/reload preserves them automatically.
+    pub(crate) fn load_remy_gpu_textures(ctx: &EngineContext, renderer: &mut VulkanRenderer) {
+        let dir = Self::resolve_remy_dir();
+        if !dir.exists() {
+            return;
+        }
+        let mut batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
+        {
+            let mut mats = ctx.materials.write();
+            let mat_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+            for mname in mat_names {
+                let lower = mname.to_lowercase();
+                let prefix = if lower.contains("body") {
+                    Some("Remy_Body")
+                } else if lower.contains("top") {
+                    Some("Remy_Top")
+                } else if lower.contains("bottom") {
+                    Some("Remy_Bottom")
+                } else if lower.contains("shoe") {
+                    Some("Remy_Shoes")
+                } else if lower.contains("hair") {
+                    Some("Remy_Hair")
+                } else {
+                    None
+                };
+                if let Some(pref) = prefix {
+                    let diff = dir.join(format!("{}_Diffuse.png", pref));
+                    let norm = dir.join(format!("{}_Normal.png", pref));
+                    let alb_opt = diff.exists().then_some(diff);
+                    let norm_opt = norm.exists().then_some(norm);
+                    if let Some(mat) = mats.get_mut(&mname) {
+                        if let Some(ref p) = alb_opt {
+                            mat.albedo_texture = Some(p.to_string_lossy().to_string());
+                        }
+                        if let Some(ref p) = norm_opt {
+                            mat.normal_texture = Some(p.to_string_lossy().to_string());
+                        }
+                    }
+                    if alb_opt.is_some() || norm_opt.is_some() {
+                        batch.push((mname, alb_opt, norm_opt, None, None));
+                    }
+                }
+            }
+        }
+        if !batch.is_empty() {
+            let _ = renderer.load_material_pbr_maps_batch(&batch);
+        }
+    }
+
+    /// Registers the procedural 3D tactical pistol mesh (`MeshData::pistol()`) and gunmetal PBR material,
+    /// and spawns the `Remy_Pistol` entity attached to `Remy_Player`'s RightHand socket.
+    pub(crate) fn ensure_player_pistol_attached(&self) {
+        {
+            let mut meshes = self.ctx.meshes.write();
+            meshes
+                .entry("Remy_Pistol".into())
+                .or_insert_with(engine_core::mesh::MeshData::pistol);
+        }
+        {
+            let mut mats = self.ctx.materials.write();
+            if mats.get("pistol_metal").is_none() {
+                let mut m = engine_core::material::Material::preset(
+                    "pistol_metal",
+                    engine_core::material::PhysicalSurfaceType::Metal,
+                );
+                m.base_color = [0.85, 0.87, 0.90, 1.0];
+                m.metallic = 0.82;
+                m.roughness = 0.28;
+                mats.insert(m);
+            }
+        }
+        let mut w = self.ctx.world.write();
+        if w.find_by_name("Remy_Pistol").is_none() {
+            let (player_pos, player_rot, player_active) = w
+                .find_by_name("Remy_Player")
+                .map(|e| (e.transform.position, e.transform.rotation, e.active))
+                .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation(), true));
+            let mut pistol = Entity::new("Remy_Pistol")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: player_pos + Vec3::new(0.22, 1.05, 0.15),
+                    rotation: player_rot,
+                    scale: Vec3::ONE,
+                })
+                .with_mesh("Remy_Pistol", "pistol_metal")
+                .with_tag("RemyPart")
+                .with_tag("Weapon");
+            pistol.active = player_active && self.horror_pistol_equipped;
+            w.spawn(pistol);
+        }
+    }
+
+    /// Enables Survival Horror Resident Evil Remake tactical animation suite:
+    /// - `Idle` -> `RE_Idle` (relaxed low-ready pistol guard)
+    /// - `Walk` -> `RE_Walk` (grounded walk with low-ready pistol)
+    /// - `WalkBack` -> `RE_WalkBack` (cautious tank backward step)
+    /// - `TurnLeft` / `TurnRight` -> grounded in-place foot-stepping turns
+    /// - `Aim` -> `PistolIdle` (two-handed combat aim + Up/Down pitch)
+    /// - `Shooting` -> `Shooting`
+    /// - Attaches the 3D `Remy_Pistol` model to Remy's right hand bone socket.
+    pub(crate) fn configure_survival_horror_anim_mode(&mut self) {
+        self.horror_weapon_enabled = true;
+        self.horror_pistol_equipped = false;
+        self.horror_ammo = 12;
+        self.shoot_anim_timer = 0.0;
+        self.horror_aim_pitch = 0.0;
+        self.quick_turn_remaining = 0.0;
+        // Clear generic Speed auto-transitions so Survival Horror PIE controls RE_Idle/RE_Walk/RE_WalkBack/RE_Turn/Aim cleanly with zero state fighting!
+        self.mannequin_sm.transitions.clear();
+        crate::app::survival_horror_anims::install_survival_horror_remake_clips(
+            &self.mannequin_skel,
+            &mut self.mannequin_clips,
+        );
+        if self.mannequin_clips.contains_key("RE_Idle") {
+            self.mannequin_sm.state_clips.insert("Idle".into(), "RE_Idle".into());
+        }
+        if self.mannequin_clips.contains_key("RE_Walk") {
+            self.mannequin_sm.state_clips.insert("Walk".into(), "RE_Walk".into());
+        }
+        if self.mannequin_clips.contains_key("RE_WalkBack") {
+            self.mannequin_sm.state_clips.insert("WalkBack".into(), "RE_WalkBack".into());
+        }
+        if self.mannequin_clips.contains_key("RE_TurnLeft") {
+            self.mannequin_sm.state_clips.insert("TurnLeft".into(), "RE_TurnLeft".into());
+        }
+        if self.mannequin_clips.contains_key("RE_TurnRight") {
+            self.mannequin_sm.state_clips.insert("TurnRight".into(), "RE_TurnRight".into());
+        }
+        if self.mannequin_clips.contains_key("PistolIdle") {
+            self.mannequin_sm.state_clips.insert("Aim".into(), "PistolIdle".into());
+        }
+        if self.mannequin_clips.contains_key("Shooting") {
+            self.mannequin_sm.state_clips.insert("Shooting".into(), "Shooting".into());
+        }
+        self.mannequin_sm.current_state = "Idle".into();
+        self.mannequin_sm.current_time = 0.0;
+        self.ensure_player_pistol_attached();
+    }
+}
+

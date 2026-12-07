@@ -1,0 +1,6 @@
+# Add this block to ~/.codex/config.toml
+[mcp_servers.rust_vulkan_engine]
+command = "D:/Storage/Project/Engine/target/debug/engine-cli.exe"
+args = ["--addr", "127.0.0.1:7777", "mcp-stdio"]
+startup_timeout_sec = 15
+tool_timeout_sec = 60

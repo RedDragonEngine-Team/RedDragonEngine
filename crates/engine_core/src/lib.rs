@@ -1,0 +1,122 @@
+//! `engine_core`: The zero-dependency-coupled kernel of the engine.
+
+pub mod actor_class;
+pub mod asset_registry;
+pub mod events;
+pub mod hooks;
+pub mod logging;
+pub mod material;
+pub mod mesh;
+pub mod persistence;
+pub mod plugin;
+pub mod prefab;
+pub mod profiler;
+pub mod project;
+pub mod recipe;
+pub mod settings;
+pub mod surface_material;
+pub mod world;
+
+use actor_class::ClassRegistry;
+use asset_registry::AssetRegistry;
+use events::EventBus;
+use hooks::HookRegistry;
+use logging::Logger;
+use material::MaterialLibrary;
+use mesh::MeshData;
+use parking_lot::RwLock;
+use persistence::PersistenceManager;
+use prefab::PrefabLibrary;
+use profiler::Profiler;
+use std::collections::HashMap;
+use std::sync::Arc;
+use world::{UndoHistory, World};
+
+/// Shared, thread-safe handle to every core kernel service.
+/// Passed to plugins, scripting, renderer, AI MCP bridge, and editor.
+#[derive(Clone)]
+pub struct EngineContext {
+    pub hooks: Arc<HookRegistry>,
+    pub events: Arc<EventBus>,
+    pub logger: Arc<Logger>,
+    pub profiler: Arc<Profiler>,
+    pub world: Arc<RwLock<World>>,
+    pub undo: Arc<RwLock<UndoHistory>>,
+    pub materials: Arc<RwLock<MaterialLibrary>>,
+    pub prefabs: Arc<RwLock<PrefabLibrary>>,
+    pub classes: Arc<RwLock<ClassRegistry>>,
+    pub meshes: Arc<RwLock<HashMap<String, MeshData>>>,
+    pub asset_registry: Arc<RwLock<AssetRegistry>>,
+    pub persistence: Arc<RwLock<PersistenceManager>>,
+}
+
+impl EngineContext {
+    pub fn new() -> Self {
+        let mut meshes = HashMap::new();
+        let mut asset_registry = AssetRegistry::default();
+        let cube = MeshData::cube(1.0);
+        let plane = MeshData::plane(20.0, 20.0, 4);
+        let sphere = MeshData::sphere(0.5, 16, 24);
+        asset_registry.register_mesh("cube", cube.clone(), true);
+        asset_registry.register_mesh("plane", plane.clone(), true);
+        asset_registry.register_mesh("sphere", sphere.clone(), true);
+        meshes.insert("cube".into(), cube);
+        meshes.insert("plane".into(), plane);
+        meshes.insert("sphere".into(), sphere);
+
+        Self {
+            hooks: HookRegistry::new(),
+            events: EventBus::new(512),
+            logger: Logger::new(2048),
+            profiler: Profiler::new(240),
+            world: Arc::new(RwLock::new(World::default())),
+            undo: Arc::new(RwLock::new(UndoHistory::new(64))),
+            materials: Arc::new(RwLock::new(MaterialLibrary::with_defaults())),
+            prefabs: Arc::new(RwLock::new(PrefabLibrary::with_defaults())),
+            classes: Arc::new(RwLock::new(ClassRegistry::with_builtin_classes())),
+            meshes: Arc::new(RwLock::new(meshes)),
+            asset_registry: Arc::new(RwLock::new(asset_registry)),
+            persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
+        }
+    }
+
+    /// Registers a mesh atomically in BOTH `asset_registry` (with content-hash deduplication &
+    /// generational `MeshHandle`) and the legacy name-indexed `meshes` table.
+    pub fn register_mesh_shared(
+        &self,
+        name: impl Into<String>,
+        mesh: MeshData,
+        pinned: bool,
+    ) -> asset_registry::MeshHandle {
+        let name_str = name.into();
+        let handle = self
+            .asset_registry
+            .write()
+            .register_mesh(name_str.clone(), mesh.clone(), pinned);
+        self.meshes.write().insert(name_str, mesh);
+        handle
+    }
+}
+
+impl Default for EngineContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_mesh_registration_syncs_and_deduplicates() {
+        let ctx = EngineContext::new();
+        let initial_unique = ctx.asset_registry.read().stats().mesh_count;
+        let h1 = ctx.register_mesh_shared("gate_cube_a", MeshData::cube(2.0), false);
+        let h2 = ctx.register_mesh_shared("gate_cube_b", MeshData::cube(2.0), false);
+        assert_eq!(h1, h2, "Identical geometry must deduplicate to the same MeshHandle");
+        assert_eq!(ctx.asset_registry.read().stats().mesh_count, initial_unique + 1);
+        assert!(ctx.meshes.read().contains_key("gate_cube_a"));
+        assert!(ctx.meshes.read().contains_key("gate_cube_b"));
+    }
+}
