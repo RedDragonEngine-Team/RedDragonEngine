@@ -25,6 +25,8 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
         app.apply_engine_settings_live();
         app.player_ctrl.scheme = ControlScheme::FirstPerson;
         app.player_ctrl.position = Vec3::new(0.0, 0.0, 5.0);
+        app.player_ctrl.cam_yaw = 0.0;
+        app.player_ctrl.cam_pitch = 0.0;
 
         let mut hud = UiTree::new();
         hud.create_default_hud();
@@ -65,7 +67,16 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
                     .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale: Vec3::new(0.9, 2.4, 0.9) })
                     .with_mesh("cube", "metal"),
             );
-            app.physics.add_body(tid, pos, Quat::IDENTITY, &RigidBodyDesc::default());
+            app.physics.add_body(
+                tid,
+                pos,
+                Quat::IDENTITY,
+                &RigidBodyDesc {
+                    kind: BodyKind::Dynamic,
+                    shape: ColliderShapeDesc::Box { half_extents: [0.45, 1.2, 0.45] },
+                    ..Default::default()
+                },
+            );
         }
         app.ctx.world.write().spawn(
             Entity::new("Blockout_Stairs_Range")
