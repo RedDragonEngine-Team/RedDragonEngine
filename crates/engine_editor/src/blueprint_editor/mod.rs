@@ -76,6 +76,9 @@ pub struct BlueprintEditorState {
     pub find_query: String,
     /// When `false` (e.g. UMG Widget Blueprints), the 3D Viewport tab is hidden and disabled.
     pub allow_viewport: bool,
+    /// Per-Blueprint Editor Undo/Redo history (`Ctrl+Z` / `Ctrl+Y`).
+    pub undo_stack: Vec<BlueprintGraph>,
+    pub redo_stack: Vec<BlueprintGraph>,
 }
 
 impl Default for BlueprintEditorState {
@@ -95,6 +98,8 @@ impl Default for BlueprintEditorState {
             show_minimap: true,
             find_query: String::new(),
             allow_viewport: true,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 }
@@ -107,6 +112,61 @@ impl BlueprintEditorState {
             allow_viewport: false,
             ..Self::default()
         }
+    }
+
+    /// Saves a snapshot of the active Blueprint graph before any destructive or layout edit.
+    pub fn push_undo(&mut self, graph: &BlueprintGraph) {
+        self.undo_stack.push(graph.clone());
+        if self.undo_stack.len() > 64 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    /// Restores the previous Blueprint snapshot (`Ctrl+Z`).
+    pub fn undo(&mut self, graph: &mut BlueprintGraph) -> bool {
+        if let Some(prev) = self.undo_stack.pop() {
+            self.redo_stack.push(graph.clone());
+            *graph = prev;
+            self.dragging_pin = None;
+            self.node_menu = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Re-applies an undone Blueprint snapshot (`Ctrl+Y` / `Ctrl+Shift+Z`).
+    pub fn redo(&mut self, graph: &mut BlueprintGraph) -> bool {
+        if let Some(next) = self.redo_stack.pop() {
+            self.undo_stack.push(graph.clone());
+            *graph = next;
+            self.dragging_pin = None;
+            self.node_menu = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Undo on whichever sub-graph tab (`EventGraph`, `Function`, or `Macro`) is currently active.
+    pub fn undo_active(&mut self, root: &mut BlueprintGraph) -> bool {
+        let tab = self.active_tab.clone();
+        let active = active_graph_mut(root, &tab);
+        self.undo(active)
+    }
+
+    /// Redo on whichever sub-graph tab (`EventGraph`, `Function`, or `Macro`) is currently active.
+    pub fn redo_active(&mut self, root: &mut BlueprintGraph) -> bool {
+        let tab = self.active_tab.clone();
+        let active = active_graph_mut(root, &tab);
+        self.redo(active)
+    }
+
+    /// Clears undo/redo history (called when switching Blueprint assets or sub-graph tabs).
+    pub fn clear_undo_history(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
     }
 }
 
@@ -167,12 +227,15 @@ pub fn draw_blueprint_editor(
     }
 
     // Keyboard shortcuts (when not typing in a text field)
+    // Note: `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` are handled globally in `EditorApp::perform_undo/redo`
+    // so they never conflict with Level World undo and always show a toast notification.
     if !ui.ctx().wants_keyboard_input() {
         // Delete selected Node or Comment
         if ui.input(|i| i.key_pressed(egui::Key::Delete)) {
             match state.selection {
                 BpSelection::Node(nid) => {
                     let active = active_graph_mut(graph, &state.active_tab);
+                    state.push_undo(active);
                     active.nodes.remove(&nid);
                     active.links.retain(|l| l.from_node != nid && l.to_node != nid);
                     graph.compile_report.status = CompileStatus::Dirty;
@@ -180,6 +243,7 @@ pub fn draw_blueprint_editor(
                 }
                 BpSelection::Comment(cid) => {
                     let active = active_graph_mut(graph, &state.active_tab);
+                    state.push_undo(active);
                     active.comments.retain(|c| c.id != cid);
                     state.selection = BpSelection::ClassDefaults;
                 }
@@ -196,6 +260,7 @@ pub fn draw_blueprint_editor(
                 _ => None,
             };
             let active = active_graph_mut(graph, &state.active_tab);
+            state.push_undo(active);
             let (pos, size) = if let Some(p) = sel_node_pos {
                 ([p[0] - 24.0, p[1] - 42.0], [260.0, 150.0])
             } else {
@@ -211,6 +276,7 @@ pub fn draw_blueprint_editor(
             if let BpSelection::Node(nid) = state.selection {
                 let active = active_graph_mut(graph, &state.active_tab);
                 if let Some(orig) = active.nodes.get(&nid).cloned() {
+                    state.push_undo(active);
                     let new_id = active.add_node(
                         orig.title,
                         [orig.position[0] + 32.0, orig.position[1] + 32.0],
@@ -268,6 +334,23 @@ pub fn draw_blueprint_editor(
                 }
 
                 ui.separator();
+                let can_undo = !state.undo_stack.is_empty();
+                let can_redo = !state.redo_stack.is_empty();
+                if ui
+                    .add_enabled(can_undo, egui::Button::new("↩"))
+                    .on_hover_text("Annulla modifica Blueprint (Ctrl+Z)")
+                    .clicked()
+                {
+                    state.undo_active(graph);
+                }
+                if ui
+                    .add_enabled(can_redo, egui::Button::new("↪"))
+                    .on_hover_text("Ripeti modifica Blueprint (Ctrl+Y)")
+                    .clicked()
+                {
+                    state.redo_active(graph);
+                }
+                ui.separator();
                 if ui.add(egui::Button::new("▶ BeginPlay").fill(theme::UE5_PLAY_GREEN)).clicked() {
                     graph.compile();
                     graph.execute_event("BeginPlay", 0.016, ctx);
@@ -278,6 +361,7 @@ pub fn draw_blueprint_editor(
                         _ => None,
                     };
                     let active = active_graph_mut(graph, &state.active_tab);
+                    state.push_undo(active);
                     let (pos, sz) = if let Some(p) = sel_pos {
                         ([p[0] - 24.0, p[1] - 42.0], [260.0, 150.0])
                     } else {
@@ -580,6 +664,9 @@ pub fn draw_blueprint_editor(
                             )
                             .fill(if is_ev { theme::UE5_ACCENT } else { theme::UE5_HEADER });
                             if ui.add(ev_btn).clicked() {
+                                if state.active_tab != ActiveGraphTab::EventGraph {
+                                    state.clear_undo_history();
+                                }
                                 state.active_tab = ActiveGraphTab::EventGraph;
                                 state.dragging_pin = None;
                                 state.node_menu = None;
@@ -589,6 +676,9 @@ pub fn draw_blueprint_editor(
                             for fn_name in fns {
                                 let active = state.active_tab == ActiveGraphTab::Function(fn_name.clone());
                                 if ui.selectable_label(active, format!("f {}", fn_name)).clicked() {
+                                    if !active {
+                                        state.clear_undo_history();
+                                    }
                                     state.active_tab = ActiveGraphTab::Function(fn_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
@@ -598,6 +688,9 @@ pub fn draw_blueprint_editor(
                             for m_name in macs {
                                 let active = state.active_tab == ActiveGraphTab::Macro(m_name.clone());
                                 if ui.selectable_label(active, format!("M {}", m_name)).clicked() {
+                                    if !active {
+                                        state.clear_undo_history();
+                                    }
                                     state.active_tab = ActiveGraphTab::Macro(m_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
@@ -616,6 +709,7 @@ pub fn draw_blueprint_editor(
 
                 // Fulfill any node drop from My Blueprint panel
                 if let Some((title, kind)) = spawn_node_req.take() {
+                    state.push_undo(active_g);
                     let pos = [
                         (140.0 - state.pan_offset.x) / state.zoom + (active_g.nodes.len() as f32 * 24.0) % 220.0,
                         (80.0 - state.pan_offset.y) / state.zoom + (active_g.nodes.len() as f32 * 20.0) % 140.0,
