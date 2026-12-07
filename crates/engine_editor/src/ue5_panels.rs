@@ -242,6 +242,7 @@ pub fn draw_inline_actor_icon(ui: &mut Ui, kind: ActorIconKind, accent: Color32)
 }
 
 /// Crisp vector icon types for Editor Toolbars, Outliner, and Content Browser.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiIconKind {
     Save,

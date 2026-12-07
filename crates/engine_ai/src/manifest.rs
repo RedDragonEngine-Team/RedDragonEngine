@@ -773,6 +773,42 @@ impl McpServer {
                 "name": "engine.discover_capabilities",
                 "description": "Dynamically inspect all available engine modules, plugin catalog, game frameworks, project templates, and MCP tools.",
                 "inputSchema": { "type": "object", "properties": {} }
+            },
+            {
+                "name": "engine.search_assets",
+                "description": "Semantically search the Asset Catalog by text, asset_type, tags, memory budget, and commercial license compliance.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string" },
+                        "asset_type": { "type": "string" },
+                        "tags": { "type": "array", "items": { "type": "string" } },
+                        "max_memory_bytes": { "type": "integer" },
+                        "commercial_only": { "type": "boolean" },
+                        "limit": { "type": "integer" }
+                    }
+                }
+            },
+            {
+                "name": "engine.validate_asset_licenses",
+                "description": "Run a project-wide License & Provenance compliance audit (CommercialStrict | OpenSourceRelease | PrototypePermissive) and generate Attribution Notices.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "policy": { "type": "string", "description": "CommercialStrict | OpenSourceRelease | PrototypePermissive" }
+                    }
+                }
+            },
+            {
+                "name": "engine.analyze_mesh_asset",
+                "description": "Run the Smart Asset Analyzer on a registered mesh to inspect bounds, triangle/vertex counts, NaN/OOB/degenerate issues, and recommended LODs.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "mesh_name": { "type": "string" }
+                    },
+                    "required": ["mesh_name"]
+                }
             }
         ])
     }

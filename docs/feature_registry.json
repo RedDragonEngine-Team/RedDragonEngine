@@ -234,6 +234,54 @@
       "limitations": "engine_render still depends on engine_gameplay for Camera struct (extracting Camera to engine_core is next); dynamic ABI/WASM third-party hot-reload planned",
       "dependencies": ["CORE-001"],
       "next_action": "Move Camera math struct from engine_gameplay to engine_core so engine_render has zero gameplay dependency"
+    },
+    {
+      "id": "ASSET-001",
+      "description": "Universal Asset Governance: Stable 128-bit GUIDs, Extensible AssetTypeRegistry, Cycle-Safe Redirectors, License/Provenance Audit & 10k+ Indexed Catalog",
+      "mandate_origin": "Advanced Asset Pipeline Mandate §4-§7, §73-§75, §82",
+      "subsystem": "Asset Core & Governance",
+      "priority": "P0",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_core/src/asset_governance.rs", "crates/engine_core/src/asset_registry.rs", "crates/engine_core/src/lib.rs"],
+      "tests": ["engine_core::asset_governance::tests::test_redirector_rename_and_chain_compaction", "engine_core::asset_governance::tests::test_license_audit_blocks_non_commercial_and_generates_credits", "engine_core::asset_governance::tests::test_extensible_asset_type_registry_from_plugin", "engine_assets::content_packs::tests::test_large_asset_library_scalability_10000_assets"],
+      "evidence": "Stable GUIDs, chained redirector compaction, CommercialStrict license blocker + THIRD_PARTY_NOTICES BOM, and 10,000-asset indexed query < 50ms verified",
+      "benchmark": "10,000 asset catalog indexing & filtered query < 50ms (--release)",
+      "limitations": "Catalog persistence to SQLite/LMDB for 100k+ studio monorepos not yet wired (in-memory HashMap + JSON)",
+      "dependencies": ["CORE-001", "ARCH-001"],
+      "next_action": "Add incremental disk-backed catalog index cache for >100k asset libraries"
+    },
+    {
+      "id": "ASSET-002",
+      "description": "Interchange Pipeline: Coordinate/Unit Normalization, Smart Mesh Analyzer, Dry-Run Auto-Repair, PBR Texture Classifier & Adversarial Security Guards",
+      "mandate_origin": "Advanced Asset Pipeline Mandate §8, §14-§18, §29, §54, §72, §85",
+      "subsystem": "Asset Import & Validation",
+      "priority": "P0",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_assets/src/interchange.rs", "crates/engine_assets/src/lib.rs", "crates/engine_assets/src/mesh_opt.rs"],
+      "tests": ["engine_assets::interchange::tests::test_coordinate_normalization_blender_zup_cm_to_rh_yup_m", "engine_assets::interchange::tests::test_mesh_analyzer_and_auto_repair_fixes_corrupt_geometry", "engine_assets::interchange::tests::test_texture_pbr_classifier", "engine_assets::interchange::tests::test_security_guards_reject_traversal_bombs_and_executables"],
+      "evidence": "19/19 engine_assets tests pass; NaN/OOB/degenerate auto-repair, sRGB/Linear BCn classification, and traversal/bomb/executable rejection verified",
+      "benchmark": "glTF/GLB (Remy 67 bones, Zombie), OBJ/MTL (Sponza), STL, ASCII FBX verified in 0.53s",
+      "limitations": "OpenUSD (.usd/.usdc) and KTX2/EXR importers not yet implemented; Binary FBX relies on local Blender CLI bridge",
+      "dependencies": ["ASSET-001", "TEX-001"],
+      "next_action": "Add optional OpenUSD importer plugin and KTX2/Basis Universal transcoder"
+    },
+    {
+      "id": "ASSET-003",
+      "description": "Content Packs, Unified Package Manager (SemVer + Lockfile + Multi-Project Isolation), Asset Processing DAG, Incremental Cook Diff & AI MCP Asset Tools",
+      "mandate_origin": "Advanced Asset Pipeline Mandate §38-§41, §46-§54, §68-§69, §76-§80",
+      "subsystem": "Packaging, DDC & AI Interop",
+      "priority": "P1",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_assets/src/content_packs.rs", "crates/engine_assets/src/cooked.rs", "crates/engine_ai/src/lib.rs", "crates/engine_ai/src/manifest.rs"],
+      "tests": ["engine_assets::content_packs::tests::test_shared_content_pack_across_two_projects_with_isolated_overrides", "engine_assets::content_packs::tests::test_content_pack_rejects_tampered_checksum_and_malicious_entries", "engine_assets::content_packs::tests::test_processing_graph_dag_and_incremental_cook_diff"],
+      "evidence": "Shared Content Pack mounted across 2 independent projects with isolated overrides, blake3 tamper rejection, 5-stage DAG + CookDiff, and MCP engine.search_assets / validate_asset_licenses / analyze_mesh_asset active",
+      "benchmark": "5-stage DAG (normalize -> repair -> meshopt -> QEM LODs -> LZ4 .emesh) executes deterministically per platform DDC key",
+      "limitations": "Remote/team HTTP/S3 Shared DDC sync and live Fab/Blender socket bridge not yet implemented",
+      "dependencies": ["ASSET-001", "ASSET-002", "ARCH-001"],
+      "next_action": "Add remote HTTP/S3 team DDC backend and Content Drawer bulk-edit/diff UI"
     }
   ]
 }

@@ -6,7 +6,9 @@
 //! - STL (CAD / 3D scan meshes)
 //! - Textures: PNG, JPEG, TGA, BMP, HDR (with automatic mipmap chain generation)
 
+pub mod content_packs;
 pub mod cooked;
+pub mod interchange;
 pub mod mesh_opt;
 pub mod procedural_textures;
 pub mod texture_bcn;

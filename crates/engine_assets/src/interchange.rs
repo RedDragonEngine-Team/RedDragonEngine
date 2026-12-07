@@ -1,0 +1,566 @@
+//! Interchange Pipeline, Smart Asset Analyzer, Automated Repair, Texture Classifier & Security Guards (`engine_assets::interchange`).
+//!
+//! Provides:
+//! - Coordinate system & linear unit normalization (Right/Left-Handed, Y-up/Z-up, m/cm/mm/in)
+//! - Smart Mesh Analyzer (bounds, NaN/Inf, out-of-bounds indices, degenerate triangles, zero normals, non-manifold edges, memory estimate)
+//! - Automated Mesh Repair with dry-run & structured `MeshRepairReport`
+//! - Texture PBR semantic & color-space auto-classifier (BaseColor, Normal, Roughness, Metallic, AO, ORM, Emissive, Height, Opacity)
+//! - Security Guards against path traversal (`..`, absolute/UNC/drive paths), archive decompression bombs & oversized payloads
+
+use anyhow::{bail, Result};
+use engine_core::mesh::MeshData;
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+
+/// Coordinate convention of an external DCC tool or 3D file format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CoordinateSystem {
+    /// Engine canonical convention (glTF 2.0, Vulkan/glam RH Y-Up).
+    RightHandedYUp,
+    /// Blender native / CAD Z-Up.
+    RightHandedZUp,
+    /// DirectX / Unity LH Y-Up.
+    LeftHandedYUp,
+    /// Unreal Engine LH Z-Up.
+    LeftHandedZUp,
+}
+
+/// Linear measurement units used by external authoring tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LinearUnit {
+    Meters,
+    Centimeters,
+    Millimeters,
+    Inches,
+}
+
+impl LinearUnit {
+    pub fn to_meters_factor(self) -> f32 {
+        match self {
+            Self::Meters => 1.0,
+            Self::Centimeters => 0.01,
+            Self::Millimeters => 0.001,
+            Self::Inches => 0.0254,
+        }
+    }
+}
+
+/// Normalizes a `MeshData` from any external DCC coordinate system & linear unit into RedDragonEngine canonical RH Y-Up meters.
+pub fn normalize_mesh_coordinates(mesh: &mut MeshData, src_coords: CoordinateSystem, src_unit: LinearUnit) {
+    let scale = src_unit.to_meters_factor();
+    let flip_winding = matches!(src_coords, CoordinateSystem::LeftHandedYUp | CoordinateSystem::LeftHandedZUp);
+
+    let transform_vec = |v: [f32; 3], apply_scale: bool| -> [f32; 3] {
+        let s = if apply_scale { scale } else { 1.0 };
+        let (x, y, z) = (v[0] * s, v[1] * s, v[2] * s);
+        match src_coords {
+            CoordinateSystem::RightHandedYUp => [x, y, z],
+            CoordinateSystem::RightHandedZUp => [x, z, -y],
+            CoordinateSystem::LeftHandedYUp => [x, y, -z],
+            CoordinateSystem::LeftHandedZUp => [x, z, y],
+        }
+    };
+
+    for v in &mut mesh.vertices {
+        v.position = transform_vec(v.position, true);
+        let n = Vec3::from_array(transform_vec(v.normal, false)).normalize_or_zero();
+        v.normal = if n.length_squared() > 1e-6 { n.to_array() } else { [0.0, 1.0, 0.0] };
+    }
+
+    if flip_winding {
+        for tri in mesh.indices.chunks_exact_mut(3) {
+            tri.swap(1, 2);
+        }
+    }
+    mesh.recalculate_bounds();
+}
+
+/// Detailed diagnostic report produced by the Smart Asset Analyzer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeshValidationReport {
+    pub mesh_name: String,
+    pub vertex_count: usize,
+    pub triangle_count: usize,
+    pub aabb_min: [f32; 3],
+    pub aabb_max: [f32; 3],
+    pub extent_meters: [f32; 3],
+    pub non_finite_vertices: usize,
+    pub out_of_bounds_indices: usize,
+    pub degenerate_triangles: usize,
+    pub zero_length_normals: usize,
+    pub non_manifold_edges: usize,
+    pub uv_out_of_unit_square: usize,
+    pub estimated_ram_bytes: usize,
+    pub recommended_lod_levels: usize,
+    pub warnings: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+impl MeshValidationReport {
+    pub fn is_valid(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+/// Inspects any `MeshData` for geometric, topological, and numeric issues without mutating it.
+pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
+    let vcount = mesh.vertices.len();
+    let mut non_finite = 0usize;
+    let mut zero_normals = 0usize;
+    let mut uv_oob = 0usize;
+    let mut min_p = Vec3::splat(f32::INFINITY);
+    let mut max_p = Vec3::splat(f32::NEG_INFINITY);
+
+    for v in &mesh.vertices {
+        let p_ok = v.position.iter().all(|c| c.is_finite());
+        let n_ok = v.normal.iter().all(|c| c.is_finite());
+        let uv_ok = v.uv.iter().all(|c| c.is_finite());
+        if !p_ok || !n_ok || !uv_ok {
+            non_finite += 1;
+            continue;
+        }
+        let p = Vec3::from_array(v.position);
+        min_p = min_p.min(p);
+        max_p = max_p.max(p);
+        let n = Vec3::from_array(v.normal);
+        if n.length_squared() < 1e-4 {
+            zero_normals += 1;
+        }
+        if v.uv[0] < 0.0 || v.uv[0] > 1.0 || v.uv[1] < 0.0 || v.uv[1] > 1.0 {
+            uv_oob += 1;
+        }
+    }
+
+    if !min_p.is_finite() || !max_p.is_finite() {
+        min_p = Vec3::ZERO;
+        max_p = Vec3::ZERO;
+    }
+
+    let mut oob_indices = 0usize;
+    let mut degenerate_tris = 0usize;
+    let mut edge_counts: HashMap<(u32, u32), u32> = HashMap::new();
+
+    for tri in mesh.indices.chunks_exact(3) {
+        let (a, b, c) = (tri[0], tri[1], tri[2]);
+        if a as usize >= vcount || b as usize >= vcount || c as usize >= vcount {
+            oob_indices += 1;
+            continue;
+        }
+        if a == b || b == c || c == a {
+            degenerate_tris += 1;
+            continue;
+        }
+        let pa = Vec3::from_array(mesh.vertices[a as usize].position);
+        let pb = Vec3::from_array(mesh.vertices[b as usize].position);
+        let pc = Vec3::from_array(mesh.vertices[c as usize].position);
+        if (pb - pa).cross(pc - pa).length_squared() < 1e-12 {
+            degenerate_tris += 1;
+        }
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let key = if u < v { (u, v) } else { (v, u) };
+            *edge_counts.entry(key).or_insert(0) += 1;
+        }
+    }
+
+    let non_manifold_edges = edge_counts.values().filter(|&&cnt| cnt > 2).count();
+    let tri_count = mesh.indices.len() / 3;
+    let extent = max_p - min_p;
+
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    if vcount == 0 || tri_count == 0 {
+        errors.push("Mesh contains zero vertices or zero triangles".into());
+    }
+    if non_finite > 0 {
+        errors.push(format!("{} vertices contain NaN or Infinity coordinates/attributes", non_finite));
+    }
+    if oob_indices > 0 {
+        errors.push(format!("{} triangles reference out-of-bounds vertex indices", oob_indices));
+    }
+    if degenerate_tris > 0 {
+        warnings.push(format!("{} degenerate / zero-area triangles detected", degenerate_tris));
+    }
+    if zero_normals > 0 {
+        warnings.push(format!("{} vertices have zero-length normals (recompute recommended)", zero_normals));
+    }
+    if non_manifold_edges > 0 {
+        warnings.push(format!("{} non-manifold edges (>2 incident faces) detected", non_manifold_edges));
+    }
+    if extent.max_element() > 500.0 {
+        warnings.push(format!("Mesh extent {:.1}m is unusually large — verify cm/mm unit scaling", extent.max_element()));
+    }
+
+    let recommended_lod_levels = if tri_count >= 50_000 {
+        4
+    } else if tri_count >= 10_000 {
+        3
+    } else if tri_count >= 2_000 {
+        2
+    } else {
+        0
+    };
+
+    let estimated_ram_bytes = engine_core::asset_registry::AssetRegistry::estimate_mesh_bytes(mesh);
+
+    MeshValidationReport {
+        mesh_name: mesh.name.clone(),
+        vertex_count: vcount,
+        triangle_count: tri_count,
+        aabb_min: min_p.to_array(),
+        aabb_max: max_p.to_array(),
+        extent_meters: extent.to_array(),
+        non_finite_vertices: non_finite,
+        out_of_bounds_indices: oob_indices,
+        degenerate_triangles: degenerate_tris,
+        zero_length_normals: zero_normals,
+        non_manifold_edges,
+        uv_out_of_unit_square: uv_oob,
+        estimated_ram_bytes,
+        recommended_lod_levels,
+        warnings,
+        errors,
+    }
+}
+
+/// Summary of repairs applied (or previewed in dry-run mode) by `repair_mesh_with_report`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MeshRepairReport {
+    pub dry_run: bool,
+    pub sanitized_non_finite_vertices: usize,
+    pub removed_oob_triangles: usize,
+    pub removed_degenerate_triangles: usize,
+    pub recomputed_normals: bool,
+}
+
+/// Repairs non-finite vertex attributes, drops out-of-bounds & degenerate triangles, and fixes zero normals.
+pub fn repair_mesh_with_report(mesh: &mut MeshData, dry_run: bool) -> MeshRepairReport {
+    let mut report = MeshRepairReport {
+        dry_run,
+        ..Default::default()
+    };
+
+    let vcount = mesh.vertices.len();
+    let mut needs_normals = false;
+
+    for v in &mut mesh.vertices {
+        let mut bad = false;
+        for c in &mut v.position {
+            if !c.is_finite() {
+                bad = true;
+                if !dry_run {
+                    *c = 0.0;
+                }
+            }
+        }
+        for c in &mut v.normal {
+            if !c.is_finite() {
+                bad = true;
+                if !dry_run {
+                    *c = 0.0;
+                }
+            }
+        }
+        for c in &mut v.uv {
+            if !c.is_finite() {
+                bad = true;
+                if !dry_run {
+                    *c = 0.0;
+                }
+            }
+        }
+        if bad {
+            report.sanitized_non_finite_vertices += 1;
+        }
+        if Vec3::from_array(v.normal).length_squared() < 1e-4 {
+            needs_normals = true;
+        }
+    }
+
+    let mut clean_indices = Vec::with_capacity(mesh.indices.len());
+    for tri in mesh.indices.chunks_exact(3) {
+        let (a, b, c) = (tri[0], tri[1], tri[2]);
+        if a as usize >= vcount || b as usize >= vcount || c as usize >= vcount {
+            report.removed_oob_triangles += 1;
+            continue;
+        }
+        if a == b || b == c || c == a {
+            report.removed_degenerate_triangles += 1;
+            continue;
+        }
+        let pa = Vec3::from_array(mesh.vertices[a as usize].position);
+        let pb = Vec3::from_array(mesh.vertices[b as usize].position);
+        let pc = Vec3::from_array(mesh.vertices[c as usize].position);
+        if (pb - pa).cross(pc - pa).length_squared() < 1e-12 {
+            report.removed_degenerate_triangles += 1;
+            continue;
+        }
+        clean_indices.extend_from_slice(&[a, b, c]);
+    }
+
+    if !dry_run {
+        mesh.indices = clean_indices;
+        if needs_normals {
+            mesh.recalculate_normals();
+            report.recomputed_normals = true;
+        }
+        mesh.recalculate_bounds();
+    } else {
+        report.recomputed_normals = needs_normals;
+    }
+
+    report
+}
+
+/// PBR texture semantic classification derived from naming conventions (UE5 / Substance / PolyHaven / Fab).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextureSemantic {
+    BaseColor,
+    Normal,
+    Roughness,
+    Metallic,
+    AmbientOcclusion,
+    PackedOrm,
+    HeightDisplacement,
+    OpacityAlpha,
+    Emissive,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextureClassification {
+    pub semantic: TextureSemantic,
+    pub is_srgb: bool,
+    pub recommended_bcn: &'static str,
+}
+
+/// Classifies a texture filename by PBR naming convention and returns recommended color space & BCn target.
+pub fn classify_texture_semantic(filename: &str) -> TextureClassification {
+    let lower = filename.to_lowercase();
+    let semantic = if lower.contains("_orm") || lower.contains("_arm") || lower.contains("occlusionroughnessmetallic") {
+        TextureSemantic::PackedOrm
+    } else if lower.contains("normal") || lower.contains("_nrm") || lower.contains("_nor") || lower.ends_with("_n.png") || lower.ends_with("_n.tga") {
+        TextureSemantic::Normal
+    } else if lower.contains("rough") || lower.contains("_rgh") {
+        TextureSemantic::Roughness
+    } else if lower.contains("metal") || lower.contains("_met") {
+        TextureSemantic::Metallic
+    } else if lower.contains("ambient") || lower.contains("_ao") || lower.contains("occlusion") {
+        TextureSemantic::AmbientOcclusion
+    } else if lower.contains("height") || lower.contains("disp") || lower.contains("bump") {
+        TextureSemantic::HeightDisplacement
+    } else if lower.contains("opacity") || lower.contains("alpha") || lower.contains("mask") {
+        TextureSemantic::OpacityAlpha
+    } else if lower.contains("emissive") || lower.contains("glow") {
+        TextureSemantic::Emissive
+    } else if lower.contains("albedo") || lower.contains("basecolor") || lower.contains("base_color") || lower.contains("diffuse") || lower.contains("_col") || lower.contains("_bc") {
+        TextureSemantic::BaseColor
+    } else {
+        TextureSemantic::Unknown
+    };
+
+    let is_srgb = matches!(semantic, TextureSemantic::BaseColor | TextureSemantic::Emissive);
+    let recommended_bcn = match semantic {
+        TextureSemantic::Normal => "BC5_UNORM",
+        TextureSemantic::Roughness | TextureSemantic::Metallic | TextureSemantic::AmbientOcclusion | TextureSemantic::HeightDisplacement => "BC4_UNORM",
+        TextureSemantic::OpacityAlpha => "BC3_UNORM",
+        TextureSemantic::BaseColor | TextureSemantic::Emissive => "BC1_SRGB",
+        TextureSemantic::PackedOrm | TextureSemantic::Unknown => "BC1_UNORM",
+    };
+
+    TextureClassification {
+        semantic,
+        is_srgb,
+        recommended_bcn,
+    }
+}
+
+/// Security policy enforcing hard limits on untrusted asset imports & Content Packs.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct AssetSecurityPolicy {
+    pub max_file_bytes: u64,
+    pub max_uncompressed_bytes: u64,
+    pub max_compression_ratio: f64,
+    pub max_vertices_per_mesh: usize,
+    pub allow_executable_payloads: bool,
+}
+
+impl Default for AssetSecurityPolicy {
+    fn default() -> Self {
+        Self {
+            max_file_bytes: 512 * 1024 * 1024,          // 512 MiB
+            max_uncompressed_bytes: 1024 * 1024 * 1024, // 1 GiB
+            max_compression_ratio: 100.0,               // Reject zip/LZ4 bombs > 100:1
+            max_vertices_per_mesh: 5_000_000,
+            allow_executable_payloads: false,
+        }
+    }
+}
+
+/// Rejects path traversal (`..`), absolute paths, Windows drive/UNC prefixes, and null bytes.
+pub fn validate_safe_relative_path(raw_path: &str) -> Result<String> {
+    if raw_path.is_empty() {
+        bail!("Security violation: empty asset path");
+    }
+    if raw_path.contains('\0') {
+        bail!("Security violation: null byte in asset path");
+    }
+    let normalized = raw_path.replace('\\', "/");
+    if normalized.starts_with('/') || normalized.starts_with("//") {
+        bail!("Security violation: absolute or UNC path rejected: '{}'", raw_path);
+    }
+    if normalized.len() >= 2 && normalized.as_bytes()[1] == b':' {
+        bail!("Security violation: Windows drive prefix rejected: '{}'", raw_path);
+    }
+    for segment in normalized.split('/') {
+        if segment == ".." {
+            bail!("Security violation: parent directory traversal ('..') rejected: '{}'", raw_path);
+        }
+    }
+    Ok(normalized)
+}
+
+/// Guards against decompression bombs & oversized payloads before allocating memory.
+pub fn validate_archive_entry_limits(
+    entry_path: &str,
+    compressed_bytes: u64,
+    uncompressed_bytes: u64,
+    policy: &AssetSecurityPolicy,
+) -> Result<()> {
+    let clean = validate_safe_relative_path(entry_path)?;
+    if !policy.allow_executable_payloads {
+        let lower = clean.to_lowercase();
+        for bad_ext in [".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".so", ".dylib"] {
+            if lower.ends_with(bad_ext) {
+                bail!("Security violation: executable payload '{}' blocked in content pack", clean);
+            }
+        }
+    }
+    if compressed_bytes > policy.max_file_bytes {
+        bail!(
+            "Security violation: compressed payload '{}' ({} B) exceeds limit ({} B)",
+            clean,
+            compressed_bytes,
+            policy.max_file_bytes
+        );
+    }
+    if uncompressed_bytes > policy.max_uncompressed_bytes {
+        bail!(
+            "Security violation: uncompressed payload '{}' ({} B) exceeds limit ({} B)",
+            clean,
+            uncompressed_bytes,
+            policy.max_uncompressed_bytes
+        );
+    }
+    if compressed_bytes > 0 {
+        let ratio = uncompressed_bytes as f64 / compressed_bytes as f64;
+        if ratio > policy.max_compression_ratio {
+            bail!(
+                "Security violation: decompression bomb detected in '{}' (ratio {:.1}:1 > {:.1}:1)",
+                clean,
+                ratio,
+                policy.max_compression_ratio
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Reads a file from disk only if its size is within `policy.max_file_bytes`.
+pub fn safe_read_bounded_file(path: &Path, policy: &AssetSecurityPolicy) -> Result<Vec<u8>> {
+    let meta = std::fs::metadata(path)?;
+    if meta.len() > policy.max_file_bytes {
+        bail!(
+            "Security violation: file '{}' ({} B) exceeds max_file_bytes ({} B)",
+            path.display(),
+            meta.len(),
+            policy.max_file_bytes
+        );
+    }
+    Ok(std::fs::read(path)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_coordinate_normalization_blender_zup_cm_to_rh_yup_m() {
+        let mut mesh = MeshData::cube(100.0); // 100cm = 1m
+        normalize_mesh_coordinates(&mut mesh, CoordinateSystem::RightHandedZUp, LinearUnit::Centimeters);
+        let report = analyze_mesh(&mesh);
+        assert!(report.is_valid());
+        assert!((report.extent_meters[0] - 1.0).abs() < 1e-3);
+        assert!((report.extent_meters[1] - 1.0).abs() < 1e-3);
+        assert!((report.extent_meters[2] - 1.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn test_mesh_analyzer_and_auto_repair_fixes_corrupt_geometry() {
+        let mut mesh = MeshData::cube(1.0);
+        // Inject NaN vertex, zero normal, degenerate triangle, and out-of-bounds index
+        mesh.vertices[0].position[0] = f32::NAN;
+        mesh.vertices[1].normal = [0.0, 0.0, 0.0];
+        mesh.indices.extend_from_slice(&[0, 0, 1]); // degenerate
+        mesh.indices.extend_from_slice(&[0, 1, 9999]); // OOB
+
+        let before = analyze_mesh(&mesh);
+        assert!(!before.is_valid());
+        assert_eq!(before.non_finite_vertices, 1);
+        assert_eq!(before.out_of_bounds_indices, 1);
+        assert!(before.degenerate_triangles >= 1);
+
+        let dry = repair_mesh_with_report(&mut mesh, true);
+        assert!(dry.dry_run);
+        assert_eq!(dry.removed_oob_triangles, 1);
+        assert_eq!(analyze_mesh(&mesh).out_of_bounds_indices, 1, "dry-run must not mutate");
+
+        let applied = repair_mesh_with_report(&mut mesh, false);
+        assert_eq!(applied.sanitized_non_finite_vertices, 1);
+        assert_eq!(applied.removed_oob_triangles, 1);
+        assert!(applied.recomputed_normals);
+
+        let after = analyze_mesh(&mesh);
+        assert!(after.is_valid(), "Repaired mesh must pass validation: {:?}", after.errors);
+    }
+
+    #[test]
+    fn test_texture_pbr_classifier() {
+        let bc = classify_texture_semantic("BrickWall_BaseColor_4K.png");
+        assert_eq!(bc.semantic, TextureSemantic::BaseColor);
+        assert!(bc.is_srgb);
+
+        let nrm = classify_texture_semantic("BrickWall_Normal_DX.tga");
+        assert_eq!(nrm.semantic, TextureSemantic::Normal);
+        assert!(!nrm.is_srgb);
+        assert_eq!(nrm.recommended_bcn, "BC5_UNORM");
+
+        let orm = classify_texture_semantic("Crate_ORM.png");
+        assert_eq!(orm.semantic, TextureSemantic::PackedOrm);
+        assert!(!orm.is_srgb);
+    }
+
+    #[test]
+    fn test_security_guards_reject_traversal_bombs_and_executables() {
+        let policy = AssetSecurityPolicy::default();
+        assert!(validate_safe_relative_path("../../Windows/System32/cmd.exe").is_err());
+        assert!(validate_safe_relative_path("/etc/passwd").is_err());
+        assert!(validate_safe_relative_path("C:\\evil\\file.glb").is_err());
+        assert!(validate_safe_relative_path("textures/wood_albedo.png").is_ok());
+
+        // Decompression bomb: 1 KB compressed -> 200 MB uncompressed (200,000:1)
+        assert!(validate_archive_entry_limits("meshes/bomb.emesh", 1024, 200 * 1024 * 1024, &policy).is_err());
+        // Executable payload inside Content Pack
+        assert!(validate_archive_entry_limits("scripts/installer.exe", 1024, 2048, &policy).is_err());
+        // Clean asset
+        assert!(validate_archive_entry_limits("meshes/chair.emesh", 64_000, 128_000, &policy).is_ok());
+    }
+
+    #[test]
+    fn test_degenerate_empty_mesh_detection() {
+        let mut empty = MeshData::cube(1.0);
+        empty.indices.clear();
+        assert!(!analyze_mesh(&empty).is_valid());
+    }
+}
