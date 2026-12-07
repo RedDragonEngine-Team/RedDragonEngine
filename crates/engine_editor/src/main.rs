@@ -1,0 +1,981 @@
+//! Unreal Engine 5-Layout Windows Vulkan 1.3 Editor.
+//! Matches the exact UE5 Editor structure:
+//! - Top Menu Bar + Level Tab + Main Toolbar
+//! - Left: Place Actors (with search & actor cards) / Landscape Sculpt
+//! - Center: Live Vulkan 3D Viewport with floating UE5 Perspective/Lit/Show & Gizmo pills
+//! - Inner-Right: Details Panel (Actor header, RGB Transform, Mobility, Materials, Lumen GI)
+//! - Far-Right: Outliner (Visibility eye, hierarchical tree, Type column, actor count)
+//! - Bottom: Content Browser (Favorites/Tree + Golden Folders) + Blueprint Graph + Output Log + Profiler + AI MCP
+//! - Very Bottom: UE5 Status Bar with live `Cmd` Console
+
+mod app;
+mod behavior_tree_editor;
+mod blueprint_editor;
+mod blueprint_minimap;
+mod blueprint_palette;
+mod blueprint_viewport;
+mod class_picker;
+mod gizmo;
+mod import_dialog;
+mod landscape_tools;
+mod material_editor;
+mod metasound;
+mod packager;
+mod project_browser;
+mod templates;
+mod theme;
+mod ue5_panels;
+mod ui_designer;
+mod viewport_helpers;
+
+use engine_ai::{McpServer, MultiAgentCoordinator};
+use engine_animation::{
+    AnimStateMachine, AnimationClip, BlendSpace1D, Skeleton,
+};
+use engine_audio::LiveAudioMixer;
+use engine_core::hooks::core_hooks;
+use engine_core::material::PhysicalSurfaceType;
+use engine_core::plugin::PluginManager;
+use engine_core::project::ProjectManifest;
+use engine_core::world::{Entity, EntityId, Transform};
+use engine_core::EngineContext;
+use engine_gameplay::camera::{Camera, CameraKeyframe, CutsceneTimeline};
+use engine_gameplay::dialogue::{DialogueChoice, DialogueNode, DialogueRunner, DialogueTree};
+use engine_gameplay::player_controller::PlayerController;
+use engine_gameplay::quest::{Quest, QuestManager, QuestObjective, QuestStatus};
+use engine_ui::{UiRect, UiTree, Widget, WidgetKind};
+use gizmo::{GizmoHandle, GizmoTool};
+use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
+use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind};
+use engine_world::blockout::blockout_stairs;
+use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
+use engine_world::navmesh::{NavAgent, NavGrid};
+use engine_world::optimization::ChunkStreamer;
+use engine_world::terrain::{Terrain, TerrainBrush};
+use glam::{Quat, Vec3};
+use plugin_prerendered_bg::PreRenderedBgPlugin;
+use plugin_survival_horror::SurvivalHorrorPlugin;
+use serde_json::json;
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+use winit::event_loop::{ControlFlow, EventLoop};
+use winit::keyboard::KeyCode;
+use winit::window::{Window, WindowId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EditorMode {
+    Select,
+    Landscape,
+    Blockout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BottomTab {
+    ContentBrowser,
+    Blueprints,
+    OutputLog,
+    Profiler,
+    AiAgents,
+}
+
+#[derive(Debug, Clone)]
+enum DraggedAsset {
+    Blueprint(String),
+    Mesh(String),
+    Material(String),
+    Prefab(String),
+    Particle(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum DetachablePanel {
+    PlaceActors,
+    Details,
+    Outliner,
+    BlueprintEditor,
+    UiDesigner,
+    MaterialEditor,
+}
+
+impl DetachablePanel {
+    fn title(self) -> &'static str {
+        match self {
+            Self::PlaceActors => "Place Actors (External Window)",
+            Self::Details => "Details Inspector (External Window)",
+            Self::Outliner => "World Outliner (External Window)",
+            Self::BlueprintEditor => "Blueprint Editor (External Window)",
+            Self::UiDesigner => "UMG Widget Blueprint Designer (External Window)",
+            Self::MaterialEditor => "Material Editor (External Window)",
+        }
+    }
+
+    fn default_size(self) -> (f64, f64) {
+        match self {
+            Self::PlaceActors => (300.0, 560.0),
+            Self::Details => (360.0, 620.0),
+            Self::Outliner => (320.0, 580.0),
+            Self::BlueprintEditor => (960.0, 600.0),
+            Self::UiDesigner => (960.0, 600.0),
+            Self::MaterialEditor => (920.0, 580.0),
+        }
+    }
+}
+
+pub(crate) struct ExternalPanelWindow {
+    panel: DetachablePanel,
+    window: Arc<Window>,
+    renderer: VulkanRenderer,
+    egui_ctx: egui::Context,
+    egui_events: Vec<egui::Event>,
+    mouse_pos: egui::Pos2,
+}
+
+struct PieSceneSnapshot {
+    world: engine_core::world::World,
+    cam_pos: Vec3,
+    cam_target: Vec3,
+    cam_fov: f32,
+    player_pos: Vec3,
+    player_yaw: f32,
+    player_cam_yaw: f32,
+    player_cam_pitch: f32,
+    player_cam_distance: f32,
+    remake_inventory: plugin_survival_horror::RemakeInventory,
+}
+
+pub(crate) struct EditorApp {
+    window: Option<Arc<Window>>,
+    renderer: Option<VulkanRenderer>,
+    egui_ctx: egui::Context,
+    egui_events: Vec<egui::Event>,
+    mouse_pos: egui::Pos2,
+    right_mouse_down: bool,
+    middle_mouse_down: bool,
+    left_mouse_down: bool,
+    active_gizmo_handle: Option<GizmoHandle>,
+    prev_mouse_logical: egui::Pos2,
+    last_mouse: Option<(f64, f64)>,
+    keys_held: HashSet<KeyCode>,
+    viewport_rect_logical: egui::Rect,
+    viewport_bar_rect: egui::Rect,
+    pointer_in_3d_viewport: bool,
+
+    ctx: EngineContext,
+    audio_mixer: Arc<LiveAudioMixer>,
+    plugins: PluginManager,
+    physics: PhysicsWorld,
+    niagara: NiagaraSystem,
+    camera: Camera,
+    sequencer: CutsceneTimeline,
+    dialogue: DialogueRunner,
+    quests: QuestManager,
+    re_fixed_camera_mode: bool,
+    horror_weapon_enabled: bool,
+    horror_pistol_equipped: bool,
+    horror_ammo: u32,
+    remake_inventory: plugin_survival_horror::RemakeInventory,
+    player_hp: f32,
+    cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
+    cached_obstacles_entity_count: usize,
+    shoot_anim_timer: f32,
+    muzzle_flash_timer: f32,
+    horror_aim_pitch: f32,
+    quick_turn_remaining: f32,
+    pistol_muzzle_pos: Option<Vec3>,
+    pistol_muzzle_dir: Option<Vec3>,
+    zombie_enemies: Vec<app::zombie_enemy::ZombieEnemyRig>,
+    zombie_pos_scratch: Vec<(EntityId, Vec3)>,
+    zombie_allies_scratch: Vec<Vec3>,
+    combat_coordinator: engine_gameplay::enemy_ai::CombatCoordinator,
+    // Live Skeletal Animation character rig (Remy from Remy.glb with Idle & Walking, or fallback Mannequin)
+    player_rig_parts: Vec<(String, engine_core::mesh::MeshData, String)>,
+    player_rig_scale: f32,
+    mannequin_skel: Skeleton,
+    mannequin_clips: std::collections::HashMap<String, AnimationClip>,
+    mannequin_sm: AnimStateMachine,
+    mannequin_blendspace: BlendSpace1D,
+    use_blendspace: bool,
+    upper_body_layer: Option<String>,
+    upper_body_weight: f32,
+    mannequin_speed: f32,
+    // Play-In-Editor (PIE) Player Controller + NavMesh NPC + Chunk Streamer
+    pie_active: bool,
+    pie_mouse_captured: bool,
+    pie_snapshot: Option<PieSceneSnapshot>,
+    player_ctrl: PlayerController,
+    nav_grid: NavGrid,
+    npc_agent: NavAgent,
+    chunk_streamer: ChunkStreamer,
+    show_navmesh_window: bool,
+    blueprints: Arc<parking_lot::RwLock<BlueprintLibrary>>,
+    active_blueprint_name: String,
+    bp_state: blueprint_editor::BlueprintEditorState,
+    ui_widgets: std::collections::BTreeMap<String, UiTree>,
+    widget_graphs: std::collections::BTreeMap<String, BlueprintGraph>,
+    active_widget_name: String,
+    ui_designer_state: ui_designer::UiDesignerState,
+    widget_bp_state: blueprint_editor::BlueprintEditorState,
+    class_picker: class_picker::ClassPickerState,
+    mat_editor_state: material_editor::MaterialEditorState,
+    project_browser: project_browser::ProjectBrowserState,
+    current_project: ProjectManifest,
+    project_name: String,
+    content_folders: Vec<String>,
+    new_folder_name: String,
+    show_new_folder_input: bool,
+    renaming_folder: Option<(String, String)>,
+    cb_list_view: bool,
+    status_toast: Option<(String, Instant)>,
+    dragged_asset: Option<DraggedAsset>,
+    // Real Native Windows OS Pop-Out Windows (can leave the main Editor & go to any monitor!)
+    external_windows: std::collections::HashMap<WindowId, ExternalPanelWindow>,
+    pending_popouts: Vec<DetachablePanel>,
+    pending_redocks: Vec<WindowId>,
+    terrain: Terrain,
+    ai_coord: Arc<MultiAgentCoordinator>,
+
+    editor_mode: EditorMode,
+    gizmo_tool: GizmoTool,
+    gizmo_space: gizmo::GizmoSpace,
+    grid_snap: f32,
+    rot_snap_deg: f32,
+    scale_snap: f32,
+    camera_fly_speed: f32,
+    uniform_scale_lock: bool,
+    selected_entity: Option<EntityId>,
+    place_search: String,
+    outliner_search: String,
+    details_search: String,
+    content_search: String,
+    selected_folder: String,
+    selected_asset_name: Option<String>,
+    cmd_input: String,
+    bottom_tab: BottomTab,
+    show_bottom_drawer: bool,
+    // Modular Panel Visibility & Detachable / Floating Window states (UE5 modern docking)
+    show_place_actors: bool,
+    show_details: bool,
+    show_outliner: bool,
+    show_blueprint_window: bool,
+    place_actors_floating: bool,
+    details_floating: bool,
+    outliner_floating: bool,
+    content_floating: bool,
+    show_sequencer_window: bool,
+    show_quests_window: bool,
+    show_ui_designer_window: bool,
+    show_dialogue_window: bool,
+    show_anim_window: bool,
+    show_persistence_window: bool,
+    show_physics_window: bool,
+    show_material_editor: bool,
+    show_metasound_window: bool,
+    show_plugins_window: bool,
+    show_bt_window: bool,
+    show_engine_settings_window: bool,
+    open_tabs: Vec<app::editor_tabs::EditorTab>,
+    active_tab: app::editor_tabs::EditorTab,
+    active_niagara_system: String,
+    niagara_ui: app::panels::niagara::NiagaraEditorState,
+    abp: engine_animation::abp::AnimationBlueprint,
+    abp_locomotion_data: engine_animation::abp::LocomotionData,
+    hero_loco: engine_animation::horror_locomotion::HorrorLocomotionController,
+    sm_editor: app::panels::static_mesh_editor::StaticMeshEditorState,
+    atmosphere_director: engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
+    engine_settings: engine_core::settings::EngineSettings,
+    settings_tab: app::panels::engine_settings_window::SettingsCategory,
+    bt_editor: behavior_tree_editor::BehaviorTreeEditorState,
+    ai_hub_state: app::panels::ai_agents_hub::AiAgentsHubState,
+    metasound_state: metasound::MetaSoundEditorState,
+    bevel_amount: f32,
+    lod_report: String,
+    playing: bool,
+    show_hud_overlay: bool,
+    show_gizmo: bool,
+    mobility_idx: usize,
+    sun_angle: f32,
+    brush_kind: TerrainBrush,
+    brush_radius: f32,
+    brush_strength: f32,
+    landscape_state: landscape_tools::LandscapeToolState,
+    import_dialog: import_dialog::ImportDialogState,
+    last_frame: Instant,
+}
+
+impl EditorApp {
+    fn new() -> Self {
+        let ctx = EngineContext::new();
+        ctx.logger.info("Engine", "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)");
+
+        let audio_mixer = LiveAudioMixer::start();
+        let mixer_hook = Arc::clone(&audio_mixer);
+        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "metasound_impact", move |_, _| {
+            mixer_hook.play_surface_impact(PhysicalSurfaceType::Wood);
+        });
+        let mixer_bp = Arc::clone(&audio_mixer);
+        ctx.hooks.add_action("blueprint.play_sound", 10, "metasound_blueprint", move |_, payload| {
+            let st = match payload.get("surface").and_then(|v| v.as_str()).unwrap_or("wood") {
+                "metal" => PhysicalSurfaceType::Metal,
+                "glass" => PhysicalSurfaceType::Glass,
+                "rock" => PhysicalSurfaceType::Rock,
+                "fluid" => PhysicalSurfaceType::Fluid,
+                "dirt" => PhysicalSurfaceType::Dirt,
+                _ => PhysicalSurfaceType::Wood,
+            };
+            mixer_bp.play_surface_impact(st);
+        });
+
+        let mut plugins = PluginManager::new();
+        let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
+        let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
+
+        let mut physics = PhysicsWorld::default();
+        let mut terrain = Terrain::new("Minimal_Floor", 36, 36, 0.8);
+        terrain.apply_brush(TerrainBrush::Raise, -7.5, -6.5, 5.5, 1.8);
+        terrain.apply_brush(TerrainBrush::Smooth, -7.5, -6.5, 6.0, 0.5);
+        ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
+        ctx.meshes.write().insert("stairs".into(), blockout_stairs(2.4, 1.8, 3.6, 7));
+
+        let initial_sel;
+        {
+            let mut w = ctx.world.write();
+            w.level_name = "Minimal_Default".into();
+            let floor = w.spawn(
+                Entity::new("Floor_Terrain")
+                    .with_transform(Transform::from_xyz(0.0, 0.0, 0.0))
+                    .with_mesh("terrain", "default")
+                    .with_tag("Landscape"),
+            );
+            physics.add_body(
+                floor,
+                Vec3::new(0.0, -0.5, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc {
+                    kind: BodyKind::Static,
+                    shape: ColliderShapeDesc::Box { half_extents: [30.0, 0.5, 30.0] },
+                    ..Default::default()
+                },
+            );
+
+            w.spawn(
+                Entity::new("SM_Chrome_Orb")
+                    .with_transform(Transform {
+                        position: Vec3::new(-2.2, 1.2, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(1.6),
+                    })
+                    .with_mesh("sphere", "metal")
+                    .with_tag("StaticMesh"),
+            );
+
+            let crate_id = w.spawn(
+                Entity::new("BP_Physics_Crate")
+                    .with_transform(Transform::from_xyz(0.0, 3.4, 0.0))
+                    .with_mesh("cube", "wood")
+                    .with_tag("StaticMesh"),
+            );
+            physics.add_body(
+                crate_id,
+                Vec3::new(0.0, 3.4, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc::default(),
+            );
+            initial_sel = Some(crate_id);
+
+            w.spawn(
+                Entity::new("BP_Spinning_Obelisk")
+                    .with_transform(Transform {
+                        position: Vec3::new(2.8, 1.4, -0.6),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.1, 2.2, 1.1),
+                    })
+                    .with_mesh("cube", "rock")
+                    .with_tag("Blueprint"),
+            );
+
+            w.spawn(
+                Entity::new("Blockout_Stairs_01")
+                    .with_transform(Transform::from_xyz(0.0, 0.0, -4.8))
+                    .with_mesh("stairs", "iron")
+                    .with_tag("StaticMesh"),
+            );
+        }
+
+        let mut niagara = NiagaraSystem::new();
+        niagara.add_emitter(ParticleEmitterConfig {
+            name: "NS_BrazierFire".into(),
+            position: Vec3::new(-2.2, 2.2, 0.0),
+            ..Default::default()
+        });
+
+        let mut blueprint = BlueprintGraph::new("BP_MinimalDefault");
+        let n_begin = blueprint.add_node("Event BeginPlay", [18.0, 14.0], BlueprintNodeKind::EventBeginPlay);
+        let n_log = blueprint.add_node(
+            "Print Log (Level Ready)",
+            [250.0, 14.0],
+            BlueprintNodeKind::PrintLog { message: "UE5 Blueprint BeginPlay executed!".into() },
+        );
+        blueprint.connect(n_begin, "exec_out", n_log, "exec_in");
+        let n_tick = blueprint.add_node("Event Tick", [18.0, 82.0], BlueprintNodeKind::EventTick);
+        let n_rot = blueprint.add_node(
+            "Rotate Yaw (BP_Spinning_Obelisk)",
+            [250.0, 82.0],
+            BlueprintNodeKind::RotateEntityYaw {
+                entity_name: "BP_Spinning_Obelisk".into(),
+                degrees_per_sec: 35.0,
+            },
+        );
+        blueprint.connect(n_tick, "exec_out", n_rot, "exec_in");
+        blueprint.add_variable(engine_scripting::BlueprintVariable::new("RotationSpeed", engine_scripting::PinType::Float));
+        blueprint.add_variable(engine_scripting::BlueprintVariable::new("bIsActive", engine_scripting::PinType::Bool));
+        blueprint.add_function("PulseObelisk");
+        blueprint.add_macro("LogAndShake");
+        blueprint.add_dispatcher("OnLevelStarted");
+        blueprint.add_comment("Level Startup & Tick Loop", [4.0, -14.0], [450.0, 175.0], [38, 92, 165]);
+        blueprint.compile();
+
+        let blueprints = BlueprintLibrary::new();
+        blueprints.write().insert(blueprint);
+
+        // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
+        let mut bp_impact = BlueprintGraph::new("BP_ImpactFX");
+        let h_node = bp_impact.add_node("On physics.impact", [18.0, 24.0], BlueprintNodeKind::EventOnHook { hook_name: "physics.impact".into() });
+        let shake = bp_impact.add_node("Camera Shake (0.15)", [255.0, 24.0], BlueprintNodeKind::CameraShake { intensity: 0.15 });
+        bp_impact.connect(h_node, "exec_out", shake, "exec_in");
+        blueprints.write().insert(bp_impact);
+
+        // Auto-bridge WordPress `physics.impact` hook to every Blueprint listening on `EventOnHook`!
+        let bp_for_hook = Arc::clone(&blueprints);
+        let ctx_for_hook = ctx.clone();
+        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 20, "bp_hook_bridge", move |_, _| {
+            bp_for_hook.write().dispatch_hook(core_hooks::PHYSICS_IMPACT, &ctx_for_hook);
+        });
+
+        let mut ui_widgets = std::collections::BTreeMap::new();
+        let mut widget_graphs = std::collections::BTreeMap::new();
+        let mut main_hud = UiTree::new();
+        main_hud.create_default_hud();
+        ui_widgets.insert("WBP_MainHUD".into(), main_hud);
+        widget_graphs.insert("WBP_MainHUD".into(), Self::make_default_widget_graph("WBP_MainHUD"));
+
+        let mut inv_widget = UiTree::new();
+        inv_widget.create_inventory_modal();
+        ui_widgets.insert("WBP_Inventory".into(), inv_widget);
+        let mut inv_graph = Self::make_default_widget_graph("WBP_Inventory");
+        let ev_use = inv_graph.add_node("OnClicked (Btn_UseItem)", [24.0, 140.0], BlueprintNodeKind::EventOnHook { hook_name: "ui.inventory_use".into() });
+        let snd = inv_graph.add_node("Play MetaSound (glass)", [260.0, 140.0], BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() });
+        inv_graph.connect(ev_use, "exec_out", snd, "exec_in");
+        inv_graph.compile();
+        widget_graphs.insert("WBP_Inventory".into(), inv_graph);
+
+        let ai_coord = Arc::new(MultiAgentCoordinator::new());
+        let mcp = Arc::new(McpServer::with_blueprints(ctx.clone(), Arc::clone(&ai_coord), Arc::clone(&blueprints)));
+        if let Err(e) = mcp.spawn_live_tcp_bridge("127.0.0.1:7777") {
+            ctx.logger.warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
+        }
+
+        // Bridge `blueprint.camera_shake` & `blueprint.quest_event` hooks into the live Editor!
+        let coord_shake = Arc::clone(&ai_coord);
+        ctx.hooks.add_action("blueprint.camera_shake", 10, "editor_cam_shake", move |_, payload| {
+            let intensity = payload.get("intensity").and_then(|v| v.as_f64()).unwrap_or(0.2);
+            coord_shake.pending_editor_actions.write().push_back(json!({
+                "action": "camera_shake", "intensity": intensity
+            }));
+        });
+        let coord_quest = Arc::clone(&ai_coord);
+        ctx.hooks.add_action("blueprint.quest_event", 10, "editor_quest_event", move |_, payload| {
+            let mut p = payload.clone();
+            p["action"] = json!("quest_event");
+            coord_quest.pending_editor_actions.write().push_back(p);
+        });
+        for (hook_name, act_name) in [
+            ("blueprint.physics_impulse", "bp_physics_impulse"),
+            ("blueprint.play_animation", "bp_play_animation"),
+            ("blueprint.ai_move_to", "bp_ai_move_to"),
+            ("blueprint.ui_set_text", "bp_ui_set_text"),
+        ] {
+            let coord_h = Arc::clone(&ai_coord);
+            ctx.hooks.add_action(hook_name, 10, act_name, move |_, payload| {
+                let mut p = payload.clone();
+                p["action"] = json!(act_name);
+                coord_h.pending_editor_actions.write().push_back(p);
+            });
+        }
+
+        let mut sequencer = CutsceneTimeline::new("Intro_CameraFlythrough", 6.0);
+        sequencer.looping = true;
+        sequencer.camera_track = vec![
+            CameraKeyframe { time: 0.0, position: Vec3::new(7.5, 4.5, 8.5), target: Vec3::new(0.0, 1.2, 0.0), fov_degrees: 60.0 },
+            CameraKeyframe { time: 3.0, position: Vec3::new(-6.5, 3.2, 7.0), target: Vec3::new(0.0, 1.4, -1.0), fov_degrees: 50.0 },
+            CameraKeyframe { time: 6.0, position: Vec3::new(7.5, 4.5, 8.5), target: Vec3::new(0.0, 1.2, 0.0), fov_degrees: 60.0 },
+        ];
+
+        let mut quests = QuestManager::default();
+        quests.register(Quest {
+            id: "q_palermo_explore".into(),
+            title: "Esplora la Scena di Palermo".into(),
+            summary: "Importa un edificio GeoJSON e testa la fisica/audio.".into(),
+            status: QuestStatus::Active,
+            objectives: vec![
+                QuestObjective {
+                    id: "obj_geo".into(),
+                    description: "Importa edifici GeoJSON".into(),
+                    trigger_event: "geojson_imported".into(),
+                    target_count: 1,
+                    current_count: 0,
+                    optional: false,
+                },
+                QuestObjective {
+                    id: "obj_move".into(),
+                    description: "Sposta un oggetto col Gizmo 3D".into(),
+                    trigger_event: "gizmo_moved".into(),
+                    target_count: 1,
+                    current_count: 0,
+                    optional: false,
+                },
+            ],
+            on_complete_hook: Some("quest.palermo_done".into()),
+            rewards: json!({ "xp": 250 }),
+        });
+
+        let mut dialogue = DialogueRunner::default();
+        let mut d_nodes = std::collections::HashMap::new();
+        d_nodes.insert(
+            "start".into(),
+            DialogueNode {
+                id: "start".into(),
+                speaker: "Architetto AI".into(),
+                text: "Benvenuto nel nuovo Engine Vulkan! Vuoi generare un isolato di Palermo o attivare lo stile PS1?".into(),
+                emotion: "friendly".into(),
+                voice_clip: None,
+                choices: vec![
+                    DialogueChoice {
+                        label: "Genera edifici GeoJSON di Palermo".into(),
+                        next_node: Some("done".into()),
+                        required_flag: None,
+                        on_select_hook: Some("dialogue.spawn_palermo".into()),
+                        hook_payload: json!({}),
+                    },
+                    DialogueChoice {
+                        label: "Testa il suono MetaSound (Vetro)".into(),
+                        next_node: Some("done".into()),
+                        required_flag: None,
+                        on_select_hook: Some("dialogue.play_glass".into()),
+                        hook_payload: json!({}),
+                    },
+                ],
+            },
+        );
+        d_nodes.insert(
+            "done".into(),
+            DialogueNode {
+                id: "done".into(),
+                speaker: "Architetto AI".into(),
+                text: "Fatto! L'azione è stata eseguita tramite WordPress-style Hook senza dipendenze dirette.".into(),
+                emotion: "happy".into(),
+                voice_clip: None,
+                choices: vec![DialogueChoice {
+                    label: "Ricomincia dialogo".into(),
+                    next_node: Some("start".into()),
+                    required_flag: None,
+                    on_select_hook: None,
+                    hook_payload: serde_json::Value::Null,
+                }],
+            },
+        );
+        dialogue.start(
+            DialogueTree { id: "intro_palermo".into(), start_node: "start".into(), nodes: d_nodes },
+            &ctx,
+        );
+
+        let mixer_dlg = Arc::clone(&audio_mixer);
+        ctx.hooks.add_action("dialogue.play_glass", 10, "dialogue_audio", move |_, _| {
+            mixer_dlg.play_surface_impact(PhysicalSurfaceType::Glass);
+        });
+        let ctx_dlg = ctx.clone();
+        ctx.hooks.add_action("dialogue.spawn_palermo", 10, "dialogue_palermo", move |_, _| {
+            let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &ctx_dlg);
+        });
+
+        let mixer_anim = Arc::clone(&audio_mixer);
+        ctx.hooks.add_action("anim.footstep", 10, "metasound_footstep", move |_, _| {
+            mixer_anim.play_surface_impact(PhysicalSurfaceType::Dirt);
+        });
+        let (player_rig_parts, player_rig_scale, mannequin_skel, mannequin_clips, mannequin_sm) =
+            Self::load_remy_or_fallback_rig(&ctx);
+        let mut mannequin_blendspace = BlendSpace1D::new("BS_Locomotion", "Speed");
+        mannequin_blendspace.add_sample(0.0, "Idle");
+        let walk_key = if mannequin_clips.contains_key("Walking") { "Walking" } else { "Walk" };
+        mannequin_blendspace.add_sample(1.8, walk_key);
+        mannequin_blendspace.add_sample(4.5, if mannequin_clips.contains_key("Run") { "Run" } else { walk_key });
+
+        Self::spawn_player_character_into_world(&ctx, &player_rig_parts, player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
+        ctx.world.write().spawn(
+            Entity::new("NPC_Guard_01")
+                .with_class("Character")
+                .with_transform(Transform {
+                    position: Vec3::new(4.0, 0.9, 3.0),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(0.6, 1.8, 0.5),
+                })
+                .with_mesh("cube", "metal")
+                .with_tag("NPC"),
+        );
+
+        let mut nav_grid = NavGrid::new(-16.0, -16.0, 64, 64, 0.5);
+        nav_grid.bake_from_world(&ctx.world.read(), 0.45);
+        let npc_agent = NavAgent::new("NPC_Guard_01", 2.8);
+        let chunk_streamer = ChunkStreamer::new(16.0, 2);
+
+        let egui_ctx = egui::Context::default();
+        theme::apply_ue5_theme(&egui_ctx);
+
+        Self {
+            window: None,
+            renderer: None,
+            egui_ctx,
+            egui_events: Vec::new(),
+            mouse_pos: egui::Pos2::ZERO,
+            right_mouse_down: false,
+            middle_mouse_down: false,
+            left_mouse_down: false,
+            active_gizmo_handle: None,
+            prev_mouse_logical: egui::Pos2::ZERO,
+            last_mouse: None,
+            keys_held: HashSet::new(),
+            viewport_rect_logical: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 500.0)),
+            viewport_bar_rect: egui::Rect::NOTHING,
+            pointer_in_3d_viewport: false,
+            ctx,
+            audio_mixer,
+            plugins,
+            physics,
+            niagara,
+            camera: Camera::default(),
+            sequencer,
+            dialogue,
+            quests,
+            re_fixed_camera_mode: false,
+            horror_weapon_enabled: false,
+            horror_pistol_equipped: false,
+            horror_ammo: 12,
+            remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
+            player_hp: 100.0,
+            cached_obstacles: Vec::new(),
+            cached_obstacles_entity_count: 0,
+            shoot_anim_timer: 0.0,
+            muzzle_flash_timer: 0.0,
+            horror_aim_pitch: 0.0,
+            quick_turn_remaining: 0.0,
+            pistol_muzzle_pos: None,
+            pistol_muzzle_dir: None,
+            zombie_enemies: Vec::new(),
+            zombie_pos_scratch: Vec::with_capacity(16),
+            zombie_allies_scratch: Vec::with_capacity(16),
+            combat_coordinator: engine_gameplay::enemy_ai::CombatCoordinator::new(2),
+            player_rig_parts,
+            player_rig_scale,
+            mannequin_skel,
+            mannequin_clips,
+            mannequin_sm,
+            mannequin_blendspace,
+            use_blendspace: false,
+            upper_body_layer: None,
+            upper_body_weight: 0.85,
+            mannequin_speed: 0.8,
+            pie_active: false,
+            pie_mouse_captured: false,
+            pie_snapshot: None,
+            player_ctrl: PlayerController::default(),
+            nav_grid,
+            npc_agent,
+            chunk_streamer,
+            show_navmesh_window: false,
+            blueprints,
+            active_blueprint_name: "BP_MinimalDefault".into(),
+            bp_state: blueprint_editor::BlueprintEditorState::default(),
+            ui_widgets,
+            widget_graphs,
+            active_widget_name: "WBP_MainHUD".into(),
+            ui_designer_state: ui_designer::UiDesignerState::default(),
+            widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
+            class_picker: class_picker::ClassPickerState::default(),
+            mat_editor_state: material_editor::MaterialEditorState::default(),
+            project_browser: project_browser::ProjectBrowserState::default(),
+            current_project: ProjectManifest::new("EngineProject", "StarterBase", false),
+            project_name: "EngineProject".into(),
+            content_folders: vec![
+                "Blueprints".into(),
+                "Meshes".into(),
+                "Materials".into(),
+                "Audio".into(),
+                "Particles".into(),
+                "Maps".into(),
+                "UI".into(),
+                "Props".into(),
+            ],
+            new_folder_name: "NewFolder".into(),
+            show_new_folder_input: false,
+            renaming_folder: None,
+            cb_list_view: false,
+            status_toast: None,
+            dragged_asset: None,
+            external_windows: std::collections::HashMap::new(),
+            pending_popouts: Vec::new(),
+            pending_redocks: Vec::new(),
+            terrain,
+            ai_coord,
+            editor_mode: EditorMode::Select,
+            gizmo_tool: GizmoTool::Translate,
+            gizmo_space: gizmo::GizmoSpace::World,
+            grid_snap: 0.0,
+            rot_snap_deg: 0.0,
+            scale_snap: 0.0,
+            camera_fly_speed: 10.0,
+            uniform_scale_lock: false,
+            selected_entity: initial_sel,
+            place_search: String::new(),
+            outliner_search: String::new(),
+            details_search: String::new(),
+            content_search: String::new(),
+            selected_folder: "All Content".into(),
+            selected_asset_name: None,
+            cmd_input: String::new(),
+            bottom_tab: BottomTab::ContentBrowser,
+            show_bottom_drawer: true,
+            show_place_actors: true,
+            show_details: true,
+            show_outliner: true,
+            show_blueprint_window: false,
+            place_actors_floating: false,
+            details_floating: false,
+            outliner_floating: false,
+            content_floating: false,
+            show_sequencer_window: false,
+            show_quests_window: false,
+            show_ui_designer_window: false,
+            show_dialogue_window: false,
+            show_engine_settings_window: false,
+            open_tabs: vec![app::editor_tabs::EditorTab::Level],
+            active_tab: app::editor_tabs::EditorTab::Level,
+            active_niagara_system: "NS_Impact_MetalSparks".into(),
+            niagara_ui: app::panels::niagara::NiagaraEditorState::default(),
+            abp: engine_animation::abp::AnimationBlueprint::new(
+                "ABP_BaseCharacter",
+                engine_animation::abp::AnimLayerSet::preset_unarmed(),
+            ),
+            abp_locomotion_data: engine_animation::abp::LocomotionData::default(),
+            hero_loco: engine_animation::horror_locomotion::HorrorLocomotionController::new(
+                engine_animation::horror_locomotion::LocomotionProfile::protagonist(),
+                Vec3::ZERO,
+                0.0,
+            ),
+            sm_editor: app::panels::static_mesh_editor::StaticMeshEditorState::default(),
+            atmosphere_director: engine_render::nextgen_pipeline::AtmosphereAndLightingDirector::default(),
+            engine_settings: engine_core::settings::EngineSettings::default(),
+            settings_tab: app::panels::engine_settings_window::SettingsCategory::Gameplay,
+            show_anim_window: false,
+            show_persistence_window: false,
+            show_physics_window: false,
+            show_material_editor: false,
+            show_metasound_window: false,
+            show_plugins_window: false,
+            show_bt_window: false,
+            bt_editor: behavior_tree_editor::BehaviorTreeEditorState::default(),
+            ai_hub_state: app::panels::ai_agents_hub::AiAgentsHubState::default(),
+            metasound_state: metasound::MetaSoundEditorState::default(),
+            bevel_amount: 0.45,
+            lod_report: String::new(),
+            playing: true,
+            show_hud_overlay: false,
+            show_gizmo: true,
+            mobility_idx: 2,
+            sun_angle: 0.75,
+            brush_kind: TerrainBrush::Raise,
+            brush_radius: 4.5,
+            brush_strength: 0.85,
+            landscape_state: landscape_tools::LandscapeToolState::default(),
+            import_dialog: import_dialog::ImportDialogState::default(),
+            last_frame: Instant::now(),
+        }
+    }
+
+    fn apply_layout_preset(&mut self, preset: &str) {
+        match preset {
+            "blueprint" => {
+                self.show_place_actors = false;
+                self.show_details = false;
+                self.show_outliner = false;
+                self.show_bottom_drawer = true;
+                self.bottom_tab = BottomTab::ContentBrowser;
+                self.selected_folder = "Blueprints".into();
+                self.show_blueprint_window = true;
+            }
+            "level" => {
+                self.show_place_actors = true;
+                self.show_details = true;
+                self.show_outliner = true;
+                self.show_bottom_drawer = false;
+                self.show_blueprint_window = false;
+            }
+            "cinema" => {
+                self.show_place_actors = false;
+                self.show_details = false;
+                self.show_outliner = false;
+                self.show_bottom_drawer = false;
+                self.show_blueprint_window = false;
+            }
+            _ => {
+                self.show_place_actors = true;
+                self.show_details = true;
+                self.show_outliner = true;
+                self.show_bottom_drawer = true;
+                self.bottom_tab = BottomTab::ContentBrowser;
+                self.place_actors_floating = false;
+                self.details_floating = false;
+                self.outliner_floating = false;
+                self.content_floating = false;
+            }
+        }
+    }
+
+    fn make_default_widget_graph(widget_name: &str) -> BlueprintGraph {
+        let mut g = BlueprintGraph::new(widget_name);
+        let c = g.add_node("Event Construct", [24.0, 32.0], BlueprintNodeKind::EventBeginPlay);
+        let l = g.add_node(
+            "Print Log",
+            [250.0, 32.0],
+            BlueprintNodeKind::PrintLog { message: format!("Widget '{}' Constructed!", widget_name) },
+        );
+        g.connect(c, "exec_out", l, "exec_in");
+        g.add_variable(engine_scripting::BlueprintVariable::new("bIsVisible", engine_scripting::PinType::Bool));
+        g.add_function("UpdateWidget");
+        g.compile();
+        g
+    }
+
+    /// Processes a `+ OnClicked (Graph)` button press from the UMG Designer Details panel,
+    /// spawning the Event node in the active Widget Blueprint's embedded Graph and switching to Graph mode!
+    fn handle_pending_widget_graph_event(&mut self) {
+        if let Some((ev_title, hook_name)) = self.ui_designer_state.pending_graph_event.take() {
+            let wname = self.active_widget_name.clone();
+            let g = self
+                .widget_graphs
+                .entry(wname.clone())
+                .or_insert_with(|| Self::make_default_widget_graph(&wname));
+            let y = 130.0 + (g.nodes.len() as f32 * 26.0) % 180.0;
+            let ev_id = g.add_node(ev_title.clone(), [28.0, y], BlueprintNodeKind::EventOnHook { hook_name: hook_name.clone() });
+            let log_id = g.add_node(
+                "Print Log",
+                [265.0, y],
+                BlueprintNodeKind::PrintLog { message: format!("{} triggered ({})", ev_title, hook_name) },
+            );
+            g.connect(ev_id, "exec_out", log_id, "exec_in");
+            g.compile();
+            self.widget_bp_state.selection = blueprint_editor::BpSelection::Node(ev_id);
+            self.widget_bp_state.active_tab = blueprint_editor::ActiveGraphTab::EventGraph;
+            self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Graph;
+        }
+    }
+
+    fn create_and_open_widget(&mut self) -> String {
+        let mut idx = self.ui_widgets.len() + 1;
+        let mut name = format!("WBP_Widget_{}", idx);
+        while self.ui_widgets.contains_key(&name) {
+            idx += 1;
+            name = format!("WBP_Widget_{}", idx);
+        }
+        let mut tree = UiTree::new();
+        tree.add_root(
+            Widget::new(
+                format!("{}_Canvas", name),
+                WidgetKind::Canvas,
+                UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+            )
+            .with_anchor(engine_ui::Anchor::Stretch),
+        );
+        self.ui_widgets.insert(name.clone(), tree);
+        self.widget_graphs.insert(name.clone(), Self::make_default_widget_graph(&name));
+        self.active_widget_name = name.clone();
+        self.ui_designer_state.selected_widget = None;
+        self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Designer;
+        let _ = self.current_project.create_content_folder("UI");
+        self.content_folders = self.current_project.list_content_folders();
+        self.selected_folder = "UI".into();
+        self.show_ui_designer_window = true;
+        self.ctx.logger.info("UI", format!("Created & opened new Widget Blueprint '{}'", name));
+        name
+    }
+
+    /// Raycasts a screen logical coordinate onto the ground plane `y = 0` for UE5 Drag-and-Drop placement.
+    fn screen_to_ground(&self, mouse: egui::Pos2) -> Vec3 {
+        let vp = self.viewport_rect_logical;
+        let (origin, dir) = self.camera.screen_ray(
+            mouse.x - vp.left(),
+            mouse.y - vp.top(),
+            vp.width().max(1.0),
+            vp.height().max(1.0),
+        );
+        if dir.y.abs() > 1e-4 {
+            let t = -origin.y / dir.y;
+            if t > 0.0 && t < 120.0 {
+                let hit = origin + dir * t;
+                return Vec3::new(hit.x.clamp(-30.0, 30.0), 0.0, hit.z.clamp(-30.0, 30.0));
+            }
+        }
+        Vec3::new(0.0, 0.0, 2.0)
+    }
+
+    /// Generic asset directory resolver (works via `cargo run`, standalone `.exe`, or `CARGO_MANIFEST_DIR`).
+    fn resolve_asset_dir(rel_dir: &str, probe_file: &str) -> std::path::PathBuf {
+        let rel = Path::new(rel_dir);
+        if rel.join(probe_file).exists() {
+            return rel.to_path_buf();
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+                let candidate = root.join(rel_dir);
+                if candidate.join(probe_file).exists() {
+                    return candidate;
+                }
+            }
+        }
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel_dir)
+    }
+
+    fn resolve_remy_dir() -> std::path::PathBuf {
+        Self::resolve_asset_dir("assets/characters/remy", "Remy.glb")
+    }
+
+    fn resolve_sponza_dir() -> std::path::PathBuf {
+        let resolved = Self::resolve_asset_dir("assets/sponza", "sponza.obj");
+        if resolved.join("sponza.obj").exists() {
+            resolved
+        } else {
+            std::path::PathBuf::from(r"C:\Users\Michele\Desktop\Sponza-master")
+        }
+    }
+
+    fn is_panel_external(&self, panel: DetachablePanel) -> bool {
+        self.external_windows.values().any(|w| w.panel == panel)
+    }
+
+    fn show_toast(&mut self, msg: impl Into<String>) {
+        let m = msg.into();
+        self.ctx.logger.info("Project", &m);
+        self.status_toast = Some((m, Instant::now()));
+    }
+
+}
+
+fn main() -> anyhow::Result<()> {
+    let event_loop = EventLoop::new()?;
+    event_loop.set_control_flow(ControlFlow::Poll);
+    let mut app = EditorApp::new();
+    event_loop.run_app(&mut app)?;
+    Ok(())
+}

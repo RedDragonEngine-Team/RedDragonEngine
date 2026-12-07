@@ -1,0 +1,222 @@
+{
+  "level_name": "Minimal_Default",
+  "entities": {
+    "0ec41930-6b11-4e47-b41c-5cb7d23eb0c7": {
+      "id": "0ec41930-6b11-4e47-b41c-5cb7d23eb0c7",
+      "name": "BP_Spinning_Obelisk",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "Blueprint"
+      ],
+      "transform": {
+        "position": [
+          2.8,
+          1.4,
+          -0.6
+        ],
+        "rotation": [
+          0.0,
+          0.8933377,
+          0.0,
+          -0.44938585
+        ],
+        "scale": [
+          1.1,
+          2.2,
+          1.1
+        ]
+      },
+      "mesh": "cube",
+      "material": "rock",
+      "components": {}
+    },
+    "45c09607-5ecb-4b71-8d85-7401b6620941": {
+      "id": "45c09607-5ecb-4b71-8d85-7401b6620941",
+      "name": "Floor_Terrain",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "Landscape"
+      ],
+      "transform": {
+        "position": [
+          0.0,
+          -0.5,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "mesh": "terrain",
+      "material": "default",
+      "components": {}
+    },
+    "48594208-5df0-426e-881d-1823264d46f7": {
+      "id": "48594208-5df0-426e-881d-1823264d46f7",
+      "name": "SM_Chrome_Orb",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "StaticMesh"
+      ],
+      "transform": {
+        "position": [
+          -2.2,
+          1.2,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "mesh": "sphere",
+      "material": "metal",
+      "components": {}
+    },
+    "5c3e75d1-3cad-488f-afe4-69176e4d4f69": {
+      "id": "5c3e75d1-3cad-488f-afe4-69176e4d4f69",
+      "name": "NPC_Guard_01",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "NPC"
+      ],
+      "transform": {
+        "position": [
+          4.0,
+          0.9,
+          3.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.6,
+          1.8,
+          0.5
+        ]
+      },
+      "mesh": "cube",
+      "material": "metal",
+      "components": {}
+    },
+    "a305e3bb-d160-425f-a0e8-9cb2d634ad8b": {
+      "id": "a305e3bb-d160-425f-a0e8-9cb2d634ad8b",
+      "name": "SK_Mannequin_01",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "SkeletalMesh"
+      ],
+      "transform": {
+        "position": [
+          1.1682689,
+          0.0,
+          1.5480168
+        ],
+        "rotation": [
+          0.0,
+          0.9766805,
+          0.0,
+          0.21469785
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "mesh": "SK_Mannequin",
+      "material": "plastic",
+      "components": {}
+    },
+    "abb14114-d421-409f-a8a0-e31979949951": {
+      "id": "abb14114-d421-409f-a8a0-e31979949951",
+      "name": "Blockout_Stairs_01",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "StaticMesh"
+      ],
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          -4.8
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "mesh": "stairs",
+      "material": "iron",
+      "components": {}
+    },
+    "c073da3f-4c0d-4ddc-b9d5-e93641e1ffa2": {
+      "id": "c073da3f-4c0d-4ddc-b9d5-e93641e1ffa2",
+      "name": "BP_Physics_Crate",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [
+        "StaticMesh"
+      ],
+      "transform": {
+        "position": [
+          0.14426439,
+          0.49872366,
+          0.17763354
+        ],
+        "rotation": [
+          0.0000023153482,
+          0.010460858,
+          -7.9161487e-7,
+          0.9999453
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "mesh": "cube",
+      "material": "wood",
+      "components": {}
+    }
+  }
+}

@@ -1,0 +1,379 @@
+//! PIE Lifecycle (Snapshot/Restore, PlayerStart) & Survival Horror Pistol Combat (`app/pie_combat.rs`).
+//! Extracted from `character_rig.rs` to keep every module focused, modular, and well under 1,000 lines.
+
+use crate::EditorApp;
+use engine_core::world::{Entity, EntityId, Transform};
+use glam::{Quat, Vec3};
+
+impl EditorApp {
+    /// Fires Remy's pistol in Survival Horror PIE mode:
+    /// - Plays `Shooting` skeletal animation clip with fast blend
+    /// - Triggers synthesized gunshot audio, muzzle-flash point light & camera recoil shake
+    /// - Performs a forward 3D raycast to detect hits on world targets/enemies
+    pub(crate) fn fire_horror_pistol(&mut self) {
+        if !self.horror_weapon_enabled || !self.pie_active {
+            return;
+        }
+        if !self.horror_pistol_equipped {
+            self.show_toast("Nessuna arma equipaggiata! Premi [Tab / I] per equipaggiare la Pistola.");
+            return;
+        }
+        if self.shoot_anim_timer > 0.18 {
+            return; // Respect pistol fire-rate cooldown
+        }
+        if self.horror_ammo == 0 {
+            self.show_toast("Out of ammo! Press [R] to reload (12 rounds)");
+            return;
+        }
+        self.horror_ammo -= 1;
+        self.remake_inventory.sync_ammo_from_game(self.horror_ammo);
+
+        // 1. Trigger `Shooting` animation on Remy
+        let clip_dur = self
+            .mannequin_clips
+            .get("Shooting")
+            .map(|c| c.duration.clamp(0.28, 1.2))
+            .unwrap_or(0.45);
+        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+        self.mannequin_sm.blend_elapsed = 0.0;
+        self.mannequin_sm.blend_duration = 0.06;
+        self.mannequin_sm.current_state = "Shooting".into();
+        self.mannequin_sm.current_time = 0.0;
+        self.shoot_anim_timer = clip_dur;
+
+        // 2. Gunshot MetaSound SFX + recoil camera shake
+        let sfx = engine_audio::MetaSoundPatch::preset_explosion();
+        let _ = self.audio_mixer.play_patch_pitched(&sfx, &std::collections::HashMap::new(), 0.72, 0.72, 2.35);
+        self.camera.shake_intensity = 0.14;
+
+        // 3. Spawn brief Muzzle Flash light & originate 3D LineTrace directly from the tip of the 3D pistol barrel!
+        let player_fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
+        let muzzle_pos = self
+            .pistol_muzzle_pos
+            .unwrap_or_else(|| self.player_ctrl.position + Vec3::new(0.0, 1.38, 0.0) + player_fwd * 0.75);
+        let fwd = if self.mannequin_sm.current_state == "Aim" || self.mannequin_sm.current_state == "Shooting" {
+            player_fwd
+        } else {
+            self.pistol_muzzle_dir.unwrap_or(player_fwd)
+        };
+        {
+            let mut w = self.ctx.world.write();
+            if let Some(existing) = w.find_by_name("MuzzleFlash_FX").map(|e| e.id) {
+                if let Some(e) = w.get_mut(existing) {
+                    e.transform.position = muzzle_pos;
+                    e.active = true;
+                }
+            } else {
+                let flash = Entity::new("MuzzleFlash_FX")
+                    .with_class("PointLight")
+                    .with_transform(Transform::from_xyz(muzzle_pos.x, muzzle_pos.y, muzzle_pos.z))
+                    .with_light(engine_core::world::LightComponent::point([1.0, 0.78, 0.35], 9.0, 7.5));
+                w.spawn(flash);
+            }
+        }
+        self.muzzle_flash_timer = 0.075;
+
+        // 3b. Emit AI Perception Hearing stimulus (gunshot) to all enemies in the level!
+        let shot_stim = engine_gameplay::enemy_ai::PerceptionStimulus {
+            kind: engine_gameplay::enemy_ai::StimulusKind::Hearing { loudness: 1.2 },
+            location: self.player_ctrl.position,
+        };
+        for z in &mut self.zombie_enemies {
+            z.push_stimulus(shot_stim);
+        }
+
+        // 4. Forward 3D raycast hit detection (check all live BP_ZombieEnemy instances first, then static props)
+        let mut zombie_hit: Option<(String, f32, f32, bool, f32)> = None;
+        let mut best_z_idx: Option<(usize, f32)> = None;
+        {
+            let w = self.ctx.world.read();
+            for (zi, z) in self.zombie_enemies.iter().enumerate() {
+                if !z.alive {
+                    continue;
+                }
+                let zpos = w.get(z.entity_id).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
+                let z_center = zpos + Vec3::new(0.0, 1.05, 0.0);
+                let to_z = z_center - muzzle_pos;
+                let proj = to_z.dot(fwd);
+                if proj > 0.2 && proj < best_z_idx.map(|(_, d)| d).unwrap_or(35.0) {
+                    let perp_sq = (to_z - fwd * proj).length_squared();
+                    if perp_sq <= 0.90 * 0.90 {
+                        best_z_idx = Some((zi, proj));
+                    }
+                }
+            }
+        }
+        if let Some((zi, dist)) = best_z_idx {
+            let z = &mut self.zombie_enemies[zi];
+            let zname = z.display_name.clone();
+            let zmax = z.max_hp;
+            let (rem_hp, died) = z.take_damage(&self.ctx, 34.0, fwd, self.player_ctrl.position, &mut self.combat_coordinator);
+            zombie_hit = Some((zname, rem_hp, zmax, died, dist));
+        }
+
+        let msg = if let Some((zname, rem_hp, zmax, died, dist)) = zombie_hit {
+            if died {
+                format!("{} ELIMINATED ({:.1}m)! | Ammo: {}/15", zname, dist, self.horror_ammo)
+            } else {
+                format!(
+                    "HIT {}! (-34 HP | HP: {:.0}/{:.0} | {:.1}m) | Ammo: {}/15",
+                    zname, rem_hp, zmax, dist, self.horror_ammo
+                )
+            }
+        } else {
+            let mut hit_name: Option<String> = None;
+            let mut best_t = 35.0_f32;
+            {
+                let w = self.ctx.world.read();
+                for e in w.entities.values() {
+                    if !e.active
+                        || e.mesh.is_none()
+                        || e.class_name == "PlayerStart"
+                        || e.tags.iter().any(|t| t == "Player" || t == "RemyPart" || t == "ZombiePart" || t == "PlayerStart")
+                    {
+                        continue;
+                    }
+                    let to_e = e.transform.position - muzzle_pos;
+                    let proj = to_e.dot(fwd);
+                    if proj > 0.2 && proj < best_t {
+                        let perp_sq = (to_e - fwd * proj).length_squared();
+                        let rad = e.transform.scale.abs().max_element().max(0.75) * 0.7;
+                        if perp_sq <= rad * rad {
+                            best_t = proj;
+                            hit_name = Some(e.name.clone());
+                        }
+                    }
+                }
+            }
+            if let Some(target) = hit_name {
+                format!("BANG! Hit '{}' ({:.1}m) | Ammo: {}/12", target, best_t, self.horror_ammo)
+            } else {
+                format!("BANG! | Ammo: {}/12  ([R] Reload)", self.horror_ammo)
+            }
+        };
+        self.ctx.logger.info("SurvivalHorror", &msg);
+        self.show_toast(msg);
+    }
+
+    /// Spawns a UE5-style `PlayerStart` actor (visible in Editor, hidden during PIE; spawns player on Play!).
+    pub(crate) fn spawn_player_start(&mut self, pos: Vec3, rot: Quat) -> EntityId {
+        {
+            let mut mats = self.ctx.materials.write();
+            if mats.get("player_start_ue5").is_none() {
+                let mut m = engine_core::material::Material::preset(
+                    "player_start_ue5",
+                    engine_core::material::PhysicalSurfaceType::Custom,
+                );
+                m.base_color = [0.16, 0.62, 1.0, 0.92];
+                m.emissive = [0.12, 0.55, 1.0];
+                m.emissive_strength = 0.65;
+                m.roughness = 0.35;
+                mats.insert(m);
+            }
+        }
+        {
+            let mut reg = self.ctx.classes.write();
+            if reg.get("PlayerStart").is_none() {
+                let mut cls = engine_core::actor_class::ClassDef::new(
+                    "PlayerStart",
+                    Some("Actor"),
+                    engine_core::actor_class::ClassCategory::Custom,
+                    "UE5 Player Start: marks where the Player spawns when entering Play-In-Editor (PIE).",
+                );
+                cls.icon = "PS".into();
+                cls.color = [40, 158, 255];
+                reg.register(cls);
+            }
+        }
+        let mut w = self.ctx.world.write();
+        let count = w.entities.values().filter(|e| e.class_name == "PlayerStart").count();
+        let name = if count == 0 {
+            "PlayerStart".to_string()
+        } else {
+            format!("PlayerStart_{}", count + 1)
+        };
+        w.spawn(
+            Entity::new(name)
+                .with_class("PlayerStart")
+                .with_transform(Transform {
+                    position: Vec3::new(pos.x, pos.y + 0.9, pos.z),
+                    rotation: rot,
+                    scale: Vec3::new(0.55, 1.8, 0.55),
+                })
+                .with_mesh("cube", "player_start_ue5")
+                .with_tag("PlayerStart"),
+        )
+    }
+
+    /// Sets visibility (`active`) of `Remy_Player` and all its `RemyPart` children.
+    pub(crate) fn set_player_visible_in_world(&self, visible: bool) {
+        let mut w = self.ctx.world.write();
+        let player_root = w.find_by_name("Remy_Player").map(|e| e.id);
+        for e in w.entities.values_mut() {
+            if e.name == "Remy_Pistol" {
+                e.active = visible && self.horror_pistol_equipped;
+            } else if Some(e.id) == player_root || e.parent == player_root || e.tags.iter().any(|t| t == "RemyPart") {
+                e.active = visible;
+            }
+        }
+    }
+
+    /// Called when entering Play-In-Editor (PIE): snapshots the entire Editor World & Camera
+    /// (so Stop PIE restores every actor, enemy & transform cleanly like UE5/Unity), hides `PlayerStart`
+    /// markers, and spawns/positions `Remy_Player` at the active `PlayerStart`.
+    pub(crate) fn enter_pie_at_player_start(&mut self) {
+        if self.pie_snapshot.is_none() {
+            let world_clone = self.ctx.world.read().clone();
+            self.pie_snapshot = Some(crate::PieSceneSnapshot {
+                world: world_clone,
+                cam_pos: self.camera.position,
+                cam_target: self.camera.target,
+                cam_fov: self.camera.fov_degrees,
+                player_pos: self.player_ctrl.position,
+                player_yaw: self.player_ctrl.yaw,
+                player_cam_yaw: self.player_ctrl.cam_yaw,
+                player_cam_pitch: self.player_ctrl.cam_pitch,
+                player_cam_distance: self.player_ctrl.cam_distance,
+                remake_inventory: self.remake_inventory.clone(),
+            });
+            self.player_hp = 100.0;
+            self.horror_ammo = 12;
+            self.shoot_anim_timer = 0.0;
+            self.muzzle_flash_timer = 0.0;
+            self.combat_coordinator =
+                engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
+            self.player_ctrl.apply_engine_settings(&self.engine_settings);
+            // Sync all Rapier3D physics bodies to current World transforms before entering PIE
+            {
+                let w = self.ctx.world.read();
+                for e in w.entities.values() {
+                    self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                }
+            }
+            self.invalidate_collision_cache();
+        }
+
+        let start_tf = {
+            let mut w = self.ctx.world.write();
+            let mut found: Option<(Vec3, Quat)> = None;
+            for e in w.entities.values_mut() {
+                if e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart") {
+                    if found.is_none() {
+                        let mut p = e.transform.position;
+                        p.y = (p.y - 0.9).max(0.0);
+                        found = Some((p, e.transform.rotation));
+                    }
+                    e.active = false;
+                }
+            }
+            found
+        };
+
+        self.set_player_visible_in_world(true);
+
+        if let Some((mut pos, rot)) = start_tf {
+            let floor_y = self.sample_scene_floor_y(pos.x, pos.z);
+            if (pos.y - floor_y).abs() < 0.35 {
+                pos.y = floor_y;
+            }
+            let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
+            self.player_ctrl.ground_y = floor_y;
+            self.player_ctrl.position = pos;
+            self.player_ctrl.velocity_y = 0.0;
+            self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.02;
+            self.player_ctrl.yaw = yaw;
+            let mut w = self.ctx.world.write();
+            if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                if let Some(pe) = w.get_mut(pid) {
+                    pe.transform.position = pos;
+                    pe.transform.rotation = self.player_ctrl.rotation();
+                }
+            }
+            self.ctx.logger.info(
+                "PlayerStart",
+                format!("Spawned Remy_Player at PlayerStart ({:.2}, {:.2}, {:.2})", pos.x, pos.y, pos.z),
+            );
+        }
+    }
+
+    /// Called when exiting Play-In-Editor (PIE): fully restores the pre-PIE World snapshot,
+    /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
+    pub(crate) fn exit_pie_restore_player_start(&mut self) {
+        if let Some(snap) = self.pie_snapshot.take() {
+            *self.ctx.world.write() = snap.world;
+            {
+                let w = self.ctx.world.read();
+                for e in w.entities.values() {
+                    self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                }
+            }
+            self.camera.position = snap.cam_pos;
+            self.camera.target = snap.cam_target;
+            self.camera.fov_degrees = snap.cam_fov;
+            self.camera.shake_intensity = 0.0;
+            self.player_ctrl.position = snap.player_pos;
+            self.player_ctrl.yaw = snap.player_yaw;
+            self.player_ctrl.velocity_y = 0.0;
+            self.player_ctrl.grounded = true;
+            self.player_ctrl.cam_yaw = snap.player_cam_yaw;
+            self.player_ctrl.cam_pitch = snap.player_cam_pitch;
+            self.player_ctrl.cam_distance = snap.player_cam_distance;
+            self.remake_inventory = snap.remake_inventory;
+            self.horror_pistol_equipped = self
+                .remake_inventory
+                .equipped_weapon()
+                .map(|w| w.kind == plugin_survival_horror::RemakeItemKind::Handgun)
+                .unwrap_or(false);
+        }
+
+        self.combat_coordinator =
+            engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
+        for z in &mut self.zombie_enemies {
+            z.reset_for_editor(&self.ctx, self.renderer.as_mut());
+        }
+
+        self.player_hp = 100.0;
+        self.horror_ammo = 12;
+        self.shoot_anim_timer = 0.0;
+        self.muzzle_flash_timer = 0.0;
+        self.horror_aim_pitch = 0.0;
+        self.quick_turn_remaining = 0.0;
+        self.pistol_muzzle_pos = None;
+        self.pistol_muzzle_dir = None;
+        self.mannequin_speed = 0.0;
+        self.mannequin_sm.current_state = "Idle".into();
+        self.mannequin_sm.current_time = 0.0;
+        self.mannequin_sm.blend_from_state = None;
+        self.mannequin_sm.blend_elapsed = 0.0;
+        self.mannequin_sm.set_param("Speed", 0.0);
+        let poses = self
+            .mannequin_sm
+            .update(0.0, &self.mannequin_clips, &self.mannequin_skel, None);
+        let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
+        if let Some(r) = self.renderer.as_mut() {
+            for (mesh_key, base_mesh, _) in &self.player_rig_parts {
+                let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
+                r.update_mesh_vertices_in_place(mesh_key, &verts);
+            }
+        }
+
+        self.invalidate_collision_cache();
+
+        let has_player_start = {
+            let mut w = self.ctx.world.write();
+            let mut any = false;
+            for e in w.entities.values_mut() {
+                if e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart") {
+                    e.active = true;
+                    any = true;
+                }
+            }
+            any
+        };
+        if has_player_start {
+            self.set_player_visible_in_world(false);
+        }
+        self.show_toast("■ Stop PIE — Scena, nemici e posizioni resettati allo stato iniziale");
+        self.ctx.logger.info("PIE", "Restored pre-PIE World snapshot, Zombie rigs & Editor camera");
+    }
+}

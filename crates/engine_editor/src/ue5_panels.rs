@@ -1,0 +1,272 @@
+//! Unreal Engine 5 UI Components: RGB Transform Rows, Place Actors Cards,
+//! Golden-Folder Content Browser, and Floating Viewport Pills.
+
+use crate::theme;
+use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+use glam::Vec3;
+
+/// UE5-style Transform row with colored Red (X), Green (Y), Blue (Z) left accent bars.
+pub fn draw_ue5_vec3_row(ui: &mut Ui, label: &str, v: &mut Vec3, speed: f32) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.add_sized([68.0, 20.0], egui::Label::new(label));
+        let axes = [
+            (&mut v.x, theme::UE5_AXIS_X),
+            (&mut v.y, theme::UE5_AXIS_Y),
+            (&mut v.z, theme::UE5_AXIS_Z),
+        ];
+        for (val, color) in axes {
+            egui::Frame::none()
+                .fill(theme::UE5_BG_DARKEST)
+                .stroke(Stroke::new(1.0_f32, theme::UE5_BORDER))
+                .rounding(Rounding::same(2.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        let (bar_rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 18.0), Sense::hover());
+                        ui.painter().rect_filled(bar_rect, 1.0, color);
+                        if ui
+                            .add_sized([46.0, 18.0], egui::DragValue::new(val).speed(speed).fixed_decimals(1))
+                            .changed()
+                        {
+                            changed = true;
+                        }
+                    });
+                });
+        }
+    });
+    changed
+}
+
+/// UE5-style "Place Actors" clickable card tile.
+pub fn draw_place_actor_card(ui: &mut Ui, icon: &str, title: &str, subtitle: &str) -> bool {
+    let desired = Vec2::new(ui.available_width(), 38.0);
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
+    let bg = if resp.is_pointer_button_down_on() {
+        theme::UE5_ACCENT
+    } else if resp.hovered() {
+        Color32::from_rgb(48, 50, 56)
+    } else {
+        theme::UE5_HEADER
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 3.0, bg);
+    p.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::UE5_BORDER));
+
+    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(6.0, 5.0), Vec2::new(28.0, 28.0));
+    p.rect_filled(icon_rect, 3.0, theme::UE5_BG_DARK);
+    p.text(
+        icon_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        egui::FontId::proportional(14.0),
+        Color32::from_rgb(230, 232, 238),
+    );
+    p.text(
+        Pos2::new(icon_rect.right() + 8.0, rect.top() + 12.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(12.5),
+        Color32::WHITE,
+    );
+    p.text(
+        Pos2::new(icon_rect.right() + 8.0, rect.top() + 27.0),
+        egui::Align2::LEFT_CENTER,
+        subtitle,
+        egui::FontId::proportional(10.0),
+        Color32::from_rgb(155, 160, 170),
+    );
+    resp.clicked()
+}
+
+/// Draw a UE5 Content Browser folder tile with customizable tint color, returning `egui::Response`
+/// so callers can attach right-click context menus (Rename, Set Color, Favorite, Show in Explorer, Delete).
+pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, selected: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(78.0, 72.0), Sense::click());
+    let p = ui.painter();
+    if selected || resp.hovered() {
+        p.rect_filled(
+            rect,
+            4.0,
+            if selected {
+                Color32::from_rgba_unmultiplied(0, 112, 224, 90)
+            } else {
+                Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+            },
+        );
+    }
+
+    let body = Rect::from_min_size(rect.min + Vec2::new(12.0, 15.0), Vec2::new(54.0, 35.0));
+    let tab = Rect::from_min_size(rect.min + Vec2::new(12.0, 9.0), Vec2::new(22.0, 8.0));
+    p.rect_filled(tab, 2.0, color.linear_multiply(0.8));
+    p.rect_filled(body, 3.0, color);
+    p.rect_stroke(body, 3.0, Stroke::new(1.0_f32, color.linear_multiply(0.6)));
+
+    let short = if name.len() > 11 { format!("{}..", &name[..9]) } else { name.to_string() };
+    p.text(
+        Pos2::new(rect.center().x, rect.bottom() - 10.0),
+        egui::Align2::CENTER_CENTER,
+        short,
+        egui::FontId::proportional(10.5),
+        Color32::from_rgb(224, 226, 232),
+    );
+    resp
+}
+
+/// Modern UE5 Content Browser Asset Thumbnail Card:
+/// - Top dark thumbnail preview box with icon (or optional material sphere preview)
+/// - 3px UE5 asset-type color stripe
+/// - Asset name & subtle type subtitle
+///
+/// Returns `egui::Response` so callers can handle click, double-click, hover tooltips, and context menus.
+pub fn draw_ue5_asset_tile(
+    ui: &mut Ui,
+    name: &str,
+    asset_type: &str,
+    icon: &str,
+    stripe_color: Color32,
+    swatch_preview: Option<Color32>,
+    selected: bool,
+) -> egui::Response {
+    let size = Vec2::new(104.0, 114.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let p = ui.painter();
+
+    let card_bg = if selected {
+        Color32::from_rgb(32, 62, 100)
+    } else if resp.hovered() {
+        Color32::from_rgb(42, 46, 55)
+    } else {
+        theme::UE5_HEADER
+    };
+    let border_col = if selected {
+        theme::UE5_ACCENT
+    } else if resp.hovered() {
+        stripe_color
+    } else {
+        theme::UE5_BORDER
+    };
+
+    p.rect_filled(rect, Rounding::same(6.0), card_bg);
+    p.rect_stroke(rect, Rounding::same(6.0), Stroke::new(1.0_f32, border_col));
+
+    // Top thumbnail preview area
+    let thumb_rect = Rect::from_min_size(rect.min + Vec2::new(2.0, 2.0), Vec2::new(size.x - 4.0, 62.0));
+    p.rect_filled(
+        thumb_rect,
+        Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 },
+        theme::UE5_BG_DARKEST,
+    );
+
+    if let Some(swatch) = swatch_preview {
+        // Material preview sphere
+        p.circle_filled(thumb_rect.center(), 20.0, swatch);
+        p.circle_filled(
+            thumb_rect.center() + Vec2::new(-6.0, -6.0),
+            6.0,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 75),
+        );
+        p.circle_stroke(thumb_rect.center(), 20.0, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 50)));
+    } else {
+        // Crisp geometric icon badge
+        let badge_rect = Rect::from_center_size(thumb_rect.center(), Vec2::new(36.0, 36.0));
+        p.rect_filled(badge_rect, Rounding::same(8.0), stripe_color.linear_multiply(0.28));
+        p.rect_stroke(badge_rect, Rounding::same(8.0), Stroke::new(1.2_f32, stripe_color));
+        p.text(
+            badge_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            icon,
+            egui::FontId::proportional(15.0),
+            Color32::WHITE,
+        );
+    }
+
+    // 3px UE5 asset-type color stripe
+    let stripe_rect = Rect::from_min_size(Pos2::new(rect.left() + 2.0, thumb_rect.bottom()), Vec2::new(size.x - 4.0, 3.0));
+    p.rect_filled(stripe_rect, Rounding::ZERO, stripe_color);
+
+    // Truncated asset name
+    let short_name = if name.len() > 14 {
+        format!("{}..", &name[..12])
+    } else {
+        name.to_string()
+    };
+    p.text(
+        Pos2::new(rect.left() + 7.0, stripe_rect.bottom() + 13.0),
+        egui::Align2::LEFT_CENTER,
+        short_name,
+        egui::FontId::proportional(11.5),
+        Color32::WHITE,
+    );
+
+    // Subtle asset type subtitle
+    let short_type = if asset_type.len() > 16 {
+        format!("{}..", &asset_type[..14])
+    } else {
+        asset_type.to_string()
+    };
+    p.text(
+        Pos2::new(rect.left() + 7.0, rect.bottom() - 10.0),
+        egui::Align2::LEFT_CENTER,
+        short_type,
+        egui::FontId::proportional(9.5),
+        Color32::from_rgb(155, 162, 175),
+    );
+
+    resp
+}
+
+/// Modular dockable/floating/OS-popout panel header.
+/// Returns `true` if the user clicked **`OS`** to pop this panel out into a real native Windows OS window!
+pub fn draw_modular_panel_header(
+    ui: &mut Ui,
+    title: &str,
+    is_floating: &mut bool,
+    is_visible: &mut bool,
+) -> bool {
+    let mut pop_out_os = false;
+    ui.horizontal(|ui| {
+        ui.strong(title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("x").on_hover_text("Hide Panel").clicked() {
+                *is_visible = false;
+            }
+            if ui
+                .small_button("OS")
+                .on_hover_text("Pop Out into Real Native Windows OS Window (can move outside Editor / Multi-Monitor!)")
+                .clicked()
+            {
+                pop_out_os = true;
+            }
+            let dock_lbl = if *is_floating { "Dock" } else { "Float" };
+            if ui.small_button(dock_lbl).on_hover_text("Toggle Docked / Floating inside Editor").clicked() {
+                *is_floating = !*is_floating;
+            }
+        });
+    });
+    ui.separator();
+    pop_out_os
+}
+
+/// Smooth cubic-eased window open animation (`0.0 -> 1.0` over 220ms) for modern UE5 fade-in & subtle border glow.
+pub fn animate_window_open(ui_ctx: &egui::Context, key: &str, is_open: bool) -> (f32, egui::Frame) {
+    let raw = ui_ctx.animate_bool_with_time(egui::Id::new(("win_anim", key)), is_open, 0.22);
+    // Smooth ease-out cubic: 1 - (1 - t)^3
+    let t = 1.0 - (1.0 - raw).powi(3);
+    let glow_mix = (1.0 - t).clamp(0.0, 1.0);
+    let border_col = Color32::from_rgb(
+        (theme::UE5_BORDER.r() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.r() as f32 * glow_mix) as u8,
+        (theme::UE5_BORDER.g() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.g() as f32 * glow_mix) as u8,
+        (theme::UE5_BORDER.b() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.b() as f32 * glow_mix) as u8,
+    );
+    let bg = Color32::from_rgba_unmultiplied(
+        theme::UE5_PANEL.r(),
+        theme::UE5_PANEL.g(),
+        theme::UE5_PANEL.b(),
+        (t * 250.0).clamp(15.0, 255.0) as u8,
+    );
+    let frame = egui::Frame::window(&ui_ctx.style())
+        .fill(bg)
+        .stroke(Stroke::new(1.0 + glow_mix * 0.8, border_col));
+    (t, frame)
+}

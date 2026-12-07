@@ -1,0 +1,855 @@
+//! Complete Modular UMG-Style UI / GUI Widget System.
+//! Features:
+//! - Layout Containers: `Canvas`, `HorizontalBox`, `VerticalBox`, `GridPanel`
+//! - Full Widget Set: `HudLayer`, `Panel`, `Window`, `Modal`, `Button`, `Text`, `ProgressBar`,
+//!   `Slider`, `Checkbox`, `Slot`, `Image`, and Vector `Shape` (`Rectangle`, `RoundedRect`,
+//!   `Circle`, `Ellipse`, `Line`, `Polygon`)
+//! - Full Styling: position, size, anchors, z-index, background/border/fill colors, corner radius,
+//!   border width, opacity (hierarchical), padding, drop shadows
+//! - Data Binding (`UiDataContext`) + Hook-driven interactivity + JSON Save/Load (`.ui.json`)
+//! - Agent-Ready UI Design System (`agent_ui`: `PDA_UITheme`, `PDA_UIAnimationProfile`,
+//!   `UiLifecycleState`, Semantic Gameplay Tags, `UiLayoutLinter` & Pre/Post Validation Hooks).
+
+pub mod agent_ui;
+pub mod animation;
+pub mod data_viz;
+pub mod interaction;
+pub mod layout;
+pub mod prefab;
+pub mod style;
+#[cfg(test)]
+mod tests_framework;
+
+use engine_core::EngineContext;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use uuid::Uuid;
+
+pub type WidgetId = Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct UiColor {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl UiColor {
+    pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+    pub const WHITE: Self = Self::rgba(1.0, 1.0, 1.0, 1.0);
+    pub const BLACK: Self = Self::rgba(0.0, 0.0, 0.0, 1.0);
+    pub const TRANSPARENT: Self = Self::rgba(0.0, 0.0, 0.0, 0.0);
+    pub const ACCENT: Self = Self::rgba(0.09, 0.50, 0.96, 1.0);
+
+    pub fn to_array(self) -> [f32; 4] {
+        [self.r, self.g, self.b, self.a]
+    }
+    pub fn from_array(a: [f32; 4]) -> Self {
+        Self { r: a[0], g: a[1], b: a[2], a: a[3] }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct UiRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Anchor {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    CenterLeft,
+    Center,
+    CenterRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+    Stretch,
+}
+
+impl Anchor {
+    pub const ALL: [Anchor; 10] = [
+        Anchor::TopLeft,
+        Anchor::TopCenter,
+        Anchor::TopRight,
+        Anchor::CenterLeft,
+        Anchor::Center,
+        Anchor::CenterRight,
+        Anchor::BottomLeft,
+        Anchor::BottomCenter,
+        Anchor::BottomRight,
+        Anchor::Stretch,
+    ];
+}
+
+fn default_scale() -> [f32; 2] {
+    [1.0, 1.0]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WidgetStyle {
+    pub background: UiColor,
+    pub border_color: UiColor,
+    pub border_width: f32,
+    pub corner_radius: f32,
+    pub opacity: f32,
+    pub padding: [f32; 4], // top, right, bottom, left
+    pub z_index: i32,
+    pub shadow_enabled: bool,
+    /// Optional 2-tone vertical gradient bottom color.
+    #[serde(default)]
+    pub gradient_end: Option<UiColor>,
+    /// Optional custom hover color for interactive controls (Buttons, Slots, ComboBox).
+    #[serde(default)]
+    pub hover_color: Option<UiColor>,
+    /// Render Transform rotation in degrees.
+    #[serde(default)]
+    pub rotation_deg: f32,
+    /// Render Transform scale `[x, y]`.
+    #[serde(default = "default_scale")]
+    pub scale: [f32; 2],
+    /// Locks the widget in the UMG Designer so it cannot be accidentally moved/resized.
+    #[serde(default)]
+    pub locked: bool,
+}
+
+impl Default for WidgetStyle {
+    fn default() -> Self {
+        Self {
+            background: UiColor::rgba(0.11, 0.12, 0.15, 0.90),
+            border_color: UiColor::rgba(0.32, 0.36, 0.44, 1.0),
+            border_width: 1.2,
+            corner_radius: 6.0,
+            opacity: 1.0,
+            padding: [8.0; 4],
+            z_index: 0,
+            shadow_enabled: false,
+            gradient_end: None,
+            hover_color: None,
+            rotation_deg: 0.0,
+            scale: [1.0, 1.0],
+            locked: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ShapeKind {
+    Rectangle,
+    RoundedRect { radius: f32 },
+    Circle { radius: f32 },
+    Ellipse,
+    Line { end_offset: [f32; 2], thickness: f32 },
+    Polygon { points: Vec<[f32; 2]> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum WidgetKind {
+    // Layout containers
+    Canvas,
+    HudLayer,
+    HorizontalBox { spacing: f32 },
+    VerticalBox { spacing: f32 },
+    GridPanel { columns: usize, spacing: f32 },
+
+    // Panels, Windows & Modals
+    Panel { title: Option<String> },
+    Window { title: String, draggable: bool, closable: bool },
+    Modal { title: String, backdrop_opacity: f32 },
+
+    // Interactive Controls & Data Widgets
+    Button { label: String, on_click_hook: String },
+    Text { content: String, font_size: f32, color: UiColor },
+    TextInput { text: String, placeholder: String, on_submit_hook: String },
+    ComboBox { options: Vec<String>, selected_index: usize, on_change_hook: String },
+    ProgressBar { value: f32, min: f32, max: f32, fill_color: UiColor, show_label: bool },
+    RadialGauge { value: f32, min: f32, max: f32, fill_color: UiColor, thickness: f32, label: String },
+    Slider { value: f32, min: f32, max: f32, on_change_hook: String },
+    Checkbox { checked: bool, label: String, on_toggle_hook: String },
+    Slot { slot_index: u32, item_id: Option<String>, count: u32, icon: Option<String> },
+    Image { asset_path: String, tint: UiColor },
+    Divider { horizontal: bool, thickness: f32 },
+    Spacer,
+
+    // Vector Shapes
+    Shape { kind: ShapeKind, fill: UiColor, stroke: UiColor, stroke_width: f32 },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Widget {
+    pub id: WidgetId,
+    pub name: String,
+    pub visible: bool,
+    pub anchor: Anchor,
+    pub rect: UiRect,
+    pub style: WidgetStyle,
+    pub kind: WidgetKind,
+    /// Optional data-binding key (e.g. "player.hp" binds to `UiDataContext::floats`).
+    pub binding_key: Option<String>,
+    /// Optional Semantic Gameplay Tag (e.g. `"UI.Screen.MainMenu"`, `"UI.Modal.Confirm"`, `"UI.Button.Start"`)
+    /// enabling deterministic AI Agent / MCP / CLI targeting without fragile hierarchy names.
+    #[serde(default)]
+    pub semantic_tag: Option<String>,
+    pub children: Vec<WidgetId>,
+}
+
+impl Widget {
+    pub fn new(name: impl Into<String>, kind: WidgetKind, rect: UiRect) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            visible: true,
+            anchor: Anchor::TopLeft,
+            rect,
+            style: WidgetStyle::default(),
+            kind,
+            binding_key: None,
+            semantic_tag: None,
+            children: Vec::new(),
+        }
+    }
+
+    pub fn with_semantic_tag(mut self, tag: impl Into<String>) -> Self {
+        self.semantic_tag = Some(tag.into());
+        self
+    }
+
+    pub fn with_anchor(mut self, anchor: Anchor) -> Self {
+        self.anchor = anchor;
+        self
+    }
+
+    pub fn with_opacity(mut self, opacity: f32) -> Self {
+        self.style.opacity = opacity.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn with_z(mut self, z: i32) -> Self {
+        self.style.z_index = z;
+        self
+    }
+
+    pub fn with_binding(mut self, key: impl Into<String>) -> Self {
+        self.binding_key = Some(key.into());
+        self
+    }
+}
+
+/// Live data context for binding HUD widgets to gameplay variables (HP, Stamina, Ammo, Sanity...).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UiDataContext {
+    pub floats: HashMap<String, f32>,
+    pub texts: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiDrawCommand {
+    pub widget_id: WidgetId,
+    pub name: String,
+    pub resolved_rect: UiRect,
+    pub z_index: i32,
+    pub opacity: f32,
+    pub kind: WidgetKind,
+    pub style: WidgetStyle,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UiTree {
+    pub roots: Vec<WidgetId>,
+    pub widgets: BTreeMap<WidgetId, Widget>,
+    pub data: UiDataContext,
+}
+
+impl UiTree {
+    pub fn new() -> Self {
+        let mut t = Self::default();
+        t.data.floats.insert("player.hp".into(), 85.0);
+        t.data.floats.insert("player.stamina".into(), 72.0);
+        t.data.floats.insert("horror.sanity".into(), 94.0);
+        t
+    }
+
+    pub fn add_root(&mut self, widget: Widget) -> WidgetId {
+        let id = widget.id;
+        self.widgets.insert(id, widget);
+        self.roots.push(id);
+        id
+    }
+
+    pub fn add_child(&mut self, parent: WidgetId, widget: Widget) -> WidgetId {
+        let id = widget.id;
+        self.widgets.insert(id, widget);
+        if let Some(p) = self.widgets.get_mut(&parent) {
+            p.children.push(id);
+        }
+        id
+    }
+
+    pub fn remove_widget(&mut self, id: WidgetId) {
+        self.roots.retain(|&r| r != id);
+        for w in self.widgets.values_mut() {
+            w.children.retain(|&c| c != id);
+        }
+        if let Some(removed) = self.widgets.remove(&id) {
+            for child in removed.children {
+                self.remove_widget(child);
+            }
+        }
+    }
+
+    pub fn trigger_click(&self, widget_id: WidgetId, ctx: &EngineContext) {
+        if let Some(w) = self.widgets.get(&widget_id) {
+            match &w.kind {
+                WidgetKind::Button { on_click_hook, label } => {
+                    ctx.hooks.do_action(
+                        on_click_hook,
+                        "engine_ui",
+                        &json!({ "widget_id": widget_id.to_string(), "name": w.name, "label": label }),
+                    );
+                }
+                WidgetKind::Checkbox { checked, on_toggle_hook, label } => {
+                    ctx.hooks.do_action(
+                        on_toggle_hook,
+                        "engine_ui",
+                        &json!({ "widget_id": widget_id.to_string(), "label": label, "checked": checked }),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub fn save_to_file(&self, path: &Path) -> anyhow::Result<()> {
+        if let Some(p) = path.parent() {
+            if !p.as_os_str().is_empty() {
+                std::fs::create_dir_all(p)?;
+            }
+        }
+        std::fs::write(path, serde_json::to_string_pretty(self)?)?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path) -> anyhow::Result<Self> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+    }
+
+    /// Resolve anchors, Flex/Grid layout containers, data bindings, and z-order into a draw list.
+    pub fn build_draw_list(&self, viewport_w: f32, viewport_h: f32) -> Vec<UiDrawCommand> {
+        let mut list = Vec::new();
+        let vp = UiRect { x: 0.0, y: 0.0, width: viewport_w, height: viewport_h };
+        for &root in &self.roots {
+            self.collect_draw(root, vp, 1.0, None, &mut list);
+        }
+        list.sort_by_key(|c| c.z_index);
+        list
+    }
+
+    fn collect_draw(
+        &self,
+        id: WidgetId,
+        parent_rect: UiRect,
+        parent_opacity: f32,
+        override_rect: Option<UiRect>,
+        out: &mut Vec<UiDrawCommand>,
+    ) {
+        let Some(w) = self.widgets.get(&id) else {
+            return;
+        };
+        if !w.visible {
+            return;
+        }
+        let resolved = override_rect.unwrap_or_else(|| resolve_anchor(w.anchor, w.rect, parent_rect));
+        let opacity = (parent_opacity * w.style.opacity).clamp(0.0, 1.0);
+
+        // Apply live data-binding if present
+        let mut kind = w.kind.clone();
+        if let Some(key) = &w.binding_key {
+            match &mut kind {
+                WidgetKind::ProgressBar { value, .. }
+                | WidgetKind::RadialGauge { value, .. }
+                | WidgetKind::Slider { value, .. } => {
+                    if let Some(&v) = self.data.floats.get(key) {
+                        *value = v;
+                    }
+                }
+                WidgetKind::Text { content, .. } => {
+                    if let Some(txt) = self.data.texts.get(key) {
+                        *content = txt.clone();
+                    } else if let Some(&v) = self.data.floats.get(key) {
+                        *content = format!("{:.0}", v);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        out.push(UiDrawCommand {
+            widget_id: id,
+            name: w.name.clone(),
+            resolved_rect: resolved,
+            z_index: w.style.z_index,
+            opacity,
+            kind: kind.clone(),
+            style: w.style.clone(),
+        });
+
+        let pad_top = w.style.padding[0];
+        let pad_left = w.style.padding[3];
+        let inner = UiRect {
+            x: resolved.x + pad_left,
+            y: resolved.y + pad_top,
+            width: (resolved.width - pad_left - w.style.padding[1]).max(1.0),
+            height: (resolved.height - pad_top - w.style.padding[2]).max(1.0),
+        };
+
+        // Compute automatic child rects for Flex / Grid layout containers!
+        match kind {
+            WidgetKind::HorizontalBox { spacing } => {
+                let mut cursor_x = inner.x;
+                for &child_id in &w.children {
+                    if let Some(cw) = self.widgets.get(&child_id) {
+                        let cr = UiRect {
+                            x: cursor_x,
+                            y: inner.y,
+                            width: cw.rect.width,
+                            height: cw.rect.height,
+                        };
+                        cursor_x += cw.rect.width + spacing;
+                        self.collect_draw(child_id, inner, opacity, Some(cr), out);
+                    }
+                }
+            }
+            WidgetKind::VerticalBox { spacing } => {
+                let mut cursor_y = inner.y;
+                for &child_id in &w.children {
+                    if let Some(cw) = self.widgets.get(&child_id) {
+                        let cr = UiRect {
+                            x: inner.x,
+                            y: cursor_y,
+                            width: cw.rect.width,
+                            height: cw.rect.height,
+                        };
+                        cursor_y += cw.rect.height + spacing;
+                        self.collect_draw(child_id, inner, opacity, Some(cr), out);
+                    }
+                }
+            }
+            WidgetKind::GridPanel { columns, spacing } => {
+                let cols = columns.max(1);
+                for (i, &child_id) in w.children.iter().enumerate() {
+                    if let Some(cw) = self.widgets.get(&child_id) {
+                        let col = i % cols;
+                        let row = i / cols;
+                        let cr = UiRect {
+                            x: inner.x + col as f32 * (cw.rect.width + spacing),
+                            y: inner.y + row as f32 * (cw.rect.height + spacing),
+                            width: cw.rect.width,
+                            height: cw.rect.height,
+                        };
+                        self.collect_draw(child_id, inner, opacity, Some(cr), out);
+                    }
+                }
+            }
+            _ => {
+                for &child_id in &w.children {
+                    self.collect_draw(child_id, resolved, opacity, None, out);
+                }
+            }
+        }
+    }
+
+    /// Preset 1: Modern Action/Survival HUD (Health + Stamina bars + 4 QuickSlots in HorizontalBox).
+    pub fn create_default_hud(&mut self) -> WidgetId {
+        let hud = self.add_root(
+            Widget::new(
+                "PlayerHUD",
+                WidgetKind::HudLayer,
+                UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+            )
+            .with_anchor(Anchor::Stretch),
+        );
+
+        self.add_child(
+            hud,
+            Widget::new(
+                "HealthBar",
+                WidgetKind::ProgressBar {
+                    value: 85.0,
+                    min: 0.0,
+                    max: 100.0,
+                    fill_color: UiColor::rgba(0.18, 0.80, 0.35, 1.0),
+                    show_label: true,
+                },
+                UiRect { x: 20.0, y: 44.0, width: 220.0, height: 22.0 },
+            )
+            .with_binding("player.hp")
+            .with_z(10),
+        );
+
+        self.add_child(
+            hud,
+            Widget::new(
+                "StaminaBar",
+                WidgetKind::ProgressBar {
+                    value: 72.0,
+                    min: 0.0,
+                    max: 100.0,
+                    fill_color: UiColor::rgba(0.15, 0.62, 0.95, 1.0),
+                    show_label: true,
+                },
+                UiRect { x: 20.0, y: 72.0, width: 185.0, height: 16.0 },
+            )
+            .with_binding("player.stamina")
+            .with_z(10),
+        );
+
+        let bar = self.add_child(
+            hud,
+            Widget::new(
+                "QuickSlotBar",
+                WidgetKind::HorizontalBox { spacing: 8.0 },
+                UiRect { x: 20.0, y: -74.0, width: 240.0, height: 58.0 },
+            )
+            .with_anchor(Anchor::BottomLeft)
+            .with_z(10),
+        );
+
+        for i in 0..4u32 {
+            self.add_child(
+                bar,
+                Widget::new(
+                    format!("QuickSlot_{}", i + 1),
+                    WidgetKind::Slot {
+                        slot_index: i,
+                        item_id: match i {
+                            0 => Some("Flashlight".into()),
+                            1 => Some("Key".into()),
+                            _ => None,
+                        },
+                        count: if i < 2 { 1 } else { 0 },
+                        icon: None,
+                    },
+                    UiRect { x: 0.0, y: 0.0, width: 48.0, height: 48.0 },
+                )
+                .with_z(11),
+            );
+        }
+        hud
+    }
+
+    /// Preset 2: Centered Survival/RPG Inventory Modal with 3x2 GridPanel + Interactive Close Button.
+    pub fn create_inventory_modal(&mut self) -> WidgetId {
+        let modal = self.add_root(
+            Widget::new(
+                "InventoryModal",
+                WidgetKind::Modal { title: "Inventory (GridPanel)".into(), backdrop_opacity: 0.45 },
+                UiRect { x: 0.0, y: 0.0, width: 290.0, height: 225.0 },
+            )
+            .with_anchor(Anchor::Center)
+            .with_z(50),
+        );
+        let grid = self.add_child(
+            modal,
+            Widget::new(
+                "InventoryGrid",
+                WidgetKind::GridPanel { columns: 4, spacing: 8.0 },
+                UiRect { x: 14.0, y: 36.0, width: 260.0, height: 130.0 },
+            )
+            .with_z(51),
+        );
+        for i in 0..8u32 {
+            self.add_child(
+                grid,
+                Widget::new(
+                    format!("InvSlot_{}", i + 1),
+                    WidgetKind::Slot {
+                        slot_index: i,
+                        item_id: if i == 0 { Some("Medkit".into()) } else { None },
+                        count: if i == 0 { 2 } else { 0 },
+                        icon: None,
+                    },
+                    UiRect { x: 0.0, y: 0.0, width: 52.0, height: 52.0 },
+                )
+                .with_z(52),
+            );
+        }
+        self.add_child(
+            modal,
+            Widget::new(
+                "Btn_UseItem",
+                WidgetKind::Button {
+                    label: "Use Selected Item".into(),
+                    on_click_hook: "ui.inventory_use".into(),
+                },
+                UiRect { x: 16.0, y: 184.0, width: 258.0, height: 28.0 },
+            )
+            .with_z(52),
+        );
+        modal
+    }
+
+    /// Preset 3: AAA Main Menu Template (Title, Play, Settings, Quit + Quality Dropdown).
+    pub fn create_main_menu_template(&mut self) -> WidgetId {
+        let root = self.add_root(
+            Widget::new("MainMenuCanvas", WidgetKind::Canvas, UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 })
+                .with_anchor(Anchor::Stretch),
+        );
+        let mut panel = Widget::new(
+            "MenuPanel",
+            WidgetKind::Panel { title: None },
+            UiRect { x: 72.0, y: 0.0, width: 320.0, height: 420.0 },
+        )
+        .with_anchor(Anchor::CenterLeft)
+        .with_z(10);
+        panel.style.background = UiColor::rgba(0.08, 0.09, 0.13, 0.92);
+        panel.style.gradient_end = Some(UiColor::rgba(0.04, 0.06, 0.10, 0.96));
+        panel.style.shadow_enabled = true;
+        panel.style.corner_radius = 10.0;
+        let panel_id = self.add_child(root, panel);
+
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "GameTitle",
+                WidgetKind::Text { content: "PROJECT ENGINE".into(), font_size: 26.0, color: UiColor::WHITE },
+                UiRect { x: 24.0, y: 28.0, width: 270.0, height: 34.0 },
+            )
+            .with_z(11),
+        );
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "TitleDivider",
+                WidgetKind::Divider { horizontal: true, thickness: 2.0 },
+                UiRect { x: 24.0, y: 70.0, width: 270.0, height: 4.0 },
+            )
+            .with_z(11),
+        );
+
+        let mut btn_play = Widget::new(
+            "Btn_Continue",
+            WidgetKind::Button { label: "PLAY GAME".into(), on_click_hook: "ui.menu_play".into() },
+            UiRect { x: 24.0, y: 96.0, width: 270.0, height: 42.0 },
+        )
+        .with_z(11);
+        btn_play.style.background = UiColor::ACCENT;
+        btn_play.style.corner_radius = 6.0;
+        self.add_child(panel_id, btn_play);
+
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "Btn_LoadGame",
+                WidgetKind::Button { label: "LOAD LEVEL".into(), on_click_hook: "ui.menu_load".into() },
+                UiRect { x: 24.0, y: 150.0, width: 270.0, height: 38.0 },
+            )
+            .with_z(11),
+        );
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "QualitySelector",
+                WidgetKind::ComboBox {
+                    options: vec!["PS5 Ultra".into(), "High 60FPS".into(), "PS1 Retro".into()],
+                    selected_index: 0,
+                    on_change_hook: "ui.quality_changed".into(),
+                },
+                UiRect { x: 24.0, y: 204.0, width: 270.0, height: 34.0 },
+            )
+            .with_z(11),
+        );
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "ProfileName",
+                WidgetKind::TextInput {
+                    text: "Commander".into(),
+                    placeholder: "Enter player name...".into(),
+                    on_submit_hook: "ui.profile_submit".into(),
+                },
+                UiRect { x: 24.0, y: 254.0, width: 270.0, height: 34.0 },
+            )
+            .with_z(11),
+        );
+        self.add_child(
+            panel_id,
+            Widget::new(
+                "Btn_Quit",
+                WidgetKind::Button { label: "QUIT TO DESKTOP".into(), on_click_hook: "ui.menu_quit".into() },
+                UiRect { x: 24.0, y: 350.0, width: 270.0, height: 38.0 },
+            )
+            .with_z(11),
+        );
+        root
+    }
+
+    /// Preset 4: Modern RPG Radial HUD (Radial HP Gauge, Stamina Bar, Quest Tracker, Quickbar).
+    pub fn create_rpg_hud_template(&mut self) -> WidgetId {
+        let root = self.add_root(
+            Widget::new("RpgHudCanvas", WidgetKind::HudLayer, UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 })
+                .with_anchor(Anchor::Stretch),
+        );
+        self.add_child(
+            root,
+            Widget::new(
+                "RadialHealth",
+                WidgetKind::RadialGauge {
+                    value: 85.0,
+                    min: 0.0,
+                    max: 100.0,
+                    fill_color: UiColor::rgba(0.18, 0.84, 0.42, 1.0),
+                    thickness: 10.0,
+                    label: "HP".into(),
+                },
+                UiRect { x: 24.0, y: 24.0, width: 92.0, height: 92.0 },
+            )
+            .with_binding("player.hp")
+            .with_z(12),
+        );
+        self.add_child(
+            root,
+            Widget::new(
+                "StaminaBar",
+                WidgetKind::ProgressBar {
+                    value: 72.0,
+                    min: 0.0,
+                    max: 100.0,
+                    fill_color: UiColor::rgba(0.18, 0.62, 0.96, 1.0),
+                    show_label: true,
+                },
+                UiRect { x: 128.0, y: 58.0, width: 190.0, height: 22.0 },
+            )
+            .with_binding("player.stamina")
+            .with_z(12),
+        );
+        let mut quest_panel = Widget::new(
+            "QuestTracker",
+            WidgetKind::Panel { title: Some("ACTIVE QUEST".into()) },
+            UiRect { x: -24.0, y: 24.0, width: 250.0, height: 84.0 },
+        )
+        .with_anchor(Anchor::TopRight)
+        .with_z(12);
+        quest_panel.style.shadow_enabled = true;
+        let qp = self.add_child(root, quest_panel);
+        self.add_child(
+            qp,
+            Widget::new(
+                "QuestObjectiveText",
+                WidgetKind::Text {
+                    content: "Explore Palermo District".into(),
+                    font_size: 13.0,
+                    color: UiColor::rgba(0.95, 0.85, 0.45, 1.0),
+                },
+                UiRect { x: 10.0, y: 34.0, width: 230.0, height: 22.0 },
+            )
+            .with_z(13),
+        );
+        root
+    }
+
+    /// Preset 5: Centered Pause Menu Modal with Resume / Audio Volume / Main Menu.
+    pub fn create_pause_menu_template(&mut self) -> WidgetId {
+        let modal = self.add_root(
+            Widget::new(
+                "PauseModal",
+                WidgetKind::Modal { title: "GAME PAUSED".into(), backdrop_opacity: 0.55 },
+                UiRect { x: 0.0, y: 0.0, width: 320.0, height: 250.0 },
+            )
+            .with_anchor(Anchor::Center)
+            .with_z(80),
+        );
+        self.add_child(
+            modal,
+            Widget::new(
+                "Btn_Resume",
+                WidgetKind::Button { label: "RESUME".into(), on_click_hook: "ui.pause_resume".into() },
+                UiRect { x: 24.0, y: 44.0, width: 272.0, height: 36.0 },
+            )
+            .with_z(81),
+        );
+        self.add_child(
+            modal,
+            Widget::new(
+                "MasterVolume",
+                WidgetKind::Slider { value: 0.8, min: 0.0, max: 1.0, on_change_hook: "audio.master_volume".into() },
+                UiRect { x: 24.0, y: 102.0, width: 272.0, height: 26.0 },
+            )
+            .with_z(81),
+        );
+        self.add_child(
+            modal,
+            Widget::new(
+                "Chk_Subtitles",
+                WidgetKind::Checkbox { checked: true, label: "Show Subtitles".into(), on_toggle_hook: "ui.subtitles".into() },
+                UiRect { x: 24.0, y: 144.0, width: 200.0, height: 24.0 },
+            )
+            .with_z(81),
+        );
+        self.add_child(
+            modal,
+            Widget::new(
+                "Btn_ExitMenu",
+                WidgetKind::Button { label: "RETURN TO MAIN MENU".into(), on_click_hook: "ui.pause_exit".into() },
+                UiRect { x: 24.0, y: 192.0, width: 272.0, height: 36.0 },
+            )
+            .with_z(81),
+        );
+        modal
+    }
+}
+
+fn resolve_anchor(anchor: Anchor, local: UiRect, parent: UiRect) -> UiRect {
+    match anchor {
+        Anchor::TopLeft => UiRect { x: parent.x + local.x, y: parent.y + local.y, ..local },
+        Anchor::TopCenter => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + local.y, ..local },
+        Anchor::TopRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + local.y, ..local },
+        Anchor::CenterLeft => UiRect { x: parent.x + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
+        Anchor::Center => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
+        Anchor::CenterRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
+        Anchor::BottomLeft => UiRect { x: parent.x + local.x, y: parent.y + parent.height + local.y, ..local },
+        Anchor::BottomCenter => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + parent.height + local.y, ..local },
+        Anchor::BottomRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + parent.height + local.y, ..local },
+        Anchor::Stretch => parent,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ui_flex_grid_and_data_binding() {
+        let mut tree = UiTree::new();
+        tree.data.floats.insert("player.hp".into(), 42.0);
+        tree.create_default_hud();
+        tree.create_inventory_modal();
+
+        let cmds = tree.build_draw_list(1280.0, 720.0);
+        assert!(cmds.len() >= 14);
+        let hp = cmds.iter().find(|c| c.name == "HealthBar").unwrap();
+        match hp.kind {
+            WidgetKind::ProgressBar { value, .. } => assert_eq!(value, 42.0),
+            _ => panic!("Expected ProgressBar"),
+        }
+
+        // Verify new RPG Radial HUD template & RadialGauge data-binding
+        let mut rpg = UiTree::new();
+        rpg.data.floats.insert("player.hp".into(), 63.0);
+        rpg.create_rpg_hud_template();
+        let rpg_cmds = rpg.build_draw_list(1280.0, 720.0);
+        let gauge = rpg_cmds.iter().find(|c| c.name == "RadialHealth").unwrap();
+        match gauge.kind {
+            WidgetKind::RadialGauge { value, .. } => assert_eq!(value, 63.0),
+            _ => panic!("Expected RadialGauge"),
+        }
+    }
+}

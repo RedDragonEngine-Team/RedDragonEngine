@@ -1,0 +1,289 @@
+//! MetaSound Node Definitions, Typed Pins, Submix Buses, Parameters & StereoBuffer.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+pub type SoundNodeId = Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SoundPinType {
+    Audio,
+    Float,
+    Trigger,
+}
+
+#[derive(Debug, Clone)]
+pub struct SoundPinDef {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub pin_type: SoundPinType,
+}
+
+impl SoundPinDef {
+    pub const fn new(name: &'static str, label: &'static str, pin_type: SoundPinType) -> Self {
+        Self { name, label, pin_type }
+    }
+}
+
+/// Target Audio Submix Bus for a MetaSound Patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AudioBus {
+    Master,
+    Sfx,
+    Music,
+    Ambient,
+    Ui,
+    Voice,
+}
+
+impl AudioBus {
+    pub const ALL: [AudioBus; 6] = [
+        AudioBus::Master,
+        AudioBus::Sfx,
+        AudioBus::Music,
+        AudioBus::Ambient,
+        AudioBus::Ui,
+        AudioBus::Voice,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AudioBus::Master => "Master",
+            AudioBus::Sfx => "SFX",
+            AudioBus::Music => "Music",
+            AudioBus::Ambient => "Ambient",
+            AudioBus::Ui => "UI",
+            AudioBus::Voice => "Voice",
+        }
+    }
+}
+
+/// Exposed MetaSound input parameter (controllable from Editor UI, Blueprints, Hooks, or MCP).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetaSoundParam {
+    pub name: String,
+    pub value: f32,
+    pub min: f32,
+    pub max: f32,
+    pub unit: String,
+}
+
+impl MetaSoundParam {
+    pub fn new(name: impl Into<String>, value: f32, min: f32, max: f32, unit: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            value,
+            min,
+            max,
+            unit: unit.into(),
+        }
+    }
+}
+
+/// All 26 Modular MetaSound DSP Nodes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum DspNodeKind {
+    // --- Generators ---
+    SineOsc { freq_hz: f32, gain: f32 },
+    SawOsc { freq_hz: f32, gain: f32 },
+    SquareOsc { freq_hz: f32, duty: f32, gain: f32 },
+    TriangleOsc { freq_hz: f32, gain: f32 },
+    SuperSaw { freq_hz: f32, detune_cents: f32, voices: u8, gain: f32 },
+    WhiteNoise { gain: f32, seed: u32 },
+    PinkNoise { gain: f32, seed: u32 },
+    FmSynth { carrier_hz: f32, mod_hz: f32, mod_index: f32, gain: f32 },
+    WavePlayer { sample_name: String, pitch_ratio: f32, looping: bool, gain: f32 },
+
+    // --- Envelopes & Modulation ---
+    AdsrEnvelope { attack_s: f32, decay_s: f32, sustain: f32, release_s: f32 },
+    Lfo { rate_hz: f32, depth: f32, center: f32 },
+    PitchEnvelope { start_hz: f32, end_hz: f32, decay_s: f32, gain: f32 },
+
+    // --- Filters (True 2-Pole Biquad) ---
+    BiquadLowPass { cutoff_hz: f32, q: f32 },
+    BiquadHighPass { cutoff_hz: f32, q: f32 },
+    BiquadBandPass { center_hz: f32, q: f32 },
+    CombFilter { delay_ms: f32, feedback: f32, wet: f32 },
+
+    // --- Time & Space FX ---
+    StereoDelay { delay_l_ms: f32, delay_r_ms: f32, feedback: f32, wet: f32 },
+    SchroederReverb { room_size: f32, damping: f32, wet: f32 },
+    Chorus { rate_hz: f32, depth_ms: f32, wet: f32 },
+
+    // --- Dynamics & Shaping ---
+    SoftClipper { drive: f32, mix: f32 },
+    BitCrusher { bits: u8, downsample: u8 },
+    Compressor { threshold_db: f32, ratio: f32, makeup_db: f32 },
+    RingModulator { freq_hz: f32, mix: f32 },
+
+    // --- Routing & I/O ---
+    AudioMixer { gain_a: f32, gain_b: f32, gain_c: f32, gain_d: f32 },
+    StereoPanner { pan: f32 },
+    Gain { gain: f32 },
+    ParamInput { param_name: String },
+    AudioOutput { master_gain: f32 },
+}
+
+impl DspNodeKind {
+    pub fn category(&self) -> &'static str {
+        match self {
+            Self::SineOsc { .. }
+            | Self::SawOsc { .. }
+            | Self::SquareOsc { .. }
+            | Self::TriangleOsc { .. }
+            | Self::SuperSaw { .. }
+            | Self::WhiteNoise { .. }
+            | Self::PinkNoise { .. }
+            | Self::FmSynth { .. }
+            | Self::WavePlayer { .. }
+            | Self::PitchEnvelope { .. } => "Generator",
+            Self::AdsrEnvelope { .. } | Self::Lfo { .. } => "Envelope / Mod",
+            Self::BiquadLowPass { .. }
+            | Self::BiquadHighPass { .. }
+            | Self::BiquadBandPass { .. }
+            | Self::CombFilter { .. } => "Filter",
+            Self::StereoDelay { .. } | Self::SchroederReverb { .. } | Self::Chorus { .. } => "Time / Space FX",
+            Self::SoftClipper { .. }
+            | Self::BitCrusher { .. }
+            | Self::Compressor { .. }
+            | Self::RingModulator { .. } => "Dynamics / FX",
+            Self::AudioMixer { .. }
+            | Self::StereoPanner { .. }
+            | Self::Gain { .. }
+            | Self::ParamInput { .. }
+            | Self::AudioOutput { .. } => "Routing / Output",
+        }
+    }
+
+    pub fn pins(&self) -> (Vec<SoundPinDef>, Vec<SoundPinDef>) {
+        use SoundPinType::*;
+        match self {
+            Self::SineOsc { .. }
+            | Self::SawOsc { .. }
+            | Self::SquareOsc { .. }
+            | Self::TriangleOsc { .. }
+            | Self::SuperSaw { .. } => (
+                vec![SoundPinDef::new("freq", "Freq", Float)],
+                vec![SoundPinDef::new("out", "Audio", Audio)],
+            ),
+            Self::WhiteNoise { .. }
+            | Self::PinkNoise { .. }
+            | Self::WavePlayer { .. }
+            | Self::PitchEnvelope { .. } => (vec![], vec![SoundPinDef::new("out", "Audio", Audio)]),
+            Self::FmSynth { .. } => (
+                vec![
+                    SoundPinDef::new("freq", "Carrier", Float),
+                    SoundPinDef::new("index", "Index", Float),
+                ],
+                vec![SoundPinDef::new("out", "Audio", Audio)],
+            ),
+            Self::Lfo { .. } => (vec![], vec![SoundPinDef::new("value", "Mod", Float)]),
+            Self::ParamInput { .. } => (vec![], vec![SoundPinDef::new("value", "Value", Float)]),
+            Self::AdsrEnvelope { .. }
+            | Self::CombFilter { .. }
+            | Self::StereoDelay { .. }
+            | Self::SchroederReverb { .. }
+            | Self::Chorus { .. }
+            | Self::SoftClipper { .. }
+            | Self::BitCrusher { .. }
+            | Self::Compressor { .. }
+            | Self::RingModulator { .. }
+            | Self::StereoPanner { .. } => (
+                vec![SoundPinDef::new("in", "Audio In", Audio)],
+                vec![SoundPinDef::new("out", "Audio Out", Audio)],
+            ),
+            Self::BiquadLowPass { .. } | Self::BiquadHighPass { .. } | Self::BiquadBandPass { .. } => (
+                vec![
+                    SoundPinDef::new("in", "Audio In", Audio),
+                    SoundPinDef::new("cutoff", "Cutoff", Float),
+                ],
+                vec![SoundPinDef::new("out", "Audio Out", Audio)],
+            ),
+            Self::Gain { .. } => (
+                vec![
+                    SoundPinDef::new("in", "Audio In", Audio),
+                    SoundPinDef::new("gain", "Gain", Float),
+                ],
+                vec![SoundPinDef::new("out", "Audio Out", Audio)],
+            ),
+            Self::AudioMixer { .. } => (
+                vec![
+                    SoundPinDef::new("in_a", "In A", Audio),
+                    SoundPinDef::new("in_b", "In B", Audio),
+                    SoundPinDef::new("in_c", "In C", Audio),
+                    SoundPinDef::new("in_d", "In D", Audio),
+                ],
+                vec![SoundPinDef::new("out", "Mix Out", Audio)],
+            ),
+            Self::AudioOutput { .. } => (vec![SoundPinDef::new("in", "Stereo In", Audio)], vec![]),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DspNode {
+    pub id: SoundNodeId,
+    pub title: String,
+    pub position: [f32; 2],
+    pub kind: DspNodeKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SoundLink {
+    pub from_node: SoundNodeId,
+    pub from_pin: String,
+    pub to_node: SoundNodeId,
+    pub to_pin: String,
+}
+
+/// Rendered stereo PCM buffer + live metering stats.
+#[derive(Debug, Clone)]
+pub struct StereoBuffer {
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    pub sample_rate: u32,
+    pub peak_l: f32,
+    pub peak_r: f32,
+}
+
+impl StereoBuffer {
+    pub fn silence(len: usize, sample_rate: u32) -> Self {
+        Self {
+            left: vec![0.0; len],
+            right: vec![0.0; len],
+            sample_rate,
+            peak_l: 0.0,
+            peak_r: 0.0,
+        }
+    }
+
+    pub fn from_mono(mono: Vec<f32>, sample_rate: u32) -> Self {
+        let peak = mono.iter().fold(0.0_f32, |m, &s| m.max(s.abs()));
+        Self {
+            right: mono.clone(),
+            left: mono,
+            sample_rate,
+            peak_l: peak,
+            peak_r: peak,
+        }
+    }
+
+    pub fn update_peaks(&mut self) {
+        self.peak_l = self.left.iter().fold(0.0_f32, |m, &s| m.max(s.abs()));
+        self.peak_r = self.right.iter().fold(0.0_f32, |m, &s| m.max(s.abs()));
+    }
+
+    /// Downsampled mono waveform preview (e.g. 128 points in `-1.0..1.0`) for Editor Oscilloscope.
+    pub fn waveform_preview(&self, points: usize) -> Vec<f32> {
+        if self.left.is_empty() || points == 0 {
+            return vec![0.0; points];
+        }
+        let step = (self.left.len() as f32 / points as f32).max(1.0);
+        (0..points)
+            .map(|i| {
+                let idx = ((i as f32 * step) as usize).min(self.left.len() - 1);
+                0.5 * (self.left[idx] + self.right[idx])
+            })
+            .collect()
+    }
+}

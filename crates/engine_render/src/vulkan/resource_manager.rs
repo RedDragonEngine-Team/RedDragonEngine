@@ -1,0 +1,450 @@
+//! Vulkan 1.3 Sub-Allocated Memory Manager (`gpu-allocator`), `DEVICE_LOCAL` Static Buffers,
+//! Persistent Mapped Dynamic Buffers & Frame-Safe Deferred GPU Deletion Queue.
+//!
+//! Eliminates:
+//! - 1:1 `vkAllocateMemory` calls (prevents hitting Windows 4096 `maxMemoryAllocationCount`)
+//! - PCIe vertex fetches for static geometry (static VB/IB live in `GpuOnly` / `DEVICE_LOCAL` VRAM)
+//! - Runtime `vkDeviceWaitIdle()` stalls when invalidating meshes (resources retire safely after GPU fence completion)
+
+use anyhow::{Context, Result};
+use ash::vk;
+use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme, Allocator, AllocatorCreateDesc};
+use gpu_allocator::MemoryLocation;
+
+/// Sub-allocated Vulkan buffer backed by `gpu-allocator` (either `GpuOnly` or persistently mapped `CpuToGpu`).
+pub(crate) struct AllocatedBuffer {
+    pub(crate) buffer: vk::Buffer,
+    pub(crate) allocation: Option<Allocation>,
+    pub(crate) size: vk::DeviceSize,
+    pub(crate) host_visible: bool,
+}
+
+impl AllocatedBuffer {
+    /// Zero-stall persistent-mapped write for `CpuToGpu` dynamic/skinned buffers (no `vkMapMemory`/`vkUnmapMemory`!).
+    pub(crate) fn write_mapped(&mut self, bytes: &[u8]) -> bool {
+        if !self.host_visible || bytes.len() as vk::DeviceSize > self.size {
+            return false;
+        }
+        if let Some(alloc) = self.allocation.as_mut() {
+            if let Some(slice) = alloc.mapped_slice_mut() {
+                slice[..bytes.len()].copy_from_slice(bytes);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Sub-allocated Vulkan 2D image + view backed by `gpu-allocator` (`GpuOnly` / `DEVICE_LOCAL`).
+pub(crate) struct AllocatedImage {
+    pub(crate) image: vk::Image,
+    pub(crate) allocation: Option<Allocation>,
+    pub(crate) view: vk::ImageView,
+}
+
+/// Live VRAM telemetry exposed to the Profiler & Asset Cache.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GpuMemoryStats {
+    pub allocated_bytes: u64,
+    pub device_local_bytes: u64,
+    pub host_visible_bytes: u64,
+    pub texture_vram_bytes: u64,
+    pub live_buffers: usize,
+    pub live_images: usize,
+    pub deferred_pending: usize,
+}
+
+/// Sub-allocator + Deferred Deletion Queue owned by `VulkanRenderer`.
+pub(crate) struct VulkanMemoryManager {
+    allocator: Option<Allocator>,
+    deferred_buffers: Vec<(u64, AllocatedBuffer)>,
+    deferred_images: Vec<(u64, AllocatedImage)>,
+    stats: GpuMemoryStats,
+}
+
+impl VulkanMemoryManager {
+    pub(crate) fn new(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        physical_device: vk::PhysicalDevice,
+    ) -> Result<Self> {
+        let allocator = Allocator::new(&AllocatorCreateDesc {
+            instance: instance.clone(),
+            device: device.clone(),
+            physical_device,
+            debug_settings: Default::default(),
+            buffer_device_address: false,
+            allocation_sizes: Default::default(),
+        })
+        .context("Failed to initialize Vulkan gpu-allocator")?;
+        Ok(Self {
+            allocator: Some(allocator),
+            deferred_buffers: Vec::new(),
+            deferred_images: Vec::new(),
+            stats: GpuMemoryStats::default(),
+        })
+    }
+
+    pub(crate) fn stats(&self) -> GpuMemoryStats {
+        GpuMemoryStats {
+            deferred_pending: self.deferred_buffers.len() + self.deferred_images.len(),
+            ..self.stats
+        }
+    }
+
+    /// Allocates a persistently mapped `CpuToGpu` buffer (ideal for live skinned meshes & staging uploads).
+    pub(crate) unsafe fn create_host_buffer(
+        &mut self,
+        device: &ash::Device,
+        name: &str,
+        bytes: &[u8],
+        usage: vk::BufferUsageFlags,
+    ) -> Result<AllocatedBuffer> {
+        let size = (bytes.len() as vk::DeviceSize).max(16);
+        let buffer = device.create_buffer(
+            &vk::BufferCreateInfo::default()
+                .size(size)
+                .usage(usage)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE),
+            None,
+        )?;
+        let req = device.get_buffer_memory_requirements(buffer);
+        let mut allocation = self
+            .allocator
+            .as_mut()
+            .context("Allocator dropped")?
+            .allocate(&AllocationCreateDesc {
+                name,
+                requirements: req,
+                location: MemoryLocation::CpuToGpu,
+                linear: true,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            })?;
+        device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+        if let Some(slice) = allocation.mapped_slice_mut() {
+            slice[..bytes.len()].copy_from_slice(bytes);
+        }
+        self.stats.allocated_bytes += req.size;
+        self.stats.host_visible_bytes += req.size;
+        self.stats.live_buffers += 1;
+        Ok(AllocatedBuffer {
+            buffer,
+            allocation: Some(allocation),
+            size,
+            host_visible: true,
+        })
+    }
+
+    /// Allocates a `GpuOnly` (`DEVICE_LOCAL`) buffer and uploads `bytes` via a sub-allocated staging buffer.
+    pub(crate) unsafe fn create_device_local_buffer(
+        &mut self,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        queue: vk::Queue,
+        name: &str,
+        bytes: &[u8],
+        usage: vk::BufferUsageFlags,
+    ) -> Result<AllocatedBuffer> {
+        let size = (bytes.len() as vk::DeviceSize).max(16);
+        let staging = self.create_host_buffer(
+            device,
+            "staging_upload",
+            bytes,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
+
+        let buffer = device.create_buffer(
+            &vk::BufferCreateInfo::default()
+                .size(size)
+                .usage(usage | vk::BufferUsageFlags::TRANSFER_DST)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE),
+            None,
+        )?;
+        let req = device.get_buffer_memory_requirements(buffer);
+        let allocation = self
+            .allocator
+            .as_mut()
+            .context("Allocator dropped")?
+            .allocate(&AllocationCreateDesc {
+                name,
+                requirements: req,
+                location: MemoryLocation::GpuOnly,
+                linear: true,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            })?;
+        device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+
+        // One-time copy command staging -> DEVICE_LOCAL
+        let cmd = device.allocate_command_buffers(
+            &vk::CommandBufferAllocateInfo::default()
+                .command_pool(command_pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(1),
+        )?[0];
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
+        let region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(bytes.len() as vk::DeviceSize)];
+        device.cmd_copy_buffer(cmd, staging.buffer, buffer, &region);
+        device.end_command_buffer(cmd)?;
+        let cmds = [cmd];
+        let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+        device.queue_submit(queue, &submit, vk::Fence::null())?;
+        device.queue_wait_idle(queue)?;
+        device.free_command_buffers(command_pool, &cmds);
+
+        self.free_buffer_immediate(device, staging);
+
+        self.stats.allocated_bytes += req.size;
+        self.stats.device_local_bytes += req.size;
+        self.stats.live_buffers += 1;
+        Ok(AllocatedBuffer {
+            buffer,
+            allocation: Some(allocation),
+            size,
+            host_visible: false,
+        })
+    }
+
+    /// Uploads a pre-compressed `CookedBcnTexture` (BC1/BC4/BC5 with full pre-baked mip chain)
+    /// directly into `GpuOnly` sub-allocated VRAM in a single command buffer submit!
+    /// Eliminates runtime `vkCmdBlitImage` mipmap generation and reduces VRAM by 75%–87.5%.
+    pub(crate) unsafe fn create_bcn_image(
+        &mut self,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        queue: vk::Queue,
+        name: &str,
+        tex: &engine_assets::texture_bcn::CookedBcnTexture,
+    ) -> Result<AllocatedImage> {
+        let vk_format = match tex.format {
+            // Shader performs explicit sRGB->Linear conversion on albedo, so UNORM matches RGBA8 path!
+            engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_UNORM_BLOCK,
+            engine_assets::texture_bcn::BcnFormat::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
+            engine_assets::texture_bcn::BcnFormat::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
+        };
+        let mip_levels = tex.mips.len().max(1) as u32;
+        let total_bytes: usize = tex.mips.iter().map(|m| m.len()).sum();
+        let mut flat = Vec::with_capacity(total_bytes);
+        let mut copy_regions = Vec::with_capacity(tex.mips.len());
+        for (level, mip_bytes) in tex.mips.iter().enumerate() {
+            let offset = flat.len() as vk::DeviceSize;
+            flat.extend_from_slice(mip_bytes);
+            let (mw, mh) = tex.mip_dimensions(level);
+            copy_regions.push(
+                vk::BufferImageCopy::default()
+                    .buffer_offset(offset)
+                    .image_subresource(
+                        vk::ImageSubresourceLayers::default()
+                            .aspect_mask(vk::ImageAspectFlags::COLOR)
+                            .mip_level(level as u32)
+                            .base_array_layer(0)
+                            .layer_count(1),
+                    )
+                    .image_extent(vk::Extent3D { width: mw, height: mh, depth: 1 }),
+            );
+        }
+
+        let staging = self.create_host_buffer(
+            device,
+            "bcn_staging",
+            &flat,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
+
+        let image = device.create_image(
+            &vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(vk_format)
+                .extent(vk::Extent3D { width: tex.width, height: tex.height, depth: 1 })
+                .mip_levels(mip_levels)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                .initial_layout(vk::ImageLayout::UNDEFINED),
+            None,
+        )?;
+        let req = device.get_image_memory_requirements(image);
+        let allocation = self
+            .allocator
+            .as_mut()
+            .context("Allocator dropped")?
+            .allocate(&AllocationCreateDesc {
+                name,
+                requirements: req,
+                location: MemoryLocation::GpuOnly,
+                linear: false,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            })?;
+        device.bind_image_memory(image, allocation.memory(), allocation.offset())?;
+
+        let cmd = device.allocate_command_buffers(
+            &vk::CommandBufferAllocateInfo::default()
+                .command_pool(command_pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(1),
+        )?[0];
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
+        let full_range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .base_mip_level(0)
+            .level_count(mip_levels)
+            .base_array_layer(0)
+            .layer_count(1);
+        let to_dst = vk::ImageMemoryBarrier::default()
+            .old_layout(vk::ImageLayout::UNDEFINED)
+            .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(image)
+            .subresource_range(full_range)
+            .src_access_mask(vk::AccessFlags::empty())
+            .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE);
+        device.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::TOP_OF_PIPE,
+            vk::PipelineStageFlags::TRANSFER,
+            vk::DependencyFlags::empty(),
+            &[],
+            &[],
+            &[to_dst],
+        );
+        device.cmd_copy_buffer_to_image(
+            cmd,
+            staging.buffer,
+            image,
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &copy_regions,
+        );
+        let to_read = vk::ImageMemoryBarrier::default()
+            .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(image)
+            .subresource_range(full_range)
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::SHADER_READ);
+        device.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::DependencyFlags::empty(),
+            &[],
+            &[],
+            &[to_read],
+        );
+        device.end_command_buffer(cmd)?;
+        let cmds = [cmd];
+        let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+        device.queue_submit(queue, &submit, vk::Fence::null())?;
+        device.queue_wait_idle(queue)?;
+        device.free_command_buffers(command_pool, &cmds);
+
+        self.free_buffer_immediate(device, staging);
+
+        let view = device.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(vk_format)
+                .subresource_range(full_range),
+            None,
+        )?;
+
+        self.stats.allocated_bytes += req.size;
+        self.stats.device_local_bytes += req.size;
+        self.stats.texture_vram_bytes += req.size;
+        self.stats.live_images += 1;
+        Ok(AllocatedImage {
+            image,
+            allocation: Some(allocation),
+            view,
+        })
+    }
+
+    /// Schedules a GPU buffer for safe destruction once `completed_frame >= retire_frame` (zero `device_wait_idle()`!).
+    pub(crate) fn defer_free_buffer(&mut self, retire_frame: u64, buf: AllocatedBuffer) {
+        self.deferred_buffers.push((retire_frame, buf));
+    }
+
+    /// Schedules a GPU image + view for safe destruction once `completed_frame >= retire_frame`.
+    pub(crate) fn defer_free_image(&mut self, retire_frame: u64, img: AllocatedImage) {
+        self.deferred_images.push((retire_frame, img));
+    }
+
+    /// Destroys all deferred buffers & images whose GPU frame has completed.
+    pub(crate) unsafe fn drain_deferred(&mut self, device: &ash::Device, completed_frame: u64) {
+        let mut keep_bufs = Vec::new();
+        let pending_bufs = std::mem::take(&mut self.deferred_buffers);
+        for (retire_frame, buf) in pending_bufs {
+            if completed_frame >= retire_frame {
+                self.free_buffer_immediate(device, buf);
+            } else {
+                keep_bufs.push((retire_frame, buf));
+            }
+        }
+        self.deferred_buffers = keep_bufs;
+
+        let mut keep_imgs = Vec::new();
+        let pending_imgs = std::mem::take(&mut self.deferred_images);
+        for (retire_frame, img) in pending_imgs {
+            if completed_frame >= retire_frame {
+                self.free_image_immediate(device, img);
+            } else {
+                keep_imgs.push((retire_frame, img));
+            }
+        }
+        self.deferred_images = keep_imgs;
+    }
+
+    /// Immediately destroys an `AllocatedImage` and returns its sub-allocation to `gpu-allocator`.
+    pub(crate) unsafe fn free_image_immediate(&mut self, device: &ash::Device, mut img: AllocatedImage) {
+        if img.view != vk::ImageView::null() {
+            device.destroy_image_view(img.view, None);
+        }
+        if img.image != vk::Image::null() {
+            device.destroy_image(img.image, None);
+        }
+        if let Some(alloc) = img.allocation.take() {
+            let sz = alloc.size();
+            if let Some(allocator) = self.allocator.as_mut() {
+                let _ = allocator.free(alloc);
+            }
+            self.stats.allocated_bytes = self.stats.allocated_bytes.saturating_sub(sz);
+            self.stats.device_local_bytes = self.stats.device_local_bytes.saturating_sub(sz);
+            self.stats.texture_vram_bytes = self.stats.texture_vram_bytes.saturating_sub(sz);
+            self.stats.live_images = self.stats.live_images.saturating_sub(1);
+        }
+    }
+
+    /// Immediately destroys a buffer and returns its sub-allocation to `gpu-allocator`.
+    pub(crate) unsafe fn free_buffer_immediate(&mut self, device: &ash::Device, mut buf: AllocatedBuffer) {
+        device.destroy_buffer(buf.buffer, None);
+        if let Some(alloc) = buf.allocation.take() {
+            let sz = alloc.size();
+            if let Some(allocator) = self.allocator.as_mut() {
+                let _ = allocator.free(alloc);
+            }
+            self.stats.allocated_bytes = self.stats.allocated_bytes.saturating_sub(sz);
+            if buf.host_visible {
+                self.stats.host_visible_bytes = self.stats.host_visible_bytes.saturating_sub(sz);
+            } else {
+                self.stats.device_local_bytes = self.stats.device_local_bytes.saturating_sub(sz);
+            }
+            self.stats.live_buffers = self.stats.live_buffers.saturating_sub(1);
+        }
+    }
+
+    /// Drains all remaining deferred buffers and drops the `gpu-allocator` instance before `vkDestroyDevice`.
+    pub(crate) unsafe fn shutdown(&mut self, device: &ash::Device) {
+        self.drain_deferred(device, u64::MAX);
+        self.allocator.take();
+    }
+}

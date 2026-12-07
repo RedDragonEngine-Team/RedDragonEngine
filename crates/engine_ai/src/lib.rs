@@ -1,0 +1,949 @@
+#![recursion_limit = "256"]
+//! AI-Native Layer: Model Context Protocol (MCP) Server + Streamable HTTP / OpenAI Tool-Calling Bridge
+//! + Multi-Agent Realtime Coordinator.
+//!
+//! Allows Antigravity, Claude Code, Codex, LM Studio, Ollama, Unsloth, and custom scripts to connect
+//! simultaneously via MCP (stdio or HTTP), OpenAI tool calling, or raw TCP JSON-RPC and build/edit
+//! scenes, lights, materials, Blueprints, hooks, and render modes in real time.
+
+pub mod coordinator;
+pub mod http_bridge;
+pub mod integrations;
+
+pub mod manifest;
+pub use coordinator::{AgentActivity, AgentInfo, MultiAgentCoordinator};
+mod transport;
+mod ui_tools;
+
+
+use engine_core::hooks::core_hooks;
+use engine_core::material::{Material, PhysicalSurfaceType};
+use engine_core::world::{Entity, LightComponent, LightKind, Transform};
+use engine_core::EngineContext;
+use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind, BlueprintVariable, PinType};
+use engine_world::blockout::blockout_stairs;
+use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
+use glam::{Quat, Vec3};
+use parking_lot::RwLock;
+use serde_json::{json, Value};
+use std::io::{BufRead, Write};
+use std::net::TcpListener;
+use std::sync::Arc;
+
+/// MCP JSON-RPC 2.0 Tool Dispatcher.
+pub struct McpServer {
+    pub ctx: EngineContext,
+    pub coordinator: Arc<MultiAgentCoordinator>,
+    pub blueprints: Arc<RwLock<BlueprintLibrary>>,
+}
+
+impl McpServer {
+    pub fn new(ctx: EngineContext, coordinator: Arc<MultiAgentCoordinator>) -> Self {
+        Self {
+            ctx,
+            coordinator,
+            blueprints: BlueprintLibrary::new(),
+        }
+    }
+
+    pub fn with_blueprints(
+        ctx: EngineContext,
+        coordinator: Arc<MultiAgentCoordinator>,
+        blueprints: Arc<RwLock<BlueprintLibrary>>,
+    ) -> Self {
+        Self { ctx, coordinator, blueprints }
+    }
+
+    /// Process a single JSON-RPC 2.0 MCP request and return the JSON-RPC response.
+    pub fn handle_jsonrpc(&self, req: &Value) -> Value {
+        let id = req.get("id").cloned().unwrap_or(Value::Null);
+        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or(json!({}));
+
+        let result = match method {
+            "initialize" => Ok(json!({
+                "protocolVersion": "2024-11-05",
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "resources": { "subscribe": false, "listChanged": false },
+                    "prompts": { "listChanged": false }
+                },
+                "serverInfo": { "name": "rust-vulkan-engine-mcp", "version": "0.2.0" }
+            })),
+            "notifications/initialized" | "initialized" => Ok(json!({})),
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(json!({ "tools": self.tools_manifest() })),
+            "tools/call" => {
+                let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or(json!({}));
+                self.call_tool(name, &args).map(|val| {
+                    json!({
+                        "content": [{ "type": "text", "text": serde_json::to_string_pretty(&val).unwrap_or_default() }]
+                    })
+                })
+            }
+            "resources/list" => Ok(json!({ "resources": self.resources_manifest() })),
+            "resources/read" => {
+                let uri = params.get("uri").and_then(|u| u.as_str()).unwrap_or("");
+                self.read_resource(uri)
+            }
+            "prompts/list" => Ok(json!({ "prompts": self.prompts_manifest() })),
+            "prompts/get" => {
+                let pname = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                let pargs = params.get("arguments").cloned().unwrap_or(json!({}));
+                let text = match pname {
+                    "build_level_scene" => format!(
+                        "First call engine.get_scene_snapshot to inspect the level. Then build a '{}' scene using engine.create_material, engine.spawn_entity, and engine.spawn_light.",
+                        pargs.get("theme").and_then(|v| v.as_str()).unwrap_or("sci-fi courtyard")
+                    ),
+                    "tune_third_person_character" => format!(
+                        "Inspect BP_ThirdPersonCharacter via engine.bp_get_variables, then tune WalkSpeed, SprintMultiplier, JumpVelocity, Gravity, and CameraDistance via engine.bp_set_variable for a '{}' feel.",
+                        pargs.get("feel").and_then(|v| v.as_str()).unwrap_or("responsive action")
+                    ),
+                    "setup_dramatic_lighting" => format!(
+                        "Configure GI via engine.set_gi_settings and spawn Directional/Point/Spot/Rect lights with shadows via engine.spawn_light to create a '{}' lighting mood.",
+                        pargs.get("mood").and_then(|v| v.as_str()).unwrap_or("cinematic sunset")
+                    ),
+                    _ => return json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("Unknown prompt '{}'", pname) } }),
+                };
+                Ok(json!({
+                    "messages": [{ "role": "user", "content": { "type": "text", "text": text } }]
+                }))
+            }
+            _ => Err(anyhow::anyhow!("Unknown JSON-RPC method '{}'", method)),
+        };
+
+        match result {
+            Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
+            Err(err) => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": { "code": -32000, "message": err.to_string() }
+            }),
+        }
+    }
+
+    pub fn call_tool(&self, raw_name: &str, args: &Value) -> anyhow::Result<Value> {
+        let agent_id = args.get("agent_id").and_then(|v| v.as_str()).unwrap_or("mcp_agent");
+        // Normalize OpenAI/LM Studio underscore names (`engine_spawn_light`) -> canonical (`engine.spawn_light`)
+        let normalized_owned = if let Some(stripped) = raw_name.strip_prefix("engine_") {
+            format!("engine.{}", stripped)
+        } else if let Some(stripped) = raw_name.strip_prefix("ui_") {
+            format!("ui.{}", stripped)
+        } else {
+            raw_name.to_string()
+        };
+        let name = normalized_owned.as_str();
+
+        self.ctx.hooks.do_action(
+            core_hooks::AI_TOOL_BEFORE,
+            agent_id,
+            &json!({ "tool": name, "arguments": args }),
+        );
+
+        let res = self.call_tool_inner(name, agent_id, args);
+
+        self.ctx.hooks.do_action(
+            core_hooks::AI_TOOL_AFTER,
+            agent_id,
+            &json!({ "tool": name, "ok": res.is_ok() }),
+        );
+        res
+    }
+
+    fn call_tool_inner(&self, name: &str, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+
+        match name {
+            "engine.register_agent" => {
+                let role = args.get("role").and_then(|v| v.as_str()).unwrap_or("Builder");
+                self.coordinator.register_agent(agent_id, role);
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Joined as {}", role), &self.ctx);
+                Ok(json!({ "status": "registered", "agent_id": agent_id, "role": role }))
+            }
+            "engine.spawn_entity" => {
+                let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or("AI_Entity");
+                let mesh = args.get("mesh").and_then(|v| v.as_str()).unwrap_or("cube");
+                let mat = args.get("material").and_then(|v| v.as_str()).unwrap_or("metal");
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
+                let scale = parse_vec3(args.get("scale"), Vec3::ONE);
+
+                if mesh == "stairs" && !self.ctx.meshes.read().contains_key("stairs") {
+                    self.ctx.meshes.write().insert("stairs".into(), blockout_stairs(2.5, 2.0, 4.0, 8));
+                }
+
+                let ent = Entity::new(ename)
+                    .with_transform(Transform {
+                        position: pos,
+                        rotation: glam::Quat::IDENTITY,
+                        scale,
+                    })
+                    .with_mesh(mesh, mat)
+                    .with_tag("ai_created");
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let id = self.ctx.world.write().spawn(ent);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Spawned '{}' (mesh={}, mat={}) at {:?}", ename, mesh, mat, pos.to_array()),
+                    &self.ctx,
+                );
+                Ok(json!({ "entity_id": id.to_string(), "name": ename }))
+            }
+            "engine.list_entities" => {
+                let world = self.ctx.world.read();
+                let list: Vec<Value> = world
+                    .entities
+                    .values()
+                    .map(|e| {
+                        json!({
+                            "id": e.id.to_string(),
+                            "name": e.name,
+                            "mesh": e.mesh,
+                            "material": e.material,
+                            "position": e.transform.position.to_array(),
+                            "scale": e.transform.scale.to_array(),
+                            "active": e.active
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "level": world.level_name, "count": list.len(), "entities": list }))
+            }
+            "engine.set_viewport_mode" => {
+                let mode = args.get("mode").and_then(|v| v.as_str()).unwrap_or("Lit");
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({ "action": "set_viewport_mode", "mode": mode }));
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Switched viewport to {}", mode), &self.ctx);
+                Ok(json!({ "queued": true, "mode": mode }))
+            }
+            "engine.set_visual_preset" => {
+                let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("ps5");
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({ "action": "set_visual_preset", "preset": preset }));
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Applied visual preset '{}'", preset), &self.ctx);
+                Ok(json!({ "queued": true, "preset": preset }))
+            }
+            "engine.import_geojson" => {
+                let raw = args
+                    .get("geojson")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .unwrap_or_else(sample_palermo_geojson);
+                let bevel = args.get("bevel_corners").and_then(|v| v.as_f64()).unwrap_or(0.3) as f32;
+                let spawned = import_geojson_city(&raw, GeoOrigin::palermo(), bevel, &self.ctx)?;
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Imported {} GeoJSON city objects", spawned.len()),
+                    &self.ctx,
+                );
+                Ok(json!({ "spawned": spawned }))
+            }
+            "engine.create_material" => {
+                let mname = args.get("name").and_then(|v| v.as_str()).unwrap_or("ai_mat");
+                let st_str = args.get("surface_type").and_then(|v| v.as_str()).unwrap_or("metal");
+                let st = match st_str.to_lowercase().as_str() {
+                    "metal" => PhysicalSurfaceType::Metal,
+                    "iron" => PhysicalSurfaceType::Iron,
+                    "wood" => PhysicalSurfaceType::Wood,
+                    "plastic" => PhysicalSurfaceType::Plastic,
+                    "paper" => PhysicalSurfaceType::Paper,
+                    "dirt" => PhysicalSurfaceType::Dirt,
+                    "fluid" => PhysicalSurfaceType::Fluid,
+                    "rock" => PhysicalSurfaceType::Rock,
+                    "glass" => PhysicalSurfaceType::Glass,
+                    _ => PhysicalSurfaceType::Custom,
+                };
+                let mut mat = Material::preset(mname, st);
+                if let Some(arr) = args.get("base_color").and_then(|v| v.as_array()) {
+                    if arr.len() >= 3 {
+                        mat.base_color = [
+                            arr[0].as_f64().unwrap_or(1.0) as f32,
+                            arr[1].as_f64().unwrap_or(1.0) as f32,
+                            arr[2].as_f64().unwrap_or(1.0) as f32,
+                            arr.get(3).and_then(|x| x.as_f64()).unwrap_or(1.0) as f32,
+                        ];
+                    }
+                }
+                if let Some(m) = args.get("metallic").and_then(|v| v.as_f64()) {
+                    mat.metallic = m as f32;
+                }
+                if let Some(r) = args.get("roughness").and_then(|v| v.as_f64()) {
+                    mat.roughness = r as f32;
+                }
+                self.ctx.materials.write().insert(mat);
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Created material '{}' ({})", mname, st_str), &self.ctx);
+                Ok(json!({ "material": mname, "surface_type": st_str }))
+            }
+            "engine.fire_hook" => {
+                let hook = args.get("hook_name").and_then(|v| v.as_str()).unwrap_or("");
+                let payload = args.get("payload").cloned().unwrap_or(Value::Null);
+                self.ctx.hooks.do_action(hook, agent_id, &payload);
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Fired hook '{}'", hook), &self.ctx);
+                Ok(json!({ "fired": hook }))
+            }
+            "engine.modify_entity" => {
+                let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let mut w = self.ctx.world.write();
+                let target_id = w
+                    .find_by_name(ename)
+                    .map(|e| e.id)
+                    .ok_or_else(|| anyhow::anyhow!("Entity '{}' not found", ename))?;
+                if let Some(ent) = w.get_mut(target_id) {
+                    if args.get("position").is_some() {
+                        ent.transform.position = parse_vec3(args.get("position"), ent.transform.position);
+                    }
+                    if args.get("scale").is_some() {
+                        ent.transform.scale = parse_vec3(args.get("scale"), ent.transform.scale);
+                    }
+                    if let Some(m) = args.get("material").and_then(|v| v.as_str()) {
+                        ent.material = Some(m.to_string());
+                    }
+                    if let Some(a) = args.get("active").and_then(|v| v.as_bool()) {
+                        ent.active = a;
+                    }
+                }
+                drop(w);
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Modified entity '{}'", ename), &self.ctx);
+                Ok(json!({ "modified": ename }))
+            }
+            "engine.delete_entity" => {
+                let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let mut w = self.ctx.world.write();
+                let target_id = w
+                    .find_by_name(ename)
+                    .map(|e| e.id)
+                    .ok_or_else(|| anyhow::anyhow!("Entity '{}' not found", ename))?;
+                w.despawn(target_id);
+                drop(w);
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Deleted entity '{}'", ename), &self.ctx);
+                Ok(json!({ "deleted": ename }))
+            }
+            "engine.save_scene" => {
+                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("scenes/main.scene.json");
+                self.ctx.world.read().save_to_file(std::path::Path::new(path))?;
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Saved scene to '{}'", path), &self.ctx);
+                Ok(json!({ "saved": path }))
+            }
+            "engine.load_scene" => {
+                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("scenes/main.scene.json");
+                let loaded = engine_core::world::World::load_from_file(std::path::Path::new(path))?;
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                *self.ctx.world.write() = loaded;
+                self.coordinator
+                    .record_activity(agent_id, name, format!("Loaded scene from '{}'", path), &self.ctx);
+                Ok(json!({ "loaded": path }))
+            }
+            "engine.undo" => {
+                let ok = self.ctx.undo.write().undo(&mut self.ctx.world.write());
+                Ok(json!({ "undone": ok }))
+            }
+            "engine.add_point_light" => {
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 4.0, 2.0));
+                let col = parse_vec3(args.get("color"), Vec3::new(1.0, 0.85, 0.65));
+                let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(4.0) as f32;
+                let radius = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(18.0) as f32;
+                self.coordinator.pending_editor_actions.write().push_back(json!({
+                    "action": "add_point_light",
+                    "position": pos.to_array(),
+                    "color": col.to_array(),
+                    "intensity": intensity,
+                    "radius": radius
+                }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Added PointLight at {:?} (r={})", pos.to_array(), radius),
+                    &self.ctx,
+                );
+                Ok(json!({ "queued": true, "position": pos.to_array() }))
+            }
+            "engine.list_hooks" => {
+                Ok(json!({
+                    "standard_hooks": core_hooks::all_standard_hooks(),
+                    "actions": self.ctx.hooks.list_actions(),
+                    "filters": self.ctx.hooks.list_filters(),
+                    "recent": self.ctx.hooks.recent_hooks_detailed(25)
+                }))
+            }
+            "engine.capture_screenshot" => {
+                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("screenshots/ai_view.png");
+                self.coordinator.pending_editor_actions.write().push_back(json!({
+                    "action": "capture_screenshot",
+                    "path": path
+                }));
+                self.coordinator.record_activity(agent_id, name, format!("Capturing Vulkan screenshot -> {}", path), &self.ctx);
+                Ok(json!({ "queued": true, "path": path }))
+            }
+            "engine.add_blueprint_node" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("add_blueprint_node");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Added Blueprint node via MCP", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.create_quest" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("create_quest");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Created Quest via MCP", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.add_ui_widget" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("add_ui_widget");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Added UMG UI Widget via MCP", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.set_prerendered_mode" => {
+                let enabled = args.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                self.coordinator.pending_editor_actions.write().push_back(json!({
+                    "action": "set_prerendered_mode",
+                    "enabled": enabled
+                }));
+                self.coordinator.record_activity(agent_id, name, format!("Pre-rendered GC/RE mode = {}", enabled), &self.ctx);
+                Ok(json!({ "queued": true, "enabled": enabled }))
+            }
+            "engine.spawn_prefab" => {
+                let pname = args.get("prefab_name").and_then(|v| v.as_str()).unwrap_or("PF_HorrorCrate");
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 2.0));
+                let prefab = self
+                    .ctx
+                    .prefabs
+                    .read()
+                    .prefabs
+                    .get(pname)
+                    .cloned()
+                    .ok_or_else(|| anyhow::anyhow!("Prefab '{}' not found", pname))?;
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let ids = prefab.spawn_into(&mut self.ctx.world.write(), pos);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Spawned Prefab '{}' ({} entities) at {:?}", pname, ids.len(), pos.to_array()),
+                    &self.ctx,
+                );
+                Ok(json!({ "prefab": pname, "spawned_count": ids.len() }))
+            }
+            "engine.bp_list" => {
+                let lib = self.blueprints.read();
+                let list: Vec<Value> = lib
+                    .graphs
+                    .iter()
+                    .map(|(name, g)| {
+                        json!({
+                            "name": name,
+                            "nodes": g.nodes.len(),
+                            "links": g.links.len(),
+                            "variables": g.variables.keys().collect::<Vec<_>>(),
+                            "enabled": lib.enabled.get(name).copied().unwrap_or(true)
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "blueprints": list }))
+            }
+            "engine.bp_create" => {
+                let bname = args.get("name").and_then(|v| v.as_str()).unwrap_or("BP_AI_Script");
+                self.blueprints.write().insert(BlueprintGraph::new(bname));
+                self.coordinator.record_activity(agent_id, name, format!("Created Blueprint '{}'", bname), &self.ctx);
+                Ok(json!({ "created": bname }))
+            }
+            "engine.bp_add_node" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
+                let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("AI Node");
+                let kind_s = args.get("kind").and_then(|v| v.as_str()).unwrap_or("PrintLog");
+                let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("AI");
+                let val = args.get("value").and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(120.0) as f32;
+                let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(80.0) as f32;
+
+                let kind = match kind_s {
+                    "EventBeginPlay" => BlueprintNodeKind::EventBeginPlay,
+                    "EventTick" => BlueprintNodeKind::EventTick,
+                    "EventOnHook" => BlueprintNodeKind::EventOnHook { hook_name: target.into() },
+                    "EventCustom" => BlueprintNodeKind::EventCustom { event_name: target.into() },
+                    "Branch" => BlueprintNodeKind::Branch,
+                    "Sequence" => BlueprintNodeKind::Sequence { count: 2 },
+                    "FlipFlop" => BlueprintNodeKind::FlipFlop,
+                    "DoOnce" => BlueprintNodeKind::DoOnce,
+                    "Delay" => BlueprintNodeKind::Delay { seconds: val as f32 },
+                    "CallCustomEvent" => BlueprintNodeKind::CallCustomEvent { event_name: target.into() },
+                    "ConstFloat" => BlueprintNodeKind::ConstFloat(val),
+                    "ConstBool" => BlueprintNodeKind::ConstBool(val != 0.0),
+                    "SpawnEntity" => BlueprintNodeKind::SpawnEntity { name: target.into(), mesh: "cube".into(), material: "metal".into(), position: [0.0, 2.0, 1.0] },
+                    "SpawnPrefab" => BlueprintNodeKind::SpawnPrefab { prefab_name: target.into(), position: [0.0, 1.0, 2.0] },
+                    "RotateEntityYaw" => BlueprintNodeKind::RotateEntityYaw { entity_name: target.into(), degrees_per_sec: val as f32 },
+                    "SetEntityMaterial" => BlueprintNodeKind::SetEntityMaterial { entity_name: target.into(), material: "metal".into() },
+                    "PlaySoundSurface" => BlueprintNodeKind::PlaySoundSurface { surface: target.into() },
+                    "CameraShake" => BlueprintNodeKind::CameraShake { intensity: val as f32 },
+                    "FireHook" => BlueprintNodeKind::FireHook { hook_name: target.into(), payload: json!({}) },
+                    "NotifyQuestEvent" => BlueprintNodeKind::NotifyQuestEvent { event_key: target.into(), amount: val.max(1.0) as u32 },
+                    _ => BlueprintNodeKind::PrintLog { message: target.into() },
+                };
+
+                let mut lib = self.blueprints.write();
+                let graph = lib
+                    .graphs
+                    .entry(bname.to_string())
+                    .or_insert_with(|| BlueprintGraph::new(bname));
+                let nid = graph.add_node(title, [x, y], kind);
+                drop(lib);
+                self.coordinator.record_activity(agent_id, name, format!("Added {} '{}' to {}", kind_s, title, bname), &self.ctx);
+                Ok(json!({ "blueprint": bname, "node_id": nid.to_string() }))
+            }
+            "engine.bp_connect" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
+                let from_id = uuid::Uuid::parse_str(args.get("from_node").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let to_id = uuid::Uuid::parse_str(args.get("to_node").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let from_pin = args.get("from_pin").and_then(|v| v.as_str()).unwrap_or("exec_out");
+                let to_pin = args.get("to_pin").and_then(|v| v.as_str()).unwrap_or("exec_in");
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                g.connect(from_id, from_pin, to_id, to_pin);
+                Ok(json!({ "connected": true }))
+            }
+            "engine.bp_trigger" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
+                let ename = args.get("event_name").and_then(|v| v.as_str()).unwrap_or("BeginPlay");
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                g.execute_event(ename, 0.016, &self.ctx);
+                drop(lib);
+                self.coordinator.record_activity(agent_id, name, format!("Triggered '{}' on {}", ename, bname), &self.ctx);
+                Ok(json!({ "triggered": ename, "blueprint": bname }))
+            }
+            "engine.bp_export_json" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
+                let lib = self.blueprints.read();
+                let g = lib.graphs.get(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                Ok(serde_json::to_value(g)?)
+            }
+            "engine.bp_import_json" => {
+                let raw = args.get("graph_json").and_then(|v| v.as_str()).unwrap_or("{}");
+                let graph: BlueprintGraph = serde_json::from_str(raw)?;
+                let gname = graph.name.clone();
+                self.blueprints.write().insert(graph);
+                self.coordinator.record_activity(agent_id, name, format!("Imported Blueprint '{}'", gname), &self.ctx);
+                Ok(json!({ "imported": gname }))
+            }
+            "engine.get_profiler" => {
+                let latest = self.ctx.profiler.latest();
+                Ok(json!({ "latest_frame": latest }))
+            }
+            "engine.spawn_light" => {
+                let lname = args.get("name").and_then(|v| v.as_str()).unwrap_or("AI_PointLight");
+                let kind_s = args.get("kind").and_then(|v| v.as_str()).unwrap_or("Point");
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 3.5, 2.0));
+                let rot_deg = parse_vec3(args.get("rotation_deg"), Vec3::new(0.0, -40.0, 0.0));
+                let col = parse_vec3(args.get("color"), Vec3::new(1.0, 0.88, 0.72)).to_array();
+                let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(3.5) as f32;
+                let radius = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(14.0) as f32;
+                let inner_cone = args.get("inner_cone").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
+                let outer_cone = args.get("outer_cone").and_then(|v| v.as_f64()).unwrap_or(38.0) as f32;
+                let cast_shadows = args.get("cast_shadows").and_then(|v| v.as_bool()).unwrap_or(true);
+
+                let (mut lc, class_name) = match kind_s.to_lowercase().as_str() {
+                    "directional" | "sun" => (LightComponent::directional(), "DirectionalLight"),
+                    "spot" | "spotlight" => (LightComponent::spot(col, intensity, radius, inner_cone, outer_cone), "SpotLight"),
+                    "rect" | "rectlight" | "area" => (LightComponent::rect(col, intensity, radius, 2.4, 1.4), "RectLight"),
+                    "sky" | "skylight" => (LightComponent::sky_light(col, intensity), "SkyLight"),
+                    _ => (LightComponent::point(col, intensity, radius), "PointLight"),
+                };
+                lc.color = col;
+                lc.intensity = intensity;
+                lc.radius = radius;
+                lc.cast_shadows = cast_shadows;
+                if matches!(lc.kind, LightKind::Spot) {
+                    lc.inner_cone_deg = inner_cone;
+                    lc.outer_cone_deg = outer_cone;
+                }
+                let rot = Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    rot_deg.x.to_radians(),
+                    rot_deg.y.to_radians(),
+                    rot_deg.z.to_radians(),
+                );
+                let ent = Entity::new(lname)
+                    .with_class(class_name)
+                    .with_transform(Transform { position: pos, rotation: rot, scale: Vec3::ONE })
+                    .with_light(lc)
+                    .with_tag("Light")
+                    .with_tag("ai_created");
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let id = self.ctx.world.write().spawn(ent);
+                self.ctx.hooks.do_action(core_hooks::LIGHT_SPAWNED, agent_id, &json!({ "name": lname, "kind": class_name }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Spawned {} '{}' at {:?} (I={:.1}, shadows={})", class_name, lname, pos.to_array(), intensity, cast_shadows),
+                    &self.ctx,
+                );
+                Ok(json!({ "entity_id": id.to_string(), "name": lname, "class": class_name }))
+            }
+            "engine.set_gi_settings" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("set_gi_settings");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.ctx.hooks.do_action(core_hooks::RENDER_GI_CHANGED, agent_id, args);
+                self.coordinator.record_activity(agent_id, name, "Updated Dynamic GI settings", &self.ctx);
+                Ok(json!({ "queued": true, "settings": args }))
+            }
+            "engine.bp_get_variables" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let lib = self.blueprints.read();
+                let g = lib.graphs.get(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let vars: Vec<Value> = g
+                    .var_defs
+                    .iter()
+                    .map(|v| {
+                        json!({
+                            "name": v.name,
+                            "type": format!("{:?}", v.var_type),
+                            "default_value": v.default_value,
+                            "runtime_value": g.variables.get(&v.name).cloned().unwrap_or(v.default_value.clone()),
+                            "category": v.category,
+                            "tooltip": v.tooltip
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "blueprint": bname, "variables": vars }))
+            }
+            "engine.bp_set_variable" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let vname = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let val = args.get("value").cloned().unwrap_or(Value::Null);
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                if let Some(vd) = g.var_defs.iter_mut().find(|v| v.name == vname) {
+                    vd.default_value = val.clone();
+                } else {
+                    let mut nv = BlueprintVariable::new(vname, PinType::Float);
+                    nv.default_value = val.clone();
+                    g.var_defs.push(nv);
+                }
+                g.variables.insert(vname.to_string(), val.clone());
+                drop(lib);
+                self.ctx.hooks.do_action(
+                    core_hooks::BLUEPRINT_VARIABLE_CHANGED,
+                    agent_id,
+                    &json!({ "blueprint": bname, "variable": vname, "value": val }),
+                );
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Set {}.{} = {}", bname, vname, val),
+                    &self.ctx,
+                );
+                Ok(json!({ "blueprint": bname, "name": vname, "value": val }))
+            }
+            "engine.bp_add_variable" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let vname = args.get("name").and_then(|v| v.as_str()).unwrap_or("NewVar");
+                let vt_s = args.get("var_type").and_then(|v| v.as_str()).unwrap_or("Float");
+                let vt = match vt_s.to_lowercase().as_str() {
+                    "bool" => PinType::Bool,
+                    "int" | "integer" => PinType::Int,
+                    "string" => PinType::String,
+                    "vec3" | "vector" => PinType::Vec3,
+                    _ => PinType::Float,
+                };
+                let mut v = BlueprintVariable::new(vname, vt);
+                if let Some(dv) = args.get("default_value") {
+                    v.default_value = dv.clone();
+                }
+                if let Some(cat) = args.get("category").and_then(|c| c.as_str()) {
+                    v.category = cat.to_string();
+                }
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                g.add_variable(v);
+                drop(lib);
+                self.coordinator.record_activity(agent_id, name, format!("Added var {}.{} ({})", bname, vname, vt_s), &self.ctx);
+                Ok(json!({ "blueprint": bname, "added": vname, "type": vt_s }))
+            }
+            "engine.bp_compile" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let report = g.compile();
+                drop(lib);
+                self.ctx.hooks.do_action(core_hooks::BLUEPRINT_COMPILED, agent_id, &json!({ "blueprint": bname }));
+                Ok(json!({ "blueprint": bname, "status": format!("{:?}", report.status), "messages": report.messages }))
+            }
+            "engine.bp_add_comment" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("Comment");
+                let p = args.get("position").and_then(|v| v.as_array());
+                let s = args.get("size").and_then(|v| v.as_array());
+                let c = args.get("color").and_then(|v| v.as_array());
+                let pos = [
+                    p.and_then(|a| a.first()).and_then(|v| v.as_f64()).unwrap_or(20.0) as f32,
+                    p.and_then(|a| a.get(1)).and_then(|v| v.as_f64()).unwrap_or(20.0) as f32,
+                ];
+                let size = [
+                    s.and_then(|a| a.first()).and_then(|v| v.as_f64()).unwrap_or(420.0) as f32,
+                    s.and_then(|a| a.get(1)).and_then(|v| v.as_f64()).unwrap_or(200.0) as f32,
+                ];
+                let color = [
+                    c.and_then(|a| a.first()).and_then(|v| v.as_u64()).unwrap_or(52) as u8,
+                    c.and_then(|a| a.get(1)).and_then(|v| v.as_u64()).unwrap_or(108) as u8,
+                    c.and_then(|a| a.get(2)).and_then(|v| v.as_u64()).unwrap_or(178) as u8,
+                ];
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                g.add_comment(title, pos, size, color);
+                Ok(json!({ "blueprint": bname, "comment": title }))
+            }
+            "engine.bp_add_function" => {
+                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let fname = args.get("name").and_then(|v| v.as_str()).unwrap_or("NewFunction");
+                let mut lib = self.blueprints.write();
+                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                g.add_function(fname);
+                Ok(json!({ "blueprint": bname, "function": fname }))
+            }
+            "engine.list_classes" => {
+                let reg = self.ctx.classes.read();
+                let list: Vec<Value> = reg
+                    .classes
+                    .values()
+                    .map(|c| {
+                        json!({
+                            "name": c.name,
+                            "parent": c.parent,
+                            "placeable": c.placeable,
+                            "blueprint": c.blueprint_name,
+                            "description": c.description
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "count": list.len(), "classes": list }))
+            }
+            "engine.spawn_class" => {
+                let cname = args.get("class_name").and_then(|v| v.as_str()).unwrap_or("StaticMeshActor");
+                let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or(cname);
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
+                let ent = self.ctx.classes.read().instantiate_entity(cname, ename, pos)?;
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let id = self.ctx.world.write().spawn(ent);
+                self.coordinator.record_activity(agent_id, name, format!("Spawned class {} as '{}'", cname, ename), &self.ctx);
+                Ok(json!({ "entity_id": id.to_string(), "name": ename, "class": cname }))
+            }
+            "engine.list_materials" => {
+                let mats: Vec<Value> = self
+                    .ctx
+                    .materials
+                    .read()
+                    .list()
+                    .into_iter()
+                    .map(|m| {
+                        json!({
+                            "name": m.name,
+                            "surface": format!("{:?}", m.physical.surface_type),
+                            "base_color": m.base_color,
+                            "metallic": m.metallic,
+                            "roughness": m.roughness
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "count": mats.len(), "materials": mats }))
+            }
+            "engine.list_prefabs" => {
+                let pfs: Vec<Value> = self
+                    .ctx
+                    .prefabs
+                    .read()
+                    .list()
+                    .into_iter()
+                    .map(|p| json!({ "name": p.name, "category": p.category }))
+                    .collect();
+                Ok(json!({ "count": pfs.len(), "prefabs": pfs }))
+            }
+            "engine.set_camera" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("set_camera");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Moved editor camera", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.pie_control" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("pie_control");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Updated PIE playback state", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.apply_filter" => {
+                let hook = args.get("hook_name").and_then(|v| v.as_str()).unwrap_or("");
+                let val = args.get("value").cloned().unwrap_or(Value::Null);
+                let out = self.ctx.hooks.apply_filters(hook, agent_id, val);
+                Ok(json!({ "hook": hook, "result": out }))
+            }
+            "engine.get_scene_snapshot" => {
+                let w = self.ctx.world.read();
+                let mut lights = Vec::new();
+                let mut actors = Vec::new();
+                for e in w.entities.values() {
+                    if e.tags.iter().any(|t| t == "RemyPart" || t == "ImportedPart") {
+                        continue;
+                    }
+                    if let Some(l) = &e.light {
+                        lights.push(json!({
+                            "name": e.name,
+                            "kind": format!("{:?}", l.kind),
+                            "position": e.transform.position.to_array(),
+                            "intensity": l.intensity,
+                            "cast_shadows": l.cast_shadows
+                        }));
+                    } else {
+                        actors.push(json!({
+                            "name": e.name,
+                            "class": e.class_name,
+                            "mesh": e.mesh,
+                            "material": e.material,
+                            "position": e.transform.position.to_array()
+                        }));
+                    }
+                }
+                let bps: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
+                let mats: Vec<String> = self.ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
+                Ok(json!({
+                    "level": w.level_name,
+                    "entity_count": actors.len() + lights.len(),
+                    "actors": actors,
+                    "lights": lights,
+                    "blueprints": bps,
+                    "materials_count": mats.len(),
+                    "latest_frame": self.ctx.profiler.latest()
+                }))
+            }
+            "engine.audio_list_patches" => {
+                Ok(json!({
+                    "default_patches": [
+                        "MS_Impact_Rock", "MS_Impact_Metal", "MS_Impact_Wood", "MS_Impact_Glass",
+                        "MS_SciFi_Laser", "MS_Ambient_Cathedral_Pad", "MS_Explosion_Cinematic",
+                        "MS_Horror_Drone", "MS_UI_Click"
+                    ],
+                    "buses": ["Master", "SFX", "Music", "Ambient", "UI", "Voice"],
+                    "snapshots": ["Default", "Combat", "Stealth", "Underwater", "Cathedral", "PauseMenu"],
+                    "music_states": ["Explore", "Tension", "Combat", "Boss"]
+                }))
+            }
+            "engine.audio_play_patch" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("audio_play_patch");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                let p = args.get("patch").and_then(|v| v.as_str()).unwrap_or("MS_SciFi_Laser");
+                self.coordinator.record_activity(agent_id, name, format!("Played MetaSound '{}'", p), &self.ctx);
+                Ok(json!({ "queued": true, "patch": p }))
+            }
+            "engine.audio_set_bus" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("audio_set_bus");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Updated Submix Audio Bus", &self.ctx);
+                Ok(json!({ "queued": true, "bus": args.get("bus") }))
+            }
+            "engine.audio_set_snapshot" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("audio_set_snapshot");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                let pr = args.get("preset").and_then(|v| v.as_str()).unwrap_or("Default");
+                self.coordinator.record_activity(agent_id, name, format!("Switched Audio Snapshot -> {}", pr), &self.ctx);
+                Ok(json!({ "queued": true, "preset": pr }))
+            }
+            "engine.audio_set_music_state" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("audio_set_music_state");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Updated Interactive Music Director", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.set_post_process" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("set_post_process");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Updated Post-Processing (FXAA/Bloom/SSAO)", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.set_material_textures" => {
+                let mname = args.get("material").and_then(|v| v.as_str()).unwrap_or("default");
+                let mat_opt = self.ctx.materials.read().get(mname).cloned();
+                if let Some(mut m) = mat_opt {
+                    if let Some(p) = args.get("albedo_texture").and_then(|v| v.as_str()) { m.albedo_texture = Some(p.into()); }
+                    if let Some(p) = args.get("normal_texture").and_then(|v| v.as_str()) { m.normal_texture = Some(p.into()); }
+                    if let Some(p) = args.get("metallic_roughness_texture").and_then(|v| v.as_str()) { m.metallic_roughness_texture = Some(p.into()); }
+                    if let Some(p) = args.get("emissive_texture").and_then(|v| v.as_str()) { m.emissive_texture = Some(p.into()); }
+                    self.ctx.materials.write().insert(m);
+                }
+                let mut payload = args.clone();
+                payload["action"] = json!("set_material_textures");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, format!("Updated PBR texture maps on '{}'", mname), &self.ctx);
+                Ok(json!({ "updated": mname }))
+            }
+            "engine.physics_explode" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("physics_explode");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Detonated physics explosion", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.terrain_sculpt" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("terrain_sculpt");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator.record_activity(agent_id, name, "Sculpted Landscape terrain", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.anim_set_state" => {
+                let st = args.get("state").and_then(|v| v.as_str()).unwrap_or("Idle");
+                self.coordinator.pending_editor_actions.write().push_back(json!({
+                    "action": "bp_play_animation",
+                    "state": st
+                }));
+                self.coordinator.record_activity(agent_id, name, format!("Set anim state -> {}", st), &self.ctx);
+                Ok(json!({ "queued": true, "state": st }))
+            }
+            "engine.sequencer_play" => {
+                let mut payload = args.clone();
+                payload["action"] = json!("sequencer_play");
+                self.coordinator.pending_editor_actions.write().push_back(payload);
+                Ok(json!({ "queued": true }))
+            }
+            "engine.project_save" => {
+                self.coordinator.pending_editor_actions.write().push_back(json!({ "action": "project_save" }));
+                self.coordinator.record_activity(agent_id, name, "Requested live project save", &self.ctx);
+                Ok(json!({ "queued": true }))
+            }
+            other => {
+                if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
+                    res
+                } else {
+                    anyhow::bail!("Unknown MCP tool '{}'", other)
+                }
+            }
+        }
+    }
+
+}
+
+fn parse_vec3(v: Option<&Value>, default: Vec3) -> Vec3 {
+    let Some(arr) = v.and_then(|x| x.as_array()) else { return default; };
+    if arr.len() < 3 { return default; }
+    Vec3::new(arr[0].as_f64().unwrap_or(default.x as f64) as f32, arr[1].as_f64().unwrap_or(default.y as f64) as f32, arr[2].as_f64().unwrap_or(default.z as f64) as f32)
+}

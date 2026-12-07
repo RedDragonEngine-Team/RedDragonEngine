@@ -1,0 +1,678 @@
+//! Project Lifecycle, Serialization (Save/Load), Templates & Batch Asset Importer.
+
+use crate::{import_dialog, project_browser, EditorApp};
+use engine_core::material::PhysicalSurfaceType;
+use engine_core::project::ProjectManifest;
+use engine_core::world::{Entity, LightComponent, Transform, World};
+use engine_gameplay::camera::{CameraKeyframe, CutsceneTimeline};
+use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+use engine_render::particles::NiagaraSystem;
+use engine_render::view_mode::RenderSettings;
+use engine_scripting::BlueprintGraph;
+use engine_ui::UiTree;
+use engine_world::geo_lidar::{import_geojson_city, import_lidar_xyz_to_terrain, GeoOrigin};
+use glam::{Quat, Vec3};
+use std::time::Instant;
+
+impl EditorApp {
+    /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
+    /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
+    pub(crate) fn reset_project_state(&mut self) {
+        self.ctx.world.write().entities.clear();
+        *self.ctx.undo.write() = engine_core::world::UndoHistory::new(64);
+        *self.ctx.classes.write() = engine_core::actor_class::ClassRegistry::with_builtin_classes();
+        *self.ctx.materials.write() = engine_core::material::MaterialLibrary::with_defaults();
+        *self.ctx.prefabs.write() = engine_core::prefab::PrefabLibrary::with_defaults();
+        self.physics = PhysicsWorld::default();
+        self.niagara = NiagaraSystem::new();
+        {
+            let mut bp_lib = self.blueprints.write();
+            bp_lib.graphs.clear();
+            bp_lib.enabled.clear();
+        }
+        self.active_blueprint_name.clear();
+        self.ui_widgets.clear();
+        self.widget_graphs.clear();
+        self.active_widget_name.clear();
+        self.ui_designer_state.selected_widget = None;
+        self.selected_entity = None;
+        self.selected_asset_name = None;
+        self.dragged_asset = None;
+        self.show_ui_designer_window = false;
+        self.show_blueprint_window = false;
+        self.show_hud_overlay = false;
+        self.open_tabs = vec![crate::app::editor_tabs::EditorTab::Level];
+        self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+        self.re_fixed_camera_mode = false;
+        self.horror_weapon_enabled = false;
+        self.horror_ammo = 12;
+        self.player_hp = 100.0;
+        self.cached_obstacles.clear();
+        self.cached_obstacles_entity_count = 0;
+        self.shoot_anim_timer = 0.0;
+        self.muzzle_flash_timer = 0.0;
+        self.zombie_enemies.clear();
+        self.content_folders.clear();
+        self.selected_folder = "All Content".into();
+    }
+
+    /// Saves the ENTIRE active project to `projects/<Name>/` (Manifest, Scene, Classes, Blueprints, UI Widgets, Materials).
+    pub(crate) fn save_current_project(&mut self) {
+        self.current_project.level_name = self.ctx.world.read().level_name.clone();
+        if let Err(e) = self.current_project.init_on_disk() {
+            self.show_toast(format!("Errore salvataggio: {}", e));
+            return;
+        }
+        let saved = self.current_project.saved_dir();
+        let save_res = self.ctx.world.read().save_to_file(&self.current_project.scene_path());
+        if let Err(e) = save_res {
+            self.show_toast(format!("Errore salvataggio scena: {}", e));
+            return;
+        }
+        if let Ok(cls_json) = serde_json::to_string_pretty(&*self.ctx.classes.read()) {
+            let _ = std::fs::write(self.current_project.classes_path(), cls_json);
+        }
+
+        // Cleanly rewrite Saved/blueprints, Saved/ui, Saved/materials so deleted assets don't linger
+        let bp_dir = saved.join("blueprints");
+        let _ = std::fs::remove_dir_all(&bp_dir);
+        let _ = std::fs::create_dir_all(&bp_dir);
+        for (name, g) in &self.blueprints.read().graphs {
+            if let Ok(txt) = serde_json::to_string_pretty(g) {
+                let _ = std::fs::write(bp_dir.join(format!("{}.bp.json", name)), txt);
+            }
+        }
+
+        let ui_dir = saved.join("ui");
+        let _ = std::fs::remove_dir_all(&ui_dir);
+        let _ = std::fs::create_dir_all(&ui_dir);
+        for (name, tree) in &self.ui_widgets {
+            let _ = tree.save_to_file(&ui_dir.join(format!("{}.ui.json", name)));
+        }
+        for (name, wg) in &self.widget_graphs {
+            if let Ok(txt) = serde_json::to_string_pretty(wg) {
+                let _ = std::fs::write(ui_dir.join(format!("{}.wbp.bp.json", name)), txt);
+            }
+        }
+
+        let mat_dir = saved.join("materials");
+        let _ = std::fs::remove_dir_all(&mat_dir);
+        let _ = std::fs::create_dir_all(&mat_dir);
+        for m in self.ctx.materials.read().list() {
+            if let Ok(txt) = serde_json::to_string_pretty(m) {
+                let _ = std::fs::write(mat_dir.join(format!("{}.mat.json", m.name)), txt);
+            }
+        }
+
+        // Persist MetaSound Audio Middleware patches
+        if let Ok(txt) = serde_json::to_string_pretty(&self.metasound_state.graph.patches) {
+            let _ = std::fs::write(saved.join("metasound_patches.json"), txt);
+        }
+
+        // Persist Behavior Tree Assets (`Saved/behavior_trees/*.bt.json`)
+        let bt_dir = saved.join("behavior_trees");
+        let _ = std::fs::create_dir_all(&bt_dir);
+        for (name, tree) in &self.bt_editor.trees {
+            if let Ok(txt) = serde_json::to_string_pretty(tree) {
+                let _ = std::fs::write(bt_dir.join(format!("{}.bt.json", name)), txt);
+            }
+        }
+
+        // Persist Engine & Project Settings (`Saved/engine_settings.json`)
+        let _ = self.engine_settings.save_to_file(&saved.join("engine_settings.json"));
+
+        if let Err(e) = self.current_project.save_manifest() {
+            self.show_toast(format!("Errore manifest: {}", e));
+            return;
+        }
+        self.project_browser.refresh_existing();
+        let abs = std::fs::canonicalize(self.current_project.project_dir())
+            .unwrap_or_else(|_| self.current_project.project_dir());
+        self.show_toast(format!("✓ Progetto '{}' salvato in {}", self.current_project.name, abs.display()));
+    }
+
+    /// Reloads a saved project completely from `projects/<Name>/` with full isolation.
+    pub(crate) fn load_project(&mut self, manifest: ProjectManifest) {
+        self.reset_project_state();
+        self.project_name = manifest.name.clone();
+        self.current_project = manifest.clone();
+        if let Some(r) = self.renderer.as_mut() {
+            r.settings = if manifest.retro_ps1 {
+                RenderSettings::retro_ps1_preset()
+            } else {
+                RenderSettings::modern_ps5_preset()
+            };
+        }
+
+        // 1. Load 3D World
+        if let Ok(loaded_world) = World::load_from_file(&manifest.scene_path()) {
+            *self.ctx.world.write() = loaded_world;
+        } else {
+            self.ctx.world.write().level_name = manifest.level_name.clone();
+        }
+        let floor_id = self.ctx.world.read().entities.values()
+            .find(|e| e.name.contains("Floor"))
+            .map(|e| e.id);
+        if let Some(fid) = floor_id {
+            self.physics.add_body(
+                fid,
+                Vec3::new(0.0, -0.5, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc { kind: BodyKind::Static, shape: ColliderShapeDesc::Box { half_extents: [30.0, 0.5, 30.0] }, ..Default::default() },
+            );
+        }
+
+        // 2. Load Custom Classes
+        if let Ok(cls_txt) = std::fs::read_to_string(manifest.classes_path()) {
+            if let Ok(reg) = serde_json::from_str(&cls_txt) {
+                *self.ctx.classes.write() = reg;
+            }
+        }
+
+        // 3. Load Blueprints
+        let bp_dir = manifest.saved_dir().join("blueprints");
+        {
+            let mut bp_lib = self.blueprints.write();
+            if let Ok(entries) = std::fs::read_dir(&bp_dir) {
+                for e in entries.flatten() {
+                    if let Ok(txt) = std::fs::read_to_string(e.path()) {
+                        if let Ok(g) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                            bp_lib.insert(g);
+                        }
+                    }
+                }
+            }
+            self.active_blueprint_name = bp_lib.graphs.keys().next().cloned().unwrap_or_default();
+        }
+
+        // 4. Load UI Widgets + Embedded Widget Blueprint Graphs
+        let ui_dir = manifest.saved_dir().join("ui");
+        if let Ok(entries) = std::fs::read_dir(&ui_dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
+                    if let Some(stem) = fname.strip_suffix(".ui.json") {
+                        if let Ok(t) = UiTree::load_from_file(&p) {
+                            self.ui_widgets.insert(stem.to_string(), t);
+                        }
+                    } else if let Some(stem) = fname.strip_suffix(".wbp.bp.json") {
+                        if let Ok(txt) = std::fs::read_to_string(&p) {
+                            if let Ok(g) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                                self.widget_graphs.insert(stem.to_string(), g);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for wn in self.ui_widgets.keys() {
+            self.widget_graphs
+                .entry(wn.clone())
+                .or_insert_with(|| Self::make_default_widget_graph(wn));
+        }
+        self.active_widget_name = self.ui_widgets.keys().next().cloned().unwrap_or_default();
+
+        // 5. Load Custom Materials & Re-Upload All Material Albedo Textures to Vulkan GPU
+        let mat_dir = manifest.saved_dir().join("materials");
+        if let Ok(entries) = std::fs::read_dir(&mat_dir) {
+            for e in entries.flatten() {
+                if let Ok(txt) = std::fs::read_to_string(e.path()) {
+                    if let Ok(m) = serde_json::from_str(&txt) {
+                        self.ctx.materials.write().insert(m);
+                    }
+                }
+            }
+        }
+
+        // 5b. Re-hydrate Procedural / External Asset Meshes referenced by the loaded Scene
+        let (has_sponza, has_remy, sponza_root_id) = {
+            let w = self.ctx.world.read();
+            let sponza_root = w.find_by_name("Sponza_Atrium").map(|e| e.id);
+            let sponza_any = manifest.template == "BenchmarkSponza"
+                || sponza_root.is_some()
+                || w.entities.values().any(|e| e.mesh.as_deref().map(|m| m.starts_with("Sponza_")).unwrap_or(false));
+            let remy_any = w.find_by_name("Remy_Player").is_some();
+            (sponza_any, remy_any, sponza_root)
+        };
+
+        if has_sponza {
+            let sponza_obj = Self::resolve_sponza_dir().join("sponza.obj");
+            if let Ok((merged, sponza_mats)) = crate::templates::benchmark_sponza::load_sponza_cached(&sponza_obj) {
+                {
+                    let mut mats = self.ctx.materials.write();
+                    for m in &sponza_mats {
+                        if mats.get(&m.name).is_none() {
+                            mats.insert(m.clone());
+                        }
+                    }
+                }
+                {
+                    let mut meshes = self.ctx.meshes.write();
+                    let mut reg = self.ctx.asset_registry.write();
+                    for md in merged {
+                        reg.register_mesh(md.name.clone(), md.clone(), false);
+                        meshes.insert(md.name.clone(), md);
+                    }
+                }
+                if let Some(sid) = sponza_root_id {
+                    self.physics.add_body(
+                        sid,
+                        Vec3::new(0.0, -0.5, 0.0),
+                        Quat::IDENTITY,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Static,
+                            shape: ColliderShapeDesc::Box { half_extents: [25.0, 0.5, 16.0] },
+                            ..Default::default()
+                        },
+                    );
+                }
+                if let Some(r) = self.renderer.as_mut() {
+                    r.settings.sun_direction = Vec3::new(0.48, 0.74, 0.46).normalize();
+                    r.settings.sun_intensity = 2.8;
+                    r.settings.gi_intensity = 0.82;
+                    r.settings.gi_ao_strength = 0.85;
+                    r.settings.bloom_intensity = 0.22;
+                    r.gi.point_lights = vec![
+                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
+                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
+                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
+                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
+                    ];
+                }
+                // Ensure Sponza Light Actors exist in Outliner (also upgrades older saved Sponza projects!)
+                let has_lights = self.ctx.world.read().entities.values().any(|e| e.light.is_some());
+                if !has_lights {
+                    let sun_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.62, -0.84, 0.0);
+                    self.spawn_light_actor("DirectionalLight_Sun", Vec3::new(0.0, 14.0, 0.0), sun_rot, LightComponent::directional());
+                    self.spawn_light_actor("SkyLight_Atmosphere", Vec3::new(0.0, 16.0, 0.0), Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.82));
+                    for (i, pos) in [
+                        Vec3::new(-4.8, 2.2, -1.6),
+                        Vec3::new(4.8, 2.2, -1.6),
+                        Vec3::new(-4.8, 2.2, 1.6),
+                        Vec3::new(4.8, 2.2, 1.6),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        self.spawn_light_actor(
+                            &format!("PointLight_Torch_{}", i + 1),
+                            *pos,
+                            Quat::IDENTITY,
+                            LightComponent::point([1.0, 0.80, 0.58], 2.0, 7.0),
+                        );
+                    }
+                }
+                self.camera.position = Vec3::new(-9.5, 2.8, 0.2);
+                self.camera.target = Vec3::new(2.0, 3.2, 0.0);
+                self.sequencer = CutsceneTimeline::new("Sponza_Benchmark_Flythrough", 12.0);
+                self.sequencer.looping = true;
+                self.sequencer.camera_track = vec![
+                    CameraKeyframe { time: 0.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
+                    CameraKeyframe { time: 4.0, position: Vec3::new(0.0, 2.2, 2.6), target: Vec3::new(6.0, 4.2, -1.5), fov_degrees: 62.0 },
+                    CameraKeyframe { time: 8.0, position: Vec3::new(9.5, 6.2, -1.8), target: Vec3::new(-4.0, 2.8, 0.5), fov_degrees: 62.0 },
+                    CameraKeyframe { time: 12.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
+                ];
+            }
+        }
+
+        if has_remy {
+            let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig(&self.ctx);
+            self.player_rig_parts = parts;
+            self.player_rig_scale = rscale;
+            self.mannequin_skel = skel;
+            self.mannequin_clips = clips;
+            self.mannequin_sm = sm;
+            if let Some(r) = self.renderer.as_mut() {
+                Self::load_remy_gpu_textures(&self.ctx, r);
+            }
+            if manifest.template == "SurvivalHorror" {
+                self.re_fixed_camera_mode = true;
+                self.configure_survival_horror_anim_mode();
+                self.install_zombie_enemy_blueprint();
+                self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
+                // to the new Resident Evil Remake Widget Blueprint (`REmake_InventoryRoot`).
+                let needs_remake_upgrade = self
+                    .ui_widgets
+                    .get("WBP_Inventory")
+                    .map(|t| !t.widgets.values().any(|w| w.name == "RollerBar_Divider"))
+                    .unwrap_or(true);
+                if needs_remake_upgrade {
+                    self.ui_widgets.insert(
+                        "WBP_Inventory".into(),
+                        crate::app::remake_inventory_ui::build_remake_inventory_widget_blueprint(),
+                    );
+                }
+                // Upgrade `WBP_Inventory` Graph & expose `BP_REmakeInventoryController` in Blueprints folder!
+                let needs_graph_upgrade = self
+                    .widget_graphs
+                    .get("WBP_Inventory")
+                    .map(|g| g.functions.is_empty())
+                    .unwrap_or(true);
+                if needs_graph_upgrade {
+                    let g = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
+                    self.widget_graphs.insert("WBP_Inventory".into(), g.clone());
+                    let mut ctrl_bp = g;
+                    ctrl_bp.name = "BP_REmakeInventoryController".into();
+                    self.blueprints.write().insert(ctrl_bp);
+                }
+            }
+            let zombie_roots: Vec<(engine_core::world::EntityId, Vec3)> = self
+                .ctx
+                .world
+                .read()
+                .entities
+                .values()
+                .filter(|e| {
+                    e.class_name == "BP_ZombieEnemy"
+                        || (e.tags.iter().any(|t| t == "Zombie") && !e.tags.iter().any(|t| t == "ZombiePart"))
+                })
+                .map(|e| (e.id, e.transform.position))
+                .collect();
+            for (idx, (zid, zpos)) in zombie_roots.into_iter().enumerate() {
+                if let Some(rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
+                    &self.ctx,
+                    self.renderer.as_mut(),
+                    idx + 1,
+                    zpos,
+                    Some(zid),
+                ) {
+                    self.zombie_enemies.push(rig);
+                }
+            }
+            if !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter") {
+                self.install_third_person_character_blueprint();
+            }
+        }
+
+        // Re-hydrate any user-imported 3D models saved inside `projects/<Name>/Content/`
+        let content_root = manifest.content_dir();
+        if let Ok(folders) = std::fs::read_dir(&content_root) {
+            for f_entry in folders.flatten() {
+                if f_entry.path().is_dir() {
+                    if let Ok(files) = std::fs::read_dir(f_entry.path()) {
+                        for file in files.flatten() {
+                            let fp = file.path();
+                            if engine_assets::classify_asset_path(&fp) == engine_assets::ImportedAssetKind::Model3D {
+                                if let Ok(bundle) = engine_assets::import_model(&fp) {
+                                    let mut meshes = self.ctx.meshes.write();
+                                    for md in bundle.meshes {
+                                        meshes.entry(md.name.clone()).or_insert(md);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Upload every material's saved PBR texture maps in parallel (rayon + single GPU stall!)
+        if let Some(r) = self.renderer.as_mut() {
+            let batch = engine_render::vulkan_renderer::material_pbr_batch(
+                self.ctx.materials.read().list(),
+            );
+            let _ = r.load_material_pbr_maps_batch(&batch);
+        }
+
+        // 5b. Load saved MetaSound Audio Middleware patches if present
+        let ms_path = manifest.saved_dir().join("metasound_patches.json");
+        if let Ok(raw) = std::fs::read_to_string(&ms_path) {
+            if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
+                if !patches.is_empty() {
+                    self.metasound_state.graph.patches = patches;
+                    self.metasound_state.graph.active_idx = 0;
+                }
+            }
+        }
+
+        // 5c. Load saved Behavior Tree Assets if present
+        let bt_dir = manifest.saved_dir().join("behavior_trees");
+        if let Ok(entries) = std::fs::read_dir(&bt_dir) {
+            for e in entries.flatten() {
+                if let Ok(raw) = std::fs::read_to_string(e.path()) {
+                    if let Ok(tree) = serde_json::from_str::<crate::behavior_tree_editor::BehaviorTreeAsset>(&raw) {
+                        self.bt_editor.active_tree = tree.name.clone();
+                        self.bt_editor.trees.insert(tree.name.clone(), tree);
+                    }
+                }
+            }
+        }
+
+        // 5d. Load persistent Engine & Project Settings (`Saved/engine_settings.json`)
+        let settings_path = manifest.saved_dir().join("engine_settings.json");
+        self.engine_settings = engine_core::settings::EngineSettings::load_from_file(&settings_path)
+            .unwrap_or_else(|_| {
+                if manifest.template == "SurvivalHorror" {
+                    engine_core::settings::EngineSettings::survival_horror_preset()
+                } else {
+                    engine_core::settings::EngineSettings::default()
+                }
+            });
+        self.apply_engine_settings_live();
+
+        // 6. Load real dynamic Content/ folders from disk
+        self.content_folders = manifest.list_content_folders();
+        self.selected_folder = "All Content".into();
+        self.show_toast(format!("✓ Progetto '{}' caricato!", manifest.name));
+    }
+
+    /// Initializes a brand-new real project on disk (`projects/<Name>/`) from the selected template,
+    /// completely isolated from any previous project.
+    pub(crate) fn apply_project_template(
+        &mut self,
+        project_name: String,
+        template: project_browser::ProjectTemplate,
+        retro_ps1: bool,
+    ) {
+        self.reset_project_state();
+
+        let mut manifest = ProjectManifest::new(&project_name, template.id_str(), retro_ps1);
+        // Clean previous Content/ and Saved/ if creating fresh over same project name
+        let _ = std::fs::remove_dir_all(manifest.content_dir());
+        let _ = std::fs::remove_dir_all(manifest.saved_dir());
+        let _ = manifest.init_on_disk();
+        self.project_name = manifest.name.clone();
+        self.current_project = manifest.clone();
+
+        if let Some(r) = self.renderer.as_mut() {
+            r.settings = if retro_ps1 {
+                RenderSettings::retro_ps1_preset()
+            } else {
+                RenderSettings::modern_ps5_preset()
+            };
+        }
+        crate::templates::apply_modular_template(self, template);
+        self.content_folders = self.current_project.list_content_folders();
+        self.selected_folder = "All Content".into();
+        self.save_current_project();
+    }
+
+
+    /// Executes a batch UE5 Asset Import request (3D Models, PBR Textures, Audio, GeoJSON/LiDAR).
+    pub(crate) fn execute_import_request(&mut self, req: import_dialog::ImportExecuteRequest) {
+        use engine_assets::{classify_asset_path, import_model_with_options, ImportedAssetKind};
+        let mut ok_count = 0usize;
+        let mut last_summary = String::new();
+
+        // Ensure destination Content/<folder> exists if copying into project
+        let dest_dir = if req.options.copy_to_project_content {
+            let _ = self.current_project.create_content_folder(&req.target_folder);
+            self.content_folders = self.current_project.list_content_folders();
+            let dir = self.current_project.content_dir().join(&req.target_folder);
+            let _ = std::fs::create_dir_all(&dir);
+            Some(dir)
+        } else {
+            None
+        };
+
+        for src_path in req.files {
+            let fname = src_path.file_name().and_then(|s| s.to_str()).unwrap_or("asset").to_string();
+            let stem = src_path.file_stem().and_then(|s| s.to_str()).unwrap_or("Imported").to_string();
+            let effective_path = if let Some(ref d) = dest_dir {
+                let target = d.join(&fname);
+                if target != src_path {
+                    let _ = std::fs::copy(&src_path, &target);
+                }
+                if target.exists() { target } else { src_path.clone() }
+            } else {
+                src_path.clone()
+            };
+
+            match classify_asset_path(&effective_path) {
+                ImportedAssetKind::Model3D => {
+                    match import_model_with_options(&effective_path, &req.options, &self.ctx) {
+                        Ok(bundle) => {
+                            ok_count += 1;
+                            if req.options.spawn_in_level && !bundle.meshes.is_empty() {
+                                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                if req.options.combine_as_single_actor && bundle.meshes.len() > 1 {
+                                    let root_id = self.ctx.world.write().spawn(
+                                        Entity::new(stem.clone())
+                                            .with_class("StaticMeshActor")
+                                            .with_transform(Transform::from_xyz(0.0, 0.5, 0.0))
+                                            .with_tag("Imported"),
+                                    );
+                                    for m in &bundle.meshes {
+                                        let mut ch = Entity::new(m.name.clone())
+                                            .with_class("StaticMeshComponent")
+                                            .with_transform(Transform::default())
+                                            .with_mesh(m.name.clone(), m.material_name.clone())
+                                            .with_tag("ImportedPart");
+                                        ch.parent = Some(root_id);
+                                        self.ctx.world.write().spawn(ch);
+                                    }
+                                    if req.options.generate_collider {
+                                        let aabb = bundle.meshes[0].aabb();
+                                        self.physics.add_mesh_aabb_collider(
+                                            root_id,
+                                            Vec3::new(0.0, 0.5, 0.0),
+                                            Quat::IDENTITY,
+                                            Vec3::ONE,
+                                            aabb,
+                                            BodyKind::Static,
+                                        );
+                                    }
+                                    self.selected_entity = Some(root_id);
+                                } else {
+                                    for m in &bundle.meshes {
+                                        let aabb = m.aabb();
+                                        let id = self.ctx.world.write().spawn(
+                                            Entity::new(m.name.clone())
+                                                .with_class("StaticMeshActor")
+                                                .with_transform(Transform::from_xyz(0.0, 1.0, 0.0))
+                                                .with_mesh(m.name.clone(), m.material_name.clone())
+                                                .with_tag("Imported"),
+                                        );
+                                        if req.options.generate_collider {
+                                            self.physics.add_mesh_aabb_collider(
+                                                id,
+                                                Vec3::new(0.0, 1.0, 0.0),
+                                                Quat::IDENTITY,
+                                                Vec3::ONE,
+                                                aabb,
+                                                BodyKind::Static,
+                                            );
+                                        }
+                                        self.selected_entity = Some(id);
+                                    }
+                                }
+                            }
+                            let msg = format!(
+                                "✓ 3D '{}' ({} meshes, {} mats, {} anims)",
+                                fname,
+                                bundle.meshes.len(),
+                                bundle.materials.len(),
+                                bundle.animations.len()
+                            );
+                            self.import_dialog.history.push(msg.clone());
+                            last_summary = msg;
+                        }
+                        Err(e) => {
+                            let msg = format!("✕ '{}': {}", fname, e);
+                            self.ctx.logger.error("Import", &msg);
+                            self.import_dialog.history.push(msg.clone());
+                            last_summary = msg;
+                        }
+                    }
+                }
+                ImportedAssetKind::TexturePbr => {
+                    let mat_name = if req.options.create_material_for_texture {
+                        let mname = format!("M_{}", stem);
+                        let mut m = engine_core::material::Material::preset(&mname, PhysicalSurfaceType::Custom);
+                        m.albedo_texture = Some(effective_path.display().to_string());
+                        m.ensure_default_graph();
+                        self.ctx.materials.write().insert(m);
+                        Some(mname)
+                    } else {
+                        self.selected_entity
+                            .and_then(|id| self.ctx.world.read().get(id).and_then(|e| e.material.clone()))
+                    };
+                    if let Some(r) = self.renderer.as_mut() {
+                        let res = match &mat_name {
+                            Some(mn) => r.load_material_texture(mn, &effective_path),
+                            None => r.load_pbr_albedo_texture(&effective_path),
+                        };
+                        match res {
+                            Ok(()) => {
+                                ok_count += 1;
+                                let msg = format!("✓ Texture '{}' -> {}", fname, mat_name.as_deref().unwrap_or("global"));
+                                self.ctx.logger.info("Import", &msg);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
+                            }
+                            Err(e) => {
+                                let msg = format!("✕ Texture '{}': {}", fname, e);
+                                self.ctx.logger.error("Import", &msg);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
+                            }
+                        }
+                    }
+                }
+                ImportedAssetKind::Audio => {
+                    ok_count += 1;
+                    let msg = format!("✓ Audio '{}' copiato in Content/{}", fname, req.target_folder);
+                    self.ctx.logger.info("Import", &msg);
+                    self.import_dialog.history.push(msg.clone());
+                    last_summary = msg;
+                }
+                ImportedAssetKind::GeoLidar => {
+                    if let Ok(text) = std::fs::read_to_string(&effective_path) {
+                        let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+                        if ext == "geojson" {
+                            if import_geojson_city(&text, GeoOrigin::palermo(), 0.35, &self.ctx).is_ok() {
+                                ok_count += 1;
+                                let msg = format!("✓ GeoJSON '{}' importato in scena", fname);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
+                            }
+                        } else if let Ok((t, lmesh)) = import_lidar_xyz_to_terrain(&stem, &text, 24) {
+                            self.terrain = t;
+                            self.ctx.meshes.write().insert("terrain".into(), lmesh);
+                            if let Some(r) = self.renderer.as_mut() {
+                                r.invalidate_mesh("terrain");
+                            }
+                            ok_count += 1;
+                            let msg = format!("✓ LiDAR '{}' applicato al Terreno", fname);
+                            self.import_dialog.history.push(msg.clone());
+                            last_summary = msg;
+                        }
+                    }
+                }
+                ImportedAssetKind::Unknown => {
+                    let msg = format!("✕ Formato non supportato: '{}'", fname);
+                    self.import_dialog.history.push(msg.clone());
+                    last_summary = msg;
+                }
+            }
+        }
+
+        if ok_count > 0 {
+            self.status_toast = Some((format!("Import completato ({}): {}", ok_count, last_summary), Instant::now()));
+        } else if !last_summary.is_empty() {
+            self.status_toast = Some((last_summary, Instant::now()));
+        }
+    }
+
+}

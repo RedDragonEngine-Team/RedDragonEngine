@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "rust-vulkan-engine": {
+      "url": "http://127.0.0.1:7777/mcp"
+    },
+    "rust-vulkan-engine-stdio": {
+      "args": [
+        "--addr",
+        "127.0.0.1:7777",
+        "mcp-stdio"
+      ],
+      "command": "D:/Storage/Project/Engine/target/debug/engine-cli.exe"
+    }
+  }
+}

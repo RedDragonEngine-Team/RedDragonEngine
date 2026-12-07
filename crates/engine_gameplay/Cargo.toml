@@ -1,0 +1,12 @@
+[package]
+name = "engine_gameplay"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ron.workspace = true
+uuid.workspace = true

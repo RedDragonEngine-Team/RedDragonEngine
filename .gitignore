@@ -1,0 +1,20 @@
+# Rust / Cargo build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Engine Derived Data Cache, local backups & logs
+/Saved/DDC/
+/Saved/backups/
+/screenshots/
+*.log
+
+# Large raw source FBX files (> 100 MB GitHub limit without Git LFS)
+assets/characters/zombie/*.fbx
+
+# OS / IDE metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

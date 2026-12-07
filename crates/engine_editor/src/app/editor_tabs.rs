@@ -1,0 +1,315 @@
+//! Authentic Unreal Engine 5 Top Document Tab System (`app/editor_tabs.rs`).
+//! Every major asset editor (Blueprint, Widget Blueprint, Project & Engine Settings, Material Editor,
+//! MetaSound, Behavior Tree) opens as a docked tab right next to the Level Tab in the top strip,
+//! occupying 100% of the workspace between the UE5 Tab Bar and the Bottom Status Bar — zero floating
+//! window overlap, 1-click tab switching, and individual `×` close buttons just like UE5!
+
+use crate::{blueprint_editor, material_editor, metasound, theme, ui_designer, DetachablePanel, EditorApp};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EditorTab {
+    Level,
+    Blueprint(String),
+    WidgetBlueprint(String),
+    EngineSettings,
+    MaterialEditor,
+    MetaSound,
+    NiagaraVfx,
+    AnimBlueprint,
+    StaticMeshEditor(String),
+    BehaviorTree,
+}
+
+impl EditorTab {
+    pub(crate) fn title(&self, level_name: &str) -> String {
+        match self {
+            Self::Level => format!("● {}", level_name),
+            Self::Blueprint(name) => format!("📘 {}", name),
+            Self::WidgetBlueprint(name) => format!("🖼 {}", name),
+            Self::EngineSettings => "⚙ Project Settings".into(),
+            Self::MaterialEditor => "🎨 Material Editor".into(),
+            Self::MetaSound => "🎵 MetaSound".into(),
+            Self::NiagaraVfx => "✨ Niagara VFX".into(),
+            Self::AnimBlueprint => "🦴 ABP_BaseCharacter".into(),
+            Self::StaticMeshEditor(name) => format!("🧊 {}", name),
+            Self::BehaviorTree => "🧠 Behavior Tree".into(),
+        }
+    }
+
+    pub(crate) fn is_closable(&self) -> bool {
+        !matches!(self, Self::Level)
+    }
+}
+
+impl EditorApp {
+    /// Opens a UE5 Document Tab in the top strip (or activates it if already open).
+    pub(crate) fn open_editor_tab(&mut self, tab: EditorTab) {
+        match &tab {
+            EditorTab::Blueprint(name) => self.active_blueprint_name = name.clone(),
+            EditorTab::WidgetBlueprint(name) => self.active_widget_name = name.clone(),
+            _ => {}
+        }
+        if !self.open_tabs.contains(&tab) {
+            self.open_tabs.push(tab.clone());
+        }
+        self.active_tab = tab;
+    }
+
+    /// Closes a UE5 Document Tab (never closes Level) and switches cleanly to the previous tab.
+    pub(crate) fn close_editor_tab(&mut self, tab: &EditorTab) {
+        if !tab.is_closable() {
+            return;
+        }
+        if let Some(pos) = self.open_tabs.iter().position(|t| t == tab) {
+            self.open_tabs.remove(pos);
+            if &self.active_tab == tab {
+                self.active_tab = self
+                    .open_tabs
+                    .get(pos.saturating_sub(1))
+                    .cloned()
+                    .unwrap_or(EditorTab::Level);
+            }
+        }
+        // Keep active_blueprint_name / active_widget_name synced if switching to another asset tab
+        match &self.active_tab {
+            EditorTab::Blueprint(n) => self.active_blueprint_name = n.clone(),
+            EditorTab::WidgetBlueprint(n) => self.active_widget_name = n.clone(),
+            _ => {}
+        }
+    }
+
+    /// Seamless bridge: whenever any existing button/double-click sets a legacy `show_*` flag,
+    /// immediately promote it into a docked UE5 Document Tab and clear the one-shot flag.
+    pub(crate) fn sync_legacy_flags_to_tabs(&mut self) {
+        if self.show_blueprint_window {
+            self.show_blueprint_window = false;
+            if !self.is_panel_external(DetachablePanel::BlueprintEditor) {
+                let name = if self.active_blueprint_name.is_empty() {
+                    self.blueprints
+                        .read()
+                        .graphs
+                        .keys()
+                        .next()
+                        .cloned()
+                        .unwrap_or_else(|| "BP_MinimalDefault".into())
+                } else {
+                    self.active_blueprint_name.clone()
+                };
+                self.open_editor_tab(EditorTab::Blueprint(name));
+            }
+        }
+        if self.show_ui_designer_window {
+            self.show_ui_designer_window = false;
+            if !self.is_panel_external(DetachablePanel::UiDesigner) {
+                let name = if self.active_widget_name.is_empty() {
+                    self.ui_widgets
+                        .keys()
+                        .next()
+                        .cloned()
+                        .unwrap_or_else(|| "WBP_MainHUD".into())
+                } else {
+                    self.active_widget_name.clone()
+                };
+                self.open_editor_tab(EditorTab::WidgetBlueprint(name));
+            }
+        }
+        if self.show_engine_settings_window {
+            self.show_engine_settings_window = false;
+            self.open_editor_tab(EditorTab::EngineSettings);
+        }
+        if self.show_material_editor {
+            self.show_material_editor = false;
+            if !self.is_panel_external(DetachablePanel::MaterialEditor) {
+                self.open_editor_tab(EditorTab::MaterialEditor);
+            }
+        }
+        if self.show_metasound_window {
+            self.show_metasound_window = false;
+            self.open_editor_tab(EditorTab::MetaSound);
+        }
+        if self.show_bt_window {
+            self.show_bt_window = false;
+            self.open_editor_tab(EditorTab::BehaviorTree);
+        }
+    }
+
+    /// Renders the active non-Level Document Tab filling 100% of the workspace between the
+    /// UE5 Top Tab Strip and the Bottom Status Bar.
+    pub(crate) fn draw_active_document_tab(&mut self, ui_ctx: &egui::Context) {
+        self.viewport_rect_logical = egui::Rect::NOTHING;
+        let current_tab = self.active_tab.clone();
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(theme::UE5_BG_DARK)
+                    .inner_margin(egui::Margin::same(8.0)),
+            )
+            .show(ui_ctx, |ui| match current_tab {
+                EditorTab::Level => {}
+                EditorTab::Blueprint(ref bp_name) => {
+                    if self.active_blueprint_name != *bp_name {
+                        self.active_blueprint_name = bp_name.clone();
+                    }
+                    let bp_names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
+                    let mut pop_os = false;
+                    let mut switched_to: Option<String> = None;
+                    ui.horizontal(|ui| {
+                        ui.small("Blueprint:");
+                        egui::ComboBox::from_id_salt("tab_bp_switcher")
+                            .selected_text(&self.active_blueprint_name)
+                            .show_ui(ui, |ui| {
+                                for bn in &bp_names {
+                                    if ui.selectable_value(&mut self.active_blueprint_name, bn.clone(), bn).changed() {
+                                        switched_to = Some(bn.clone());
+                                    }
+                                }
+                            });
+                        if ui.add(egui::Button::new("+ New Blueprint Class").fill(theme::UE5_ADD_GREEN)).clicked() {
+                            let count = self.ctx.classes.read().classes.len();
+                            self.class_picker.open_with_parent("Actor", count);
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Pop Out (OS)").on_hover_text("Move to separate OS window").clicked() {
+                                pop_os = true;
+                            }
+                        });
+                    });
+                    ui.separator();
+                    let mut lib = self.blueprints.write();
+                    if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
+                        blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
+                    }
+                    drop(lib);
+                    if let Some(next_bp) = switched_to {
+                        self.open_editor_tab(EditorTab::Blueprint(next_bp));
+                    }
+                    if pop_os {
+                        self.pending_popouts.push(DetachablePanel::BlueprintEditor);
+                    }
+                }
+                EditorTab::WidgetBlueprint(ref w_name) => {
+                    if self.active_widget_name != *w_name {
+                        self.active_widget_name = w_name.clone();
+                    }
+                    let widget_names: Vec<String> = self.ui_widgets.keys().cloned().collect();
+                    let mut create_new_widget = false;
+                    let mut pop_os = false;
+                    let mut switched_to: Option<String> = None;
+                    ui.horizontal(|ui| {
+                        ui.small("Widget:");
+                        egui::ComboBox::from_id_salt("tab_widget_switcher")
+                            .selected_text(&self.active_widget_name)
+                            .show_ui(ui, |ui| {
+                                for wn in &widget_names {
+                                    if ui.selectable_value(&mut self.active_widget_name, wn.clone(), wn).changed() {
+                                        self.ui_designer_state.selected_widget = None;
+                                        switched_to = Some(wn.clone());
+                                    }
+                                }
+                            });
+                        if ui.add(egui::Button::new("+ New Widget").fill(theme::UE5_ADD_GREEN)).clicked() {
+                            create_new_widget = true;
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Pop Out (OS)").on_hover_text("Move to separate OS window").clicked() {
+                                pop_os = true;
+                            }
+                            ui.separator();
+                            let is_graph = self.ui_designer_state.mode == ui_designer::WidgetEditorMode::Graph;
+                            let graph_btn = egui::Button::new("  Graph  ")
+                                .fill(if is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER });
+                            if ui.add(graph_btn).clicked() {
+                                self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Graph;
+                            }
+                            let des_btn = egui::Button::new("  Designer  ")
+                                .fill(if !is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER });
+                            if ui.add(des_btn).clicked() {
+                                self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Designer;
+                            }
+                        });
+                    });
+                    ui.separator();
+                    match self.ui_designer_state.mode {
+                        ui_designer::WidgetEditorMode::Designer => {
+                            if let Some(tree) = self.ui_widgets.get_mut(&self.active_widget_name) {
+                                ui_designer::draw_ui_designer_window(
+                                    ui,
+                                    tree,
+                                    &mut self.ui_designer_state,
+                                    &mut self.show_hud_overlay,
+                                    &self.ctx,
+                                );
+                            }
+                        }
+                        ui_designer::WidgetEditorMode::Graph => {
+                            let wname = self.active_widget_name.clone();
+                            let wgraph = self
+                                .widget_graphs
+                                .entry(wname.clone())
+                                .or_insert_with(|| Self::make_default_widget_graph(&wname));
+                            self.widget_bp_state.allow_viewport = false;
+                            blueprint_editor::draw_blueprint_editor(
+                                ui,
+                                wgraph,
+                                &mut self.widget_bp_state,
+                                &self.ctx,
+                            );
+                        }
+                    }
+                    self.handle_pending_widget_graph_event();
+                    if let Some(next_w) = switched_to {
+                        self.open_editor_tab(EditorTab::WidgetBlueprint(next_w));
+                    }
+                    if create_new_widget {
+                        let new_name = self.create_and_open_widget();
+                        self.open_editor_tab(EditorTab::WidgetBlueprint(new_name));
+                    }
+                    if pop_os {
+                        self.pending_popouts.push(DetachablePanel::UiDesigner);
+                    }
+                }
+                EditorTab::EngineSettings => {
+                    self.draw_engine_settings_body(ui);
+                }
+                EditorTab::MaterialEditor => {
+                    let mut pop_os = false;
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        if ui.small_button("Pop Out (OS)").clicked() {
+                            pop_os = true;
+                        }
+                    });
+                    material_editor::draw_material_editor(
+                        ui,
+                        &mut self.mat_editor_state,
+                        self.selected_entity,
+                        &self.ctx,
+                    );
+                    if pop_os {
+                        self.pending_popouts.push(DetachablePanel::MaterialEditor);
+                    }
+                }
+                EditorTab::MetaSound => {
+                    let empty_samples = std::collections::HashMap::new();
+                    metasound::draw_metasound_editor(
+                        ui,
+                        &mut self.metasound_state,
+                        &self.audio_mixer,
+                        &empty_samples,
+                    );
+                }
+                EditorTab::NiagaraVfx => {
+                    self.draw_niagara_editor_body(ui);
+                }
+                EditorTab::AnimBlueprint => {
+                    self.draw_abp_editor_body(ui);
+                }
+                EditorTab::StaticMeshEditor(ref mesh_name) => {
+                    self.draw_static_mesh_editor_body(ui, mesh_name);
+                }
+                EditorTab::BehaviorTree => {
+                    self.draw_behavior_tree_editor_body(ui);
+                }
+            });
+    }
+}

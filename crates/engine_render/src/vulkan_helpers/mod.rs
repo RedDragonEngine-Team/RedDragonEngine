@@ -1,0 +1,765 @@
+//! Low-Level Vulkan 1.3 Resource Builders (Swapchain, Pipelines, Buffers, Textures, Shadow Atlas & Demo Plates).
+
+use crate::shaders::{compile_wgsl_to_spirv, EGUI_WGSL, SCENE_WGSL, SHADOW_WGSL, SKY_WGSL};
+use crate::vulkan_renderer::{GpuBuffer, ObjectPush, UiVertex, SHADOW_MAP_SIZE};
+use anyhow::Result;
+use ash::vk;
+use engine_core::mesh::Vertex;
+
+mod textures_extra;
+pub(crate) use textures_extra::{create_prerendered_pipeline, create_rgba_texture, generate_demo_prerendered_mansion_plates};
+
+pub(crate) unsafe fn find_memory_type(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    type_filter: u32,
+    props: vk::MemoryPropertyFlags,
+) -> Result<u32> {
+    let mem = instance.get_physical_device_memory_properties(pd);
+    for i in 0..mem.memory_type_count {
+        if (type_filter & (1 << i)) != 0
+            && mem.memory_types[i as usize].property_flags.contains(props)
+        {
+            return Ok(i);
+        }
+    }
+    anyhow::bail!("Failed to find suitable Vulkan memory type")
+}
+
+pub(crate) unsafe fn create_buffer(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    size: vk::DeviceSize,
+    usage: vk::BufferUsageFlags,
+) -> Result<GpuBuffer> {
+    let size = size.max(16);
+    let buffer = device.create_buffer(
+        &vk::BufferCreateInfo::default()
+            .size(size)
+            .usage(usage)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE),
+        None,
+    )?;
+    let req = device.get_buffer_memory_requirements(buffer);
+    let mem_type = find_memory_type(
+        instance,
+        pd,
+        req.memory_type_bits,
+        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+    )?;
+    let memory = device.allocate_memory(
+        &vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(mem_type),
+        None,
+    )?;
+    device.bind_buffer_memory(buffer, memory, 0)?;
+    Ok(GpuBuffer { buffer, memory, size })
+}
+
+pub(crate) unsafe fn upload_to_buffer(device: &ash::Device, buf: &GpuBuffer, data: &[u8]) -> Result<()> {
+    let ptr = device.map_memory(buf.memory, 0, data.len() as vk::DeviceSize, vk::MemoryMapFlags::empty())?;
+    std::ptr::copy_nonoverlapping(data.as_ptr(), ptr as *mut u8, data.len());
+    device.unmap_memory(buf.memory);
+    Ok(())
+}
+
+pub(crate) unsafe fn destroy_buffer(device: &ash::Device, buf: GpuBuffer) {
+    device.destroy_buffer(buf.buffer, None);
+    device.free_memory(buf.memory, None);
+}
+
+pub(crate) type SwapchainBundle = (
+    vk::SwapchainKHR,
+    vk::Format,
+    vk::Extent2D,
+    Vec<vk::Image>,
+    Vec<vk::ImageView>,
+);
+
+pub(crate) type ShadowResourceBundle = (
+    vk::Image,
+    vk::DeviceMemory,
+    vk::ImageView,
+    vk::Sampler,
+    vk::RenderPass,
+    vk::Framebuffer,
+    vk::PipelineLayout,
+    vk::Pipeline,
+);
+
+pub(crate) unsafe fn create_swapchain(
+    surface_loader: &ash::khr::surface::Instance,
+    swapchain_loader: &ash::khr::swapchain::Device,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    surface: vk::SurfaceKHR,
+    width: u32,
+    height: u32,
+) -> Result<SwapchainBundle> {
+    let caps = surface_loader.get_physical_device_surface_capabilities(pd, surface)?;
+    let formats = surface_loader.get_physical_device_surface_formats(pd, surface)?;
+    let fmt = formats
+        .iter()
+        .copied()
+        .find(|f| f.format == vk::Format::B8G8R8A8_UNORM)
+        .unwrap_or(formats[0]);
+
+    let extent = if caps.current_extent.width != u32::MAX {
+        caps.current_extent
+    } else {
+        vk::Extent2D {
+            width: width.clamp(caps.min_image_extent.width, caps.max_image_extent.width),
+            height: height.clamp(caps.min_image_extent.height, caps.max_image_extent.height),
+        }
+    };
+
+    let image_count = (caps.min_image_count + 1).min(if caps.max_image_count > 0 {
+        caps.max_image_count
+    } else {
+        3
+    });
+
+    let sc_info = vk::SwapchainCreateInfoKHR::default()
+        .surface(surface)
+        .min_image_count(image_count)
+        .image_format(fmt.format)
+        .image_color_space(fmt.color_space)
+        .image_extent(extent)
+        .image_array_layers(1)
+        .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC)
+        .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
+        .pre_transform(caps.current_transform)
+        .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
+        .present_mode(vk::PresentModeKHR::FIFO)
+        .clipped(true);
+
+    let swapchain = swapchain_loader.create_swapchain(&sc_info, None)?;
+    let images = swapchain_loader.get_swapchain_images(swapchain)?;
+    let mut views = Vec::with_capacity(images.len());
+    for &img in &images {
+        let view = device.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(img)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(fmt.format)
+                .subresource_range(
+                    vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .level_count(1)
+                        .layer_count(1),
+                ),
+            None,
+        )?;
+        views.push(view);
+    }
+    Ok((swapchain, fmt.format, extent, images, views))
+}
+
+pub(crate) unsafe fn create_depth_resources(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    extent: vk::Extent2D,
+) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
+    let image = device.create_image(
+        &vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(vk::Format::D32_SFLOAT)
+            .extent(vk::Extent3D { width: extent.width, height: extent.height, depth: 1 })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::OPTIMAL)
+            .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT),
+        None,
+    )?;
+    let req = device.get_image_memory_requirements(image);
+    let mem_type = find_memory_type(
+        instance,
+        pd,
+        req.memory_type_bits,
+        vk::MemoryPropertyFlags::DEVICE_LOCAL,
+    )?;
+    let memory = device.allocate_memory(
+        &vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(mem_type),
+        None,
+    )?;
+    device.bind_image_memory(image, memory, 0)?;
+    let view = device.create_image_view(
+        &vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(vk::Format::D32_SFLOAT)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                    .level_count(1)
+                    .layer_count(1),
+            ),
+        None,
+    )?;
+    Ok((image, memory, view))
+}
+
+pub(crate) unsafe fn create_render_pass(device: &ash::Device, color_fmt: vk::Format) -> Result<vk::RenderPass> {
+    let attachments = [
+        vk::AttachmentDescription::default()
+            .format(color_fmt)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .final_layout(vk::ImageLayout::PRESENT_SRC_KHR),
+        vk::AttachmentDescription::default()
+            .format(vk::Format::D32_SFLOAT)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .final_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL),
+    ];
+    let color_ref = [vk::AttachmentReference::default()
+        .attachment(0)
+        .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)];
+    let depth_ref = vk::AttachmentReference::default()
+        .attachment(1)
+        .layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    let subpass = [vk::SubpassDescription::default()
+        .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+        .color_attachments(&color_ref)
+        .depth_stencil_attachment(&depth_ref)];
+    let dep = [vk::SubpassDependency::default()
+        .src_subpass(vk::SUBPASS_EXTERNAL)
+        .dst_subpass(0)
+        .src_stage_mask(
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+        )
+        .dst_stage_mask(
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+        )
+        .dst_access_mask(
+            vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+        )];
+    Ok(device.create_render_pass(
+        &vk::RenderPassCreateInfo::default()
+            .attachments(&attachments)
+            .subpasses(&subpass)
+            .dependencies(&dep),
+        None,
+    )?)
+}
+
+pub(crate) unsafe fn create_framebuffers(
+    device: &ash::Device,
+    render_pass: vk::RenderPass,
+    color_views: &[vk::ImageView],
+    depth_view: vk::ImageView,
+    extent: vk::Extent2D,
+) -> Result<Vec<vk::Framebuffer>> {
+    let mut fbs = Vec::with_capacity(color_views.len());
+    for &cv in color_views {
+        let atts = [cv, depth_view];
+        let fb = device.create_framebuffer(
+            &vk::FramebufferCreateInfo::default()
+                .render_pass(render_pass)
+                .attachments(&atts)
+                .width(extent.width)
+                .height(extent.height)
+                .layers(1),
+            None,
+        )?;
+        fbs.push(fb);
+    }
+    Ok(fbs)
+}
+
+pub(crate) unsafe fn create_scene_pipelines(
+    device: &ash::Device,
+    render_pass: vk::RenderPass,
+    desc_layout: vk::DescriptorSetLayout,
+) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline)> {
+    let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment)?;
+    let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+
+    let stages = [
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vs_mod)
+            .name(c"vs_main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs_mod)
+            .name(c"fs_main"),
+    ];
+
+    let binding = [vk::VertexInputBindingDescription::default()
+        .binding(0)
+        .stride(std::mem::size_of::<Vertex>() as u32)
+        .input_rate(vk::VertexInputRate::VERTEX)];
+    let attrs = [
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(12),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(24),
+        vk::VertexInputAttributeDescription::default()
+            .location(3)
+            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .offset(32),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default()
+        .vertex_binding_descriptions(&binding)
+        .vertex_attribute_descriptions(&attrs);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(true)
+        .depth_write_enable(true)
+        .depth_compare_op(vk::CompareOp::LESS);
+    let blend_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+        .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+        .color_blend_op(vk::BlendOp::ADD)
+        .src_alpha_blend_factor(vk::BlendFactor::ONE)
+        .dst_alpha_blend_factor(vk::BlendFactor::ZERO)
+        .alpha_blend_op(vk::BlendOp::ADD)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+
+    let pc_range = [vk::PushConstantRange::default()
+        .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
+        .offset(0)
+        .size(std::mem::size_of::<ObjectPush>() as u32)];
+    let layouts = [desc_layout];
+    let pipeline_layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&layouts)
+            .push_constant_ranges(&pc_range),
+        None,
+    )?;
+
+    let rast_fill = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .line_width(1.0);
+    let rast_wire = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::LINE)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .line_width(1.0);
+
+    let info_fill = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast_fill)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth)
+        .color_blend_state(&cb)
+        .dynamic_state(&ds)
+        .layout(pipeline_layout)
+        .render_pass(render_pass);
+
+    let info_wire = info_fill.rasterization_state(&rast_wire);
+
+    let pipelines = device
+        .create_graphics_pipelines(vk::PipelineCache::null(), &[info_fill, info_wire], None)
+        .map_err(|(_, e)| anyhow::anyhow!("Scene pipeline creation failed: {:?}", e))?;
+
+    device.destroy_shader_module(vs_mod, None);
+    device.destroy_shader_module(fs_mod, None);
+    Ok((pipeline_layout, pipelines[0], pipelines[1]))
+}
+
+pub(crate) unsafe fn create_sky_pipeline(
+    device: &ash::Device,
+    render_pass: vk::RenderPass,
+    desc_layout: vk::DescriptorSetLayout,
+) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
+    let vs_spv = compile_wgsl_to_spirv(SKY_WGSL, "vs_sky", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(SKY_WGSL, "fs_sky", naga::ShaderStage::Fragment)?;
+    let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+
+    let stages = [
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vs_mod)
+            .name(c"vs_sky"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs_mod)
+            .name(c"fs_sky"),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default();
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .line_width(1.0);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(false)
+        .depth_write_enable(false);
+    let blend_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+
+    let pc_range = [vk::PushConstantRange::default()
+        .stage_flags(vk::ShaderStageFlags::FRAGMENT)
+        .offset(0)
+        .size(64)];
+    let layouts = [desc_layout];
+    let layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&layouts)
+            .push_constant_ranges(&pc_range),
+        None,
+    )?;
+    let info = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth)
+        .color_blend_state(&cb)
+        .dynamic_state(&ds)
+        .layout(layout)
+        .render_pass(render_pass);
+    let pipeline = device
+        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .map_err(|(_, e)| anyhow::anyhow!("Sky pipeline creation failed: {:?}", e))?[0];
+    device.destroy_shader_module(vs_mod, None);
+    device.destroy_shader_module(fs_mod, None);
+    Ok((layout, pipeline))
+}
+
+pub(crate) unsafe fn create_ui_pipeline(
+    device: &ash::Device,
+    render_pass: vk::RenderPass,
+    desc_layout: vk::DescriptorSetLayout,
+) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
+    let vs_spv = compile_wgsl_to_spirv(EGUI_WGSL, "vs_ui", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(EGUI_WGSL, "fs_ui", naga::ShaderStage::Fragment)?;
+    let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+
+    let stages = [
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vs_mod)
+            .name(c"vs_ui"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs_mod)
+            .name(c"fs_ui"),
+    ];
+
+    let binding = [vk::VertexInputBindingDescription::default()
+        .binding(0)
+        .stride(std::mem::size_of::<UiVertex>() as u32)
+        .input_rate(vk::VertexInputRate::VERTEX)];
+    let attrs = [
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(8),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .offset(16),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default()
+        .vertex_binding_descriptions(&binding)
+        .vertex_attribute_descriptions(&attrs);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .line_width(1.0);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(false)
+        .depth_write_enable(false);
+    let blend_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(vk::BlendFactor::ONE)
+        .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+        .color_blend_op(vk::BlendOp::ADD)
+        .src_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_DST_ALPHA)
+        .dst_alpha_blend_factor(vk::BlendFactor::ONE)
+        .alpha_blend_op(vk::BlendOp::ADD)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+
+    let pc_range = [vk::PushConstantRange::default()
+        .stage_flags(vk::ShaderStageFlags::VERTEX)
+        .offset(0)
+        .size(8)];
+    let layouts = [desc_layout];
+    let layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&layouts)
+            .push_constant_ranges(&pc_range),
+        None,
+    )?;
+
+    let info = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth)
+        .color_blend_state(&cb)
+        .dynamic_state(&ds)
+        .layout(layout)
+        .render_pass(render_pass);
+
+    let pipeline = device
+        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .map_err(|(_, e)| anyhow::anyhow!("UI pipeline creation failed: {:?}", e))?[0];
+
+    device.destroy_shader_module(vs_mod, None);
+    device.destroy_shader_module(fs_mod, None);
+    Ok((layout, pipeline))
+}
+
+pub(crate) unsafe fn create_shadow_resources(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+) -> Result<ShadowResourceBundle> {
+    let image = device.create_image(
+        &vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(vk::Format::D32_SFLOAT)
+            .extent(vk::Extent3D {
+                width: SHADOW_MAP_SIZE,
+                height: SHADOW_MAP_SIZE,
+                depth: 1,
+            })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::OPTIMAL)
+            .usage(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED),
+        None,
+    )?;
+    let req = device.get_image_memory_requirements(image);
+    let mem_type = find_memory_type(instance, pd, req.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+    let memory = device.allocate_memory(
+        &vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(mem_type),
+        None,
+    )?;
+    device.bind_image_memory(image, memory, 0)?;
+
+    let view = device.create_image_view(
+        &vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .format(vk::Format::D32_SFLOAT)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                    .level_count(1)
+                    .layer_count(1),
+            ),
+        None,
+    )?;
+
+    let sampler = device.create_sampler(
+        &vk::SamplerCreateInfo::default()
+            .mag_filter(vk::Filter::LINEAR)
+            .min_filter(vk::Filter::LINEAR)
+            .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_BORDER)
+            .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_BORDER)
+            .border_color(vk::BorderColor::FLOAT_OPAQUE_WHITE)
+            .compare_enable(true)
+            .compare_op(vk::CompareOp::LESS_OR_EQUAL),
+        None,
+    )?;
+
+    let depth_att = [vk::AttachmentDescription::default()
+        .format(vk::Format::D32_SFLOAT)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .load_op(vk::AttachmentLoadOp::CLEAR)
+        .store_op(vk::AttachmentStoreOp::STORE)
+        .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+        .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+        .initial_layout(vk::ImageLayout::UNDEFINED)
+        .final_layout(vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL)];
+    let depth_ref = vk::AttachmentReference::default()
+        .attachment(0)
+        .layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    let subpass = [vk::SubpassDescription::default()
+        .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+        .depth_stencil_attachment(&depth_ref)];
+    let deps = [
+        vk::SubpassDependency::default()
+            .src_subpass(vk::SUBPASS_EXTERNAL)
+            .dst_subpass(0)
+            .src_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+            .dst_stage_mask(vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS)
+            .src_access_mask(vk::AccessFlags::SHADER_READ)
+            .dst_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE),
+        vk::SubpassDependency::default()
+            .src_subpass(0)
+            .dst_subpass(vk::SUBPASS_EXTERNAL)
+            .src_stage_mask(vk::PipelineStageFlags::LATE_FRAGMENT_TESTS)
+            .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+            .src_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE)
+            .dst_access_mask(vk::AccessFlags::SHADER_READ),
+    ];
+    let render_pass = device.create_render_pass(
+        &vk::RenderPassCreateInfo::default()
+            .attachments(&depth_att)
+            .subpasses(&subpass)
+            .dependencies(&deps),
+        None,
+    )?;
+
+    let atts = [view];
+    let framebuffer = device.create_framebuffer(
+        &vk::FramebufferCreateInfo::default()
+            .render_pass(render_pass)
+            .attachments(&atts)
+            .width(SHADOW_MAP_SIZE)
+            .height(SHADOW_MAP_SIZE)
+            .layers(1),
+        None,
+    )?;
+
+    let vs_spv = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow", naga::ShaderStage::Vertex)?;
+    let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let stages = [vk::PipelineShaderStageCreateInfo::default()
+        .stage(vk::ShaderStageFlags::VERTEX)
+        .module(vs_mod)
+        .name(c"vs_shadow")];
+    let binding = [vk::VertexInputBindingDescription::default()
+        .binding(0)
+        .stride(std::mem::size_of::<Vertex>() as u32)
+        .input_rate(vk::VertexInputRate::VERTEX)];
+    let attrs = [
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(12),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(24),
+        vk::VertexInputAttributeDescription::default()
+            .location(3)
+            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .offset(32),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default()
+        .vertex_binding_descriptions(&binding)
+        .vertex_attribute_descriptions(&attrs);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .depth_bias_enable(true)
+        .depth_bias_constant_factor(1.25)
+        .depth_bias_slope_factor(1.75)
+        .line_width(1.0);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(true)
+        .depth_write_enable(true)
+        .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+
+    let pc_range = [vk::PushConstantRange::default()
+        .stage_flags(vk::ShaderStageFlags::VERTEX)
+        .offset(0)
+        .size(64)];
+    let pipeline_layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&pc_range),
+        None,
+    )?;
+    let info = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth)
+        .dynamic_state(&ds)
+        .layout(pipeline_layout)
+        .render_pass(render_pass);
+    let pipeline = device
+        .create_graphics_pipelines(vk::PipelineCache::null(), &[info], None)
+        .map_err(|(_, e)| anyhow::anyhow!("Shadow pipeline creation failed: {:?}", e))?[0];
+    device.destroy_shader_module(vs_mod, None);
+
+    Ok((image, memory, view, sampler, render_pass, framebuffer, pipeline_layout, pipeline))
+}
+

@@ -1,0 +1,790 @@
+//! Physical & Functional Material System (beyond PBR).
+//! Combines modern PBR rendering properties with real-world physical & functional surface data
+//! (metal, wood, plastic, iron, paper, dirt, fluid, rock, glass, flesh, rubber).
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PhysicalSurfaceType {
+    Metal,
+    Iron,
+    Wood,
+    Plastic,
+    Paper,
+    Dirt,
+    Fluid,
+    Rock,
+    Glass,
+    Flesh,
+    Rubber,
+    Custom,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhysicalSurfaceProperties {
+    pub surface_type: PhysicalSurfaceType,
+    /// Density in kg/m^3 (e.g. Water=1000, Wood=700, Iron=7874, Rock=2600).
+    pub density_kg_m3: f32,
+    /// Coulomb friction coefficient (0.0..2.0).
+    pub friction: f32,
+    /// Bounciness / restitution (0.0..1.0).
+    pub restitution: f32,
+    /// 0.0 = fireproof, 1.0 = highly flammable (e.g. paper/dry wood).
+    pub flammability: f32,
+    /// Electrical conductivity (0.0..1.0).
+    pub conductivity: f32,
+    /// Structural hardness / bullet & impact penetration resistance (0.0..1.0).
+    pub penetration_resistance: f32,
+    /// Fluid viscosity (only meaningful for `Fluid`, 0.0 = air, 0.001 = water, 1.0 = mud/lava).
+    pub viscosity: f32,
+    /// Surface wetness (0.0..1.0) - dynamically lowers roughness and friction.
+    pub wetness: f32,
+    /// Acoustic/MetaSound impact & footstep tag (e.g. "impact_metal", "footstep_wood").
+    pub acoustic_tag: String,
+}
+
+pub type MatNodeId = Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MaterialBlendMode {
+    #[default]
+    Opaque,
+    Masked,
+    Translucent,
+    Additive,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MaterialShadingModel {
+    #[default]
+    DefaultLit,
+    Unlit,
+    Subsurface,
+    ClearCoat,
+    TwoSidedFoliage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MatPinType {
+    Scalar,
+    Color,
+    Uv,
+    Any,
+}
+
+#[derive(Debug, Clone)]
+pub struct MatPinDef {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub pin_type: MatPinType,
+}
+
+impl MatPinDef {
+    pub const fn new(name: &'static str, label: &'static str, pin_type: MatPinType) -> Self {
+        Self { name, label, pin_type }
+    }
+}
+
+/// Unreal Engine 5-style Material Expression Nodes (evaluated live into PBR + Physical properties).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum MatNodeKind {
+    // Master Output Node
+    MasterOutput,
+
+    // Constants & Exposed Parameters (Material Instance overridable!)
+    ConstantScalar(f32),
+    Constant3Color([f32; 3]),
+    ScalarParam { name: String, value: f32 },
+    VectorParam { name: String, value: [f32; 3] },
+    TextureSample { path: String, uv_tiling: f32 },
+
+    // Math & Color Operations
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Lerp,
+    OneMinus,
+    Clamp { min: f32, max: f32 },
+    Power,
+    Fresnel { exponent: f32, base_reflect: f32 },
+    Desaturate { fraction: f32 },
+    HueShift { degrees: f32 },
+
+    // Procedural, Coordinates & Animated Expressions
+    Time { speed: f32 },
+    Sine,
+    Noise { scale: f32 },
+    CheckerPattern { scale: f32 },
+    Panner { speed_u: f32, speed_v: f32 },
+    TexCoord { u_tiling: f32, v_tiling: f32 },
+}
+
+impl MatNodeKind {
+    pub fn pins(&self) -> (Vec<MatPinDef>, Vec<MatPinDef>) {
+        use MatPinType::*;
+        match self {
+            Self::MasterOutput => (
+                vec![
+                    MatPinDef::new("base_color", "Base Color", Color),
+                    MatPinDef::new("metallic", "Metallic", Scalar),
+                    MatPinDef::new("roughness", "Roughness", Scalar),
+                    MatPinDef::new("emissive", "Emissive Color", Color),
+                    MatPinDef::new("emissive_str", "Emissive Str", Scalar),
+                    MatPinDef::new("opacity", "Opacity", Scalar),
+                    MatPinDef::new("ao", "Ambient Occlusion", Scalar),
+                    MatPinDef::new("wetness", "Wetness (Phys)", Scalar),
+                ],
+                vec![],
+            ),
+            Self::ConstantScalar(_) | Self::ScalarParam { .. } | Self::Time { .. } => {
+                (vec![], vec![MatPinDef::new("out", "Out", Scalar)])
+            }
+            Self::Constant3Color(_) | Self::VectorParam { .. } => (
+                vec![],
+                vec![
+                    MatPinDef::new("rgb", "RGB", Color),
+                    MatPinDef::new("r", "R", Scalar),
+                    MatPinDef::new("g", "G", Scalar),
+                    MatPinDef::new("b", "B", Scalar),
+                ],
+            ),
+            Self::TextureSample { .. } => (
+                vec![MatPinDef::new("uv", "UVs", Uv)],
+                vec![
+                    MatPinDef::new("rgb", "RGB", Color),
+                    MatPinDef::new("r", "R", Scalar),
+                    MatPinDef::new("a", "A", Scalar),
+                ],
+            ),
+            Self::TexCoord { .. } => (vec![], vec![MatPinDef::new("uv", "UV", Uv)]),
+            Self::Panner { .. } => (
+                vec![
+                    MatPinDef::new("uv", "Coord", Uv),
+                    MatPinDef::new("time", "Time", Scalar),
+                ],
+                vec![MatPinDef::new("uv", "UV", Uv)],
+            ),
+            Self::Add | Self::Subtract | Self::Multiply | Self::Divide => (
+                vec![
+                    MatPinDef::new("a", "A", Any),
+                    MatPinDef::new("b", "B", Any),
+                ],
+                vec![MatPinDef::new("out", "Out", Any)],
+            ),
+            Self::Lerp => (
+                vec![
+                    MatPinDef::new("a", "A", Any),
+                    MatPinDef::new("b", "B", Any),
+                    MatPinDef::new("alpha", "Alpha", Scalar),
+                ],
+                vec![MatPinDef::new("out", "Out", Any)],
+            ),
+            Self::OneMinus | Self::Clamp { .. } | Self::Sine => (
+                vec![MatPinDef::new("a", "In", Any)],
+                vec![MatPinDef::new("out", "Out", Any)],
+            ),
+            Self::Power => (
+                vec![
+                    MatPinDef::new("base", "Base", Any),
+                    MatPinDef::new("exp", "Exp", Scalar),
+                ],
+                vec![MatPinDef::new("out", "Out", Any)],
+            ),
+            Self::Fresnel { .. } => (
+                vec![MatPinDef::new("exp", "Exp", Scalar)],
+                vec![MatPinDef::new("out", "Fresnel", Scalar)],
+            ),
+            Self::Desaturate { .. } | Self::HueShift { .. } => (
+                vec![
+                    MatPinDef::new("rgb", "Color", Color),
+                    MatPinDef::new("amount", "Amount", Scalar),
+                ],
+                vec![MatPinDef::new("rgb", "RGB", Color)],
+            ),
+            Self::Noise { .. } | Self::CheckerPattern { .. } => (
+                vec![MatPinDef::new("uv", "UV", Uv)],
+                vec![MatPinDef::new("out", "Mask", Scalar)],
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatNode {
+    pub id: Uuid,
+    pub title: String,
+    pub position: [f32; 2],
+    pub kind: MatNodeKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatLink {
+    pub from_node: Uuid,
+    pub from_pin: String,
+    pub to_node: Uuid,
+    pub to_pin: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatComment {
+    pub id: Uuid,
+    pub title: String,
+    pub position: [f32; 2],
+    pub size: [f32; 2],
+    pub color: [u8; 3],
+}
+
+/// Complete serializable & evaluatable UE5 Material Node Graph.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MaterialGraph {
+    pub nodes: Vec<MatNode>,
+    pub links: Vec<MatLink>,
+    #[serde(default)]
+    pub comments: Vec<MatComment>,
+}
+
+impl MaterialGraph {
+    pub fn add_node(&mut self, title: impl Into<String>, pos: [f32; 2], kind: MatNodeKind) -> Uuid {
+        let id = Uuid::new_v4();
+        self.nodes.push(MatNode {
+            id,
+            title: title.into(),
+            position: pos,
+            kind,
+        });
+        id
+    }
+
+    pub fn connect(&mut self, from_node: Uuid, from_pin: &str, to_node: Uuid, to_pin: &str) {
+        if from_node == to_node {
+            return;
+        }
+        // Single input connection per target pin (UE5 behavior)
+        self.links.retain(|l| !(l.to_node == to_node && l.to_pin == to_pin));
+        self.links.push(MatLink {
+            from_node,
+            from_pin: from_pin.to_string(),
+            to_node,
+            to_pin: to_pin.to_string(),
+        });
+    }
+
+    pub fn disconnect_pin(&mut self, node_id: Uuid, pin_name: &str) {
+        self.links.retain(|l| {
+            !((l.from_node == node_id && l.from_pin == pin_name)
+                || (l.to_node == node_id && l.to_pin == pin_name))
+        });
+    }
+
+    pub fn add_comment(&mut self, title: impl Into<String>, pos: [f32; 2], size: [f32; 2], color: [u8; 3]) -> Uuid {
+        let id = Uuid::new_v4();
+        self.comments.push(MatComment {
+            id,
+            title: title.into(),
+            position: pos,
+            size,
+            color,
+        });
+        id
+    }
+
+    /// Creates a clean default UE5 Material Graph wired to `MasterOutput` matching the Material's current values.
+    pub fn default_for_material(m: &Material) -> Self {
+        let mut g = Self::default();
+        let master = g.add_node(m.name.clone(), [320.0, 40.0], MatNodeKind::MasterOutput);
+        let c_base = g.add_node(
+            "BaseColor",
+            [40.0, 20.0],
+            MatNodeKind::VectorParam {
+                name: "BaseColor".into(),
+                value: [m.base_color[0], m.base_color[1], m.base_color[2]],
+            },
+        );
+        let c_met = g.add_node(
+            "Metallic",
+            [40.0, 130.0],
+            MatNodeKind::ScalarParam { name: "Metallic".into(), value: m.metallic },
+        );
+        let c_rgh = g.add_node(
+            "Roughness",
+            [40.0, 210.0],
+            MatNodeKind::ScalarParam { name: "Roughness".into(), value: m.roughness },
+        );
+        g.connect(c_base, "rgb", master, "base_color");
+        g.connect(c_met, "out", master, "metallic");
+        g.connect(c_rgh, "out", master, "roughness");
+        if m.emissive_strength > 0.01 {
+            let c_em = g.add_node(
+                "EmissiveColor",
+                [40.0, 290.0],
+                MatNodeKind::VectorParam { name: "EmissiveColor".into(), value: m.emissive },
+            );
+            let c_es = g.add_node(
+                "EmissiveStrength",
+                [40.0, 390.0],
+                MatNodeKind::ScalarParam { name: "EmissiveStrength".into(), value: m.emissive_strength },
+            );
+            g.connect(c_em, "rgb", master, "emissive");
+            g.connect(c_es, "out", master, "emissive_str");
+        }
+        g.add_comment("Base PBR Parameters", [22.0, -14.0], [225.0, 290.0], [46, 118, 82]);
+        g
+    }
+
+    fn eval_node_rgb(&self, node_id: Uuid, pin: &str, time_secs: f32, depth: usize) -> Option<[f32; 3]> {
+        if depth > 24 {
+            return None;
+        }
+        let node = self.nodes.iter().find(|n| n.id == node_id)?;
+        match &node.kind {
+            MatNodeKind::ConstantScalar(v) => Some([*v, *v, *v]),
+            MatNodeKind::ScalarParam { value, .. } => Some([*value, *value, *value]),
+            MatNodeKind::Constant3Color(rgb) | MatNodeKind::VectorParam { value: rgb, .. } => {
+                match pin {
+                    "r" => Some([rgb[0], rgb[0], rgb[0]]),
+                    "g" => Some([rgb[1], rgb[1], rgb[1]]),
+                    "b" => Some([rgb[2], rgb[2], rgb[2]]),
+                    _ => Some(*rgb),
+                }
+            }
+            MatNodeKind::TextureSample { .. } => {
+                // Procedural preview tint when sampled inside graph
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let p = ((uv[0] * 6.0).sin() * (uv[1] * 6.0).cos() * 0.12 + 0.88).clamp(0.0, 1.0);
+                Some([p, p, p])
+            }
+            MatNodeKind::TexCoord { u_tiling, v_tiling } => Some([*u_tiling * 0.5, *v_tiling * 0.5, 0.0]),
+            MatNodeKind::Panner { speed_u, speed_v } => {
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let t = self.eval_input_scalar(node_id, "time", time_secs, depth + 1).unwrap_or(time_secs);
+                Some([(uv[0] + speed_u * t).fract(), (uv[1] + speed_v * t).fract(), 0.0])
+            }
+            MatNodeKind::Time { speed } => {
+                let t = time_secs * *speed;
+                Some([t, t, t])
+            }
+            MatNodeKind::Sine => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([time_secs; 3]);
+                Some([a[0].sin() * 0.5 + 0.5, a[1].sin() * 0.5 + 0.5, a[2].sin() * 0.5 + 0.5])
+            }
+            MatNodeKind::Noise { scale } => {
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let v = (((uv[0] * scale).sin() * (uv[1] * scale).cos()) * 0.5 + 0.5).clamp(0.0, 1.0);
+                Some([v, v, v])
+            }
+            MatNodeKind::CheckerPattern { scale } => {
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let c = (((uv[0] * scale).floor() as i32 + (uv[1] * scale).floor() as i32) & 1) as f32;
+                Some([c, c, c])
+            }
+            MatNodeKind::Add => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0] + b[0], a[1] + b[1], a[2] + b[2]])
+            }
+            MatNodeKind::Subtract => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0] - b[0], a[1] - b[1], a[2] - b[2]])
+            }
+            MatNodeKind::Multiply => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                Some([a[0] * b[0], a[1] * b[1], a[2] * b[2]])
+            }
+            MatNodeKind::Divide => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                Some([
+                    if b[0].abs() > 1e-5 { a[0] / b[0] } else { 0.0 },
+                    if b[1].abs() > 1e-5 { a[1] / b[1] } else { 0.0 },
+                    if b[2].abs() > 1e-5 { a[2] / b[2] } else { 0.0 },
+                ])
+            }
+            MatNodeKind::Lerp => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                let t = self.eval_input_scalar(node_id, "alpha", time_secs, depth + 1).unwrap_or(0.5).clamp(0.0, 1.0);
+                Some([
+                    a[0] + (b[0] - a[0]) * t,
+                    a[1] + (b[1] - a[1]) * t,
+                    a[2] + (b[2] - a[2]) * t,
+                ])
+            }
+            MatNodeKind::OneMinus => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([1.0 - a[0], 1.0 - a[1], 1.0 - a[2]])
+            }
+            MatNodeKind::Clamp { min, max } => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].clamp(*min, *max), a[1].clamp(*min, *max), a[2].clamp(*min, *max)])
+            }
+            MatNodeKind::Power => {
+                let a = self.eval_input_rgb(node_id, "base", time_secs, depth + 1).unwrap_or([0.5; 3]);
+                let e = self.eval_input_scalar(node_id, "exp", time_secs, depth + 1).unwrap_or(2.0);
+                Some([a[0].max(0.0).powf(e), a[1].max(0.0).powf(e), a[2].max(0.0).powf(e)])
+            }
+            MatNodeKind::Fresnel { exponent, base_reflect } => {
+                let exp = self.eval_input_scalar(node_id, "exp", time_secs, depth + 1).unwrap_or(*exponent);
+                let f = (base_reflect + (1.0 - base_reflect) * 0.45_f32.powf(exp.max(0.1))).clamp(0.0, 1.0);
+                Some([f, f, f])
+            }
+            MatNodeKind::Desaturate { fraction } => {
+                let c = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.5; 3]);
+                let f = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*fraction).clamp(0.0, 1.0);
+                let luma = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+                Some([
+                    c[0] + (luma - c[0]) * f,
+                    c[1] + (luma - c[1]) * f,
+                    c[2] + (luma - c[2]) * f,
+                ])
+            }
+            MatNodeKind::HueShift { degrees } => {
+                let c = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.8, 0.2, 0.2]);
+                let deg = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*degrees);
+                let rad = deg.to_radians();
+                let cos_a = rad.cos();
+                let sin_a = rad.sin();
+                let r = (c[0] * (cos_a + (1.0 - cos_a) / 3.0)
+                    + c[1] * ((1.0 - cos_a) / 3.0 - (1.0 / 3.0_f32).sqrt() * sin_a)
+                    + c[2] * ((1.0 - cos_a) / 3.0 + (1.0 / 3.0_f32).sqrt() * sin_a))
+                    .clamp(0.0, 1.0);
+                let g = (c[0] * ((1.0 - cos_a) / 3.0 + (1.0 / 3.0_f32).sqrt() * sin_a)
+                    + c[1] * (cos_a + (1.0 - cos_a) / 3.0)
+                    + c[2] * ((1.0 - cos_a) / 3.0 - (1.0 / 3.0_f32).sqrt() * sin_a))
+                    .clamp(0.0, 1.0);
+                let b = (c[0] * ((1.0 - cos_a) / 3.0 - (1.0 / 3.0_f32).sqrt() * sin_a)
+                    + c[1] * ((1.0 - cos_a) / 3.0 + (1.0 / 3.0_f32).sqrt() * sin_a)
+                    + c[2] * (cos_a + (1.0 - cos_a) / 3.0))
+                    .clamp(0.0, 1.0);
+                Some([r, g, b])
+            }
+            MatNodeKind::MasterOutput => None,
+        }
+    }
+
+    fn eval_input_rgb(&self, to_node: Uuid, to_pin: &str, time_secs: f32, depth: usize) -> Option<[f32; 3]> {
+        let link = self.links.iter().find(|l| l.to_node == to_node && l.to_pin == to_pin)?;
+        self.eval_node_rgb(link.from_node, &link.from_pin, time_secs, depth)
+    }
+
+    fn eval_input_scalar(&self, to_node: Uuid, to_pin: &str, time_secs: f32, depth: usize) -> Option<f32> {
+        self.eval_input_rgb(to_node, to_pin, time_secs, depth).map(|c| c[0])
+    }
+
+    /// Evaluates the Material Graph into the target `Material` PBR + Physical properties!
+    pub fn evaluate_into_material(&self, mat: &mut Material, time_secs: f32) {
+        let Some(master) = self.nodes.iter().find(|n| matches!(n.kind, MatNodeKind::MasterOutput)) else {
+            return;
+        };
+        let mid = master.id;
+        if let Some(rgb) = self.eval_input_rgb(mid, "base_color", time_secs, 0) {
+            mat.base_color = [rgb[0].clamp(0.0, 1.0), rgb[1].clamp(0.0, 1.0), rgb[2].clamp(0.0, 1.0), mat.opacity];
+        }
+        // If BaseColor is directly linked from a TextureSample, also sync `albedo_texture`!
+        if let Some(link) = self.links.iter().find(|l| l.to_node == mid && l.to_pin == "base_color") {
+            if let Some(MatNodeKind::TextureSample { path, .. }) =
+                self.nodes.iter().find(|n| n.id == link.from_node).map(|n| &n.kind)
+            {
+                if !path.is_empty() {
+                    mat.albedo_texture = Some(path.clone());
+                }
+            }
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "metallic", time_secs, 0) {
+            mat.metallic = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "roughness", time_secs, 0) {
+            mat.roughness = v.clamp(0.04, 1.0);
+        }
+        if let Some(rgb) = self.eval_input_rgb(mid, "emissive", time_secs, 0) {
+            mat.emissive = [rgb[0].clamp(0.0, 1.0), rgb[1].clamp(0.0, 1.0), rgb[2].clamp(0.0, 1.0)];
+            if mat.emissive_strength <= 0.01 && (rgb[0] + rgb[1] + rgb[2]) > 0.02 {
+                mat.emissive_strength = 1.0;
+            }
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "emissive_str", time_secs, 0) {
+            mat.emissive_strength = v.clamp(0.0, 16.0);
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "opacity", time_secs, 0) {
+            mat.opacity = v.clamp(0.02, 1.0);
+            mat.base_color[3] = mat.opacity;
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "ao", time_secs, 0) {
+            mat.ambient_occlusion = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = self.eval_input_scalar(mid, "wetness", time_secs, 0) {
+            mat.physical.wetness = v.clamp(0.0, 1.0);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Material {
+    pub id: Uuid,
+    pub name: String,
+    /// RGBA base color (linear/sRGB).
+    pub base_color: [f32; 4],
+    pub metallic: f32,
+    pub roughness: f32,
+    pub emissive: [f32; 3],
+    pub emissive_strength: f32,
+    pub ambient_occlusion: f32,
+    pub opacity: f32,
+    pub double_sided: bool,
+    /// UE5 Blend Mode & Shading Model
+    #[serde(default)]
+    pub blend_mode: MaterialBlendMode,
+    #[serde(default)]
+    pub shading_model: MaterialShadingModel,
+    /// If set, this Material is a UE5 Material Instance (`MI_*`) inheriting from `parent_material`.
+    #[serde(default)]
+    pub parent_material: Option<String>,
+    /// Optional texture asset paths/IDs.
+    pub albedo_texture: Option<String>,
+    pub normal_texture: Option<String>,
+    pub metallic_roughness_texture: Option<String>,
+    pub emissive_texture: Option<String>,
+    /// Physical & functional properties beyond visual PBR.
+    pub physical: PhysicalSurfaceProperties,
+    /// Optional retro PS1 material override (e.g. nearest filtering / affine feel).
+    pub retro_nearest_filter: bool,
+    /// Interactive UE5 Material Expression Graph.
+    #[serde(default)]
+    pub graph: MaterialGraph,
+}
+
+impl Material {
+    pub fn preset(name: impl Into<String>, surface: PhysicalSurfaceType) -> Self {
+        let name = name.into();
+        match surface {
+            PhysicalSurfaceType::Metal => Self::build(name, [0.78, 0.80, 0.84, 1.0], 0.95, 0.25, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 7800.0, friction: 0.42, restitution: 0.35,
+                flammability: 0.0, conductivity: 0.95, penetration_resistance: 0.9, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "metal".into(),
+            }),
+            PhysicalSurfaceType::Iron => Self::build(name, [0.42, 0.43, 0.45, 1.0], 0.90, 0.48, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 7874.0, friction: 0.50, restitution: 0.25,
+                flammability: 0.0, conductivity: 0.85, penetration_resistance: 0.95, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "iron".into(),
+            }),
+            PhysicalSurfaceType::Wood => Self::build(name, [0.48, 0.31, 0.17, 1.0], 0.0, 0.72, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 700.0, friction: 0.62, restitution: 0.22,
+                flammability: 0.75, conductivity: 0.02, penetration_resistance: 0.45, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "wood".into(),
+            }),
+            PhysicalSurfaceType::Plastic => Self::build(name, [0.85, 0.22, 0.22, 1.0], 0.0, 0.35, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 1150.0, friction: 0.38, restitution: 0.45,
+                flammability: 0.60, conductivity: 0.0, penetration_resistance: 0.30, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "plastic".into(),
+            }),
+            PhysicalSurfaceType::Paper => Self::build(name, [0.93, 0.91, 0.85, 1.0], 0.0, 0.92, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 800.0, friction: 0.55, restitution: 0.05,
+                flammability: 0.98, conductivity: 0.0, penetration_resistance: 0.02, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "paper".into(),
+            }),
+            PhysicalSurfaceType::Dirt => Self::build(name, [0.36, 0.27, 0.19, 1.0], 0.0, 0.95, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 1500.0, friction: 0.85, restitution: 0.05,
+                flammability: 0.0, conductivity: 0.05, penetration_resistance: 0.35, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "dirt".into(),
+            }),
+            PhysicalSurfaceType::Fluid => {
+                let mut m = Self::build(name, [0.12, 0.45, 0.68, 0.72], 0.0, 0.06, PhysicalSurfaceProperties {
+                    surface_type: surface, density_kg_m3: 1000.0, friction: 0.05, restitution: 0.0,
+                    flammability: 0.0, conductivity: 0.40, penetration_resistance: 0.05, viscosity: 0.01, wetness: 1.0,
+                    acoustic_tag: "fluid".into(),
+                });
+                m.opacity = 0.72;
+                m
+            }
+            PhysicalSurfaceType::Rock => Self::build(name, [0.46, 0.45, 0.43, 1.0], 0.0, 0.86, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 2650.0, friction: 0.78, restitution: 0.15,
+                flammability: 0.0, conductivity: 0.01, penetration_resistance: 0.92, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "rock".into(),
+            }),
+            PhysicalSurfaceType::Glass => {
+                let mut m = Self::build(name, [0.85, 0.94, 0.98, 0.35], 0.0, 0.05, PhysicalSurfaceProperties {
+                    surface_type: surface, density_kg_m3: 2500.0, friction: 0.25, restitution: 0.20,
+                    flammability: 0.0, conductivity: 0.0, penetration_resistance: 0.18, viscosity: 0.0, wetness: 0.0,
+                    acoustic_tag: "glass".into(),
+                });
+                m.opacity = 0.35;
+                m
+            }
+            PhysicalSurfaceType::Flesh => Self::build(name, [0.76, 0.56, 0.47, 1.0], 0.0, 0.58, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 1050.0, friction: 0.65, restitution: 0.10,
+                flammability: 0.20, conductivity: 0.25, penetration_resistance: 0.15, viscosity: 0.0, wetness: 0.1,
+                acoustic_tag: "flesh".into(),
+            }),
+            PhysicalSurfaceType::Rubber => Self::build(name, [0.14, 0.14, 0.15, 1.0], 0.0, 0.65, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 1100.0, friction: 1.15, restitution: 0.82,
+                flammability: 0.45, conductivity: 0.0, penetration_resistance: 0.35, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "rubber".into(),
+            }),
+            PhysicalSurfaceType::Custom => Self::build(name, [0.75, 0.75, 0.75, 1.0], 0.0, 0.5, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 1000.0, friction: 0.5, restitution: 0.2,
+                flammability: 0.0, conductivity: 0.0, penetration_resistance: 0.5, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "default".into(),
+            }),
+        }
+    }
+
+    fn build(
+        name: String,
+        base_color: [f32; 4],
+        metallic: f32,
+        roughness: f32,
+        physical: PhysicalSurfaceProperties,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name,
+            base_color,
+            metallic,
+            roughness,
+            emissive: [0.0, 0.0, 0.0],
+            emissive_strength: 0.0,
+            ambient_occlusion: 1.0,
+            opacity: base_color[3],
+            double_sided: false,
+            blend_mode: if base_color[3] < 0.99 {
+                MaterialBlendMode::Translucent
+            } else {
+                MaterialBlendMode::Opaque
+            },
+            shading_model: MaterialShadingModel::DefaultLit,
+            parent_material: None,
+            albedo_texture: None,
+            normal_texture: None,
+            metallic_roughness_texture: None,
+            emissive_texture: None,
+            physical,
+            retro_nearest_filter: false,
+            graph: MaterialGraph::default(),
+        }
+    }
+
+    /// Ensures this Material has a populated UE5 Material Expression Graph.
+    pub fn ensure_default_graph(&mut self) {
+        if self.graph.nodes.is_empty() {
+            self.graph = MaterialGraph::default_for_material(self);
+        }
+    }
+
+    /// Evaluates the Material's node graph live into its PBR + Physical properties.
+    pub fn evaluate_graph(&mut self, time_secs: f32) {
+        if !self.graph.nodes.is_empty() {
+            let g = self.graph.clone();
+            g.evaluate_into_material(self, time_secs);
+        }
+    }
+
+    /// Creates a UE5 Material Instance (`MI_*`) inheriting this Material's graph and properties.
+    pub fn create_instance(&self, instance_name: impl Into<String>) -> Self {
+        let mut inst = self.clone();
+        inst.id = Uuid::new_v4();
+        inst.name = instance_name.into();
+        inst.parent_material = Some(self.name.clone());
+        inst.ensure_default_graph();
+        inst
+    }
+
+    /// Effective roughness adjusted for dynamic wetness.
+    pub fn effective_roughness(&self) -> f32 {
+        (self.roughness * (1.0 - 0.75 * self.physical.wetness)).clamp(0.04, 1.0)
+    }
+
+    /// Effective friction adjusted for dynamic wetness.
+    pub fn effective_friction(&self) -> f32 {
+        (self.physical.friction * (1.0 - 0.5 * self.physical.wetness)).max(0.02)
+    }
+}
+
+/// Central material library supporting deduplication and fast lookup by name or UUID.
+#[derive(Default)]
+pub struct MaterialLibrary {
+    materials: HashMap<String, Material>,
+}
+
+impl MaterialLibrary {
+    pub fn with_defaults() -> Self {
+        let mut lib = Self::default();
+        for (name, st) in [
+            ("default", PhysicalSurfaceType::Custom),
+            ("metal", PhysicalSurfaceType::Metal),
+            ("iron", PhysicalSurfaceType::Iron),
+            ("wood", PhysicalSurfaceType::Wood),
+            ("plastic", PhysicalSurfaceType::Plastic),
+            ("paper", PhysicalSurfaceType::Paper),
+            ("dirt", PhysicalSurfaceType::Dirt),
+            ("fluid", PhysicalSurfaceType::Fluid),
+            ("rock", PhysicalSurfaceType::Rock),
+            ("glass", PhysicalSurfaceType::Glass),
+            ("flesh", PhysicalSurfaceType::Flesh),
+            ("rubber", PhysicalSurfaceType::Rubber),
+        ] {
+            lib.insert(Material::preset(name, st));
+        }
+        lib
+    }
+
+    pub fn insert(&mut self, mat: Material) {
+        self.materials.insert(mat.name.clone(), mat);
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Material> {
+        self.materials.get(name)
+    }
+
+    pub fn get_mut(&mut self, name: &str) -> Option<&mut Material> {
+        self.materials.get_mut(name)
+    }
+
+    pub fn remove(&mut self, name: &str) -> Option<Material> {
+        self.materials.remove(name)
+    }
+
+    pub fn list(&self) -> Vec<&Material> {
+        let mut v: Vec<_> = self.materials.values().collect();
+        v.sort_by(|a, b| a.name.cmp(&b.name));
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ue5_material_graph_evaluation_and_instances() {
+        let mut mat = Material::preset("M_HeroArmor", PhysicalSurfaceType::Metal);
+        let mut g = MaterialGraph::default();
+        let master = g.add_node("M_HeroArmor", [360.0, 40.0], MatNodeKind::MasterOutput);
+        let col_a = g.add_node("Red", [20.0, 20.0], MatNodeKind::Constant3Color([1.0, 0.0, 0.0]));
+        let col_b = g.add_node("Blue", [20.0, 100.0], MatNodeKind::Constant3Color([0.0, 0.0, 1.0]));
+        let alpha = g.add_node("Mix", [20.0, 180.0], MatNodeKind::ScalarParam { name: "Mix".into(), value: 0.5 });
+        let lerp = g.add_node("Lerp", [180.0, 60.0], MatNodeKind::Lerp);
+        let r_in = g.add_node("Smoothness", [20.0, 260.0], MatNodeKind::ConstantScalar(0.8));
+        let one_minus = g.add_node("1-x", [180.0, 260.0], MatNodeKind::OneMinus);
+
+        g.connect(col_a, "rgb", lerp, "a");
+        g.connect(col_b, "rgb", lerp, "b");
+        g.connect(alpha, "out", lerp, "alpha");
+        g.connect(lerp, "out", master, "base_color");
+        g.connect(r_in, "out", one_minus, "a");
+        g.connect(one_minus, "out", master, "roughness");
+        mat.graph = g;
+
+        mat.evaluate_graph(0.0);
+        assert!((mat.base_color[0] - 0.5).abs() < 1e-4);
+        assert!((mat.base_color[2] - 0.5).abs() < 1e-4);
+        assert!((mat.roughness - 0.2).abs() < 1e-4);
+
+        let inst = mat.create_instance("MI_HeroArmor_Gold");
+        assert_eq!(inst.parent_material.as_deref(), Some("M_HeroArmor"));
+        assert!(!inst.graph.nodes.is_empty());
+    }
+}

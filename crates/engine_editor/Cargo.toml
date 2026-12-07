@@ -1,0 +1,31 @@
+[package]
+name = "engine_editor"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "engine-editor"
+path = "src/main.rs"
+
+[dependencies]
+engine_core.workspace = true
+engine_render.workspace = true
+engine_physics.workspace = true
+engine_animation.workspace = true
+engine_audio.workspace = true
+engine_assets.workspace = true
+engine_ui.workspace = true
+engine_scripting.workspace = true
+engine_gameplay.workspace = true
+engine_world.workspace = true
+engine_ai.workspace = true
+plugin_prerendered_bg.workspace = true
+plugin_survival_horror.workspace = true
+winit.workspace = true
+image.workspace = true
+egui.workspace = true
+glam.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
