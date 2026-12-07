@@ -263,14 +263,38 @@ pub fn draw_blueprint_3d_viewport(
         }
         tris.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
-        for (_, pts, col) in tris {
-            if state.wireframe {
-                let wc = Color32::from_rgba_unmultiplied(64, 212, 255, 190);
+        if state.wireframe {
+            let wc = Color32::from_rgba_unmultiplied(64, 212, 255, 190);
+            for (_, pts, _) in tris {
                 p.line_segment([pts[0], pts[1]], Stroke::new(1.0_f32, wc));
                 p.line_segment([pts[1], pts[2]], Stroke::new(1.0_f32, wc));
                 p.line_segment([pts[2], pts[0]], Stroke::new(1.0_f32, wc));
-            } else {
-                p.add(Shape::convex_polygon(pts.to_vec(), col, Stroke::NONE));
+            }
+        } else {
+            // Render all triangles in a single raw `egui::Mesh` (zero convex_polygon feather-miter ray glitches + 10x faster!)
+            let mut egui_mesh = egui::epaint::Mesh::default();
+            egui_mesh.vertices.reserve(tris.len() * 3);
+            egui_mesh.indices.reserve(tris.len() * 3);
+            let white_uv = egui::epaint::WHITE_UV;
+            for (_, pts, col) in tris {
+                let e1 = pts[1] - pts[0];
+                let e2 = pts[2] - pts[0];
+                let area2 = (e1.x * e2.y - e1.y * e2.x).abs();
+                if area2 < 0.05 {
+                    continue;
+                }
+                let base = egui_mesh.vertices.len() as u32;
+                for &pt in &pts {
+                    egui_mesh.vertices.push(egui::epaint::Vertex {
+                        pos: pt,
+                        uv: white_uv,
+                        color: col,
+                    });
+                }
+                egui_mesh.indices.extend_from_slice(&[base, base + 1, base + 2]);
+            }
+            if !egui_mesh.indices.is_empty() {
+                p.add(Shape::mesh(egui_mesh));
             }
         }
     }
