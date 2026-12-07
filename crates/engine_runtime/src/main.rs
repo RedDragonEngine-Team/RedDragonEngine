@@ -7,13 +7,13 @@
 //! - `assets/characters/remy/Remy.glb` (Playable Animated Character `Remy_Player`)
 
 use engine_animation::{apply_cpu_skinning, sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
-use engine_assets::import_gltf;
+use engine_assets::{import_gltf, import_gltf_animations_for_skeleton};
 use engine_audio::LiveAudioMixer;
 use engine_core::hooks::core_hooks;
 use engine_core::material::{Material, PhysicalSurfaceType};
 use engine_core::mesh::MeshData;
 use engine_core::plugin::PluginManager;
-use engine_core::world::{Entity, Transform, World};
+use engine_core::world::{Entity, EntityId, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
@@ -66,6 +66,16 @@ impl Default for GameRuntimeConfig {
     }
 }
 
+struct RuntimeZombie {
+    entity_id: EntityId,
+    parts: Vec<(String, MeshData)>,
+    skel: Skeleton,
+    clips: BTreeMap<String, AnimationClip>,
+    anim_time: f32,
+    walk_speed: f32,
+    aggro_range: f32,
+}
+
 struct StandaloneGame {
     window: Option<Arc<Window>>,
     renderer: Option<VulkanRenderer>,
@@ -82,6 +92,8 @@ struct StandaloneGame {
     remy_clips: BTreeMap<String, AnimationClip>,
     remy_parts: Vec<(String, MeshData)>,
     remy_dir: Option<PathBuf>,
+    zombie_dir: Option<PathBuf>,
+    zombies: Vec<RuntimeZombie>,
     _audio: Arc<LiveAudioMixer>,
     camera: Camera,
     keys: HashSet<KeyCode>,
@@ -98,6 +110,14 @@ impl StandaloneGame {
             PathBuf::from("assets/characters/remy"),
         ];
         candidates.into_iter().find(|p| p.join("Remy.glb").exists())
+    }
+
+    fn resolve_zombie_dir(base_dir: &Path) -> Option<PathBuf> {
+        let candidates = [
+            base_dir.join("assets/characters/zombie"),
+            PathBuf::from("assets/characters/zombie"),
+        ];
+        candidates.into_iter().find(|p| p.join("Zombie.glb").exists())
     }
 
     fn new(scene_path: PathBuf) -> Self {
@@ -206,7 +226,41 @@ impl StandaloneGame {
             }
         }
 
-        // 5. Load Animated Remy Rig if Remy_Player is in the packaged scene
+        // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and activate Remy_Player!
+        let mut player_ctrl = PlayerController::default();
+        let start_tf = {
+            let mut w = ctx.world.write();
+            let mut found: Option<(Vec3, Quat)> = None;
+            for e in w.entities.values_mut() {
+                if e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart") {
+                    if found.is_none() {
+                        let mut p = e.transform.position;
+                        p.y = (p.y - 0.9).max(0.0);
+                        found = Some((p, e.transform.rotation));
+                    }
+                    e.active = false;
+                }
+            }
+            let player_root = w.find_by_name("Remy_Player").map(|e| e.id);
+            for e in w.entities.values_mut() {
+                let is_player_root = player_root.is_some_and(|pid| e.id == pid);
+                let is_player_child = player_root.is_some_and(|pid| e.parent == Some(pid));
+                if e.name == "Remy_Pistol" {
+                    e.active = false;
+                } else if is_player_root || is_player_child || e.tags.iter().any(|t| t == "RemyPart") {
+                    e.active = true;
+                }
+            }
+            found
+        };
+        if let Some((pos, rot)) = start_tf {
+            let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
+            player_ctrl.position = pos;
+            player_ctrl.yaw = yaw;
+            player_ctrl.cam_yaw = yaw;
+        }
+
+        // 6. Load Animated Remy Rig if Remy_Player is in the packaged scene
         let remy_dir = Self::resolve_remy_dir(&base_dir);
         let mut remy_skel = None;
         let mut remy_sm = None;
@@ -215,6 +269,12 @@ impl StandaloneGame {
         if let Some(ref rdir) = remy_dir {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
                 if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")) {
+                    {
+                        let mut mats = ctx.materials.write();
+                        for m in &bundle.materials {
+                            mats.insert(m.clone());
+                        }
+                    }
                     if let Some(skel) = bundle.skeletons.into_iter().next() {
                         let mut sm = AnimStateMachine::new("Idle");
                         for mut clip in bundle.animations {
@@ -229,13 +289,123 @@ impl StandaloneGame {
                             sm.state_clips.insert(cname.clone(), cname.clone());
                             remy_clips.insert(cname, clip);
                         }
+                        // Load FastRun.glb if present
+                        let run_path = rdir.join("FastRun.glb");
+                        if run_path.exists() {
+                            if let Ok(extra) = import_gltf_animations_for_skeleton(&run_path, &skel) {
+                                if let Some(mut clip) = extra.into_iter().next() {
+                                    clip.name = "Run".into();
+                                    clip.looping = true;
+                                    sm.state_clips.insert("Run".into(), "Run".into());
+                                    remy_clips.insert("Run".into(), clip);
+                                }
+                            }
+                        }
                         let mut meshes = ctx.meshes.write();
                         for md in bundle.meshes {
+                            // Match exact editor mesh key format `Remy_<mesh.name>`
+                            let key = format!("Remy_{}", md.name);
+                            meshes.insert(key.clone(), md.clone());
                             meshes.insert(md.name.clone(), md.clone());
-                            remy_parts.push((md.name.clone(), md));
+                            remy_parts.push((key, md));
                         }
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
+                    }
+                }
+            }
+        }
+
+        // 7. Load Animated Zombie Enemy Rigs (`BP_ZombieEnemy_*`) if present in the packaged scene
+        let zombie_dir = Self::resolve_zombie_dir(&base_dir);
+        let mut zombies = Vec::new();
+        if let Some(ref zdir) = zombie_dir {
+            let zombie_roots: Vec<EntityId> = {
+                let w = ctx.world.read();
+                w.entities
+                    .values()
+                    .filter(|e| e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy"))
+                    .map(|e| e.id)
+                    .collect()
+            };
+            if !zombie_roots.is_empty() {
+                if let Ok(bundle) = import_gltf(&zdir.join("Zombie.glb")) {
+                    // Register Zombie materials with relative Albedo/Normal texture paths
+                    {
+                        let mut mats = ctx.materials.write();
+                        for mut m in bundle.materials {
+                            let safe_mat: String = m
+                                .name
+                                .chars()
+                                .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                .collect();
+                            let alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
+                            let norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
+                            if alb.exists() {
+                                m.albedo_texture = Some(alb.to_string_lossy().to_string());
+                                m.base_color = [1.0, 1.0, 1.0, 1.0];
+                            }
+                            if norm.exists() {
+                                m.normal_texture = Some(norm.to_string_lossy().to_string());
+                            }
+                            mats.insert(m);
+                        }
+                    }
+
+                    if let Some(skel) = bundle.skeletons.into_iter().next() {
+                        let mut base_clips = BTreeMap::new();
+                        for (fname, canonical, looping) in [
+                            ("ZombieIdle.glb", "Idle", true),
+                            ("ZombieWalk.glb", "Walk", true),
+                            ("ZombieAttack.glb", "Attack", false),
+                        ] {
+                            let cp = zdir.join(fname);
+                            if cp.exists() {
+                                if let Ok(extra) = import_gltf_animations_for_skeleton(&cp, &skel) {
+                                    if let Some(mut clip) = extra.into_iter().next() {
+                                        clip.name = canonical.into();
+                                        clip.looping = looping;
+                                        base_clips.insert(canonical.to_string(), clip);
+                                    }
+                                }
+                            }
+                        }
+                        for c in bundle.animations {
+                            base_clips.entry(c.name.clone()).or_insert(c);
+                        }
+
+                        for (z_idx, root_id) in zombie_roots.into_iter().enumerate() {
+                            let child_mesh_keys: Vec<String> = {
+                                let w = ctx.world.read();
+                                w.entities
+                                    .values()
+                                    .filter(|e| e.parent == Some(root_id))
+                                    .filter_map(|e| e.mesh.clone())
+                                    .collect()
+                            };
+                            let mut parts = Vec::new();
+                            let mut meshes = ctx.meshes.write();
+                            for base_md in &bundle.meshes {
+                                // Match child's exact mesh_id (e.g. `Zombie_1_<mesh.name>`)
+                                let matched_key = child_mesh_keys
+                                    .iter()
+                                    .find(|k| k.ends_with(&base_md.name))
+                                    .cloned()
+                                    .unwrap_or_else(|| format!("Zombie_{}_{}", z_idx + 1, base_md.name));
+                                meshes.insert(matched_key.clone(), base_md.clone());
+                                parts.push((matched_key, base_md.clone()));
+                            }
+                            zombies.push(RuntimeZombie {
+                                entity_id: root_id,
+                                parts,
+                                skel: skel.clone(),
+                                clips: base_clips.clone(),
+                                anim_time: (z_idx as f32) * 0.7,
+                                walk_speed: 1.25,
+                                aggro_range: 11.0,
+                            });
+                        }
+                        ctx.logger.info("Runtime", format!("Loaded {} animated Zombie enemy unit(s)", zombies.len()));
                     }
                 }
             }
@@ -251,12 +421,14 @@ impl StandaloneGame {
             physics,
             blueprints,
             hud,
-            player_ctrl: PlayerController::default(),
+            player_ctrl,
             remy_skel,
             remy_sm,
             remy_clips,
             remy_parts,
             remy_dir,
+            zombie_dir,
+            zombies,
             _audio: audio,
             camera: Camera::default(),
             keys: HashSet::new(),
@@ -290,20 +462,76 @@ impl ApplicationHandler for StandaloneGame {
             let mut renderer = VulkanRenderer::new(win.as_ref(), s.width, s.height)
                 .expect("Failed to init Vulkan 1.3 Runtime");
 
-            // Load Remy diffuse textures if present
-            if let Some(ref rdir) = self.remy_dir {
-                for (mat_name, fname) in [
-                    ("remy_body", "Remy_Body_Diffuse.png"),
-                    ("remy_bottoms", "Remy_Bottoms_Diffuse.png"),
-                    ("remy_hair", "Remy_Hair_Diffuse.png"),
-                    ("remy_shoes", "Remy_Shoes_Diffuse.png"),
-                    ("remy_tops", "Remy_Tops_Diffuse.png"),
-                ] {
-                    let tp = rdir.join(fname);
-                    if tp.exists() {
-                        let _ = renderer.load_material_texture(mat_name, &tp);
+            // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
+            let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
+            {
+                let mut mats = self.ctx.materials.write();
+                let mat_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                for mname in mat_names {
+                    // 1) Remy diffuse + normal maps
+                    if let Some(ref rdir) = self.remy_dir {
+                        let lower = mname.to_lowercase();
+                        let prefix = if lower.contains("body") && !lower.contains("ch10") {
+                            Some("Remy_Body")
+                        } else if lower.contains("top") {
+                            Some("Remy_Top")
+                        } else if lower.contains("bottom") {
+                            Some("Remy_Bottom")
+                        } else if lower.contains("shoe") {
+                            Some("Remy_Shoes")
+                        } else if lower.contains("hair") {
+                            Some("Remy_Hair")
+                        } else {
+                            None
+                        };
+                        if let Some(pref) = prefix {
+                            let diff = rdir.join(format!("{}_Diffuse.png", pref));
+                            let norm = rdir.join(format!("{}_Normal.png", pref));
+                            let alb_opt = diff.exists().then_some(diff);
+                            let norm_opt = norm.exists().then_some(norm);
+                            if alb_opt.is_some() || norm_opt.is_some() {
+                                if let Some(mat) = mats.get_mut(&mname) {
+                                    if let Some(ref p) = alb_opt {
+                                        mat.albedo_texture = Some(p.to_string_lossy().to_string());
+                                    }
+                                    if let Some(ref p) = norm_opt {
+                                        mat.normal_texture = Some(p.to_string_lossy().to_string());
+                                    }
+                                }
+                                pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                                continue;
+                            }
+                        }
+                    }
+
+                    // 2) Zombie or any other material with albedo/normal paths
+                    if let Some(mat) = mats.get(&mname) {
+                        let mut alb_opt = mat.albedo_texture.as_ref().map(PathBuf::from).filter(|p| p.exists());
+                        let mut norm_opt = mat.normal_texture.as_ref().map(PathBuf::from).filter(|p| p.exists());
+                        if alb_opt.is_none() {
+                            if let Some(ref zdir) = self.zombie_dir {
+                                let safe_mat: String = mname
+                                    .chars()
+                                    .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                    .collect();
+                                let z_alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
+                                let z_norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
+                                if z_alb.exists() {
+                                    alb_opt = Some(z_alb);
+                                }
+                                if z_norm.exists() {
+                                    norm_opt = Some(z_norm);
+                                }
+                            }
+                        }
+                        if alb_opt.is_some() || norm_opt.is_some() {
+                            pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                        }
                     }
                 }
+            }
+            if !pbr_batch.is_empty() {
+                let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
             }
 
             if self.config.lock_cursor {
@@ -438,7 +666,13 @@ impl ApplicationHandler for StandaloneGame {
                         e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                     }
                     if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
-                        let target_state = if speed > 0.15 { "Walk" } else { "Idle" };
+                        let target_state = if speed > 5.2 && self.remy_clips.contains_key("Run") {
+                            "Run"
+                        } else if speed > 0.15 {
+                            "Walk"
+                        } else {
+                            "Idle"
+                        };
                         if self.remy_clips.contains_key(target_state) {
                             sm.current_state = target_state.into();
                         }
@@ -459,6 +693,62 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 } else {
                     self.camera.fly_move(fwd, right, 0.0, dt * 8.0);
+                }
+
+                // 1b. Update Animated Zombie Enemies (Chase AI + CPU Skinning)
+                if !self.zombies.is_empty() {
+                    let player_pos = self.player_ctrl.position;
+                    for z in &mut self.zombies {
+                        z.anim_time += dt;
+                        let mut z_pos = {
+                            self.ctx
+                                .world
+                                .read()
+                                .get(z.entity_id)
+                                .map(|e| e.transform.position)
+                                .unwrap_or(Vec3::ZERO)
+                        };
+                        let to_player = Vec3::new(player_pos.x - z_pos.x, 0.0, player_pos.z - z_pos.z);
+                        let dist = to_player.length();
+                        let mut moving = false;
+                        if dist > 1.35 && dist < z.aggro_range {
+                            let dir = to_player / dist;
+                            z_pos += dir * z.walk_speed * dt;
+                            let yaw = dir.x.atan2(dir.z);
+                            if let Some(e) = self.ctx.world.write().get_mut(z.entity_id) {
+                                e.transform.position = z_pos;
+                                e.transform.rotation = Quat::from_rotation_y(yaw);
+                            }
+                            moving = true;
+                        } else if dist <= 1.35 && dist > 0.01 {
+                            let dir = to_player / dist;
+                            let yaw = dir.x.atan2(dir.z);
+                            if let Some(e) = self.ctx.world.write().get_mut(z.entity_id) {
+                                e.transform.rotation = Quat::from_rotation_y(yaw);
+                            }
+                        }
+                        let clip_key = if dist <= 1.45 && z.clips.contains_key("Attack") {
+                            "Attack"
+                        } else if moving && z.clips.contains_key("Walk") {
+                            "Walk"
+                        } else {
+                            "Idle"
+                        };
+                        if let Some(clip) = z.clips.get(clip_key).or_else(|| z.clips.values().next()) {
+                            let norm_t = (z.anim_time / clip.duration.max(0.1)).fract();
+                            let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
+                            let skin_mats = z.skel.compute_skin_matrices(&pose);
+                            let mut meshes = self.ctx.meshes.write();
+                            for (mname, base_md) in &z.parts {
+                                meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
+                            }
+                            if let Some(r) = self.renderer.as_mut() {
+                                for (mname, _) in &z.parts {
+                                    r.invalidate_mesh(mname);
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // 2. Step Physics, Blueprints & Plugins
@@ -484,35 +774,83 @@ impl ApplicationHandler for StandaloneGame {
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
                             if let Some(hud) = hud_opt {
+                                let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
+                                let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
+                                let to_col = |c: &engine_ui::UiColor| {
+                                    egui::Color32::from_rgba_unmultiplied(
+                                        (c.r * 255.0) as u8,
+                                        (c.g * 255.0) as u8,
+                                        (c.b * 255.0) as u8,
+                                        (c.a * 255.0) as u8,
+                                    )
+                                };
+                                let mut ordered: Vec<_> = hud.widgets.values().filter(|w| w.visible).collect();
+                                ordered.sort_by_key(|w| w.style.z_index);
                                 egui::Area::new(egui::Id::new("runtime_umg_hud"))
                                     .fixed_pos(scr.min)
                                     .show(ui_ctx, |ui| {
                                         let p = ui.painter();
-                                        for w in hud.widgets.values() {
-                                            if !w.visible {
-                                                continue;
-                                            }
+                                        for w in ordered {
                                             let r = egui::Rect::from_min_size(
-                                                egui::pos2(scr.left() + w.rect.x, scr.top() + w.rect.y),
-                                                egui::vec2(w.rect.width, w.rect.height),
+                                                egui::pos2(scr.left() + w.rect.x * sx, scr.top() + w.rect.y * sy),
+                                                egui::vec2(w.rect.width * sx, w.rect.height * sy),
                                             );
+                                            let rad = w.style.corner_radius.max(4.0);
                                             match &w.kind {
-                                                WidgetKind::Panel { .. } => {
-                                                    p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 185));
+                                                WidgetKind::Panel { title } => {
+                                                    p.rect_filled(r, rad, to_col(&w.style.background));
+                                                    p.rect_stroke(r, rad, egui::Stroke::new(1.0_f32, to_col(&w.style.border_color)));
+                                                    if let Some(t) = title {
+                                                        p.text(
+                                                            egui::pos2(r.left() + 8.0, r.top() + 10.0),
+                                                            egui::Align2::LEFT_CENTER,
+                                                            t,
+                                                            egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                            egui::Color32::WHITE,
+                                                        );
+                                                    }
                                                 }
                                                 WidgetKind::Text { content, font_size, color } => {
                                                     p.text(
                                                         r.left_center(),
                                                         egui::Align2::LEFT_CENTER,
                                                         content,
-                                                        egui::FontId::proportional(*font_size),
-                                                        egui::Color32::from_rgba_unmultiplied(
-                                                            (color.r * 255.0) as u8,
-                                                            (color.g * 255.0) as u8,
-                                                            (color.b * 255.0) as u8,
-                                                            (color.a * 255.0) as u8,
-                                                        ),
+                                                        egui::FontId::proportional((*font_size * sy).clamp(10.0, 42.0)),
+                                                        to_col(color),
                                                     );
+                                                }
+                                                WidgetKind::ProgressBar { value, min, max, fill_color, show_label } => {
+                                                    let frac = ((*value - *min) / (*max - *min).max(0.0001)).clamp(0.0, 1.0);
+                                                    p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(16, 20, 28, 210));
+                                                    let fill_r = egui::Rect::from_min_size(
+                                                        r.min,
+                                                        egui::vec2(r.width() * frac, r.height()),
+                                                    );
+                                                    p.rect_filled(fill_r, 4.0, to_col(fill_color));
+                                                    p.rect_stroke(r, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(55, 65, 82)));
+                                                    if *show_label {
+                                                        p.text(
+                                                            r.center(),
+                                                            egui::Align2::CENTER_CENTER,
+                                                            format!("{} {:.0}/{:.0}", w.name, value, max),
+                                                            egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                            egui::Color32::WHITE,
+                                                        );
+                                                    }
+                                                }
+                                                WidgetKind::Button { label, .. } => {
+                                                    p.rect_filled(r, 5.0, to_col(&w.style.background));
+                                                    p.rect_stroke(r, 5.0, egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(78, 128, 196)));
+                                                    p.text(
+                                                        r.center(),
+                                                        egui::Align2::CENTER_CENTER,
+                                                        label,
+                                                        egui::FontId::proportional((12.5 * sy).clamp(10.0, 22.0)),
+                                                        egui::Color32::WHITE,
+                                                    );
+                                                }
+                                                WidgetKind::Image { tint, .. } => {
+                                                    p.rect_filled(r, 3.0, to_col(tint));
                                                 }
                                                 _ => {}
                                             }
