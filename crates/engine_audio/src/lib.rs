@@ -7,6 +7,7 @@
 //! - `mixer.rs`    : Real-Time 32-Voice Stereo WASAPI Mixer & 16-bit Stereo WAV Exporter
 
 pub mod acoustics;
+pub mod ecosystem;
 pub mod metasound;
 pub mod middleware;
 pub mod mixer;

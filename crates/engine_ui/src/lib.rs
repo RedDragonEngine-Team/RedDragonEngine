@@ -13,6 +13,7 @@
 pub mod agent_ui;
 pub mod animation;
 pub mod data_viz;
+pub mod input_bridge;
 pub mod interaction;
 pub mod layout;
 pub mod prefab;

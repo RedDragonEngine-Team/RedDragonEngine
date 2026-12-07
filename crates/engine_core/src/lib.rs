@@ -6,6 +6,7 @@ pub mod asset_registry;
 pub mod events;
 pub mod frameworks;
 pub mod hooks;
+pub mod input;
 pub mod logging;
 pub mod material;
 pub mod material_library;
@@ -55,6 +56,7 @@ pub struct EngineContext {
     pub meshes: Arc<RwLock<HashMap<String, MeshData>>>,
     pub asset_registry: Arc<RwLock<AssetRegistry>>,
     pub asset_catalog: Arc<RwLock<AssetCatalog>>,
+    pub input_router: Arc<RwLock<input::InputRouter>>,
     pub persistence: Arc<RwLock<PersistenceManager>>,
 }
 
@@ -102,6 +104,7 @@ impl EngineContext {
             meshes: Arc::new(RwLock::new(meshes)),
             asset_registry: Arc::new(RwLock::new(asset_registry)),
             asset_catalog: Arc::new(RwLock::new(asset_catalog)),
+            input_router: Arc::new(RwLock::new(input::InputRouter::new())),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
         }
     }

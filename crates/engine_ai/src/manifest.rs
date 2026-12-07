@@ -836,6 +836,39 @@ impl McpServer {
                         "target_armor": { "type": "number" }
                     }
                 }
+            },
+            {
+                "name": "engine.input_list_devices_and_contexts",
+                "description": "Inspect all registered input devices, players, active mapping contexts, and processed event telemetry.",
+                "inputSchema": { "type": "object", "properties": {} }
+            },
+            {
+                "name": "engine.input_inject_synthetic",
+                "description": "Inject a synthetic input event into the InputRouter for automated UI/gameplay testing and tick evaluation.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "device_id": { "type": "integer" },
+                        "key": { "type": "string" },
+                        "value": { "type": "number" }
+                    },
+                    "required": ["key", "value"]
+                }
+            },
+            {
+                "name": "engine.input_rebind_action",
+                "description": "Rebind an Input Action inside an active Mapping Context with conflict resolution (RejectDuplicate | SwapBindings | ReplaceExisting | AllowDuplicate).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "player_id": { "type": "integer" },
+                        "context_id": { "type": "string" },
+                        "action_id": { "type": "string" },
+                        "new_key": { "type": "string" },
+                        "policy": { "type": "string" }
+                    },
+                    "required": ["context_id", "action_id", "new_key"]
+                }
             }
         ])
     }
