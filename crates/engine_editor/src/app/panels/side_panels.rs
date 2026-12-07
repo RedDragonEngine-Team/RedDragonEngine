@@ -666,63 +666,7 @@ impl EditorApp {
                             ui.separator();
 
                             egui::ScrollArea::vertical().show(ui, |ui| {
-                                egui::CollapsingHeader::new("Transform").default_open(true).show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut ent.transform.position, 0.1);
-                                        if ui.small_button("↺").on_hover_text("Reset Location to (0, 0, 0)").clicked() {
-                                            ent.transform.position = Vec3::ZERO;
-                                        }
-                                    });
-                                    // UE5 Rotation in Degrees (Pitch / Yaw / Roll) + Reset
-                                    let (yaw, pitch, roll) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
-                                    let mut rot_deg = Vec3::new(pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees());
-                                    let prev_rot = rot_deg;
-                                    ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Rotation°", &mut rot_deg, 1.0);
-                                        if ui.small_button("↺").on_hover_text("Reset Rotation to (0°, 0°, 0°)").clicked() {
-                                            rot_deg = Vec3::ZERO;
-                                        }
-                                    });
-                                    if (rot_deg - prev_rot).length_squared() > 1e-5 {
-                                        ent.transform.rotation = Quat::from_euler(
-                                            glam::EulerRot::YXZ,
-                                            rot_deg.y.to_radians(),
-                                            rot_deg.x.to_radians(),
-                                            rot_deg.z.to_radians(),
-                                        );
-                                    }
-                                    let prev_scale = ent.transform.scale;
-                                    ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Scale", &mut ent.transform.scale, 0.05);
-                                        if ui.small_button("↺").on_hover_text("Reset Scale to (1, 1, 1)").clicked() {
-                                            ent.transform.scale = Vec3::ONE;
-                                        }
-                                    });
-                                    if self.uniform_scale_lock && (ent.transform.scale - prev_scale).length_squared() > 1e-6 {
-                                        let changed = if (ent.transform.scale.x - prev_scale.x).abs() > 1e-5 {
-                                            ent.transform.scale.x
-                                        } else if (ent.transform.scale.y - prev_scale.y).abs() > 1e-5 {
-                                            ent.transform.scale.y
-                                        } else {
-                                            ent.transform.scale.z
-                                        };
-                                        ent.transform.scale = Vec3::splat(changed.max(0.05));
-                                    }
-                                    ui.horizontal(|ui| {
-                                        ui.checkbox(&mut self.uniform_scale_lock, "Lock Scale");
-                                        if ui.small_button("Snap to Floor (End)").clicked() {
-                                            ent.transform.position.y = 0.0;
-                                        }
-                                    });
-                                    ui.horizontal(|ui| {
-                                        ui.add_sized([68.0, 20.0], egui::Label::new("Mobility"));
-                                        for (idx, lbl) in ["Static", "Stationary", "Movable"].iter().enumerate() {
-                                            ui.selectable_value(&mut self.mobility_idx, idx, *lbl);
-                                        }
-                                    });
-                                });
-
-                                // UE5 Dedicated Visual Inspector for Pre-Rendered Level Manager & Fixed Camera Zones!
+                                // UE5 Dedicated Visual Inspector for Pre-Rendered Level Manager & Fixed Camera Zones (pinned at TOP of Details!)
                                 let mut open_pre_bp: Option<String> = None;
                                 if ent.class_name == "BP_PreRenderedLevelManager"
                                     || ent.name == "BP_PreRenderedLevelManager"
@@ -973,6 +917,62 @@ impl EditorApp {
                                     }
                                     self.active_tab = tab;
                                 }
+
+                                egui::CollapsingHeader::new("Transform").default_open(true).show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut ent.transform.position, 0.1);
+                                        if ui.small_button("↺").on_hover_text("Reset Location to (0, 0, 0)").clicked() {
+                                            ent.transform.position = Vec3::ZERO;
+                                        }
+                                    });
+                                    // UE5 Rotation in Degrees (Pitch / Yaw / Roll) + Reset
+                                    let (yaw, pitch, roll) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
+                                    let mut rot_deg = Vec3::new(pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees());
+                                    let prev_rot = rot_deg;
+                                    ui.horizontal(|ui| {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Rotation°", &mut rot_deg, 1.0);
+                                        if ui.small_button("↺").on_hover_text("Reset Rotation to (0°, 0°, 0°)").clicked() {
+                                            rot_deg = Vec3::ZERO;
+                                        }
+                                    });
+                                    if (rot_deg - prev_rot).length_squared() > 1e-5 {
+                                        ent.transform.rotation = Quat::from_euler(
+                                            glam::EulerRot::YXZ,
+                                            rot_deg.y.to_radians(),
+                                            rot_deg.x.to_radians(),
+                                            rot_deg.z.to_radians(),
+                                        );
+                                    }
+                                    let prev_scale = ent.transform.scale;
+                                    ui.horizontal(|ui| {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Scale", &mut ent.transform.scale, 0.05);
+                                        if ui.small_button("↺").on_hover_text("Reset Scale to (1, 1, 1)").clicked() {
+                                            ent.transform.scale = Vec3::ONE;
+                                        }
+                                    });
+                                    if self.uniform_scale_lock && (ent.transform.scale - prev_scale).length_squared() > 1e-6 {
+                                        let changed = if (ent.transform.scale.x - prev_scale.x).abs() > 1e-5 {
+                                            ent.transform.scale.x
+                                        } else if (ent.transform.scale.y - prev_scale.y).abs() > 1e-5 {
+                                            ent.transform.scale.y
+                                        } else {
+                                            ent.transform.scale.z
+                                        };
+                                        ent.transform.scale = Vec3::splat(changed.max(0.05));
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.checkbox(&mut self.uniform_scale_lock, "Lock Scale");
+                                        if ui.small_button("Snap to Floor (End)").clicked() {
+                                            ent.transform.position.y = 0.0;
+                                        }
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.add_sized([68.0, 20.0], egui::Label::new("Mobility"));
+                                        for (idx, lbl) in ["Static", "Stationary", "Movable"].iter().enumerate() {
+                                            ui.selectable_value(&mut self.mobility_idx, idx, *lbl);
+                                        }
+                                    });
+                                });
 
                                 egui::CollapsingHeader::new("Static Mesh & Material").default_open(true).show(ui, |ui| {
                                     let current_mat = ent.material.clone().unwrap_or_else(|| "default".into());

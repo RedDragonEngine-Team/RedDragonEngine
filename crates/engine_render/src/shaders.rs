@@ -271,10 +271,10 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     return vec2<f32>(direct_vis, macro_ao);
 }
 
-// Noise-free deterministic 3x3 Gaussian-weighted PCF shadow sampler for Pre-Rendered Shadow-Catcher floors.
-// Eliminates per-pixel IGN stippling / dashed edges so 3D character shadows blend silky-smooth onto 2D plates!
+// Noise-free deterministic 5x5 (25-tap) Gaussian PCF shadow sampler for Pre-Rendered Shadow-Catcher floors.
+// Eliminates internal striping, shadow acne, and IGN stippling so 3D character shadows blend silky-smooth onto 2D plates!
 fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>) -> f32 {
-    let bias_pos = world_pos + normal * 0.035;
+    let bias_pos = world_pos + normal * 0.012;
     let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
     let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
     let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
@@ -283,20 +283,24 @@ fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir
         return 1.0;
     }
     let uv = uv01 * 0.5;
-    let slope_bias = max(0.0018 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.0006);
+    let slope_bias = max(0.0009 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.00035);
     let ref_z = depth - slope_bias;
-    let texel = (1.0 / 2048.0) * 1.45;
+    let texel = (1.0 / 2048.0) * 1.15;
+    var weights: array<f32, 5> = array<f32, 5>(1.0, 4.0, 6.0, 4.0, 1.0);
     var sum = 0.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel, -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( 0.0,   -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel, -texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel,  0.0  ), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv,                              vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 4.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel,  0.0  ), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>(-texel,  texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( 0.0,    texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 2.0;
-    sum = sum + textureSampleCompare(shadow_map, shadow_sampler, clamp(uv + vec2<f32>( texel,  texel), vec2<f32>(0.001), vec2<f32>(0.499)), ref_z) * 1.0;
-    return sum / 16.0;
+    for (var dy: i32 = -2; dy <= 2; dy = dy + 1) {
+        let wy = weights[dy + 2];
+        for (var dx: i32 = -2; dx <= 2; dx = dx + 1) {
+            let w = wy * weights[dx + 2];
+            let suv = clamp(
+                uv + vec2<f32>(f32(dx) * texel, f32(dy) * texel),
+                vec2<f32>(0.001),
+                vec2<f32>(0.499),
+            );
+            sum = sum + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z) * w;
+        }
+    }
+    return sum / 256.0;
 }
 
 // Dynamic Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!

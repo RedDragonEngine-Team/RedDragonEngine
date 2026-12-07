@@ -593,7 +593,9 @@ impl VulkanRenderer {
                                 self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
                                 last_shadow_vb = Some(gm.vb.buffer);
                             }
-                            let sh_lod = gm.lod_ranges.last().copied().unwrap_or(super::GpuLodRange {
+                            // Always use LOD0 (full watertight mesh) for the shadow map!
+                            // Using the coarsest decimated LOD caused missing/striped triangles inside character shadows.
+                            let sh_lod = gm.lod_ranges.first().copied().unwrap_or(super::GpuLodRange {
                                 first_index: 0,
                                 index_count: gm.index_count,
                                 threshold: 0.0,
