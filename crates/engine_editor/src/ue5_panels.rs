@@ -596,9 +596,10 @@ pub fn draw_ue5_asset_tile(
     let stripe_rect = Rect::from_min_size(Pos2::new(rect.left() + 2.0, thumb_rect.bottom()), Vec2::new(size.x - 4.0, 3.0));
     p.rect_filled(stripe_rect, Rounding::ZERO, stripe_color);
 
-    // Truncated asset name
-    let short_name = if name.len() > 14 {
-        format!("{}..", &name[..12])
+    // UTF-8 safe truncated asset name
+    let short_name = if name.chars().count() > 14 {
+        let prefix: String = name.chars().take(12).collect();
+        format!("{}..", prefix)
     } else {
         name.to_string()
     };
@@ -610,9 +611,10 @@ pub fn draw_ue5_asset_tile(
         Color32::WHITE,
     );
 
-    // Subtle asset type subtitle
-    let short_type = if asset_type.len() > 16 {
-        format!("{}..", &asset_type[..14])
+    // UTF-8 safe subtle asset type subtitle
+    let short_type = if asset_type.chars().count() > 16 {
+        let prefix: String = asset_type.chars().take(14).collect();
+        format!("{}..", prefix)
     } else {
         asset_type.to_string()
     };
