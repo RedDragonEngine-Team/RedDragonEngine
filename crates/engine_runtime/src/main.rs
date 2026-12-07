@@ -35,13 +35,43 @@ use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{CursorGrabMode, Window, WindowId};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct GameRuntimeConfig {
+    game_title: String,
+    version: String,
+    window_width: u32,
+    window_height: u32,
+    fullscreen: bool,
+    #[allow(dead_code)]
+    vsync: bool,
+    lock_cursor: bool,
+    show_fps_overlay: bool,
+}
+
+impl Default for GameRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            game_title: String::new(),
+            version: "1.0.0".to_string(),
+            window_width: 1280,
+            window_height: 720,
+            fullscreen: false,
+            vsync: true,
+            lock_cursor: true,
+            show_fps_overlay: false,
+        }
+    }
+}
 
 struct StandaloneGame {
     window: Option<Arc<Window>>,
     renderer: Option<VulkanRenderer>,
     egui_ctx: egui::Context,
     ctx: EngineContext,
+    config: GameRuntimeConfig,
     plugins: PluginManager,
     physics: PhysicsWorld,
     blueprints: BlueprintLibrary,
@@ -72,6 +102,10 @@ impl StandaloneGame {
 
     fn new(scene_path: PathBuf) -> Self {
         let base_dir = scene_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+        let config: GameRuntimeConfig = std::fs::read_to_string(base_dir.join("game.config.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
         let ctx = EngineContext::new();
         let audio = LiveAudioMixer::start();
         let mixer = Arc::clone(&audio);
@@ -212,6 +246,7 @@ impl StandaloneGame {
             renderer: None,
             egui_ctx: egui::Context::default(),
             ctx,
+            config,
             plugins,
             physics,
             blueprints,
@@ -236,10 +271,20 @@ impl StandaloneGame {
 impl ApplicationHandler for StandaloneGame {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_none() {
-            let title = format!("{} — Standalone Vulkan 1.3 Game", self.ctx.world.read().level_name);
-            let attrs = Window::default_attributes()
+            let title = if self.config.game_title.trim().is_empty() {
+                format!("{} — Standalone Vulkan 1.3 Game", self.ctx.world.read().level_name)
+            } else {
+                format!("{} v{}", self.config.game_title, self.config.version)
+            };
+            let mut attrs = Window::default_attributes()
                 .with_title(title)
-                .with_inner_size(LogicalSize::new(1280.0, 720.0));
+                .with_inner_size(LogicalSize::new(
+                    self.config.window_width.max(640) as f64,
+                    self.config.window_height.max(360) as f64,
+                ));
+            if self.config.fullscreen {
+                attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
+            }
             let win = Arc::new(event_loop.create_window(attrs).expect("create_window"));
             let s = win.inner_size();
             let mut renderer = VulkanRenderer::new(win.as_ref(), s.width, s.height)
@@ -261,10 +306,12 @@ impl ApplicationHandler for StandaloneGame {
                 }
             }
 
-            let _ = win
-                .set_cursor_grab(CursorGrabMode::Locked)
-                .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
-            win.set_cursor_visible(false);
+            if self.config.lock_cursor {
+                let _ = win
+                    .set_cursor_grab(CursorGrabMode::Locked)
+                    .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
+                win.set_cursor_visible(false);
+            }
             win.request_redraw();
             self.window = Some(win);
             self.renderer = Some(renderer);
@@ -302,6 +349,16 @@ impl ApplicationHandler for StandaloneGame {
                     let key_str = format!("{:?}", code);
                     let short = key_str.strip_prefix("Key").unwrap_or(&key_str);
                     self.blueprints.dispatch_hook(&format!("Input:{}", short), &self.ctx);
+                    if code == KeyCode::F11 {
+                        self.config.fullscreen = !self.config.fullscreen;
+                        if let Some(w) = self.window.as_ref() {
+                            w.set_fullscreen(if self.config.fullscreen {
+                                Some(Fullscreen::Borderless(None))
+                            } else {
+                                None
+                            });
+                        }
+                    }
                     if code == KeyCode::Escape {
                         self.plugins.unload_all(&self.ctx);
                         event_loop.exit();
@@ -409,56 +466,81 @@ impl ApplicationHandler for StandaloneGame {
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
 
-                // 3. Render Optional Live UMG HUD Overlay
-                let (prims, ppp, tex_delta) = if let (Some(hud), Some(win)) = (&self.hud, &self.window) {
-                    let ppp = win.scale_factor() as f32;
-                    let sz = win.inner_size();
-                    let raw = egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(sz.width as f32 / ppp, sz.height as f32 / ppp),
-                        )),
-                        ..Default::default()
-                    };
-                    let out = self.egui_ctx.run(raw, |ui_ctx| {
-                        let scr = ui_ctx.screen_rect();
-                        egui::Area::new(egui::Id::new("runtime_umg_hud"))
-                            .fixed_pos(scr.min)
-                            .show(ui_ctx, |ui| {
-                                let p = ui.painter();
-                                for w in hud.widgets.values() {
-                                    if !w.visible {
-                                        continue;
-                                    }
-                                    let r = egui::Rect::from_min_size(
-                                        egui::pos2(scr.left() + w.rect.x, scr.top() + w.rect.y),
-                                        egui::vec2(w.rect.width, w.rect.height),
-                                    );
-                                    match &w.kind {
-                                        WidgetKind::Panel { .. } => {
-                                            p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 185));
-                                        }
-                                        WidgetKind::Text { content, font_size, color } => {
-                                            p.text(
-                                                r.left_center(),
-                                                egui::Align2::LEFT_CENTER,
-                                                content,
-                                                egui::FontId::proportional(*font_size),
-                                                egui::Color32::from_rgba_unmultiplied(
-                                                    (color.r * 255.0) as u8,
-                                                    (color.g * 255.0) as u8,
-                                                    (color.b * 255.0) as u8,
-                                                    (color.a * 255.0) as u8,
-                                                ),
+                // 3. Render Optional Live UMG HUD & FPS Overlay
+                let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
+                    if self.hud.is_some() || self.config.show_fps_overlay {
+                        let ppp = win.scale_factor() as f32;
+                        let sz = win.inner_size();
+                        let raw = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(sz.width as f32 / ppp, sz.height as f32 / ppp),
+                            )),
+                            ..Default::default()
+                        };
+                        let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
+                        let show_fps = self.config.show_fps_overlay;
+                        let hud_opt = &self.hud;
+                        let out = self.egui_ctx.run(raw, |ui_ctx| {
+                            let scr = ui_ctx.screen_rect();
+                            if let Some(hud) = hud_opt {
+                                egui::Area::new(egui::Id::new("runtime_umg_hud"))
+                                    .fixed_pos(scr.min)
+                                    .show(ui_ctx, |ui| {
+                                        let p = ui.painter();
+                                        for w in hud.widgets.values() {
+                                            if !w.visible {
+                                                continue;
+                                            }
+                                            let r = egui::Rect::from_min_size(
+                                                egui::pos2(scr.left() + w.rect.x, scr.top() + w.rect.y),
+                                                egui::vec2(w.rect.width, w.rect.height),
                                             );
+                                            match &w.kind {
+                                                WidgetKind::Panel { .. } => {
+                                                    p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 185));
+                                                }
+                                                WidgetKind::Text { content, font_size, color } => {
+                                                    p.text(
+                                                        r.left_center(),
+                                                        egui::Align2::LEFT_CENTER,
+                                                        content,
+                                                        egui::FontId::proportional(*font_size),
+                                                        egui::Color32::from_rgba_unmultiplied(
+                                                            (color.r * 255.0) as u8,
+                                                            (color.g * 255.0) as u8,
+                                                            (color.b * 255.0) as u8,
+                                                            (color.a * 255.0) as u8,
+                                                        ),
+                                                    );
+                                                }
+                                                _ => {}
+                                            }
                                         }
-                                        _ => {}
-                                    }
-                                }
-                            });
-                    });
-                    let prims = self.egui_ctx.tessellate(out.shapes, ppp);
-                    (prims, ppp, Some(out.textures_delta))
+                                    });
+                            }
+                            if show_fps {
+                                egui::Area::new(egui::Id::new("runtime_fps_badge"))
+                                    .fixed_pos(egui::pos2(scr.right() - 88.0, scr.top() + 10.0))
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(egui::Color32::from_rgba_unmultiplied(10, 14, 20, 195))
+                                            .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                                            .rounding(egui::Rounding::same(4.0))
+                                            .show(ui, |ui| {
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(110, 235, 130),
+                                                    egui::RichText::new(format!("{} FPS", fps)).monospace().strong().size(12.0),
+                                                );
+                                            });
+                                    });
+                            }
+                        });
+                        let prims = self.egui_ctx.tessellate(out.shapes, ppp);
+                        (prims, ppp, Some(out.textures_delta))
+                    } else {
+                        (Vec::new(), 1.0, None)
+                    }
                 } else {
                     (Vec::new(), 1.0, None)
                 };
@@ -482,7 +564,18 @@ fn main() {
     let scene_path = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("game.scene.json"));
+        .unwrap_or_else(|| {
+            // Look beside the packaged .exe first so double-clicking from any folder works!
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(dir) = exe.parent() {
+                    let candidate = dir.join("game.scene.json");
+                    if candidate.exists() {
+                        return candidate;
+                    }
+                }
+            }
+            PathBuf::from("game.scene.json")
+        });
     let event_loop = EventLoop::new().expect("EventLoop::new");
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = StandaloneGame::new(scene_path);
