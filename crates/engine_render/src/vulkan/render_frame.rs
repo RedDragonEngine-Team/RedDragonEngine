@@ -8,9 +8,9 @@ use crate::view_mode::ViewportMode;
 use crate::vulkan_helpers::*;
 use anyhow::Result;
 use ash::vk;
+use engine_core::camera::Camera;
 use engine_core::mesh::MeshData;
 use engine_core::EngineContext;
-use engine_gameplay::camera::Camera;
 use glam::Mat4;
 
 /// Typed local light entry collected per frame from the `World` (replaces raw 8-tuple).

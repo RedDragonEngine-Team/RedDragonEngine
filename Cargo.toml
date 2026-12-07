@@ -81,3 +81,11 @@ opt-level = 3
 
 [profile.dev.package.engine_render]
 opt-level = 2
+
+# Lean Shipping Profile (§35-§36): ThinLTO, single codegen unit, stripped symbols, abort on panic
+[profile.shipping]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
