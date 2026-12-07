@@ -19,6 +19,7 @@ use uuid::Uuid;
 pub mod blueprint_ext;
 pub mod nodes;
 pub mod rust_nodes;
+pub mod vm;
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
 mod runtime;
 

@@ -6,7 +6,6 @@ edition.workspace = true
 [dependencies]
 engine_core.workspace = true
 engine_assets.workspace = true
-engine_gameplay.workspace = true
 glam.workspace = true
 ash.workspace = true
 ash-window.workspace = true

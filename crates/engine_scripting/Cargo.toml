@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 engine_core.workspace = true
+blake3.workspace = true
 glam.workspace = true
 parking_lot.workspace = true
 rand.workspace = true

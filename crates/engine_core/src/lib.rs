@@ -3,6 +3,7 @@
 pub mod actor_class;
 pub mod asset_governance;
 pub mod asset_registry;
+pub mod camera;
 pub mod events;
 pub mod frameworks;
 pub mod hooks;

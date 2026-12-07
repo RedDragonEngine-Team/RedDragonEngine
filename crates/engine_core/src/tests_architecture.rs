@@ -40,6 +40,16 @@ mod tests {
             "ARCHITECTURAL VIOLATION: engine_runtime must NOT depend on engine_editor"
         );
 
+        let render_toml = read_toml("crates/engine_render/Cargo.toml");
+        assert!(
+            !render_toml.contains("engine_gameplay"),
+            "ARCHITECTURAL VIOLATION: engine_render (Level 1) must NOT depend on engine_gameplay (Level 2)"
+        );
+        assert!(
+            !render_toml.contains("engine_editor"),
+            "ARCHITECTURAL VIOLATION: engine_render must NOT depend on engine_editor"
+        );
+
         for plugin_toml_path in [
             "plugins/plugin_prerendered_bg/Cargo.toml",
             "plugins/plugin_survival_horror/Cargo.toml",
