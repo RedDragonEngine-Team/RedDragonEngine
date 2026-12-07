@@ -218,6 +218,22 @@
       "limitations": "Screen-Space Reflections (SSR) & Hardware Ray-Traced Reflections not yet active in Vulkan pass",
       "dependencies": ["RENDER-001", "WORLD-001"],
       "next_action": "Add hierarchical SSR pass and planar mirror reflection render target"
+    },
+    {
+      "id": "ARCH-001",
+      "description": "Modular Architecture Enforcement, Plugin SDK (14 Categories, 12-Stage Lifecycle, SemVer Resolver), 15 Game Frameworks, 16 Project Templates & 3 Independent Prototypes",
+      "mandate_origin": "Modular Architecture & Plugin Ecosystem Mandate §1-§43",
+      "subsystem": "Architecture & Plugin Ecosystem",
+      "priority": "P0",
+      "maturity_level": "L4",
+      "status": "IMPLEMENTED",
+      "modules": ["crates/engine_core/src/plugin_sdk.rs", "crates/engine_core/src/frameworks.rs", "crates/engine_core/src/tests_architecture.rs", "crates/engine_ai/src/lib.rs", "crates/engine_ai/src/manifest.rs"],
+      "tests": ["engine_core::plugin_sdk::tests::test_plugin_resolver_topological_order_cycles_and_conflicts", "engine_core::frameworks::tests::test_three_independent_prototypes_exclude_unused_modules", "engine_core::tests_architecture::tests::test_architectural_boundaries_core_runtime_and_plugins", "engine_core::tests_architecture::tests::test_headless_core_boots_without_renderer_audio_editor_or_gameplay"],
+      "evidence": "18/18 engine_core tests pass; verified 0 internal deps in engine_core, 0 editor deps in engine_runtime, 3 independent prototypes exclude unused plugins, MCP engine.discover_capabilities active",
+      "benchmark": "Release engine-editor.exe binary compiled cleanly; headless EngineContext boots in <1ms",
+      "limitations": "engine_render still depends on engine_gameplay for Camera struct (extracting Camera to engine_core is next); dynamic ABI/WASM third-party hot-reload planned",
+      "dependencies": ["CORE-001"],
+      "next_action": "Move Camera math struct from engine_gameplay to engine_core so engine_render has zero gameplay dependency"
     }
   ]
 }

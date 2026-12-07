@@ -3,6 +3,7 @@
 pub mod actor_class;
 pub mod asset_registry;
 pub mod events;
+pub mod frameworks;
 pub mod hooks;
 pub mod logging;
 pub mod material;
@@ -10,12 +11,15 @@ pub mod material_library;
 pub mod mesh;
 pub mod persistence;
 pub mod plugin;
+pub mod plugin_sdk;
 pub mod prefab;
 pub mod profiler;
 pub mod project;
 pub mod recipe;
 pub mod settings;
 pub mod surface_material;
+#[cfg(test)]
+mod tests_architecture;
 pub mod world;
 
 use actor_class::ClassRegistry;

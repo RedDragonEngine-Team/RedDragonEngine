@@ -1045,6 +1045,28 @@ impl McpServer {
                 self.coordinator.record_activity(agent_id, name, format!("Set quality tier -> {}", tier), &self.ctx);
                 Ok(json!({ "queued": true, "tier": tier }))
             }
+            "engine.discover_capabilities" => {
+                let catalog = engine_core::frameworks::builtin_plugin_catalog();
+                let frameworks: Vec<String> = engine_core::frameworks::GameFrameworkKind::ALL
+                    .iter()
+                    .map(|f| format!("{:?}", f))
+                    .collect();
+                let templates: Vec<String> = engine_core::frameworks::ProjectTemplateKind::ALL
+                    .iter()
+                    .map(|t| format!("{:?}", t))
+                    .collect();
+                Ok(json!({
+                    "engine": "RedDragonEngine",
+                    "version": "0.1.0",
+                    "plugin_catalog_count": catalog.len(),
+                    "plugins": catalog.iter().map(|p| json!({
+                        "id": p.id, "name": p.name, "category": format!("{:?}", p.category)
+                    })).collect::<Vec<_>>(),
+                    "frameworks": frameworks,
+                    "templates": templates,
+                    "mcp_tools_count": self.tools_manifest().as_array().map(|a| a.len()).unwrap_or(0)
+                }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
