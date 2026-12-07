@@ -102,8 +102,8 @@ impl EditorApp {
             self.sync_legacy_flags_to_tabs();
             self.draw_top_and_status_bars(ui_ctx, &level_name, &gpu_name, latest_metrics.as_ref());
             if self.active_tab == crate::app::editor_tabs::EditorTab::Level {
-                self.draw_bottom_drawer(ui_ctx, &level_name, latest_metrics.as_ref());
                 self.draw_side_panels(ui_ctx, &level_name);
+                self.draw_bottom_drawer(ui_ctx, &level_name, latest_metrics.as_ref());
                 self.draw_floating_tool_windows(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
                 self.draw_viewport_overlay_and_modals(ui_ctx);

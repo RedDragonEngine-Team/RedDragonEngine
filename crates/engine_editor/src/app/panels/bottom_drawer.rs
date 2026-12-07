@@ -1,6 +1,6 @@
 //! UE5 Bottom Drawer: Content Browser, Blueprint Graph, Output Log, Profiler & AI Agents MCP.
 
-use crate::{blueprint_editor, theme, ue5_panels, BottomTab, DraggedAsset, EditorApp};
+use crate::{theme, ue5_panels, DraggedAsset, EditorApp};
 use egui::Color32;
 use engine_core::logging::LogLevel;
 use engine_core::material::PhysicalSurfaceType;
@@ -13,27 +13,81 @@ use std::path::Path;
 
 impl EditorApp {
     pub(crate) fn draw_bottom_drawer(&mut self, ui_ctx: &egui::Context, level_name: &str, latest_metrics: Option<&FrameMetrics>) {
-            // 3. BOTTOM PANEL: UE5 Content Browser (Docked OR Detachable Floating Window!)
-            if self.show_bottom_drawer {
-                let is_floating = self.content_floating;
-                let mut draw_bottom_contents = |ui: &mut egui::Ui| {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::ContentBrowser, "Content Browser");
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::Blueprints, "Blueprint Graph");
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::OutputLog, "Output Log");
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::Profiler, "Profiler");
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::AiAgents, "AI Agents MCP");
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let lbl = if self.content_floating { "Dock" } else { "Pop-out" };
-                            if ui.small_button(lbl).clicked() {
-                                self.content_floating = !self.content_floating;
-                            }
-                        });
-                    });
-                    ui.separator();
+            // Unreal Engine 5 shortcut: Ctrl+Space toggles Content Drawer!
+            if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Space)) {
+                self.show_bottom_drawer = !self.show_bottom_drawer;
+            }
 
-                    match self.bottom_tab {
-                        BottomTab::ContentBrowser => {
+            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float)
+            let dock_mode_id = egui::Id::new("ue5_content_drawer_dock_mode");
+            // 0 = Drawer (UE5 overlay), 1 = DockedBottom, 2 = DockedSidebar, 3 = Floating
+            let mut dock_mode: u8 = ui_ctx.data(|d| {
+                d.get_temp::<u8>(dock_mode_id)
+                    .unwrap_or(if self.content_floating { 3 } else { 1 })
+            });
+            if self.content_floating && dock_mode != 3 {
+                dock_mode = 3;
+            }
+
+            if self.show_bottom_drawer {
+                let mut next_dock_mode = dock_mode;
+                let mut draw_content_browser = |ui: &mut egui::Ui| {
+                    egui::Frame::none()
+                        .fill(theme::UE5_BG_DARKEST)
+                        .inner_margin(egui::Margin::symmetric(6.0, 3.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.colored_label(theme::UE5_FOLDER_GOLD, "■");
+                                let title = if next_dock_mode == 0 { "Content Drawer" } else { "Content Browser" };
+                                ui.label(egui::RichText::new(title).size(12.0).strong().color(Color32::from_rgb(232, 234, 238)));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    if ui
+                                        .add(egui::Button::new(egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED)).frame(false))
+                                        .on_hover_text("Close Content Drawer (Ctrl+Space)")
+                                        .clicked()
+                                    {
+                                        self.show_bottom_drawer = false;
+                                    }
+                                    if ui
+                                        .add(egui::Button::new(egui::RichText::new("Float").size(10.5).color(if next_dock_mode == 3 { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED })).frame(false))
+                                        .on_hover_text("Pop out as movable Floating Window")
+                                        .clicked()
+                                    {
+                                        next_dock_mode = 3;
+                                        self.content_floating = true;
+                                    }
+                                    if ui
+                                        .add(egui::Button::new(egui::RichText::new("Dock to Sidebar").size(10.5).color(if next_dock_mode == 2 { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED })).frame(false))
+                                        .on_hover_text("Dock Content Browser to Left Sidebar")
+                                        .clicked()
+                                    {
+                                        next_dock_mode = 2;
+                                        self.content_floating = false;
+                                    }
+                                    if next_dock_mode != 1 {
+                                        if ui
+                                            .add(egui::Button::new(egui::RichText::new("Dock in Layout").size(10.5).color(Color32::from_rgb(218, 224, 234))).fill(theme::UE5_HEADER))
+                                            .on_hover_text("Dock Content Browser permanently under Viewport")
+                                            .clicked()
+                                        {
+                                            next_dock_mode = 1;
+                                            self.content_floating = false;
+                                        }
+                                    } else if ui
+                                        .add(egui::Button::new(egui::RichText::new("Drawer").size(10.5).color(theme::UE5_TEXT_MUTED)).frame(false))
+                                        .on_hover_text("Switch to UE5 Overlay Content Drawer (Ctrl+Space)")
+                                        .clicked()
+                                    {
+                                        next_dock_mode = 0;
+                                        self.content_floating = false;
+                                    }
+                                });
+                            });
+                        });
+                    ui.add_space(2.0);
+
+                    {
                             ui.horizontal(|ui| {
                                 ui.scope(|ui| {
                                     ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
@@ -687,80 +741,265 @@ impl EditorApp {
                                             }
                                         }
                                     });
-                                });
-                            });
-                        }
-                        BottomTab::Blueprints => {
-                            let bp_names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
-                            ui.horizontal(|ui| {
-                                egui::ComboBox::from_id_salt("bp_switcher")
-                                    .selected_text(&self.active_blueprint_name)
-                                    .show_ui(ui, |ui| {
-                                        for bn in &bp_names {
-                                            ui.selectable_value(&mut self.active_blueprint_name, bn.clone(), bn);
+                                    // Right-click context menu anywhere in Content Browser empty area (UE5.9 style!)
+                                    let bg_rect = ui.available_rect_before_wrap();
+                                    let bg_resp = ui.interact(bg_rect, ui.id().with("cb_empty_context"), egui::Sense::click());
+                                    bg_resp.context_menu(|ui| {
+                                        ui.label(egui::RichText::new("CREATE BASIC ASSET").size(10.0).color(theme::UE5_TEXT_MUTED));
+                                        if ui.button("New Folder").clicked() {
+                                            self.show_new_folder_input = true;
+                                            ui.close_menu();
+                                        }
+                                        ui.separator();
+                                        if ui.button("Blueprint Class...").clicked() {
+                                            let count = self.ctx.classes.read().classes.len();
+                                            self.class_picker.open_with_parent("Actor", count);
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Level (Save Current Level)").clicked() {
+                                            let _ = self.ctx.world.read().save_to_file(Path::new("scenes/main.scene.json"));
+                                            self.ctx.logger.info("Scene", "Saved scenes/main.scene.json");
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Material").clicked() {
+                                            let idx = self.ctx.materials.read().list().len() + 1;
+                                            let name = format!("M_Custom_{}", idx);
+                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Plastic);
+                                            self.ctx.materials.write().insert(mat);
+                                            self.show_material_editor = true;
+                                            self.ctx.logger.info("Material", format!("Created Material '{}'", name));
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Material Instance").clicked() {
+                                            let idx = self.ctx.materials.read().list().len() + 1;
+                                            let name = format!("MI_Instance_{}", idx);
+                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Metal);
+                                            self.ctx.materials.write().insert(mat);
+                                            self.show_material_editor = true;
+                                            self.ctx.logger.info("Material", format!("Created Material Instance '{}'", name));
+                                            ui.close_menu();
+                                        }
+                                        ui.separator();
+                                        ui.label(egui::RichText::new("ADVANCED ASSETS").size(10.0).color(theme::UE5_TEXT_MUTED));
+                                        if ui.button("Niagara System (VFX)").clicked() {
+                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Animation Blueprint (AnimBP)").clicked() {
+                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Behavior Tree (AI)").clicked() {
+                                            self.show_bt_window = true;
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("MetaSound Source (Audio)").clicked() {
+                                            self.show_metasound_window = true;
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Widget Blueprint (UMG)").clicked() {
+                                            self.create_and_open_widget();
+                                            ui.close_menu();
+                                        }
+                                        ui.separator();
+                                        if ui.button("Import Assets...").clicked() {
+                                            self.import_dialog.open = true;
+                                            ui.close_menu();
                                         }
                                     });
-                                if ui.small_button("+ New BP").clicked() {
-                                    let new_name = format!("BP_Custom_{}", bp_names.len() + 1);
-                                    self.blueprints.write().insert(BlueprintGraph::new(&new_name));
-                                    self.active_blueprint_name = new_name;
-                                }
-                                let recent_hooks = self.ctx.hooks.recent_hooks();
-                                if let Some((last_h, last_s)) = recent_hooks.last() {
-                                    ui.small(format!("Last Hook: {} (from {})", last_h, last_s));
-                                }
+                                });
                             });
-                            let mut lib = self.blueprints.write();
-                            if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
-                                blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
-                            }
-                        }
-                        BottomTab::OutputLog => {
-                            egui::ScrollArea::vertical().show(ui, |ui| {
-                                for entry in self.ctx.logger.filter(LogLevel::Info, "").iter().rev().take(40) {
-                                    ui.monospace(format!(
-                                        "[{}][{:?}][{}] {}",
-                                        entry.timestamp.format("%H:%M:%S"),
-                                        entry.level,
-                                        entry.category,
-                                        entry.message
-                                    ));
-                                }
-                            });
-                        }
-                        BottomTab::Profiler => {
-                            if let Some(m) = &latest_metrics {
-                                ui.label(format!(
-                                    "Frame: {:.2} ms ({:.1} FPS) | Draw Calls: {} | Triangles: {} | Actors: {} | Physics: {} | Niagara: {}",
-                                    m.total_frame_ms, m.fps, m.draw_calls, m.triangles, m.entity_count, m.physics_bodies, m.active_particles
-                                ));
-                                for s in &m.scopes {
-                                    ui.monospace(format!("  {:<28} [{:<10}] {:6.3} ms ({} calls)", s.name, s.category, s.duration_ms, s.calls));
-                                }
-                            }
-                        }
-                        BottomTab::AiAgents => {
-                            self.draw_ai_agents_hub(ui);
-                        }
                     }
                 };
 
-                let (cb_t, cb_frame) = ue5_panels::animate_window_open(ui_ctx, "content_browser_float", is_floating);
-                if is_floating {
-                    egui::Window::new("Content Browser & Tools")
-                        .frame(cb_frame)
-                        .default_size([760.0, 260.0])
-                        .resizable(true)
-                        .show(ui_ctx, |ui| {
-                            ui.multiply_opacity(cb_t);
-                            draw_bottom_contents(ui);
-                        });
-                } else {
-                    egui::TopBottomPanel::bottom("ue5_content_browser")
-                        .default_height(215.0)
-                        .resizable(true)
-                        .show(ui_ctx, draw_bottom_contents);
+                match dock_mode {
+                    0 => {
+                        // UE5 Overlay Content Drawer anchored right above the bottom status bar
+                        let screen = ui_ctx.screen_rect();
+                        let w = (screen.width() - 40.0).max(520.0);
+                        let h = (screen.height() * 0.34).clamp(210.0, 380.0);
+                        egui::Area::new(egui::Id::new("ue5_content_drawer_overlay"))
+                            .order(egui::Order::Foreground)
+                            .fixed_pos(egui::pos2(20.0, screen.bottom() - h - 28.0))
+                            .show(ui_ctx, |ui| {
+                                egui::Frame::none()
+                                    .fill(theme::UE5_PANEL)
+                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_ACCENT))
+                                    .rounding(egui::Rounding { nw: 6.0, ne: 6.0, sw: 0.0, se: 0.0 })
+                                    .inner_margin(egui::Margin::same(4.0))
+                                    .show(ui, |ui| {
+                                        ui.set_min_size(egui::vec2(w, h));
+                                        ui.set_max_size(egui::vec2(w, h));
+                                        draw_content_browser(ui);
+                                    });
+                            });
+                    }
+                    2 => {
+                        // Docked to Left Sidebar
+                        egui::SidePanel::left("ue5_content_sidebar")
+                            .default_width(320.0)
+                            .min_width(240.0)
+                            .max_width(520.0)
+                            .frame(
+                                egui::Frame::none()
+                                    .fill(theme::UE5_PANEL)
+                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                    .inner_margin(egui::Margin::same(4.0)),
+                            )
+                            .show(ui_ctx, draw_content_browser);
+                    }
+                    3 => {
+                        let (cb_t, cb_frame) = ue5_panels::animate_window_open(ui_ctx, "content_browser_float", true);
+                        egui::Window::new("Content Browser")
+                            .frame(cb_frame)
+                            .default_size([780.0, 290.0])
+                            .resizable(true)
+                            .show(ui_ctx, |ui| {
+                                ui.multiply_opacity(cb_t);
+                                draw_content_browser(ui);
+                            });
+                    }
+                    _ => {
+                        // Default (1): Docked cleanly in layout under Viewport
+                        egui::TopBottomPanel::bottom("ue5_content_browser")
+                            .default_height(205.0)
+                            .min_height(110.0)
+                            .resizable(true)
+                            .frame(
+                                egui::Frame::none()
+                                    .fill(theme::UE5_PANEL)
+                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                    .inner_margin(egui::Margin::same(4.0)),
+                            )
+                            .show(ui_ctx, draw_content_browser);
+                    }
                 }
+                ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
+            }
+
+            // Dedicated Window-Menu Panels: Output Log, Profiler & AI Agents MCP
+            let mut show_outlog = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
+            if show_outlog {
+                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_output_log_anim", true);
+                egui::Window::new("Output Log")
+                    .open(&mut show_outlog)
+                    .frame(frame)
+                    .default_size([720.0, 260.0])
+                    .resizable(true)
+                    .show(ui_ctx, |ui| {
+                        ui.multiply_opacity(t);
+                        let info_id = egui::Id::new("outlog_show_info");
+                        let warn_id = egui::Id::new("outlog_show_warn");
+                        let err_id = egui::Id::new("outlog_show_err");
+                        let filter_id = egui::Id::new("outlog_filter_str");
+                        let mut show_info = ui.ctx().data(|d| d.get_temp::<bool>(info_id).unwrap_or(true));
+                        let mut show_warn = ui.ctx().data(|d| d.get_temp::<bool>(warn_id).unwrap_or(true));
+                        let mut show_err = ui.ctx().data(|d| d.get_temp::<bool>(err_id).unwrap_or(true));
+                        let mut filter_str = ui.ctx().data(|d| d.get_temp::<String>(filter_id).unwrap_or_default());
+
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut show_info, "Info");
+                            ui.checkbox(&mut show_warn, "Warnings");
+                            ui.checkbox(&mut show_err, "Errors");
+                            if ui.small_button("Clear").clicked() {
+                                self.ctx.logger.clear();
+                            }
+                            ui.add_sized(
+                                [200.0, 20.0],
+                                egui::TextEdit::singleline(&mut filter_str).hint_text("Filter the log..."),
+                            );
+                        });
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(info_id, show_info);
+                            d.insert_temp(warn_id, show_warn);
+                            d.insert_temp(err_id, show_err);
+                            d.insert_temp(filter_id, filter_str.clone());
+                        });
+                        ui.separator();
+
+                        let fq = filter_str.trim().to_lowercase();
+                        egui::ScrollArea::vertical()
+                            .id_salt("output_log_scroll")
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                for entry in self.ctx.logger.entries().iter().rev().take(120).rev() {
+                                    let level_ok = match entry.level {
+                                        LogLevel::Error => show_err,
+                                        LogLevel::Warn => show_warn,
+                                        _ => show_info,
+                                    };
+                                    if !level_ok {
+                                        continue;
+                                    }
+                                    if !fq.is_empty()
+                                        && !entry.category.to_lowercase().contains(&fq)
+                                        && !entry.message.to_lowercase().contains(&fq)
+                                    {
+                                        continue;
+                                    }
+                                    let col = match entry.level {
+                                        LogLevel::Error => theme::UE5_BRAND_RED,
+                                        LogLevel::Warn => Color32::from_rgb(242, 196, 76),
+                                        _ => Color32::from_rgb(206, 210, 218),
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "[{}][{}] {}",
+                                            entry.timestamp.format("%H:%M:%S"),
+                                            entry.category,
+                                            entry.message
+                                        ))
+                                        .monospace()
+                                        .size(11.0)
+                                        .color(col),
+                                    );
+                                }
+                            });
+                    });
+                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
+            }
+
+            let mut show_prof = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_profiler")).unwrap_or(false));
+            if show_prof {
+                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_profiler_anim", true);
+                egui::Window::new("Profiler / Performance")
+                    .open(&mut show_prof)
+                    .frame(frame)
+                    .default_size([640.0, 300.0])
+                    .resizable(true)
+                    .show(ui_ctx, |ui| {
+                        ui.multiply_opacity(t);
+                        if let Some(m) = &latest_metrics {
+                            ui.label(format!(
+                                "Frame: {:.2} ms ({:.1} FPS) | Draw Calls: {} | Triangles: {} | Actors: {} | Physics: {} | Niagara: {}",
+                                m.total_frame_ms, m.fps, m.draw_calls, m.triangles, m.entity_count, m.physics_bodies, m.active_particles
+                            ));
+                            ui.separator();
+                            egui::ScrollArea::vertical().show(ui, |ui| {
+                                for s in &m.scopes {
+                                    ui.monospace(format!("  {:<28} [{:<10}] {:6.3} ms ({} calls)", s.name, s.category, s.duration_ms, s.calls));
+                                }
+                            });
+                        } else {
+                            ui.small("Waiting for frame telemetry...");
+                        }
+                    });
+                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
+            }
+
+            let mut show_ai_mcp = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_ai_mcp")).unwrap_or(false));
+            if show_ai_mcp {
+                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_ai_mcp_anim", true);
+                egui::Window::new("AI Agents MCP (Port 7777)")
+                    .open(&mut show_ai_mcp)
+                    .frame(frame)
+                    .default_size([740.0, 380.0])
+                    .resizable(true)
+                    .show(ui_ctx, |ui| {
+                        ui.multiply_opacity(t);
+                        self.draw_ai_agents_hub(ui);
+                    });
+                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
             }
 
     }

@@ -12,9 +12,11 @@
 //! - Time Scale (Bullet-Time Slow Motion / Fast Forward).
 
 pub mod advanced_colliders;
+pub mod character;
 pub mod collider_baking;
 pub mod collision_system;
 pub mod destruction;
+pub mod impact;
 pub mod materials;
 pub mod precision;
 pub mod prefab;
@@ -22,6 +24,7 @@ pub mod queries;
 pub mod simulation;
 pub mod structural_destruction;
 pub mod vehicle;
+pub mod xpbd;
 #[cfg(test)]
 mod tests_precision;
 #[cfg(test)]
@@ -502,15 +505,20 @@ impl PhysicsWorld {
 
     /// Teleport a physics body to match an Editor Gizmo transform drag (zeroes velocity).
     pub fn set_body_transform(&mut self, entity: EntityId, position: Vec3, rotation: Quat) {
+        if !position.is_finite() || !rotation.is_finite() {
+            return;
+        }
         if let Some(&h) = self.entity_to_body.get(&entity) {
             if let Some(body) = self.rigid_body_set.get_mut(h) {
                 body.set_translation(vector![position.x, position.y, position.z], true);
+                let q = rotation.normalize();
                 let rot = rapier3d::na::UnitQuaternion::from_quaternion(
-                    rapier3d::na::Quaternion::new(rotation.w, rotation.x, rotation.y, rotation.z),
+                    rapier3d::na::Quaternion::new(q.w, q.x, q.y, q.z),
                 );
                 body.set_rotation(rot, true);
                 body.set_linvel(vector![0.0, 0.0, 0.0], true);
                 body.set_angvel(vector![0.0, 0.0, 0.0], true);
+                self.query_dirty = true;
             }
         }
     }
@@ -531,7 +539,13 @@ impl PhysicsWorld {
     }
 
     pub fn raycast(&self, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<RaycastHit> {
+        if !origin.is_finite() || !dir.is_finite() || !max_dist.is_finite() || max_dist <= 0.0 {
+            return None;
+        }
         let dir = dir.normalize_or_zero();
+        if dir.length_squared() < 1e-6 {
+            return None;
+        }
         let ray = Ray::new(point![origin.x, origin.y, origin.z], vector![dir.x, dir.y, dir.z]);
         let (handle, intersection) = self.query_pipeline.cast_ray_and_get_normal(
             &self.rigid_body_set,
@@ -554,8 +568,12 @@ impl PhysicsWorld {
     /// Step physics (with Time Scale & optional Water Buoyancy), sync transforms to `World`,
     /// and emit `physics.impact`, `physics.trigger_enter`, and `physics.trigger_exit` hooks.
     pub fn step(&mut self, ctx: &EngineContext, dt: f32) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
         let _guard = ctx.profiler.scope("physics.step", "Physics");
-        let scaled_dt = (dt * self.time_scale.clamp(0.05, 4.0)).clamp(1.0 / 240.0, 1.0 / 20.0);
+        let ts = if self.time_scale.is_finite() { self.time_scale.clamp(0.05, 4.0) } else { 1.0 };
+        let scaled_dt = (dt * ts).clamp(1.0 / 240.0, 1.0 / 20.0);
         self.integration_parameters.dt = scaled_dt;
 
         // Apply realistic Water Buoyancy & Fluid Drag if water_level is enabled

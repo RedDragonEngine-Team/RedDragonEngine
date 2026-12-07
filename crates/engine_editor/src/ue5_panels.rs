@@ -38,45 +38,311 @@ pub fn draw_ue5_vec3_row(ui: &mut Ui, label: &str, v: &mut Vec3, speed: f32) -> 
     changed
 }
 
-/// UE5-style "Place Actors" clickable card tile.
-pub fn draw_place_actor_card(ui: &mut Ui, icon: &str, title: &str, subtitle: &str) -> bool {
-    let desired = Vec2::new(ui.available_width(), 38.0);
+/// Actor card vector icon style for crisp UE5.9 Place Actors & Outliner tiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActorIconKind {
+    PlayerStart,
+    Enemy,
+    Cube,
+    Sphere,
+    Stairs,
+    DirectionalLight,
+    PointLight,
+    SpotLight,
+    RectLight,
+    SkyLight,
+    Niagara,
+    GeoCity,
+    Camera,
+    Character,
+    Volume,
+    Foliage,
+}
+
+/// Paints a crisp 20x20 vector icon inside `rect` so Place Actors never shows missing-glyph boxes.
+pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKind, accent: Color32) {
+    let c = rect.center();
+    let r = (rect.width().min(rect.height()) * 0.42).max(5.0);
+    match kind {
+        ActorIconKind::PlayerStart => {
+            // Green flag (like UE5 / OrangeEngine Player Start)
+            let pole_x = c.x - r * 0.45;
+            p.line_segment(
+                [Pos2::new(pole_x, c.y - r), Pos2::new(pole_x, c.y + r)],
+                Stroke::new(1.8_f32, accent),
+            );
+            let flag = vec![
+                Pos2::new(pole_x, c.y - r),
+                Pos2::new(c.x + r * 0.85, c.y - r * 0.45),
+                Pos2::new(pole_x, c.y + r * 0.1),
+            ];
+            p.add(egui::Shape::convex_polygon(flag, accent, Stroke::NONE));
+        }
+        ActorIconKind::Enemy => {
+            // Red skull / hostile badge
+            p.circle_filled(Pos2::new(c.x, c.y - r * 0.15), r * 0.68, accent);
+            p.rect_filled(
+                Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.55), Vec2::new(r * 0.72, r * 0.45)),
+                Rounding::same(1.5),
+                accent,
+            );
+            p.circle_filled(Pos2::new(c.x - r * 0.25, c.y - r * 0.15), r * 0.17, theme::UE5_BG_DARKEST);
+            p.circle_filled(Pos2::new(c.x + r * 0.25, c.y - r * 0.15), r * 0.17, theme::UE5_BG_DARKEST);
+        }
+        ActorIconKind::Cube => {
+            // Isometric cube
+            let top = vec![
+                Pos2::new(c.x, c.y - r),
+                Pos2::new(c.x + r * 0.88, c.y - r * 0.45),
+                Pos2::new(c.x, c.y + r * 0.05),
+                Pos2::new(c.x - r * 0.88, c.y - r * 0.45),
+            ];
+            let left = vec![
+                Pos2::new(c.x - r * 0.88, c.y - r * 0.45),
+                Pos2::new(c.x, c.y + r * 0.05),
+                Pos2::new(c.x, c.y + r),
+                Pos2::new(c.x - r * 0.88, c.y + r * 0.48),
+            ];
+            let right = vec![
+                Pos2::new(c.x + r * 0.88, c.y - r * 0.45),
+                Pos2::new(c.x, c.y + r * 0.05),
+                Pos2::new(c.x, c.y + r),
+                Pos2::new(c.x + r * 0.88, c.y + r * 0.48),
+            ];
+            p.add(egui::Shape::convex_polygon(top, accent, Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(left, accent.linear_multiply(0.72), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(right, accent.linear_multiply(0.52), Stroke::NONE));
+        }
+        ActorIconKind::Sphere => {
+            p.circle_filled(c, r * 0.82, accent);
+            p.circle_filled(
+                c + Vec2::new(-r * 0.28, -r * 0.28),
+                r * 0.24,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 130),
+            );
+        }
+        ActorIconKind::Stairs => {
+            // 3 ascending steps
+            for i in 0..3 {
+                let frac = i as f32 / 3.0;
+                let step_w = r * 0.62;
+                let step_h = r * (0.55 + frac * 0.65);
+                let min_x = c.x - r * 0.9 + i as f32 * step_w;
+                let max_y = c.y + r * 0.85;
+                let sr = Rect::from_min_max(Pos2::new(min_x, max_y - step_h), Pos2::new(min_x + step_w - 0.5, max_y));
+                p.rect_filled(sr, Rounding::same(1.0), accent.linear_multiply(0.75 + frac * 0.25));
+            }
+        }
+        ActorIconKind::DirectionalLight => {
+            p.circle_filled(c, r * 0.46, accent);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let d = Vec2::new(a.cos(), a.sin());
+                p.line_segment([c + d * (r * 0.62), c + d * (r * 0.98)], Stroke::new(1.5_f32, accent));
+            }
+        }
+        ActorIconKind::PointLight => {
+            // Warm lightbulb
+            p.circle_filled(Pos2::new(c.x, c.y - r * 0.18), r * 0.58, accent);
+            p.rect_filled(
+                Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.58), Vec2::new(r * 0.56, r * 0.36)),
+                Rounding::same(1.5),
+                Color32::from_rgb(185, 188, 195),
+            );
+        }
+        ActorIconKind::SpotLight => {
+            // Cone beam
+            let cone = vec![
+                Pos2::new(c.x, c.y - r * 0.85),
+                Pos2::new(c.x + r * 0.85, c.y + r * 0.75),
+                Pos2::new(c.x - r * 0.85, c.y + r * 0.75),
+            ];
+            p.add(egui::Shape::convex_polygon(cone, accent.linear_multiply(0.85), Stroke::NONE));
+            p.circle_filled(Pos2::new(c.x, c.y - r * 0.65), r * 0.3, Color32::WHITE);
+        }
+        ActorIconKind::RectLight => {
+            let panel = Rect::from_center_size(c, Vec2::new(r * 1.65, r * 1.05));
+            p.rect_filled(panel, Rounding::same(2.0), accent.linear_multiply(0.32));
+            p.rect_stroke(panel, Rounding::same(2.0), Stroke::new(1.8_f32, accent));
+        }
+        ActorIconKind::SkyLight => {
+            // Cloud / hemisphere dome
+            p.circle_filled(Pos2::new(c.x - r * 0.32, c.y + r * 0.1), r * 0.45, accent);
+            p.circle_filled(Pos2::new(c.x + r * 0.15, c.y - r * 0.1), r * 0.55, accent);
+            p.circle_filled(Pos2::new(c.x + r * 0.52, c.y + r * 0.16), r * 0.38, accent);
+        }
+        ActorIconKind::Niagara => {
+            // Spark star
+            let pts = vec![
+                Pos2::new(c.x, c.y - r),
+                Pos2::new(c.x + r * 0.28, c.y - r * 0.28),
+                Pos2::new(c.x + r, c.y),
+                Pos2::new(c.x + r * 0.28, c.y + r * 0.28),
+                Pos2::new(c.x, c.y + r),
+                Pos2::new(c.x - r * 0.28, c.y + r * 0.28),
+                Pos2::new(c.x - r, c.y),
+                Pos2::new(c.x - r * 0.28, c.y - r * 0.28),
+            ];
+            for i in 0..pts.len() {
+                p.line_segment([pts[i], pts[(i + 1) % pts.len()]], Stroke::new(1.5_f32, accent));
+            }
+            p.circle_filled(c, r * 0.28, accent);
+        }
+        ActorIconKind::GeoCity => {
+            // City skyline bars
+            let b1 = Rect::from_min_max(Pos2::new(c.x - r * 0.85, c.y - r * 0.15), Pos2::new(c.x - r * 0.32, c.y + r * 0.85));
+            let b2 = Rect::from_min_max(Pos2::new(c.x - r * 0.25, c.y - r * 0.85), Pos2::new(c.x + r * 0.28, c.y + r * 0.85));
+            let b3 = Rect::from_min_max(Pos2::new(c.x + r * 0.35, c.y - r * 0.42), Pos2::new(c.x + r * 0.88, c.y + r * 0.85));
+            p.rect_filled(b1, 1.0, accent.linear_multiply(0.75));
+            p.rect_filled(b2, 1.0, accent);
+            p.rect_filled(b3, 1.0, accent.linear_multiply(0.85));
+        }
+        ActorIconKind::Camera => {
+            // Cinema camera body + lens cone
+            let body = Rect::from_center_size(Pos2::new(c.x - r * 0.2, c.y + r * 0.08), Vec2::new(r * 1.15, r * 0.85));
+            p.rect_filled(body, Rounding::same(2.0), accent);
+            let lens = vec![
+                Pos2::new(body.right(), c.y + r * 0.08),
+                Pos2::new(c.x + r * 0.92, c.y - r * 0.36),
+                Pos2::new(c.x + r * 0.92, c.y + r * 0.52),
+            ];
+            p.add(egui::Shape::convex_polygon(lens, accent.linear_multiply(0.85), Stroke::NONE));
+            p.circle_filled(Pos2::new(body.left() + r * 0.3, body.top() - r * 0.22), r * 0.24, accent.linear_multiply(0.9));
+        }
+        ActorIconKind::Character => {
+            // Humanoid silhouette
+            p.circle_filled(Pos2::new(c.x, c.y - r * 0.52), r * 0.34, accent);
+            let torso = Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.28), Vec2::new(r * 0.85, r * 0.92));
+            p.rect_filled(torso, Rounding::same(3.0), accent);
+        }
+        ActorIconKind::Volume => {
+            // Dashed / wireframe trigger volume cube
+            let box_r = Rect::from_center_size(c, Vec2::new(r * 1.55, r * 1.45));
+            p.rect_filled(box_r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 36));
+            p.rect_stroke(box_r, Rounding::same(2.0), Stroke::new(1.5_f32, accent));
+        }
+        ActorIconKind::Foliage => {
+            // Stylized tree crown + trunk
+            let crown = vec![
+                Pos2::new(c.x, c.y - r * 0.92),
+                Pos2::new(c.x + r * 0.78, c.y + r * 0.32),
+                Pos2::new(c.x - r * 0.78, c.y + r * 0.32),
+            ];
+            p.add(egui::Shape::convex_polygon(crown, accent, Stroke::NONE));
+            let trunk = Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.65), Vec2::new(r * 0.28, r * 0.52));
+            p.rect_filled(trunk, 1.0, Color32::from_rgb(138, 96, 62));
+        }
+    }
+}
+
+/// Draws a crisp 15x15 vector actor icon inline (used in Outliner rows and Details headers).
+pub fn draw_inline_actor_icon(ui: &mut Ui, kind: ActorIconKind, accent: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(15.0, 15.0), Sense::hover());
+    paint_actor_vector_icon(ui.painter(), rect, kind, accent);
+}
+
+/// OrangeEngine / UE5-style "Place Actors" clickable card tile with crisp vector icon and right info badge.
+pub fn draw_place_actor_card_v2(
+    ui: &mut Ui,
+    kind: ActorIconKind,
+    accent: Color32,
+    title: &str,
+    tooltip: &str,
+) -> bool {
+    let desired = Vec2::new(ui.available_width(), 34.0);
     let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
     let bg = if resp.is_pointer_button_down_on() {
         theme::UE5_ACCENT
     } else if resp.hovered() {
-        Color32::from_rgb(48, 50, 56)
+        Color32::from_rgb(50, 52, 58)
     } else {
-        theme::UE5_HEADER
+        theme::UE5_CARD
+    };
+    let border = if resp.hovered() {
+        Color32::from_rgb(82, 86, 98)
+    } else {
+        Color32::from_rgb(54, 54, 60)
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, Rounding::same(3.0), bg);
+    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, border));
+
+    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(6.0, 5.0), Vec2::new(24.0, 24.0));
+    paint_actor_vector_icon(p, icon_rect, kind, accent);
+
+    p.text(
+        Pos2::new(icon_rect.right() + 8.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(12.0),
+        Color32::from_rgb(236, 238, 242),
+    );
+
+    // Subtle right-hand info circle (like OrangeEngine / UE5 Place Actors)
+    let info_c = Pos2::new(rect.right() - 13.0, rect.center().y);
+    p.circle_filled(info_c, 6.5, Color32::from_rgb(66, 68, 74));
+    p.text(
+        info_c,
+        egui::Align2::CENTER_CENTER,
+        "?",
+        egui::FontId::proportional(9.5),
+        Color32::from_rgb(200, 204, 212),
+    );
+
+    resp.on_hover_text(tooltip).clicked()
+}
+
+/// Crisp RedDragonEngine circular emblem for the top-left menu bar.
+pub fn draw_engine_emblem(ui: &mut Ui) {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    p.circle_filled(c, 8.5, theme::UE5_BRAND_RED);
+    p.circle_stroke(c, 8.5, Stroke::new(1.0_f32, Color32::from_rgb(255, 130, 96)));
+    // Inner crisp dragon-diamond mark
+    let pts = vec![
+        Pos2::new(c.x, c.y - 4.8),
+        Pos2::new(c.x + 4.2, c.y),
+        Pos2::new(c.x, c.y + 4.8),
+        Pos2::new(c.x - 4.2, c.y),
+    ];
+    p.add(egui::Shape::convex_polygon(pts, Color32::WHITE, Stroke::NONE));
+    resp.on_hover_text("RedDragonEngine Editor");
+}
+
+/// Legacy signature kept for compatibility.
+#[allow(dead_code)]
+pub fn draw_place_actor_card(ui: &mut Ui, icon: &str, title: &str, subtitle: &str) -> bool {
+    let desired = Vec2::new(ui.available_width(), 34.0);
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
+    let bg = if resp.is_pointer_button_down_on() {
+        theme::UE5_ACCENT
+    } else if resp.hovered() {
+        Color32::from_rgb(50, 52, 58)
+    } else {
+        theme::UE5_CARD
     };
     let p = ui.painter();
     p.rect_filled(rect, 3.0, bg);
     p.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::UE5_BORDER));
 
-    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(6.0, 5.0), Vec2::new(28.0, 28.0));
+    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(6.0, 5.0), Vec2::new(24.0, 24.0));
     p.rect_filled(icon_rect, 3.0, theme::UE5_BG_DARK);
     p.text(
         icon_rect.center(),
         egui::Align2::CENTER_CENTER,
         icon,
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(12.0),
         Color32::from_rgb(230, 232, 238),
     );
     p.text(
-        Pos2::new(icon_rect.right() + 8.0, rect.top() + 12.0),
+        Pos2::new(icon_rect.right() + 8.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(12.5),
+        egui::FontId::proportional(12.0),
         Color32::WHITE,
     );
-    p.text(
-        Pos2::new(icon_rect.right() + 8.0, rect.top() + 27.0),
-        egui::Align2::LEFT_CENTER,
-        subtitle,
-        egui::FontId::proportional(10.0),
-        Color32::from_rgb(155, 160, 170),
-    );
-    resp.clicked()
+    resp.on_hover_text(subtitle).clicked()
 }
 
 /// Draw a UE5 Content Browser folder tile with customizable tint color, returning `egui::Response`
@@ -216,7 +482,7 @@ pub fn draw_ue5_asset_tile(
     resp
 }
 
-/// Modular dockable/floating/OS-popout panel header.
+/// Modular dockable/floating/OS-popout panel header styled like OrangeEngine / UE5 panel tabs.
 /// Returns `true` if the user clicked **`OS`** to pop this panel out into a real native Windows OS window!
 pub fn draw_modular_panel_header(
     ui: &mut Ui,
@@ -225,26 +491,55 @@ pub fn draw_modular_panel_header(
     is_visible: &mut bool,
 ) -> bool {
     let mut pop_out_os = false;
-    ui.horizontal(|ui| {
-        ui.strong(title);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("x").on_hover_text("Hide Panel").clicked() {
-                *is_visible = false;
-            }
-            if ui
-                .small_button("OS")
-                .on_hover_text("Pop Out into Real Native Windows OS Window (can move outside Editor / Multi-Monitor!)")
-                .clicked()
-            {
-                pop_out_os = true;
-            }
-            let dock_lbl = if *is_floating { "Dock" } else { "Float" };
-            if ui.small_button(dock_lbl).on_hover_text("Toggle Docked / Floating inside Editor").clicked() {
-                *is_floating = !*is_floating;
-            }
+    egui::Frame::none()
+        .fill(theme::UE5_BG_DARKEST)
+        .inner_margin(egui::Margin::symmetric(6.0, 4.0))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.colored_label(theme::UE5_ACCENT, "▪");
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(12.0)
+                        .strong()
+                        .color(Color32::from_rgb(232, 234, 238)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 3.0;
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED))
+                                .frame(false),
+                        )
+                        .on_hover_text("Hide Panel")
+                        .clicked()
+                    {
+                        *is_visible = false;
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("OS").size(10.0).color(theme::UE5_TEXT_MUTED))
+                                .frame(false),
+                        )
+                        .on_hover_text("Pop Out into Native OS Window")
+                        .clicked()
+                    {
+                        pop_out_os = true;
+                    }
+                    let dock_lbl = if *is_floating { "Dock" } else { "Float" };
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new(dock_lbl).size(10.0).color(theme::UE5_TEXT_MUTED))
+                                .frame(false),
+                        )
+                        .on_hover_text("Toggle Docked / Floating")
+                        .clicked()
+                    {
+                        *is_floating = !*is_floating;
+                    }
+                });
+            });
         });
-    });
-    ui.separator();
+    ui.add_space(2.0);
     pop_out_os
 }
 

@@ -930,6 +930,96 @@ impl McpServer {
                 self.coordinator.record_activity(agent_id, name, "Requested live project save", &self.ctx);
                 Ok(json!({ "queued": true }))
             }
+            "engine.spawn_lab_scene" => {
+                let lab_name = args.get("lab").and_then(|v| v.as_str()).unwrap_or("level");
+                let scale = args.get("scale").and_then(|v| v.as_u64()).unwrap_or(512) as usize;
+                let kind = engine_world::lab_scenes::LabSceneKind::from_name(lab_name)
+                    .unwrap_or(engine_world::lab_scenes::LabSceneKind::LevelDesignLaboratory);
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                let summary = engine_world::lab_scenes::build_lab_scene(&self.ctx, kind, scale);
+                self.coordinator.record_activity(agent_id, name, format!("Built lab '{}'", summary.scene), &self.ctx);
+                Ok(serde_json::to_value(summary)?)
+            }
+            "engine.spawn_spline_road" => {
+                let rname = args.get("name").and_then(|v| v.as_str()).unwrap_or("Spline_Road");
+                let width = args.get("width").and_then(|v| v.as_f64()).unwrap_or(5.0) as f32;
+                let mut sp = engine_world::spline::Spline::new(rname, engine_world::spline::SplineKind::CatmullRom, false);
+                if let Some(pts) = args.get("points").and_then(|v| v.as_array()) {
+                    for p in pts {
+                        sp.add_point(parse_vec3(Some(p), Vec3::ZERO), width, 0.0);
+                    }
+                }
+                if sp.points.len() < 2 {
+                    sp.add_point(Vec3::new(-12.0, 0.05, 0.0), width, 0.0);
+                    sp.add_point(Vec3::new(0.0, 0.05, 4.0), width, 0.0);
+                    sp.add_point(Vec3::new(12.0, 0.05, 0.0), width, 0.0);
+                }
+                let mesh = sp.extrude_ribbon_mesh(28, 0.05);
+                let mesh_key = format!("spline_{}", rname);
+                self.ctx.meshes.write().insert(mesh_key.clone(), mesh);
+                let id = self.ctx.world.write().spawn(
+                    Entity::new(rname).with_class("SplineMesh").with_mesh(mesh_key, "rock"),
+                );
+                self.coordinator.record_activity(agent_id, name, format!("Spawned spline road '{}'", rname), &self.ctx);
+                Ok(json!({ "entity_id": id.to_string(), "arc_length_m": sp.arc_length(32) }))
+            }
+            "engine.run_pcg_scatter" => {
+                let tag = args.get("asset_tag").and_then(|v| v.as_str()).unwrap_or("tree_pine");
+                let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).min(200) as usize;
+                let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+                let spacing = args.get("min_spacing").and_then(|v| v.as_f64()).unwrap_or(3.0) as f32;
+                let rule = engine_world::pcg::PcgScatterRule {
+                    asset_tag: tag.into(),
+                    seed,
+                    target_count: count,
+                    min_spacing_m: spacing,
+                    ..Default::default()
+                };
+                let pts = engine_world::pcg::execute_pcg_scatter(&rule, None, &[]);
+                let mut w = self.ctx.world.write();
+                for (i, pt) in pts.iter().enumerate() {
+                    w.spawn(
+                        Entity::new(format!("PCG_{}_{}", tag, i))
+                            .with_class("Foliage")
+                            .with_mesh("cube", "wood")
+                            .with_transform(Transform {
+                                position: pt.position + Vec3::new(0.0, 1.2 * pt.scale, 0.0),
+                                rotation: Quat::from_rotation_y(pt.yaw_rad),
+                                scale: Vec3::new(0.5 * pt.scale, 2.4 * pt.scale, 0.5 * pt.scale),
+                            }),
+                    );
+                }
+                self.coordinator.record_activity(agent_id, name, format!("PCG scattered {} '{}'", pts.len(), tag), &self.ctx);
+                Ok(json!({ "scattered": pts.len(), "asset_tag": tag, "seed": seed }))
+            }
+            "engine.create_material_instance" => {
+                let inst_name = args.get("name").and_then(|v| v.as_str()).unwrap_or("MI_Custom");
+                let parent_name = args.get("parent").and_then(|v| v.as_str()).unwrap_or("metal");
+                let wetness = args.get("wetness").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let damage = args.get("damage").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let parent = self
+                    .ctx
+                    .materials
+                    .read()
+                    .get(parent_name)
+                    .cloned()
+                    .unwrap_or_else(|| Material::preset(parent_name, PhysicalSurfaceType::Metal));
+                let mut inst = engine_core::material_library::MaterialInstance::new(
+                    inst_name,
+                    parent_name,
+                    engine_core::material_library::MaterialCategory::Metal,
+                );
+                if let Some(r) = args.get("roughness").and_then(|v| v.as_f64()) {
+                    inst.roughness_override = Some(r as f32);
+                }
+                if let Some(m) = args.get("metallic").and_then(|v| v.as_f64()) {
+                    inst.metallic_override = Some(m as f32);
+                }
+                let resolved = inst.resolve(&parent, wetness, damage);
+                self.ctx.materials.write().insert(resolved.clone());
+                self.coordinator.record_activity(agent_id, name, format!("Created MaterialInstance '{}'", inst_name), &self.ctx);
+                Ok(json!({ "material": resolved.name, "roughness": resolved.roughness, "metallic": resolved.metallic }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

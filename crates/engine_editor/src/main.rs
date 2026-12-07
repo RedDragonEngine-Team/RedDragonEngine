@@ -73,6 +73,7 @@ pub(crate) enum EditorMode {
     Blockout,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BottomTab {
     ContentBrowser,
