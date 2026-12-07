@@ -17,9 +17,11 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub mod nodes;
+mod nodes_rust;
 pub mod rust_nodes;
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
 mod runtime;
+mod runtime_rust;
 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -71,7 +71,7 @@ impl BlueprintGraph {
         }
     }
 
-    fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
+    pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
         if *steps > 256 {
             return;
         }
@@ -88,7 +88,7 @@ impl BlueprintGraph {
         }
     }
 
-    fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
+    pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
         let link = self
             .links
             .iter()
@@ -312,11 +312,11 @@ impl BlueprintGraph {
                 let s = self.eval_string_input(src.id, "a", ctx);
                 Some(json!(s))
             }
-            _ => None,
+            _ => self.eval_rust_pure_node(src.id, &src.kind, &link.from_pin, ctx),
         }
     }
 
-    fn eval_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Vec3 {
+    pub(crate) fn eval_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Vec3 {
         if let Some(val) = self.eval_data_input(node_id, pin, ctx) {
             if let Some(arr) = val.as_array() {
                 let x = arr.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
@@ -328,7 +328,7 @@ impl BlueprintGraph {
         Vec3::ZERO
     }
 
-    fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
+    pub(crate) fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
         match self.eval_data_input(node_id, pin, ctx) {
             Some(Value::String(s)) => s,
             Some(other) => other.to_string(),
@@ -897,7 +897,7 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            _ => {}
+            _ => self.exec_rust_impure_node(id, &kind, dt, ctx, steps),
         }
     }
 }

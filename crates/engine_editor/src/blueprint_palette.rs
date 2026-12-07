@@ -119,7 +119,65 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::AddPhysicsImpulse { .. }
         | BlueprintNodeKind::PlayAnimation { .. }
         | BlueprintNodeKind::LineTraceByChannel { .. }
-        | BlueprintNodeKind::MoveNpcTo { .. } => Color32::from_rgb(142, 78, 32),
+        | BlueprintNodeKind::MoveNpcTo { .. }
+        | BlueprintNodeKind::TriggerFracture { .. } => Color32::from_rgb(142, 78, 32),
+        BlueprintNodeKind::RustOptionSome
+        | BlueprintNodeKind::RustOptionNone
+        | BlueprintNodeKind::RustOptionIsSome
+        | BlueprintNodeKind::RustOptionUnwrapOr
+        | BlueprintNodeKind::RustResultOk
+        | BlueprintNodeKind::RustResultErr
+        | BlueprintNodeKind::RustResultIsOk
+        | BlueprintNodeKind::RustTryPropagate => Color32::from_rgb(186, 82, 42),
+        BlueprintNodeKind::RustMakeStruct { .. }
+        | BlueprintNodeKind::RustBreakStruct { .. }
+        | BlueprintNodeKind::RustMakeEnum { .. }
+        | BlueprintNodeKind::RustMatchEnum { .. }
+        | BlueprintNodeKind::RustMakeTuple
+        | BlueprintNodeKind::RustBreakTuple => Color32::from_rgb(28, 138, 102),
+        BlueprintNodeKind::RustBorrowRef { .. }
+        | BlueprintNodeKind::RustBorrowMut { .. }
+        | BlueprintNodeKind::RustCloneValue
+        | BlueprintNodeKind::RustMoveValue { .. }
+        | BlueprintNodeKind::RustCallTraitMethod { .. }
+        | BlueprintNodeKind::RustImplementsTrait { .. }
+        | BlueprintNodeKind::RustGenericCast { .. } => Color32::from_rgb(168, 128, 34),
+        BlueprintNodeKind::RustForEach { .. }
+        | BlueprintNodeKind::RustVecPop { .. }
+        | BlueprintNodeKind::RustVecRemove { .. }
+        | BlueprintNodeKind::RustVecContains { .. }
+        | BlueprintNodeKind::RustVecFilterGt { .. }
+        | BlueprintNodeKind::RustVecMapScale { .. }
+        | BlueprintNodeKind::RustMapInsert { .. }
+        | BlueprintNodeKind::RustMapGet { .. }
+        | BlueprintNodeKind::RustMapRemove { .. }
+        | BlueprintNodeKind::RustMapContainsKey { .. }
+        | BlueprintNodeKind::RustMapLen { .. } => Color32::from_rgb(112, 68, 186),
+        BlueprintNodeKind::BitAnd
+        | BlueprintNodeKind::BitOr
+        | BlueprintNodeKind::BitXor
+        | BlueprintNodeKind::BitNot
+        | BlueprintNodeKind::BitShl
+        | BlueprintNodeKind::BitShr
+        | BlueprintNodeKind::MathSqrt
+        | BlueprintNodeKind::MathFloor
+        | BlueprintNodeKind::MathCeil
+        | BlueprintNodeKind::MathRound
+        | BlueprintNodeKind::MathTan
+        | BlueprintNodeKind::MathAtan2
+        | BlueprintNodeKind::MathSignum
+        | BlueprintNodeKind::MathDegToRad
+        | BlueprintNodeKind::MathRadToDeg
+        | BlueprintNodeKind::MathSmoothStep
+        | BlueprintNodeKind::Vec3Dot
+        | BlueprintNodeKind::Vec3Cross
+        | BlueprintNodeKind::Vec3Length
+        | BlueprintNodeKind::Vec3Reflect
+        | BlueprintNodeKind::Vec3Project
+        | BlueprintNodeKind::QuatFromEuler
+        | BlueprintNodeKind::QuatMultiply
+        | BlueprintNodeKind::QuatSlerp
+        | BlueprintNodeKind::QuatRotateVec3 => Color32::from_rgb(56, 128, 52),
         _ => Color32::from_rgb(38, 86, 148),
     }
 }
@@ -225,5 +283,92 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Level & Save", "Load Game Slot", BlueprintNodeKind::LoadGameSlot { slot_name: "slot1".into() }),
         ("Level & Save", "Set Persistence Flag", BlueprintNodeKind::SetPersistenceFlag { key: "door_unlocked".into(), value: json!(true) }),
         ("Hooks", "Fire Engine Hook", BlueprintNodeKind::FireHook { hook_name: "custom.event".into(), payload: json!({}) }),
+        // === FULL RUST LANGUAGE PALETTE ===
+        ("Rust | Option & Result", "Some(T) — Wrap Option", BlueprintNodeKind::RustOptionSome),
+        ("Rust | Option & Result", "None — Empty Option", BlueprintNodeKind::RustOptionNone),
+        ("Rust | Option & Result", "Option::is_some", BlueprintNodeKind::RustOptionIsSome),
+        ("Rust | Option & Result", "Option::unwrap_or", BlueprintNodeKind::RustOptionUnwrapOr),
+        ("Rust | Option & Result", "Ok(T) — Wrap Result", BlueprintNodeKind::RustResultOk),
+        ("Rust | Option & Result", "Err(E) — Error Result", BlueprintNodeKind::RustResultErr),
+        ("Rust | Option & Result", "Result::is_ok", BlueprintNodeKind::RustResultIsOk),
+        ("Rust | Option & Result", "Try (?) Propagate Option / Result", BlueprintNodeKind::RustTryPropagate),
+        ("Rust | Struct, Enum & Match", "Make Struct", BlueprintNodeKind::RustMakeStruct { struct_name: "ItemData".into(), field_a: "id".into(), field_b: "value".into() }),
+        ("Rust | Struct, Enum & Match", "Break Struct (Get Field)", BlueprintNodeKind::RustBreakStruct { struct_name: "ItemData".into(), field: "value".into() }),
+        ("Rust | Struct, Enum & Match", "Make Enum Variant", BlueprintNodeKind::RustMakeEnum { enum_name: "DamageType".into(), variant: "Physical".into() }),
+        ("Rust | Struct, Enum & Match", "Match Enum (Exhaustive)", BlueprintNodeKind::RustMatchEnum { enum_name: "DamageType".into(), arm_a: "Physical".into(), arm_b: "Fire".into(), arm_c: "Poison".into() }),
+        ("Rust | Struct, Enum & Match", "Make Tuple (A, B)", BlueprintNodeKind::RustMakeTuple),
+        ("Rust | Struct, Enum & Match", "Break Tuple (0, 1)", BlueprintNodeKind::RustBreakTuple),
+        ("Rust | Ownership & Borrowing", "Borrow Immutable (&T)", BlueprintNodeKind::RustBorrowRef { var_name: "Score".into() }),
+        ("Rust | Ownership & Borrowing", "Borrow Mutable (&mut T)", BlueprintNodeKind::RustBorrowMut { var_name: "Score".into() }),
+        ("Rust | Ownership & Borrowing", "Clone Value (.clone())", BlueprintNodeKind::RustCloneValue),
+        ("Rust | Ownership & Borrowing", "Move Ownership (from -> to)", BlueprintNodeKind::RustMoveValue { from_var: "TempItem".into(), to_var: "EquippedItem".into() }),
+        ("Rust | Traits & Generics", "Call Trait / Interface Method", BlueprintNodeKind::RustCallTraitMethod { trait_name: "IDamageable".into(), method_name: "apply_damage".into() }),
+        ("Rust | Traits & Generics", "Implements Trait (where T: Trait)", BlueprintNodeKind::RustImplementsTrait { trait_name: "IDamageable".into() }),
+        ("Rust | Traits & Generics", "Generic Cast (as / TryInto<T>)", BlueprintNodeKind::RustGenericCast { target_type: "f32".into() }),
+        ("Rust | Iterators & Vec", "For Each (iter())", BlueprintNodeKind::RustForEach { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::pop", BlueprintNodeKind::RustVecPop { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::remove (Index)", BlueprintNodeKind::RustVecRemove { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::contains", BlueprintNodeKind::RustVecContains { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Iter::filter (> threshold)", BlueprintNodeKind::RustVecFilterGt { array_var: "Values".into(), threshold: 0.0 }),
+        ("Rust | Iterators & Vec", "Iter::map (* factor)", BlueprintNodeKind::RustVecMapScale { array_var: "Values".into(), factor: 2.0 }),
+        ("Rust | Iterators & Vec", "Loop Break", BlueprintNodeKind::RustLoopBreak),
+        ("Rust | Iterators & Vec", "Loop Continue", BlueprintNodeKind::RustLoopContinue),
+        ("Rust | HashMap", "HashMap::insert", BlueprintNodeKind::RustMapInsert { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::get -> Option<V>", BlueprintNodeKind::RustMapGet { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::remove", BlueprintNodeKind::RustMapRemove { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::contains_key", BlueprintNodeKind::RustMapContainsKey { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::len", BlueprintNodeKind::RustMapLen { map_var: "StatsMap".into() }),
+        ("Rust | Bitwise & Math+", "Bitwise AND (A & B)", BlueprintNodeKind::BitAnd),
+        ("Rust | Bitwise & Math+", "Bitwise OR (A | B)", BlueprintNodeKind::BitOr),
+        ("Rust | Bitwise & Math+", "Bitwise XOR (A ^ B)", BlueprintNodeKind::BitXor),
+        ("Rust | Bitwise & Math+", "Bitwise NOT (!A)", BlueprintNodeKind::BitNot),
+        ("Rust | Bitwise & Math+", "Shift Left (A << B)", BlueprintNodeKind::BitShl),
+        ("Rust | Bitwise & Math+", "Shift Right (A >> B)", BlueprintNodeKind::BitShr),
+        ("Rust | Bitwise & Math+", "Sqrt (√A)", BlueprintNodeKind::MathSqrt),
+        ("Rust | Bitwise & Math+", "Floor", BlueprintNodeKind::MathFloor),
+        ("Rust | Bitwise & Math+", "Ceil", BlueprintNodeKind::MathCeil),
+        ("Rust | Bitwise & Math+", "Round", BlueprintNodeKind::MathRound),
+        ("Rust | Bitwise & Math+", "Tan (Radians)", BlueprintNodeKind::MathTan),
+        ("Rust | Bitwise & Math+", "Atan2 (Y, X)", BlueprintNodeKind::MathAtan2),
+        ("Rust | Bitwise & Math+", "Signum", BlueprintNodeKind::MathSignum),
+        ("Rust | Bitwise & Math+", "Degrees -> Radians", BlueprintNodeKind::MathDegToRad),
+        ("Rust | Bitwise & Math+", "Radians -> Degrees", BlueprintNodeKind::MathRadToDeg),
+        ("Rust | Bitwise & Math+", "SmoothStep", BlueprintNodeKind::MathSmoothStep),
+        ("Rust | Vector3 & Quat", "Vec3 Dot Product", BlueprintNodeKind::Vec3Dot),
+        ("Rust | Vector3 & Quat", "Vec3 Cross Product", BlueprintNodeKind::Vec3Cross),
+        ("Rust | Vector3 & Quat", "Vec3 Length", BlueprintNodeKind::Vec3Length),
+        ("Rust | Vector3 & Quat", "Vec3 Reflect", BlueprintNodeKind::Vec3Reflect),
+        ("Rust | Vector3 & Quat", "Vec3 Project", BlueprintNodeKind::Vec3Project),
+        ("Rust | Vector3 & Quat", "Quat::from_euler", BlueprintNodeKind::QuatFromEuler),
+        ("Rust | Vector3 & Quat", "Quat Multiply (Q1 * Q2)", BlueprintNodeKind::QuatMultiply),
+        ("Rust | Vector3 & Quat", "Quat Slerp", BlueprintNodeKind::QuatSlerp),
+        ("Rust | Vector3 & Quat", "Quat Rotate Vec3", BlueprintNodeKind::QuatRotateVec3),
+        ("Rust | String+", "String::len", BlueprintNodeKind::StringLen),
+        ("Rust | String+", "String::split", BlueprintNodeKind::StringSplit { delimiter: ",".into() }),
+        ("Rust | String+", "String::replace", BlueprintNodeKind::StringReplace { from: "old".into(), to: "new".into() }),
+        ("Rust | String+", "String::to_lowercase", BlueprintNodeKind::StringToLower),
+        ("Rust | String+", "String::to_uppercase", BlueprintNodeKind::StringToUpper),
+        ("Rust | String+", "String::trim", BlueprintNodeKind::StringTrim),
+        ("Rust | String+", "format!(\"{}\", arg)", BlueprintNodeKind::StringFormat),
+        ("Engine | Camera & Cinematic", "Set Camera FOV", BlueprintNodeKind::SetCameraFov { fov_deg: 65.0 }),
+        ("Engine | Camera & Cinematic", "Blend To Virtual Camera", BlueprintNodeKind::BlendToVirtualCamera { camera_name: "Cam_Boss".into(), blend_s: 0.75 }),
+        ("Engine | Camera & Cinematic", "Play Cinematic Sequence", BlueprintNodeKind::PlayCinematicSequence { sequence_name: "IntroCutscene".into() }),
+        ("Engine | Weather & Materials", "Set Weather Preset", BlueprintNodeKind::SetWeatherPreset { preset: "Thunderstorm".into() }),
+        ("Engine | Weather & Materials", "Set Time of Day (Hour)", BlueprintNodeKind::SetTimeOfDay { hour: 18.5 }),
+        ("Engine | Weather & Materials", "Sample 3D Wind Field", BlueprintNodeKind::SampleWindAt),
+        ("Engine | Weather & Materials", "Set Surface Wetness", BlueprintNodeKind::SetSurfaceWetness { entity_name: "Road_01".into(), wetness: 0.9 }),
+        ("Engine | Audio & Destruction", "Play Spatial 3D Sound", BlueprintNodeKind::PlaySpatialSound { cue_id: "SFX_Impact_Metal".into() }),
+        ("Engine | Audio & Destruction", "Set Acoustic Portal Openness", BlueprintNodeKind::SetAcousticPortal { portal_name: "WindowA".into(), openness: 1.0 }),
+        ("Engine | Audio & Destruction", "Trigger Voronoi Fracture", BlueprintNodeKind::TriggerFracture { entity_name: "GlassWindow".into(), energy_j: 250.0 }),
+        ("Engine | Niagara VFX", "Niagara Spawn At Location", BlueprintNodeKind::NiagaraSpawnAtLocation { system_name: "NS_Brazier_CinematicFire".into(), location: [0.0, 1.0, 0.0], scale: 1.0, tag: "VFX_01".into() }),
+        ("Engine | Niagara VFX", "Niagara Set User Param", BlueprintNodeKind::NiagaraSetUserParam { instance_tag: "VFX_01".into(), param_name: "SpawnRate".into(), value: 120.0 }),
+        ("Engine | Niagara VFX", "Niagara Trigger Surface Impact", BlueprintNodeKind::NiagaraTriggerSurfaceImpact { surface: "Metal".into(), location: [0.0, 1.0, 0.0], intensity: 1.0 }),
+        ("Engine | Animation Blueprint", "ABP Link Anim Layer", BlueprintNodeKind::AbpLinkAnimLayer { layer_name: "PistolLayer".into(), blend_time: 0.2 }),
+        ("Engine | Animation Blueprint", "ABP Play Montage", BlueprintNodeKind::AbpPlayMontage { montage_name: "Reload".into(), slot: "UpperBody".into(), blend_in: 0.15, blend_out: 0.2 }),
+        ("Engine | Input & Time", "Get Input Axis", BlueprintNodeKind::GetInputAxis { axis_name: "MoveForward".into() }),
+        ("Engine | Input & Time", "Is Key Down", BlueprintNodeKind::IsKeyDown { key: "Space".into() }),
+        ("Engine | Input & Time", "Set Time Dilation (Slow-Mo)", BlueprintNodeKind::SetTimeDilation { scale: 0.35 }),
+        ("Engine | Input & Time", "Get Delta Time (dt)", BlueprintNodeKind::GetDeltaTime),
+        ("Engine | Input & Time", "Get Game Time (s)", BlueprintNodeKind::GetGameTime),
     ]
 }
