@@ -906,6 +906,7 @@ dependencies = [
  "engine_gameplay",
  "engine_physics",
  "engine_render",
+ "engine_scripting",
  "engine_ui",
  "engine_world",
  "glam",

@@ -412,12 +412,50 @@ impl EditorApp {
         self.ctx.classes.write().classes.insert("BP_ThirdPersonCharacter".into(), cls);
     }
 
+    /// Installs `BP_FirstPersonCharacter` (eye-level camera, capsule & movement; no third-person mesh).
+    pub(crate) fn install_first_person_character_blueprint(&mut self) {
+        let mut bp = Self::make_third_person_character_blueprint();
+        bp.name = "BP_FirstPersonCharacter".into();
+        self.blueprints.write().insert(bp);
+        self.active_blueprint_name = "BP_FirstPersonCharacter".into();
+
+        let mut cls = engine_core::actor_class::ClassDef::new(
+            "BP_FirstPersonCharacter",
+            Some("Character"),
+            engine_core::actor_class::ClassCategory::Custom,
+            "Editable First-Person Character Blueprint with eye-level Camera, WASD movement & mouse-look.",
+        );
+        cls.icon = "FP".into();
+        cls.color = [56, 178, 215];
+        cls.blueprint_name = Some("BP_FirstPersonCharacter".into());
+        cls.folder = "Blueprints".into();
+        cls.default_components = vec![
+            "CapsuleComponent".into(),
+            "FirstPersonCameraComponent".into(),
+            "CharacterMovementComponent".into(),
+        ];
+        cls.properties = vec![
+            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(5.0), "Base walking speed (m/s)"),
+            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.75), "Sprint speed multiplier"),
+            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(6.2), "Jump velocity (m/s)"),
+            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-18.0), "Gravity acceleration (m/s^2)"),
+            engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
+        ];
+        self.ctx.classes.write().classes.insert("BP_FirstPersonCharacter".into(), cls);
+    }
+
     /// Live-syncs exposed Blueprint variables from `BP_ThirdPersonCharacter` into `self.player_ctrl`
     /// so editing `WalkSpeed`, `SprintMultiplier`, `JumpVelocity`, `Gravity`, or `CameraDistance`
     /// in the Blueprint Editor takes effect immediately (even live during PIE via Shift+F1!).
     pub(crate) fn sync_character_blueprint_to_controller(&mut self) {
         let bps = self.blueprints.read();
-        let Some(bp) = bps.graphs.get("BP_ThirdPersonCharacter") else { return };
+        let Some(bp) = bps
+            .graphs
+            .get("BP_FirstPersonCharacter")
+            .or_else(|| bps.graphs.get("BP_ThirdPersonCharacter"))
+        else {
+            return;
+        };
         let get_f32 = |name: &str| -> Option<f32> {
             bp.var_defs
                 .iter()
