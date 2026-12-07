@@ -948,6 +948,75 @@ impl McpServer {
                         "snowline_altitude_m": { "type": "number" }
                     }
                 }
+            },
+            {
+                "name": "engine.landscape_spawn_demo",
+                "description": "Spawn one of the 9 built-in Landscape, Biome, Vegetation & Water Demo worlds directly into the Editor viewport (no Play required).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "demo": { "type": "string", "description": "terrain_lab | mediterranean | mountain_valley | desert | tropical_island | water_physics | large_world | dynamic_terrain | procedural_ai" }
+                    },
+                    "required": ["demo"]
+                }
+            },
+            {
+                "name": "engine.landscape_create_world",
+                "description": "Declaratively build a Landscape + Biome + Water + Packed Vegetation world (with optional dry_run validation) and return structured statistics.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "preset": { "type": "string", "description": "mediterranean | mountain_valley | desert | tropical_island | terrain_lab" },
+                        "dry_run": { "type": "boolean" },
+                        "spawn_in_editor": { "type": "boolean" }
+                    },
+                    "required": ["preset"]
+                }
+            },
+            {
+                "name": "engine.water_query_and_buoyancy",
+                "description": "Query analytical water surface height, normal, underwater state, and hydrostatic buoyancy force at a 3D world position.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "position": { "type": "array", "items": { "type": "number" } },
+                        "sea_level_m": { "type": "number" },
+                        "time_s": { "type": "number" },
+                        "object_volume_m3": { "type": "number" }
+                    },
+                    "required": ["position"]
+                }
+            },
+            {
+                "name": "engine.command_execute",
+                "description": "Execute a validated Universal Engine Command (spawn_entity | undo | redo) with optional dry_run preview, compact UndoDelta, and Smart DirtyFlags propagation.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": { "type": "string", "description": "spawn_entity | undo | redo" },
+                        "name": { "type": "string" },
+                        "mesh": { "type": "string" },
+                        "material": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } },
+                        "dry_run": { "type": "boolean" }
+                    },
+                    "required": ["action"]
+                }
+            },
+            {
+                "name": "engine.geometry_create_primitive",
+                "description": "Generate an extended parametric primitive (ellipsoid | dome | arch | helix) via the Unified Geometry Kernel, register it with ContentHash deduplication, and spawn it in the Editor.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "name": { "type": "string" },
+                        "kind": { "type": "string", "description": "ellipsoid | dome | arch | helix" },
+                        "radius": { "type": "number" },
+                        "material": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } }
+                    },
+                    "required": ["name", "kind"]
+                }
             }
         ])
     }

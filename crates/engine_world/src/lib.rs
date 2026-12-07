@@ -1,12 +1,16 @@
 //! World Building, Parametric Geometry, Declarative Recipes, World Partition Streaming,
 //! Splines, PCG, Level Volumes, Terrain, NavMesh & Demonstration Labs.
 
+pub mod biomes_vegetation;
 pub mod blockout;
 pub mod environment;
 pub mod geo_lidar;
 pub mod geometry_core;
+pub mod geometry_kernel;
 pub mod geospatial_lidar;
 pub mod lab_scenes;
+pub mod landscape;
+pub mod landscape_demos;
 pub mod navmesh;
 pub mod optimization;
 pub mod parametric;
@@ -19,6 +23,7 @@ pub mod terrain;
 pub mod time_climate;
 pub mod visual_labs;
 pub mod volumes;
+pub mod water;
 pub mod world_generators;
 #[cfg(test)]
 mod tests_acceptance;

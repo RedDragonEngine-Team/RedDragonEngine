@@ -4,6 +4,7 @@ pub mod actor_class;
 pub mod asset_governance;
 pub mod asset_registry;
 pub mod camera;
+pub mod command;
 pub mod events;
 pub mod frameworks;
 pub mod hooks;
@@ -61,6 +62,8 @@ pub struct EngineContext {
     pub asset_catalog: Arc<RwLock<AssetCatalog>>,
     pub input_router: Arc<RwLock<input::InputRouter>>,
     pub persistence: Arc<RwLock<PersistenceManager>>,
+    pub changes: Arc<RwLock<command::SceneChangeTracker>>,
+    pub command_processor: Arc<RwLock<command::CommandProcessor>>,
 }
 
 impl EngineContext {
@@ -109,6 +112,8 @@ impl EngineContext {
             asset_catalog: Arc::new(RwLock::new(asset_catalog)),
             input_router: Arc::new(RwLock::new(input::InputRouter::new())),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
+            changes: Arc::new(RwLock::new(command::SceneChangeTracker::default())),
+            command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),
         }
     }
 
