@@ -149,6 +149,17 @@ impl Default for EngineSettings {
 }
 
 impl EngineSettings {
+    pub fn first_person_preset() -> Self {
+        Self {
+            movement_mode: MovementMode::Modern,
+            camera_mode: GameplayCameraMode::FirstPerson,
+            walk_speed: 5.0,
+            sprint_multiplier: 1.75,
+            camera_fov: 75.0,
+            ..Self::default()
+        }
+    }
+
     pub fn survival_horror_preset() -> Self {
         Self {
             movement_mode: MovementMode::Tank,

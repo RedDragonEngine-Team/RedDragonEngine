@@ -314,12 +314,12 @@ impl Default for BehaviorTreeEditorState {
     fn default() -> Self {
         let mut trees = HashMap::new();
         trees.insert(
-            "BT_ZombieEnemy".into(),
-            BehaviorTreeAsset::preset_enemy("BT_ZombieEnemy", EnemyAIConfig::melee_zombie()),
+            "BT_NPC_Default".into(),
+            BehaviorTreeAsset::preset_enemy("BT_NPC_Default", EnemyAIConfig::ranged_shooter()),
         );
         Self {
             trees,
-            active_tree: "BT_ZombieEnemy".into(),
+            active_tree: "BT_NPC_Default".into(),
             selected_node: Some(2),
             pan: Vec2::ZERO,
             right_tab_blackboard: true,
@@ -327,6 +327,17 @@ impl Default for BehaviorTreeEditorState {
             new_dec_cond: "HasLineOfSight == true".into(),
             new_dec_abort: "Both".into(),
         }
+    }
+}
+
+impl BehaviorTreeEditorState {
+    /// Installs the `BT_ZombieEnemy` Behavior Tree (used exclusively by the Survival Horror template).
+    pub fn install_zombie_behavior_tree(&mut self) {
+        self.trees.insert(
+            "BT_ZombieEnemy".into(),
+            BehaviorTreeAsset::preset_enemy("BT_ZombieEnemy", EnemyAIConfig::melee_zombie()),
+        );
+        self.active_tree = "BT_ZombieEnemy".into();
     }
 }
 

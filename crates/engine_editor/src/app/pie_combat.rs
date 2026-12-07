@@ -269,7 +269,9 @@ impl EditorApp {
             found
         };
 
-        self.set_player_visible_in_world(true);
+        let show_third_person_body =
+            self.player_ctrl.scheme != engine_gameplay::player_controller::ControlScheme::FirstPerson;
+        self.set_player_visible_in_world(show_third_person_body);
 
         if let Some((mut pos, rot)) = start_tf {
             let floor_y = self.sample_scene_floor_y(pos.x, pos.z);

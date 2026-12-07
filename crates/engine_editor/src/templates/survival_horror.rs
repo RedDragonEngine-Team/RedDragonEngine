@@ -119,7 +119,8 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         let ps_id = app.spawn_player_start(Vec3::new(0.0, 0.0, 2.0), Quat::IDENTITY);
         app.selected_entity = Some(ps_id);
 
-        // Register & spawn 2 reusable `BP_ZombieEnemy` Blueprint units in the hallway!
+        // Register & spawn 2 reusable `BP_ZombieEnemy` Blueprint units + BT exclusively in Survival Horror!
+        app.bt_editor.install_zombie_behavior_tree();
         app.install_zombie_enemy_blueprint();
         let _ = app.spawn_zombie_enemy_at(Vec3::new(-1.1, 0.0, -3.6));
         let _ = app.spawn_zombie_enemy_at(Vec3::new(1.4, 0.0, -4.8));
