@@ -565,6 +565,12 @@ impl EditorApp {
                     crate::action_rpg_pie::CombatTextKind::Heavy,
                     1.1,
                 );
+                if let Some(bp) = self.blueprints.write().graphs.get_mut("BP_ThirdPersonCharacter") {
+                    bp.execute_event("TakeDamage", dt, &self.ctx);
+                }
+                if self.action_rpg.combat_ctrl.begin_death_if_out_of_health(self.player_hp) {
+                    self.show_toast("SEI CADUTO! Riproduzione morte — Respawn tra pochi istanti...");
+                }
             }
             self.mannequin_speed = speed;
             self.mannequin_sm.set_param("Speed", speed);
@@ -946,8 +952,9 @@ impl EditorApp {
                                 if self.player_hp <= 0.0 {
                                     if self.action_rpg.enabled {
                                         // Enter real Dying -> Dead lifecycle playing `DeathBackward` (§2.3)!
-                                        self.action_rpg.combat_ctrl.trigger_death();
-                                        self.show_toast("SEI CADUTO! Riproduzione morte — Respawn tra pochi istanti...");
+                                        if self.action_rpg.combat_ctrl.begin_death_if_out_of_health(self.player_hp) {
+                                            self.show_toast("SEI CADUTO! Riproduzione morte — Respawn tra pochi istanti...");
+                                        }
                                     } else {
                                         self.player_hp = 100.0;
                                         self.horror_ammo = 12;
