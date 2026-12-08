@@ -1012,6 +1012,49 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::CallMacro { macro_name } => {
             ui.small(format!("Target Macro: {}", macro_name));
         }
+        BlueprintNodeKind::ConstRotator(r) => {
+            ui.small("Rotator (Roll, Pitch, Yaw°):");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut r[0]).speed(1.0).prefix("R:"));
+                ui.add(egui::DragValue::new(&mut r[1]).speed(1.0).prefix("P:"));
+                ui.add(egui::DragValue::new(&mut r[2]).speed(1.0).prefix("Y:"));
+            });
+        }
+        BlueprintNodeKind::GetActorRotation { entity_name }
+        | BlueprintNodeKind::GetActorScale3D { entity_name }
+        | BlueprintNodeKind::GetActorTransform { entity_name }
+        | BlueprintNodeKind::SetActorTransform { entity_name }
+        | BlueprintNodeKind::GetActorRightVector { entity_name }
+        | BlueprintNodeKind::GetActorUpVector { entity_name } => {
+            draw_ue5_picker(ui, "bp_pk_act_tf", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+        }
+        BlueprintNodeKind::SetActorRotation { entity_name, rotation } => {
+            draw_ue5_picker(ui, "bp_pk_act_srot", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            ui.small("Default Rotation (Roll, Pitch, Yaw°):");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut rotation[0]).speed(1.0).prefix("R:"));
+                ui.add(egui::DragValue::new(&mut rotation[1]).speed(1.0).prefix("P:"));
+                ui.add(egui::DragValue::new(&mut rotation[2]).speed(1.0).prefix("Y:"));
+            });
+        }
+        BlueprintNodeKind::AddActorWorldOffset { entity_name, delta } => {
+            draw_ue5_picker(ui, "bp_pk_act_aoff", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            ui.small("Delta Location (X, Y, Z):");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut delta[0]).speed(0.1).prefix("X:"));
+                ui.add(egui::DragValue::new(&mut delta[1]).speed(0.1).prefix("Y:"));
+                ui.add(egui::DragValue::new(&mut delta[2]).speed(0.1).prefix("Z:"));
+            });
+        }
+        BlueprintNodeKind::AddActorWorldRotation { entity_name, delta } => {
+            draw_ue5_picker(ui, "bp_pk_act_arot", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            ui.small("Delta Rotation (Roll, Pitch, Yaw°):");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut delta[0]).speed(1.0).prefix("R:"));
+                ui.add(egui::DragValue::new(&mut delta[1]).speed(1.0).prefix("P:"));
+                ui.add(egui::DragValue::new(&mut delta[2]).speed(1.0).prefix("Y:"));
+            });
+        }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
             draw_ue5_picker(ui, "bp_pk_call_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "Seleziona Dispatcher...");
         }

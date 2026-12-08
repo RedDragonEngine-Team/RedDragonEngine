@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 pub mod blueprint_ext;
 pub mod components;
+pub mod math_transform;
 pub mod nodes;
 mod nodes_rust;
 pub mod rust_nodes;
@@ -1445,5 +1446,53 @@ mod tests {
         bp.variables.insert("Result".into(), json!(0.0));
         bp.execute_event("BeginPlay", 0.016, &ctx);
         assert_eq!(bp.variables.get("Result").and_then(|v| v.as_f64()), Some(42.0));
+    }
+
+    #[test]
+    fn test_ue5_vector_rotator_transform_and_actor_nodes() {
+        let ctx = EngineContext::new();
+        {
+            let mut w = ctx.world.write();
+            w.spawn(Entity::new("Hero").with_transform(Transform::from_xyz(1.0, 2.0, 3.0)));
+        }
+
+        let mut bp = BlueprintGraph::new("BP_MathTransformTest");
+        let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+
+        // MakeTransform(loc=[10,0,0], rot=[0,0,90], scale=[2,2,2]) -> TransformLocation([0,0,1]) -> SetVariable
+        let loc = bp.add_node("Loc", [0.0, 100.0], BlueprintNodeKind::ConstVec3([10.0, 0.0, 0.0]));
+        let rot = bp.add_node("Rot", [0.0, 160.0], BlueprintNodeKind::ConstRotator([0.0, 0.0, 90.0]));
+        let scl = bp.add_node("Scl", [0.0, 220.0], BlueprintNodeKind::ConstVec3([2.0, 2.0, 2.0]));
+        let mk_tf = bp.add_node("MakeTransform", [180.0, 140.0], BlueprintNodeKind::MakeTransform);
+        bp.connect(loc, "value", mk_tf, "location");
+        bp.connect(rot, "value", mk_tf, "rotation");
+        bp.connect(scl, "value", mk_tf, "scale");
+
+        let pt = bp.add_node("Pt", [180.0, 240.0], BlueprintNodeKind::ConstVec3([0.0, 0.0, 1.0]));
+        let tf_loc = bp.add_node("TransformLocation", [360.0, 160.0], BlueprintNodeKind::TransformLocation);
+        bp.connect(mk_tf, "out", tf_loc, "t");
+        bp.connect(pt, "value", tf_loc, "location");
+
+        // InverseTransformLocation(T, TransformLocation(T, pt)) should round-trip back to [0,0,1]!
+        let inv_loc = bp.add_node("InvTransformLoc", [540.0, 160.0], BlueprintNodeKind::InverseTransformLocation);
+        bp.connect(mk_tf, "out", inv_loc, "t");
+        bp.connect(tf_loc, "out", inv_loc, "location");
+
+        let set_rt = bp.add_node("Set RoundTrip", [720.0, 0.0], BlueprintNodeKind::SetVariable { name: "RoundTrip".into() });
+        let set_tf = bp.add_node("SetActorTransform", [920.0, 0.0], BlueprintNodeKind::SetActorTransform { entity_name: "Hero".into() });
+        let add_off = bp.add_node("AddOffset", [1120.0, 0.0], BlueprintNodeKind::AddActorWorldOffset { entity_name: "Hero".into(), delta: [0.0, 5.0, 0.0] });
+        bp.connect(beg, "exec_out", set_rt, "exec_in");
+        bp.connect(inv_loc, "out", set_rt, "value");
+        bp.connect(set_rt, "exec_out", set_tf, "exec_in");
+        bp.connect(mk_tf, "out", set_tf, "transform");
+        bp.connect(set_tf, "exec_out", add_off, "exec_in");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+
+        let rt = crate::math_transform::parse_vec3(bp.variables.get("RoundTrip").cloned(), Vec3::ZERO);
+        assert!((rt - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-3, "Round-trip TransformLocation failed: {:?}", rt);
+
+        let hero_pos = ctx.world.read().find_by_name("Hero").unwrap().transform.position;
+        assert!((hero_pos - Vec3::new(10.0, 5.0, 0.0)).length() < 1e-3, "Hero position mismatch: {:?}", hero_pos);
     }
 }

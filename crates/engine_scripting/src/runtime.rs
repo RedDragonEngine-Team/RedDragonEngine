@@ -202,6 +202,8 @@ impl BlueprintGraph {
             BlueprintNodeKind::RandomFloat { .. }
                 | BlueprintNodeKind::RandomInt { .. }
                 | BlueprintNodeKind::BreakVec3
+                | BlueprintNodeKind::BreakRotator
+                | BlueprintNodeKind::BreakTransform
                 | BlueprintNodeKind::BreakHitResult
                 | BlueprintNodeKind::GetCameraRay { .. }
                 | BlueprintNodeKind::LineTraceByChannel { .. }
@@ -447,7 +449,13 @@ impl BlueprintGraph {
                 let s = self.eval_string_input(src.id, "a", ctx);
                 Some(json!(s))
             }
-            _ => self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx),
+            _ => {
+                if let Some(val) = crate::math_transform::eval_math_transform_pure(self, src.id, &src.kind, from_pin, ctx) {
+                    Some(val)
+                } else {
+                    self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx)
+                }
+            }
         };
         if single_out_cacheable {
             if let Some(ref val) = computed {
@@ -1351,7 +1359,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            _ => self.exec_rust_impure_node(id, &kind, dt, ctx, steps),
+            _ => {
+                if !crate::math_transform::exec_actor_transform_node(self, id, &kind, dt, ctx, steps) {
+                    self.exec_rust_impure_node(id, &kind, dt, ctx, steps);
+                }
+            }
         }
     }
 }
