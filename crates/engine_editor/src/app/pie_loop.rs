@@ -39,6 +39,7 @@ fn vehicle_runtime_profile(
     spec.mass_kg = prefab.base.mass_kg;
     if let Some((min, max)) = crate::vehicle_editor::vehicle_local_bounds(prefab) {
         spec.collision_half_extents_m = ((max - min) * 0.5).to_array();
+        spec.collision_center_local_m = Some(((max + min) * 0.5).to_array());
     }
     (spec, prefab.base.clone(), prefab.cameras.clone())
 }
