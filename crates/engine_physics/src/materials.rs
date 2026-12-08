@@ -56,6 +56,19 @@ pub enum MaterialKind {
     Cardboard,
 }
 
+impl MaterialKind {
+    pub const ALL: [Self; 40] = [
+        Self::Steel, Self::Iron, Self::Aluminum, Self::Concrete, Self::ReinforcedConcrete,
+        Self::Brick, Self::Stone, Self::Marble, Self::Tuff, Self::WoodLight, Self::WoodHard,
+        Self::Glass, Self::TemperedGlass, Self::Ceramic, Self::Plastic, Self::Rubber,
+        Self::Fabric, Self::Dirt, Self::Sand, Self::Gravel, Self::Asphalt, Self::AsphaltWet,
+        Self::Grass, Self::Mud, Self::Snow, Self::Ice, Self::Water, Self::StructuralSteel,
+        Self::HighStrengthSteel, Self::LaminatedGlass, Self::CarbonFiber, Self::Fiberglass,
+        Self::Polycarbonate, Self::Leather, Self::FoamPadding, Self::TireRubber, Self::Copper,
+        Self::SoftPlastic, Self::Paper, Self::Cardboard,
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ImpactEffectProfile {
     MetalSparks,
@@ -229,6 +242,8 @@ pub struct MaterialInteractionOverride {
     pub material_a: MaterialKind,
     pub material_b: MaterialKind,
     pub interaction: MaterialInteraction,
+    #[serde(default)]
+    is_authored: bool,
 }
 
 /// Pairwise material interaction resolver with automatic geometric combination + explicit pair overrides
@@ -243,27 +258,27 @@ impl Default for MaterialInteractionMatrix {
     fn default() -> Self {
         let mut m = Self { overrides: Vec::new() };
         // Real-world calibrated pair overrides
-        m.set_override(MaterialKind::Rubber, MaterialKind::Asphalt, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Asphalt, MaterialInteraction {
             static_friction: 1.05, dynamic_friction: 0.90, restitution: 0.25,
             rolling_resistance: 0.015, impact_absorption: 0.45, effect: ImpactEffectProfile::SoftThud,
         });
-        m.set_override(MaterialKind::Rubber, MaterialKind::AsphaltWet, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Rubber, MaterialKind::AsphaltWet, MaterialInteraction {
             static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
             rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
         });
-        m.set_override(MaterialKind::Rubber, MaterialKind::Ice, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Ice, MaterialInteraction {
             static_friction: 0.10, dynamic_friction: 0.06, restitution: 0.22,
             rolling_resistance: 0.006, impact_absorption: 0.35, effect: ImpactEffectProfile::SoftThud,
         });
-        m.set_override(MaterialKind::Rubber, MaterialKind::Mud, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Mud, MaterialInteraction {
             static_friction: 0.38, dynamic_friction: 0.26, restitution: 0.05,
             rolling_resistance: 0.180, impact_absorption: 0.85, effect: ImpactEffectProfile::MudSpray,
         });
-        m.set_override(MaterialKind::Steel, MaterialKind::Steel, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Steel, MaterialKind::Steel, MaterialInteraction {
             static_friction: 0.74, dynamic_friction: 0.57, restitution: 0.42,
             rolling_resistance: 0.004, impact_absorption: 0.20, effect: ImpactEffectProfile::MetalSparks,
         });
-        m.set_override(MaterialKind::Glass, MaterialKind::Stone, MaterialInteraction {
+        m.set_preset_override(MaterialKind::Glass, MaterialKind::Stone, MaterialInteraction {
             static_friction: 0.45, dynamic_friction: 0.32, restitution: 0.20,
             rolling_resistance: 0.010, impact_absorption: 0.25, effect: ImpactEffectProfile::GlassShatter,
         });
@@ -277,28 +292,54 @@ impl MaterialInteractionMatrix {
     }
 
     pub fn set_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction) {
+        self.insert_override(a, b, interaction, true);
+    }
+
+    fn set_preset_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction) {
+        self.insert_override(a, b, interaction, false);
+    }
+
+    fn insert_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction, is_authored: bool) {
         let pair = Self::canonical(a, b);
         if let Some(existing) = self.overrides.iter_mut().find(|entry| {
             Self::canonical(entry.material_a, entry.material_b) == pair
         }) {
             existing.interaction = interaction;
+            existing.is_authored = is_authored;
         } else {
             self.overrides.push(MaterialInteractionOverride {
                 material_a: a,
                 material_b: b,
                 interaction,
+                is_authored,
             });
         }
     }
 
     /// Loads an authored interaction matrix asset encoded as JSON.
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+        let mut matrix: Self = serde_json::from_str(json)?;
+        for entry in &mut matrix.overrides {
+            entry.is_authored = true;
+        }
+        Ok(matrix)
+    }
+
+    /// Merges the rules from an authored asset into built-in calibrated defaults.
+    pub fn merge_json(&mut self, json: &str) -> Result<(), serde_json::Error> {
+        let authored = Self::from_json(json)?;
+        for entry in authored.overrides {
+            self.set_override(entry.material_a, entry.material_b, entry.interaction);
+        }
+        Ok(())
     }
 
     /// Serializes the current matrix for an editor or project asset.
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
+        let authored = Self {
+            overrides: self.overrides.iter().copied().filter(|entry| entry.is_authored).collect(),
+        };
+        serde_json::to_string_pretty(&authored)
     }
 
     pub fn resolve(&self, a: MaterialKind, b: MaterialKind) -> MaterialInteraction {
@@ -326,6 +367,22 @@ impl MaterialInteractionMatrix {
         self.overrides.iter().any(|entry| {
             Self::canonical(entry.material_a, entry.material_b) == pair
         })
+    }
+
+    pub fn has_authored_override(&self, a: MaterialKind, b: MaterialKind) -> bool {
+        let pair = Self::canonical(a, b);
+        self.overrides.iter().any(|entry| {
+            entry.is_authored && Self::canonical(entry.material_a, entry.material_b) == pair
+        })
+    }
+
+    pub fn remove_override(&mut self, a: MaterialKind, b: MaterialKind) -> bool {
+        let pair = Self::canonical(a, b);
+        let before = self.overrides.len();
+        self.overrides.retain(|entry| {
+            Self::canonical(entry.material_a, entry.material_b) != pair
+        });
+        self.overrides.len() != before
     }
 }
 
@@ -421,6 +478,13 @@ mod tests {
         assert_eq!(pair.dynamic_friction, 0.22);
         assert_eq!(pair.impact_absorption, 0.73);
         assert_eq!(pair.effect, ImpactEffectProfile::MudSpray);
+
+        let mut defaults = MaterialInteractionMatrix::default();
+        defaults.merge_json(&matrix.to_json().unwrap()).unwrap();
+        assert!(defaults.has_authored_override(MaterialKind::AsphaltWet, MaterialKind::TireRubber));
+        assert!(defaults.has_override(MaterialKind::Ice, MaterialKind::Rubber));
+        assert!(!MaterialInteractionMatrix::default()
+            .has_authored_override(MaterialKind::Ice, MaterialKind::Rubber));
     }
 
     #[test]

@@ -236,6 +236,19 @@ impl StandaloneGame {
 
         // 2. Load Packaged Scene (game.scene.json)
         let mut physics = PhysicsWorld::default();
+        let interactions_path = base_dir.join("game.material_interactions.json");
+        if let Ok(text) = std::fs::read_to_string(&interactions_path) {
+            match physics.material_interactions.merge_json(&text) {
+                Ok(()) => ctx.logger.info(
+                    "Runtime",
+                    format!("Loaded packaged material interaction matrix from {}", interactions_path.display()),
+                ),
+                Err(error) => ctx.logger.error(
+                    "Runtime",
+                    format!("Invalid packaged material interaction matrix: {}", error),
+                ),
+            }
+        }
         if let Ok(loaded) = World::load_from_file(&scene_path) {
             ctx.logger.info("Runtime", format!("Loaded packaged level '{}'", scene_path.display()));
             *ctx.world.write() = loaded;

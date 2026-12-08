@@ -133,6 +133,14 @@ impl EditorApp {
             }
         }
 
+        // Physics material interactions are project data and live in Content, where users can edit them.
+        let physics_assets = self.current_project.content_dir().join("Physics");
+        if std::fs::create_dir_all(&physics_assets).is_ok() {
+            if let Ok(txt) = self.physics.material_interactions.to_json() {
+                let _ = std::fs::write(physics_assets.join("MaterialInteractions.json"), txt);
+            }
+        }
+
         // Persist MetaSound Audio Middleware patches
         if let Ok(txt) = serde_json::to_string_pretty(&self.metasound_state.graph.patches) {
             let _ = std::fs::write(saved.join("metasound_patches.json"), txt);
@@ -171,6 +179,19 @@ impl EditorApp {
             } else {
                 RenderSettings::modern_ps5_preset()
             };
+        }
+
+        let interaction_asset = manifest
+            .content_dir()
+            .join("Physics")
+            .join("MaterialInteractions.json");
+        if let Ok(text) = std::fs::read_to_string(&interaction_asset) {
+            if let Err(error) = self.physics.material_interactions.merge_json(&text) {
+                self.ctx.logger.error(
+                    "Physics",
+                    format!("Invalid material interaction asset {}: {}", interaction_asset.display(), error),
+                );
+            }
         }
 
         // 1. Load 3D World

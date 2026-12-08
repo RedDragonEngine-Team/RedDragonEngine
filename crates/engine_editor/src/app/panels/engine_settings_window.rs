@@ -10,6 +10,7 @@
 use crate::{theme, EditorApp};
 use engine_audio::AudioBus;
 use engine_core::settings::{EngineSettings, GameplayCameraMode, MovementMode};
+use engine_physics::materials::{ImpactEffectProfile, MaterialInteractionMatrix, MaterialKind};
 use engine_render::view_mode::RenderSettings;
 use glam::Vec3;
 use std::time::Instant;
@@ -142,6 +143,15 @@ impl EditorApp {
         let path = self.current_project.saved_dir().join("engine_settings.json");
         match self.engine_settings.save_to_file(&path) {
             Ok(()) => {
+                let interaction_path = self.current_project.content_dir().join("Physics").join("MaterialInteractions.json");
+                let interaction_save = std::fs::create_dir_all(interaction_path.parent().unwrap_or(&self.current_project.content_dir()))
+                    .and_then(|_| {
+                        let text = self.physics.material_interactions.to_json().map_err(std::io::Error::other)?;
+                        std::fs::write(&interaction_path, text)
+                    });
+                if let Err(error) = interaction_save {
+                    self.ctx.logger.error("Physics", format!("Failed to save material interactions: {}", error));
+                }
                 self.status_toast = Some((
                     format!("💾 Engine Settings salvate ({})", path.display()),
                     Instant::now(),
@@ -241,7 +251,14 @@ impl EditorApp {
                                 dirty |= draw_rendering_tab(ui, &mut self.engine_settings, &mut self.atmosphere_director);
                             }
                             SettingsCategory::Physics => {
-                                dirty |= draw_physics_tab(ui, &mut self.engine_settings, &self.ctx);
+                                dirty |= draw_physics_tab(
+                                    ui,
+                                    &mut self.engine_settings,
+                                    &self.ctx,
+                                    &mut self.physics.material_interactions,
+                                    &mut self.interaction_material_a,
+                                    &mut self.interaction_material_b,
+                                );
                             }
                             SettingsCategory::Audio => {
                                 dirty |= draw_audio_tab(ui, &mut self.engine_settings);
@@ -474,7 +491,14 @@ fn draw_rendering_tab(
     dirty
 }
 
-fn draw_physics_tab(ui: &mut egui::Ui, s: &mut EngineSettings, ctx: &engine_core::EngineContext) -> bool {
+fn draw_physics_tab(
+    ui: &mut egui::Ui,
+    s: &mut EngineSettings,
+    ctx: &engine_core::EngineContext,
+    matrix: &mut MaterialInteractionMatrix,
+    selected_a: &mut MaterialKind,
+    selected_b: &mut MaterialKind,
+) -> bool {
     use engine_physics::collision_system::{
         validate_world_collisions, CollisionPreset, ObjectChannel, TraceChannel,
     };
@@ -528,6 +552,87 @@ fn draw_physics_tab(ui: &mut egui::Ui, s: &mut EngineSettings, ctx: &engine_core
             ui.end_row();
         }
     });
+
+    ui.add_space(12.0);
+    ui.strong("Physical Material Interaction Asset");
+    ui.label("Le regole agiscono sui contatti PIE e sono salvate in Content/Physics/MaterialInteractions.json.");
+    let mut dirty = false;
+    ui.horizontal(|ui| {
+        ui.label("Material A");
+        egui::ComboBox::from_id_salt("interaction_material_a")
+            .selected_text(format!("{:?}", selected_a))
+            .show_ui(ui, |ui| {
+                for kind in MaterialKind::ALL {
+                    ui.selectable_value(selected_a, kind, format!("{:?}", kind));
+                }
+            });
+        ui.label("Material B");
+        egui::ComboBox::from_id_salt("interaction_material_b")
+            .selected_text(format!("{:?}", selected_b))
+            .show_ui(ui, |ui| {
+                for kind in MaterialKind::ALL {
+                    ui.selectable_value(selected_b, kind, format!("{:?}", kind));
+                }
+            });
+    });
+    let mut interaction = matrix.resolve(*selected_a, *selected_b);
+    let had_override = matrix.has_override(*selected_a, *selected_b);
+    let mut interaction_dirty = false;
+    let mut remove_override = false;
+    egui::Grid::new("physical_material_pair_grid").num_columns(2).spacing([18.0, 8.0]).show(ui, |ui| {
+        ui.label("Rule source");
+        ui.label(if matrix.has_authored_override(*selected_a, *selected_b) {
+            "Project-authored pair override"
+        } else if had_override {
+            "Calibrated engine preset"
+        } else {
+            "Combined material presets"
+        });
+        ui.end_row();
+        ui.label("Static friction");
+        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.static_friction, 0.0..=2.0)).changed();
+        ui.end_row();
+        ui.label("Dynamic friction");
+        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.dynamic_friction, 0.0..=2.0)).changed();
+        ui.end_row();
+        ui.label("Restitution");
+        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.restitution, 0.0..=1.0)).changed();
+        ui.end_row();
+        ui.label("Rolling resistance");
+        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.rolling_resistance, 0.0..=0.5)).changed();
+        ui.end_row();
+        ui.label("Impact absorption");
+        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.impact_absorption, 0.0..=1.0)).changed();
+        ui.end_row();
+    });
+    ui.horizontal(|ui| {
+        ui.label("Impact effect");
+        egui::ComboBox::from_id_salt("interaction_effect_profile")
+            .selected_text(format!("{:?}", interaction.effect))
+            .show_ui(ui, |ui| {
+                for effect in [
+                    ImpactEffectProfile::MetalSparks,
+                    ImpactEffectProfile::StoneDust,
+                    ImpactEffectProfile::WoodSplinters,
+                    ImpactEffectProfile::GlassShatter,
+                    ImpactEffectProfile::SoftThud,
+                    ImpactEffectProfile::WaterSplash,
+                    ImpactEffectProfile::MudSpray,
+                    ImpactEffectProfile::SnowPuff,
+                ] {
+                    interaction_dirty |= ui.selectable_value(&mut interaction.effect, effect, format!("{:?}", effect)).changed();
+                }
+            });
+        if had_override && ui.button("Remove override").clicked() {
+            remove_override = true;
+        }
+    });
+    if remove_override {
+        dirty |= matrix.remove_override(*selected_a, *selected_b);
+    } else if interaction_dirty {
+        matrix.set_override(*selected_a, *selected_b, interaction);
+        dirty = true;
+    }
 
     ui.add_space(10.0);
     ui.strong("🔧 EUW_CollisionSetupTool — Live World Validator");
