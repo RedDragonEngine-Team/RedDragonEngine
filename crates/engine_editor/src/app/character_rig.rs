@@ -671,6 +671,9 @@ impl EditorApp {
             meshes
                 .entry("Remy_Pistol".into())
                 .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
+            meshes
+                .entry("Remy_DefenseDagger".into())
+                .or_insert_with(plugin_survival_horror::weapons::procedural_defense_dagger_mesh);
         }
         {
             let mut mats = self.ctx.materials.write();
@@ -684,13 +687,23 @@ impl EditorApp {
                 m.roughness = 0.28;
                 mats.insert(m);
             }
+            if mats.get("dagger_steel").is_none() {
+                let mut m = engine_core::material::Material::preset(
+                    "dagger_steel",
+                    engine_core::material::PhysicalSurfaceType::Metal,
+                );
+                m.base_color = [0.92, 0.94, 0.98, 1.0];
+                m.metallic = 0.92;
+                m.roughness = 0.18;
+                mats.insert(m);
+            }
         }
         let mut w = self.ctx.world.write();
+        let (player_pos, player_rot, player_active) = w
+            .find_by_name("Remy_Player")
+            .map(|e| (e.transform.position, e.transform.rotation, e.active))
+            .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation(), true));
         if w.find_by_name("Remy_Pistol").is_none() {
-            let (player_pos, player_rot, player_active) = w
-                .find_by_name("Remy_Player")
-                .map(|e| (e.transform.position, e.transform.rotation, e.active))
-                .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation(), true));
             let mut pistol = Entity::new("Remy_Pistol")
                 .with_class("StaticMeshActor")
                 .with_transform(Transform {
@@ -704,6 +717,21 @@ impl EditorApp {
                 .with_tag("Weapon");
             pistol.active = player_active && self.horror_pistol_equipped;
             w.spawn(pistol);
+        }
+        if w.find_by_name("Remy_DefenseDagger").is_none() {
+            let mut dagger = Entity::new("Remy_DefenseDagger")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: player_pos + Vec3::new(0.22, 1.15, 0.20),
+                    rotation: player_rot,
+                    scale: Vec3::ONE,
+                })
+                .with_mesh("Remy_DefenseDagger", "dagger_steel")
+                .with_tag("RemyPart")
+                .with_tag("NoCollision")
+                .with_tag("Weapon");
+            dagger.active = false;
+            w.spawn(dagger);
         }
     }
 
@@ -720,6 +748,9 @@ impl EditorApp {
         self.horror_pistol_equipped = false;
         self.horror_ammo = 12;
         self.shoot_anim_timer = 0.0;
+        self.defensive_stab_timer = 0.0;
+        self.defensive_stab_target = None;
+        self.defensive_stab_impact_done = false;
         self.horror_aim_pitch = 0.0;
         self.quick_turn_remaining = 0.0;
         // Clear generic Speed auto-transitions so Survival Horror PIE controls RE_Idle/RE_Walk/RE_WalkBack/RE_Turn/Aim cleanly with zero state fighting!
@@ -748,6 +779,9 @@ impl EditorApp {
         }
         if self.mannequin_clips.contains_key("Shooting") {
             self.mannequin_sm.state_clips.insert("Shooting".into(), "Shooting".into());
+        }
+        if self.mannequin_clips.contains_key("RE_DefensiveStab") {
+            self.mannequin_sm.state_clips.insert("DefensiveStab".into(), "RE_DefensiveStab".into());
         }
         self.mannequin_sm.current_state = "Idle".into();
         self.mannequin_sm.current_time = 0.0;

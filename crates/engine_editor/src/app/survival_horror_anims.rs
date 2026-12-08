@@ -669,6 +669,172 @@ pub fn install_survival_horror_remake_clips(
             },
         );
     }
+
+    // 5. `RE_DefensiveStab` (1.05s, non-looping): Authentic Resident Evil Remake Defensive Dagger Counter-Stab!
+    //    - Phase 1 (0.00..0.24): Grapple brace & left-arm stiff-arm hold + right-arm high dagger draw/chamber
+    //    - Phase 2 (0.24..0.52): Explosive torso twist & plunging downward-forward skull/neck stab (+ brief buried hit-stop)
+    //    - Phase 3 (0.52..0.82): Wrench blade free & violent two-handed shove pushing the zombie backward
+    //    - Phase 4 (0.82..1.05): Clean tactical recovery to RE_Idle guard
+    {
+        let shoot = clips
+            .get("Shooting")
+            .cloned()
+            .unwrap_or_else(|| aim.clone());
+        let dur = 1.05_f32;
+        let steps = 34usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot), bi, 0.08, b.local_bind_pose);
+            let aim_p = sample_or_bind(Some(&aim), bi, 0.0, b.local_bind_pose);
+
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let t = u * dur;
+
+                // Envelope 1: Left-arm defensive grapple hold (braces zombie chest from u=0.06..0.78)
+                let hold_w = if u < 0.16 {
+                    (u / 0.16 * std::f32::consts::FRAC_PI_2).sin()
+                } else if u < 0.74 {
+                    1.0
+                } else {
+                    ((1.0 - u) / 0.26 * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+                };
+
+                // Envelope 2: Right-arm high dagger chamber windup (peaks at u=0.20)
+                let chamber_w = if u < 0.26 {
+                    (u / 0.26 * std::f32::consts::PI).sin()
+                } else {
+                    0.0
+                };
+
+                // Envelope 3: Explosive plunging stab into zombie neck/skull (peaks at u=0.38, holds buried until u=0.52)
+                let plunge_w = if u < 0.20 {
+                    0.0
+                } else if u < 0.38 {
+                    ((u - 0.20) / 0.18 * std::f32::consts::FRAC_PI_2).sin()
+                } else if u < 0.52 {
+                    1.0
+                } else if u < 0.76 {
+                    1.0 - (u - 0.52) / 0.24
+                } else {
+                    0.0
+                };
+
+                // Envelope 4: Violent shove-off push after wrenching blade free (u=0.54..0.84)
+                let shove_w = if (0.52..0.86).contains(&u) {
+                    ((u - 0.52) / 0.34 * std::f32::consts::PI).sin()
+                } else {
+                    0.0
+                };
+
+                let mut pose = base_p;
+
+                if nl.contains("hips") {
+                    // Athletic forward lunge on stab + slight drop for grounded power
+                    pose.translation.y -= 0.055 * hold_w + 0.035 * plunge_w;
+                    pose.translation.z += 0.11 * plunge_w + 0.07 * shove_w - 0.04 * chamber_w;
+                    let yaw_twist = -0.22 * chamber_w + 0.32 * plunge_w + 0.10 * shove_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(yaw_twist)).normalize();
+                } else if nl.contains("spine") {
+                    let twist = -0.26 * chamber_w + 0.38 * plunge_w + 0.12 * shove_w;
+                    let lean = -0.14 * chamber_w + 0.24 * plunge_w + 0.18 * shove_w;
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_y(twist * 0.55)
+                        * Quat::from_rotation_x(lean * 0.55))
+                    .normalize();
+                } else if nl.contains("neck") || nl.contains("head") {
+                    // Keep eyes locked fiercely onto the zombie's head during stab
+                    let focus_pitch = 0.12 * plunge_w - 0.06 * chamber_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(focus_pitch)).normalize();
+                } else if nl.contains("leftshoulder")
+                    || nl.contains("leftarm")
+                    || nl.contains("leftforearm")
+                    || nl.contains("lefthand")
+                {
+                    // Left arm shoots forward to stiff-arm/pin the zombie's shoulder, then shoves hard!
+                    let w_arm = (hold_w * 0.88 + shove_w * 0.25).clamp(0.0, 1.0);
+                    pose = base_p.lerp(shoot_p, w_arm);
+                    if nl.contains("leftarm") {
+                        let push_pitch = -0.14 * hold_w - 0.22 * shove_w;
+                        pose.rotation = (pose.rotation
+                            * Quat::from_rotation_x(push_pitch)
+                            * Quat::from_rotation_y(-0.14 * hold_w))
+                        .normalize();
+                    }
+                } else if nl.contains("rightshoulder")
+                    || nl.contains("rightarm")
+                    || nl.contains("rightforearm")
+                    || nl.contains("righthand")
+                {
+                    // Right arm chambers dagger high & back, then drives a brutal downward-forward stab into the zombie!
+                    let raise = (chamber_w * 0.85 + plunge_w + shove_w * 0.70).clamp(0.0, 1.0);
+                    let target_arm = aim_p.lerp(shoot_p, (plunge_w + shove_w * 0.6).clamp(0.0, 1.0));
+                    pose = base_p.lerp(target_arm, raise);
+                    if nl.contains("rightarm") {
+                        // Negative X raises high during chamber; positive X plunges downward into zombie collar/skull!
+                        let arc_pitch = -0.68 * chamber_w + 0.26 * plunge_w - 0.12 * shove_w;
+                        let arc_yaw = -0.32 * chamber_w + 0.18 * plunge_w;
+                        pose.rotation = (pose.rotation
+                            * Quat::from_rotation_x(arc_pitch)
+                            * Quat::from_rotation_y(arc_yaw))
+                        .normalize();
+                    } else if nl.contains("rightforearm") {
+                        // Cock elbow during windup, snap straight on stab impact
+                        let elbow = -0.45 * chamber_w + 0.14 * plunge_w;
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(elbow)).normalize();
+                    } else if nl.contains("righthand") {
+                        // Angle wrist downward on plunge so dagger blade drives cleanly into target
+                        let wrist = -0.20 * chamber_w + 0.34 * plunge_w;
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(wrist)).normalize();
+                    }
+                } else if nl.contains("leftupleg") {
+                    // Front lead leg steps into braced combat stance
+                    let flex = -0.28 * hold_w - 0.18 * plunge_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(flex)).normalize();
+                } else if nl.contains("leftleg") {
+                    let knee = 0.42 * hold_w + 0.22 * plunge_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+                } else if nl.contains("rightupleg") {
+                    // Rear drive leg pushes off ground during plunge & shove
+                    let drive = 0.18 * plunge_w + 0.14 * shove_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(drive)).normalize();
+                } else if nl.contains("rightleg") {
+                    let knee = 0.22 * hold_w;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+                }
+
+                pose.rotation = pose.rotation.normalize();
+                keys.push(Keyframe { time: t, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+
+        clips.insert(
+            "RE_DefensiveStab".into(),
+            AnimationClip {
+                name: "RE_DefensiveStab".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: vec![
+                    engine_animation::AnimNotify {
+                        time: 0.40,
+                        hook_name: "anim.defensive_dagger_impact".into(),
+                        payload: serde_json::json!({ "weapon": "DefenseDagger" }),
+                    },
+                    engine_animation::AnimNotify {
+                        time: 0.62,
+                        hook_name: "anim.defensive_dagger_shove".into(),
+                        payload: serde_json::json!({ "weapon": "DefenseDagger" }),
+                    },
+                ],
+            },
+        );
+    }
 }
 
 /// Applies smooth Resident Evil Remake 3-level Aim Pitch (`aim_pitch_rad` in `-0.45..+0.45`:

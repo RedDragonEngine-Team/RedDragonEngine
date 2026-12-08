@@ -1628,7 +1628,7 @@ impl EditorApp {
             );
 
             // Resident Evil Remake Locomotion State Machine (supports both Tank & Modern movement!)
-            if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 {
+            if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 && self.defensive_stab_timer <= 0.0 {
                 let is_tank = self.engine_settings.movement_mode == engine_core::settings::MovementMode::Tank;
                 let moving_modern = !is_tank && (raw_fwd.abs() > 0.1 || raw_right.abs() > 0.1);
                 let desired_state = if self.quick_turn_remaining > 0.01 {
@@ -1776,6 +1776,99 @@ impl EditorApp {
                     self.mannequin_sm.blend_duration = 0.14;
                     self.mannequin_sm.current_state = next_state.into();
                     self.mannequin_sm.current_time = 0.0;
+                }
+            }
+
+            // Step Resident Evil Remake Defensive Dagger Counter-Stab (`RE_DefensiveStab`, 1.05s)
+            if self.defensive_stab_timer > 0.0 {
+                self.defensive_stab_timer = (self.defensive_stab_timer - dt).max(0.0);
+                let elapsed = (1.05 - self.defensive_stab_timer).clamp(0.0, 1.05);
+
+                // Keep target zombie pinned right in front of Remy during grapple & blade plunge (0.0..0.42s)
+                if let Some(zi) = self.defensive_stab_target {
+                    if let Some(z) = self.zombie_enemies.get_mut(zi) {
+                        if z.alive && elapsed < 0.40 {
+                            let to_z = z.loco.position - self.player_ctrl.position;
+                            let flat = Vec3::new(to_z.x, 0.0, to_z.z);
+                            let dir = if flat.length_squared() > 1e-4 {
+                                flat.normalize()
+                            } else {
+                                (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero()
+                            };
+                            self.player_ctrl.yaw = dir.x.atan2(dir.z);
+                            z.loco.position = self.player_ctrl.position + dir * 1.02;
+                            z.loco.turn_solver.root_yaw_deg = (-dir.x).atan2(-dir.z).to_degrees();
+                        }
+                    }
+
+                    // Peak blade plunge impact at 0.38s: blood Niagara burst, flesh stab SFX, 65 critical dmg & shove knockback!
+                    if !self.defensive_stab_impact_done && elapsed >= 0.38 {
+                        self.defensive_stab_impact_done = true;
+                        self.camera.shake_intensity = 0.22;
+                        let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
+                        let stab_sfx = engine_audio::MetaSoundPatch::preset_surface_impact(
+                            engine_core::material::PhysicalSurfaceType::Flesh,
+                        );
+                        let _ = self.audio_mixer.play_patch_pitched(
+                            &stab_sfx,
+                            &std::collections::HashMap::new(),
+                            0.95,
+                            1.12,
+                            0.45,
+                        );
+                        if zi < self.zombie_enemies.len() && self.zombie_enemies[zi].alive {
+                            let z_pos = self.zombie_enemies[zi].loco.position;
+                            let attacker_name = self.zombie_enemies[zi].display_name.clone();
+                            let _ = self.niagara.vfx.trigger_surface_impact(
+                                &engine_render::niagara::VfxImpactEvent {
+                                    location: z_pos + Vec3::Y * 1.46,
+                                    normal: -fwd,
+                                    surface: engine_core::material::PhysicalSurfaceType::Flesh,
+                                    intensity: 1.35,
+                                },
+                            );
+                            let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
+                                &self.ctx,
+                                65.0,
+                                fwd,
+                                self.player_ctrl.position,
+                                &mut self.combat_coordinator,
+                            );
+                            self.action_rpg.spawn_fct(
+                                z_pos + Vec3::Y * 1.85,
+                                if died {
+                                    "🗡 ACCOLTELLATO! (ELIMINATO)".to_string()
+                                } else {
+                                    "🗡 CONTRATTACCO PUGNALE! (-65)".to_string()
+                                },
+                                crate::action_rpg_pie::CombatTextKind::Critical,
+                                1.25,
+                            );
+                            if died {
+                                self.show_toast(format!(
+                                    "🗡 Pugnale Difensivo — {} ELIMINATO!",
+                                    attacker_name
+                                ));
+                            } else {
+                                self.show_toast(format!(
+                                    "🗡 Pugnale Difensivo! {} respinto ({:.0} HP)",
+                                    attacker_name, rem_hp
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                if self.defensive_stab_timer <= 0.0 {
+                    self.defensive_stab_target = None;
+                    self.defensive_stab_impact_done = false;
+                    if self.mannequin_sm.current_state == "DefensiveStab" {
+                        self.mannequin_sm.blend_from_state = Some("DefensiveStab".into());
+                        self.mannequin_sm.blend_elapsed = 0.0;
+                        self.mannequin_sm.blend_duration = 0.16;
+                        self.mannequin_sm.current_state = "Idle".into();
+                        self.mannequin_sm.current_time = 0.0;
+                    }
                 }
             }
             if self.muzzle_flash_timer > 0.0 {
@@ -1975,24 +2068,32 @@ impl EditorApp {
                     }
                 }
                 if let Some((zi, attacker, combat_damage)) = attacker_hit {
-                    // Check Resident Evil Remake Defensive Item Auto-Counter (Dagger / Flash Grenade)!
-                    if let Some(def_item) = self.horror_weapon_enabled
+                    // Invulnerable while already executing a Defensive Dagger counter-stab!
+                    if self.defensive_stab_timer > 0.0 {
+                        // Ignore incoming hit during counter-stab i-frames
+                    } else if let Some(def_item) = self.horror_weapon_enabled
                         .then(|| self.remake_inventory.trigger_defensive_counter())
                         .flatten()
                     {
-                        self.camera.shake_intensity = 0.16;
-                        let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
-                        let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
-                            &self.ctx,
-                            55.0,
-                            fwd,
-                            self.player_ctrl.position,
-                            &mut self.combat_coordinator,
-                        );
-                        if died {
-                            self.show_toast(format!("DEFENSIVE COUNTER ({}) — {} ELIMINATED!", def_item.display_name(), attacker));
+                        if def_item == plugin_survival_horror::RemakeItemKind::DefenseDagger {
+                            // Launch full 67-bone `RE_DefensiveStab` counter-stab animation + 3D Defense Dagger!
+                            self.start_defensive_dagger_stab(zi);
                         } else {
-                            self.show_toast(format!("DEFENSIVE COUNTER ({})! {} pushed back ({:.0} HP)", def_item.display_name(), attacker, rem_hp));
+                            // Flash Grenade counter
+                            self.camera.shake_intensity = 0.18;
+                            let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
+                            let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
+                                &self.ctx,
+                                55.0,
+                                fwd,
+                                self.player_ctrl.position,
+                                &mut self.combat_coordinator,
+                            );
+                            if died {
+                                self.show_toast(format!("DEFENSIVE COUNTER ({}) — {} ELIMINATED!", def_item.display_name(), attacker));
+                            } else {
+                                self.show_toast(format!("DEFENSIVE COUNTER ({})! {} pushed back ({:.0} HP)", def_item.display_name(), attacker, rem_hp));
+                            }
                         }
                     } else if self.action_rpg.active_vehicle_id.is_none()
                         && !self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
@@ -2592,11 +2693,17 @@ impl EditorApp {
     /// places the 3D `Remy_Pistol` squarely in his hand (pointing outward along the fingers in Idle, never
     /// clipping into the forearm!), hides it when unarmed, and caches exact barrel muzzle tip + direction.
     fn update_attached_pistol_socket(&mut self, poses: &[engine_animation::BoneTransform]) {
-        if !self.horror_pistol_equipped {
+        let stabbing = self.defensive_stab_timer > 0.0;
+        if !self.horror_pistol_equipped && !stabbing {
             let mut w = self.ctx.world.write();
             if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
                 if let Some(pe) = w.get_mut(pid) {
                     pe.active = false;
+                }
+            }
+            if let Some(did) = w.find_by_name("Remy_DefenseDagger").map(|e| e.id) {
+                if let Some(de) = w.get_mut(did) {
+                    de.active = false;
                 }
             }
             self.pistol_muzzle_pos = None;
@@ -2675,9 +2782,109 @@ impl EditorApp {
                 pe.transform.position = pistol_pos;
                 pe.transform.rotation = pistol_rot;
                 pe.transform.scale = Vec3::ONE;
-                pe.active = player_active && self.horror_pistol_equipped;
+                pe.active = player_active && self.horror_pistol_equipped && !stabbing;
             }
         }
+        if let Some(did) = w.find_by_name("Remy_DefenseDagger").map(|e| e.id) {
+            if let Some(de) = w.get_mut(did) {
+                // Align dagger blade (+Z) cleanly along Mixamo RightHand thrust axis during counter-stab!
+                let dagger_rot = if let Some(idx) = rh_idx {
+                    let (_, hand_rot, _) = (player_world * global_bones[idx]).to_scale_rotation_translation();
+                    hand_rot * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+                } else {
+                    player_tf.rotation
+                };
+                de.transform.position = pistol_pos;
+                de.transform.rotation = dagger_rot;
+                de.transform.scale = Vec3::splat(1.15);
+                de.active = player_active && stabbing;
+            }
+        }
+    }
+
+    /// Starts the synchronized 67-bone `RE_DefensiveStab` counter-attack animation on `zombie_enemies[zi]`.
+    pub(crate) fn start_defensive_dagger_stab(&mut self, zi: usize) {
+        self.ensure_player_pistol_attached();
+        if !self.mannequin_sm.state_clips.contains_key("DefensiveStab")
+            && self.mannequin_clips.contains_key("RE_DefensiveStab")
+        {
+            self.mannequin_sm
+                .state_clips
+                .insert("DefensiveStab".into(), "RE_DefensiveStab".into());
+        }
+        if let Some(z) = self.zombie_enemies.get_mut(zi) {
+            let to_z = z.loco.position - self.player_ctrl.position;
+            let flat = Vec3::new(to_z.x, 0.0, to_z.z);
+            if flat.length_squared() > 1e-4 {
+                let dir = flat.normalize();
+                self.player_ctrl.yaw = dir.x.atan2(dir.z);
+                z.loco.turn_solver.root_yaw_deg = (-dir.x).atan2(-dir.z).to_degrees();
+            }
+            z.combat_ctrl.active_node_id = None;
+            z.combat_ctrl.node_elapsed_s = 0.0;
+        }
+        self.shoot_anim_timer = 0.0;
+        self.defensive_stab_timer = 1.05;
+        self.defensive_stab_target = Some(zi);
+        self.defensive_stab_impact_done = false;
+        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+        self.mannequin_sm.blend_elapsed = 0.0;
+        self.mannequin_sm.blend_duration = 0.08;
+        self.mannequin_sm.current_state = "DefensiveStab".into();
+        self.mannequin_sm.current_time = 0.0;
+    }
+
+    /// Manual Defensive Dagger / Knife counter-stab (`[V]` key in Survival Horror PIE when a zombie is within 2.5m).
+    pub(crate) fn try_manual_defensive_dagger_stab(&mut self) {
+        if self.defensive_stab_timer > 0.0 {
+            return;
+        }
+        // Find nearest alive zombie within 2.5m grapple range
+        let mut nearest: Option<(usize, f32)> = None;
+        for (zi, z) in self.zombie_enemies.iter().enumerate() {
+            if !z.alive {
+                continue;
+            }
+            let d = (z.loco.position - self.player_ctrl.position).length();
+            if d <= 2.5 && nearest.map(|(_, best)| d < best).unwrap_or(true) {
+                nearest = Some((zi, d));
+            }
+        }
+        let Some((zi, _)) = nearest else {
+            self.show_toast("🗡 Avvicinati a uno Zombie (< 2.5m) per accoltellarlo con l'Arma Difensiva [V]!");
+            return;
+        };
+        // Consume 1 DefenseDagger if equipped/available (or allow free stab if CombatKnife is carried)
+        let has_knife = self
+            .remake_inventory
+            .slots
+            .iter()
+            .flatten()
+            .any(|it| it.kind == plugin_survival_horror::RemakeItemKind::CombatKnife);
+        let consumed_dagger = {
+            let mut used = false;
+            for (si, slot) in self.remake_inventory.slots.iter_mut().enumerate() {
+                if let Some(it) = slot {
+                    if it.kind == plugin_survival_horror::RemakeItemKind::DefenseDagger && it.quantity > 0 {
+                        it.quantity -= 1;
+                        used = true;
+                        if it.quantity == 0 {
+                            *slot = None;
+                            if self.remake_inventory.equipped_defensive_slot == Some(si) {
+                                self.remake_inventory.equipped_defensive_slot = None;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            used
+        };
+        if !consumed_dagger && !has_knife {
+            self.show_toast("✕ Nessun Pugnale Difensivo (Dagger) nell'inventario!");
+            return;
+        }
+        self.start_defensive_dagger_stab(zi);
     }
 
     /// Steps generic data-driven Action RPG combat, skills (`[1]..[4]`, `J/Q/E/R`), Lock-On (`F`),
