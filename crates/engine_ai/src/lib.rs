@@ -1609,6 +1609,88 @@ impl McpServer {
                     "receipt": receipt
                 }))
             }
+            "engine.vfx_generate_from_prompt" => {
+                use engine_render::niagara::generate_vfx_from_prompt;
+                let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("fuoco realistico con scintille");
+                let spawn_now = args.get("spawn").and_then(|v| v.as_bool()).unwrap_or(true);
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
+                let bundle = generate_vfx_from_prompt(prompt);
+                let sys_json = serde_json::to_value(&bundle.system).unwrap_or(Value::Null);
+                self.ctx.hooks.do_action(
+                    "vfx.register_generated",
+                    agent_id,
+                    &json!({
+                        "system": sys_json,
+                        "spawn": spawn_now,
+                        "position": pos.to_array(),
+                    }),
+                );
+                Ok(json!({
+                    "system_name": bundle.system.name,
+                    "archetype": bundle.detected_archetype,
+                    "category": bundle.category.label(),
+                    "emitters": bundle.system.emitters.len(),
+                    "summary": bundle.summary,
+                    "envelope": bundle.envelope,
+                }))
+            }
+            "engine.vfx_optimize_budget" => {
+                use engine_render::niagara::{build_complete_vfx_preset_catalog, generate_vfx_from_prompt, optimize_vfx_gpu_cost};
+                let target_id = args.get("system_name").and_then(|v| v.as_str()).unwrap_or("NS_Fire_Campfire");
+                let reduction = args.get("reduction_01").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
+                let (_cat, systems) = build_complete_vfx_preset_catalog();
+                let mut sys = systems
+                    .into_iter()
+                    .find(|s| s.name == target_id)
+                    .unwrap_or_else(|| generate_vfx_from_prompt(target_id).system);
+                let report = optimize_vfx_gpu_cost(&mut sys, reduction);
+                self.ctx.hooks.do_action(
+                    "vfx.register_generated",
+                    agent_id,
+                    &json!({ "system": sys, "spawn": false, "position": [0.0, 0.0, 0.0] }),
+                );
+                Ok(json!({ "report": report, "optimized_system": sys }))
+            }
+            "engine.vfx_list_presets" => {
+                use engine_render::niagara::build_complete_vfx_preset_catalog;
+                let category_filter = args.get("category").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                let (catalog, _) = build_complete_vfx_preset_catalog();
+                let items: Vec<Value> = catalog
+                    .values()
+                    .filter(|d| category_filter.is_empty() || d.category.label().to_lowercase().contains(&category_filter) || format!("{:?}", d.category).to_lowercase().contains(&category_filter))
+                    .map(|d| json!({
+                        "id": d.id,
+                        "display_name": d.display_name,
+                        "category": d.category.label(),
+                        "style": format!("{:?}", d.style),
+                        "cost": format!("{:?}", d.cost),
+                        "priority": format!("{:?}", d.priority),
+                    }))
+                    .collect();
+                Ok(json!({ "total": items.len(), "presets": items }))
+            }
+            "engine.vfx_spawn" => {
+                let system_name = args.get("system_name").and_then(|v| v.as_str()).unwrap_or("NS_Fire_Campfire");
+                let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
+                let scale = args.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let tag = args.get("tag").and_then(|v| v.as_str()).unwrap_or("McpVfx");
+                self.ctx.hooks.do_action(
+                    "niagara.spawn_at_location",
+                    agent_id,
+                    &json!({
+                        "system_name": system_name,
+                        "location": pos.to_array(),
+                        "scale": scale,
+                        "tag": tag,
+                    }),
+                );
+                Ok(json!({ "spawned": system_name, "position": pos.to_array(), "scale": scale, "tag": tag }))
+            }
+            "engine.vfx_open_lab" => {
+                let lab = args.get("lab").and_then(|v| v.as_str()).unwrap_or("vfx_laboratory");
+                self.ctx.hooks.do_action("vfx.open_lab", agent_id, &json!({ "lab": lab }));
+                Ok(json!({ "opened_vfx_lab": lab }))
+            }
             other => {
                 if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

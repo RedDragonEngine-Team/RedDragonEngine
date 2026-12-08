@@ -360,6 +360,70 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             vec![PinDef::new("entity", "Actor", String)],
             vec![PinDef::new("out", "Has Tag", Bool)],
         ),
+
+        // Advanced VFX Engine Blueprint Nodes (§14)
+        SpawnVfx { .. } => (
+            vec![PinDef::new("exec_in", "In", Exec)],
+            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("tag_out", "Tag", String)],
+        ),
+        SpawnVfxAttached { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("offset", "Offset", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec), PinDef::new("tag_out", "Tag", String)],
+        ),
+        SpawnVfxAtLocation { .. } | SpawnVfxComposition { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("location", "Location", Vec3),
+                PinDef::new("scale", "Scale", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetVfxParameter { .. } | SetVfxIntensity { .. } | SetVfxScale { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("value", "Value", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetVfxColor { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("rgb", "Color RGB", Vec3),
+                PinDef::new("alpha", "Alpha", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        SetVfxDirection { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("direction", "Direction", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        TriggerVfxBurst { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("count", "Count", Int),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        AttachVfxToSocket { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("offset", "Local Offset", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        GetVfxStatus { .. } => (
+            vec![],
+            vec![
+                PinDef::new("active", "Is Active", Bool),
+                PinDef::new("particles", "Particles", Int),
+            ],
+        ),
         _ => (
             vec![PinDef::new("exec_in", "In", Exec)],
             vec![PinDef::new("exec_out", "Out", Exec)],

@@ -10,21 +10,29 @@ use glam::Vec3;
 /// Draws the top-left `Preview` viewport with animated 3D-projected particles, grid & XYZ axes.
 pub(super) fn draw_preview_viewport(ui: &mut egui::Ui, app: &mut EditorApp, width: f32, height: f32) {
     ui.horizontal(|ui| {
-        ui.small("🎬 Preview");
+        ui.small("🎬 Preview 3D");
+        for (idx, lbl) in [(0u8, "Studio"), (1, "Day"), (2, "Night"), (3, "Storm")] {
+            ui.selectable_value(&mut app.niagara_ui.preview_env_idx, idx, lbl);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.small("Lit · Perspective");
+            ui.small(format!("{:.1}x", app.niagara_ui.playback_speed));
         });
     });
     let (rect, resp) = ui.allocate_exact_size(EguiVec2::new(width, height), Sense::click_and_drag());
     let p = ui.painter_at(rect);
 
-    // Dark studio sky + floor gradient
-    p.rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(20, 22, 26));
+    let (sky_col, floor_col) = match app.niagara_ui.preview_env_idx {
+        1 => (Color32::from_rgb(82, 118, 165), Color32::from_rgb(76, 80, 74)),
+        2 => (Color32::from_rgb(10, 12, 24), Color32::from_rgb(18, 20, 32)),
+        3 => (Color32::from_rgb(28, 34, 44), Color32::from_rgb(24, 28, 36)),
+        _ => (Color32::from_rgb(20, 22, 26), Color32::from_rgb(30, 33, 38)),
+    };
+    p.rect_filled(rect, Rounding::same(3.0), sky_col);
     let horizon_y = rect.top() + rect.height() * 0.62;
     p.rect_filled(
         Rect::from_min_max(Pos2::new(rect.left(), horizon_y), rect.max),
         Rounding::ZERO,
-        Color32::from_rgb(30, 33, 38),
+        floor_col,
     );
     p.line_segment(
         [Pos2::new(rect.left(), horizon_y), Pos2::new(rect.right(), horizon_y)],
@@ -363,6 +371,7 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
     ui.horizontal(|ui| {
         for (tab, label) in [
             (NiagaraBottomTab::Timeline, "⏱ Timeline"),
+            (NiagaraBottomTab::Profiler, "📊 Profiler & Advisor"),
             (NiagaraBottomTab::SurfaceTable, "📋 DT_SurfaceVFX"),
             (NiagaraBottomTab::NiagaraLog, "📜 Niagara Log"),
         ] {
@@ -376,13 +385,21 @@ pub(super) fn draw_bottom_timeline_panel(ui: &mut egui::Ui, app: &mut EditorApp,
         if ui.small_button(if app.niagara_ui.playing { "⏸" } else { "▶" }).clicked() {
             app.niagara_ui.playing = !app.niagara_ui.playing;
         }
-        if ui.small_button("⏮").clicked() {
+        if ui.small_button("⏮").on_hover_text("Restart t = 0").clicked() {
             app.niagara_ui.timeline_time = 0.0;
         }
+        if ui.small_button("⏭ +1f").on_hover_text("Step single frame (1/60s)").clicked() {
+            app.niagara_ui.playing = false;
+            app.niagara_ui.timeline_time = (app.niagara_ui.timeline_time + 1.0 / 60.0) % 5.0;
+        }
+        ui.add(egui::DragValue::new(&mut app.niagara_ui.playback_speed).range(0.1..=2.5).speed(0.05).suffix("x"));
         ui.small(format!("{:.2}s  ·  60 fps", app.niagara_ui.timeline_time));
     });
 
     match app.niagara_ui.bottom_tab {
+        NiagaraBottomTab::Profiler => {
+            super::vfx_advanced::draw_vfx_profiler_and_diagnostics(ui, app, height);
+        }
         NiagaraBottomTab::Timeline => {
             let (rect, resp) = ui.allocate_exact_size(EguiVec2::new(width, (height - 28.0).max(90.0)), Sense::click_and_drag());
             let p = ui.painter_at(rect);

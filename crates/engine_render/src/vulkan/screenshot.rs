@@ -132,6 +132,8 @@ impl Drop for VulkanRenderer {
             self.mem_mgr.shutdown(&self.device);
             self.particle_vb.destroy(&self.device);
             self.particle_ib.destroy(&self.device);
+            self.particle_add_vb.destroy(&self.device);
+            self.particle_add_ib.destroy(&self.device);
             self.ui_vb.destroy(&self.device);
             self.ui_ib.destroy(&self.device);
             for (_, t) in self.ui_textures.drain() {
@@ -222,6 +224,8 @@ impl Drop for VulkanRenderer {
             self.device.destroy_pipeline_layout(self.sky_pipeline_layout, None);
             self.device.destroy_pipeline(self.pipeline_fill, None);
             self.device.destroy_pipeline(self.pipeline_wireframe, None);
+            self.device.destroy_pipeline(self.pipeline_vfx_alpha, None);
+            self.device.destroy_pipeline(self.pipeline_vfx_additive, None);
             self.device.destroy_pipeline_layout(self.scene_pipeline_layout, None);
             self.device.destroy_descriptor_pool(self.scene_desc_pool, None);
             self.device.destroy_descriptor_set_layout(self.scene_desc_layout, None);

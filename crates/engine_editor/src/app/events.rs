@@ -17,6 +17,20 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
+fn update_pie_mouse_button_state(
+    button: MouseButton,
+    state: ElementState,
+    left_mouse_down: &mut bool,
+    right_mouse_down: &mut bool,
+) {
+    let down = state == ElementState::Pressed;
+    match button {
+        MouseButton::Left => *left_mouse_down = down,
+        MouseButton::Right => *right_mouse_down = down,
+        _ => {}
+    }
+}
+
 impl EditorApp {
     /// Context-aware `Ctrl+Z` Undo: restores previous Level World, Blueprint Graph, or UMG Widget Blueprint state.
     pub(crate) fn perform_undo(&mut self) {
@@ -830,6 +844,9 @@ impl ApplicationHandler for EditorApp {
                     let dy = (position.y - ly) as f32;
                     if self.pie_active && self.pie_mouse_captured {
                         // Handled by raw DeviceEvent::MouseMotion for true infinite 360° look!
+                    } else if self.pie_active && self.right_mouse_down {
+                        // RMB rotates the gameplay camera even when the cursor is uncaptured (Shift+F1)!
+                        self.player_ctrl.look(dx, dy);
                     } else if self.right_mouse_down {
                         self.camera.orbit(dx * 0.008, dy * 0.008);
                     } else if self.middle_mouse_down {
@@ -893,19 +910,32 @@ impl ApplicationHandler for EditorApp {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if self.pie_active && self.pie_mouse_captured {
+                    update_pie_mouse_button_state(
+                        button,
+                        state,
+                        &mut self.left_mouse_down,
+                        &mut self.right_mouse_down,
+                    );
                     if button == MouseButton::Right {
-                        self.right_mouse_down = state == ElementState::Pressed;
-                    } else if button == MouseButton::Left
-                        && state == ElementState::Pressed
-                        && self.horror_weapon_enabled
-                        && self.active_widget_name != "WBP_Inventory"
-                    {
-                        if !self.horror_pistol_equipped {
-                            self.show_toast("Nessuna arma equipaggiata! Apri l'inventario [Tab / I] per equipaggiare la Pistola.");
-                        } else if self.right_mouse_down {
-                            self.fire_horror_pistol();
-                        } else {
-                            self.show_toast("Tieni premuto [Tasto Destro] per mirare, poi [Tasto Sinistro] per sparare!");
+                        // Right mouse remains the aim/guard input while captured.
+                    } else if button == MouseButton::Left {
+                        // PIE captures the cursor, but gameplay still needs the primary
+                        // mouse button state for Action RPG attacks (LMB) and shooting.
+                        // Latch LMB presses so sub-frame click taps are NEVER dropped between ticks!
+                        if state == ElementState::Pressed {
+                            self.pie_lmb_attack_queued = true;
+                        }
+                        if state == ElementState::Pressed
+                            && self.horror_weapon_enabled
+                            && self.active_widget_name != "WBP_Inventory"
+                        {
+                            if !self.horror_pistol_equipped {
+                                self.show_toast("Nessuna arma equipaggiata! Apri l'inventario [Tab / I] per equipaggiare la Pistola.");
+                            } else if self.right_mouse_down {
+                                self.fire_horror_pistol();
+                            } else {
+                                self.show_toast("Tieni premuto [Tasto Destro] per mirare, poi [Tasto Sinistro] per sparare!");
+                            }
                         }
                     }
                     return;
@@ -918,6 +948,14 @@ impl ApplicationHandler for EditorApp {
                 }
                 if button == MouseButton::Left {
                     self.left_mouse_down = state == ElementState::Pressed;
+                    if self.pie_active
+                        && state == ElementState::Pressed
+                        && self.pointer_in_3d_viewport
+                        && !self.egui_ctx.wants_pointer_input()
+                    {
+                        self.pie_lmb_attack_queued = true;
+                        return;
+                    }
                     if state == ElementState::Released {
                         self.active_gizmo_handle = None;
                     } else if self.pointer_in_3d_viewport {
@@ -1030,13 +1068,20 @@ impl ApplicationHandler for EditorApp {
                 let forward = (self.camera.target - self.camera.position).normalize_or_zero();
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
-                let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
+                let (vfx_alpha_mesh, vfx_add_mesh) =
+                    self.niagara.build_dual_vfx_meshes(self.camera.position, cam_right, cam_up);
+                let vfx_lights = self
+                    .niagara
+                    .vfx
+                    .collect_dynamic_lights(self.niagara_ui.timeline_time);
 
                 if let Some(r) = self.renderer.as_mut() {
+                    r.vfx_additive_mesh = Some(vfx_add_mesh);
+                    r.vfx_dynamic_lights = vfx_lights;
                     if let Err(e) = r.update_egui_textures(&full_out.textures_delta) {
                         self.ctx.logger.error("Vulkan", format!("egui texture error: {}", e));
                     }
-                    if let Err(e) = r.render_frame(&self.ctx, &self.camera, Some(phys_vp), Some(&niagara_mesh), &prims, ppp, dt) {
+                    if let Err(e) = r.render_frame(&self.ctx, &self.camera, Some(phys_vp), Some(&vfx_alpha_mesh), &prims, ppp, dt) {
                         self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }
@@ -1048,6 +1093,28 @@ impl ApplicationHandler for EditorApp {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod captured_mouse_tests {
+    use super::*;
+
+    #[test]
+    fn captured_left_mouse_press_reaches_melee_edge_and_release_rearms_it() {
+        let mut action = crate::action_rpg_pie::ActionRpgPieState::default();
+        let mut left_down = false;
+        let mut right_down = false;
+
+        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
+        assert!(action.edge_trigger(0, left_down));
+        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
+        assert!(!action.edge_trigger(0, left_down), "a held button must not restart an attack");
+        update_pie_mouse_button_state(MouseButton::Left, ElementState::Released, &mut left_down, &mut right_down);
+        assert!(!action.edge_trigger(0, left_down));
+        update_pie_mouse_button_state(MouseButton::Left, ElementState::Pressed, &mut left_down, &mut right_down);
+        assert!(action.edge_trigger(0, left_down), "release must rearm the next attack");
+        assert!(!right_down);
     }
 }
 

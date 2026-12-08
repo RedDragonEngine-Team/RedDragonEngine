@@ -176,6 +176,7 @@ pub fn generate_energy_aura_mesh(
 pub struct DualSocketWeaponTrail {
     pub max_samples: usize,
     pub lifetime_s: f32,
+    pub color: [f32; 4],
     pub samples: VecDeque<(Vec3, Vec3, f32)>, // (socket_base, socket_tip, age_s)
 }
 
@@ -184,6 +185,7 @@ impl DualSocketWeaponTrail {
         Self {
             max_samples: max_samples.max(2),
             lifetime_s: lifetime_s.max(0.05),
+            color: [0.3, 0.85, 1.0, 1.0],
             samples: VecDeque::with_capacity(max_samples),
         }
     }
@@ -215,8 +217,8 @@ impl DualSocketWeaponTrail {
         for (i, &(base, tip, _age)) in self.samples.iter().enumerate() {
             let u = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 };
             let normal = [0.0, 1.0, 0.0];
-            vertices.push(Vertex { position: base.to_array(), normal, uv: [u, 0.0], color: [1.0, 1.0, 1.0, 1.0] });
-            vertices.push(Vertex { position: tip.to_array(), normal, uv: [u, 1.0], color: [0.3, 0.8, 1.0, 1.0] });
+            vertices.push(Vertex { position: base.to_array(), normal, uv: [u, 0.0], color: [1.0, 1.0, 1.0, self.color[3]] });
+            vertices.push(Vertex { position: tip.to_array(), normal, uv: [u, 1.0], color: self.color });
             if i + 1 < n {
                 let b = (i * 2) as u32;
                 indices.extend_from_slice(&[b, b + 1, b + 2, b + 1, b + 3, b + 2]);

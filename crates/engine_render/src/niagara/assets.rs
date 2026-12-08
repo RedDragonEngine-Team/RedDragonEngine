@@ -95,9 +95,10 @@ pub enum NiagaraDataInterface {
     ExportParticleDataToBP { hook_name: String, max_events_per_frame: usize },
 }
 
-/// UE5 Scalability Quality Tier for `NiagaraEffectType`.
+/// UE5 Scalability Quality Tier for `NiagaraEffectType` (5 configurable levels §20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScalabilityTier {
+    Minimal,
     Low,
     Medium,
     High,
@@ -107,12 +108,41 @@ pub enum ScalabilityTier {
 impl ScalabilityTier {
     pub fn spawn_multiplier(self) -> f32 {
         match self {
+            Self::Minimal => 0.12,
             Self::Low => 0.35,
             Self::Medium => 0.65,
             Self::High => 1.0,
             Self::Ultra => 1.35,
         }
     }
+}
+
+/// Particle rendering & GPU shader topology per emitter (§3, §7, §8, §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum EmitterRenderTopology {
+    #[default]
+    BillboardSprite,
+    RealisticFire,
+    VelocityStreak,
+    RibbonTrail,
+    ElectricBeam,
+    MeshOctahedron,
+    SdfRing,
+    SdfMagicCircle,
+    SurfaceDecal,
+    SpeedLineWedge,
+}
+
+/// Depth-read-only blending mode selected per emitter (§15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum EmitterBlendMode {
+    #[default]
+    Alpha,
+    Additive,
+}
+
+fn default_emitter_temp_k() -> f32 {
+    2200.0
 }
 
 /// UE5 `Niagara Effect Type` — governs distance culling, instance budgets, and GPU Compute Sim bounds.
@@ -163,6 +193,42 @@ pub struct NiagaraEmitterAsset {
     pub end_color: [f32; 4],
     pub modules: Vec<NiagaraModuleScript>,
     pub data_interfaces: Vec<NiagaraDataInterface>,
+    #[serde(default)]
+    pub topology: EmitterRenderTopology,
+    #[serde(default)]
+    pub blend_mode: EmitterBlendMode,
+    #[serde(default)]
+    pub dynamic_light_intensity: f32,
+    #[serde(default = "default_emitter_temp_k")]
+    pub temperature_kelvin: f32,
+}
+
+impl Default for NiagaraEmitterAsset {
+    fn default() -> Self {
+        Self {
+            name: "NE_DefaultEmitter".into(),
+            role: NiagaraEmitterRole::CoreBurst,
+            enabled: true,
+            spawn_rate: 25.0,
+            burst_count: 0,
+            max_particles: 128,
+            lifetime: 1.0,
+            initial_velocity: Vec3::new(0.0, 1.5, 0.0),
+            velocity_spread: Vec3::splat(0.5),
+            gravity: Vec3::ZERO,
+            drag: 0.4,
+            start_size: 0.20,
+            end_size: 0.04,
+            start_color: [1.0, 0.75, 0.25, 0.95],
+            end_color: [0.9, 0.25, 0.05, 0.0],
+            modules: Vec::new(),
+            data_interfaces: Vec::new(),
+            topology: EmitterRenderTopology::BillboardSprite,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: 0.0,
+            temperature_kelvin: 2200.0,
+        }
+    }
 }
 
 /// Complete `Niagara System` asset combining multiple reusable emitters, User Params & Effect Type.
@@ -208,6 +274,10 @@ impl NiagaraSystemAsset {
                     end_color: [1.0, 0.45, 0.1, 0.0],
                     modules: vec![],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::BillboardSprite,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 1.5,
+                    temperature_kelvin: 2800.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_SparksDebris".into(),
@@ -240,6 +310,10 @@ impl NiagaraSystemAsset {
                             max_events_per_frame: 4,
                         },
                     ],
+                    topology: EmitterRenderTopology::VelocityStreak,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 2600.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_SubUvSmoke".into(),
@@ -262,6 +336,10 @@ impl NiagaraSystemAsset {
                         NiagaraModuleScript::SubUvAnimation { grid_cols: 4, grid_rows: 4, fps: 16.0 },
                     ],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::BillboardSprite,
+                    blend_mode: EmitterBlendMode::Alpha,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 600.0,
                 },
             ],
         }
@@ -304,6 +382,7 @@ impl NiagaraSystemAsset {
                     hook_name: "niagara.blood_decal".into(),
                     max_events_per_frame: 3,
                 }],
+                ..Default::default()
             }],
         }
     }
@@ -344,6 +423,8 @@ impl NiagaraSystemAsset {
                 end_color: [color[0] * 0.55, color[1] * 0.55, color[2] * 0.55, 0.0],
                 modules: vec![],
                 data_interfaces: vec![],
+                blend_mode: EmitterBlendMode::Alpha,
+                ..Default::default()
             }],
         }
     }
@@ -447,6 +528,10 @@ impl NiagaraSystemAsset {
                         NiagaraModuleScript::DistanceFade { fade_start: 28.0, fade_end: 50.0 },
                     ],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::RealisticFire,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 2.0,
+                    temperature_kelvin: 2350.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_RisingEmbers".into(),
@@ -466,6 +551,10 @@ impl NiagaraSystemAsset {
                     end_color: [1.0, 0.28, 0.04, 0.0],
                     modules: vec![NiagaraModuleScript::CurlNoiseTurbulence { strength: 1.8, frequency: 2.5 }],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::VelocityStreak,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 1950.0,
                 },
             ],
         }
@@ -501,9 +590,12 @@ impl NiagaraSystemAsset {
                 end_color: [0.08, 0.25, 0.95, 0.0],
                 modules: vec![NiagaraModuleScript::AlignToVelocity { stretch_factor: 3.0 }],
                 data_interfaces: vec![NiagaraDataInterface::SkeletalMeshSocket {
-                    entity_name: "Remy_Player".into(),
+                    entity_name: "OwnerCharacter".into(),
                     socket_name: "RightHand".into(),
                 }],
+                topology: EmitterRenderTopology::RibbonTrail,
+                blend_mode: EmitterBlendMode::Additive,
+                ..Default::default()
             }],
         }
     }
@@ -546,6 +638,10 @@ impl NiagaraSystemAsset {
                     end_color: [1.0, 0.65, 0.14, 0.0],
                     modules: vec![NiagaraModuleScript::CurlNoiseTurbulence { strength: 0.65, frequency: 2.6 }],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::RealisticFire,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 2.4,
+                    temperature_kelvin: 3100.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_VolumetricFlames".into(),
@@ -568,6 +664,10 @@ impl NiagaraSystemAsset {
                         NiagaraModuleScript::DistanceFade { fade_start: 35.0, fade_end: 65.0 },
                     ],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::RealisticFire,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 2150.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_SpiralingEmbers".into(),
@@ -594,6 +694,10 @@ impl NiagaraSystemAsset {
                         hook_name: "niagara.ember_bounce".into(),
                         max_events_per_frame: 2,
                     }],
+                    topology: EmitterRenderTopology::VelocityStreak,
+                    blend_mode: EmitterBlendMode::Additive,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 1850.0,
                 },
                 NiagaraEmitterAsset {
                     name: "NE_SoftHeatSmoke".into(),
@@ -616,6 +720,10 @@ impl NiagaraSystemAsset {
                         NiagaraModuleScript::SubUvAnimation { grid_cols: 4, grid_rows: 4, fps: 12.0 },
                     ],
                     data_interfaces: vec![],
+                    topology: EmitterRenderTopology::BillboardSprite,
+                    blend_mode: EmitterBlendMode::Alpha,
+                    dynamic_light_intensity: 0.0,
+                    temperature_kelvin: 550.0,
                 },
             ],
         }
@@ -661,6 +769,7 @@ impl NiagaraSystemAsset {
                     NiagaraModuleScript::DistanceFade { fade_start: 18.0, fade_end: 36.0 },
                 ],
                 data_interfaces: vec![],
+                ..Default::default()
             }],
         }
     }

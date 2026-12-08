@@ -166,6 +166,7 @@ pub(crate) struct EditorApp {
     right_mouse_down: bool,
     middle_mouse_down: bool,
     left_mouse_down: bool,
+    pie_lmb_attack_queued: bool,
     active_gizmo_handle: Option<GizmoHandle>,
     prev_mouse_logical: egui::Pos2,
     last_mouse: Option<(f64, f64)>,
@@ -576,6 +577,12 @@ impl EditorApp {
             ("blueprint.play_animation", "bp_play_animation"),
             ("blueprint.ai_move_to", "bp_ai_move_to"),
             ("blueprint.ui_set_text", "bp_ui_set_text"),
+            ("vfx.command", "vfx_command"),
+            ("niagara.spawn_at_location", "niagara_spawn_at_location"),
+            ("niagara.set_user_param", "niagara_set_user_param"),
+            ("niagara.surface_impact", "niagara_surface_impact"),
+            ("vfx.register_generated", "vfx_register_generated"),
+            ("vfx.open_lab", "vfx_open_lab"),
         ] {
             let coord_h = Arc::clone(&ai_coord);
             ctx.hooks.add_action(hook_name, 10, act_name, move |_, payload| {
@@ -724,6 +731,7 @@ impl EditorApp {
             right_mouse_down: false,
             middle_mouse_down: false,
             left_mouse_down: false,
+            pie_lmb_attack_queued: false,
             active_gizmo_handle: None,
             prev_mouse_logical: egui::Pos2::ZERO,
             last_mouse: None,

@@ -2,22 +2,42 @@
 //! Combines reusable `NiagaraEmitterAsset`s, custom `NiagaraModuleScript`s, `NiagaraDataInterface`s,
 //! `NiagaraEffectType` scalability/culling, `DT_SurfaceVFX`, and pooled `VfxController` (`AC_VFXController`).
 
+pub mod ai_authoring;
 pub mod assets;
 pub mod budget;
 pub mod geometry_vfx;
 pub mod graph;
+pub mod interop;
+pub mod preset_catalog;
 pub mod sim;
 pub mod soa_sim;
 pub mod stylized_presets;
 #[cfg(test)]
 mod tests_vfx;
 
-pub use assets::{
-    AnimNotifyVfx, ExportedParticleEvent, NiagaraDataInterface, NiagaraEffectType,
-    NiagaraEmitterAsset, NiagaraEmitterRole, NiagaraModuleScript, NiagaraSystemAsset,
-    NiagaraUserParams, ScalabilityTier, SurfaceVfxTable, VfxImpactEvent, VfxProfileEntry,
+pub use ai_authoring::{
+    generate_vfx_from_prompt, optimize_vfx_gpu_cost, GeneratedVfxBundle, VfxOptimizationReport,
 };
-pub use sim::{NiagaraComponentInstance, SimParticle, VfxController};
+pub use assets::{
+    AnimNotifyVfx, EmitterBlendMode, EmitterRenderTopology, ExportedParticleEvent,
+    NiagaraDataInterface, NiagaraEffectType, NiagaraEmitterAsset, NiagaraEmitterRole,
+    NiagaraModuleScript, NiagaraSystemAsset, NiagaraUserParams, ScalabilityTier, SurfaceVfxTable,
+    VfxImpactEvent, VfxProfileEntry,
+};
+pub use interop::{
+    bake_procedural_fire_flipbook_rgba8, export_fga_vector_field, parse_fga_vector_field,
+    ExternalVfxFormat, SparseVolumeGrid, VfxAssetProvenance, VfxSimulationCache,
+    VfxVersionedEnvelope,
+};
+pub use preset_catalog::{
+    build_complete_vfx_preset_catalog, resolve_surface_vfx_by_properties, SimpleModeControls,
+    SurfaceInteractionKind, VfxCompositionStage, VfxCostRating, VfxEffectComposition,
+    VfxPresetCategory, VfxPresetDescriptor, VfxVisualStyle,
+};
+pub use sim::{
+    ActiveCompositionInstance, CombatAnimVfxEvent, NiagaraComponentInstance, SimParticle,
+    VfxAttachmentTarget, VfxCinematicCue, VfxController, VfxEnvironmentState,
+};
 
 #[cfg(test)]
 mod tests {
