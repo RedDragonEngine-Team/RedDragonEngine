@@ -65,10 +65,16 @@ These are source locations, not certification that each feature works end to end
   baseline run rewrote those files; normalized Git hashes were unchanged and the
   original checkout format was restored. The test now uses a unique temporary
   directory and its focused test passes; the repository assets remain unchanged.
-- The baseline physics benchmark consistently reports no ray hits because the
-  basic raycast reads a stale query pipeline after insertion, whereas capsule
-  sweeps refresh it. Verify and repair all affected query paths and retest after
-  insertions, removals and body transforms.
+- The baseline physics benchmark consistently reported no ray hits because the
+  basic raycast read a stale query pipeline after insertion. `raycast` now refreshes
+  it and requires mutable access; the shared refresh also propagates body teleports
+  to colliders before rebuilding the query index. A regression test covers query
+  after insertion, teleport and removal without a simulation step. All 25 physics
+  tests and the workspace suite (231 passed) passed. Three Release benchmark runs
+  now report 1,000/1,000 ray hits and 500/500 sweep hits; 1,000-body step times
+  p50/p95/p99 in ms were `3.1147/4.1270/5.2176`, `3.1505/4.2421/4.5548`,
+  and `3.0534/4.0025/4.1948`. No overall speedup is inferred from these samples;
+  successful ray queries are not equivalent to the previous unsuccessful ones.
 - The repository already tracks character assets outside `projects/`; their
   provenance and relationship to private game content need review. Do not add or
   republish game-specific assets as part of this work.
