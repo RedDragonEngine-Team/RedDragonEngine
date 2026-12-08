@@ -124,6 +124,8 @@ impl EditorApp {
         self.apply_engine_settings_live();
         self.content_folders.clear();
         self.selected_folder = "All Content".into();
+        *self.ctx.game_instance.write() = engine_core::game_instance::GlobalGameInstance::default();
+        *self.ctx.level_streaming.write() = engine_core::level_streaming::LevelStreamingManager::default();
     }
 
     /// Computes a lightweight deterministic fingerprint of all project assets & world state
