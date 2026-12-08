@@ -20,8 +20,11 @@ use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
 use engine_physics::destruction::{fracture_box_preserving_momentum, DebrisBudgetManager};
 use engine_physics::impact::{shattered_entity_ids, ImpactReport};
+use engine_physics::materials::ImpactEffectProfile;
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_render::particles::NiagaraSystem;
+use engine_render::niagara::VfxImpactEvent;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
 use engine_ui::{UiTree, WidgetKind};
 use engine_world::blockout::blockout_stairs;
@@ -131,7 +134,9 @@ pub(crate) struct StandaloneGame {
     pub(crate) plugins: PluginManager,
     pub(crate) physics: PhysicsWorld,
     fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
+    impact_vfx_queue: Arc<Mutex<Vec<ImpactReport>>>,
     debris_budget: DebrisBudgetManager,
+    niagara: NiagaraSystem,
     pub(crate) blueprints: BlueprintLibrary,
     pub(crate) hud: Option<UiTree>,
     pub(crate) has_survival_inventory: bool,
@@ -168,6 +173,33 @@ pub(crate) struct StandaloneGame {
 }
 
 impl StandaloneGame {
+    fn process_impact_vfx_events(&mut self) {
+        let reports = self
+            .impact_vfx_queue
+            .lock()
+            .map(|mut queue| std::mem::take(&mut *queue))
+            .unwrap_or_default();
+        for report in reports {
+            let surface = match report.effect_profile {
+                ImpactEffectProfile::MetalSparks => PhysicalSurfaceType::Metal,
+                ImpactEffectProfile::StoneDust => PhysicalSurfaceType::Rock,
+                ImpactEffectProfile::WoodSplinters => PhysicalSurfaceType::Wood,
+                ImpactEffectProfile::GlassShatter => PhysicalSurfaceType::Glass,
+                ImpactEffectProfile::SoftThud => PhysicalSurfaceType::Flesh,
+                ImpactEffectProfile::WaterSplash => PhysicalSurfaceType::Water,
+                ImpactEffectProfile::MudSpray => PhysicalSurfaceType::Mud,
+                ImpactEffectProfile::SnowPuff => PhysicalSurfaceType::Snow,
+            };
+            let intensity = (report.absorbed_energy_j / 250.0).sqrt().clamp(0.25, 3.0);
+            let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
+                surface,
+                location: report.contact_point,
+                normal: report.contact_normal,
+                intensity,
+            });
+        }
+    }
+
     fn process_fracture_events(&mut self, dt: f32) {
         let reports = self
             .fracture_queue
@@ -256,6 +288,17 @@ impl StandaloneGame {
             if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
                 if let Ok(mut queue) = fracture_queue_hook.lock() {
                     queue.push(report);
+                }
+            }
+        });
+        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
+        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
+        ctx.hooks.add_action("physics.impact_report", 20, "runtime_niagara_physics_impact", move |_, payload| {
+            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
+                    if queue.len() < 128 {
+                        queue.push(report);
+                    }
                 }
             }
         });
@@ -625,7 +668,9 @@ impl StandaloneGame {
             plugins,
             physics,
             fracture_queue,
+            impact_vfx_queue,
             debris_budget: DebrisBudgetManager::new(96, 10.0),
+            niagara: NiagaraSystem::new(),
             blueprints,
             hud,
             has_survival_inventory,
@@ -1263,9 +1308,11 @@ impl ApplicationHandler for StandaloneGame {
 
                 // 2. Step Physics, Blueprints & Plugins
                 self.physics.step(&self.ctx, dt);
+                self.process_impact_vfx_events();
                 self.process_fracture_events(dt);
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
+                self.niagara.update_with_camera(dt, self.camera.position);
 
                 // 3. Render Live UMG HUD, Interactive Resident Evil Remake Inventory (Tab/I), Damage Flash, Toast & FPS Overlay
                 let mut inv_action = RemakeInventoryAction::None;
@@ -1638,11 +1685,15 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
 
+                let forward = (self.camera.target - self.camera.position).normalize_or_zero();
+                let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
+                let cam_up = cam_right.cross(forward).normalize_or_zero();
+                let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
                 if let Some(r) = self.renderer.as_mut() {
                     if let Some(td) = tex_delta {
                         let _ = r.update_egui_textures(&td);
                     }
-                    let _ = r.render_frame(&self.ctx, &self.camera, None, None, &prims, ppp, dt);
+                    let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
                 }
                 if self.config.fps_cap > 0 {
                     let target = std::time::Duration::from_secs_f64(1.0 / (self.config.fps_cap as f64));

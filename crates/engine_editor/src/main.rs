@@ -351,7 +351,9 @@ impl EditorApp {
         ctx.hooks.add_action("physics.impact_report", 20, "niagara_physics_impact", move |_, payload| {
             if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
                 if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
-                    queue.push(report);
+                    if queue.len() < 128 {
+                        queue.push(report);
+                    }
                 }
             }
         });
