@@ -11,6 +11,14 @@ use std::time::Instant;
 
 impl EditorApp {
     pub(crate) fn draw_top_and_status_bars(&mut self, ui_ctx: &egui::Context, level_name: &str, gpu_name: &str, latest_metrics: Option<&FrameMetrics>) {
+            // Automatically detect any unsaved changes in world, blueprints, materials, widgets, folders, audio or VFX
+            self.refresh_project_dirty();
+
+            // Global Ctrl+S shortcut to save the full project immediately
+            if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
+                self.save_current_project();
+            }
+
             // 1. TOP BAR: Menu Bar + Compact Document Tabs + Main Toolbar (UE5 / OrangeEngine Style)
             egui::TopBottomPanel::top("ue5_menu_and_toolbar")
                 .frame(
@@ -46,6 +54,14 @@ impl EditorApp {
                             }
                             if ui.button("Save Project (Ctrl+S)").clicked() {
                                 self.save_current_project();
+                                ui.close_menu();
+                            }
+                            if ui.button("Exit Editor").clicked() {
+                                if self.project_dirty {
+                                    self.show_exit_save_dialog = true;
+                                } else {
+                                    self.confirmed_exit = true;
+                                }
                                 ui.close_menu();
                             }
                             if ui.button("Import Assets (3D / FBX / Textures / Audio)...").clicked() {
@@ -325,20 +341,44 @@ impl EditorApp {
                                     .rounding(egui::Rounding::same(3.0))
                                     .inner_margin(egui::Margin::symmetric(8.0, 2.0))
                                     .show(ui, |ui| {
+                                        let lvl_lbl = if self.project_dirty {
+                                            format!("{}*", level_name)
+                                        } else {
+                                            level_name.to_string()
+                                        };
                                         ui.label(
-                                            egui::RichText::new(level_name)
+                                            egui::RichText::new(lvl_lbl)
                                                 .size(11.5)
                                                 .strong()
-                                                .color(egui::Color32::from_rgb(232, 234, 238)),
+                                                .color(if self.project_dirty {
+                                                    egui::Color32::from_rgb(252, 206, 92)
+                                                } else {
+                                                    egui::Color32::from_rgb(232, 234, 238)
+                                                }),
                                         );
                                     });
+                                let (save_col, save_lbl, save_fill, save_tip) = if self.project_dirty {
+                                    (
+                                        egui::Color32::from_rgb(252, 196, 66),
+                                        "Save*",
+                                        Some(egui::Color32::from_rgb(74, 56, 22)),
+                                        "Modifiche non salvate! Clicca o premi Ctrl+S per salvare il progetto",
+                                    )
+                                } else {
+                                    (
+                                        egui::Color32::from_rgb(122, 188, 252),
+                                        "Save",
+                                        None,
+                                        "Progetto salvato (Ctrl+S)",
+                                    )
+                                };
                                 if crate::ue5_panels::draw_icon_button(
                                     ui,
                                     crate::ue5_panels::UiIconKind::Save,
-                                    egui::Color32::from_rgb(122, 188, 252),
-                                    "Save",
-                                    None,
-                                    "Save Full Project to projects/<Name>/ (Ctrl+S)",
+                                    save_col,
+                                    save_lbl,
+                                    save_fill,
+                                    save_tip,
                                 ) {
                                     self.save_current_project();
                                 }
@@ -351,7 +391,7 @@ impl EditorApp {
                                         ui.selectable_value(&mut self.editor_mode, EditorMode::Landscape, "Landscape Mode");
                                         ui.selectable_value(&mut self.editor_mode, EditorMode::Blockout, "Blockout Mode");
                                     });
-                                let qadd_btn = egui::Button::new(egui::RichText::new("+ Add").color(egui::Color32::WHITE).strong())
+                                let qadd_btn = egui::Button::new(egui::RichText::new("Create Blueprints Class").color(egui::Color32::WHITE).strong())
                                     .fill(theme::UE5_ADD_GREEN);
                                 if ui.add(qadd_btn).on_hover_text("Create Blueprint Class (Actor, Character, Pawn, Component...)").clicked() {
                                     let count = self.ctx.classes.read().classes.len();
@@ -640,9 +680,126 @@ impl EditorApp {
                             ui.small(format!("Vulkan 1.3 · {} · {:.0} FPS", gpu_name, fps));
                             ui.separator();
                             ui.colored_label(theme::UE5_PLAY_GREEN, "● AI MCP :7777");
+                            ui.separator();
+                            // UE5 Unsaved / All Saved Status Pill (clickable to save immediately)
+                            if self.project_dirty {
+                                let unsaved_btn = egui::Button::new(
+                                    egui::RichText::new("● Unsaved Changes")
+                                        .size(11.0)
+                                        .strong()
+                                        .color(egui::Color32::from_rgb(255, 204, 72)),
+                                )
+                                .fill(egui::Color32::from_rgb(66, 48, 18))
+                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(214, 152, 42)))
+                                .rounding(egui::Rounding::same(3.0));
+                                if ui
+                                    .add(unsaved_btn)
+                                    .on_hover_text("Ci sono modifiche non salvate nel progetto — Clicca per salvare ora (Ctrl+S)")
+                                    .clicked()
+                                {
+                                    self.save_current_project();
+                                }
+                            } else {
+                                ui.label(
+                                    egui::RichText::new("✓ All Saved")
+                                        .size(11.0)
+                                        .color(egui::Color32::from_rgb(112, 198, 134)),
+                                )
+                                .on_hover_text("Tutte le modifiche del progetto sono salvate su disco");
+                            }
                         });
                     });
                 });
+
+            // 3. UE5 SAVE-ON-EXIT CONFIRMATION MODAL
+            if self.show_exit_save_dialog {
+                let mut save_and_exit = false;
+                let mut discard_and_exit = false;
+                let mut cancel = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+
+                egui::Window::new("Save Content")
+                    .collapsible(false)
+                    .resizable(false)
+                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                    .fixed_size(egui::vec2(410.0, 148.0))
+                    .show(ui_ctx, |ui| {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new("⚠")
+                                    .size(24.0)
+                                    .color(egui::Color32::from_rgb(252, 196, 66)),
+                            );
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "Ci sono modifiche non salvate nel progetto '{}'.",
+                                        self.project_name
+                                    ))
+                                    .strong()
+                                    .size(12.5)
+                                    .color(egui::Color32::WHITE),
+                                );
+                                ui.add_space(3.0);
+                                ui.label(
+                                    egui::RichText::new(
+                                        "Vuoi salvare il progetto prima di chiudere RedDragonEngine?",
+                                    )
+                                    .size(11.5)
+                                    .color(egui::Color32::from_rgb(196, 202, 214)),
+                                );
+                            });
+                        });
+
+                        ui.add_space(16.0);
+                        ui.separator();
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Cancel").clicked() {
+                                    cancel = true;
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("Don't Save")
+                                                .color(egui::Color32::from_rgb(255, 196, 196)),
+                                        )
+                                        .fill(egui::Color32::from_rgb(126, 38, 38)),
+                                    )
+                                    .clicked()
+                                {
+                                    discard_and_exit = true;
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("💾 Save & Exit")
+                                                .strong()
+                                                .color(egui::Color32::WHITE),
+                                        )
+                                        .fill(egui::Color32::from_rgb(0, 112, 224)),
+                                    )
+                                    .clicked()
+                                {
+                                    save_and_exit = true;
+                                }
+                            });
+                        });
+                    });
+
+                if save_and_exit {
+                    self.save_current_project();
+                    self.show_exit_save_dialog = false;
+                    self.confirmed_exit = true;
+                } else if discard_and_exit {
+                    self.project_dirty = false;
+                    self.show_exit_save_dialog = false;
+                    self.confirmed_exit = true;
+                } else if cancel {
+                    self.show_exit_save_dialog = false;
+                }
+            }
 
     }
 }
