@@ -175,22 +175,26 @@ impl EditorApp {
                                     // Close immediately when clicking anywhere outside the menu/submenus or pressing Escape
                                     let opened_pass = ui_ctx.data(|d| d.get_temp::<u64>(add_frame_id).unwrap_or(0));
                                     let just_opened = cur_pass <= opened_pass.saturating_add(1);
+                                    let (any_pressed, press_pos, esc_pressed) = ui_ctx.input(|i| {
+                                        (
+                                            i.pointer.primary_pressed() || i.pointer.secondary_pressed(),
+                                            i.pointer.interact_pos(),
+                                            i.key_pressed(egui::Key::Escape),
+                                        )
+                                    });
                                     let clicked_outside = !just_opened
-                                        && ui_ctx.input(|i| {
-                                            (i.pointer.primary_pressed() || i.pointer.secondary_pressed())
-                                                && i.pointer
-                                                    .interact_pos()
-                                                    .map(|p| {
-                                                        let in_main = area_resp.response.rect.contains(p);
-                                                        let in_btn = add_btn_resp.rect.contains(p);
-                                                        let in_submenu = ui_ctx
-                                                            .layer_id_at(p)
-                                                            .is_some_and(|l| l.order == egui::Order::Foreground);
-                                                        !in_main && !in_btn && !in_submenu
-                                                    })
-                                                    .unwrap_or(false)
-                                        });
-                                    if clicked_outside || ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        && any_pressed
+                                        && press_pos
+                                            .map(|p| {
+                                                let in_main = area_resp.response.rect.contains(p);
+                                                let in_btn = add_btn_resp.rect.contains(p);
+                                                let in_submenu = ui_ctx
+                                                    .layer_id_at(p)
+                                                    .is_some_and(|l| l.order == egui::Order::Foreground);
+                                                !in_main && !in_btn && !in_submenu
+                                            })
+                                            .unwrap_or(false);
+                                    if clicked_outside || esc_pressed {
                                         ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
                                     }
                                 }
