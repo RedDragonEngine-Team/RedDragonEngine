@@ -30,6 +30,7 @@ use toolbar::draw_bp_toolbar;
 pub enum ActiveGraphTab {
     Viewport,
     EventGraph,
+    SubGraph(String),
     Function(String),
     Macro(String),
 }
@@ -44,6 +45,8 @@ pub enum BpSelection {
     Variable(String),
     Function(String),
     Macro(String),
+    Dispatcher(String),
+    SubGraph(String),
 }
 
 /// Active wire being dragged from a pin (`is_output == true` means dragging from an Output pin).
@@ -97,6 +100,9 @@ pub struct BlueprintEditorState {
     pub redo_stack: Vec<BlueprintGraph>,
     /// Set by the Blueprint toolbar `Save` button so `EditorApp` persists `Saved/blueprints.json`.
     pub save_requested: bool,
+    /// Inline / Details rename buffer for the selected Event Dispatcher.
+    pub dispatcher_rename_buf: String,
+    pub dispatcher_inline_rename: Option<String>,
 }
 
 impl Default for BlueprintEditorState {
@@ -128,6 +134,8 @@ impl Default for BlueprintEditorState {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             save_requested: false,
+            dispatcher_rename_buf: String::new(),
+            dispatcher_inline_rename: None,
         }
     }
 }
@@ -199,6 +207,13 @@ impl BlueprintEditorState {
 pub(super) fn active_graph_mut<'a>(root: &'a mut BlueprintGraph, tab: &ActiveGraphTab) -> &'a mut BlueprintGraph {
     match tab {
         ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph => root,
+        ActiveGraphTab::SubGraph(name) => {
+            if let Some(idx) = root.extra_graphs.iter().position(|g| g.name == *name) {
+                &mut root.extra_graphs[idx].graph
+            } else {
+                root
+            }
+        }
         ActiveGraphTab::Function(name) => {
             if let Some(idx) = root.functions.iter().position(|f| f.name == *name) {
                 &mut root.functions[idx].graph
@@ -265,6 +280,9 @@ pub fn draw_blueprint_editor(
         state.active_tab = ActiveGraphTab::EventGraph;
     }
     match &state.active_tab {
+        ActiveGraphTab::SubGraph(n) if !graph.extra_graphs.iter().any(|g| g.name == *n) => {
+            state.active_tab = ActiveGraphTab::EventGraph;
+        }
         ActiveGraphTab::Function(n) if !graph.functions.iter().any(|f| f.name == *n) => {
             state.active_tab = ActiveGraphTab::EventGraph;
         }
@@ -404,6 +422,19 @@ pub fn draw_blueprint_editor(
                                 state.active_tab = ActiveGraphTab::EventGraph;
                                 state.dragging_pin = None;
                                 state.node_menu = None;
+                            }
+                            let sub_graphs: Vec<String> = graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
+                            for sg_name in sub_graphs {
+                                let active = state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
+                                if ui.selectable_label(active, format!("📐 {}", sg_name)).clicked() {
+                                    if !active {
+                                        state.clear_undo_history();
+                                    }
+                                    state.active_tab = ActiveGraphTab::SubGraph(sg_name.clone());
+                                    state.selection = BpSelection::SubGraph(sg_name);
+                                    state.dragging_pin = None;
+                                    state.node_menu = None;
+                                }
                             }
                             let fns: Vec<String> = graph.functions.iter().map(|f| f.name.clone()).collect();
                             for fn_name in fns {

@@ -107,7 +107,10 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         BlueprintNodeKind::MacroEntry { .. }
         | BlueprintNodeKind::MacroOutput
         | BlueprintNodeKind::CallMacro { .. } => Color32::from_rgb(92, 102, 118),
-        BlueprintNodeKind::CallDispatcher { .. } => Color32::from_rgb(155, 65, 130),
+        BlueprintNodeKind::CallDispatcher { .. }
+        | BlueprintNodeKind::BindEventToDispatcher { .. }
+        | BlueprintNodeKind::UnbindEventFromDispatcher { .. }
+        | BlueprintNodeKind::UnbindAllFromDispatcher { .. } => Color32::from_rgb(155, 65, 130),
         BlueprintNodeKind::GetVariable { .. }
         | BlueprintNodeKind::SetVariable { .. }
         | BlueprintNodeKind::IncrementVar { .. }
@@ -169,10 +172,20 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::SwitchOnInt
         | BlueprintNodeKind::SwitchOnString { .. }
         | BlueprintNodeKind::Delay { .. } => Color32::from_rgb(82, 86, 98),
+        BlueprintNodeKind::LineTraceByChannel { .. }
+        | BlueprintNodeKind::MultiLineTraceByChannel { .. }
+        | BlueprintNodeKind::LineTraceForObjects { .. }
+        | BlueprintNodeKind::SphereTraceByChannel { .. }
+        | BlueprintNodeKind::MultiSphereTraceByChannel { .. }
+        | BlueprintNodeKind::BoxTraceByChannel { .. }
+        | BlueprintNodeKind::CapsuleTraceByChannel { .. }
+        | BlueprintNodeKind::SphereOverlapActors { .. } => Color32::from_rgb(38, 114, 152),
+        BlueprintNodeKind::BreakHitResult
+        | BlueprintNodeKind::GetActorForwardVector { .. }
+        | BlueprintNodeKind::GetCameraRay { .. } => Color32::from_rgb(38, 134, 88),
         BlueprintNodeKind::ApplyDamage { .. }
         | BlueprintNodeKind::AddPhysicsImpulse { .. }
         | BlueprintNodeKind::PlayAnimation { .. }
-        | BlueprintNodeKind::LineTraceByChannel { .. }
         | BlueprintNodeKind::MoveNpcTo { .. }
         | BlueprintNodeKind::TriggerFracture { .. } => Color32::from_rgb(142, 78, 32),
         BlueprintNodeKind::RustOptionSome
@@ -322,13 +335,89 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Gameplay & Combat", "Notify Quest Objective", BlueprintNodeKind::NotifyQuestEvent { event_key: "enemy_defeated".into(), amount: 1 }),
         ("Physics & AI", "Add Physics Impulse", BlueprintNodeKind::AddPhysicsImpulse { entity_name: "BP_Spawned".into(), impulse: [0.0, 8.0, 0.0] }),
         ("Physics & AI", "Play Character Animation", BlueprintNodeKind::PlayAnimation { entity_name: "Remy_Player".into(), state_name: "Walk".into() }),
-        ("Physics & AI", "Line Trace By Channel (Raycast)", BlueprintNodeKind::LineTraceByChannel {
+        // === COLLISION & RAYCAST (UE5 TRACE SUITE) ===
+        ("Collision & Raycast (Trace)", "Line Trace By Channel (Raycast)", BlueprintNodeKind::LineTraceByChannel {
             origin_entity: "Remy_Player".into(),
             distance: 35.0,
             out_hit_actor_var: "LastHitActor".into(),
             out_hit_distance_var: "LastHitDistance".into(),
             log_hit: true,
+            trace_channel: "Visibility".into(),
+            trace_complex: false,
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
         }),
+        ("Collision & Raycast (Trace)", "Multi Line Trace By Channel", BlueprintNodeKind::MultiLineTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 35.0,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Line Trace For Objects", BlueprintNodeKind::LineTraceForObjects {
+            origin_entity: "Remy_Player".into(),
+            distance: 20.0,
+            object_type: "Interactable".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Sphere Trace By Channel", BlueprintNodeKind::SphereTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            radius: 0.45,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Multi Sphere Trace By Channel", BlueprintNodeKind::MultiSphereTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            radius: 0.65,
+            trace_channel: "Pawn".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Box Trace By Channel", BlueprintNodeKind::BoxTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            half_size: [0.4, 0.4, 0.4],
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Capsule Trace By Channel", BlueprintNodeKind::CapsuleTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 8.0,
+            radius: 0.35,
+            half_height: 0.9,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Sphere Overlap Actors", BlueprintNodeKind::SphereOverlapActors {
+            origin_entity: "Remy_Player".into(),
+            radius: 3.5,
+            object_filter: "Interactable".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+        }),
+        ("Collision & Raycast (Trace)", "Break Hit Result", BlueprintNodeKind::BreakHitResult),
+        ("Collision & Raycast (Trace)", "Get Actor Forward Vector", BlueprintNodeKind::GetActorForwardVector { entity_name: "Remy_Player".into() }),
+        ("Collision & Raycast (Trace)", "Get Camera Ray (Start / Forward / End)", BlueprintNodeKind::GetCameraRay { distance: 35.0 }),
         ("Physics & AI", "AI Move To Location", BlueprintNodeKind::MoveNpcTo { entity_name: "NPC_Guard_01".into(), destination: [0.0, 0.0, 0.0] }),
         ("UI & Audio", "Set HUD Widget Text", BlueprintNodeKind::SetHudText { widget_name: "TitleText".into(), text: "Objective Updated!".into() }),
         ("UI & Audio", "Play Sound (Surface)", BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() }),
@@ -465,7 +554,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Level & Streaming", "Unload Stream Level", BlueprintNodeKind::UnloadStreamLevel { level_name: "SL_Courtyard".into() }),
         ("Game Instance (Global)", "Get GameInstance Variable", BlueprintNodeKind::GetGameInstanceVar { key: "PlayerScore".into() }),
         ("Game Instance (Global)", "Set GameInstance Variable", BlueprintNodeKind::SetGameInstanceVar { key: "PlayerScore".into(), value: "100".into() }),
-        // === BLUEPRINT INTERFACES (UE5 BPI) & CLASS HIERARCHY ===
+        // === BLUEPRINT INTERFACES (UE5 BPI), EVENT DISPATCHERS & CLASS HIERARCHY ===
+        ("Event Dispatchers (Decoupled)", "Call Event Dispatcher (Broadcast)", BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnEvent_1".into() }),
+        ("Event Dispatchers (Decoupled)", "Bind Event to Dispatcher", BlueprintNodeKind::BindEventToDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into(), bound_event: "OnEvent_1_Event".into() }),
+        ("Event Dispatchers (Decoupled)", "Unbind Event from Dispatcher", BlueprintNodeKind::UnbindEventFromDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into(), bound_event: "OnEvent_1_Event".into() }),
+        ("Event Dispatchers (Decoupled)", "Unbind All Events from Dispatcher", BlueprintNodeKind::UnbindAllFromDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into() }),
         ("Interfaces & Class Casting", "Event On Interface Message (BPI)", BlueprintNodeKind::EventOnInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into() }),
         ("Interfaces & Class Casting", "Send Interface Message (Decoupled)", BlueprintNodeKind::SendInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into(), target_entity: "Locked_Mansion_Door".into() }),
         ("Interfaces & Class Casting", "Does Implement Interface?", BlueprintNodeKind::DoesImplementInterface { interface_name: "BPI_Interactable".into(), target_entity: "Locked_Mansion_Door".into() }),
@@ -591,7 +684,17 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         NotifyQuestEvent { .. } => "Notifica un progresso al sistema Quest/Missioni.",
         AddPhysicsImpulse { .. } => "Applica un impulso fisico istantaneo (Rapier3D) al corpo rigido.",
         PlayAnimation { .. } => "Avvia uno stato o clip di animazione scheletrica sull'Actor.",
-        LineTraceByChannel { .. } => "Esegue un Raycast 3D dal personaggio e salva l'Actor colpito e la distanza.",
+        LineTraceByChannel { .. } => "Raycast 3D stile UE5 per Canale (Visibility, Camera, Pawn, Interactable, Weapon...): restituisce HitResult completo, Impact Point, Impact Normal, Distanza e Materiale Fisico.",
+        MultiLineTraceByChannel { .. } => "Raycast 3D Multi-Hit: attraversa e raccoglie TUTTI gli Actor lungo il raggio ordinati per distanza crescente.",
+        LineTraceForObjects { .. } => "Raycast 3D filtrato per Object Type (WorldStatic, WorldDynamic, Pawn, PhysicsBody, Interactable, Destructible, Vehicle).",
+        SphereTraceByChannel { .. } => "Tracciamento a Sfera 3D (Sphere Sweep): ideale per interazioni, coni di mira e colpi melee.",
+        MultiSphereTraceByChannel { .. } => "Tracciamento a Sfera 3D Multi-Hit: rileva tutti gli Actor intercettati lungo la corsa della sfera.",
+        BoxTraceByChannel { .. } => "Tracciamento a Parallelepipedo 3D (Box Sweep) con dimensioni Half-Size configurabili.",
+        CapsuleTraceByChannel { .. } => "Tracciamento a Capsula 3D (Capsule Sweep): ideale per verifiche di passaggio, arrampicata e collisione personaggio.",
+        SphereOverlapActors { .. } => "Query spaziale immediata: trova tutti gli Actor dentro una sfera di raggio dato intorno a un punto o Actor.",
+        BreakHitResult => "Scompone un FHitResult UE5 in tutti i suoi pin (BlockingHit, Time, Distance, Location, ImpactPoint, ImpactNormal, HitActor, HitComponent, PhysMat, TraceStart, TraceEnd).",
+        GetActorForwardVector { .. } => "Restituisce il vettore Forward normalizzato (Vec3) dell'Actor, pronto da combinare con Line Trace By Channel.",
+        GetCameraRay { .. } => "Restituisce Location, Forward ed End Point della telecamera attiva per eseguire Raycast precisi al centro schermo.",
         MoveNpcTo { .. } => "Muove un NPC verso la destinazione 3D usando la navigazione A*.",
         SetHudText { .. } => "Aggiorna il testo di un widget UMG nell'HUD in tempo reale.",
         PlaySoundSurface { .. } => "Riproduce un suono procedurale/campionato basato sul materiale fisico.",
@@ -611,7 +714,10 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         MacroEntry { .. } => "Punto di ingresso di una Macro Blueprint espandibile.",
         MacroOutput => "Punto di uscita di una Macro Blueprint.",
         CallMacro { .. } => "Espande ed esegue una Macro definita in questo Blueprint.",
-        CallDispatcher { .. } => "Notifica tutti gli ascoltatori registrati su questo Event Dispatcher.",
+        CallDispatcher { .. } => "Notifica tutti gli ascoltatori collegati a questo Event Dispatcher (anche su altri Blueprint disaccoppiati).",
+        BindEventToDispatcher { .. } => "Collega dinamicamente un Custom Event locale a un Event Dispatcher di un altro Blueprint (disaccoppiamento UE5).",
+        UnbindEventFromDispatcher { .. } => "Scollega un Custom Event locale da un Event Dispatcher.",
+        UnbindAllFromDispatcher { .. } => "Scollega tutti gli ascoltatori registrati su questo Event Dispatcher.",
 
         // === FULL RUST LANGUAGE TOOLTIPS ===
         RustOptionSome => "Rust Option::Some(T) — Incapsula un valore presente in modo sicuro (zero null pointer).",

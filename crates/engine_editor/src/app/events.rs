@@ -747,6 +747,7 @@ impl ApplicationHandler for EditorApp {
                             }
                             graph.execute_event(&hook, 0.016, &self.ctx);
                         }
+                        bps.flush_pending_messages(&self.ctx);
                     }
                     // Global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z Undo & Redo (works reliably even after clicking Details/DragValues!)
                     if !self.pie_active && ctrl_held {

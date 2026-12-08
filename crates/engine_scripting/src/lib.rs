@@ -21,9 +21,11 @@ pub mod components;
 pub mod nodes;
 mod nodes_rust;
 pub mod rust_nodes;
+pub mod trace;
 pub mod vm;
 pub use components::{BlueprintComponent, BlueprintComponentKind};
 pub use nodes::{BlueprintNodeKind, NodeId, PinDef, PinType};
+pub use trace::BpHitResult;
 mod runtime;
 mod runtime_rust;
 
@@ -142,11 +144,26 @@ pub struct BlueprintMacro {
     pub graph: Box<BlueprintGraph>,
 }
 
-/// UE5 Event Dispatcher (broadcasts events to listeners & Engine Hooks).
+fn default_dispatcher_category() -> String {
+    "Event Dispatchers".into()
+}
+
+/// UE5 additional Event Graph (`GRAPHS` section: e.g. `NewGraph_0`, `CombatGraph`, etc.).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlueprintEventGraph {
+    pub name: String,
+    pub graph: Box<BlueprintGraph>,
+}
+
+/// UE5 Event Dispatcher (broadcasts decoupled events to bound listeners & Engine Hooks).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventDispatcher {
     pub name: String,
     pub params: Vec<(String, PinType)>,
+    #[serde(default = "default_dispatcher_category")]
+    pub category: String,
+    #[serde(default)]
+    pub tooltip: String,
 }
 
 /// UE5 Colored Comment Box on the Blueprint Graph canvas.
@@ -238,6 +255,8 @@ pub struct BlueprintGraph {
     #[serde(default)]
     pub functions: Vec<BlueprintFunction>,
     #[serde(default)]
+    pub extra_graphs: Vec<BlueprintEventGraph>,
+    #[serde(default)]
     pub macros: Vec<BlueprintMacro>,
     #[serde(default)]
     pub dispatchers: Vec<EventDispatcher>,
@@ -264,6 +283,12 @@ pub struct BlueprintGraph {
     pub(crate) cooldown_state: HashMap<NodeId, f32>,
     #[serde(skip)]
     pub(crate) last_interface_payload: (String, f64, String, [f32; 3]),
+    #[serde(skip)]
+    pub(crate) last_hit_result: BpHitResult,
+    #[serde(skip)]
+    pub(crate) last_trace_hits: Vec<BpHitResult>,
+    #[serde(skip)]
+    pub(crate) last_overlap_actors: Vec<String>,
     #[serde(skip)]
     last_dt: f32,
     #[serde(skip)]
@@ -305,6 +330,7 @@ impl BlueprintGraph {
             variables: HashMap::new(),
             var_defs: Vec::new(),
             functions: Vec::new(),
+            extra_graphs: Vec::new(),
             macros: Vec::new(),
             dispatchers: Vec::new(),
             comments: Vec::new(),
@@ -321,6 +347,9 @@ impl BlueprintGraph {
             timer_accum: HashMap::new(),
             cooldown_state: HashMap::new(),
             last_interface_payload: (String::new(), 0.0, String::new(), [0.0; 3]),
+            last_hit_result: BpHitResult::default(),
+            last_trace_hits: Vec::new(),
+            last_overlap_actors: Vec::new(),
             last_dt: 0.016,
             compiled_cache: CompiledGraphCache::default(),
             pure_memo: PureMemoTable::default(),
@@ -500,10 +529,136 @@ impl BlueprintGraph {
             self.dispatchers.push(EventDispatcher {
                 name: name.clone(),
                 params: Vec::new(),
+                category: default_dispatcher_category(),
+                tooltip: String::new(),
             });
             self.compile_report.status = CompileStatus::Dirty;
         }
         name
+    }
+
+    /// Renames an Event Dispatcher and cleanly propagates the new name across ALL
+    /// `CallDispatcher`, `BindEventToDispatcher`, `UnbindEventFromDispatcher`, and
+    /// `UnbindAllFromDispatcher` nodes in the EventGraph, Functions, and Macros!
+    pub fn rename_dispatcher(&mut self, old_name: &str, new_name: &str) -> bool {
+        let new_name = new_name.trim();
+        if new_name.is_empty() || new_name == old_name {
+            return false;
+        }
+        if self.dispatchers.iter().any(|d| d.name == new_name) {
+            return false;
+        }
+        if let Some(d) = self.dispatchers.iter_mut().find(|d| d.name == old_name) {
+            d.name = new_name.to_string();
+        } else {
+            return false;
+        }
+        let self_bp = self.name.clone();
+        fn patch_graph_nodes(g: &mut BlueprintGraph, self_bp: &str, old_name: &str, new_name: &str) {
+            for node in g.nodes.values_mut() {
+                match &mut node.kind {
+                    BlueprintNodeKind::CallDispatcher { dispatcher_name } if dispatcher_name == old_name => {
+                        *dispatcher_name = new_name.to_string();
+                        if node.title == format!("Call {}", old_name) {
+                            node.title = format!("Call {}", new_name);
+                        }
+                    }
+                    BlueprintNodeKind::BindEventToDispatcher { target_blueprint, dispatcher_name, .. }
+                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    {
+                        *dispatcher_name = new_name.to_string();
+                        if node.title == format!("Bind Event to {}", old_name) {
+                            node.title = format!("Bind Event to {}", new_name);
+                        }
+                    }
+                    BlueprintNodeKind::UnbindEventFromDispatcher { target_blueprint, dispatcher_name, .. }
+                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    {
+                        *dispatcher_name = new_name.to_string();
+                        if node.title == format!("Unbind Event from {}", old_name) {
+                            node.title = format!("Unbind Event from {}", new_name);
+                        }
+                    }
+                    BlueprintNodeKind::UnbindAllFromDispatcher { target_blueprint, dispatcher_name }
+                        if dispatcher_name == old_name && (target_blueprint.is_empty() || target_blueprint == self_bp) =>
+                    {
+                        *dispatcher_name = new_name.to_string();
+                        if node.title == format!("Unbind All from {}", old_name) {
+                            node.title = format!("Unbind All from {}", new_name);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for f in &mut g.functions {
+                patch_graph_nodes(&mut f.graph, self_bp, old_name, new_name);
+            }
+            for eg in &mut g.extra_graphs {
+                patch_graph_nodes(&mut eg.graph, self_bp, old_name, new_name);
+            }
+            for m in &mut g.macros {
+                patch_graph_nodes(&mut m.graph, self_bp, old_name, new_name);
+            }
+        }
+        patch_graph_nodes(self, &self_bp, old_name, new_name);
+        self.compile_report.status = CompileStatus::Dirty;
+        true
+    }
+
+    /// Removes an Event Dispatcher definition from this Blueprint.
+    pub fn delete_dispatcher(&mut self, name: &str) {
+        self.dispatchers.retain(|d| d.name != name);
+        self.compile_report.status = CompileStatus::Dirty;
+    }
+
+    /// Adds a new UE5-style Event Graph under `GRAPHS` (`NewGraph_0`, etc.).
+    pub fn add_event_graph(&mut self, name: impl Into<String>) -> String {
+        let name = name.into();
+        if !self.extra_graphs.iter().any(|g| g.name == name) {
+            let sub = BlueprintGraph::new(&name);
+            self.extra_graphs.push(BlueprintEventGraph {
+                name: name.clone(),
+                graph: Box::new(sub),
+            });
+            self.compile_report.status = CompileStatus::Dirty;
+        }
+        name
+    }
+
+    /// Renames an additional Event Graph under `GRAPHS`.
+    pub fn rename_event_graph(&mut self, old_name: &str, new_name: &str) -> bool {
+        let new_name = new_name.trim();
+        if new_name.is_empty() || new_name == old_name || new_name == "EventGraph" {
+            return false;
+        }
+        if self.extra_graphs.iter().any(|g| g.name == new_name) {
+            return false;
+        }
+        if let Some(eg) = self.extra_graphs.iter_mut().find(|g| g.name == old_name) {
+            eg.name = new_name.to_string();
+            eg.graph.name = new_name.to_string();
+            self.compile_report.status = CompileStatus::Dirty;
+            return true;
+        }
+        false
+    }
+
+    /// Removes an additional Event Graph under `GRAPHS`.
+    pub fn delete_event_graph(&mut self, name: &str) {
+        self.extra_graphs.retain(|g| g.name != name);
+        self.compile_report.status = CompileStatus::Dirty;
+    }
+
+    /// Checks whether this Blueprint already has an `EventOnInterfaceMessage` node for `(interface_name, function_name)`.
+    pub fn has_interface_event(&self, interface_name: &str, function_name: &str) -> bool {
+        let in_main = self.nodes.values().any(|n| {
+            matches!(
+                &n.kind,
+                BlueprintNodeKind::EventOnInterfaceMessage { interface_name: i, function_name: f }
+                    if i.eq_ignore_ascii_case(interface_name) && f.eq_ignore_ascii_case(function_name)
+            )
+        });
+        in_main || self.extra_graphs.iter().any(|eg| eg.graph.has_interface_event(interface_name, function_name))
     }
 
     pub fn add_comment(&mut self, title: impl Into<String>, pos: [f32; 2], size: [f32; 2], color: [u8; 3]) {
@@ -621,15 +776,289 @@ impl BlueprintGraph {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DispatcherBinding {
+    pub source_bp: String,
+    pub dispatcher_name: String,
+    pub listener_bp: String,
+    pub bound_event: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum QueuedBpMessage {
+    BindDispatcher {
+        source_bp: String,
+        dispatcher: String,
+        listener_bp: String,
+        bound_event: String,
+    },
+    UnbindDispatcher {
+        source_bp: String,
+        dispatcher: String,
+        listener_bp: String,
+        bound_event: String,
+    },
+    UnbindAllDispatcher {
+        source_bp: String,
+        dispatcher: String,
+    },
+    CallDispatcher {
+        source_bp: String,
+        dispatcher: String,
+        float_val: f64,
+        string_val: String,
+        vec3_val: [f32; 3],
+    },
+    InterfaceMessage {
+        interface_name: String,
+        function_name: String,
+        target: String,
+        sender: String,
+        float_val: f64,
+        string_val: String,
+        vec3_val: [f32; 3],
+    },
+}
+
 #[derive(Default)]
 pub struct BlueprintLibrary {
     pub graphs: std::collections::BTreeMap<String, BlueprintGraph>,
     pub enabled: HashMap<String, bool>,
+    /// Live runtime UE5 Event Dispatcher bindings across decoupled Blueprints.
+    pub dispatcher_bindings: Vec<DispatcherBinding>,
+    /// Lock-free-safe queue for cross-Blueprint messages emitted during graph execution.
+    pub pending_messages: std::sync::Arc<parking_lot::Mutex<Vec<QueuedBpMessage>>>,
 }
 
 impl BlueprintLibrary {
     pub fn new() -> std::sync::Arc<parking_lot::RwLock<Self>> {
         std::sync::Arc::new(parking_lot::RwLock::new(Self::default()))
+    }
+
+    /// Registers Engine Hooks so `CallDispatcher`, `BindEventToDispatcher`, `Unbind*`,
+    /// and `SendInterfaceMessage` automatically communicate across ALL Blueprints in `lib`
+    /// with zero casting and zero `RwLock` re-entrancy deadlocks!
+    pub fn install_communication_hooks(lib: std::sync::Arc<parking_lot::RwLock<Self>>, ctx: &EngineContext) {
+        let queue = lib.read().pending_messages.clone();
+        let q_bind = queue.clone();
+        ctx.hooks.add_action("bp.dispatcher.bind", 10, "bp_comm_bus", move |_, payload| {
+            q_bind.lock().push(QueuedBpMessage::BindDispatcher {
+                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                listener_bp: payload.get("listener_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                bound_event: payload.get("bound_event").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            });
+        });
+        let q_unbind = queue.clone();
+        ctx.hooks.add_action("bp.dispatcher.unbind", 10, "bp_comm_bus", move |_, payload| {
+            q_unbind.lock().push(QueuedBpMessage::UnbindDispatcher {
+                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                listener_bp: payload.get("listener_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                bound_event: payload.get("bound_event").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            });
+        });
+        let q_unbind_all = queue.clone();
+        ctx.hooks.add_action("bp.dispatcher.unbind_all", 10, "bp_comm_bus", move |_, payload| {
+            q_unbind_all.lock().push(QueuedBpMessage::UnbindAllDispatcher {
+                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            });
+        });
+        let q_call = queue.clone();
+        ctx.hooks.add_action("bp.dispatcher.call", 10, "bp_comm_bus", move |_, payload| {
+            let v3 = payload
+                .get("vec3_val")
+                .and_then(|v| v.as_array())
+                .map(|a| [
+                    a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                    a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                    a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                ])
+                .unwrap_or([0.0; 3]);
+            q_call.lock().push(QueuedBpMessage::CallDispatcher {
+                source_bp: payload.get("source_bp").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                dispatcher: payload.get("dispatcher").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                float_val: payload.get("float_val").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                string_val: payload.get("string_val").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                vec3_val: v3,
+            });
+        });
+        let q_bpi = queue;
+        ctx.hooks.add_action("bpi.message", 10, "bp_comm_bus", move |_, payload| {
+            let v3 = payload
+                .get("vec3_val")
+                .and_then(|v| v.as_array())
+                .map(|a| [
+                    a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                    a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                    a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                ])
+                .unwrap_or([0.0; 3]);
+            q_bpi.lock().push(QueuedBpMessage::InterfaceMessage {
+                interface_name: payload.get("interface").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                function_name: payload.get("function").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                target: payload.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                sender: payload.get("sender").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                float_val: payload.get("float_val").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                string_val: payload.get("string_val").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                vec3_val: v3,
+            });
+        });
+    }
+
+    pub fn bind_dispatcher(
+        &mut self,
+        source_bp: impl Into<String>,
+        dispatcher_name: impl Into<String>,
+        listener_bp: impl Into<String>,
+        bound_event: impl Into<String>,
+    ) {
+        let b = DispatcherBinding {
+            source_bp: source_bp.into(),
+            dispatcher_name: dispatcher_name.into(),
+            listener_bp: listener_bp.into(),
+            bound_event: bound_event.into(),
+        };
+        if !b.dispatcher_name.is_empty() && !b.bound_event.is_empty() && !self.dispatcher_bindings.contains(&b) {
+            self.dispatcher_bindings.push(b);
+        }
+    }
+
+    pub fn unbind_dispatcher(&mut self, source_bp: &str, dispatcher_name: &str, listener_bp: &str, bound_event: &str) {
+        self.dispatcher_bindings.retain(|b| {
+            !(b.dispatcher_name == dispatcher_name
+                && b.listener_bp == listener_bp
+                && (bound_event.is_empty() || b.bound_event == bound_event)
+                && (source_bp.is_empty() || source_bp == "*" || b.source_bp == source_bp))
+        });
+    }
+
+    pub fn unbind_all_dispatcher(&mut self, source_bp: &str, dispatcher_name: &str) {
+        self.dispatcher_bindings.retain(|b| {
+            !(b.dispatcher_name == dispatcher_name
+                && (source_bp.is_empty() || source_bp == "*" || b.source_bp == source_bp))
+        });
+    }
+
+    pub fn broadcast_dispatcher(
+        &mut self,
+        source_bp: &str,
+        dispatcher_name: &str,
+        float_val: f64,
+        string_val: &str,
+        vec3_val: [f32; 3],
+        ctx: &EngineContext,
+    ) -> usize {
+        let matched: Vec<(String, String)> = self
+            .dispatcher_bindings
+            .iter()
+            .filter(|b| {
+                b.dispatcher_name == dispatcher_name
+                    && (b.source_bp.is_empty() || b.source_bp == "*" || b.source_bp == source_bp)
+            })
+            .map(|b| (b.listener_bp.clone(), b.bound_event.clone()))
+            .collect();
+        let mut delivered = 0;
+        for (listener_bp, bound_event) in matched {
+            if !*self.enabled.get(&listener_bp).unwrap_or(&true) {
+                continue;
+            }
+            if let Some(g) = self.graphs.get_mut(&listener_bp) {
+                g.last_interface_payload = (source_bp.to_string(), float_val, string_val.to_string(), vec3_val);
+                g.variables.insert("dispatcher_sender".into(), json!(source_bp));
+                g.variables.insert("dispatcher_float".into(), json!(float_val));
+                g.variables.insert("dispatcher_string".into(), json!(string_val));
+                g.execute_event(&bound_event, 0.016, ctx);
+                delivered += 1;
+            }
+        }
+        delivered
+    }
+
+    /// Delivers a decoupled UE5 Blueprint Interface message across Blueprints without casting!
+    /// If `target` is empty or `"*"`, broadcasts to ALL enabled Blueprints implementing `interface_name`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_interface_message(
+        &mut self,
+        interface_name: &str,
+        function_name: &str,
+        target: &str,
+        sender: &str,
+        float_val: f64,
+        string_val: &str,
+        vec3_val: [f32; 3],
+        ctx: &EngineContext,
+    ) -> usize {
+        let is_broadcast = target.is_empty() || target == "*";
+        let resolved_class = if is_broadcast {
+            String::new()
+        } else {
+            ctx.world
+                .read()
+                .find_by_name(target)
+                .map(|e| e.class_name.clone())
+                .unwrap_or_else(|| target.to_string())
+        };
+        let target_names: Vec<String> = self
+            .graphs
+            .iter()
+            .filter(|(name, g)| {
+                if !*self.enabled.get(*name).unwrap_or(&true) {
+                    return false;
+                }
+                let implements = g.implemented_interfaces.iter().any(|i| i.eq_ignore_ascii_case(interface_name))
+                    || ctx.classes.read().implements_interface(name, interface_name);
+                if !implements {
+                    return false;
+                }
+                is_broadcast
+                    || name.eq_ignore_ascii_case(target)
+                    || name.eq_ignore_ascii_case(&resolved_class)
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        let mut delivered = 0;
+        for tname in target_names {
+            if let Some(g) = self.graphs.get_mut(&tname) {
+                if g.execute_interface_message(interface_name, function_name, sender, float_val, string_val, vec3_val, ctx) {
+                    delivered += 1;
+                }
+            }
+        }
+        delivered
+    }
+
+    /// Drains and executes all queued cross-Blueprint Dispatcher & BPI messages (up to 4 cascade passes).
+    pub fn flush_pending_messages(&mut self, ctx: &EngineContext) {
+        for _ in 0..4 {
+            let batch: Vec<QueuedBpMessage> = {
+                let mut q = self.pending_messages.lock();
+                if q.is_empty() {
+                    break;
+                }
+                std::mem::take(&mut *q)
+            };
+            for msg in batch {
+                match msg {
+                    QueuedBpMessage::BindDispatcher { source_bp, dispatcher, listener_bp, bound_event } => {
+                        self.bind_dispatcher(source_bp, dispatcher, listener_bp, bound_event);
+                    }
+                    QueuedBpMessage::UnbindDispatcher { source_bp, dispatcher, listener_bp, bound_event } => {
+                        self.unbind_dispatcher(&source_bp, &dispatcher, &listener_bp, &bound_event);
+                    }
+                    QueuedBpMessage::UnbindAllDispatcher { source_bp, dispatcher } => {
+                        self.unbind_all_dispatcher(&source_bp, &dispatcher);
+                    }
+                    QueuedBpMessage::CallDispatcher { source_bp, dispatcher, float_val, string_val, vec3_val } => {
+                        self.broadcast_dispatcher(&source_bp, &dispatcher, float_val, &string_val, vec3_val, ctx);
+                    }
+                    QueuedBpMessage::InterfaceMessage { interface_name, function_name, target, sender, float_val, string_val, vec3_val } => {
+                        self.send_interface_message(&interface_name, &function_name, &target, &sender, float_val, &string_val, vec3_val, ctx);
+                    }
+                }
+            }
+        }
     }
 
     pub fn insert(&mut self, graph: BlueprintGraph) {
@@ -644,6 +1073,7 @@ impl BlueprintLibrary {
                 graph.execute_event("Tick", dt, ctx);
             }
         }
+        self.flush_pending_messages(ctx);
     }
 
     pub fn dispatch_hook(&mut self, hook_name: &str, ctx: &EngineContext) {
@@ -652,6 +1082,7 @@ impl BlueprintLibrary {
                 graph.execute_event(hook_name, 0.016, ctx);
             }
         }
+        self.flush_pending_messages(ctx);
     }
 }
 
@@ -836,5 +1267,114 @@ mod tests {
         assert_eq!(bp.variables.get("FinishedCount").and_then(|v| v.as_f64()), Some(1.0));
         assert_eq!(bp.variables.get("CollisionCount").and_then(|v| v.as_f64()), Some(1.0));
         assert_eq!(bp.variables.get("CustomEvtCount").and_then(|v| v.as_f64()), Some(1.0));
+    }
+
+    #[test]
+    fn test_ue5_dispatcher_rename_and_decoupled_cross_blueprint_bus() {
+        let ctx = EngineContext::new();
+        let lib = BlueprintLibrary::new();
+        BlueprintLibrary::install_communication_hooks(lib.clone(), &ctx);
+
+        // 1. Broadcaster Blueprint (`BP_Door`) declares `OnEvent_1`, renames it to `OnDoorUnlocked`
+        let mut door = BlueprintGraph::new("BP_Door");
+        door.add_dispatcher("OnEvent_1");
+        let n_trig = door.add_node("Event: OpenDoor", [0.0, 0.0], BlueprintNodeKind::EventCustom { event_name: "OpenDoor".into() });
+        let n_call = door.add_node("Call OnEvent_1", [220.0, 0.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnEvent_1".into() });
+        door.connect(n_trig, "exec_out", n_call, "exec_in");
+        assert!(door.rename_dispatcher("OnEvent_1", "OnDoorUnlocked"));
+        assert_eq!(door.dispatchers[0].name, "OnDoorUnlocked");
+        assert!(matches!(
+            &door.nodes[&n_call].kind,
+            BlueprintNodeKind::CallDispatcher { dispatcher_name } if dispatcher_name == "OnDoorUnlocked"
+        ));
+        assert_eq!(door.nodes[&n_call].title, "Call OnDoorUnlocked");
+
+        // 2. Decoupled Listener Blueprint (`BP_GameMode`) binds to `BP_Door::OnDoorUnlocked`
+        let mut gm = BlueprintGraph::new("BP_GameMode");
+        gm.variables.insert("UnlockedCount".into(), json!(0.0));
+        let n_beg = gm.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let n_bind = gm.add_node(
+            "Bind Event to OnDoorUnlocked",
+            [220.0, 0.0],
+            BlueprintNodeKind::BindEventToDispatcher {
+                target_blueprint: "BP_Door".into(),
+                dispatcher_name: "OnDoorUnlocked".into(),
+                bound_event: "OnDoorUnlocked_Event".into(),
+            },
+        );
+        gm.connect(n_beg, "exec_out", n_bind, "exec_in");
+        let n_ev = gm.add_node("Custom Event", [0.0, 140.0], BlueprintNodeKind::EventCustom { event_name: "OnDoorUnlocked_Event".into() });
+        let n_inc = gm.add_node("Inc", [220.0, 140.0], BlueprintNodeKind::IncrementVar { name: "UnlockedCount".into(), delta: 1.0 });
+        gm.connect(n_ev, "exec_out", n_inc, "exec_in");
+        let n_ub_ev = gm.add_node("StopListening", [0.0, 260.0], BlueprintNodeKind::EventCustom { event_name: "StopListening".into() });
+        let n_ub = gm.add_node(
+            "Unbind",
+            [220.0, 260.0],
+            BlueprintNodeKind::UnbindEventFromDispatcher {
+                target_blueprint: "BP_Door".into(),
+                dispatcher_name: "OnDoorUnlocked".into(),
+                bound_event: "OnDoorUnlocked_Event".into(),
+            },
+        );
+        gm.connect(n_ub_ev, "exec_out", n_ub, "exec_in");
+
+        {
+            let mut l = lib.write();
+            l.insert(door);
+            l.insert(gm);
+            // BeginPlay registers decoupled binding
+            l.dispatch_hook("BeginPlay", &ctx);
+            assert_eq!(l.dispatcher_bindings.len(), 1);
+            // Door fires CallDispatcher -> BP_GameMode receives it!
+            l.dispatch_hook("OpenDoor", &ctx);
+            assert_eq!(l.graphs["BP_GameMode"].variables.get("UnlockedCount").and_then(|v| v.as_f64()), Some(1.0));
+            // Unbind -> subsequent CallDispatcher no longer increments!
+            l.dispatch_hook("StopListening", &ctx);
+            assert!(l.dispatcher_bindings.is_empty());
+            l.dispatch_hook("OpenDoor", &ctx);
+            assert_eq!(l.graphs["BP_GameMode"].variables.get("UnlockedCount").and_then(|v| v.as_f64()), Some(1.0));
+        }
+    }
+
+    #[test]
+    fn test_ue5_bpi_decoupled_cross_blueprint_message() {
+        let ctx = EngineContext::new();
+        let lib = BlueprintLibrary::new();
+        BlueprintLibrary::install_communication_hooks(lib.clone(), &ctx);
+
+        // Sender (`BP_Player`) does NOT implement `BPI_Interactable`!
+        let mut player = BlueprintGraph::new("BP_Player");
+        let n_ev = player.add_node("PressE", [0.0, 0.0], BlueprintNodeKind::EventCustom { event_name: "PressE".into() });
+        let n_msg = player.add_node(
+            "Send BPI",
+            [220.0, 0.0],
+            BlueprintNodeKind::SendInterfaceMessage {
+                interface_name: "BPI_Interactable".into(),
+                function_name: "OnInteract".into(),
+                target_entity: "BP_SecretDoor".into(),
+            },
+        );
+        player.connect(n_ev, "exec_out", n_msg, "exec_in");
+
+        // Receiver (`BP_SecretDoor`) implements `BPI_Interactable`
+        let mut door = BlueprintGraph::new("BP_SecretDoor");
+        door.implemented_interfaces.push("BPI_Interactable".into());
+        door.variables.insert("Opened".into(), json!(0.0));
+        let n_bpi = door.add_node(
+            "Event BPI_Interactable::OnInteract",
+            [0.0, 0.0],
+            BlueprintNodeKind::EventOnInterfaceMessage {
+                interface_name: "BPI_Interactable".into(),
+                function_name: "OnInteract".into(),
+            },
+        );
+        let n_inc = door.add_node("Inc", [220.0, 0.0], BlueprintNodeKind::IncrementVar { name: "Opened".into(), delta: 1.0 });
+        door.connect(n_bpi, "exec_out", n_inc, "exec_in");
+
+        let mut l = lib.write();
+        l.insert(player);
+        l.insert(door);
+        l.dispatch_hook("PressE", &ctx);
+        assert_eq!(l.graphs["BP_SecretDoor"].variables.get("Opened").and_then(|v| v.as_f64()), Some(1.0));
     }
 }
