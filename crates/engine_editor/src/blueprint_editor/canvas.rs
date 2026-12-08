@@ -98,13 +98,14 @@ pub(super) fn draw_bp_canvas(
         state.node_menu = None;
         state.selected_nodes.clear();
     }
-    // UE5 Marquee Box Selection (LMB Drag on empty canvas selects all enclosed nodes!)
-    if canvas_resp.drag_started_by(egui::PointerButton::Primary) && state.dragging_pin.is_none() {
+    // UE5 Marquee Box Selection: ONLY when holding Shift + dragging Left Mouse Button on empty canvas!
+    if canvas_resp.drag_started_by(egui::PointerButton::Primary)
+        && ui.input(|i| i.modifiers.shift)
+        && state.dragging_pin.is_none()
+    {
         state.node_menu = None;
         state.marquee_start = ui.input(|i| i.pointer.interact_pos());
-        if !ui.input(|i| i.modifiers.shift) {
-            state.selected_nodes.clear();
-        }
+        state.selected_nodes.clear();
     }
 
     // 1. DRAW & INTERACT WITH COMMENT BOXES (behind nodes; dragging a comment moves enclosed nodes!)
@@ -808,9 +809,7 @@ pub(super) fn draw_bp_canvas(
             painter.rect_filled(mrect, Rounding::same(2.0), Color32::from_rgba_unmultiplied(46, 134, 240, 42));
             painter.rect_stroke(mrect, Rounding::same(2.0), Stroke::new(1.4_f32, Color32::from_rgb(76, 168, 255)));
 
-            if !ui.input(|i| i.modifiers.shift) {
-                state.selected_nodes.clear();
-            }
+            state.selected_nodes.clear();
             for &nid in &node_ids {
                 if let Some(node) = graph.nodes.get(&nid) {
                     let nrect = if matches!(node.kind, BlueprintNodeKind::Reroute { .. }) {
