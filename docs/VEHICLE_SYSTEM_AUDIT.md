@@ -76,7 +76,9 @@ preset were aligned to the measured 2.67 m span.
   half extents (including legacy-safe defaults for saved `VehicleSpec` values),
   replacing the generic character capsule previously used for cars, buses,
   motorcycles and scooters. Blocked movement is reconciled with vehicle speed
-  and heading before the kinematic target is submitted. The extents are currently
+  and heading before the kinematic target is submitted; dynamic bodies receive
+  a momentum impulse computed from the vehicle/target reduced mass and relative
+  speed. Category presets now include legacy-safe vehicle mass. The extents are currently
   preset/data fields rather than measured from each rendered asset, and runtime
   impact damage/character knockdown are still separate integration gaps.
 - The existing idempotent seat-entry and driver lookup behavior in the working

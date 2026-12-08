@@ -628,6 +628,17 @@ impl PhysicsWorld {
         }
     }
 
+    /// Returns SI mass and linear velocity for an active dynamic body only.
+    pub fn dynamic_body_mass_and_velocity(&self, entity: EntityId) -> Option<(f32, Vec3)> {
+        let handle = *self.entity_to_body.get(&entity)?;
+        let body = self.rigid_body_set.get(handle)?;
+        if !body.is_dynamic() || !body.is_enabled() {
+            return None;
+        }
+        let velocity = body.linvel();
+        Some((body.mass().max(0.001), Vec3::new(velocity.x, velocity.y, velocity.z)))
+    }
+
     pub fn apply_torque_impulse(&mut self, entity: EntityId, torque: Vec3) {
         if let Some(&h) = self.entity_to_body.get(&entity) {
             if let Some(body) = self.rigid_body_set.get_mut(h) {
