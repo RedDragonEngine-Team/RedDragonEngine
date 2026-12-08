@@ -1564,7 +1564,7 @@ mod tests {
         let set_int = bp.add_node(
             "Set Intensity",
             [240.0, 0.0],
-            BlueprintNodeKind::SetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float },
+            BlueprintNodeKind::SetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float, default_value: json!(9.5) },
         );
         let get_int = bp.add_node(
             "Get Intensity",

@@ -282,7 +282,13 @@ pub enum BlueprintNodeKind {
     SetShowMouseCursor { show: bool },
     // UE5 Reflected Component & Object Reference Property Getters / Setters
     GetTargetProperty { target_name: String, property_name: String, value_type: PinType },
-    SetTargetProperty { target_name: String, property_name: String, value_type: PinType },
+    SetTargetProperty {
+        target_name: String,
+        property_name: String,
+        value_type: PinType,
+        #[serde(default)]
+        default_value: Value,
+    },
     MoveNpcTo { entity_name: String, destination: [f32; 3] },
     LineTraceByChannel {
         origin_entity: String,

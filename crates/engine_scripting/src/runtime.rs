@@ -1420,10 +1420,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetTargetProperty { target_name, property_name, .. } => {
+            BlueprintNodeKind::SetTargetProperty { target_name, property_name, default_value, .. } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
                 let target = if t_in.is_empty() { target_name } else { t_in };
-                let val = self.eval_data_input(id, "value", ctx);
+                let val = self
+                    .eval_data_input(id, "value", ctx)
+                    .or_else(|| if default_value.is_null() { None } else { Some(default_value) });
                 // 1. Try local BlueprintComponent first
                 if let Some(c) = self.components.iter_mut().find(|c| c.name == target) {
                     if let Some(ref v) = val {
