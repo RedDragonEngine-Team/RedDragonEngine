@@ -99,31 +99,54 @@ pub enum MatNodeKind {
 
     // Constants & Exposed Parameters (Material Instance overridable!)
     ConstantScalar(f32),
+    Constant2Vector([f32; 2]),
     Constant3Color([f32; 3]),
+    Constant4Vector([f32; 4]),
     ScalarParam { name: String, value: f32 },
     VectorParam { name: String, value: [f32; 3] },
+    StaticSwitchParam { name: String, value: bool },
     TextureSample { path: String, uv_tiling: f32 },
 
-    // Math & Color Operations
+    // Math, Vector & Color Operations
     Add,
     Subtract,
     Multiply,
     Divide,
     Lerp,
     OneMinus,
+    Abs,
+    Frac,
+    Floor,
+    Ceil,
+    Min,
+    Max,
+    Saturate,
+    SmoothStep { min: f32, max: f32 },
     Clamp { min: f32, max: f32 },
     Power,
+    DotProduct,
+    Normalize,
+    AppendVector,
+    ComponentMask { r: bool, g: bool, b: bool },
     Fresnel { exponent: f32, base_reflect: f32 },
     Desaturate { fraction: f32 },
     HueShift { degrees: f32 },
+    FlattenNormal { flatness: f32 },
+    BlackBody { temperature_k: f32 },
 
-    // Procedural, Coordinates & Animated Expressions
+    // Procedural, Coordinates, World & Animated Expressions
     Time { speed: f32 },
     Sine,
+    Cosine,
     Noise { scale: f32 },
+    VoronoiNoise { scale: f32 },
     CheckerPattern { scale: f32 },
     Panner { speed_u: f32, speed_v: f32 },
+    Rotator { speed: f32, center_u: f32, center_v: f32 },
     TexCoord { u_tiling: f32, v_tiling: f32 },
+    WorldPosition,
+    VertexNormalWS,
+    CameraVectorWS,
 }
 
 impl MatNodeKind {
@@ -138,6 +161,8 @@ impl MatNodeKind {
                     MatPinDef::new("emissive", "Emissive Color", Color),
                     MatPinDef::new("emissive_str", "Emissive Str", Scalar),
                     MatPinDef::new("opacity", "Opacity", Scalar),
+                    MatPinDef::new("normal", "Normal", Color),
+                    MatPinDef::new("wpo", "World Position Offset", Color),
                     MatPinDef::new("ao", "Ambient Occlusion", Scalar),
                     MatPinDef::new("wetness", "Wetness (Phys)", Scalar),
                 ],
@@ -146,7 +171,15 @@ impl MatNodeKind {
             Self::ConstantScalar(_) | Self::ScalarParam { .. } | Self::Time { .. } => {
                 (vec![], vec![MatPinDef::new("out", "Out", Scalar)])
             }
-            Self::Constant3Color(_) | Self::VectorParam { .. } => (
+            Self::Constant2Vector(_) => (
+                vec![],
+                vec![
+                    MatPinDef::new("uv", "RG", Uv),
+                    MatPinDef::new("r", "R", Scalar),
+                    MatPinDef::new("g", "G", Scalar),
+                ],
+            ),
+            Self::Constant3Color(_) | Self::VectorParam { .. } | Self::WorldPosition | Self::VertexNormalWS | Self::CameraVectorWS => (
                 vec![],
                 vec![
                     MatPinDef::new("rgb", "RGB", Color),
@@ -154,6 +187,23 @@ impl MatNodeKind {
                     MatPinDef::new("g", "G", Scalar),
                     MatPinDef::new("b", "B", Scalar),
                 ],
+            ),
+            Self::Constant4Vector(_) => (
+                vec![],
+                vec![
+                    MatPinDef::new("rgb", "RGB", Color),
+                    MatPinDef::new("r", "R", Scalar),
+                    MatPinDef::new("g", "G", Scalar),
+                    MatPinDef::new("b", "B", Scalar),
+                    MatPinDef::new("a", "A", Scalar),
+                ],
+            ),
+            Self::StaticSwitchParam { .. } => (
+                vec![
+                    MatPinDef::new("true_in", "True", Any),
+                    MatPinDef::new("false_in", "False", Any),
+                ],
+                vec![MatPinDef::new("out", "Out", Any)],
             ),
             Self::TextureSample { .. } => (
                 vec![MatPinDef::new("uv", "UVs", Uv)],
@@ -164,19 +214,26 @@ impl MatNodeKind {
                 ],
             ),
             Self::TexCoord { .. } => (vec![], vec![MatPinDef::new("uv", "UV", Uv)]),
-            Self::Panner { .. } => (
+            Self::Panner { .. } | Self::Rotator { .. } => (
                 vec![
                     MatPinDef::new("uv", "Coord", Uv),
                     MatPinDef::new("time", "Time", Scalar),
                 ],
                 vec![MatPinDef::new("uv", "UV", Uv)],
             ),
-            Self::Add | Self::Subtract | Self::Multiply | Self::Divide => (
+            Self::Add | Self::Subtract | Self::Multiply | Self::Divide | Self::Min | Self::Max | Self::AppendVector => (
                 vec![
                     MatPinDef::new("a", "A", Any),
                     MatPinDef::new("b", "B", Any),
                 ],
                 vec![MatPinDef::new("out", "Out", Any)],
+            ),
+            Self::DotProduct => (
+                vec![
+                    MatPinDef::new("a", "A", Color),
+                    MatPinDef::new("b", "B", Color),
+                ],
+                vec![MatPinDef::new("out", "Dot", Scalar)],
             ),
             Self::Lerp => (
                 vec![
@@ -186,7 +243,18 @@ impl MatNodeKind {
                 ],
                 vec![MatPinDef::new("out", "Out", Any)],
             ),
-            Self::OneMinus | Self::Clamp { .. } | Self::Sine => (
+            Self::OneMinus
+            | Self::Abs
+            | Self::Frac
+            | Self::Floor
+            | Self::Ceil
+            | Self::Saturate
+            | Self::SmoothStep { .. }
+            | Self::Clamp { .. }
+            | Self::Sine
+            | Self::Cosine
+            | Self::Normalize
+            | Self::ComponentMask { .. } => (
                 vec![MatPinDef::new("a", "In", Any)],
                 vec![MatPinDef::new("out", "Out", Any)],
             ),
@@ -201,14 +269,18 @@ impl MatNodeKind {
                 vec![MatPinDef::new("exp", "Exp", Scalar)],
                 vec![MatPinDef::new("out", "Fresnel", Scalar)],
             ),
-            Self::Desaturate { .. } | Self::HueShift { .. } => (
+            Self::Desaturate { .. } | Self::HueShift { .. } | Self::FlattenNormal { .. } => (
                 vec![
                     MatPinDef::new("rgb", "Color", Color),
                     MatPinDef::new("amount", "Amount", Scalar),
                 ],
                 vec![MatPinDef::new("rgb", "RGB", Color)],
             ),
-            Self::Noise { .. } | Self::CheckerPattern { .. } => (
+            Self::BlackBody { .. } => (
+                vec![MatPinDef::new("temp", "Temp (K)", Scalar)],
+                vec![MatPinDef::new("rgb", "RGB", Color)],
+            ),
+            Self::Noise { .. } | Self::VoronoiNoise { .. } | Self::CheckerPattern { .. } => (
                 vec![MatPinDef::new("uv", "UV", Uv)],
                 vec![MatPinDef::new("out", "Mask", Scalar)],
             ),
@@ -345,6 +417,11 @@ impl MaterialGraph {
         let node = self.nodes.iter().find(|n| n.id == node_id)?;
         match &node.kind {
             MatNodeKind::ConstantScalar(v) => Some([*v, *v, *v]),
+            MatNodeKind::Constant2Vector(rg) => match pin {
+                "r" => Some([rg[0]; 3]),
+                "g" => Some([rg[1]; 3]),
+                _ => Some([rg[0], rg[1], 0.0]),
+            },
             MatNodeKind::ScalarParam { value, .. } => Some([*value, *value, *value]),
             MatNodeKind::Constant3Color(rgb) | MatNodeKind::VectorParam { value: rgb, .. } => {
                 match pin {
@@ -354,6 +431,23 @@ impl MaterialGraph {
                     _ => Some(*rgb),
                 }
             }
+            MatNodeKind::Constant4Vector(rgba) => match pin {
+                "r" => Some([rgba[0]; 3]),
+                "g" => Some([rgba[1]; 3]),
+                "b" => Some([rgba[2]; 3]),
+                "a" => Some([rgba[3]; 3]),
+                _ => Some([rgba[0], rgba[1], rgba[2]]),
+            },
+            MatNodeKind::StaticSwitchParam { value, .. } => {
+                if *value {
+                    self.eval_input_rgb(node_id, "true_in", time_secs, depth + 1)
+                } else {
+                    self.eval_input_rgb(node_id, "false_in", time_secs, depth + 1)
+                }
+            }
+            MatNodeKind::WorldPosition => Some([0.0, 1.0, 0.0]),
+            MatNodeKind::VertexNormalWS => Some([0.0, 1.0, 0.0]),
+            MatNodeKind::CameraVectorWS => Some([0.0, 0.0, -1.0]),
             MatNodeKind::TextureSample { .. } => {
                 // Procedural preview tint when sampled inside graph
                 let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
@@ -465,6 +559,114 @@ impl MaterialGraph {
                     + c[2] * (cos_a + (1.0 - cos_a) / 3.0))
                     .clamp(0.0, 1.0);
                 Some([r, g, b])
+            }
+            MatNodeKind::Cosine => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([time_secs; 3]);
+                Some([a[0].cos() * 0.5 + 0.5, a[1].cos() * 0.5 + 0.5, a[2].cos() * 0.5 + 0.5])
+            }
+            MatNodeKind::Abs => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].abs(), a[1].abs(), a[2].abs()])
+            }
+            MatNodeKind::Frac => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].fract().abs(), a[1].fract().abs(), a[2].fract().abs()])
+            }
+            MatNodeKind::Floor => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].floor(), a[1].floor(), a[2].floor()])
+            }
+            MatNodeKind::Ceil => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].ceil(), a[1].ceil(), a[2].ceil()])
+            }
+            MatNodeKind::Min => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                Some([a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])])
+            }
+            MatNodeKind::Max => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])])
+            }
+            MatNodeKind::Saturate => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0].clamp(0.0, 1.0), a[1].clamp(0.0, 1.0), a[2].clamp(0.0, 1.0)])
+            }
+            MatNodeKind::SmoothStep { min, max } => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.5; 3]);
+                let denom = (max - min).max(1e-5);
+                let ss = |x: f32| {
+                    let t = ((x - min) / denom).clamp(0.0, 1.0);
+                    t * t * (3.0 - 2.0 * t)
+                };
+                Some([ss(a[0]), ss(a[1]), ss(a[2])])
+            }
+            MatNodeKind::DotProduct => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
+                let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                Some([d, d, d])
+            }
+            MatNodeKind::Normalize => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
+                let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-5);
+                Some([a[0] / len, a[1] / len, a[2] / len])
+            }
+            MatNodeKind::AppendVector => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([a[0], a[1], b[0]])
+            }
+            MatNodeKind::ComponentMask { r, g, b } => {
+                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                Some([
+                    if *r { a[0] } else { 0.0 },
+                    if *g { a[1] } else { 0.0 },
+                    if *b { a[2] } else { 0.0 },
+                ])
+            }
+            MatNodeKind::Rotator { speed, center_u, center_v } => {
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let t = self.eval_input_scalar(node_id, "time", time_secs, depth + 1).unwrap_or(time_secs) * *speed;
+                let du = uv[0] - center_u;
+                let dv = uv[1] - center_v;
+                let (s, c) = t.sin_cos();
+                Some([center_u + du * c - dv * s, center_v + du * s + dv * c, 0.0])
+            }
+            MatNodeKind::FlattenNormal { flatness } => {
+                let n = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.5, 0.5, 1.0]);
+                let f = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*flatness).clamp(0.0, 1.0);
+                Some([
+                    n[0] + (0.5 - n[0]) * f,
+                    n[1] + (0.5 - n[1]) * f,
+                    n[2] + (1.0 - n[2]) * f,
+                ])
+            }
+            MatNodeKind::BlackBody { temperature_k } => {
+                let k = self.eval_input_scalar(node_id, "temp", time_secs, depth + 1).unwrap_or(*temperature_k).clamp(800.0, 12000.0) / 100.0;
+                let r = if k <= 66.0 { 1.0 } else { (1.292936 * (k - 60.0).powf(-0.133205)).clamp(0.0, 1.0) };
+                let g = if k <= 66.0 {
+                    (0.39008 * k.ln() - 0.63184).clamp(0.0, 1.0)
+                } else {
+                    (1.12989 * (k - 60.0).powf(-0.075515)).clamp(0.0, 1.0)
+                };
+                let b = if k >= 66.0 {
+                    1.0
+                } else if k <= 19.0 {
+                    0.0
+                } else {
+                    (0.54321 * (k - 10.0).ln() - 1.19625).clamp(0.0, 1.0)
+                };
+                Some([r, g, b])
+            }
+            MatNodeKind::VoronoiNoise { scale } => {
+                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let fx = (uv[0] * scale).fract() - 0.5;
+                let fy = (uv[1] * scale).fract() - 0.5;
+                let cell = ((fx * fx + fy * fy).sqrt() * 1.414).clamp(0.0, 1.0);
+                Some([cell, cell, cell])
             }
             MatNodeKind::MasterOutput => None,
         }
