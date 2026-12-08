@@ -215,6 +215,9 @@ These are source locations, not certification that each feature works end to end
 - Van, bus and tram assets now expose six, six and eight wheel anchors matching
   their configured axle counts. Only the leading axle is steerable; regression
   coverage also checks wheelbase spans.
+- PIE now seats the character at the selected asset's driver anchor, including
+  the standing deck anchor for an electric scooter; the old universal fixed
+  offset is only a fallback for malformed legacy assets.
 - `cargo test -p engine_gameplay terrain_attitude_uses_vehicle_wheel_layout_and_yaw`
   passed; `cargo check -p engine_editor` passed. Workspace `cargo fmt --check`
   reports extensive pre-existing formatting differences across unrelated files;
