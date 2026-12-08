@@ -891,7 +891,12 @@ impl PhysicsWorld {
         }
         let _guard = ctx.profiler.scope("physics.step", "Physics");
         let ts = if self.time_scale.is_finite() { self.time_scale.clamp(0.05, 4.0) } else { 1.0 };
-        let scaled_dt = (dt * ts).clamp(1.0 / 240.0, 1.0 / 20.0);
+        // Never enlarge a short frame: doing so makes simulation run faster than
+        // wall time at high FPS or under slow motion.
+        let scaled_dt = (dt * ts).min(1.0 / 20.0);
+        if scaled_dt <= 0.0 {
+            return;
+        }
         self.integration_parameters.dt = scaled_dt;
 
         // Apply realistic Water Buoyancy & Fluid Drag if water_level is enabled

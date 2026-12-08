@@ -145,6 +145,15 @@ These are source locations, not certification that each feature works end to end
   p50/p95/p99 in ms were `3.1147/4.1270/5.2176`, `3.1505/4.2421/4.5548`,
   and `3.0534/4.0025/4.1948`. No overall speedup is inferred from these samples;
   successful ray queries are not equivalent to the previous unsuccessful ones.
+- `PhysicsWorld::step` previously raised every scaled timestep below 1/240 s to
+  that minimum. In a one-second gravity test at normal speed this produced a body
+  height of 95.0899 m at 240 updates/s but 92.3296 m at 300 updates/s, starting
+  from 100 m. Short timesteps are no longer enlarged; a regression test verifies
+  240 vs 300 updates/s at normal and half speed within 0.03 m. All 26 physics
+  tests and the workspace suite (246 tests) pass. This does not implement a fixed
+  timestep in the editor or standalone runtime: both still call the physics step
+  once per frame, and the 50 ms upper clamp and render interpolation require a
+  coordinated follow-up rather than being presented as solved.
 - The repository already tracks character assets outside `projects/`; their
   provenance and relationship to private game content need review. Do not add or
   republish game-specific assets as part of this work.
