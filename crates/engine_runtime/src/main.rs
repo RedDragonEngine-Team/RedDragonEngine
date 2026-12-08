@@ -163,6 +163,7 @@ pub(crate) struct StandaloneGame {
     debris_budget: DebrisBudgetManager,
     niagara: NiagaraSystem,
     pub(crate) blueprints: BlueprintLibrary,
+    last_synced_entity_count: usize,
     pub(crate) hud: Option<UiTree>,
     pub(crate) has_survival_inventory: bool,
     pub(crate) inventory_open: bool,
@@ -687,6 +688,7 @@ impl StandaloneGame {
             }
         }
 
+        let last_synced_entity_count = ctx.world.read().entities.len();
         let game = Self {
             window: None,
             renderer: None,
@@ -703,6 +705,7 @@ impl StandaloneGame {
             debris_budget: DebrisBudgetManager::new(96, 10.0),
             niagara: NiagaraSystem::new(),
             blueprints,
+            last_synced_entity_count,
             hud,
             has_survival_inventory,
             inventory_open: false,
@@ -1343,6 +1346,11 @@ impl ApplicationHandler for StandaloneGame {
                 self.process_fracture_events(dt);
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
+                let entity_count = self.ctx.world.read().entities.len();
+                if entity_count != self.last_synced_entity_count {
+                    sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "runtime spawn/despawn");
+                    self.last_synced_entity_count = entity_count;
+                }
                 self.niagara.update_with_camera(dt, self.camera.position);
 
                 // 3. Render Live UMG HUD, Interactive Resident Evil Remake Inventory (Tab/I), Damage Flash, Toast & FPS Overlay
@@ -1779,6 +1787,11 @@ mod runtime_physics_tests {
         let second = sync_runtime_scene_colliders(&ctx, &mut physics, "test repeat");
         assert_eq!(second.missing_colliders_repaired, 0);
         assert_eq!(second.colliders_active, first.colliders_active);
+
+        ctx.world.write().despawn(entity);
+        let after_despawn = sync_runtime_scene_colliders(&ctx, &mut physics, "test despawn");
+        assert_eq!(after_despawn.colliders_active, 0);
+        assert!(!physics.has_body(entity));
     }
 }
 
