@@ -5,6 +5,7 @@
 
 pub mod graph_view;
 pub mod middleware_panel;
+pub mod palette;
 
 use engine_audio::LiveAudioMixer;
 use std::collections::HashMap;
