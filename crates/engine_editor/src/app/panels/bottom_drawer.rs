@@ -399,34 +399,41 @@ impl EditorApp {
                                         match self.selected_folder.as_str() {
                                             "Blueprints" => {
                                                 // Pure UE5 Blueprints folder: ONLY project Blueprint Classes & Blueprint Graphs!
-                                                let mut bp_items: Vec<(String, String, bool)> = Vec::new();
+                                                let mut bp_items: Vec<(String, String, &str, Color32, bool)> = Vec::new();
                                                 {
                                                     let reg = self.ctx.classes.read();
                                                     for cdef in reg.classes.values() {
                                                         if cdef.category == engine_core::actor_class::ClassCategory::Custom {
                                                             let parent = cdef.parent.clone().unwrap_or_else(|| "Actor".into());
-                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), cdef.placeable));
+                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), "BP", theme::UE5_ASSET_BP, cdef.placeable));
                                                         }
                                                     }
                                                 }
                                                 {
                                                     let lib = self.blueprints.read();
-                                                    for gname in lib.graphs.keys() {
-                                                        if !bp_items.iter().any(|(n, _, _)| n == gname) {
-                                                            bp_items.push((gname.clone(), "Blueprint Graph".into(), false));
+                                                    for (gname, g) in &lib.graphs {
+                                                        if !bp_items.iter().any(|(n, _, _, _, _)| n == gname) {
+                                                            let (sub, badge, col) = match g.parent_class.as_str() {
+                                                                "UserDefinedEnum" => ("Enumeration".into(), "ENUM", Color32::from_rgb(76, 178, 92)),
+                                                                "UserDefinedStruct" => ("Structure".into(), "STRUCT", Color32::from_rgb(52, 138, 224)),
+                                                                "Interface" => ("Blueprint Interface".into(), "BPI", Color32::from_rgb(56, 198, 214)),
+                                                                "BlueprintFunctionLibrary" => ("Function Library".into(), "BFL", Color32::from_rgb(72, 152, 185)),
+                                                                _ => ("Blueprint Graph".into(), "BP", theme::UE5_ASSET_BP),
+                                                            };
+                                                            bp_items.push((gname.clone(), sub, badge, col, false));
                                                         }
                                                     }
                                                 }
                                                 ui.horizontal_wrapped(|ui| {
-                                                    for (name, subtitle, placeable) in &bp_items {
+                                                    for (name, subtitle, badge, accent_col, placeable) in &bp_items {
                                                         if !q.is_empty() && !name.to_lowercase().contains(&q) { continue; }
                                                         let selected = self.selected_asset_name.as_deref() == Some(name.as_str());
                                                         let resp = ue5_panels::draw_ue5_asset_tile(
                                                             ui,
                                                             name,
                                                             subtitle,
-                                                            "BP",
-                                                            theme::UE5_ASSET_BP,
+                                                            badge,
+                                                            *accent_col,
                                                             None,
                                                             selected,
                                                         );
@@ -441,7 +448,11 @@ impl EditorApp {
                                                                 self.blueprints.write().insert(BlueprintGraph::new(name));
                                                             }
                                                             self.active_blueprint_name = name.clone();
-                                                            self.show_blueprint_window = true;
+                                                            let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
+                                                            if !self.open_tabs.contains(&tab) {
+                                                                self.open_tabs.push(tab.clone());
+                                                            }
+                                                            self.active_tab = tab;
                                                         }
                                                         resp.context_menu(|ui| {
                                                             if ui.button("Open Blueprint Editor").clicked() {
@@ -449,7 +460,11 @@ impl EditorApp {
                                                                     self.blueprints.write().insert(BlueprintGraph::new(name));
                                                                 }
                                                                 self.active_blueprint_name = name.clone();
-                                                                self.show_blueprint_window = true;
+                                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
+                                                                if !self.open_tabs.contains(&tab) {
+                                                                    self.open_tabs.push(tab.clone());
+                                                                }
+                                                                self.active_tab = tab;
                                                                 ui.close_menu();
                                                             }
                                                             if *placeable && ui.button("Spawn Instance in Level").clicked() {

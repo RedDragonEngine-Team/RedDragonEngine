@@ -13,6 +13,7 @@ use egui::{Color32, Pos2, Rounding, Vec2};
 use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, CompileStatus, NodeId, PinType};
 
+mod asset_editors;
 mod canvas;
 mod class_settings;
 mod details;
@@ -81,6 +82,8 @@ pub struct BlueprintEditorState {
     pub my_bp_search: String,
     pub details_search: String,
     pub debug_object: Option<String>,
+    /// Active tab in the UE5 Structure Editor (`false` = Structure, `true` = Default Values).
+    pub struct_default_tab: bool,
     pub viewport_state: crate::blueprint_viewport::BlueprintViewportState,
     pub show_minimap: bool,
     pub find_query: String,
@@ -111,6 +114,7 @@ impl Default for BlueprintEditorState {
             my_bp_search: String::new(),
             details_search: String::new(),
             debug_object: None,
+            struct_default_tab: false,
             viewport_state: crate::blueprint_viewport::BlueprintViewportState::default(),
             show_minimap: true,
             find_query: String::new(),
@@ -226,6 +230,27 @@ pub fn draw_blueprint_editor(
     state: &mut BlueprintEditorState,
     ctx: &EngineContext,
 ) {
+    // Dispatch to dedicated UE5 Asset Editors based on Blueprint asset type!
+    match graph.parent_class.as_str() {
+        "UserDefinedEnum" => {
+            asset_editors::draw_enum_editor(ui, graph, ctx);
+            return;
+        }
+        "UserDefinedStruct" => {
+            asset_editors::draw_struct_editor(ui, graph, state, ctx);
+            return;
+        }
+        "Interface" => {
+            asset_editors::draw_interface_editor(ui, graph, state, ctx);
+            return;
+        }
+        "BlueprintFunctionLibrary" => {
+            asset_editors::draw_function_library_editor(ui, graph, state, ctx);
+            return;
+        }
+        _ => {}
+    }
+
     // Validate active tab & ensure UE5 default Components exist on Actor Blueprints
     if state.allow_viewport {
         graph.ensure_default_components();
