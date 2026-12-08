@@ -1020,15 +1020,6 @@ impl EditorApp {
         Self::resolve_asset_dir("assets/characters/remy", "Remy.glb")
     }
 
-    fn resolve_sponza_dir() -> std::path::PathBuf {
-        let resolved = Self::resolve_asset_dir("assets/sponza", "sponza.obj");
-        if resolved.join("sponza.obj").exists() {
-            resolved
-        } else {
-            std::path::PathBuf::from(r"C:\Users\Michele\Desktop\Sponza-master")
-        }
-    }
-
     fn is_panel_external(&self, panel: DetachablePanel) -> bool {
         self.external_windows.values().any(|w| w.panel == panel)
     }

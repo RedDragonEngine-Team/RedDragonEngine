@@ -1032,9 +1032,6 @@ impl EditorApp {
                                                             "StarterBase" => &[
                                                                 ("StarterBase_Demo", "Starter Base - Demo", "starter"),
                                                             ],
-                                                            "BenchmarkSponza" => &[
-                                                                ("CrytekSponza_Benchmark", "Benchmark PBR - Sponza", "sponza"),
-                                                            ],
                                                             _ => &[],
                                                         };
                                                     if template_maps.is_empty() && (q.is_empty() || level_name.to_lowercase().contains(&q)) {
@@ -1164,9 +1161,6 @@ impl EditorApp {
                                                         }
                                                         "starter" => {
                                                             self.apply_project_template(pname, crate::project_browser::ProjectTemplate::StarterBase, false);
-                                                        }
-                                                        "sponza" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::BenchmarkSponza, false);
                                                         }
                                                         _ => {}
                                                     }
