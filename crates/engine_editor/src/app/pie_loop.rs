@@ -357,7 +357,6 @@ impl EditorApp {
                     );
                     let impact_speed_mps = self.action_rpg.active_vehicle_state.forward_speed.abs();
                     let mut next_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
-                    next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     if let Some((target_pitch, target_roll)) =
                         engine_gameplay::vehicle::sample_vehicle_ground_attitude(
                             &self.action_rpg.active_vehicle_asset,
@@ -486,7 +485,6 @@ impl EditorApp {
                             }
                         }
                         self.action_rpg.previous_vehicle_contact = contact;
-                        next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     } else {
                         next_vpos = prev_vpos + sweep_motion;
                         self.action_rpg.previous_vehicle_contact = None;
@@ -589,15 +587,6 @@ impl EditorApp {
                         }
                     }
                     self.action_rpg.vehicle_contacted_characters = current_character_contacts;
-                    self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
-                    if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
-                        self.action_rpg.active_vehicle_id = None;
-                        self.action_rpg.active_vehicle_cameras.clear();
-                        self.action_rpg.vehicle_cam_idx = 0;
-                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
-                        driving_active = false;
-                        self.ctx.logger.warn("Vehicle", "Controlled vehicle body disappeared; returning control to the player");
-                    }
                     let driver_seat_local = self
                         .action_rpg
                         .active_vehicle_asset
@@ -611,6 +600,22 @@ impl EditorApp {
                         v_rot,
                         &mut self.physics,
                     );
+                    engine_gameplay::vehicle::apply_vehicle_suspension_forces(
+                        &self.action_rpg.active_vehicle_asset,
+                        &mut self.action_rpg.active_vehicle_state,
+                        &suspension_compression,
+                        dt,
+                    );
+                    next_vpos.y = self.action_rpg.active_vehicle_state.position[1];
+                    self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
+                    if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
+                        self.action_rpg.active_vehicle_id = None;
+                        self.action_rpg.active_vehicle_cameras.clear();
+                        self.action_rpg.vehicle_cam_idx = 0;
+                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                        driving_active = false;
+                        self.ctx.logger.warn("Vehicle", "Controlled vehicle body disappeared; returning control to the player");
+                    }
                     {
                         let mut w = self.ctx.world.write();
                         if let Some(ve) = w.get_mut(vid) {

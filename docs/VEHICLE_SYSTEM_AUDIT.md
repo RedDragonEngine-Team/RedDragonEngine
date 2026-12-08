@@ -142,11 +142,13 @@ an unobserved visual result.
 Runtime suspension update: PIE samples the active vehicle's wheel-ground
 clearance using batched physics raycasts (one query-index refresh per vehicle
 frame), ignores the vehicle's own rigid body, and applies per-wheel spring
-compression to hydrated city-car wheel child transforms. Compression follows
-authored radius, rest length, spring stiffness and vehicle mass; airborne wheels
-extend. Unit tests cover flat, raised and lowered terrain, missing contacts, ray
-ordering and the ignored body. Interactive visual acceptance on Palermo terrain
-remains open.
+compression to hydrated city-car wheel child transforms. The same samples drive
+spring and damper forces on chassis vertical velocity and position, replacing
+the old per-frame snap to terrain height. Compression follows authored radius,
+rest length, spring stiffness, damping and vehicle mass; airborne vehicles fall
+under gravity. Unit tests cover static load equilibrium, bump response, airborne
+fall, raised/lowered terrain, missing contacts, ray ordering and ignored vehicle
+geometry. Interactive visual acceptance on Palermo terrain remains open.
 
 - Reduce the measured 17.3% physics microbenchmark regression while retaining
   geometry-correct steering and validate with repeated Release measurements.
