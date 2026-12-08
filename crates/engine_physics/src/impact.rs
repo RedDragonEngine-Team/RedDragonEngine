@@ -67,6 +67,20 @@ pub struct ImpactReport {
     pub combined_restitution: f32,
 }
 
+/// Returns every dynamic entity side classified for fracture by this contact report.
+/// Both bodies can fracture in one impact, so callers must not treat it as a single target.
+pub fn shattered_entity_ids(report: &ImpactReport) -> Vec<EntityId> {
+    [
+        (report.entity_a, report.outcome_a),
+        (report.entity_b, report.outcome_b),
+    ]
+    .into_iter()
+    .filter_map(|(entity, outcome)| {
+        if outcome == ImpactOutcome::FractureShatter { entity } else { None }
+    })
+    .collect()
+}
+
 /// Evaluates an SI impact event using pairwise material interaction rules.
 pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
     let mat_a = PhysicalMaterial::preset(input.material_a);
@@ -271,6 +285,39 @@ impl ImpactRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fracture_dispatch_includes_both_entities_when_both_sides_shatter() {
+        let a = EntityId::new_v4();
+        let b = EntityId::new_v4();
+        let report = ImpactReport {
+            entity_a: Some(a),
+            entity_b: Some(b),
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::Y,
+            effective_mass_kg: 1.0,
+            normal_speed_m_s: 1.0,
+            tangential_speed_m_s: 0.0,
+            incidence_angle_deg: 0.0,
+            kinetic_energy_j: 1.0,
+            absorbed_energy_j: 1.0,
+            normal_impulse_n_s: 1.0,
+            outcome_a: ImpactOutcome::FractureShatter,
+            outcome_b: ImpactOutcome::FractureShatter,
+            damage_delta_a: 1.0,
+            damage_delta_b: 1.0,
+            effect_profile: ImpactEffectProfile::GlassShatter,
+            audio_tag: "impact_glass_glass".into(),
+            combined_friction: 0.0,
+            combined_restitution: 0.0,
+        };
+
+        let mut targets = shattered_entity_ids(&report);
+        targets.sort_unstable();
+        let mut expected = vec![a, b];
+        expected.sort_unstable();
+        assert_eq!(targets, expected);
+    }
 
     #[test]
     fn test_glass_vs_concrete_shatters_while_steel_vs_wood_differs() {
