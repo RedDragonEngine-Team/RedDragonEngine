@@ -609,8 +609,13 @@ impl ApplicationHandler for EditorApp {
 
         match event {
             WindowEvent::CloseRequested => {
-                self.plugins.unload_all(&self.ctx);
-                event_loop.exit();
+                self.refresh_project_dirty();
+                if self.project_dirty && !self.confirmed_exit {
+                    self.show_exit_save_dialog = true;
+                } else {
+                    self.plugins.unload_all(&self.ctx);
+                    event_loop.exit();
+                }
             }
             WindowEvent::Resized(size) => {
                 if let Some(r) = self.renderer.as_mut() {
@@ -1016,6 +1021,11 @@ impl ApplicationHandler for EditorApp {
                 };
 
                 let full_out = self.build_editor_ui(w, h, ppp);
+                if self.confirmed_exit {
+                    self.plugins.unload_all(&self.ctx);
+                    event_loop.exit();
+                    return;
+                }
                 let prims = self.egui_ctx.tessellate(full_out.shapes, ppp);
 
                 let vp = self.viewport_rect_logical;

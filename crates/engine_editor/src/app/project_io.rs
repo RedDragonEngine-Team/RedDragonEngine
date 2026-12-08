@@ -85,6 +85,99 @@ impl EditorApp {
         self.selected_folder = "All Content".into();
     }
 
+    /// Computes a lightweight deterministic fingerprint of all project assets & world state
+    /// so any created/edited/deleted actor, Blueprint, Material, Widget, Folder, MetaSound, or VFX
+    /// automatically marks the project as unsaved (`project_dirty = true`).
+    pub(crate) fn compute_project_fingerprint(&self) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let mut h = DefaultHasher::new();
+        {
+            let world = self.ctx.world.read();
+            world.level_name.hash(&mut h);
+            world.entities.len().hash(&mut h);
+            for (id, e) in &world.entities {
+                id.hash(&mut h);
+                e.name.hash(&mut h);
+                ((e.transform.position.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.position.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.position.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.w * 1000.0) as i64).hash(&mut h);
+                e.material.hash(&mut h);
+                e.mesh.hash(&mut h);
+                e.tags.len().hash(&mut h);
+                e.class_name.hash(&mut h);
+                e.active.hash(&mut h);
+            }
+        }
+        {
+            let cls = self.ctx.classes.read();
+            cls.classes.len().hash(&mut h);
+            cls.interfaces.len().hash(&mut h);
+        }
+        {
+            let bp = self.blueprints.read();
+            bp.graphs.len().hash(&mut h);
+            let mut bp_names: Vec<&String> = bp.graphs.keys().collect();
+            bp_names.sort();
+            for name in bp_names {
+                if let Some(g) = bp.graphs.get(name) {
+                    name.hash(&mut h);
+                    g.nodes.len().hash(&mut h);
+                    g.links.len().hash(&mut h);
+                    g.variables.len().hash(&mut h);
+                    g.functions.len().hash(&mut h);
+                    g.macros.len().hash(&mut h);
+                }
+            }
+        }
+        self.ctx.materials.read().list().len().hash(&mut h);
+        self.ui_widgets.len().hash(&mut h);
+        for (name, tree) in &self.ui_widgets {
+            name.hash(&mut h);
+            tree.widgets.len().hash(&mut h);
+        }
+        self.content_folders.len().hash(&mut h);
+        for f in &self.content_folders {
+            f.hash(&mut h);
+        }
+        self.metasound_state.graph.patches.len().hash(&mut h);
+        for p in &self.metasound_state.graph.patches {
+            p.name.hash(&mut h);
+            p.nodes.len().hash(&mut h);
+            p.links.len().hash(&mut h);
+            p.params.len().hash(&mut h);
+        }
+        self.niagara.emitters.len().hash(&mut h);
+        self.bt_editor.trees.len().hash(&mut h);
+        h.finish().max(1)
+    }
+
+    pub(crate) fn mark_project_clean(&mut self) {
+        self.saved_fingerprint = self.compute_project_fingerprint();
+        self.project_dirty = false;
+    }
+
+    pub(crate) fn refresh_project_dirty(&mut self) {
+        if self.pie_active {
+            return;
+        }
+        let cur = self.compute_project_fingerprint();
+        if self.saved_fingerprint == 0 {
+            self.saved_fingerprint = cur;
+            self.project_dirty = false;
+        } else if cur != self.saved_fingerprint {
+            self.project_dirty = true;
+        }
+    }
+
     /// Saves the ENTIRE active project to `projects/<Name>/` (Manifest, Scene, Classes, Blueprints, UI Widgets, Materials).
     pub(crate) fn save_current_project(&mut self) {
         self.current_project.level_name = self.ctx.world.read().level_name.clone();
@@ -155,6 +248,7 @@ impl EditorApp {
             return;
         }
         self.project_browser.refresh_existing();
+        self.mark_project_clean();
         let abs = std::fs::canonicalize(self.current_project.project_dir())
             .unwrap_or_else(|_| self.current_project.project_dir());
         self.show_toast(format!("✓ Progetto '{}' salvato in {}", self.current_project.name, abs.display()));
@@ -1038,6 +1132,7 @@ impl EditorApp {
         // 6. Load real dynamic Content/ folders from disk
         self.content_folders = manifest.list_content_folders();
         self.selected_folder = "All Content".into();
+        self.mark_project_clean();
         self.show_toast(format!("✓ Progetto '{}' caricato!", manifest.name));
     }
 
