@@ -126,6 +126,7 @@ pub(crate) struct ZombieEnemyRig {
     pub death_anim_timer: f32,
     pub ai: EnemyAIController,
     pub loco: HorrorLocomotionController,
+    pub hit_reaction: engine_animation::combat_reactions::HitReactionController,
     pub pending_stimuli: Vec<PerceptionStimulus>,
 }
 
@@ -300,6 +301,7 @@ impl ZombieEnemyRig {
             death_anim_timer: 0.0,
             ai: EnemyAIController::new(EnemyAIConfig::melee_zombie()),
             loco: HorrorLocomotionController::new(LocomotionProfile::zombie_shambler(), spawn_pos, 0.0),
+            hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
             pending_stimuli: Vec::new(),
         };
         {
@@ -369,7 +371,26 @@ impl ZombieEnemyRig {
     }
 
     fn apply_pose_to_meshes(&mut self, ctx: &EngineContext, mut renderer: Option<&mut VulkanRenderer>, dt: f32) {
-        let poses = self.sm.update(dt, &self.clips, &self.skel, Some(ctx));
+        let kb_disp = self.hit_reaction.tick(dt);
+        if kb_disp.length_squared() > 1e-6 {
+            let mut w = ctx.world.write();
+            if let Some(e) = w.get_mut(self.entity_id) {
+                e.transform.position += kb_disp;
+                self.loco.position = e.transform.position;
+            }
+        }
+        let mut poses = self.sm.update(dt, &self.clips, &self.skel, Some(ctx));
+        let recoil_q = self.hit_reaction.spine_recoil_quat();
+        if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
+            for (bi, b) in self.skel.bones.iter().enumerate() {
+                let n = b.name.to_lowercase();
+                if n.contains("spine") || n.contains("neck") || n.contains("head") {
+                    if let Some(p) = poses.get_mut(bi) {
+                        p.rotation = (p.rotation * recoil_q).normalize();
+                    }
+                }
+            }
+        }
         let skin_mats = self.skel.compute_skin_matrices(&poses);
         if let Some(r) = renderer.as_mut() {
             for (mesh_key, base_mesh, _) in &self.parts {
@@ -572,6 +593,18 @@ impl ZombieEnemyRig {
         });
         self.hp = (self.hp - dmg).max(0.0);
         let died = self.hp <= 0.0;
+        let _ = self.hit_reaction.apply_hit(
+            self.loco.position,
+            self.loco.turn_solver.root_yaw_deg.to_radians(),
+            &engine_animation::combat_reactions::HitInfo {
+                origin_world: attacker_pos,
+                damage: dmg,
+                posture_damage: dmg * 1.4,
+                knockback_force: (dmg * 0.16).clamp(2.5, 10.5),
+                is_critical: dmg >= 40.0,
+                is_lethal: died,
+            },
+        );
         let mut w = ctx.world.write();
         if let Some(e) = w.get_mut(self.entity_id) {
             let mut kb = hit_dir;

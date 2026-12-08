@@ -1,0 +1,647 @@
+//! Native Pure-Rust Kaydara Binary FBX (v7400 / v7500 / v7700) Skeleton & Animation Importer
+//! (`engine_assets::fbx_binary_anim`).
+//!
+//! Imports "Without Skin" animation-only or skinned Binary FBX files directly in Rust (zero external
+//! Blender dependency required!):
+//! - Supports 32-bit (< 7500) and 64-bit (>= 7500) Binary FBX node records
+//! - Supports zlib-compressed & raw typed property arrays (`f`, `d`, `l`, `i`, `b`)
+//! - Extracts Model bone hierarchy, PreRotation, PostRotation, Lcl Translation/Rotation/Scaling
+//! - Extracts AnimationStack, AnimationLayer, AnimationCurveNode (`T`/`R`/`S`), AnimationCurve (`KeyTime`/`KeyValueFloat`)
+//! - Handles Mixamo/FBX centimeter-to-meter scaling (`UnitScaleFactor`), Euler XYZ intrinsic -> Quat,
+//!   and automatic retargeting onto any target `Skeleton` (e.g. Remy / Zombie / UE5 / Custom).
+
+use anyhow::{bail, Result};
+use engine_animation::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
+use flate2::read::ZlibDecoder;
+use glam::{EulerRot, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::Path;
+
+const FBX_TICKS_PER_SEC: f64 = 46_186_158_000.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FbxAnimationImportReport {
+    pub fbx_version: u32,
+    pub stack_name: String,
+    pub bone_count: usize,
+    pub animated_tracks: usize,
+    pub total_keyframes: usize,
+    pub duration_s: f32,
+    pub estimated_fps: f32,
+    pub unit_scale_m: f32,
+    pub has_root_motion: bool,
+    pub raw_bytes: usize,
+}
+
+#[derive(Debug, Clone)]
+enum FbxProp {
+    I16(i16),
+    Bool(bool),
+    I32(i32),
+    F32(f32),
+    F64(f64),
+    I64(i64),
+    Str(String),
+    Raw(Vec<u8>),
+    F32Arr(Vec<f32>),
+    F64Arr(Vec<f64>),
+    I64Arr(Vec<i64>),
+    I32Arr(Vec<i32>),
+}
+
+impl FbxProp {
+    fn as_i64(&self) -> Option<i64> {
+        match *self {
+            Self::I64(v) => Some(v),
+            Self::I32(v) => Some(v as i64),
+            Self::I16(v) => Some(v as i64),
+            _ => None,
+        }
+    }
+    fn as_f64(&self) -> Option<f64> {
+        match *self {
+            Self::F64(v) => Some(v),
+            Self::F32(v) => Some(v as f64),
+            Self::I32(v) => Some(v as f64),
+            Self::I64(v) => Some(v as f64),
+            _ => None,
+        }
+    }
+    fn as_str(&self) -> Option<&str> {
+        if let Self::Str(s) = self { Some(s.as_str()) } else { None }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct FbxNode {
+    name: String,
+    props: Vec<FbxProp>,
+    children: Vec<FbxNode>,
+}
+
+struct Cursor<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn read_u8(&mut self) -> Result<u8> {
+        if self.pos >= self.data.len() { bail!("EOF reading u8"); }
+        let b = self.data[self.pos];
+        self.pos += 1;
+        Ok(b)
+    }
+    fn read_u16(&mut self) -> Result<u16> {
+        if self.pos + 2 > self.data.len() { bail!("EOF reading u16"); }
+        let v = u16::from_le_bytes(self.data[self.pos..self.pos + 2].try_into()?);
+        self.pos += 2;
+        Ok(v)
+    }
+    fn read_u32(&mut self) -> Result<u32> {
+        if self.pos + 4 > self.data.len() { bail!("EOF reading u32"); }
+        let v = u32::from_le_bytes(self.data[self.pos..self.pos + 4].try_into()?);
+        self.pos += 4;
+        Ok(v)
+    }
+    fn read_u64(&mut self) -> Result<u64> {
+        if self.pos + 8 > self.data.len() { bail!("EOF reading u64"); }
+        let v = u64::from_le_bytes(self.data[self.pos..self.pos + 8].try_into()?);
+        self.pos += 8;
+        Ok(v)
+    }
+    fn read_bytes(&mut self, n: usize) -> Result<&'a [u8]> {
+        if self.pos + n > self.data.len() { bail!("EOF reading {} bytes", n); }
+        let s = &self.data[self.pos..self.pos + n];
+        self.pos += n;
+        Ok(s)
+    }
+}
+
+fn read_array_bytes(c: &mut Cursor<'_>, elem_size: usize) -> Result<(usize, Vec<u8>)> {
+    let arr_len = c.read_u32()? as usize;
+    let encoding = c.read_u32()?;
+    let comp_len = c.read_u32()? as usize;
+    let raw = c.read_bytes(comp_len)?;
+    if encoding == 0 {
+        Ok((arr_len, raw.to_vec()))
+    } else {
+        let mut dec = ZlibDecoder::new(raw);
+        let mut out = Vec::with_capacity(arr_len * elem_size);
+        dec.read_to_end(&mut out)?;
+        Ok((arr_len, out))
+    }
+}
+
+fn read_prop(c: &mut Cursor<'_>) -> Result<FbxProp> {
+    let tc = c.read_u8()?;
+    Ok(match tc {
+        b'Y' => FbxProp::I16(c.read_u16()? as i16),
+        b'C' => FbxProp::Bool(c.read_u8()? != 0),
+        b'I' => FbxProp::I32(c.read_u32()? as i32),
+        b'F' => FbxProp::F32(f32::from_le_bytes(c.read_bytes(4)?.try_into()?)),
+        b'D' => FbxProp::F64(f64::from_le_bytes(c.read_bytes(8)?.try_into()?)),
+        b'L' => FbxProp::I64(c.read_u64()? as i64),
+        b'S' => {
+            let len = c.read_u32()? as usize;
+            let s = String::from_utf8_lossy(c.read_bytes(len)?).to_string();
+            FbxProp::Str(s)
+        }
+        b'R' => {
+            let len = c.read_u32()? as usize;
+            FbxProp::Raw(c.read_bytes(len)?.to_vec())
+        }
+        b'f' => {
+            let (n, b) = read_array_bytes(c, 4)?;
+            let mut v = Vec::with_capacity(n);
+            for ch in b.chunks_exact(4) { v.push(f32::from_le_bytes(ch.try_into()?)); }
+            FbxProp::F32Arr(v)
+        }
+        b'd' => {
+            let (n, b) = read_array_bytes(c, 8)?;
+            let mut v = Vec::with_capacity(n);
+            for ch in b.chunks_exact(8) { v.push(f64::from_le_bytes(ch.try_into()?)); }
+            FbxProp::F64Arr(v)
+        }
+        b'l' => {
+            let (n, b) = read_array_bytes(c, 8)?;
+            let mut v = Vec::with_capacity(n);
+            for ch in b.chunks_exact(8) { v.push(i64::from_le_bytes(ch.try_into()?)); }
+            FbxProp::I64Arr(v)
+        }
+        b'i' => {
+            let (n, b) = read_array_bytes(c, 4)?;
+            let mut v = Vec::with_capacity(n);
+            for ch in b.chunks_exact(4) { v.push(i32::from_le_bytes(ch.try_into()?)); }
+            FbxProp::I32Arr(v)
+        }
+        b'b' => {
+            let (_, b) = read_array_bytes(c, 1)?;
+            FbxProp::Raw(b)
+        }
+        other => bail!("Unknown FBX property type byte: 0x{:02x}", other),
+    })
+}
+
+fn read_node(c: &mut Cursor<'_>, is_64: bool) -> Result<Option<FbxNode>> {
+    let (end_off, num_props, prop_list_len) = if is_64 {
+        (c.read_u64()? as usize, c.read_u64()? as usize, c.read_u64()? as usize)
+    } else {
+        (c.read_u32()? as usize, c.read_u32()? as usize, c.read_u32()? as usize)
+    };
+    let name_len = c.read_u8()? as usize;
+    if end_off == 0 {
+        return Ok(None);
+    }
+    let name = String::from_utf8_lossy(c.read_bytes(name_len)?).to_string();
+    let props_end = c.pos + prop_list_len;
+    let mut props = Vec::with_capacity(num_props);
+    for _ in 0..num_props {
+        props.push(read_prop(c)?);
+    }
+    c.pos = props_end;
+
+    let mut children = Vec::new();
+    let sentinel = if is_64 { 25usize } else { 13usize };
+    while c.pos + sentinel <= end_off {
+        if let Some(ch) = read_node(c, is_64)? {
+            children.push(ch);
+        } else {
+            break;
+        }
+    }
+    c.pos = end_off;
+    Ok(Some(FbxNode { name, props, children }))
+}
+
+fn fbx_euler_deg_to_quat(deg: [f32; 3]) -> Quat {
+    let rx = deg[0].to_radians();
+    let ry = deg[1].to_radians();
+    let rz = deg[2].to_radians();
+    // FBX default RotationOrder = eEulerXYZ (intrinsic XYZ = extrinsic Z * Y * X)
+    Quat::from_euler(EulerRot::ZYX, rz, ry, rx)
+}
+
+fn clean_fbx_obj_name(raw: &str) -> String {
+    raw.split('\0').next().unwrap_or(raw).trim().to_string()
+}
+
+/// Normalizes a bone name across Mixamo (`mixamorig:Hips`, `mixamorig1:Hips`), glTF, and UE conventions.
+pub fn normalize_bone_name(name: &str) -> String {
+    let s = name.split(':').last().unwrap_or(name);
+    s.trim().to_lowercase()
+}
+
+#[derive(Debug, Default)]
+struct FbxBoneInfo {
+    id: i64,
+    name: String,
+    lcl_t: [f32; 3],
+    lcl_r: [f32; 3],
+    lcl_s: [f32; 3],
+    pre_r: [f32; 3],
+    post_r: [f32; 3],
+}
+
+#[derive(Debug, Default)]
+struct FbxCurveData {
+    times_s: Vec<f32>,
+    values: Vec<f32>,
+}
+
+#[derive(Debug, Default)]
+struct FbxCurveNodeInfo {
+    kind: String, // "T", "R", "S"
+    default_xyz: [f32; 3],
+}
+
+/// Imports a Binary FBX (`v7400`/`v7500`/`v7700`) skeleton + animation clip, optionally retargeting
+/// directly onto `target_skel` (preserving target bone offsets & scaling Hips translation).
+pub fn import_binary_fbx_animation(
+    path: &Path,
+    clip_name_override: Option<&str>,
+    target_skel: Option<&Skeleton>,
+) -> Result<(Skeleton, AnimationClip, FbxAnimationImportReport)> {
+    let bytes = std::fs::read(path)?;
+    if bytes.len() < 27 || !bytes.starts_with(b"Kaydara FBX Binary") {
+        bail!("Not a Kaydara Binary FBX file: {}", path.display());
+    }
+    let version = u32::from_le_bytes(bytes[23..27].try_into()?);
+    let is_64 = version >= 7500;
+    let mut cursor = Cursor { data: &bytes, pos: 27 };
+
+    let mut roots = Vec::new();
+    while cursor.pos + 16 < bytes.len() {
+        match read_node(&mut cursor, is_64)? {
+            Some(n) => roots.push(n),
+            None => break,
+        }
+    }
+
+    // 1. GlobalSettings UnitScaleFactor (FBX default = 1.0 cm -> 0.01 m)
+    let mut unit_scale = 0.01_f32;
+    for r in &roots {
+        if r.name == "GlobalSettings" {
+            for ch in &r.children {
+                if ch.name == "Properties70" {
+                    for p in &ch.children {
+                        if p.props.first().and_then(|x| x.as_str()) == Some("UnitScaleFactor") {
+                            if let Some(u) = p.props.get(4).and_then(|x| x.as_f64()) {
+                                unit_scale = (u as f32) * 0.01;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Parse Objects (Model, AnimationStack, AnimationCurveNode, AnimationCurve)
+    let mut bones_by_id: HashMap<i64, FbxBoneInfo> = HashMap::new();
+    let mut bone_order: Vec<i64> = Vec::new();
+    let mut curves: HashMap<i64, FbxCurveData> = HashMap::new();
+    let mut curve_nodes: HashMap<i64, FbxCurveNodeInfo> = HashMap::new();
+    let mut stack_name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("FBX_Clip").to_string();
+
+    for r in &roots {
+        if r.name != "Objects" { continue; }
+        for obj in &r.children {
+            let oid = obj.props.first().and_then(|p| p.as_i64()).unwrap_or(0);
+            match obj.name.as_str() {
+                "AnimationStack" => {
+                    if let Some(s) = obj.props.get(1).and_then(|p| p.as_str()) {
+                        let cl = clean_fbx_obj_name(s);
+                        if !cl.is_empty() { stack_name = cl; }
+                    }
+                }
+                "Model" => {
+                    let raw_name = obj.props.get(1).and_then(|p| p.as_str()).unwrap_or("");
+                    let bname = clean_fbx_obj_name(raw_name);
+                    let mut info = FbxBoneInfo {
+                        id: oid,
+                        name: bname,
+                        lcl_s: [1.0, 1.0, 1.0],
+                        ..Default::default()
+                    };
+                    for ch in &obj.children {
+                        if ch.name == "Properties70" {
+                            for p in &ch.children {
+                                let pname = p.props.first().and_then(|x| x.as_str()).unwrap_or("");
+                                let xyz = [
+                                    p.props.get(4).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                    p.props.get(5).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                    p.props.get(6).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                ];
+                                match pname {
+                                    "Lcl Translation" => info.lcl_t = xyz,
+                                    "Lcl Rotation" => info.lcl_r = xyz,
+                                    "Lcl Scaling" => info.lcl_s = xyz,
+                                    "PreRotation" => info.pre_r = xyz,
+                                    "PostRotation" => info.post_r = xyz,
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                    bones_by_id.insert(oid, info);
+                    bone_order.push(oid);
+                }
+                "AnimationCurveNode" => {
+                    let cname = clean_fbx_obj_name(obj.props.get(1).and_then(|p| p.as_str()).unwrap_or(""));
+                    let mut cinfo = FbxCurveNodeInfo { kind: cname, default_xyz: [0.0; 3] };
+                    for ch in &obj.children {
+                        if ch.name == "Properties70" {
+                            for p in &ch.children {
+                                let pname = p.props.first().and_then(|x| x.as_str()).unwrap_or("");
+                                let v = p.props.get(4).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+                                match pname {
+                                    "d|X" => cinfo.default_xyz[0] = v,
+                                    "d|Y" => cinfo.default_xyz[1] = v,
+                                    "d|Z" => cinfo.default_xyz[2] = v,
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                    curve_nodes.insert(oid, cinfo);
+                }
+                "AnimationCurve" => {
+                    let mut times_s = Vec::new();
+                    let mut values = Vec::new();
+                    for ch in &obj.children {
+                        match ch.name.as_str() {
+                            "KeyTime" => {
+                                if let Some(FbxProp::I64Arr(arr)) = ch.props.first() {
+                                    times_s = arr.iter().map(|&t| (t as f64 / FBX_TICKS_PER_SEC) as f32).collect();
+                                }
+                            }
+                            "KeyValueFloat" => {
+                                if let Some(FbxProp::F32Arr(arr)) = ch.props.first() {
+                                    values = arr.clone();
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    curves.insert(oid, FbxCurveData { times_s, values });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // 3. Parse Connections (`OO` for bone hierarchy, `OP` for Curve -> CurveNode -> Model)
+    let mut parent_of: HashMap<i64, i64> = HashMap::new();
+    // (bone_id, prop_name) -> curve_node_id
+    let mut bone_prop_to_cnode: HashMap<(i64, String), i64> = HashMap::new();
+    // curve_node_id -> [curve_x, curve_y, curve_z]
+    let mut cnode_axes: HashMap<i64, [Option<i64>; 3]> = HashMap::new();
+
+    for r in &roots {
+        if r.name != "Connections" { continue; }
+        for conn in &r.children {
+            let kind = conn.props.first().and_then(|p| p.as_str()).unwrap_or("");
+            let src = conn.props.get(1).and_then(|p| p.as_i64()).unwrap_or(0);
+            let dst = conn.props.get(2).and_then(|p| p.as_i64()).unwrap_or(0);
+            let prop = conn.props.get(3).and_then(|p| p.as_str()).unwrap_or("");
+            if kind == "OO" {
+                if bones_by_id.contains_key(&src) && bones_by_id.contains_key(&dst) {
+                    parent_of.insert(src, dst);
+                }
+            } else if kind == "OP" {
+                if curve_nodes.contains_key(&src) && bones_by_id.contains_key(&dst) {
+                    bone_prop_to_cnode.insert((dst, prop.to_string()), src);
+                } else if curves.contains_key(&src) && curve_nodes.contains_key(&dst) {
+                    let entry = cnode_axes.entry(dst).or_insert([None, None, None]);
+                    match prop {
+                        "d|X" => entry[0] = Some(src),
+                        "d|Y" => entry[1] = Some(src),
+                        "d|Z" => entry[2] = Some(src),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Build source Skeleton
+    let mut id_to_idx: HashMap<i64, usize> = HashMap::new();
+    for (i, &bid) in bone_order.iter().enumerate() {
+        id_to_idx.insert(bid, i);
+    }
+    let mut skel_bones = Vec::with_capacity(bone_order.len());
+    for &bid in &bone_order {
+        let b = &bones_by_id[&bid];
+        let parent = parent_of.get(&bid).and_then(|pid| id_to_idx.get(pid).copied());
+        let q_pre = fbx_euler_deg_to_quat(b.pre_r);
+        let q_lcl = fbx_euler_deg_to_quat(b.lcl_r);
+        let q_post = fbx_euler_deg_to_quat(b.post_r);
+        skel_bones.push(Bone {
+            name: b.name.clone(),
+            parent,
+            local_bind_pose: BoneTransform {
+                translation: Vec3::from_array(b.lcl_t) * unit_scale,
+                rotation: (q_pre * q_lcl * q_post).normalize(),
+                scale: Vec3::from_array(b.lcl_s),
+            },
+            inverse_bind_matrix: glam::Mat4::IDENTITY,
+        });
+    }
+    let src_skel = Skeleton {
+        name: stack_name.clone(),
+        bones: skel_bones,
+        root_transform: glam::Mat4::IDENTITY,
+    };
+
+    // 5. Build AnimationClip tracks (retargeted if `target_skel` is provided!)
+    let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    let mut max_time = 0.0_f32;
+    let mut total_kfs = 0usize;
+    let mut has_root_motion = false;
+
+    let sample_curve = |cid: Option<i64>, t: f32, fallback: f32| -> f32 {
+        let Some(id) = cid else { return fallback; };
+        let Some(c) = curves.get(&id) else { return fallback; };
+        if c.times_s.is_empty() || c.values.is_empty() {
+            return fallback;
+        }
+        if t <= c.times_s[0] { return c.values[0]; }
+        let last = c.times_s.len() - 1;
+        if t >= c.times_s[last] { return c.values[last]; }
+        let idx = c.times_s.partition_point(|&x| x < t).saturating_sub(1);
+        let t0 = c.times_s[idx];
+        let t1 = c.times_s[idx + 1];
+        let v0 = c.values[idx];
+        let v1 = c.values[idx + 1];
+        let alpha = ((t - t0) / (t1 - t0).max(1e-6)).clamp(0.0, 1.0);
+        v0 + (v1 - v0) * alpha
+    };
+
+    // Build target bone map if retargeting onto an existing rig (e.g. Remy)
+    let mut dst_by_norm: HashMap<String, usize> = HashMap::new();
+    if let Some(dst) = target_skel {
+        for (di, db) in dst.bones.iter().enumerate() {
+            dst_by_norm.insert(normalize_bone_name(&db.name), di);
+        }
+    }
+
+    for (src_idx, &bid) in bone_order.iter().enumerate() {
+        let b = &bones_by_id[&bid];
+        let t_cn = bone_prop_to_cnode.get(&(bid, "Lcl Translation".into())).copied();
+        let r_cn = bone_prop_to_cnode.get(&(bid, "Lcl Rotation".into())).copied();
+        let s_cn = bone_prop_to_cnode.get(&(bid, "Lcl Scaling".into())).copied();
+        if t_cn.is_none() && r_cn.is_none() && s_cn.is_none() {
+            continue;
+        }
+
+        // Gather sorted unique keyframe timestamps across T/R/S axes
+        let mut ts: Vec<f32> = Vec::new();
+        for cn in [t_cn, r_cn, s_cn].into_iter().flatten() {
+            if let Some(axes) = cnode_axes.get(&cn) {
+                for cid in axes.iter().flatten() {
+                    if let Some(c) = curves.get(cid) {
+                        ts.extend_from_slice(&c.times_s);
+                    }
+                }
+            }
+        }
+        if ts.is_empty() {
+            continue;
+        }
+        ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+
+        let dst_idx = if let Some(dst) = target_skel {
+            if let Some(di) = dst.find_bone(&b.name).or_else(|| dst_by_norm.get(&normalize_bone_name(&b.name)).copied()) {
+                di
+            } else {
+                continue;
+            }
+        } else {
+            src_idx
+        };
+
+        let is_hips = normalize_bone_name(&b.name).contains("hips") || normalize_bone_name(&b.name).contains("pelvis");
+        let dst_bind = target_skel.and_then(|d| d.bones.get(dst_idx)).map(|x| x.local_bind_pose);
+        let q_pre = fbx_euler_deg_to_quat(b.pre_r);
+        let q_post = fbx_euler_deg_to_quat(b.post_r);
+
+        let t_axes = t_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
+        let r_axes = r_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
+        let s_axes = s_cn.and_then(|id| cnode_axes.get(&id).copied()).unwrap_or([None, None, None]);
+
+        let mut kfs = Vec::with_capacity(ts.len());
+        let mut first_xz: Option<[f32; 2]> = None;
+        for &t in &ts {
+            if t > max_time { max_time = t; }
+            let raw_t = Vec3::new(
+                sample_curve(t_axes[0], t, b.lcl_t[0]),
+                sample_curve(t_axes[1], t, b.lcl_t[1]),
+                sample_curve(t_axes[2], t, b.lcl_t[2]),
+            ) * unit_scale;
+            let raw_r_deg = [
+                sample_curve(r_axes[0], t, b.lcl_r[0]),
+                sample_curve(r_axes[1], t, b.lcl_r[1]),
+                sample_curve(r_axes[2], t, b.lcl_r[2]),
+            ];
+            let raw_s = Vec3::new(
+                sample_curve(s_axes[0], t, b.lcl_s[0]),
+                sample_curve(s_axes[1], t, b.lcl_s[1]),
+                sample_curve(s_axes[2], t, b.lcl_s[2]),
+            );
+            let q = (q_pre * fbx_euler_deg_to_quat(raw_r_deg) * q_post).normalize();
+            let final_t = if let Some(db) = dst_bind {
+                if is_hips {
+                    let src_hip_y = (b.lcl_t[1] * unit_scale).abs().max(0.1);
+                    let ratio = (db.translation.y.abs() / src_hip_y).clamp(0.25, 4.0);
+                    raw_t * ratio
+                } else {
+                    db.translation
+                }
+            } else {
+                raw_t
+            };
+            if is_hips {
+                if let Some(f) = first_xz {
+                    if (final_t.x - f[0]).hypot(final_t.z - f[1]) > 0.15 {
+                        has_root_motion = true;
+                    }
+                } else {
+                    first_xz = Some([final_t.x, final_t.z]);
+                }
+            }
+            kfs.push(Keyframe {
+                time: t,
+                transform: BoneTransform {
+                    translation: final_t,
+                    rotation: q,
+                    scale: raw_s,
+                },
+            });
+        }
+        total_kfs += kfs.len();
+        tracks.insert(dst_idx, kfs);
+    }
+
+    let est_fps = if max_time > 0.05 && !tracks.is_empty() {
+        let max_kfs = tracks.values().map(|v| v.len()).max().unwrap_or(1) as f32;
+        (max_kfs - 1.0) / max_time
+    } else {
+        60.0
+    };
+    let final_name = clip_name_override.unwrap_or(&stack_name).to_string();
+    let clip = AnimationClip {
+        name: final_name,
+        duration: max_time.max(0.1),
+        looping: true,
+        tracks,
+        notifies: Vec::new(),
+    };
+    let report = FbxAnimationImportReport {
+        fbx_version: version,
+        stack_name,
+        bone_count: src_skel.bones.len(),
+        animated_tracks: clip.tracks.len(),
+        total_keyframes: total_kfs,
+        duration_s: clip.duration,
+        estimated_fps: est_fps,
+        unit_scale_m: unit_scale,
+        has_root_motion,
+        raw_bytes: bytes.len(),
+    };
+    Ok((src_skel, clip, report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_import_real_mixamo_7700_fbx_animations_if_present() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent().unwrap().parent().unwrap()
+            .join("projects/MetallariVsTruzzi/Content/Animations/Mixamo");
+        if !dir.exists() {
+            return;
+        }
+        for (fname, expected_name) in [
+            ("Jumping.fbx", "Jumping"),
+            ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal"),
+            ("Standing_React_Death_Backward.fbx", "DeathBackward"),
+            ("Guitar_Playing.fbx", "GuitarPlaying"),
+        ] {
+            let p = dir.join(fname);
+            if !p.exists() { continue; }
+            let (skel, clip, rep) = import_binary_fbx_animation(&p, Some(expected_name), None).unwrap();
+            assert_eq!(rep.fbx_version, 7700);
+            assert!(skel.bones.len() >= 50, "{} bones={}", fname, skel.bones.len());
+            assert!(clip.tracks.len() >= 20, "{} tracks={}", fname, clip.tracks.len());
+            assert!(rep.duration_s > 0.2);
+            println!(
+                "FBX {} -> ver={} bones={} tracks={} kfs={} dur={:.2}s fps={:.1} root_motion={}",
+                fname, rep.fbx_version, rep.bone_count, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, rep.has_root_motion
+            );
+        }
+    }
+}

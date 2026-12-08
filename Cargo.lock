@@ -869,6 +869,7 @@ dependencies = [
  "bytemuck",
  "engine_animation",
  "engine_core",
+ "flate2",
  "glam",
  "gltf",
  "half",

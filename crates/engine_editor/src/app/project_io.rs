@@ -345,6 +345,40 @@ impl EditorApp {
             self.mannequin_skel = skel;
             self.mannequin_clips = clips;
             self.mannequin_sm = sm;
+
+            // Load & retarget any Mixamo Binary FBX clips from `Content/Animations/Mixamo/` onto Remy's skeleton!
+            let mixamo_dir = manifest.content_dir().join("Animations").join("Mixamo");
+            if mixamo_dir.exists() {
+                let mappings: &[(&str, &str, bool)] = &[
+                    ("Jumping.fbx", "Jump", false),
+                    ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal", false),
+                    ("Guitar_Playing.fbx", "GuitarPlaying", true),
+                    ("Standing_React_Death_Backward.fbx", "DeathBackward", false),
+                ];
+                for &(fname, clip_key, looping) in mappings {
+                    let fp = mixamo_dir.join(fname);
+                    if fp.exists() {
+                        if let Ok((_, mut clip, rep)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                            &fp,
+                            Some(clip_key),
+                            Some(&self.mannequin_skel),
+                        ) {
+                            clip.looping = looping;
+                            self.ctx.logger.info(
+                                "FBX-Anim",
+                                format!(
+                                    "Imported '{}' (FBX v{}, {} tracks, {} kfs, {:.2}s @ {:.0} FPS) -> '{}'",
+                                    fname, rep.fbx_version, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
+                                ),
+                            );
+                            self.mannequin_clips.insert(clip_key.to_string(), clip);
+                        }
+                    }
+                }
+                if self.mannequin_clips.contains_key("Jump") {
+                    self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
+                }
+            }
             if let Some(r) = self.renderer.as_mut() {
                 Self::load_remy_gpu_textures(&self.ctx, r);
             }
@@ -533,6 +567,25 @@ impl EditorApp {
                             }
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                            // Load unified full-city 2D vector cartography + sync active 3D streamed buildings!
+                            let origin_wgs84 = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
+                                .ok()
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                .and_then(|v| Some([v["origin_wgs84"][0].as_f64()?, v["origin_wgs84"][1].as_f64()?]))
+                                .unwrap_or([38.12195, 13.34245]);
+                            let mut carto = engine_world::cartography::CartographicMapData::load_from_project_gis(
+                                "Palermo",
+                                origin_wgs84,
+                                &manifest.content_dir().join("Data"),
+                                rad,
+                            );
+                            carto.sync_streamed_3d_district(
+                                &self.action_rpg.minimap_buildings,
+                                &self.action_rpg.minimap_roads,
+                                [0.0, 0.0],
+                                rad,
+                            );
+                            self.action_rpg.cartography = carto;
                             self.ctx.logger.info(
                                 "CityStreaming",
                                 format!(
@@ -557,11 +610,42 @@ impl EditorApp {
                             }
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                            // Load unified full-city 2D vector cartography + sync active 3D streamed buildings!
+                            let origin_wgs84 = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
+                                .ok()
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                .and_then(|v| Some([v["origin_wgs84"][0].as_f64()?, v["origin_wgs84"][1].as_f64()?]))
+                                .unwrap_or([38.12195, 13.34245]);
+                            let mut carto = engine_world::cartography::CartographicMapData::load_from_project_gis(
+                                "Palermo",
+                                origin_wgs84,
+                                &manifest.content_dir().join("Data"),
+                                rad,
+                            );
+                            carto.sync_streamed_3d_district(
+                                &self.action_rpg.minimap_buildings,
+                                &self.action_rpg.minimap_roads,
+                                [0.0, 0.0],
+                                rad,
+                            );
+                            self.action_rpg.cartography = carto;
                         }
                     }
                 }
             }
         }
+
+        // Register all static world geometry (including batched urban building TriMeshes, terrain, roads,
+        // balconies, vehicles & props) into Rapier3D PhysicsWorld on load!
+        self.physics = engine_physics::PhysicsWorld::default();
+        let col_rep = self.physics.sync_world_static_colliders(&self.ctx.world.read(), &self.ctx.meshes.read());
+        self.ctx.logger.info(
+            "Physics",
+            format!(
+                "Registered {} colliders ({} TriMesh tris, {} repaired) from {} solid entities",
+                col_rep.colliders_active, col_rep.trimesh_triangles, col_rep.missing_colliders_repaired, col_rep.entities_checked
+            ),
+        );
 
         if self.action_rpg.enabled {
             self.player_hp = self.action_rpg.progression.max_hp;

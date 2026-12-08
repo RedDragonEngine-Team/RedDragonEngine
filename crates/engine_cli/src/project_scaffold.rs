@@ -519,41 +519,113 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
     asphalt_mr.save(tex_dir.join("tex_asphalt_mr.png"))?;
     height_to_normal(&asphalt_h, 512, 512, 2.2).save(tex_dir.join("tex_asphalt_normal.png"))?;
 
-    // Sicilian dark volcanic basalt cobblestone (`basole` di Palermo) Albedo + Normal + Damp Roughness
+    // Piazza Noce Stylized Fan/Arc Cobblestone (`pavé ad arco / ventaglio`) Albedo + Normal + Roughness
     let mut stone = image::RgbaImage::new(512, 512);
     let mut stone_mr = image::RgbaImage::new(512, 512);
     let mut stone_h = vec![0.5f32; 512 * 512];
     for y in 0..512u32 {
         for x in 0..512u32 {
-            let row = y / 32;
-            let shift = (row % 2) * 32;
-            let col = (x + shift) / 64;
-            let sx = (x + shift) % 64;
-            let sy = y % 32;
-            let mortar = sx < 3 || sy < 3;
-            let bevel = !mortar && (sx < 6 || sx > 60 || sy < 6 || sy > 28);
-            let stone_var = (((col * 41 ^ row * 83).wrapping_mul(23)) % 24) as i32 - 12;
-            let grain = (((x * 19 ^ y * 43).wrapping_mul(13)) % 16) as i32 - 8;
-            let damp = ((x as f32 * 0.019).sin() * (y as f32 * 0.023).cos()) > 0.35;
-            let (r, g, b, rough, hval) = if mortar {
-                (22u8, 22u8, 30u8, 235u8, 0.15f32)
+            // Seamless 128px repeating overlapping fan/arch cobble cells
+            let period = 128.0_f32;
+            let fx = x as f32;
+            let fy = y as f32;
+            let mut best_ring = 0i32;
+            let mut best_arc = 0i32;
+            let mut best_cell_id = 0i32;
+            let mut is_mortar = true;
+            let mut is_bevel = false;
+
+            // Evaluate overlapping fan centers on staggered grid so fans interlock seamlessly
+            let gy_base = (fy / period).floor() as i32;
+            let gx_base = (fx / period).floor() as i32;
+            'fan_search: for dy in -1..=2 {
+                let row_i = gy_base + dy;
+                let stagger = if row_i.rem_euclid(2) != 0 { period * 0.5 } else { 0.0 };
+                for dx in -1..=2 {
+                    let cx = (gx_base + dx) as f32 * period + stagger;
+                    let cy = row_i as f32 * period;
+                    let vx = fx - cx;
+                    let vy = fy - cy;
+                    if vy < 0.0 || vy > period * 1.05 {
+                        continue;
+                    }
+                    let rad = (vx * vx + vy * vy).sqrt();
+                    if rad < 10.0 || rad > period * 0.96 {
+                        continue;
+                    }
+                    let ang = vy.atan2(vx); // 0..PI
+                    if ang < 0.18 || ang > std::f32::consts::PI - 0.18 {
+                        continue;
+                    }
+                    let ring_h = 16.0_f32;
+                    let ring_idx = (rad / ring_h).floor() as i32;
+                    let ring_f = (rad % ring_h) / ring_h;
+                    let arc_count = (4 + ring_idx * 3).max(4) as f32;
+                    let ang_norm = (ang - 0.18) / (std::f32::consts::PI - 0.36);
+                    let arc_pos = ang_norm * arc_count;
+                    let arc_idx = arc_pos.floor() as i32;
+                    let arc_f = arc_pos.fract();
+
+                    is_mortar = ring_f < 0.13 || ring_f > 0.91 || arc_f < 0.11 || arc_f > 0.91;
+                    is_bevel = !is_mortar && (ring_f < 0.22 || ring_f > 0.82 || arc_f < 0.20 || arc_f > 0.82);
+                    best_ring = ring_idx;
+                    best_arc = arc_idx;
+                    best_cell_id = (row_i.wrapping_mul(73) ^ (gx_base + dx).wrapping_mul(131)).abs();
+                    break 'fan_search;
+                }
+            }
+
+            let h_seed = ((best_cell_id as u32)
+                .wrapping_mul(37)
+                ^ (best_ring as u32).wrapping_mul(83)
+                ^ (best_arc as u32).wrapping_mul(149))
+                % 28;
+            let stone_var = h_seed as i32 - 14;
+            let grain = (((x * 19 ^ y * 43).wrapping_mul(13)) % 12) as i32 - 6;
+            let damp = ((x as f32 * 0.017).sin() * (y as f32 * 0.021).cos()) > 0.38;
+
+            let (r, g, b, rough, hval) = if is_mortar {
+                (38u8, 39u8, 44u8, 228u8, 0.18f32)
             } else {
-                let bfac = if bevel { 0.84 } else { 1.0 };
-                let base_r = ((60 + stone_var + grain) as f32 * bfac).clamp(24.0, 128.0) as u8;
-                let base_g = ((58 + stone_var + grain) as f32 * bfac).clamp(24.0, 128.0) as u8;
-                let base_b = ((72 + stone_var + grain) as f32 * bfac).clamp(30.0, 145.0) as u8;
-                let rgh = if damp { 64u8 } else { 148u8 };
-                let hv = if bevel { 0.58 } else { 0.78 + (grain as f32) * 0.008 };
+                let bfac = if is_bevel { 0.86 } else { 1.0 };
+                // Natural Palermo grey/silver-grey stone with warm mineral undertone
+                let base_r = ((112 + stone_var + grain) as f32 * bfac).clamp(62.0, 168.0) as u8;
+                let base_g = ((112 + stone_var + grain) as f32 * bfac).clamp(62.0, 168.0) as u8;
+                let base_b = ((118 + stone_var + grain) as f32 * bfac).clamp(68.0, 178.0) as u8;
+                let rgh = if damp { 62u8 } else { 144u8 };
+                let hv = if is_bevel { 0.62 } else { 0.82 + (grain as f32) * 0.008 };
                 (base_r, base_g, base_b, rgh, hv)
             };
             stone.put_pixel(x, y, image::Rgba([r, g, b, 255]));
-            stone_mr.put_pixel(x, y, image::Rgba([255, rough, 12, 255]));
+            stone_mr.put_pixel(x, y, image::Rgba([255, rough, 10, 255]));
             stone_h[(y * 512 + x) as usize] = hval;
         }
     }
     stone.save(tex_dir.join("tex_piazza_stone.png"))?;
     stone_mr.save(tex_dir.join("tex_piazza_stone_mr.png"))?;
-    height_to_normal(&stone_h, 512, 512, 3.0).save(tex_dir.join("tex_piazza_stone_normal.png"))?;
+    height_to_normal(&stone_h, 512, 512, 3.2).save(tex_dir.join("tex_piazza_stone_normal.png"))?;
+
+    // Palermo grey concrete/stone sidewalk tiles (`tex_sidewalk_tiles.png`)
+    let mut sw = image::RgbaImage::new(512, 512);
+    let mut sw_h = vec![0.6f32; 512 * 512];
+    for y in 0..512u32 {
+        for x in 0..512u32 {
+            let tx = x % 64;
+            let ty = y % 64;
+            let joint = tx < 3 || ty < 3;
+            let tile_id = ((x / 64) * 31 ^ (y / 64) * 97) % 14;
+            let v = tile_id as i32 - 7;
+            let (r, g, b, hv) = if joint {
+                (52u8, 54u8, 60u8, 0.25f32)
+            } else {
+                ((128 + v).clamp(90, 165) as u8, (128 + v).clamp(90, 165) as u8, (134 + v).clamp(96, 172) as u8, 0.72f32)
+            };
+            sw.put_pixel(x, y, image::Rgba([r, g, b, 255]));
+            sw_h[(y * 512 + x) as usize] = hv;
+        }
+    }
+    sw.save(tex_dir.join("tex_sidewalk_tiles.png"))?;
+    height_to_normal(&sw_h, 512, 512, 2.2).save(tex_dir.join("tex_sidewalk_tiles_normal.png"))?;
 
     // Glowing electric purple & magenta neon sign texture
     let mut neon = image::RgbaImage::new(512, 256);

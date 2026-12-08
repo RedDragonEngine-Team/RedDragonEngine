@@ -23,6 +23,7 @@ mod landscape_tools;
 mod material_editor;
 mod metasound;
 mod packager;
+mod ui_design_system;
 mod project_browser;
 mod templates;
 mod theme;

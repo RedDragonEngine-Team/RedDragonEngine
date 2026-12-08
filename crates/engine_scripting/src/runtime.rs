@@ -771,6 +771,70 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
+            BlueprintNodeKind::AddMapMarker { marker_id, label, location, category } => {
+                ctx.hooks.do_action(
+                    "cartography.add_marker",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "marker_id": marker_id, "label": label, "location": location, "category": category }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::RemoveMapMarker { marker_id } => {
+                ctx.hooks.do_action(
+                    "cartography.remove_marker",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "marker_id": marker_id }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetWaypoint { location, label } => {
+                ctx.hooks.do_action(
+                    "cartography.set_waypoint",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "location": location, "label": label }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetMinimapZoom { zoom_m } => {
+                ctx.hooks.do_action(
+                    "cartography.set_minimap_zoom",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "zoom_m": zoom_m }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::ShowLocationBanner { title, subtitle } => {
+                ctx.hooks.do_action(
+                    "ui.show_location_banner",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "title": title, "subtitle": subtitle }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::ShowBossHud { boss_name, visible } => {
+                ctx.hooks.do_action(
+                    "ui.show_boss_hud",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "boss_name": boss_name, "visible": visible }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::UpdateMissionTracker { quest_id, objective_text, progress, total } => {
+                ctx.hooks.do_action(
+                    "ui.update_mission_tracker",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "quest_id": quest_id, "objective_text": objective_text, "progress": progress, "total": total }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetSurfaceMaterial { target_id, material_name } => {
+                ctx.hooks.do_action(
+                    "world.set_surface_material",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "target_id": target_id, "material_name": material_name }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
             BlueprintNodeKind::PlaySoundSurface { surface } => {
                 ctx.hooks.do_action(
                     "blueprint.play_sound",
