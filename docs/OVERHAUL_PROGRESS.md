@@ -212,6 +212,9 @@ These are source locations, not certification that each feature works end to end
   layouts with track width also receive terrain-driven roll.
 - Entities named `Vespa` now use the electric-scooter profile. The generic terrain
   attitude helper has a regression test for slope response and yaw rotation.
+- Van, bus and tram assets now expose six, six and eight wheel anchors matching
+  their configured axle counts. Only the leading axle is steerable; regression
+  coverage also checks wheelbase spans.
 - `cargo test -p engine_gameplay terrain_attitude_uses_vehicle_wheel_layout_and_yaw`
   passed; `cargo check -p engine_editor` passed. Workspace `cargo fmt --check`
   reports extensive pre-existing formatting differences across unrelated files;
