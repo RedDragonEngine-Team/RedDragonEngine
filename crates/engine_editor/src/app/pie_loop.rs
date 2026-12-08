@@ -164,6 +164,66 @@ impl EditorApp {
                     best.map(|(_, m)| m)
                 };
                 self.action_rpg.active_prompt = best_prompt;
+
+                // Press [E] to Interact with focused Vehicle / NPC / Door / Object (or Exit Vehicle)
+                if self.action_rpg.edge_trigger(0, self.keys_held.contains(&KeyCode::KeyE)) {
+                    if self.action_rpg.hud_mode == engine_ui::contextual_ui::HudContextMode::InVehicle {
+                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                        self.action_rpg.notifications.push(
+                            "vehicle_exit",
+                            engine_ui::contextual_ui::NotificationKind::Info,
+                            "Sei sceso dal veicolo",
+                            "Modalità a piedi",
+                            5,
+                            2.5,
+                        );
+                    } else if let Some(ref prompt) = self.action_rpg.active_prompt {
+                        match prompt.category.as_str() {
+                            "Vehicle" => {
+                                self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
+                                self.action_rpg.vehicle_hud.vehicle_name = prompt.entity_name.clone();
+                                self.action_rpg.vehicle_hud.integrity_norm = 1.0;
+                                self.action_rpg.vehicle_hud.gear = 1;
+                                self.action_rpg.notifications.push(
+                                    "vehicle_enter",
+                                    engine_ui::contextual_ui::NotificationKind::Success,
+                                    format!("Alla guida: {}", prompt.entity_name),
+                                    "Premi [E] per scendere",
+                                    6,
+                                    3.0,
+                                );
+                            }
+                            _ => {
+                                self.action_rpg.notifications.push(
+                                    "interact_ok",
+                                    engine_ui::contextual_ui::NotificationKind::Success,
+                                    format!("{}: {}", prompt.primary_action.label, prompt.entity_name),
+                                    "Interazione completata",
+                                    5,
+                                    2.5,
+                                );
+                            }
+                        }
+                    }
+                }
+
+                // Press [G] to Equip / Sheathe Guitar
+                if self.action_rpg.edge_trigger(5, self.keys_held.contains(&KeyCode::KeyG)) {
+                    self.action_rpg.weapon_equipped = !self.action_rpg.weapon_equipped;
+                    let msg = if self.action_rpg.weapon_equipped {
+                        "Chitarra impugnata"
+                    } else {
+                        "Chitarra sulla schiena"
+                    };
+                    self.action_rpg.notifications.push(
+                        "equip_guitar",
+                        engine_ui::contextual_ui::NotificationKind::Info,
+                        msg,
+                        "Premi [G] per cambiare",
+                        4,
+                        2.0,
+                    );
+                }
             }
             self.sync_character_blueprint_to_controller();
             let raw_fwd = (self.keys_held.contains(&KeyCode::KeyW) as i32
@@ -958,7 +1018,7 @@ impl EditorApp {
             } else if self.action_rpg.last_vfx_flash_s > 0.05 {
                 // Musician power-chord pose during signature skills
                 (Vec3::new(0.08, 1.04, 0.34), Quat::from_euler(glam::EulerRot::YXZ, 0.35, 0.12, 1.22))
-            } else if self.action_rpg.melee.combat_stance_timer_s > 0.01 {
+            } else if self.action_rpg.melee.combat_stance_timer_s > 0.01 || self.action_rpg.weapon_equipped {
                 // Combat Ready stance (gripped in right hand at side)
                 (Vec3::new(0.36, 1.02, 0.28), Quat::from_euler(glam::EulerRot::YXZ, 0.28, 0.65, -0.35))
             } else {
@@ -1091,14 +1151,14 @@ impl EditorApp {
             }
         }
 
-        // Signature Skills ([1]..[4] / K, Q, E, R)
-        let trigger_slot = if self.action_rpg.edge_trigger(1, self.keys_held.contains(&KeyCode::Digit1) || self.keys_held.contains(&KeyCode::KeyK)) {
+        // Signature Skills ([1]..[4]) — E is reserved for Contextual Interaction!
+        let trigger_slot = if self.action_rpg.edge_trigger(1, self.keys_held.contains(&KeyCode::Digit1)) {
             Some(1)
-        } else if self.action_rpg.edge_trigger(2, self.keys_held.contains(&KeyCode::Digit2) || self.keys_held.contains(&KeyCode::KeyQ)) {
+        } else if self.action_rpg.edge_trigger(2, self.keys_held.contains(&KeyCode::Digit2)) {
             Some(2)
-        } else if self.action_rpg.edge_trigger(3, self.keys_held.contains(&KeyCode::Digit3) || self.keys_held.contains(&KeyCode::KeyE)) {
+        } else if self.action_rpg.edge_trigger(3, self.keys_held.contains(&KeyCode::Digit3)) {
             Some(3)
-        } else if self.action_rpg.edge_trigger(4, self.keys_held.contains(&KeyCode::Digit4) || self.keys_held.contains(&KeyCode::KeyR)) {
+        } else if self.action_rpg.edge_trigger(4, self.keys_held.contains(&KeyCode::Digit4)) {
             Some(4)
         } else {
             None
