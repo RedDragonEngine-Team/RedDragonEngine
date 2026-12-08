@@ -3,10 +3,10 @@
 //! 100% game-agnostic, deterministic, zero-allocation arcade-sim vehicle physics
 //! supporting 3-wheelers, motorcycles, cars, vans, trams, and boats.
 
-use serde::{Deserialize, Serialize};
 use engine_core::world::EntityId;
 use engine_physics::PhysicsWorld;
 use glam::{Quat, Vec3};
+use serde::{Deserialize, Serialize};
 
 /// A rejected exit leaves the occupant and vehicle state unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,11 +44,19 @@ pub fn find_vehicle_exit(
             continue;
         }
         let moved = physics.move_character_capsule(
-            vehicle_position, candidate - vehicle_position,
-            0.36, 1.75, 0.35, 45.0, dt, Some(vehicle),
+            vehicle_position,
+            candidate - vehicle_position,
+            0.36,
+            1.75,
+            0.35,
+            45.0,
+            dt,
+            Some(vehicle),
         );
         let horizontal_error = Vec3::new(
-            moved.position.x - candidate.x, 0.0, moved.position.z - candidate.z,
+            moved.position.x - candidate.x,
+            0.0,
+            moved.position.z - candidate.z,
         );
         if !moved.hit_wall
             && horizontal_error.length_squared() <= 0.05 * 0.05
@@ -142,7 +150,7 @@ impl VehicleSpec {
                 steer_rate_rad: 1.9,
                 lean_factor: 0.10,
                 drag: 0.32,
-                wheel_base: 2.75,
+                wheel_base: 2.67,
             },
             VehicleKind::Van => Self {
                 kind,
@@ -441,9 +449,11 @@ impl VehicleAsset {
     pub fn from_preset(id: impl Into<String>, kind: VehicleKind) -> Self {
         let (wheel_positions, wheel_radius, wheel_width): (Vec<[f32; 3]>, f32, f32) = match kind {
             VehicleKind::Motorcycle => (vec![[0.0, 0.31, 0.72], [0.0, 0.31, -0.72]], 0.31, 0.15),
-            VehicleKind::ElectricScooter => (vec![[0.0, 0.125, 0.43], [0.0, 0.125, -0.43]], 0.125, 0.065),
+            VehicleKind::ElectricScooter => {
+                (vec![[0.0, 0.125, 0.43], [0.0, 0.125, -0.43]], 0.125, 0.065)
+            }
             VehicleKind::ThreeWheeler => (
-                vec![[0.0, 0.25, 0.95], [-0.6, 0.25, -0.85], [0.6, 0.25, -0.85]],
+                vec![[0.0, 0.25, 0.95], [-0.6, 0.25, -0.95], [0.6, 0.25, -0.95]],
                 0.25,
                 0.14,
             ),
@@ -457,16 +467,20 @@ impl VehicleAsset {
                 0.52,
                 0.31,
             ),
-            _ => (
-                vec![
-                    [-0.82, 0.34, 1.35],
-                    [0.82, 0.34, 1.35],
-                    [-0.82, 0.34, -1.32],
-                    [0.82, 0.34, -1.32],
-                ],
-                0.34,
-                0.23,
-            ),
+            _ => {
+                let front_z = 1.35;
+                let rear_z = front_z - VehicleSpec::preset(kind).wheel_base;
+                (
+                    vec![
+                        [-0.82, 0.34, front_z],
+                        [0.82, 0.34, front_z],
+                        [-0.82, 0.34, rear_z],
+                        [0.82, 0.34, rear_z],
+                    ],
+                    0.34,
+                    0.23,
+                )
+            }
         };
         let wheels = wheel_positions
             .into_iter()
@@ -475,12 +489,25 @@ impl VehicleAsset {
                 local_pos: pos,
                 radius: wheel_radius,
                 width: wheel_width,
-                driven: i >= 2 || matches!(kind, VehicleKind::Motorcycle | VehicleKind::ElectricScooter),
+                driven: i >= 2
+                    || matches!(kind, VehicleKind::Motorcycle | VehicleKind::ElectricScooter),
                 steerable: pos[2] > 0.0,
                 braked: true,
-                suspension_rest: if kind == VehicleKind::ElectricScooter { 0.06 } else { 0.28 },
-                suspension_stiffness: if kind == VehicleKind::UrbanBus { 95000.0 } else { 28000.0 },
-                suspension_damping: if kind == VehicleKind::UrbanBus { 9200.0 } else { 3200.0 },
+                suspension_rest: if kind == VehicleKind::ElectricScooter {
+                    0.06
+                } else {
+                    0.28
+                },
+                suspension_stiffness: if kind == VehicleKind::UrbanBus {
+                    95000.0
+                } else {
+                    28000.0
+                },
+                suspension_damping: if kind == VehicleKind::UrbanBus {
+                    9200.0
+                } else {
+                    3200.0
+                },
             })
             .collect();
         let seats = match kind {
@@ -573,7 +600,11 @@ impl VehicleAsset {
             powertrain: PowertrainSpec {
                 is_electric,
                 idle_rpm: if is_electric { 0.0 } else { 850.0 },
-                redline_rpm: if kind == VehicleKind::Motorcycle { 11500.0 } else { 6800.0 },
+                redline_rpm: if kind == VehicleKind::Motorcycle {
+                    11500.0
+                } else {
+                    6800.0
+                },
                 peak_torque_nm: match kind {
                     VehicleKind::ElectricScooter => 38.0,
                     VehicleKind::Motorcycle => 115.0,
@@ -595,10 +626,19 @@ impl VehicleAsset {
     }
 
     pub fn try_enter(&mut self, character_id: u64) -> Option<usize> {
-        if let Some(existing) = self.seats.iter().position(|s| s.occupant_id == Some(character_id)) {
+        if let Some(existing) = self
+            .seats
+            .iter()
+            .position(|s| s.occupant_id == Some(character_id))
+        {
             return Some(existing);
         }
-        if let Some((idx, seat)) = self.seats.iter_mut().enumerate().find(|(_, s)| s.occupant_id.is_none()) {
+        if let Some((idx, seat)) = self
+            .seats
+            .iter_mut()
+            .enumerate()
+            .find(|(_, s)| s.occupant_id.is_none())
+        {
             seat.occupant_id = Some(character_id);
             Some(idx)
         } else {
@@ -607,7 +647,9 @@ impl VehicleAsset {
     }
 
     pub fn is_occupied_by(&self, character_id: u64) -> bool {
-        self.seats.iter().any(|s| s.occupant_id == Some(character_id))
+        self.seats
+            .iter()
+            .any(|s| s.occupant_id == Some(character_id))
     }
 
     pub fn driver_id(&self) -> Option<u64> {
@@ -615,7 +657,11 @@ impl VehicleAsset {
     }
 
     pub fn try_exit(&mut self, character_id: u64) -> Option<[f32; 3]> {
-        if let Some(seat) = self.seats.iter_mut().find(|s| s.occupant_id == Some(character_id)) {
+        if let Some(seat) = self
+            .seats
+            .iter_mut()
+            .find(|s| s.occupant_id == Some(character_id))
+        {
             seat.occupant_id = None;
             Some(seat.exit_offset)
         } else {
@@ -662,9 +708,13 @@ impl VehicleState {
     pub fn reconcile_blocked_motion(&mut self, attempted: Vec3, resolved: Vec3) {
         let attempted = Vec3::new(attempted.x, 0.0, attempted.z);
         let resolved = Vec3::new(resolved.x, 0.0, resolved.z);
-        if !attempted.is_finite() || !resolved.is_finite() { return; }
+        if !attempted.is_finite() || !resolved.is_finite() {
+            return;
+        }
         let length_sq = attempted.length_squared();
-        if length_sq <= 1e-10 { return; }
+        if length_sq <= 1e-10 {
+            return;
+        }
         let fraction = (resolved.dot(attempted) / length_sq).clamp(0.0, 1.0);
         self.forward_speed *= fraction;
         self.velocity[0] *= fraction;
@@ -699,7 +749,8 @@ pub fn step_vehicle_physics(
     }
     if input.handbrake {
         let sign = state.forward_speed.signum();
-        state.forward_speed = (state.forward_speed.abs() - spec.brake_force * 1.4 * dt).max(0.0) * sign;
+        state.forward_speed =
+            (state.forward_speed.abs() - spec.brake_force * 1.4 * dt).max(0.0) * sign;
     }
 
     // Aerodynamic / rolling drag
@@ -711,7 +762,11 @@ pub fn step_vehicle_physics(
     // Speed-sensitive steering
     let speed_factor = (state.forward_speed.abs() / 4.0).clamp(0.0, 1.0);
     let high_speed_damp = 1.0 / (1.0 + 0.025 * state.forward_speed.abs());
-    let turn_dir = if state.forward_speed >= -0.1 { 1.0 } else { -1.0 };
+    let turn_dir = if state.forward_speed >= -0.1 {
+        1.0
+    } else {
+        -1.0
+    };
     state.steer_angle = steer * 0.65;
     state.yaw += steer * spec.steer_rate_rad * speed_factor * high_speed_damp * turn_dir * dt;
 
@@ -734,7 +789,11 @@ mod tests {
 
     #[test]
     fn blocked_motion_reduces_vehicle_speed_without_reversing_it() {
-        let mut state = VehicleState { forward_speed: 10.0, velocity: [0.0, 0.0, 10.0], ..Default::default() };
+        let mut state = VehicleState {
+            forward_speed: 10.0,
+            velocity: [0.0, 0.0, 10.0],
+            ..Default::default()
+        };
         state.reconcile_blocked_motion(Vec3::Z, Vec3::new(0.5, 0.0, 0.25));
         assert!((state.forward_speed - 2.5).abs() < 1e-5);
         state.reconcile_blocked_motion(Vec3::Z, Vec3::ZERO);
@@ -755,37 +814,66 @@ mod tests {
         let right_wall = ctx.world.write().spawn(Entity::new("RightWall"));
         let wall = RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.2, 1.0, 1.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.2, 1.0, 1.0],
+            },
             ..Default::default()
         };
         let candidates = [Vec3::new(-1.65, 0.0, 0.0), Vec3::new(1.65, 0.0, 0.0)];
-        physics.add_body(vehicle, Vec3::new(0.0, 0.5, 0.0), Quat::IDENTITY, &RigidBodyDesc {
-            kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.8, 0.5, 1.0] },
-            ..Default::default()
-        });
-        physics.add_body(floor, Vec3::new(0.0, -0.5, 0.0), Quat::IDENTITY, &RigidBodyDesc {
-            kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.5, 10.0] },
-            ..Default::default()
-        });
+        physics.add_body(
+            vehicle,
+            Vec3::new(0.0, 0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [0.8, 0.5, 1.0],
+                },
+                ..Default::default()
+            },
+        );
+        physics.add_body(
+            floor,
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [10.0, 0.5, 10.0],
+                },
+                ..Default::default()
+            },
+        );
         let try_exit = |physics: &mut PhysicsWorld, speed| {
             find_vehicle_exit(physics, vehicle, Vec3::ZERO, speed, &candidates, 1.0 / 60.0)
         };
         assert_eq!(try_exit(&mut physics, 2.0), Err(VehicleExitError::Moving));
         assert_eq!(try_exit(&mut physics, 0.0), Ok(candidates[0]));
         assert_eq!(
-            find_vehicle_exit(&mut physics, vehicle, Vec3::ZERO, 0.0, &[Vec3::new(-1.65, 3.0, 0.0)], 1.0 / 60.0),
+            find_vehicle_exit(
+                &mut physics,
+                vehicle,
+                Vec3::ZERO,
+                0.0,
+                &[Vec3::new(-1.65, 3.0, 0.0)],
+                1.0 / 60.0
+            ),
             Err(VehicleExitError::Obstructed),
         );
         physics.add_body(left_wall, Vec3::new(-1.65, 1.0, 0.0), Quat::IDENTITY, &wall);
         assert_eq!(try_exit(&mut physics, 0.0), Ok(candidates[1]));
         physics.add_body(right_wall, Vec3::new(1.65, 1.0, 0.0), Quat::IDENTITY, &wall);
-        assert_eq!(try_exit(&mut physics, 0.0), Err(VehicleExitError::Obstructed));
+        assert_eq!(
+            try_exit(&mut physics, 0.0),
+            Err(VehicleExitError::Obstructed)
+        );
         physics.remove_body(left_wall);
         // A wall between the seat and an otherwise empty destination also blocks exit.
         physics.add_body(left_wall, Vec3::new(-0.8, 1.0, 0.0), Quat::IDENTITY, &wall);
-        assert_eq!(try_exit(&mut physics, 0.0), Err(VehicleExitError::Obstructed));
+        assert_eq!(
+            try_exit(&mut physics, 0.0),
+            Err(VehicleExitError::Obstructed)
+        );
     }
 
     #[test]
@@ -844,7 +932,10 @@ mod tests {
         for _ in 0..60 {
             agent.step_ai(None, true, 1.0 / 60.0);
         }
-        assert!(agent.state.forward_speed < 3.0, "Agent must brake for red light");
+        assert!(
+            agent.state.forward_speed < 3.0,
+            "Agent must brake for red light"
+        );
     }
 
     #[test]
@@ -867,7 +958,11 @@ mod tests {
             }
         }
         let elapsed = start.elapsed();
-        assert!(elapsed.as_millis() < 20, "1000-vehicle SimLOD step took {:?}", elapsed);
+        assert!(
+            elapsed.as_millis() < 20,
+            "1000-vehicle SimLOD step took {:?}",
+            elapsed
+        );
     }
 
     #[test]
@@ -885,5 +980,39 @@ mod tests {
         assert!(car.try_exit(42).is_some());
         assert!(!car.is_occupied_by(42));
         assert_eq!(car.driver_id(), None);
+    }
+
+    #[test]
+    fn preset_wheel_anchors_match_configured_wheelbase() {
+        let kinds = [
+            VehicleKind::ThreeWheeler,
+            VehicleKind::Motorcycle,
+            VehicleKind::ElectricScooter,
+            VehicleKind::CompactCar,
+            VehicleKind::Sedan,
+            VehicleKind::Van,
+            VehicleKind::UrbanBus,
+            VehicleKind::Tram,
+            VehicleKind::Boat,
+        ];
+        for kind in kinds {
+            let vehicle = VehicleAsset::from_preset("wheelbase-check", kind);
+            let min_z = vehicle
+                .wheels
+                .iter()
+                .map(|wheel| wheel.local_pos[2])
+                .fold(f32::INFINITY, f32::min);
+            let max_z = vehicle
+                .wheels
+                .iter()
+                .map(|wheel| wheel.local_pos[2])
+                .fold(f32::NEG_INFINITY, f32::max);
+            let span = max_z - min_z;
+            let expected = vehicle.spec.wheel_base;
+            assert!(
+                (span - expected).abs() < 1e-4,
+                "{kind:?} wheel anchors span {span:.2} m but spec declares {expected:.2} m"
+            );
+        }
     }
 }
