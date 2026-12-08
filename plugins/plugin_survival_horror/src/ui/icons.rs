@@ -1,13 +1,13 @@
-//! Vector-Drawn Resident Evil Remake Item Icons, Animated ECG Monitor & Brushed-Chrome Roller.
+﻿//! Vector-Drawn Resident Evil Remake Item Icons, Animated ECG Monitor & Brushed-Chrome Roller.
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, Vec2};
-use plugin_survival_horror::{HealthStatus, RemakeItemKind};
+use crate::{HealthStatus, RemakeItemKind};
 
 #[inline]
-pub(super) fn sk(w: f32, c: Color32) -> Stroke {
+pub fn sk(w: f32, c: Color32) -> Stroke {
     Stroke::new(w, c)
 }
-pub(super) fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, status: HealthStatus, phase: f32) {
+pub fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, status: HealthStatus, phase: f32) {
     // Metallic seismograph chassis
     painter.rect_filled(rect, 3.0, Color32::from_rgb(46, 50, 52));
     painter.rect_stroke(rect, 3.0, sk(1.8, Color32::from_rgb(142, 148, 150)));
@@ -93,7 +93,7 @@ pub(super) fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, statu
 }
 
 
-pub(super) fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
+pub fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
     // 4-band brushed chrome cylinder gradient
     let bands = [
         (0.00, 0.25, Color32::from_rgb(78, 82, 86)),
@@ -117,7 +117,7 @@ pub(super) fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
 }
 
 /// Vector-drawn Resident Evil Remake item icons (crisp at any DPI, zero external PNG dependencies!).
-pub(super) fn draw_remake_item_icon(painter: &egui::Painter, rect: Rect, kind: RemakeItemKind) {
+pub fn draw_remake_item_icon(painter: &egui::Painter, rect: Rect, kind: RemakeItemKind) {
     let c = rect.center();
     let s = rect.width().min(rect.height());
     match kind {

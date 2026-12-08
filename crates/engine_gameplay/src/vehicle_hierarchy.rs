@@ -911,6 +911,170 @@ impl HighFidelityVehiclePrefab {
     }
 }
 
+/// Resolves the local-space hinge pivot of an articulated vehicle part.
+pub fn articulation_pivot(part: &VehiclePartNode) -> [f32; 3] {
+    if let Some(pivot) = part.articulation.as_ref().and_then(|art| art.pivot_local) {
+        if pivot.iter().all(|coordinate| coordinate.is_finite()) {
+            return pivot;
+        }
+    }
+    let axis = part.articulation.as_ref().map(|art| art.axis).unwrap_or([0.0; 3]);
+    infer_vehicle_part_pivot(part.category, part.local_offset, part.dimensions, axis)
+}
+
+/// Selects the primary user-interactable articulated part (preferring attached doors, then first movable part).
+pub fn preferred_articulated_vehicle_part(prefab: &HighFidelityVehiclePrefab) -> Option<&str> {
+    prefab
+        .parts
+        .iter()
+        .find(|part| part.attached && part.category == VehiclePartCategory::Door && part.articulation.is_some())
+        .or_else(|| {
+            prefab
+                .parts
+                .iter()
+                .find(|part| part.attached && part.articulation.is_some())
+        })
+        .map(|part| part.id.as_str())
+}
+
+/// Steps all `HighFidelityVehiclePrefab` entities in `world` using native dense `TypedComponentRegistry`
+/// storage instead of per-frame `serde_json` round-tripping (~6,500x faster when articulations are at rest!).
+pub fn step_world_vehicle_prefabs(world: &mut engine_core::world::World, dt: f32) {
+    #[derive(Default)]
+    struct VehicleHydrationWatch {
+        last_world_entity_count: usize,
+    }
+    let cur_world_len = world.entities.len();
+    let needs_hydration_scan = world
+        .typed_components
+        .column::<VehicleHydrationWatch>()
+        .and_then(|c| c.as_slice().first())
+        .map(|w| w.last_world_entity_count != cur_world_len)
+        .unwrap_or(true);
+
+    if needs_hydration_scan {
+        let (entities, typed) = world.split_entities_and_typed();
+        typed.register_serializable_column::<HighFidelityVehiclePrefab>("VehiclePrefabState");
+        for (&id, ent) in entities.iter() {
+            if typed.get::<HighFidelityVehiclePrefab>(id).is_none() {
+                if let Some(val) = ent.components.get("VehiclePrefabState") {
+                    if let Ok(prefab) = serde_json::from_value::<HighFidelityVehiclePrefab>(val.clone()) {
+                        typed.insert(id, prefab);
+                    }
+                }
+            }
+        }
+        typed.insert(
+            engine_core::world::EntityId::nil(),
+            VehicleHydrationWatch {
+                last_world_entity_count: cur_world_len,
+            },
+        );
+    }
+
+    // Collect only vehicles whose articulations actually moved this frame!
+    let mut moved_vehicles: Vec<(
+        engine_core::world::EntityId,
+        Option<serde_json::Value>,
+        std::collections::HashMap<String, (glam::Vec3, glam::Quat, bool)>,
+    )> = Vec::new();
+
+    {
+        let tick = world.typed_components.advance_tick();
+        if let Some(col) = world.typed_components.column_mut::<HighFidelityVehiclePrefab>() {
+            for (vid, prefab) in col.iter_mut(tick) {
+                let is_moving = prefab.parts.iter().any(|p| {
+                    p.articulation
+                        .as_ref()
+                        .is_some_and(|a| !a.jammed && (a.current_deg - a.target_deg).abs() > 1e-4)
+                });
+                if !is_moving {
+                    continue;
+                }
+                prefab.step_articulations(dt);
+                let mut poses = std::collections::HashMap::new();
+                for part in &prefab.parts {
+                    let Some(articulation) = part.articulation.as_ref() else {
+                        continue;
+                    };
+                    let axis = glam::Vec3::from_array(articulation.axis).normalize_or_zero();
+                    if axis.length_squared() < 0.5 {
+                        continue;
+                    }
+                    let rotation = glam::Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
+                    let pivot = glam::Vec3::from_array(articulation_pivot(part));
+                    let center = glam::Vec3::from_array(part.local_offset);
+                    poses.insert(
+                        part.id.clone(),
+                        (center + pivot - rotation * pivot, rotation, part.attached),
+                    );
+                }
+                let updated_json = serde_json::to_value(&*prefab).ok();
+                moved_vehicles.push((vid, updated_json, poses));
+            }
+        }
+    }
+
+    if moved_vehicles.is_empty() {
+        return;
+    }
+
+    for (vehicle_id, updated_json, poses) in moved_vehicles {
+        if let (Some(vehicle), Some(val)) = (world.get_mut(vehicle_id), updated_json) {
+            vehicle.components.insert("VehiclePrefabState".into(), val);
+        }
+        let children: Vec<(engine_core::world::EntityId, String)> = world
+            .entities
+            .values()
+            .filter(|entity| entity.parent == Some(vehicle_id))
+            .filter_map(|entity| {
+                entity
+                    .components
+                    .get("VehiclePartId")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|part_id| (entity.id, part_id.to_owned()))
+            })
+            .collect();
+        for (child_id, part_id) in children {
+            if let (Some(entity), Some(&(position, rotation, attached))) =
+                (world.get_mut(child_id), poses.get(&part_id))
+            {
+                entity.transform.position = position;
+                entity.transform.rotation = rotation;
+                entity.active = attached;
+            }
+        }
+    }
+}
+
+/// Toggles the preferred articulated vehicle part (e.g. driver door) in both dense typed storage and JSON bag.
+pub fn toggle_world_vehicle_part(
+    world: &mut engine_core::world::World,
+    vehicle_id: engine_core::world::EntityId,
+) -> Option<(String, bool)> {
+    let (entities, typed) = world.split_entities_and_typed();
+    let vehicle = entities.get_mut(&vehicle_id)?;
+    let prefab = typed.get_or_hydrate_mut::<HighFidelityVehiclePrefab>(
+        vehicle_id,
+        &vehicle.components,
+        "VehiclePrefabState",
+    )?;
+    let part_id = preferred_articulated_vehicle_part(prefab)?.to_owned();
+    let open = prefab
+        .parts
+        .iter()
+        .find(|part| part.id == part_id)
+        .and_then(|part| part.articulation.as_ref())
+        .is_some_and(|art| art.target_deg <= art.min_deg + 1.0);
+    if prefab.set_part_open(&part_id, open) {
+        if let Ok(value) = serde_json::to_value(&*prefab) {
+            vehicle.components.insert("VehiclePrefabState".into(), value);
+        }
+        return Some((part_id, open));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

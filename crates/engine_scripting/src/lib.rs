@@ -179,6 +179,48 @@ fn default_parent_class() -> String {
     "Actor".into()
 }
 
+/// Pre-indexed per-node adjacency table so `BlueprintGraph::execute_event` performs
+/// ZERO heap `String` allocations on pin lookups!
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CompiledGraphCache {
+    pub(crate) built_for: Option<(usize, usize)>,
+    pub(crate) tick_nodes: Vec<NodeId>,
+    pub(crate) begin_play_nodes: Vec<NodeId>,
+    pub(crate) timer_nodes: Vec<(NodeId, f32)>,
+    /// `from_node -> Vec<(from_pin, to_node, to_pin)>`
+    pub(crate) outgoing_exec: HashMap<NodeId, Vec<(String, NodeId, String)>>,
+    /// `to_node -> Vec<(to_pin, from_node, from_pin)>`
+    pub(crate) incoming_data: HashMap<NodeId, Vec<(String, NodeId, String)>>,
+}
+
+/// Per-event single-output pure-node memoization table (`NodeId -> Value`, zero `String` key cloning!).
+#[derive(Default)]
+pub(crate) struct PureMemoTable(pub(crate) std::cell::UnsafeCell<HashMap<NodeId, Value>>);
+
+// Safety: `BlueprintGraph::execute_event` requires `&mut self`, guaranteeing exclusive single-thread
+// access to `PureMemoTable` throughout event evaluation; `Clone` creates a fresh independent table.
+unsafe impl Send for PureMemoTable {}
+unsafe impl Sync for PureMemoTable {}
+
+impl PureMemoTable {
+    #[inline]
+    pub(crate) fn clear(&mut self) {
+        self.0.get_mut().clear();
+    }
+}
+
+impl std::fmt::Debug for PureMemoTable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("PureMemoTable").finish()
+    }
+}
+
+impl Clone for PureMemoTable {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintGraph {
     pub name: String,
@@ -224,6 +266,10 @@ pub struct BlueprintGraph {
     pub(crate) last_interface_payload: (String, f64, String, [f32; 3]),
     #[serde(skip)]
     last_dt: f32,
+    #[serde(skip)]
+    pub(crate) compiled_cache: CompiledGraphCache,
+    #[serde(skip)]
+    pub(crate) pure_memo: PureMemoTable,
 }
 
 impl BlueprintGraph {
@@ -270,6 +316,8 @@ impl BlueprintGraph {
             cooldown_state: HashMap::new(),
             last_interface_payload: (String::new(), 0.0, String::new(), [0.0; 3]),
             last_dt: 0.016,
+            compiled_cache: CompiledGraphCache::default(),
+            pure_memo: PureMemoTable::default(),
         }
     }
 

@@ -18,14 +18,11 @@ use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
+#[cfg(test)]
 fn preferred_articulated_vehicle_part(
     prefab: &engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
 ) -> Option<&str> {
-    use engine_gameplay::vehicle_hierarchy::VehiclePartCategory::Door;
-    prefab.parts.iter()
-        .find(|part| part.attached && part.category == Door && part.articulation.is_some())
-        .or_else(|| prefab.parts.iter().find(|part| part.attached && part.articulation.is_some()))
-        .map(|part| part.id.as_str())
+    engine_gameplay::vehicle_hierarchy::preferred_articulated_vehicle_part(prefab)
 }
 
 fn vehicle_runtime_profile(
@@ -45,44 +42,7 @@ fn vehicle_runtime_profile(
 }
 
 fn step_vehicle_prefab_entities(world: &mut engine_core::world::World, dt: f32) {
-    let vehicle_ids = world.entities.values()
-        .filter(|entity| entity.components.contains_key("VehiclePrefabState"))
-        .map(|entity| entity.id)
-        .collect::<Vec<_>>();
-    for vehicle_id in vehicle_ids {
-        let Some(mut prefab) = world.get(vehicle_id)
-            .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
-            .and_then(|value| serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value).ok())
-        else { continue };
-        prefab.step_articulations(dt);
-        let mut poses = std::collections::BTreeMap::new();
-        for part in &prefab.parts {
-            let Some(articulation) = part.articulation.as_ref() else { continue };
-            let axis = Vec3::from_array(articulation.axis).normalize_or_zero();
-            if axis.length_squared() < 0.5 { continue; }
-            let rotation = Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
-            let pivot = Vec3::from_array(crate::vehicle_editor::articulation_pivot(part));
-            let center = Vec3::from_array(part.local_offset);
-            poses.insert(part.id.clone(), (center + pivot - rotation * pivot, rotation, part.attached));
-        }
-        if let (Some(vehicle), Ok(value)) = (world.get_mut(vehicle_id), serde_json::to_value(&prefab)) {
-            vehicle.components.insert("VehiclePrefabState".into(), value);
-        }
-        let children = world.entities.values()
-            .filter(|entity| entity.parent == Some(vehicle_id))
-            .filter_map(|entity| {
-                entity.components.get("VehiclePartId").and_then(serde_json::Value::as_str)
-                    .map(|part_id| (entity.id, part_id.to_owned()))
-            })
-            .collect::<Vec<_>>();
-        for (child_id, part_id) in children {
-            if let (Some(entity), Some((position, rotation, attached))) = (world.get_mut(child_id), poses.get(&part_id)) {
-                entity.transform.position = *position;
-                entity.transform.rotation = *rotation;
-                entity.active = *attached;
-            }
-        }
-    }
+    engine_gameplay::vehicle_hierarchy::step_world_vehicle_prefabs(world, dt);
 }
 
 /// Pre-classified anatomical bone role cached once per skeleton so the hot per-frame
@@ -393,7 +353,7 @@ impl EditorApp {
         if self.pie_active && !remake_inv_paused {
             step_vehicle_prefab_entities(&mut self.ctx.world.write(), dt);
             let mut driving_active = false;
-            if self.action_rpg.enabled {
+            {
                 // Dedicated Vehicle Driving Loop when Player is Seated inside a Vehicle (§2.6)
                 if let Some(vid) = self.action_rpg.active_vehicle_id {
                     driving_active = true;
@@ -917,7 +877,9 @@ impl EditorApp {
                 }
 
                 if !driving_active {
-                    self.step_action_rpg_combat(dt);
+                    if self.action_rpg.enabled {
+                        self.step_action_rpg_combat(dt);
+                    }
                     // Generic World-Space Contextual Interaction Detection (Weapons, Vehicles, NPCs, Doors, Objects)
                     let p_pos = self.player_ctrl.position;
                     let best_found = {
@@ -1014,29 +976,23 @@ impl EditorApp {
                             self.action_rpg.active_prompt_entity,
                         ) {
                             if prompt.category == "Vehicle" {
-                                let mut world = self.ctx.world.write();
-                                if let Some(vehicle) = world.get_mut(vehicle_id) {
-                                    if let Some(value) = vehicle.components.get("VehiclePrefabState").cloned() {
-                                        if let Ok(mut prefab) = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value) {
-                                            if let Some(part_id) = preferred_articulated_vehicle_part(&prefab).map(str::to_owned) {
-                                                let open = prefab.parts.iter().find(|part| part.id == part_id)
-                                                    .and_then(|part| part.articulation.as_ref())
-                                                    .is_some_and(|art| art.target_deg <= art.min_deg + 1.0);
-                                                if prefab.set_part_open(&part_id, open) {
-                                                    if let Ok(value) = serde_json::to_value(prefab) {
-                                                        vehicle.components.insert("VehiclePrefabState".into(), value);
-                                                    }
-                                                    self.action_rpg.notifications.push(
-                                                        "vehicle_part_toggled",
-                                                        engine_ui::contextual_ui::NotificationKind::Info,
-                                                        "Parte del veicolo",
-                                                        if open { format!("Apertura avviata: {part_id}") } else { format!("Chiusura avviata: {part_id}") },
-                                                        4, 1.8,
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }
+                                let toggled = engine_gameplay::vehicle_hierarchy::toggle_world_vehicle_part(
+                                    &mut self.ctx.world.write(),
+                                    vehicle_id,
+                                );
+                                if let Some((part_id, open)) = toggled {
+                                    self.action_rpg.notifications.push(
+                                        "vehicle_part_toggled",
+                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                        "Parte del veicolo",
+                                        if open {
+                                            format!("Apertura avviata: {part_id}")
+                                        } else {
+                                            format!("Chiusura avviata: {part_id}")
+                                        },
+                                        4,
+                                        1.8,
+                                    );
                                 }
                             }
                         }
@@ -1198,14 +1154,35 @@ impl EditorApp {
                                     }
                                 }
                                 "NPC" => {
+                                    let (greeting, line) = {
+                                        let w = self.ctx.world.read();
+                                        let ent = w.get(target_eid);
+                                        let g = ent
+                                            .and_then(|e| e.components.get("DialogueGreeting"))
+                                            .and_then(serde_json::Value::as_str)
+                                            .unwrap_or("Salve!")
+                                            .to_string();
+                                        let l = ent
+                                            .and_then(|e| e.components.get("DialogueLine"))
+                                            .and_then(serde_json::Value::as_str)
+                                            .unwrap_or("Esplora l'area o consulta gli obiettivi attivi.")
+                                            .to_string();
+                                        (g, l)
+                                    };
+                                    self.ctx.hooks.do_action(
+                                        engine_core::hooks::core_hooks::DIALOGUE_STARTED,
+                                        "pie_interaction",
+                                        &serde_json::json!({ "npc": prompt.entity_name, "line": line }),
+                                    );
                                     self.action_rpg.notifications.push(
                                         "npc_talk",
                                         engine_ui::contextual_ui::NotificationKind::Info,
-                                        format!("{}: «Ehi metallaro!»", prompt.entity_name),
-                                        "«I Truzzi si sono radunati in Piazza Noce: prepara la chitarra!»",
+                                        format!("{}: «{}»", prompt.entity_name, greeting),
+                                        format!("«{}»", line),
                                         5,
                                         3.8,
                                     );
+                                    self.show_toast(format!("{}: {}", prompt.entity_name, line));
                                 }
                                 "HorrorPickup" => {
                                     let (kind, qty) = {
@@ -1252,16 +1229,25 @@ impl EditorApp {
                                     let used_ribbon = self
                                         .remake_inventory
                                         .consume_one(plugin_survival_horror::RemakeItemKind::InkRibbon);
-                                    self.save_current_project();
+                                    let save_path = self.current_project.saved_dir().join("SaveGames/slot1.json");
+                                    if let Some(parent) = save_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    let _ = self.ctx.persistence.read().save_to_file(&save_path);
+                                    self.ctx.hooks.do_action(
+                                        engine_core::hooks::core_hooks::PERSISTENCE_SAVE,
+                                        "save_station",
+                                        &serde_json::json!({ "slot": "slot1", "path": save_path }),
+                                    );
                                     self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                                     self.action_rpg.notifications.push(
                                         "horror_typewriter_save",
                                         engine_ui::contextual_ui::NotificationKind::Info,
-                                        "💾 Progresso Salvato alla Macchina da Scrivere",
+                                        "💾 Progresso di Gioco Salvato",
                                         if used_ribbon {
-                                            "Consumato 1 Ink Ribbon — Spencer Mansion salvata su disco"
+                                            "Consumato 1 Ink Ribbon — Slot salvataggio aggiornato su disco"
                                         } else {
-                                            "Salvataggio rapido completato (raccogli Ink Ribbon sul tavolo)"
+                                            "Salvataggio rapido completato (Saved/SaveGames/slot1.json)"
                                         },
                                         6,
                                         3.2,
@@ -2551,8 +2537,9 @@ impl EditorApp {
         }
         self.camera.update_shake(dt);
 
-        // Live Victorian Horror Atmosphere: organic fireplace/candle flicker + periodic thunderstorm lightning flashes!
-        {
+        // Optional Survival Horror Atmosphere flicker (runs ONLY during PIE when genre.survival_horror is active,
+        // using O(1) indexed light lookups instead of locking & iterating all scene entities every frame!)
+        if self.pie_active && self.plugins.is_enabled("genre.survival_horror") {
             let t_id = egui::Id::new("ue5_vic_horror_clock");
             let t = self.egui_ctx.data(|d| d.get_temp::<f32>(t_id).unwrap_or(0.0)) + dt;
             self.egui_ctx.data_mut(|d| d.insert_temp(t_id, t));
@@ -2564,17 +2551,26 @@ impl EditorApp {
             };
             let fire_flicker = 1.0 + 0.16 * (t * 7.3).sin() + 0.10 * (t * 15.7).cos() + 0.06 * (t * 23.1).sin();
             let candle_flicker = 1.0 + 0.08 * (t * 5.9).sin() + 0.05 * (t * 13.3).cos();
-            let mut w = self.ctx.world.write();
-            for ent in w.entities.values_mut() {
-                if let Some(lc) = ent.light.as_mut() {
-                    match ent.name.as_str() {
-                        "PointLight_Fireplace" => lc.intensity = 4.8 * fire_flicker,
-                        "PointLight_Chandelier_1" => lc.intensity = 2.4 * candle_flicker,
-                        "PointLight_Chandelier_2" => lc.intensity = 1.8 * (2.0 - candle_flicker),
-                        "PointLight_Lantern" => lc.intensity = 2.8 * (0.94 + 0.06 * (t * 9.1).sin()),
-                        "SpotLight_MoonWindow" => lc.intensity = 5.2 + lightning * 14.0,
-                        "DirectionalLight_Moon" => lc.intensity = 0.42 + lightning * 2.4,
-                        _ => {}
+            let targets = [
+                ("PointLight_Fireplace", 4.8 * fire_flicker),
+                ("PointLight_Chandelier_1", 2.4 * candle_flicker),
+                ("PointLight_Chandelier_2", 1.8 * (2.0 - candle_flicker)),
+                ("PointLight_Lantern", 2.8 * (0.94 + 0.06 * (t * 9.1).sin())),
+                ("SpotLight_MoonWindow", 5.2 + lightning * 14.0),
+                ("DirectionalLight_Moon", 0.42 + lightning * 2.4),
+            ];
+            let found_ids: Vec<(engine_core::world::EntityId, f32)> = {
+                let w = self.ctx.world.read();
+                targets
+                    .iter()
+                    .filter_map(|&(lname, val)| w.find_by_name(lname).map(|e| (e.id, val)))
+                    .collect()
+            };
+            if !found_ids.is_empty() {
+                let mut w = self.ctx.world.write();
+                for (lid, intensity) in found_ids {
+                    if let Some(lc) = w.get_mut(lid).and_then(|e| e.light.as_mut()) {
+                        lc.intensity = intensity;
                     }
                 }
             }
@@ -2692,8 +2688,10 @@ impl EditorApp {
 
         // Step Dying -> Dead -> Respawn sequence (§2.3)
         if self.action_rpg.combat_ctrl.life_state.is_dead_or_dying() {
-            let active_graph = self.action_rpg.weapon_combo.clone();
-            let _ = self.action_rpg.combat_ctrl.tick(dt, &active_graph);
+            let _ = self
+                .action_rpg
+                .combat_ctrl
+                .tick(dt, &self.action_rpg.weapon_combo);
             if self.action_rpg.combat_ctrl.life_state == engine_gameplay::advanced_combat::CharacterLifeState::Dead {
                 self.player_hp = self.action_rpg.progression.max_hp;
                 self.action_rpg.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Alive;
@@ -2745,14 +2743,9 @@ impl EditorApp {
         let block_held = self.keys_held.contains(&KeyCode::KeyF) && !combat_actions_locked;
         self.action_rpg.combat_ctrl.update_block(block_held, dt);
 
-        // Select active Combo Graph: Armed (`weapon_combo` using sword slash `MeleeHorizontal`) vs Bare-Handed (`unarmed_combo` Punches & Kicks)!
+        // Select active Combo Graph without deep-cloning HashMap<String, ComboAttackNode> every frame!
         let is_armed = self.action_rpg.combat_ctrl.weapon_drawn_in_hand
             && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some();
-        let active_graph = if is_armed {
-            self.action_rpg.weapon_combo.clone()
-        } else {
-            self.action_rpg.unarmed_combo.clone()
-        };
 
         // [Ctrl] (dedicated slot 10): Directional Dodge / Roll with i-frames & attack cancel (§8, §15)
         let ctrl_down = self.keys_held.contains(&KeyCode::ControlLeft) || self.keys_held.contains(&KeyCode::ControlRight);
@@ -2763,7 +2756,15 @@ impl EditorApp {
             let cam_f = Vec3::new(self.camera.target.x - self.camera.position.x, 0.0, self.camera.target.z - self.camera.position.z).normalize_or_zero();
             let cam_r = cam_f.cross(Vec3::Y).normalize_or_zero();
             let move_dir = cam_f * wish_z + cam_r * wish_x;
-            if self.action_rpg.combat_ctrl.try_dodge(move_dir, player_fwd, &active_graph) {
+            let dodged = {
+                let graph_ref = if is_armed {
+                    &self.action_rpg.weapon_combo
+                } else {
+                    &self.action_rpg.unarmed_combo
+                };
+                self.action_rpg.combat_ctrl.try_dodge(move_dir, player_fwd, graph_ref)
+            };
+            if dodged {
                 self.action_rpg.melee.prev_weapon_base = None;
                 self.action_rpg.melee.prev_weapon_tip = None;
             }
@@ -2784,20 +2785,25 @@ impl EditorApp {
             9,
             self.keys_held.contains(&KeyCode::KeyK),
         );
+        let active_graph = if is_armed {
+            &self.action_rpg.weapon_combo
+        } else {
+            &self.action_rpg.unarmed_combo
+        };
         let started_node = if !combat_actions_locked && lmb_edge {
             self.action_rpg.combat_ctrl.request_attack(
                 engine_gameplay::advanced_combat::ComboInputKind::LightAttack,
-                &active_graph,
+                active_graph,
             )
         } else if !combat_actions_locked && rmb_edge {
             self.action_rpg.combat_ctrl.request_attack(
                 engine_gameplay::advanced_combat::ComboInputKind::HeavyAttack,
-                &active_graph,
+                active_graph,
             )
         } else {
             None
         };
-        let auto_chained = self.action_rpg.combat_ctrl.tick(dt, &active_graph);
+        let auto_chained = self.action_rpg.combat_ctrl.tick(dt, active_graph);
 
         if let Some(started_id) = started_node.or(auto_chained) {
             if let Some(node) = active_graph.nodes.get(&started_id) {

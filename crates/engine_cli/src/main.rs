@@ -3,6 +3,7 @@
 
 mod bench;
 mod bench_anim;
+mod bench_arch;
 mod bench_bp;
 mod bench_camera;
 mod bench_collision;
@@ -11,6 +12,7 @@ mod bench_physics;
 mod bench_ui;
 mod bench_vfx;
 mod project_scaffold;
+mod validate_projects;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -222,6 +224,11 @@ enum Commands {
     BenchEnv,
     /// Run repeatable Release benchmarks for the Full Rust-to-Node UE5 Blueprint System (Borrow Checker, Codegen, IR VM).
     BenchBp,
+    /// Run repeatable Release Architecture & Subsystem Consolidation benchmarks (ECS, Messaging, Blueprints, Plugins, Hotpaths).
+    BenchArch {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Build a native RedDragonEngine project on disk from a data-driven ProjectBuildSpec JSON.
     BuildProject {
         #[arg(long)]
@@ -246,6 +253,11 @@ enum Commands {
     BuildingAudit {
         #[arg(long)]
         project: String,
+    },
+    /// Create, simulate, reload, and export-verify all 7 independent genre validation projects + on-disk user projects (§9).
+    ValidateProjects {
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -667,6 +679,9 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchBp => {
             bench_bp::run_rust_blueprint_benchmark();
         }
+        Commands::BenchArch { out } => {
+            bench_arch::run_architecture_benchmarks(out.as_deref())?;
+        }
         Commands::BuildProject { spec } => {
             project_scaffold::build_project_from_spec(&spec)?;
         }
@@ -681,6 +696,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BuildingAudit { project } => {
             project_scaffold::audit_project_buildings(&project)?;
+        }
+        Commands::ValidateProjects { out } => {
+            validate_projects::run_independent_projects_validation(out.as_deref())?;
         }
     }
     Ok(())

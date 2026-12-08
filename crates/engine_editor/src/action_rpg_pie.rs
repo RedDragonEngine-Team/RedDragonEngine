@@ -41,7 +41,7 @@ impl PortraitMood {
         match self {
             Self::Normal => "IN ESPLORAZIONE",
             Self::Combat => "IN COMBATTIMENTO",
-            Self::Attack => "ATTACCO METAL",
+            Self::Attack => "ATTACCO IN CORSO",
             Self::Damaged => "COLPITO",
             Self::CriticalHp => "SALUTE CRITICA",
             Self::Skill => "ABILITÀ ATTIVA",
@@ -188,7 +188,7 @@ impl MeleeComboState {
             1 => ("Fendente Destro", 0.34, 0.08, 0.22, 24.0, 0.16, [0.92, 0.88, 1.0]),
             2 => ("Rovescio Sinistro", 0.36, 0.09, 0.24, 28.0, 0.18, [0.85, 0.65, 1.0]),
             3 => ("Fendente Verticale", 0.44, 0.12, 0.29, 42.0, 0.24, [0.68, 0.22, 1.0]),
-            _ => ("Vortice Metal", 0.56, 0.14, 0.40, 64.0, 0.36, [1.0, 0.16, 0.72]),
+            _ => ("Vortice Finale", 0.56, 0.14, 0.40, 64.0, 0.36, [1.0, 0.16, 0.72]),
         }
     }
 
@@ -698,11 +698,11 @@ impl ActionRpgPieState {
     pub fn style_rank_label(&self) -> (StyleRank, &'static str, egui::Color32) {
         let s = self.combo_variety_score;
         if s >= 14.0 {
-            (StyleRank::SSS, "SSS — LEGENDARY METAL", egui::Color32::from_rgb(255, 38, 175))
+            (StyleRank::SSS, "SSS — LEGENDARY", egui::Color32::from_rgb(255, 38, 175))
         } else if s >= 11.0 {
-            (StyleRank::SS, "SS — EXTREME METAL", egui::Color32::from_rgb(212, 58, 255))
+            (StyleRank::SS, "SS — EXTREME", egui::Color32::from_rgb(212, 58, 255))
         } else if s >= 8.0 {
-            (StyleRank::S, "S — METAL", egui::Color32::from_rgb(255, 72, 92))
+            (StyleRank::S, "S — SUPREME", egui::Color32::from_rgb(255, 72, 92))
         } else if s >= 5.5 {
             (StyleRank::A, "A — SAVAGE", egui::Color32::from_rgb(255, 168, 42))
         } else if s >= 3.5 {
@@ -844,7 +844,7 @@ impl ActionRpgPieState {
             return None;
         }
         if self.progression.energy < ab.energy_cost {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Furia insufficiente!", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Energia insufficiente!", CombatTextKind::Blocked, 0.9);
             return None;
         }
         if self.combat_ctrl.stamina < ab.stamina_cost {
@@ -1529,7 +1529,7 @@ impl ActionRpgPieState {
                     hovered_tooltip = Some((
                         sr.center_top(),
                         ab.display_name.clone(),
-                        format!("Abilità Metal • Impatto {:.0} • Raggio/Arco attivo", ab.base_damage),
+                        format!("Abilità Speciale • Impatto {:.0} • Raggio/Arco attivo", ab.base_damage),
                         ab.base_damage,
                         ab.energy_cost,
                         ab.cooldown_s,
@@ -1549,7 +1549,7 @@ impl ActionRpgPieState {
                 painter.text(tr_box.min + egui::vec2(10.0, 6.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(11.8), MetalAnimePalette::WHITE);
                 painter.text(egui::pos2(tr_box.right() - 10.0, tr_box.top() + 7.0), egui::Align2::RIGHT_TOP, key, egui::FontId::proportional(9.5), MetalAnimePalette::GOLD);
                 painter.text(tr_box.min + egui::vec2(10.0, 24.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(9.2), MetalAnimePalette::SILVER);
-                painter.text(tr_box.min + egui::vec2(10.0, 56.0), egui::Align2::LEFT_TOP, format!("DANNO {:.0}  •  FURIA {:.0}  •  CD {:.1}s", dmg, en, cd_s), egui::FontId::proportional(9.5), MetalAnimePalette::CYAN);
+                painter.text(tr_box.min + egui::vec2(10.0, 56.0), egui::Align2::LEFT_TOP, format!("DANNO {:.0}  •  ENERGIA {:.0}  •  CD {:.1}s", dmg, en, cd_s), egui::FontId::proportional(9.5), MetalAnimePalette::CYAN);
             }
         }
 
@@ -2136,7 +2136,7 @@ impl ActionRpgPieState {
                 ui.text_edit_singleline(&mut self.full_map.search_query);
                 ui.checkbox(&mut self.full_map.show_buildings, "Edifici");
                 ui.checkbox(&mut self.full_map.show_roads, "Strade e Ferrovie");
-                ui.checkbox(&mut self.full_map.show_pois, "Fermate AMAT / POI");
+                ui.checkbox(&mut self.full_map.show_pois, "Fermate Trasporto / POI");
                 ui.checkbox(&mut self.full_map.show_non_playable, "Aree vettoriali extra-3D");
                 if ui.button("Centra sul Giocatore").clicked() {
                     self.full_map.pan_xz = [player_pos.x, player_pos.z];

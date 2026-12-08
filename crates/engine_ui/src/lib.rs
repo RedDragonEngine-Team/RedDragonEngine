@@ -294,9 +294,8 @@ pub struct UiTree {
 impl UiTree {
     pub fn new() -> Self {
         let mut t = Self::default();
-        t.data.floats.insert("player.hp".into(), 85.0);
-        t.data.floats.insert("player.stamina".into(), 72.0);
-        t.data.floats.insert("horror.sanity".into(), 94.0);
+        t.data.floats.insert("player.hp".into(), 100.0);
+        t.data.floats.insert("player.stamina".into(), 100.0);
         t
     }
 

@@ -291,15 +291,7 @@ pub fn build_articulated_vehicle_part_mesh(
 }
 
 pub(crate) fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
-    if let Some(pivot) = part.articulation.as_ref().and_then(|art| art.pivot_local) {
-        if pivot.iter().all(|coordinate| coordinate.is_finite()) {
-            return pivot;
-        }
-    }
-    let axis = part.articulation.as_ref().map(|art| art.axis).unwrap_or([0.0; 3]);
-    engine_gameplay::vehicle_hierarchy::infer_vehicle_part_pivot(
-        part.category, part.local_offset, part.dimensions, axis,
-    )
+    engine_gameplay::vehicle_hierarchy::articulation_pivot(part)
 }
 
 /// Writes the 4 deliverable `.json` prefabs and pre-cooked multi-LOD `.rpak` packages into `assets_dir`.
@@ -345,9 +337,9 @@ impl VehicleEditorState {
         let articulation_dt = ctx.input(|input| input.unstable_dt).clamp(0.0, 0.1);
         self.prefab.step_articulations(articulation_dt);
         if !self.library_cooked {
-            let dir = Path::new("assets/vehicles");
+            let dir = Path::new("Saved/DDC/vehicles");
             if let Ok(cnt) = cook_vehicle_asset_library(dir) {
-                self.status_line = format!("Cooked {cnt} vehicle prefabs + multi-LOD .rpak packages in assets/vehicles/");
+                self.status_line = format!("Cooked {cnt} vehicle prefabs + multi-LOD .rpak packages in Saved/DDC/vehicles/");
             }
             self.library_cooked = true;
         }

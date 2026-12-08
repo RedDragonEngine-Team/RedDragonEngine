@@ -1,13 +1,22 @@
 //! Real On-Disk Project System (UE5 `.uproject`-style `projects/<Name>/<Name>.eproj.json`).
-//! Manages creating projects on disk, scanning existing projects, and managing real dynamic
-//! `Content/` folders (no hardcoded folder lists).
+//! Manages creating projects on disk, scanning existing projects, optional plugin allowlists,
+//! and real dynamic `Content/` folders with an automatic TTL + mutation-invalidated VFS cache
+//! so UI drawers never block the main thread on per-frame `std::fs::read_dir` syscalls.
 
 use chrono::{DateTime, Utc};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 pub const PROJECTS_ROOT: &str = "projects";
+
+fn content_folder_cache() -> &'static Mutex<HashMap<PathBuf, (Instant, Vec<String>)>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Vec<String>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectManifest {
@@ -17,6 +26,10 @@ pub struct ProjectManifest {
     pub level_name: String,
     pub created_at: DateTime<Utc>,
     pub last_saved_at: DateTime<Utc>,
+    /// Optional explicit plugin allowlist (`Some(vec![])` = zero optional plugins!).
+    /// When `None`, default enabled plugins run.
+    #[serde(default)]
+    pub enabled_plugins: Option<Vec<String>>,
     /// Custom UE5 folder tint colors (`folder_name -> [r, g, b]`).
     #[serde(default)]
     pub folder_colors: HashMap<String, [u8; 3]>,
@@ -39,10 +52,16 @@ impl ProjectManifest {
             retro_ps1,
             created_at: now,
             last_saved_at: now,
+            enabled_plugins: None,
             folder_colors: HashMap::new(),
             favorite_folders: Vec::new(),
             custom_root_dir: None,
         }
+    }
+
+    pub fn with_enabled_plugins(mut self, plugins: Vec<String>) -> Self {
+        self.enabled_plugins = Some(plugins);
+        self
     }
 
     pub fn project_dir(&self) -> PathBuf {
@@ -73,10 +92,16 @@ impl ProjectManifest {
         self.saved_dir().join("classes.json")
     }
 
+    /// Invalidates cached `Content/` folder tree for this project so the next query refreshes from disk.
+    pub fn invalidate_content_cache(&self) {
+        content_folder_cache().lock().remove(&self.content_dir());
+    }
+
     /// Creates the project directory structure (`projects/<Name>/Content`, `Saved`, and manifest).
     pub fn init_on_disk(&mut self) -> anyhow::Result<()> {
         std::fs::create_dir_all(self.content_dir())?;
         std::fs::create_dir_all(self.saved_dir())?;
+        self.invalidate_content_cache();
         self.save_manifest()
     }
 
@@ -94,6 +119,7 @@ impl ProjectManifest {
         if let Some(parent) = manifest_file.parent() {
             m.custom_root_dir = Some(parent.to_path_buf());
         }
+        m.invalidate_content_cache();
         Ok(m)
     }
 
@@ -129,46 +155,46 @@ impl ProjectManifest {
     }
 
     /// Lists ALL dynamic user-created folders recursively inside `projects/<Name>/Content/`
-    /// as canonical `/`-separated relative paths (e.g. `"Characters"`, `"Characters/Enemies"`).
+    /// as canonical `/`-separated relative paths, served from an automatic 1.5s TTL + mutation-invalidated cache!
     pub fn list_content_folders(&self) -> Vec<String> {
         let root = self.content_dir();
+        const CACHE_TTL: Duration = Duration::from_millis(1500);
+        {
+            let cache = content_folder_cache().lock();
+            if let Some((ts, cached)) = cache.get(&root) {
+                if ts.elapsed() < CACHE_TTL {
+                    return cached.clone();
+                }
+            }
+        }
         let mut folders = Vec::new();
         collect_folders_recursive(&root, "", &mut folders);
         folders.sort();
+        content_folder_cache()
+            .lock()
+            .insert(root, (Instant::now(), folders.clone()));
         folders
     }
 
-    /// Lists ONLY the direct child subfolders of `parent_rel` (pass `""` or `"All Content"` for root).
+    /// Lists ONLY the direct child subfolders of `parent_rel` (pass `""` or `"All Content"` for root),
+    /// derived from the cached recursive folder index (zero extra `read_dir` syscalls per frame!).
     pub fn list_child_folders(&self, parent_rel: &str) -> Vec<String> {
         let parent_clean = if parent_rel.is_empty() || parent_rel == "All Content" {
             String::new()
         } else {
             sanitize_rel_folder_path(parent_rel)
         };
-        let target_dir = if parent_clean.is_empty() {
-            self.content_dir()
+        let all = self.list_content_folders();
+        if parent_clean.is_empty() {
+            all.into_iter().filter(|f| !f.contains('/')).collect()
         } else {
-            self.content_dir().join(&parent_clean)
-        };
-        let Ok(entries) = std::fs::read_dir(&target_dir) else {
-            return Vec::new();
-        };
-        let mut children = Vec::new();
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
-                    let rel = if parent_clean.is_empty() {
-                        name.to_string()
-                    } else {
-                        format!("{}/{}", parent_clean, name)
-                    };
-                    children.push(rel);
-                }
-            }
+            let prefix = format!("{}/", parent_clean);
+            all.into_iter()
+                .filter(|f| {
+                    f.starts_with(&prefix) && !f[prefix.len()..].contains('/')
+                })
+                .collect()
         }
-        children.sort();
-        children
     }
 
     /// Creates a new folder (or deeply nested path like `"Characters/Enemies/Bosses"`) inside `Content/`.
@@ -178,6 +204,7 @@ impl ProjectManifest {
             anyhow::bail!("Folder name cannot be empty");
         }
         std::fs::create_dir_all(self.content_dir().join(&clean))?;
+        self.invalidate_content_cache();
         Ok(clean)
     }
 
@@ -205,6 +232,7 @@ impl ProjectManifest {
         if created.is_empty() {
             anyhow::bail!("Folder name cannot be empty");
         }
+        self.invalidate_content_cache();
         Ok(created)
     }
 
@@ -216,7 +244,6 @@ impl ProjectManifest {
         if old_clean.is_empty() || new_input.is_empty() {
             return Ok(old_clean);
         }
-        // If new input has no '/', keep the same parent directory and rename only the leaf segment.
         let new_clean = if !new_input.contains('/') {
             if let Some((parent, _)) = old_clean.rsplit_once('/') {
                 format!("{}/{}", parent, new_input)
@@ -241,8 +268,8 @@ impl ProjectManifest {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::rename(&src, &dst)?;
+        self.invalidate_content_cache();
 
-        // Cascade folder_colors for self + descendants
         let old_prefix = format!("{}/", old_clean);
         let new_prefix = format!("{}/", new_clean);
         let keys: Vec<String> = self
@@ -281,6 +308,7 @@ impl ProjectManifest {
         if target.exists() && target.is_dir() {
             std::fs::remove_dir_all(target)?;
         }
+        self.invalidate_content_cache();
         let prefix = format!("{}/", clean);
         self.folder_colors.retain(|k, _| k != &clean && !k.starts_with(&prefix));
         self.favorite_folders.retain(|f| f != &clean && !f.starts_with(&prefix));
@@ -361,7 +389,6 @@ mod tests {
 
         proj.create_content_folder("MyCharacters").unwrap();
         proj.create_content_folder("MyBlueprints").unwrap();
-        // Nested subfolders + batch creation
         let batch = proj.create_subfolders_batch("MyCharacters", "Enemies/Zombies, Heroes").unwrap();
         assert_eq!(batch, vec!["MyCharacters/Enemies/Zombies", "MyCharacters/Heroes"]);
         assert_eq!(proj.list_child_folders("MyCharacters"), vec!["MyCharacters/Enemies", "MyCharacters/Heroes"]);

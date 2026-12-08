@@ -67,7 +67,7 @@ impl PrefabLibrary {
     pub fn with_defaults() -> Self {
         let mut lib = Self::default();
         lib.insert(Prefab::from_entity(
-            "PF_StreetLamp_Palermo",
+            "PF_UrbanStreetLamp",
             "City",
             &Entity::new("StreetLamp")
                 .with_transform(Transform {
@@ -79,9 +79,9 @@ impl PrefabLibrary {
                 .with_tag("CityProp"),
         ));
         lib.insert(Prefab::from_entity(
-            "PF_HorrorCrate",
+            "PF_WoodenCrate",
             "Props",
-            &Entity::new("HorrorCrate")
+            &Entity::new("WoodenCrate")
                 .with_mesh("cube", "wood")
                 .with_tag("Prop"),
         ));
@@ -98,6 +98,14 @@ impl PrefabLibrary {
                 .with_tag("Prop"),
         ));
         lib
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Prefab> {
+        self.prefabs.get(name).or_else(|| match name {
+            "PF_StreetLamp_Palermo" => self.prefabs.get("PF_UrbanStreetLamp"),
+            "PF_HorrorCrate" => self.prefabs.get("PF_WoodenCrate"),
+            _ => None,
+        })
     }
 
     pub fn insert(&mut self, prefab: Prefab) {

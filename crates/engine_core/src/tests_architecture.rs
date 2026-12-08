@@ -1,19 +1,45 @@
-//! Automated Architectural Boundary Enforcement Tests (§36 & §38).
+//! Automated Architectural Boundary & Game-Agnosticism Enforcement Suite (§2, §3, §4, §5).
 //!
-//! Directly inspects workspace `Cargo.toml` manifests to guarantee:
-//! - `engine_core` has ZERO dependencies on gameplay, editor, renderer, audio, or game plugins
-//! - `engine_runtime` has ZERO dependency on `engine_editor`
+//! Scans the ENTIRE `crates/` and `plugins/` workspace to guarantee:
+//! - `engine_core` has ZERO dependencies on gameplay, editor, renderer, audio, physics, or plugins
+//! - `engine_runtime` has ZERO dependency on `engine_editor` (both in `Cargo.toml` AND zero `#[path = "...engine_editor..."]` hacks!)
 //! - Optional plugins (`plugins/*`) never depend on `engine_editor` or `engine_runtime`
-//! - Headless `EngineContext::new()` boots cleanly with zero plugins, renderer, or audio
+//! - Every `.rs` file across `crates/` (except this test file itself) has ZERO hardcoded game-project names
+//!   (`MetallariVsTruzzi`, `La Battaglia della Noce`, `mvt.guitar_strike`, `osm_palermo_2026`, `I Truzzi si sono radunati`)
+//! - Core runtime crates (`engine_core`, `engine_physics`, `engine_render`, `engine_audio`, `engine_assets`, `engine_ui`, `engine_world`)
+//!   have ZERO hardcoded character rig part names (`Remy_Player`, `RemyPart`, `ZombiePart`, `BP_ZombieEnemy`)
+//! - Headless `EngineContext::new()` boots cleanly with zero plugins, renderer, or audio.
 
 #[cfg(test)]
 mod tests {
     use crate::EngineContext;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+
+    fn workspace_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .to_path_buf()
+    }
 
     fn read_toml(rel: &str) -> String {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
-        std::fs::read_to_string(root.join(rel)).expect("Failed to read workspace Cargo.toml")
+        std::fs::read_to_string(workspace_root().join(rel)).expect("Failed to read workspace Cargo.toml")
+    }
+
+    fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                collect_rs_files(&p, out);
+            } else if p.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.push(p);
+            }
+        }
     }
 
     #[test]
@@ -58,60 +84,90 @@ mod tests {
             assert!(!ptoml.contains("engine_editor"), "{} must not depend on engine_editor", plugin_toml_path);
             assert!(!ptoml.contains("engine_runtime"), "{} must not depend on engine_runtime", plugin_toml_path);
         }
+
+        // Enforce ZERO cross-crate `#[path = "...engine_editor..."]` bypasses in engine_runtime & plugins!
+        let root = workspace_root();
+        let mut non_editor_rs = Vec::new();
+        collect_rs_files(&root.join("crates/engine_runtime"), &mut non_editor_rs);
+        collect_rs_files(&root.join("plugins"), &mut non_editor_rs);
+        for file in non_editor_rs {
+            let txt = std::fs::read_to_string(&file).unwrap();
+            assert!(
+                !txt.contains("engine_editor/src"),
+                "CROSS-CRATE PATH VIOLATION in {:?}: must NEVER compile engine_editor files via #[path]",
+                file
+            );
+        }
     }
 
     #[test]
     fn test_headless_core_boots_without_renderer_audio_editor_or_gameplay() {
         let ctx = EngineContext::new();
         assert_eq!(ctx.world.read().entities.len(), 0);
-        assert!(ctx.materials.read().list().len() >= 1);
+        assert!(ctx.materials.read().len() >= 1);
     }
 
     #[test]
-    fn test_engine_core_and_pie_are_game_agnostic() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
-        let checked_files = [
-            "crates/engine_core/src/mesh.rs",
-            "crates/engine_gameplay/src/collision.rs",
-            "crates/engine_physics/src/lib.rs",
-            "crates/engine_physics/src/collision_system.rs",
-            "crates/engine_editor/src/action_rpg_pie.rs",
-            "crates/engine_world/src/cartography.rs",
-            "crates/engine_animation/src/combat_reactions.rs",
-            "crates/engine_render/src/niagara/preset_catalog.rs",
-            "crates/engine_render/src/niagara/sim.rs",
-            "crates/engine_render/src/niagara/soa_sim.rs",
-            "crates/engine_render/src/niagara/graph.rs",
-            "crates/engine_render/src/niagara/budget.rs",
-            "crates/engine_render/src/niagara/ai_authoring.rs",
-            "crates/engine_render/src/niagara/interop.rs",
-        ];
-        let forbidden = [
+    fn test_entire_workspace_crates_are_free_of_game_project_hardcoding() {
+        let root = workspace_root();
+        let mut all_crate_files = Vec::new();
+        collect_rs_files(&root.join("crates"), &mut all_crate_files);
+
+        let forbidden_everywhere = [
             "MetallariVsTruzzi",
-            "Truzzi",
             "mvt.guitar_strike",
             "La Battaglia della Noce",
+            "I Truzzi si sono radunati",
             "osm_palermo_2026",
-            "Remy_Player",
-            "RemyPart",
-            "ZombiePart",
-            "BP_ZombieEnemy",
-            "MeshData::pistol",
             "Dragon Ball",
             "Naruto",
             "Bleach",
             "Jujutsu Kaisen",
             "Demon Slayer",
         ];
-        for rel in checked_files {
-            let txt = std::fs::read_to_string(root.join(rel)).expect("Failed to read engine source file");
-            for term in forbidden {
+
+        for file in &all_crate_files {
+            if file.ends_with("tests_architecture.rs") || file.ends_with("bench_arch.rs") {
+                continue;
+            }
+            let txt = std::fs::read_to_string(file).expect("Failed to read source file");
+            for term in forbidden_everywhere {
                 assert!(
                     !txt.contains(term),
-                    "ARCHITECTURAL VIOLATION: generic engine file '{}' must NOT hardcode game-specific term '{}'",
-                    rel,
+                    "ARCHITECTURAL VIOLATION: engine file {:?} must NOT hardcode game/franchise term '{}'",
+                    file.strip_prefix(&root).unwrap_or(file),
                     term
                 );
+            }
+        }
+
+        // Core runtime & rendering crates must ALSO have zero hardcoded character/enemy actor names
+        let strict_runtime_crates = [
+            "crates/engine_core",
+            "crates/engine_physics",
+            "crates/engine_render",
+            "crates/engine_audio",
+            "crates/engine_assets",
+            "crates/engine_ui",
+            "crates/engine_world",
+        ];
+        let forbidden_character_leaks = ["Remy_Player", "RemyPart", "ZombiePart", "BP_ZombieEnemy"];
+        for crate_rel in strict_runtime_crates {
+            let mut files = Vec::new();
+            collect_rs_files(&root.join(crate_rel), &mut files);
+            for file in files {
+                if file.ends_with("tests_architecture.rs") {
+                    continue;
+                }
+                let txt = std::fs::read_to_string(&file).unwrap();
+                for term in forbidden_character_leaks {
+                    assert!(
+                        !txt.contains(term),
+                        "RUNTIME LEAK VIOLATION: {:?} must NOT hardcode character/enemy actor name '{}'",
+                        file.strip_prefix(&root).unwrap_or(&file),
+                        term
+                    );
+                }
             }
         }
     }

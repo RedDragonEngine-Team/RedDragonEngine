@@ -1223,10 +1223,11 @@ impl Material {
     }
 }
 
-/// Central material library supporting deduplication and fast lookup by name or UUID.
+/// Central material library supporting deduplication, revision tracking, and fast lookup by name.
 #[derive(Default)]
 pub struct MaterialLibrary {
     materials: HashMap<String, Material>,
+    revision: u64,
 }
 
 impl MaterialLibrary {
@@ -1284,7 +1285,23 @@ impl MaterialLibrary {
         lib
     }
 
+    #[inline]
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.materials.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.materials.is_empty()
+    }
+
     pub fn insert(&mut self, mat: Material) {
+        self.revision = self.revision.wrapping_add(1);
         self.materials.insert(mat.name.clone(), mat);
     }
 
@@ -1293,11 +1310,18 @@ impl MaterialLibrary {
     }
 
     pub fn get_mut(&mut self, name: &str) -> Option<&mut Material> {
+        if self.materials.contains_key(name) {
+            self.revision = self.revision.wrapping_add(1);
+        }
         self.materials.get_mut(name)
     }
 
     pub fn remove(&mut self, name: &str) -> Option<Material> {
-        self.materials.remove(name)
+        let removed = self.materials.remove(name);
+        if removed.is_some() {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
     }
 
     pub fn list(&self) -> Vec<&Material> {

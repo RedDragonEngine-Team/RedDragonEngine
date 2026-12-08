@@ -3,8 +3,51 @@
 use super::*;
 
 impl BlueprintGraph {
+    pub fn invalidate_compiled_cache(&mut self) {
+        self.compiled_cache.built_for = None;
+    }
+
+    fn ensure_compiled_cache(&mut self) {
+        let sig = (self.nodes.len(), self.links.len());
+        if self.compiled_cache.built_for == Some(sig) {
+            return;
+        }
+        let mut cache = CompiledGraphCache {
+            built_for: Some(sig),
+            tick_nodes: Vec::new(),
+            begin_play_nodes: Vec::new(),
+            timer_nodes: Vec::new(),
+            outgoing_exec: HashMap::with_capacity(self.nodes.len()),
+            incoming_data: HashMap::with_capacity(self.nodes.len()),
+        };
+        for n in self.nodes.values() {
+            match n.kind {
+                BlueprintNodeKind::EventTick => cache.tick_nodes.push(n.id),
+                BlueprintNodeKind::EventBeginPlay => cache.begin_play_nodes.push(n.id),
+                BlueprintNodeKind::EventTimer { interval, .. } => {
+                    cache.timer_nodes.push((n.id, interval.max(0.05)));
+                }
+                _ => {}
+            }
+        }
+        for l in &self.links {
+            cache
+                .outgoing_exec
+                .entry(l.from_node)
+                .or_default()
+                .push((l.from_pin.clone(), l.to_node, l.to_pin.clone()));
+            cache
+                .incoming_data
+                .entry(l.to_node)
+                .or_default()
+                .push((l.to_pin.clone(), l.from_node, l.from_pin.clone()));
+        }
+        self.compiled_cache = cache;
+    }
+
     pub fn execute_event(&mut self, event_name: &str, dt: f32, ctx: &EngineContext) {
-        let _guard = ctx.profiler.scope("blueprint.execute", "Scripting");
+        self.ensure_compiled_cache();
+        self.pure_memo.clear();
         self.last_dt = dt;
         if event_name == "Tick" {
             self.last_executed.clear();
@@ -13,80 +56,82 @@ impl BlueprintGraph {
                 *rem = (*rem - dt).max(0.0);
             }
             // Advance stateful Delay timers
-            let mut completed_delays = Vec::new();
-            for (&nid, rem) in &mut self.active_delays {
-                *rem -= dt;
-                if *rem <= 0.0 {
-                    completed_delays.push(nid);
+            if !self.active_delays.is_empty() {
+                let mut completed_delays = Vec::new();
+                for (&nid, rem) in &mut self.active_delays {
+                    *rem -= dt;
+                    if *rem <= 0.0 {
+                        completed_delays.push(nid);
+                    }
+                }
+                for nid in completed_delays {
+                    self.active_delays.remove(&nid);
+                    self.last_executed.insert(nid);
+                    let mut steps = 0;
+                    self.exec_from_pin(nid, "completed", dt, ctx, &mut steps);
                 }
             }
-            for nid in completed_delays {
-                self.active_delays.remove(&nid);
-                self.last_executed.insert(nid);
-                let mut steps = 0;
-                self.exec_from_pin(nid, "completed", dt, ctx, &mut steps);
-            }
-            // Advance recurring EventTimer nodes
-            let timers: Vec<(NodeId, f32)> = self
-                .nodes
-                .values()
-                .filter_map(|n| match n.kind {
-                    BlueprintNodeKind::EventTimer { interval, .. } => Some((n.id, interval.max(0.05))),
-                    _ => None,
-                })
-                .collect();
-            for (tid, interval) in timers {
-                let acc = self.timer_accum.entry(tid).or_insert(0.0);
-                *acc += dt;
-                if *acc >= interval {
-                    *acc -= interval;
-                    self.last_executed.insert(tid);
-                    let mut steps = 0;
-                    self.exec_from_pin(tid, "exec_out", dt, ctx, &mut steps);
+            // Advance pre-indexed recurring EventTimer nodes (zero full-node scan!)
+            if !self.compiled_cache.timer_nodes.is_empty() {
+                let timers = self.compiled_cache.timer_nodes.clone();
+                for (tid, interval) in timers {
+                    let acc = self.timer_accum.entry(tid).or_insert(0.0);
+                    *acc += dt;
+                    if *acc >= interval {
+                        *acc -= interval;
+                        self.last_executed.insert(tid);
+                        let mut steps = 0;
+                        self.exec_from_pin(tid, "exec_out", dt, ctx, &mut steps);
+                    }
                 }
             }
         }
 
-        let entry_nodes: Vec<NodeId> = self
-            .nodes
-            .values()
-            .filter(|n| match &n.kind {
-                BlueprintNodeKind::EventBeginPlay => event_name == "BeginPlay",
-                BlueprintNodeKind::EventTick => event_name == "Tick",
-                BlueprintNodeKind::EventOnHook { hook_name } => hook_name == event_name,
-                BlueprintNodeKind::EventCustom { event_name: ename } => ename == event_name,
-                BlueprintNodeKind::EventInputKey { key } => {
-                    event_name.eq_ignore_ascii_case(&format!("Input:{}", key))
-                        || event_name.eq_ignore_ascii_case(key)
-                }
-                BlueprintNodeKind::EventOnOverlap { tag_filter } => {
-                    event_name == "OnOverlap"
-                        || (!tag_filter.is_empty() && event_name == format!("Overlap:{}", tag_filter))
-                }
-                BlueprintNodeKind::EventOnInterfaceMessage {
-                    interface_name,
-                    function_name,
-                } => {
-                    event_name.eq_ignore_ascii_case(&format!("bpi.{}.{}", interface_name, function_name))
-                        || event_name.eq_ignore_ascii_case(function_name)
-                }
-                BlueprintNodeKind::EventOnVfxFinished { tag_filter } => {
-                    event_name == "OnVfxFinished"
-                        || (!tag_filter.is_empty() && event_name == format!("OnVfxFinished:{}", tag_filter))
-                }
-                BlueprintNodeKind::EventOnVfxCollision { tag_filter } => {
-                    event_name == "OnVfxCollision"
-                        || (!tag_filter.is_empty() && event_name == format!("OnVfxCollision:{}", tag_filter))
-                }
-                BlueprintNodeKind::EventOnVfxEvent { event_name: ename } => {
-                    event_name == "OnVfxEvent"
-                        || (!ename.is_empty() && event_name == format!("OnVfxEvent:{}", ename))
-                        || ename == event_name
-                }
-                _ => false,
-            })
-            .map(|n| n.id)
-            .collect();
+        let entry_nodes: Vec<NodeId> = if event_name == "Tick" {
+            self.compiled_cache.tick_nodes.clone()
+        } else if event_name == "BeginPlay" {
+            self.compiled_cache.begin_play_nodes.clone()
+        } else {
+            self.nodes
+                .values()
+                .filter(|n| match &n.kind {
+                    BlueprintNodeKind::EventBeginPlay => event_name == "BeginPlay",
+                    BlueprintNodeKind::EventTick => event_name == "Tick",
+                    BlueprintNodeKind::EventOnHook { hook_name } => hook_name == event_name,
+                    BlueprintNodeKind::EventCustom { event_name: ename } => ename == event_name,
+                    BlueprintNodeKind::EventInputKey { key } => {
+                        event_name.eq_ignore_ascii_case(&format!("Input:{}", key))
+                            || event_name.eq_ignore_ascii_case(key)
+                    }
+                    BlueprintNodeKind::EventOnOverlap { tag_filter } => {
+                        event_name == "OnOverlap"
+                            || (!tag_filter.is_empty() && event_name == format!("Overlap:{}", tag_filter))
+                    }
+                    BlueprintNodeKind::EventOnInterfaceMessage {
+                        interface_name,
+                        function_name,
+                    } => {
+                        event_name.eq_ignore_ascii_case(&format!("bpi.{}.{}", interface_name, function_name))
+                            || event_name.eq_ignore_ascii_case(function_name)
+                    }
+                    BlueprintNodeKind::EventOnVfxFinished { tag_filter } => {
+                        event_name == "OnVfxFinished"
+                            || (!tag_filter.is_empty() && event_name == format!("OnVfxFinished:{}", tag_filter))
+                    }
+                    BlueprintNodeKind::EventOnVfxCollision { tag_filter } => {
+                        event_name == "OnVfxCollision"
+                            || (!tag_filter.is_empty() && event_name == format!("OnVfxCollision:{}", tag_filter))
+                    }
+                    BlueprintNodeKind::EventOnVfxEvent { event_name: ename } => {
+                        event_name == "OnVfxEvent"
+                            || (!ename.is_empty() && event_name == format!("OnVfxEvent:{}", ename))
+                            || ename == event_name
+                    }
+                    _ => false,
+                })
+                .map(|n| n.id)
+                .collect()
+        };
 
         for start in entry_nodes {
             self.last_executed.insert(start);
@@ -99,28 +144,64 @@ impl BlueprintGraph {
         if *steps > 256 {
             return;
         }
-        let targets: Vec<(NodeId, String)> = self
-            .links
-            .iter()
-            .filter(|l| l.from_node == from && l.from_pin == pin)
-            .map(|l| (l.to_node, l.to_pin.clone()))
-            .collect();
+        let mut stack_targets: [(NodeId, &str); 4] = [(NodeId::nil(), ""); 4];
+        let mut count = 0usize;
+        let mut overflow: Vec<(NodeId, String)> = Vec::new();
 
-        for (target, in_pin) in targets {
+        if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
+            if let Some(edges) = self.compiled_cache.outgoing_exec.get(&from) {
+                for (fp, to_n, tp) in edges {
+                    if fp == pin {
+                        overflow.push((*to_n, tp.clone()));
+                    }
+                }
+            }
+        } else {
+            for l in &self.links {
+                if l.from_node == from && l.from_pin == pin {
+                    overflow.push((l.to_node, l.to_pin.clone()));
+                }
+            }
+        }
+        let _ = (&mut stack_targets, &mut count);
+
+        for (target, in_pin) in overflow {
             *steps += 1;
             self.eval_exec_node(target, &in_pin, dt, ctx, steps);
         }
     }
 
     pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
-        let link = self
-            .links
-            .iter()
-            .find(|l| l.to_node == node_id && l.to_pin == pin)?;
-        let src = self.nodes.get(&link.from_node)?;
-        match &src.kind {
-            BlueprintNodeKind::EventTick if link.from_pin == "dt" => Some(json!(self.last_dt)),
-            BlueprintNodeKind::EventOnVfxCollision { .. } if link.from_pin == "hit_location" => {
+        let (from_node, from_pin): (NodeId, &str) = if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
+            let edges = self.compiled_cache.incoming_data.get(&node_id)?;
+            edges
+                .iter()
+                .find(|(tp, _, _)| tp == pin)
+                .map(|(_, fn_id, fp)| (*fn_id, fp.as_str()))?
+        } else {
+            let l = self
+                .links
+                .iter()
+                .find(|l| l.to_node == node_id && l.to_pin == pin)?;
+            (l.from_node, l.from_pin.as_str())
+        };
+        let src = self.nodes.get(&from_node)?;
+        let single_out_cacheable = !matches!(
+            src.kind,
+            BlueprintNodeKind::RandomFloat { .. }
+                | BlueprintNodeKind::RandomInt { .. }
+                | BlueprintNodeKind::BreakVec3
+        );
+        if single_out_cacheable {
+            // Safety: `eval_data_input` is only invoked from `&mut self` (`execute_event` / `eval_exec_node`) on a single thread.
+            let memo = unsafe { &*self.pure_memo.0.get() };
+            if let Some(cached) = memo.get(&from_node) {
+                return Some(cached.clone());
+            }
+        }
+        let computed = match &src.kind {
+            BlueprintNodeKind::EventTick if from_pin == "dt" => Some(json!(self.last_dt)),
+            BlueprintNodeKind::EventOnVfxCollision { .. } if from_pin == "hit_location" => {
                 self.variables.get("__last_vfx_hit_pos").cloned().or_else(|| Some(json!([0.0, 0.0, 0.0])))
             }
             BlueprintNodeKind::ConstFloat(f) => Some(json!(f)),
@@ -288,7 +369,7 @@ impl BlueprintGraph {
             }
             BlueprintNodeKind::BreakVec3 => {
                 let v = self.eval_vec3_input(src.id, "vec", ctx);
-                match link.from_pin.as_str() {
+                match from_pin {
                     "x" => Some(json!(v.x as f64)),
                     "y" => Some(json!(v.y as f64)),
                     "z" => Some(json!(v.z as f64)),
@@ -339,8 +420,15 @@ impl BlueprintGraph {
                 let s = self.eval_string_input(src.id, "a", ctx);
                 Some(json!(s))
             }
-            _ => self.eval_rust_pure_node(src.id, &src.kind, &link.from_pin, ctx),
+            _ => self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx),
+        };
+        if single_out_cacheable {
+            if let Some(ref val) = computed {
+                let memo = unsafe { &mut *self.pure_memo.0.get() };
+                memo.insert(from_node, val.clone());
+            }
         }
+        computed
     }
 
     pub(crate) fn eval_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Vec3 {
@@ -375,7 +463,11 @@ impl BlueprintGraph {
                     .eval_data_input(id, "condition", ctx)
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
+                let before = *steps;
                 self.exec_from_pin(id, if cond { "true" } else { "false" }, dt, ctx, steps);
+                if *steps == before {
+                    self.exec_from_pin(id, if cond { "true_out" } else { "false_out" }, dt, ctx, steps);
+                }
             }
             BlueprintNodeKind::Sequence { count } => {
                 for i in 0..count.max(3) {
@@ -472,12 +564,14 @@ impl BlueprintGraph {
             BlueprintNodeKind::SetVariable { name } => {
                 if let Some(val) = self.eval_data_input(id, "value", ctx) {
                     self.variables.insert(name, val);
+                    self.pure_memo.clear();
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::IncrementVar { name, delta } => {
                 let cur = self.variables.get(&name).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 self.variables.insert(name, json!(cur + delta));
+                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::ArrayPush { array_var } => {
@@ -488,10 +582,12 @@ impl BlueprintGraph {
                 } else {
                     *entry = json!([item]);
                 }
+                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::ArrayClear { array_var } => {
                 self.variables.insert(array_var, json!([]));
+                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::PrintLog { message } => {
@@ -504,46 +600,74 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {
-                ctx.world.write().spawn(
+                let spawned_id = ctx.world.write().spawn(
                     Entity::new(name)
                         .with_transform(Transform::from_xyz(position[0], position[1], position[2]))
                         .with_mesh(mesh, material)
                         .with_tag("BlueprintSpawned"),
                 );
+                ctx.changes
+                    .write()
+                    .mark(spawned_id, engine_core::command::DirtyFlags::GEOMETRY_ALL);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SpawnPrefab { prefab_name, position } => {
-                if let Some(pf) = ctx.prefabs.read().prefabs.get(&prefab_name).cloned() {
-                    pf.spawn_into(&mut ctx.world.write(), Vec3::from_array(position));
+                if let Some(pf) = ctx.prefabs.read().get(&prefab_name).cloned() {
+                    let spawned = pf.spawn_into(&mut ctx.world.write(), Vec3::from_array(position));
+                    let mut ch = ctx.changes.write();
+                    for sid in spawned {
+                        ch.mark(sid, engine_core::command::DirtyFlags::GEOMETRY_ALL);
+                    }
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::DestroyEntity { entity_name } => {
+                let mut removed_id = None;
                 let mut w = ctx.world.write();
                 if let Some(eid) = w.find_by_name(&entity_name).map(|e| e.id) {
                     w.despawn(eid);
+                    removed_id = Some(eid);
                 }
                 drop(w);
+                if let Some(eid) = removed_id {
+                    ctx.changes
+                        .write()
+                        .mark(eid, engine_core::command::DirtyFlags::GEOMETRY_ALL);
+                }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::MoveEntity { entity_name, delta } => {
+                let mut moved_id = None;
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
                     if let Some(e) = world.get_mut(id_ent) {
                         e.transform.position += Vec3::from_array(delta) * dt;
+                        moved_id = Some(id_ent);
                     }
                 }
                 drop(world);
+                if let Some(eid) = moved_id {
+                    ctx.changes
+                        .write()
+                        .mark(eid, engine_core::command::DirtyFlags::TRANSFORM_ALL);
+                }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SetEntityPosition { entity_name, position } => {
+                let mut moved_id = None;
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
                     if let Some(e) = world.get_mut(id_ent) {
                         e.transform.position = Vec3::from_array(position);
+                        moved_id = Some(id_ent);
                     }
                 }
                 drop(world);
+                if let Some(eid) = moved_id {
+                    ctx.changes
+                        .write()
+                        .mark(eid, engine_core::command::DirtyFlags::TRANSFORM_ALL);
+                }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::RotateEntityYaw { entity_name, degrees_per_sec } => {
@@ -636,12 +760,15 @@ impl BlueprintGraph {
                             continue;
                         }
                         if e.class_name == "PlayerStart"
-                            || e.tags.iter().any(|t| t == "Player" || t == "RemyPart" || t == "PlayerStart")
+                            || e.tags.iter().any(|t| {
+                                t == "Player" || t == "CharacterVisual" || t == "PlayerStart"
+                            })
                         {
                             continue;
                         }
                         let is_enemy_root = e.tags.iter().any(|t| t == "Enemy")
-                            && !e.tags.iter().any(|x| x == "ZombiePart");
+                            && e.parent.is_none()
+                            && !e.tags.iter().any(|x| x == "CharacterVisual");
                         if e.mesh.is_none() && !is_enemy_root {
                             continue;
                         }

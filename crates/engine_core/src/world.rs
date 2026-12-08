@@ -1,14 +1,18 @@
-//! Modular Entity-Component-Property World with decoupled communication.
+//! Modular Entity-Component-Property World with O(1) Secondary Indexes,
+//! Cached Hierarchical World Matrices, Typed Dense ECS Storage & Copy-on-Write Undo.
 
+use crate::ecs::{EntityHandle, GenerationalEntityAllocator, TypedComponentRegistry};
 use glam::{Mat4, Quat, Vec3};
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub type EntityId = Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Transform {
     pub position: Vec3,
     pub rotation: Quat,
@@ -33,10 +37,12 @@ impl Transform {
         }
     }
 
+    #[inline]
     pub fn matrix(&self) -> Mat4 {
         Mat4::from_scale_rotation_translation(self.scale, self.rotation, self.position)
     }
 
+    #[inline]
     pub fn forward(&self) -> Vec3 {
         self.rotation * -Vec3::Z
     }
@@ -256,17 +262,261 @@ impl Entity {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Internal O(1) secondary lookup & hierarchical transform cache (`#[serde(skip)]`).
+#[derive(Default)]
+struct WorldAccel {
+    built: bool,
+    indexed_len: usize,
+    by_name: HashMap<String, Vec<EntityId>>,
+    by_tag: HashMap<String, Vec<EntityId>>,
+    indexed_name_of: HashMap<EntityId, String>,
+    indexed_tags_of: HashMap<EntityId, Vec<String>>,
+    indexed_parent_of: HashMap<EntityId, Option<EntityId>>,
+    children_of: HashMap<EntityId, Vec<EntityId>>,
+    world_matrices: HashMap<EntityId, Mat4>,
+    dirty_entities: Vec<EntityId>,
+    dirty_set: HashSet<EntityId>,
+}
+
+impl WorldAccel {
+    fn clear(&mut self) {
+        self.built = false;
+        self.indexed_len = 0;
+        self.by_name.clear();
+        self.by_tag.clear();
+        self.indexed_name_of.clear();
+        self.indexed_tags_of.clear();
+        self.indexed_parent_of.clear();
+        self.children_of.clear();
+        self.world_matrices.clear();
+        self.dirty_entities.clear();
+        self.dirty_set.clear();
+    }
+
+    fn rebuild_full(&mut self, entities: &BTreeMap<EntityId, Entity>) {
+        self.clear();
+        let cap = entities.len();
+        self.by_name.reserve(cap);
+        self.indexed_name_of.reserve(cap);
+        self.indexed_tags_of.reserve(cap);
+        self.indexed_parent_of.reserve(cap);
+        self.world_matrices.reserve(cap);
+
+        for (&id, ent) in entities {
+            self.by_name.entry(ent.name.clone()).or_default().push(id);
+            self.indexed_name_of.insert(id, ent.name.clone());
+            let mut tvec = Vec::with_capacity(ent.tags.len());
+            for tag in &ent.tags {
+                self.by_tag.entry(tag.clone()).or_default().push(id);
+                tvec.push(tag.clone());
+            }
+            self.indexed_tags_of.insert(id, tvec);
+            self.indexed_parent_of.insert(id, ent.parent);
+            if let Some(pid) = ent.parent {
+                self.children_of.entry(pid).or_default().push(id);
+            }
+        }
+        self.indexed_len = cap;
+        self.built = true;
+    }
+
+    fn insert_entity(&mut self, ent: &Entity) {
+        if !self.built {
+            return;
+        }
+        let id = ent.id;
+        self.by_name.entry(ent.name.clone()).or_default().push(id);
+        self.indexed_name_of.insert(id, ent.name.clone());
+        let mut tvec = Vec::with_capacity(ent.tags.len());
+        for tag in &ent.tags {
+            self.by_tag.entry(tag.clone()).or_default().push(id);
+            tvec.push(tag.clone());
+        }
+        self.indexed_tags_of.insert(id, tvec);
+        self.indexed_parent_of.insert(id, ent.parent);
+        if let Some(pid) = ent.parent {
+            self.children_of.entry(pid).or_default().push(id);
+        }
+        self.world_matrices.remove(&id);
+        self.indexed_len += 1;
+    }
+
+    fn remove_entity(&mut self, id: EntityId) {
+        if !self.built {
+            return;
+        }
+        if let Some(old_name) = self.indexed_name_of.remove(&id) {
+            if let Some(v) = self.by_name.get_mut(&old_name) {
+                v.retain(|&x| x != id);
+                if v.is_empty() {
+                    self.by_name.remove(&old_name);
+                }
+            }
+        }
+        if let Some(old_tags) = self.indexed_tags_of.remove(&id) {
+            for t in old_tags {
+                if let Some(v) = self.by_tag.get_mut(&t) {
+                    v.retain(|&x| x != id);
+                    if v.is_empty() {
+                        self.by_tag.remove(&t);
+                    }
+                }
+            }
+        }
+        if let Some(Some(old_parent)) = self.indexed_parent_of.remove(&id) {
+            if let Some(ch) = self.children_of.get_mut(&old_parent) {
+                ch.retain(|&x| x != id);
+            }
+        }
+        self.invalidate_matrix_subtree(id);
+        self.children_of.remove(&id);
+        self.dirty_set.remove(&id);
+        self.indexed_len = self.indexed_len.saturating_sub(1);
+    }
+
+    fn mark_entity_dirty(&mut self, id: EntityId) {
+        if self.built && self.dirty_set.insert(id) {
+            self.dirty_entities.push(id);
+        }
+    }
+
+    fn invalidate_matrix_subtree(&mut self, root: EntityId) {
+        let mut stack = vec![root];
+        let mut guard = 0usize;
+        while let Some(curr) = stack.pop() {
+            self.world_matrices.remove(&curr);
+            if guard < 4096 {
+                if let Some(children) = self.children_of.get(&curr) {
+                    stack.extend(children.iter().copied());
+                }
+            }
+            guard += 1;
+        }
+    }
+
+    fn flush_dirty(&mut self, entities: &BTreeMap<EntityId, Entity>) {
+        if !self.built || self.indexed_len != entities.len() {
+            self.rebuild_full(entities);
+            return;
+        }
+        if self.dirty_entities.is_empty() {
+            return;
+        }
+        let dirty = std::mem::take(&mut self.dirty_entities);
+        self.dirty_set.clear();
+
+        for id in dirty {
+            let Some(ent) = entities.get(&id) else {
+                continue;
+            };
+            // 1. Check if name changed
+            let name_changed = self
+                .indexed_name_of
+                .get(&id)
+                .map(|n| n != &ent.name)
+                .unwrap_or(true);
+            if name_changed {
+                if let Some(old_name) = self.indexed_name_of.insert(id, ent.name.clone()) {
+                    if let Some(v) = self.by_name.get_mut(&old_name) {
+                        v.retain(|&x| x != id);
+                    }
+                }
+                self.by_name.entry(ent.name.clone()).or_default().push(id);
+            }
+
+            // 2. Check if tags changed
+            let tags_changed = self
+                .indexed_tags_of
+                .get(&id)
+                .map(|old_t| old_t.len() != ent.tags.len() || old_t.iter().any(|t| !ent.tags.contains(t)))
+                .unwrap_or(true);
+            if tags_changed {
+                if let Some(old_tags) = self.indexed_tags_of.remove(&id) {
+                    for t in old_tags {
+                        if let Some(v) = self.by_tag.get_mut(&t) {
+                            v.retain(|&x| x != id);
+                        }
+                    }
+                }
+                let mut tvec = Vec::with_capacity(ent.tags.len());
+                for tag in &ent.tags {
+                    self.by_tag.entry(tag.clone()).or_default().push(id);
+                    tvec.push(tag.clone());
+                }
+                self.indexed_tags_of.insert(id, tvec);
+            }
+
+            // 3. Check if parent changed
+            let old_parent = self.indexed_parent_of.get(&id).copied().flatten();
+            if old_parent != ent.parent {
+                if let Some(op) = old_parent {
+                    if let Some(ch) = self.children_of.get_mut(&op) {
+                        ch.retain(|&x| x != id);
+                    }
+                }
+                if let Some(np) = ent.parent {
+                    self.children_of.entry(np).or_default().push(id);
+                }
+                self.indexed_parent_of.insert(id, ent.parent);
+            }
+
+            // 4. Always invalidate world matrix for this entity and its descendants
+            self.invalidate_matrix_subtree(id);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct World {
     pub level_name: String,
     pub entities: BTreeMap<EntityId, Entity>,
+    #[serde(skip)]
+    pub handles: GenerationalEntityAllocator,
+    #[serde(skip)]
+    pub typed_components: TypedComponentRegistry,
+    #[serde(skip)]
+    accel: RwLock<WorldAccel>,
+    #[serde(skip)]
+    revision_counter: u64,
+    #[serde(skip)]
+    entity_revisions: HashMap<EntityId, u64>,
+}
+
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("World")
+            .field("level_name", &self.level_name)
+            .field("entity_count", &self.entities.len())
+            .finish()
+    }
+}
+
+impl Clone for World {
+    fn clone(&self) -> Self {
+        Self {
+            level_name: self.level_name.clone(),
+            entities: self.entities.clone(),
+            handles: self.handles.clone(),
+            typed_components: TypedComponentRegistry::default(),
+            accel: RwLock::new(WorldAccel::default()),
+            revision_counter: self.revision_counter,
+            entity_revisions: self.entity_revisions.clone(),
+        }
+    }
 }
 
 impl Default for World {
     fn default() -> Self {
+        let mut accel = WorldAccel::default();
+        accel.built = true;
         Self {
             level_name: "MainLevel".into(),
             entities: BTreeMap::new(),
+            handles: GenerationalEntityAllocator::default(),
+            typed_components: TypedComponentRegistry::default(),
+            accel: RwLock::new(accel),
+            revision_counter: 1,
+            entity_revisions: HashMap::new(),
         }
     }
 }
@@ -275,51 +525,242 @@ impl World {
     pub fn new(level_name: impl Into<String>) -> Self {
         Self {
             level_name: level_name.into(),
-            entities: BTreeMap::new(),
+            ..Self::default()
         }
+    }
+
+    #[inline]
+    fn bump_entity_revision(&mut self, id: EntityId) -> u64 {
+        self.revision_counter = self.revision_counter.wrapping_add(1).max(1);
+        self.entity_revisions.insert(id, self.revision_counter);
+        self.revision_counter
+    }
+
+    #[inline]
+    pub fn entity_revision(&self, id: EntityId) -> u64 {
+        self.entity_revisions.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Explicitly marks acceleration indexes stale after direct `world.entities` map manipulation.
+    pub fn invalidate_caches(&self) {
+        self.accel.write().clear();
+    }
+
+    /// Flushes any registered serializable typed ECS columns back into `Entity.components` JSON bags.
+    pub fn sync_typed_components_to_json(&mut self) {
+        self.typed_components.sync_all_to_json_bags(&mut self.entities);
     }
 
     pub fn spawn(&mut self, entity: Entity) -> EntityId {
         let id = entity.id;
+        let existed = self.entities.contains_key(&id);
+        if existed {
+            self.accel.get_mut().remove_entity(id);
+        }
+        self.handles.allocate_for(id);
+        self.bump_entity_revision(id);
+        self.accel.get_mut().insert_entity(&entity);
         self.entities.insert(id, entity);
         id
     }
 
-    pub fn despawn(&mut self, id: EntityId) -> Option<Entity> {
-        self.entities.remove(&id)
+    pub fn spawn_with_handle(&mut self, entity: Entity) -> (EntityId, EntityHandle) {
+        let id = self.spawn(entity);
+        let handle = self.handles.allocate_for(id);
+        (id, handle)
     }
 
+    pub fn despawn(&mut self, id: EntityId) -> Option<Entity> {
+        let removed = self.entities.remove(&id);
+        if removed.is_some() {
+            self.handles.free_uuid(id);
+            self.typed_components.remove_all_for_entity(id);
+            self.entity_revisions.remove(&id);
+            self.accel.get_mut().remove_entity(id);
+        }
+        removed
+    }
+
+    #[inline]
     pub fn get(&self, id: EntityId) -> Option<&Entity> {
         self.entities.get(&id)
     }
 
+    #[inline]
+    pub fn get_by_handle(&self, handle: EntityHandle) -> Option<&Entity> {
+        let id = self.handles.resolve(handle)?;
+        self.entities.get(&id)
+    }
+
+    /// Splits borrow between `entities` and `typed_components` so native dense ECS components
+    /// can be hydrated/mutated alongside entity transforms in a single pass with zero serde copies!
+    #[inline]
+    pub fn split_entities_and_typed(&mut self) -> (&mut BTreeMap<EntityId, Entity>, &mut TypedComponentRegistry) {
+        // Any entity transform might be updated by caller; mark matrix cache dirty while preserving typed columns
+        self.accel.get_mut().world_matrices.clear();
+        (&mut self.entities, &mut self.typed_components)
+    }
+
+    #[inline]
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut Entity> {
-        self.entities.get_mut(&id)
+        if self.entities.contains_key(&id) {
+            self.bump_entity_revision(id);
+            self.accel.get_mut().mark_entity_dirty(id);
+            self.entities.get_mut(&id)
+        } else {
+            None
+        }
     }
 
+    /// Fast transform setter that invalidates ONLY this entity's transform subtree without re-checking name/tag indexes.
+    pub fn set_transform(&mut self, id: EntityId, transform: Transform) -> bool {
+        let Some(ent) = self.entities.get_mut(&id) else {
+            return false;
+        };
+        if ent.transform != transform {
+            ent.transform = transform;
+            self.bump_entity_revision(id);
+            let accel = self.accel.get_mut();
+            if accel.built && accel.indexed_len == self.entities.len() {
+                accel.invalidate_matrix_subtree(id);
+            }
+        }
+        true
+    }
+
+    pub fn add_tag(&mut self, id: EntityId, tag: impl Into<String>) -> bool {
+        let tag = tag.into();
+        let Some(ent) = self.entities.get_mut(&id) else {
+            return false;
+        };
+        let inserted = ent.tags.insert(tag.clone());
+        if inserted {
+            self.bump_entity_revision(id);
+            let accel = self.accel.get_mut();
+            if accel.built && accel.indexed_len == self.entities.len() {
+                accel.by_tag.entry(tag.clone()).or_default().push(id);
+                if let Some(tvec) = accel.indexed_tags_of.get_mut(&id) {
+                    tvec.push(tag);
+                }
+            }
+        }
+        inserted
+    }
+
+    pub fn remove_tag(&mut self, id: EntityId, tag: &str) -> bool {
+        let Some(ent) = self.entities.get_mut(&id) else {
+            return false;
+        };
+        let removed = ent.tags.remove(tag);
+        if removed {
+            self.bump_entity_revision(id);
+            let accel = self.accel.get_mut();
+            if accel.built && accel.indexed_len == self.entities.len() {
+                if let Some(v) = accel.by_tag.get_mut(tag) {
+                    v.retain(|&x| x != id);
+                }
+                if let Some(tvec) = accel.indexed_tags_of.get_mut(&id) {
+                    tvec.retain(|t| t != tag);
+                }
+            }
+        }
+        removed
+    }
+
+    fn ensure_accel_synced(&self) {
+        {
+            let accel = self.accel.read();
+            if accel.built && accel.indexed_len == self.entities.len() && accel.dirty_entities.is_empty() {
+                return;
+            }
+        }
+        self.accel.write().flush_dirty(&self.entities);
+    }
+
+    /// O(1) indexed lookup by actor name (falls back gracefully if duplicate names exist).
     pub fn find_by_name(&self, name: &str) -> Option<&Entity> {
-        self.entities.values().find(|e| e.name == name)
+        self.ensure_accel_synced();
+        let id = {
+            let accel = self.accel.read();
+            accel
+                .by_name
+                .get(name)
+                .and_then(|ids| ids.iter().copied().find(|id| self.entities.get(id).map(|e| e.name == name).unwrap_or(false)))
+        };
+        if let Some(valid_id) = id {
+            return self.entities.get(&valid_id);
+        }
+        // Fallback if caller mutated `entity.name` directly through `world.entities`
+        let found = self.entities.values().find(|e| e.name == name);
+        if found.is_some() {
+            self.invalidate_caches();
+        }
+        found
     }
 
+    /// O(K) indexed lookup returning all entities carrying `tag` (where K = matching count, not total world size N!).
     pub fn find_by_tag(&self, tag: &str) -> Vec<&Entity> {
-        self.entities.values().filter(|e| e.tags.contains(tag)).collect()
+        self.ensure_accel_synced();
+        let accel = self.accel.read();
+        let Some(ids) = accel.by_tag.get(tag) else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(ids.len());
+        for &id in ids {
+            if let Some(ent) = self.entities.get(&id) {
+                out.push(ent);
+            }
+        }
+        out
     }
 
+    /// Evaluates hierarchical world matrix with subtree-dirty memoization:
+    /// unchanged static/hierarchical entities return their cached `Mat4` in O(1)!
     pub fn world_matrix(&self, id: EntityId) -> Mat4 {
-        let mut mat = Mat4::IDENTITY;
+        self.ensure_accel_synced();
+        if let Some(&cached) = self.accel.read().world_matrices.get(&id) {
+            return cached;
+        }
+
+        // Walk ancestor chain up to first already-cached ancestor (max depth 32)
+        let mut chain: [EntityId; 33] = [EntityId::nil(); 33];
+        let mut chain_len = 0usize;
+        let mut base_mat = Mat4::IDENTITY;
         let mut cursor = Some(id);
-        let mut depth = 0;
-        while let Some(curr) = cursor {
-            if depth > 32 {
-                break;
-            }
-            if let Some(e) = self.entities.get(&curr) {
-                mat = e.transform.matrix() * mat;
+
+        {
+            let accel = self.accel.read();
+            while let Some(curr) = cursor {
+                if chain_len >= 33 {
+                    break;
+                }
+                if let Some(&cached_anc) = accel.world_matrices.get(&curr) {
+                    base_mat = cached_anc;
+                    break;
+                }
+                let Some(e) = self.entities.get(&curr) else {
+                    break;
+                };
+                chain[chain_len] = curr;
+                chain_len += 1;
                 cursor = e.parent;
-            } else {
-                break;
             }
-            depth += 1;
+        }
+
+        if chain_len == 0 {
+            return base_mat;
+        }
+
+        let mut accel = self.accel.write();
+        let mut mat = base_mat;
+        for idx in (0..chain_len).rev() {
+            let cid = chain[idx];
+            if let Some(e) = self.entities.get(&cid) {
+                mat = mat * e.transform.matrix();
+                if accel.built {
+                    accel.world_matrices.insert(cid, mat);
+                }
+            }
         }
         mat
     }
@@ -330,10 +771,12 @@ impl World {
                 std::fs::create_dir_all(p)?;
             }
         }
-        // Generated/runtime-only entities can opt out of scene serialization with
-        // `persistent = false` or the explicit `NoSave` tag.
         let mut saved_world = self.clone();
-        saved_world.entities.retain(|_, entity| entity.persistent && !entity.tags.contains("NoSave"));
+        self.typed_components
+            .sync_all_to_json_bags(&mut saved_world.entities);
+        saved_world
+            .entities
+            .retain(|_, entity| entity.persistent && !entity.tags.contains("NoSave"));
         let json = serde_json::to_string_pretty(&saved_world)?;
         std::fs::write(path, json)?;
         Ok(())
@@ -341,7 +784,13 @@ impl World {
 
     pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
         let json = std::fs::read_to_string(path)?;
-        Ok(serde_json::from_str(&json)?)
+        let mut w: Self = serde_json::from_str(&json)?;
+        for &id in w.entities.keys() {
+            w.handles.allocate_for(id);
+            w.revision_counter = w.revision_counter.wrapping_add(1).max(1);
+            w.entity_revisions.insert(id, w.revision_counter);
+        }
+        Ok(w)
     }
 }
 
@@ -368,13 +817,87 @@ mod serialization_tests {
         assert!(saved.find_by_name("Transient").is_none());
         assert!(saved.find_by_name("Generated").is_none());
     }
+
+    #[test]
+    fn secondary_indexes_and_subtree_matrix_cache_stay_exact() {
+        let mut world = World::new("IndexTest");
+        let parent_id = world.spawn(
+            Entity::new("Parent")
+                .with_transform(Transform::from_xyz(10.0, 0.0, 0.0))
+                .with_tag("GroupA"),
+        );
+        let mut child = Entity::new("Child")
+            .with_transform(Transform::from_xyz(0.0, 5.0, 0.0))
+            .with_tag("GroupA")
+            .with_tag("Leaf");
+        child.parent = Some(parent_id);
+        let child_id = world.spawn(child);
+
+        assert_eq!(world.find_by_name("Child").unwrap().id, child_id);
+        assert_eq!(world.find_by_tag("GroupA").len(), 2);
+        assert_eq!(world.find_by_tag("Leaf").len(), 1);
+
+        let m0 = world.world_matrix(child_id);
+        assert!((m0.w_axis.x - 10.0).abs() < 1e-4);
+        assert!((m0.w_axis.y - 5.0).abs() < 1e-4);
+
+        // Mutate parent via get_mut -> child cached matrix must invalidate automatically!
+        world.get_mut(parent_id).unwrap().transform.position.x = 25.0;
+        let m1 = world.world_matrix(child_id);
+        assert!((m1.w_axis.x - 25.0).abs() < 1e-4);
+    }
 }
 
-/// Snapshot-based Undo/Redo stack for Editor & Multi-Agent AI operations.
+/// Structural-sharing Copy-on-Write Undo/Redo stack for Editor & Multi-Agent AI operations.
+/// Unchanged entities share `Arc<Entity>` across snapshots instead of deep-cloning the entire `World`!
+#[derive(Clone)]
+struct CowWorldSnapshot {
+    level_name: String,
+    entities: HashMap<EntityId, (u64, Arc<Entity>)>,
+}
+
+impl CowWorldSnapshot {
+    fn capture(world: &World, prev: Option<&CowWorldSnapshot>) -> Self {
+        let mut map = HashMap::with_capacity(world.entities.len());
+        for (&id, ent) in &world.entities {
+            let rev = world.entity_revision(id);
+            if rev > 0 {
+                if let Some((prev_rev, prev_arc)) = prev.and_then(|p| p.entities.get(&id)) {
+                    if *prev_rev == rev {
+                        map.insert(id, (rev, Arc::clone(prev_arc)));
+                        continue;
+                    }
+                }
+            }
+            map.insert(id, (rev, Arc::new(ent.clone())));
+        }
+        Self {
+            level_name: world.level_name.clone(),
+            entities: map,
+        }
+    }
+
+    fn apply_to(&self, target: &mut World) {
+        target.level_name = self.level_name.clone();
+        target.entities.clear();
+        target.handles.clear();
+        target.entity_revisions.clear();
+        for (&id, &(rev, ref arc_ent)) in &self.entities {
+            target.entities.insert(id, (**arc_ent).clone());
+            target.handles.allocate_for(id);
+            if rev > 0 {
+                target.entity_revisions.insert(id, rev);
+                target.revision_counter = target.revision_counter.max(rev);
+            }
+        }
+        target.invalidate_caches();
+    }
+}
+
 #[derive(Default)]
 pub struct UndoHistory {
-    undo_stack: Vec<World>,
-    redo_stack: Vec<World>,
+    undo_stack: Vec<CowWorldSnapshot>,
+    redo_stack: Vec<CowWorldSnapshot>,
     max_depth: usize,
 }
 
@@ -388,17 +911,20 @@ impl UndoHistory {
     }
 
     pub fn push_snapshot(&mut self, world: &World) {
-        if self.undo_stack.len() >= self.max_depth {
+        let max_d = self.max_depth.max(8);
+        if self.undo_stack.len() >= max_d {
             self.undo_stack.remove(0);
         }
-        self.undo_stack.push(world.clone());
+        let snap = CowWorldSnapshot::capture(world, self.undo_stack.last());
+        self.undo_stack.push(snap);
         self.redo_stack.clear();
     }
 
     pub fn undo(&mut self, current: &mut World) -> bool {
         if let Some(prev) = self.undo_stack.pop() {
-            self.redo_stack.push(current.clone());
-            *current = prev;
+            let cur_snap = CowWorldSnapshot::capture(current, Some(&prev));
+            self.redo_stack.push(cur_snap);
+            prev.apply_to(current);
             return true;
         }
         false
@@ -406,8 +932,9 @@ impl UndoHistory {
 
     pub fn redo(&mut self, current: &mut World) -> bool {
         if let Some(next) = self.redo_stack.pop() {
-            self.undo_stack.push(current.clone());
-            *current = next;
+            let cur_snap = CowWorldSnapshot::capture(current, Some(&next));
+            self.undo_stack.push(cur_snap);
+            next.apply_to(current);
             return true;
         }
         false

@@ -568,11 +568,14 @@ impl EditorApp {
                         }
                     }
 
-                    // 7b. GENERIC STYLIZED ANIME ACTION RPG HUD OVERLAY (Active when project ships Content/Data/abilities.json)
-                    if self.action_rpg.enabled && !self.project_browser.open {
+                    // 7b. GENERIC STYLIZED ANIME ACTION RPG HUD OVERLAY (Active in PIE when project ships Content/Data/abilities.json)
+                    if self.pie_active && self.action_rpg.enabled && !self.project_browser.open {
                         let (p_pos, p_yaw) = {
                             let w = self.ctx.world.read();
-                            w.find_by_name("Remy_Player")
+                            w.find_by_tag("Player")
+                                .into_iter()
+                                .next()
+                                .or_else(|| w.find_by_name("Remy_Player"))
                                 .map(|e| (e.transform.position, e.transform.rotation.to_euler(glam::EulerRot::YXZ).0))
                                 .unwrap_or((Vec3::ZERO, 0.0))
                         };
@@ -586,9 +589,8 @@ impl EditorApp {
                             .ctx
                             .world
                             .read()
-                            .entities
-                            .values()
-                            .filter(|e| e.tags.contains("NPC"))
+                            .find_by_tag("NPC")
+                            .into_iter()
                             .map(|e| (e.name.clone(), e.transform.position))
                             .collect();
                         self.action_rpg.draw_hud(
@@ -601,9 +603,15 @@ impl EditorApp {
                             &enemy_hud,
                             &npc_hud,
                         );
+                    }
 
-                        // Survival Horror Tactical HUD Strip + Victory / Game Over Overlays
-                        if self.horror_weapon_enabled {
+                    // 7c. SURVIVAL HORROR TACTICAL HUD STRIP + VICTORY / GAME OVER OVERLAYS (Independent of Action RPG!)
+                    if self.pie_active
+                        && self.horror_weapon_enabled
+                        && self.plugins.is_enabled("genre.survival_horror")
+                        && !self.project_browser.open
+                    {
+                        {
                             let has_key = self
                                 .remake_inventory
                                 .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
