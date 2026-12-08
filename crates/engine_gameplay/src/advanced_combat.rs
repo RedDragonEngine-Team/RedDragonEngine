@@ -840,6 +840,17 @@ impl CombatController {
         self.death_timer_s = 2.6;
     }
 
+    /// Begin the death lifecycle once when the owner has no health remaining.
+    /// Returns true only for the transition, so callers can emit one-shot effects.
+    pub fn begin_death_if_out_of_health(&mut self, health: f32) -> bool {
+        if health <= 0.0 && !self.life_state.is_dead_or_dying() {
+            self.trigger_death();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn tick(&mut self, dt: f32, graph: &ComboGraphAsset) -> Option<String> {
         if self.life_state == CharacterLifeState::Dying {
             self.death_timer_s = (self.death_timer_s - dt).max(0.0);
@@ -949,6 +960,25 @@ pub fn compute_bone_socket_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_health_begins_death_once_and_does_not_restart_the_timer() {
+        let graph = ComboGraphAsset::preset_unarmed_brawler();
+        let mut ctrl = CombatController::new(1);
+        assert!(!ctrl.begin_death_if_out_of_health(1.0));
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        assert!(ctrl.begin_death_if_out_of_health(0.0));
+        assert_eq!(ctrl.life_state, CharacterLifeState::Dying);
+        assert!(ctrl.active_node_id.is_none());
+        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        ctrl.tick(1.0, &graph);
+        let remaining = ctrl.death_timer_s;
+        assert!(!ctrl.begin_death_if_out_of_health(0.0));
+        assert_eq!(ctrl.death_timer_s, remaining);
+        ctrl.tick(remaining + 0.01, &graph);
+        assert_eq!(ctrl.life_state, CharacterLifeState::Dead);
+        assert!(!ctrl.begin_death_if_out_of_health(0.0));
+    }
 
     #[test]
     fn active_attack_node_uses_the_graph_supplied_by_the_caller() {
