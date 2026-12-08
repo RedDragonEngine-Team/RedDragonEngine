@@ -330,7 +330,11 @@ impl World {
                 std::fs::create_dir_all(p)?;
             }
         }
-        let json = serde_json::to_string_pretty(self)?;
+        // Generated/runtime-only entities can opt out of scene serialization with
+        // `persistent = false` or the explicit `NoSave` tag.
+        let mut saved_world = self.clone();
+        saved_world.entities.retain(|_, entity| entity.persistent && !entity.tags.contains("NoSave"));
+        let json = serde_json::to_string_pretty(&saved_world)?;
         std::fs::write(path, json)?;
         Ok(())
     }
@@ -338,6 +342,31 @@ impl World {
     pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
         let json = std::fs::read_to_string(path)?;
         Ok(serde_json::from_str(&json)?)
+    }
+}
+
+#[cfg(test)]
+mod serialization_tests {
+    use super::*;
+
+    #[test]
+    fn save_omits_transient_and_no_save_entities() {
+        let mut world = World::default();
+        world.spawn(Entity::new("Authored"));
+        let mut transient = Entity::new("Transient");
+        transient.persistent = false;
+        world.spawn(transient);
+        let mut generated = Entity::new("Generated");
+        generated.tags.insert("NoSave".into());
+        world.spawn(generated);
+
+        let path = std::env::temp_dir().join(format!("red-dragon-world-{}.json", Uuid::new_v4()));
+        world.save_to_file(&path).unwrap();
+        let saved = World::load_from_file(&path).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert!(saved.find_by_name("Authored").is_some());
+        assert!(saved.find_by_name("Transient").is_none());
+        assert!(saved.find_by_name("Generated").is_none());
     }
 }
 

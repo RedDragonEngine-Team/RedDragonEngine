@@ -448,6 +448,65 @@ pub struct WheelState {
     pub steer_angle_rad: f32,
 }
 
+/// Samples vertical wheel-ray distances into spring compression values. The ray
+/// starts one suspension-rest length above each authored wheel center and
+/// ignores vehicle geometry through the caller-supplied query. A flat surface
+/// at the wheel's nominal center height yields static-load compression.
+pub fn sample_vehicle_suspension_compression(
+    asset: &VehicleAsset,
+    vehicle_position: Vec3,
+    vehicle_rotation: Quat,
+    mut raycast_down: impl FnMut(Vec3, f32) -> Option<f32>,
+) -> Vec<f32> {
+    let count = asset.wheels.len().max(1) as f32;
+    asset.wheels.iter().map(|wheel| {
+        let radius = wheel.radius.max(0.05);
+        let rest = wheel.suspension_rest.max(0.0);
+        let stiffness = wheel.suspension_stiffness.max(1.0);
+        let static_load = (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness)
+            .clamp(0.0, rest);
+        let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
+        let ray_origin = anchor + Vec3::Y * rest;
+        let ray_length = rest + radius * 2.0;
+        let Some(hit_distance) = raycast_down(ray_origin, ray_length)
+            .filter(|distance| distance.is_finite() && *distance >= 0.0)
+        else {
+            return 0.0;
+        };
+        let neutral_distance = rest + radius;
+        (static_load + neutral_distance - hit_distance).clamp(0.0, rest)
+    }).collect()
+}
+
+/// Batched physics-backed version of [`sample_vehicle_suspension_compression`].
+/// The physics query index is refreshed once for the complete wheel set.
+pub fn sample_vehicle_suspension_from_physics(
+    asset: &VehicleAsset,
+    vehicle_id: EntityId,
+    vehicle_position: Vec3,
+    vehicle_rotation: Quat,
+    physics: &mut PhysicsWorld,
+) -> Vec<f32> {
+    let rays = asset.wheels.iter().map(|wheel| {
+        let radius = wheel.radius.max(0.05);
+        let rest = wheel.suspension_rest.max(0.0);
+        let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
+        (anchor + Vec3::Y * rest, Vec3::NEG_Y, rest + radius * 2.0)
+    }).collect::<Vec<_>>();
+    let hits = physics.raycast_closest_batch(&rays, Some(vehicle_id));
+    let count = asset.wheels.len().max(1) as f32;
+    asset.wheels.iter().zip(hits).map(|(wheel, hit)| {
+        let radius = wheel.radius.max(0.05);
+        let rest = wheel.suspension_rest.max(0.0);
+        let stiffness = wheel.suspension_stiffness.max(1.0);
+        let static_load = (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness).clamp(0.0, rest);
+        let Some(hit_distance) = hit.map(|hit| hit.distance).filter(|distance| distance.is_finite() && *distance >= 0.0) else {
+            return 0.0;
+        };
+        (static_load + rest + radius - hit_distance).clamp(0.0, rest)
+    }).collect()
+}
+
 /// Estimates chassis pitch and roll from the terrain sampled at the configured
 /// wheel contact points. Coordinates follow the vehicle convention: X is
 /// lateral and positive Z is forward. Returns `None` for incomplete or invalid
@@ -1519,6 +1578,65 @@ mod tests {
                 wheel.steer_angle_rad,
                 if spec.steerable { 0.4 } else { 0.0 }
             );
+        }
+    }
+
+    #[test]
+    fn suspension_raycast_samples_track_terrain_height() {
+        let asset = VehicleAsset::from_preset("suspension-sample", VehicleKind::Sedan);
+        let flat = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
+            Some(origin.y)
+        });
+        let bump = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
+            Some(origin.y - 0.04)
+        });
+        let dip = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
+            Some(origin.y + 0.04)
+        });
+        assert_eq!(flat.len(), asset.wheels.len());
+        assert!(bump.iter().zip(&flat).all(|(b, f)| b > f));
+        assert!(dip.iter().zip(&flat).all(|(d, f)| d < f));
+        assert!(sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |_, _| None)
+            .iter().all(|compression| *compression == 0.0));
+    }
+
+    #[test]
+    fn physics_suspension_sampling_ignores_the_vehicle_and_hits_road() {
+        use engine_physics::{BodyKind, ColliderShapeDesc, RigidBodyDesc};
+
+        let asset = VehicleAsset::from_preset("physics-suspension", VehicleKind::Sedan);
+        let vehicle = EntityId::new_v4();
+        let floor = EntityId::new_v4();
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(
+            floor,
+            Vec3::new(0.0, -0.1, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.1, 10.0] },
+                ..Default::default()
+            },
+        );
+        physics.add_body(
+            vehicle,
+            Vec3::new(0.0, 0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Kinematic,
+                shape: ColliderShapeDesc::Box { half_extents: [1.0, 0.5, 2.0] },
+                ..Default::default()
+            },
+        );
+        let compression = sample_vehicle_suspension_from_physics(
+            &asset, vehicle, Vec3::ZERO, Quat::IDENTITY, &mut physics,
+        );
+        assert_eq!(compression.len(), asset.wheels.len());
+        for (sample, wheel) in compression.iter().zip(&asset.wheels) {
+            let expected = (asset.mass_kg * 9.80665 / asset.wheels.len() as f32
+                / wheel.suspension_stiffness.max(1.0))
+                .clamp(0.0, wheel.suspension_rest);
+            assert!((sample - expected).abs() < 1e-4, "vehicle collider must be ignored and ground contact retained");
         }
     }
 }

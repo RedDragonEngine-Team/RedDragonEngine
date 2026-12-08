@@ -604,6 +604,13 @@ impl EditorApp {
                         .driver_seat()
                         .map(|seat| Vec3::from_array(seat.local_pos))
                         .unwrap_or(Vec3::new(-0.36, 0.62, 0.12));
+                    let suspension_compression = engine_gameplay::vehicle::sample_vehicle_suspension_from_physics(
+                        &self.action_rpg.active_vehicle_asset,
+                        vid,
+                        next_vpos,
+                        v_rot,
+                        &mut self.physics,
+                    );
                     {
                         let mut w = self.ctx.world.write();
                         if let Some(ve) = w.get_mut(vid) {
@@ -626,6 +633,17 @@ impl EditorApp {
                                 data["phase"] = serde_json::json!(phase);
                                 let steer = if index < 2 { wheel_steer } else { 0.0 };
                                 wheel.transform.rotation = Quat::from_rotation_y(steer) * Quat::from_rotation_x(phase);
+                                if let (Some(compression), Some(spec)) = (
+                                    suspension_compression.get(index),
+                                    self.action_rpg.active_vehicle_asset.wheels.get(index),
+                                ) {
+                                    let count = self.action_rpg.active_vehicle_asset.wheels.len().max(1) as f32;
+                                    let nominal = (self.action_rpg.active_vehicle_asset.mass_kg.max(0.0) * 9.80665
+                                        / count / spec.suspension_stiffness.max(1.0))
+                                        .clamp(0.0, spec.suspension_rest.max(0.0));
+                                    let base_y = data["base_y"].as_f64().unwrap_or(0.34) as f32;
+                                    wheel.transform.position.y = base_y + (compression - nominal);
+                                }
                             }
                         }
                         if let Some(pid) = w.find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id) {
