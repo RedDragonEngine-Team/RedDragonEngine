@@ -209,6 +209,8 @@ struct SuspendedBody {
 
 pub struct PhysicsWorld {
     pub gravity: Vec3,
+    /// Project/world-authored interaction rules shared by contact analysis.
+    pub material_interactions: crate::materials::MaterialInteractionMatrix,
     /// Global physics time scale (1.0 = normal, 0.25 = bullet-time slow-mo, 2.0 = fast-forward).
     pub time_scale: f32,
     /// Optional water buoyancy plane height (`Some(y)` enables realistic floating/drag below `y`).
@@ -243,6 +245,7 @@ impl PhysicsWorld {
     pub fn new(gravity: Vec3) -> Self {
         Self {
             gravity,
+            material_interactions: crate::materials::MaterialInteractionMatrix::default(),
             time_scale: 1.0,
             water_level: None,
             integration_parameters: IntegrationParameters::default(),
@@ -1370,7 +1373,7 @@ impl PhysicsWorld {
                                         .and_then(|damage| damage.as_f64())
                                 })
                                 .unwrap_or(0.0) as f32;
-                            let report = crate::impact::analyze_impact_with_core_materials(
+                            let report = crate::impact::analyze_impact_with_core_materials_and_matrix(
                                 &crate::impact::ImpactInput {
                                     entity_a: id1,
                                     entity_b: id2,
@@ -1389,6 +1392,7 @@ impl PhysicsWorld {
                                 },
                                 material_a,
                                 material_b,
+                                &self.material_interactions,
                             );
                             {
                                 let mut world = ctx.world.write();
