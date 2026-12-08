@@ -371,7 +371,11 @@ pub fn draw_blueprint_3d_viewport(
         && !lower_bp.contains("fps")
         && !lower_bp.contains("playerstart")
         && !is_zombie
-        && (lower_bp.contains("thirdperson") || lower_bp.contains("character") || lower_bp.contains("player"));
+        && (lower_bp.contains("thirdperson")
+            || lower_bp.contains("character")
+            || lower_bp.contains("survivor")
+            || lower_bp.contains("player")
+            || graph.parent_class == "Character");
     let mesh_comp = graph.components.iter().find(|c| {
         c.visible
             && matches!(

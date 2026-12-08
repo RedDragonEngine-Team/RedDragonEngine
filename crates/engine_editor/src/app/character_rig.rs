@@ -604,6 +604,9 @@ impl EditorApp {
         if let Some(v) = get_f32("Gravity") {
             self.player_ctrl.gravity = v.clamp(-60.0, -1.0);
         }
+        if let Some(deg) = get_f32("TankTurnSpeedDeg") {
+            self.player_ctrl.tank_turn_speed = deg.clamp(30.0, 360.0).to_radians();
+        }
         if let Some(v) = get_f32("CameraDistance") {
             self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
         }

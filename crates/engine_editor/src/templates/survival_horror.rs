@@ -76,12 +76,15 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
-        let _hero = EditorApp::spawn_player_character_into_world(
+        let hero = EditorApp::spawn_player_character_into_world(
             &app.ctx,
             &app.player_rig_parts,
             app.player_rig_scale,
             Vec3::new(0.0, 0.0, 2.0),
         );
+        if let Some(ent) = app.ctx.world.write().get_mut(hero) {
+            ent.class_name = "BP_HorrorSurvivor".into();
+        }
         app.player_ctrl.position = Vec3::new(0.0, 0.0, 2.0);
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
@@ -216,12 +219,15 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
     app.mannequin_clips = clips;
     app.mannequin_sm = sm;
     let spawn_pos = Vec3::new(-0.3, 0.0, 3.1);
-    let _hero = EditorApp::spawn_player_character_into_world(
+    let hero = EditorApp::spawn_player_character_into_world(
         &app.ctx,
         &app.player_rig_parts,
         app.player_rig_scale,
         spawn_pos,
     );
+    if let Some(ent) = app.ctx.world.write().get_mut(hero) {
+        ent.class_name = "BP_HorrorSurvivor".into();
+    }
     app.player_ctrl.position = spawn_pos;
     if let Some(r) = app.renderer.as_mut() {
         EditorApp::load_remy_gpu_textures(&app.ctx, r);
@@ -237,7 +243,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         }
     }
     app.configure_survival_horror_anim_mode();
-    app.install_third_person_character_blueprint();
+    app.install_horror_survivor_character_blueprint();
     app.set_player_visible_in_world(true);
 
     let ps_id = app.spawn_player_start(spawn_pos, Quat::from_rotation_y(std::f32::consts::PI));

@@ -1169,7 +1169,7 @@ pub fn animate_tab_transition(ui_ctx: &egui::Context, tab_key: &str) -> f32 {
 /// Signature UE5 accent color for every Blueprint parent class & asset type.
 pub fn blueprint_class_accent(class_hint: &str) -> Color32 {
     let h = class_hint.to_ascii_lowercase();
-    if h.contains("character") {
+    if h.contains("character") || h.contains("survivor") || h.contains("zombie") {
         Color32::from_rgb(56, 168, 250) // Sky Blue (Character)
     } else if h.contains("pawn") {
         Color32::from_rgb(46, 186, 184) // Teal-Cyan (Pawn)
@@ -1228,7 +1228,7 @@ pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &st
     let st = Stroke::new(sw, fg);
     let h = class_hint.to_ascii_lowercase();
 
-    if h.contains("character") {
+    if h.contains("character") || h.contains("survivor") || h.contains("zombie") {
         // Stylized Humanoid Character silhouette (head + torso + arms + legs)
         let hr = s * 0.12;
         p.circle_filled(c + Vec2::new(0.0, -s * 0.24), hr, fg);

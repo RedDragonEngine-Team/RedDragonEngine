@@ -1566,11 +1566,77 @@ impl EditorApp {
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
                                             }
                                             "Characters" => {
+                                                // 1) Expose all Character Blueprints of this project (e.g. `BP_HorrorSurvivor`, `BP_ZombieEnemy`,
+                                                //    `BP_ThirdPersonCharacter`, `BP_FirstPersonCharacter`, `BP_StarterCharacter`) directly inside `Characters`!
+                                                let mut char_bps: Vec<(String, String)> = Vec::new();
+                                                {
+                                                    let reg = self.ctx.classes.read();
+                                                    let lib = self.blueprints.read();
+                                                    for (gname, g) in &lib.graphs {
+                                                        let is_char_cls = reg
+                                                            .get(gname)
+                                                            .and_then(|c| c.parent.as_deref())
+                                                            .map(|p| p == "Character" || p == "Pawn")
+                                                            .unwrap_or(false);
+                                                        let lower_g = gname.to_lowercase();
+                                                        if g.parent_class == "Character"
+                                                            || g.parent_class == "Pawn"
+                                                            || is_char_cls
+                                                            || lower_g.contains("character")
+                                                            || lower_g.contains("survivor")
+                                                            || lower_g.contains("zombie")
+                                                        {
+                                                            let role = if lower_g.contains("survivor")
+                                                                || lower_g.contains("thirdperson")
+                                                                || lower_g.contains("firstperson")
+                                                                || lower_g.contains("startercharacter")
+                                                            {
+                                                                "Playable Character BP"
+                                                            } else if lower_g.contains("zombie") || lower_g.contains("enemy") {
+                                                                "AI Character BP"
+                                                            } else {
+                                                                "Character Blueprint"
+                                                            };
+                                                            char_bps.push((gname.clone(), role.to_string()));
+                                                        }
+                                                    }
+                                                }
+                                                char_bps.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                let mut open_char_bp: Option<String> = None;
                                                 let sks = crate::app::panels::animation::skeletal_mesh::discover_project_skeletal_meshes(
                                                     &self.current_project.content_dir(),
                                                 );
                                                 let mut open_sk: Option<crate::app::panels::animation::skeletal_mesh::SkeletalMeshAsset> = None;
                                                 ui.horizontal_wrapped(|ui| {
+                                                    for (bp_name, role_sub) in &char_bps {
+                                                        if !q.is_empty() && !bp_name.to_lowercase().contains(&q) {
+                                                            continue;
+                                                        }
+                                                        let selected = self.selected_asset_name.as_deref() == Some(bp_name.as_str());
+                                                        let accent = ue5_panels::blueprint_class_accent("Character");
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            bp_name,
+                                                            role_sub,
+                                                            "BP",
+                                                            accent,
+                                                            None,
+                                                            selected,
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(bp_name.clone());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            open_char_bp = Some(bp_name.clone());
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("📘 Apri Character Blueprint Editor").clicked() {
+                                                                open_char_bp = Some(bp_name.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
+                                                    }
                                                     for sk in &sks {
                                                         if !q.is_empty() && !sk.name.to_lowercase().contains(&q) { continue; }
                                                         let selected = self.selected_asset_name.as_deref() == Some(sk.name.as_str());
@@ -1591,6 +1657,14 @@ impl EditorApp {
                                                         }
                                                     }
                                                 });
+                                                if let Some(bp) = open_char_bp {
+                                                    self.active_blueprint_name = bp.clone();
+                                                    let tab = crate::app::editor_tabs::EditorTab::Blueprint(bp);
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                }
                                                 if let Some(sk) = open_sk {
                                                     let st_id = egui::Id::new(crate::app::panels::animation::ANIM_SUITE_STATE_ID);
                                                     let mut st: crate::app::panels::animation::AnimSuiteState =
@@ -1601,7 +1675,7 @@ impl EditorApp {
                                                     self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
                                                     self.show_toast(format!("🧍 Aperta Skeletal Mesh '{}'", sk.name));
                                                 }
-                                                ui.small("Doppio click su una Skeletal Mesh per aprirla nello Skeletal Mesh & Animation Editor.");
+                                                ui.small("Doppio click su un Character Blueprint (BP) per modificarne logica, variabili e componenti 3D | Doppio click su una Skeletal Mesh (SKM) per l'Animation Editor.");
                                             }
                                             "Animations" => {
                                                 let mut open_abp_tab = false;
