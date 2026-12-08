@@ -561,9 +561,31 @@ impl EditorApp {
                             meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
                             meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
                             meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            let has_arch_mesh = !district.arch_components_mesh.vertices.is_empty();
+                            let arch_mesh_name = district.arch_components_mesh.name.clone();
                             meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
                             for (_, bm) in district.buildings_by_mat {
                                 meshes.insert(bm.name.clone(), bm);
+                            }
+                            drop(meshes);
+                            if has_arch_mesh {
+                                // Ensure a neutral white vertex-colored material & active scene entity exist for 3D architectural details!
+                                let mut m = engine_core::material::Material::preset(
+                                    "mat_urban_arch_vertex",
+                                    engine_core::material::PhysicalSurfaceType::Rock,
+                                );
+                                m.base_color = [1.0, 1.0, 1.0, 1.0];
+                                m.roughness = 0.72;
+                                m.metallic = 0.08;
+                                self.ctx.materials.write().insert(m);
+                                let mut w = self.ctx.world.write();
+                                let already = w.entities.values().any(|e| e.mesh.as_deref() == Some(arch_mesh_name.as_str()));
+                                if !already {
+                                    w.spawn(
+                                        engine_core::world::Entity::new("Architettura_Urbana_Dettagli")
+                                            .with_mesh(arch_mesh_name, "mat_urban_arch_vertex"),
+                                    );
+                                }
                             }
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
@@ -604,9 +626,31 @@ impl EditorApp {
                             meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
                             meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
                             meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            let has_arch_mesh = !district.arch_components_mesh.vertices.is_empty();
+                            let arch_mesh_name = district.arch_components_mesh.name.clone();
                             meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
                             for (_, bm) in district.buildings_by_mat {
                                 meshes.insert(bm.name.clone(), bm);
+                            }
+                            drop(meshes);
+                            if has_arch_mesh {
+                                // Ensure a neutral white vertex-colored material & active scene entity exist for 3D architectural details!
+                                let mut m = engine_core::material::Material::preset(
+                                    "mat_urban_arch_vertex",
+                                    engine_core::material::PhysicalSurfaceType::Rock,
+                                );
+                                m.base_color = [1.0, 1.0, 1.0, 1.0];
+                                m.roughness = 0.72;
+                                m.metallic = 0.08;
+                                self.ctx.materials.write().insert(m);
+                                let mut w = self.ctx.world.write();
+                                let already = w.entities.values().any(|e| e.mesh.as_deref() == Some(arch_mesh_name.as_str()));
+                                if !already {
+                                    w.spawn(
+                                        engine_core::world::Entity::new("Architettura_Urbana_Dettagli")
+                                            .with_mesh(arch_mesh_name, "mat_urban_arch_vertex"),
+                                    );
+                                }
                             }
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
