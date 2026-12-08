@@ -69,6 +69,12 @@ These are source locations, not certification that each feature works end to end
   cleared when the skeleton changes. The workspace suite passes (240 tests);
   actual pickup, sheathing and hit detection still need interactive verification,
   and absent pose/socket data still uses the existing positional fallback.
+- Swept melee hits previously enforced `max_targets` separately on every frame,
+  so a single swing could exceed its configured limit. The limit now counts the
+  targets already hit during that swing. A regression test reproduces the old
+  cross-frame failure and verifies that a new swing gets a fresh budget. The
+  workspace suite passes (241 tests). Timing across skipped hit windows and
+  authored hitbox/reaction tuning remain to be verified separately.
 - The editor and standalone runtime previously latched player support on contact
   but did not clear it when a collision solver reported that support had been
   lost. Both now feed resolved position and support into the shared controller,

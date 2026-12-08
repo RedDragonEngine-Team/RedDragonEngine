@@ -614,7 +614,7 @@ pub fn evaluate_swept_capsule_hits(
 ) -> Vec<SweptHitResult> {
     let mut results = Vec::new();
     for hb in hurtboxes {
-        if results.len() >= max_targets {
+        if already_hit_this_swing.len() >= max_targets {
             break;
         }
         if hb.owner_id == attacker_id || already_hit_this_swing.contains(&hb.owner_id) {
@@ -1030,6 +1030,30 @@ mod tests {
             &mut hit_set,
         );
         assert!(hits_frame_2.is_empty(), "Single attack swing must not multi-hit same enemy");
+    }
+
+    #[test]
+    fn swing_target_limit_is_shared_across_frames() {
+        let mut hit_set = HashSet::new();
+        let target_a = CharacterHurtbox::humanoid_set(2, Vec3::new(-1.0, 0.0, 1.0));
+        let target_b = CharacterHurtbox::humanoid_set(3, Vec3::new(1.0, 0.0, 1.0));
+        let first = evaluate_swept_capsule_hits(
+            1, Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8),
+            Vec3::new(-1.0, 1.0, 1.0), 0.2, 1, &target_a, &mut hit_set,
+        );
+        assert_eq!(first.len(), 1);
+        let second = evaluate_swept_capsule_hits(
+            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
+        );
+        assert!(second.is_empty(), "the target budget applies to the whole swing, not each frame");
+        assert_eq!(hit_set.len(), 1);
+        hit_set.clear(); // A new attack has its own budget.
+        let next_swing = evaluate_swept_capsule_hits(
+            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
+        );
+        assert_eq!(next_swing.len(), 1);
     }
 
     #[test]
