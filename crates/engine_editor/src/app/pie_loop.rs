@@ -1584,6 +1584,35 @@ impl EditorApp {
         }
         self.camera.update_shake(dt);
 
+        // Live Victorian Horror Atmosphere: organic fireplace/candle flicker + periodic thunderstorm lightning flashes!
+        {
+            let t_id = egui::Id::new("ue5_vic_horror_clock");
+            let t = self.egui_ctx.data(|d| d.get_temp::<f32>(t_id).unwrap_or(0.0)) + dt;
+            self.egui_ctx.data_mut(|d| d.insert_temp(t_id, t));
+            let phase = t % 16.5;
+            let lightning = if (phase > 14.0 && phase < 14.09) || (phase > 14.18 && phase < 14.34) {
+                1.0_f32
+            } else {
+                0.0_f32
+            };
+            let fire_flicker = 1.0 + 0.16 * (t * 7.3).sin() + 0.10 * (t * 15.7).cos() + 0.06 * (t * 23.1).sin();
+            let candle_flicker = 1.0 + 0.08 * (t * 5.9).sin() + 0.05 * (t * 13.3).cos();
+            let mut w = self.ctx.world.write();
+            for ent in w.entities.values_mut() {
+                if let Some(lc) = ent.light.as_mut() {
+                    match ent.name.as_str() {
+                        "PointLight_Fireplace" => lc.intensity = 4.8 * fire_flicker,
+                        "PointLight_Chandelier_1" => lc.intensity = 2.4 * candle_flicker,
+                        "PointLight_Chandelier_2" => lc.intensity = 1.8 * (2.0 - candle_flicker),
+                        "PointLight_Lantern" => lc.intensity = 2.8 * (0.94 + 0.06 * (t * 9.1).sin()),
+                        "SpotLight_MoonWindow" => lc.intensity = 5.2 + lightning * 14.0,
+                        "DirectionalLight_Moon" => lc.intensity = 0.42 + lightning * 2.4,
+                        _ => {}
+                    }
+                }
+            }
+        }
+
         let ent_count = self.ctx.world.read().entities.len();
         self.ctx.profiler.set_world_stats(
             ent_count,

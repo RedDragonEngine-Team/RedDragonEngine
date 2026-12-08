@@ -7,6 +7,7 @@ mod starter_base;
 pub mod survival_horror;
 mod template_blueprints;
 mod third_person;
+pub mod victorian_mansion;
 
 use crate::{project_browser::ProjectTemplate, EditorApp};
 
