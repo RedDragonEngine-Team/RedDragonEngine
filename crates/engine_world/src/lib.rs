@@ -4,6 +4,7 @@
 pub mod biomes_vegetation;
 pub mod blockout;
 pub mod building_arch;
+pub mod building_grammar;
 pub mod cartography;
 pub mod environment;
 pub mod geo_lidar;

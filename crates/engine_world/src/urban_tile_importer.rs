@@ -151,6 +151,10 @@ pub fn import_urban_lidar_tiles_at(
     let mut building_footprints_2d: Vec<Vec<[f32; 2]>> = Vec::new();
     let mut arch_buildings: Vec<crate::building_arch::ArchBuilding> = Vec::new();
     let arch_profile = crate::building_arch::ArchitecturalStyleProfile::default();
+    let mut grammar_detail_v: Vec<Vertex> = Vec::new();
+    let mut grammar_detail_i: Vec<u32> = Vec::new();
+    let mut variety_report = crate::building_grammar::VarietyReport::default();
+    let mut prev_archetype: Option<crate::building_grammar::BuildingArchetype> = None;
     let mut invalid_fp_repaired = 0usize;
     let mut building_count = 0usize;
 
@@ -201,49 +205,55 @@ pub fn import_urban_lidar_tiles_at(
                 poly.reverse();
             }
 
+            let footprint_area = (signed_area.abs() * 0.5).max(12.0);
+            let b_seed = ((cx.to_bits() as u64) << 32) ^ (cz.to_bits() as u64) ^ (building_count as u64);
+            let spec = crate::building_grammar::resolve_building_grammar(
+                b_seed,
+                h,
+                footprint_area,
+                prev_archetype,
+            );
+            prev_archetype = Some(spec.archetype);
+            variety_report.total_buildings += 1;
+            *variety_report
+                .archetype_counts
+                .entry(format!("{:?}", spec.archetype))
+                .or_insert(0) += 1;
+
             let bucket = (bi + building_count) % 3;
             let vbuf = &mut b_verts[bucket];
             let ibuf = &mut b_idx[bucket];
 
-            for i in 0..poly.len() {
-                let p0 = poly[i];
-                let p1 = poly[(i + 1) % poly.len()];
-                let edge_len = ((p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2)).sqrt();
-                if edge_len < 0.2 {
-                    continue;
-                }
-                let n = Vec3::new(-(p1[1] - p0[1]), 0.0, p1[0] - p0[0]).normalize_or_zero();
-                let u_max = (edge_len / 7.0).max(0.5);
-                let v_max = (h / 6.8).max(0.5);
-                let base = vbuf.len() as u32;
-                vbuf.push(Vertex { position: [p0[0], y0, p0[1]], normal: n.to_array(), uv: [0.0, v_max], color: [1.0; 4] });
-                vbuf.push(Vertex { position: [p1[0], y0, p1[1]], normal: n.to_array(), uv: [u_max, v_max], color: [1.0; 4] });
-                vbuf.push(Vertex { position: [p1[0], y1, p1[1]], normal: n.to_array(), uv: [u_max, 0.0], color: [1.0; 4] });
-                vbuf.push(Vertex { position: [p0[0], y1, p0[1]], normal: n.to_array(), uv: [0.0, 0.0], color: [1.0; 4] });
-                ibuf.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-            }
+            crate::building_grammar::emit_grammar_facade_walls(&poly, y0, y1, &spec, vbuf, ibuf);
 
-            let mut flat = Vec::with_capacity(poly.len() * 2);
-            for p in &poly {
-                flat.push(p[0] as f64);
-                flat.push(p[1] as f64);
-            }
-            if let Ok(tris) = earcutr::earcut(&flat, &[], 2) {
-                let rbase = r_verts.len() as u32;
-                for p in &poly {
-                    r_verts.push(Vertex {
-                        position: [p[0], y1 + 0.05, p[1]],
-                        normal: [0.0, 1.0, 0.0],
-                        uv: [p[0] / 3.0, p[1] / 3.0],
-                        color: [1.0, 1.0, 1.0, 1.0],
-                    });
-                }
-                for tri in tris.chunks_exact(3) {
-                    r_idx.extend_from_slice(&[rbase + tri[0] as u32, rbase + tri[2] as u32, rbase + tri[1] as u32]);
-                }
+            let v_dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
+            let is_lod0 = v_dist < 115.0;
+            crate::building_grammar::emit_grammar_roof(
+                &poly,
+                [cx, cz],
+                y1,
+                b_seed,
+                &spec,
+                is_lod0,
+                &mut r_verts,
+                &mut r_idx,
+                &mut grammar_detail_v,
+                &mut grammar_detail_i,
+                &mut variety_report,
+            );
+            if is_lod0 {
+                crate::building_grammar::emit_grammar_facade_details(
+                    &poly,
+                    y0,
+                    y1,
+                    b_seed,
+                    &spec,
+                    &mut grammar_detail_v,
+                    &mut grammar_detail_i,
+                    &mut variety_report,
+                );
             }
             building_footprints_2d.push(poly.clone());
-            let v_dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
             if v_dist < 145.0 {
                 // Register exact same (poly, ground_off, h) into universal Architectural Building Generator!
                 if let Some((ab, rep)) = crate::building_arch::build_arch_building(
@@ -348,8 +358,16 @@ pub fn import_urban_lidar_tiles_at(
         arch_audit.issues_auto_repaired = fixed;
         arch_audit.invalid_footprints_repaired = invalid_fp_repaired;
     }
-    let arch_components_mesh =
+    let mut arch_components_mesh =
         crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, viewer_local_xz, 145.0);
+    // Merge 3D grammar details (recessed windows, shutters, sills, marcapiano, pilasters, shopfronts, parapets & penthouses)
+    // into the single batched architectural mesh (zero extra draw calls!)
+    if !grammar_detail_v.is_empty() {
+        let base = arch_components_mesh.vertices.len() as u32;
+        arch_components_mesh.vertices.extend(grammar_detail_v);
+        arch_components_mesh.indices.extend(grammar_detail_i.into_iter().map(|i| base + i));
+        arch_components_mesh.recalculate_normals();
+    }
 
     Ok(ImportedUrbanDistrict {
         terrain_mesh,

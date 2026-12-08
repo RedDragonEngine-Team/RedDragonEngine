@@ -378,67 +378,23 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
 
                 // Molded horizontal stone cornice + shadow lip between stories
                 if y < 22 || (y > 246 && y < 268) || y > 494 {
-                    r = (r as f32 * 0.80) as u8;
-                    g = (g as f32 * 0.78) as u8;
-                    b = (b as f32 * 0.74) as u8;
-                    hval = 0.88;
-                } else if y < 28 || (y >= 268 && y < 274) {
-                    r = (r as f32 * 0.62) as u8;
-                    g = (g as f32 * 0.60) as u8;
-                    b = (b as f32 * 0.58) as u8;
-                    hval = 0.42;
-                }
-
-                let cell_x = x % 256;
-                let cell_y = y % 256;
-                let win_id = (x / 256) + (y / 256) * 2 + warm_lit_seed;
-                let is_lit = (win_id % 3) == 0;
-
-                // Carved stone window surround + balcony slab & corbels
-                if cell_x >= 68 && cell_x <= 188 && cell_y >= 36 && cell_y <= 194 {
-                    r = ((r as u16 + 215) / 2) as u8;
-                    g = ((g as u16 + 198) / 2) as u8;
-                    b = ((b as u16 + 172) / 2) as u8;
+                    r = (r as f32 * 0.88) as u8;
+                    g = (g as f32 * 0.86) as u8;
+                    b = (b as f32 * 0.84) as u8;
                     hval = 0.72;
                 }
-                if cell_x >= 40 && cell_x <= 216 && cell_y >= 230 && cell_y <= 246 {
-                    r = 148; g = 138; b = 124; // stone balcony floor slab
-                    hval = 0.94;
-                }
-                // Window glass opening (recessed)
-                if cell_x >= 76 && cell_x <= 180 && cell_y >= 46 && cell_y <= 190 {
-                    if cell_x < 83 || cell_x > 173 || cell_y < 53 || cell_y > 183 || (cell_x >= 125 && cell_x <= 131) || (cell_y >= 114 && cell_y <= 120) {
-                        r = 48; g = 38; b = 32; // dark timber frame
-                        hval = 0.38;
-                    } else if is_lit {
-                        let grad = 1.0 - ((cell_y - 53) as f32 / 135.0) * 0.18;
-                        r = (255.0 * grad) as u8;
-                        g = (196.0 * grad) as u8;
-                        b = (102.0 * grad) as u8;
-                        er = (255.0 * grad) as u8;
-                        eg = (176.0 * grad) as u8;
-                        eb = (74.0 * grad) as u8;
-                        hval = 0.12;
-                    } else {
-                        r = 22; g = 30; b = 56; // reflective midnight window glass
-                        hval = 0.12;
-                    }
-                }
-                // Slatted Mediterranean wooden shutters
-                if ((cell_x >= 46 && cell_x < 76) || (cell_x > 180 && cell_x <= 210)) && cell_y >= 46 && cell_y <= 190 {
-                    let slat = if (cell_y % 8) < 2 { 0.65 } else { 1.0 };
-                    r = (shutter[0] as f32 * slat) as u8;
-                    g = (shutter[1] as f32 * slat) as u8;
-                    b = (shutter[2] as f32 * slat) as u8;
-                    hval = if (cell_y % 8) < 2 { 0.56 } else { 0.78 };
-                }
-                // Wrought-iron balcony railing
-                if cell_x >= 42 && cell_x <= 214 && cell_y >= 184 && cell_y <= 232 {
-                    if cell_y <= 190 || cell_y >= 226 || (cell_x % 14) < 3 {
-                        r = 22; g = 24; b = 32;
-                        hval = 0.96;
-                    }
-                }
+                // Pure painterly anime Palermo plaster (`intonaco`) with subtle trowel grain & weathering
+                // Real 3D windows, shutters, sills, marcapiano, shopfronts & balconies are now generated
+                // geometrically by `engine_world::building_grammar` + `building_arch`!
+                let coarse = ((x as f32 * 0.025).sin() * (y as f32 * 0.029).cos() * 8.0) as i32;
+                let fine = (((x.wrapping_mul(37) ^ y.wrapping_mul(73)).wrapping_mul(17)) % 12) as i32 - 6;
+                let seam = if (y % 128) < 2 { -10 } else { 0 };
+                let _ = (shutter, warm_lit_seed);
+                r = (r as i32 + coarse + fine + seam).clamp(32, 245) as u8;
+                g = (g as i32 + coarse + fine + seam).clamp(32, 245) as u8;
+                b = (b as i32 + coarse + fine + seam).clamp(32, 245) as u8;
+                hval = (0.52 + (coarse as f32) * 0.015 + (fine as f32) * 0.012 + (seam as f32) * 0.01).clamp(0.1, 0.95);
+                er = 0; eg = 0; eb = 0;
 
                 img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
                 emissive.put_pixel(x, y, image::Rgba([er, eg, eb, 255]));
@@ -452,9 +408,10 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
         Ok(())
     };
 
-    make_facade(&tex_dir.join("tex_facade_ochre.png"), &tex_dir.join("tex_facade_emissive_ochre.png"), [198, 144, 82], [32, 78, 52], 0, true)?;
-    make_facade(&tex_dir.join("tex_facade_terracotta.png"), &tex_dir.join("tex_facade_emissive_terracotta.png"), [176, 98, 68], [38, 56, 70], 1, false)?;
-    make_facade(&tex_dir.join("tex_facade_cream.png"), &tex_dir.join("tex_facade_emissive_cream.png"), [202, 186, 158], [42, 72, 56], 2, false)?;
+    // High-value neutral-warm plaster bases so per-building Art. 74 vertex tints produce rich variety!
+    make_facade(&tex_dir.join("tex_facade_ochre.png"), &tex_dir.join("tex_facade_emissive_ochre.png"), [228, 212, 186], [32, 78, 52], 0, true)?;
+    make_facade(&tex_dir.join("tex_facade_terracotta.png"), &tex_dir.join("tex_facade_emissive_terracotta.png"), [222, 198, 184], [38, 56, 70], 1, false)?;
+    make_facade(&tex_dir.join("tex_facade_cream.png"), &tex_dir.join("tex_facade_emissive_cream.png"), [232, 226, 214], [42, 72, 56], 2, false)?;
     height_to_normal(&facade_height, 512, 512, 3.2).save(tex_dir.join("tex_facade_normal.png"))?;
 
     // Sicilian curved terracotta `coppi` roof tiles (Albedo + Normal)
