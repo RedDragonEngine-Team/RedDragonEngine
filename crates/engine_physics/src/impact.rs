@@ -81,18 +81,52 @@ pub fn analyze_impact_with_core_materials(
     material_a: &Material,
     material_b: &Material,
 ) -> ImpactReport {
+    analyze_impact_with_core_materials_and_matrix(
+        input,
+        material_a,
+        material_b,
+        &MaterialInteractionMatrix::default(),
+    )
+}
+
+/// Evaluates a contact with editor-authored materials and the world's authored pair matrix.
+pub fn analyze_impact_with_core_materials_and_matrix(
+    input: &ImpactInput,
+    material_a: &Material,
+    material_b: &Material,
+    matrix: &MaterialInteractionMatrix,
+) -> ImpactReport {
     let mat_a = PhysicalMaterial::from_core_material(material_a);
     let mat_b = PhysicalMaterial::from_core_material(material_b);
     let kind_a = MaterialKind::from_surface_type(material_a.physical.surface_type).unwrap_or(input.material_a);
     let kind_b = MaterialKind::from_surface_type(material_b.physical.surface_type).unwrap_or(input.material_b);
-    let resolved = MaterialInteractionMatrix::default().resolve(kind_a, kind_b);
+    let resolved = matrix.resolve(kind_a, kind_b);
+    let has_authored_pair = matrix.has_override(kind_a, kind_b);
     let pair = MaterialInteraction {
-        static_friction: (mat_a.static_friction * mat_b.static_friction).sqrt(),
-        dynamic_friction: (mat_a.dynamic_friction * mat_b.dynamic_friction).sqrt(),
-        restitution: mat_a.restitution.max(mat_b.restitution) * 0.5
-            + (mat_a.restitution * mat_b.restitution).sqrt() * 0.5,
+        static_friction: if has_authored_pair {
+            resolved.static_friction
+        } else {
+            (mat_a.static_friction * mat_b.static_friction).sqrt()
+        },
+        dynamic_friction: if has_authored_pair {
+            resolved.dynamic_friction
+        } else {
+            (mat_a.dynamic_friction * mat_b.dynamic_friction).sqrt()
+        },
+        restitution: if has_authored_pair {
+            resolved.restitution
+        } else {
+            mat_a.restitution.max(mat_b.restitution) * 0.5
+                + (mat_a.restitution * mat_b.restitution).sqrt() * 0.5
+        },
         rolling_resistance: resolved.rolling_resistance,
-        impact_absorption: (mat_a.energy_absorption + mat_b.energy_absorption) * 0.5,
+        // The pair rule can raise absorption for a specific interaction while the material
+        // profiles remain authoritative when either side is more energy absorbing.
+        impact_absorption: if has_authored_pair {
+            resolved.impact_absorption.max((mat_a.energy_absorption + mat_b.energy_absorption) * 0.5)
+        } else {
+            (mat_a.energy_absorption + mat_b.energy_absorption) * 0.5
+        },
         effect: resolved.effect,
     };
     analyze_impact_with_profiles(input, mat_a, mat_b, pair)
@@ -274,6 +308,48 @@ mod tests {
         });
         assert_ne!(steel_hit.outcome_a, ImpactOutcome::FractureShatter);
         assert_ne!(steel_hit.audio_tag, glass_hit.audio_tag);
+    }
+
+    #[test]
+    fn authored_interaction_matrix_drives_impact_friction_restitution_and_absorption() {
+        use crate::materials::MaterialInteraction;
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let input = ImpactInput {
+            entity_a: None,
+            entity_b: None,
+            mass_a_kg: 2.0,
+            mass_b_kg: 0.0,
+            vel_a: Vec3::new(0.0, -4.0, 0.0),
+            vel_b: Vec3::ZERO,
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::Y,
+            material_a: MaterialKind::Steel,
+            material_b: MaterialKind::Stone,
+            existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
+        };
+        let steel = Material::preset("steel", PhysicalSurfaceType::Metal);
+        let stone = Material::preset("stone", PhysicalSurfaceType::Rock);
+        let mut matrix = MaterialInteractionMatrix::default();
+        matrix.set_override(
+            MaterialKind::Steel,
+            MaterialKind::Stone,
+            MaterialInteraction {
+                static_friction: 0.2,
+                dynamic_friction: 0.17,
+                restitution: 0.11,
+                rolling_resistance: 0.02,
+                impact_absorption: 0.9,
+                effect: ImpactEffectProfile::StoneDust,
+            },
+        );
+
+        let report =
+            analyze_impact_with_core_materials_and_matrix(&input, &steel, &stone, &matrix);
+        assert_eq!(report.combined_friction, 0.17);
+        assert_eq!(report.combined_restitution, 0.11);
+        assert!(report.absorbed_energy_j > 0.0);
     }
 
     #[test]
