@@ -42,6 +42,29 @@ mod tests {
     }
 
     #[test]
+    fn high_render_rates_do_not_inflate_physics_time() {
+        fn fall_after_one_second(fps: usize, time_scale: f32) -> f32 {
+            let ctx = EngineContext::new();
+            let mut physics = PhysicsWorld { time_scale, ..Default::default() };
+            let body = ctx.world.write().spawn(Entity::new("FallingBody"));
+            physics.add_body(body, Vec3::new(0.0, 100.0, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+                linear_damping: 0.0,
+                shape: ColliderShapeDesc::Sphere { radius: 0.2 },
+                ..Default::default()
+            });
+            for _ in 0..fps { physics.step(&ctx, 1.0 / fps as f32); }
+            let y = ctx.world.read().get(body).unwrap().transform.position.y;
+            y
+        }
+        for scale in [1.0, 0.5] {
+            let y_240 = fall_after_one_second(240, scale);
+            let y_300 = fall_after_one_second(300, scale);
+            assert!((y_240 - y_300).abs() < 0.03,
+                "simulation speed changed with frame rate: scale={scale}, 240Hz={y_240}, 300Hz={y_300}");
+        }
+    }
+
+    #[test]
     fn analytical_impulse_momentum_and_ccd_anti_tunneling() {
         let ctx = EngineContext::new();
         let mut phys = PhysicsWorld { gravity: Vec3::ZERO, ..Default::default() };
