@@ -81,7 +81,14 @@ hook di report/frattura sono inoltrati anche ai Blueprint tramite Event On Hook.
   component, display body health in the HUD, and reduce throttle/steering.
   Vehicle impacts now play a MetaSound selected from the contacted surface,
   with gain and pitch scaled by impact speed. Geometric deformation, localized
-  component choice, VFX, and unified audio for other collision paths remain open.
+  component choice and unified audio for other collision paths remain open.
+  Contact reports now also drive the Niagara surface table in PIE and the
+  standalone runtime. Metal, wood, stone, glass, flesh, mud, snow and water have
+  dedicated burst mappings; wood splinters, stone dust and glass fragments no
+  longer reuse the metal sparks system. The report queue is capped at 128 events
+  per frame drain. Automated tests verify the surface-to-system mapping and the
+  Niagara controller simulation; a recorded gameplay capture and visual review
+  remain outstanding.
 - Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
   integrate nel loop PIE. Una sweep OBB-capsule rileva anche i rig zombie, limita
   il movimento prima del contatto e inoltra danno, knockback, hit reaction e SFX
