@@ -126,21 +126,152 @@ impl EditorApp {
                                     self.save_current_project();
                                 }
                                 ui.separator();
-                                ui.small(format!("{}  >  Content  >  {}", self.project_name, self.selected_folder));
+                                // Clickable UE5 Breadcrumb Path (`MyProject > Content > Folder > Subfolder`) + Up button
+                                ui.small(egui::RichText::new(&self.project_name).color(theme::UE5_TEXT_MUTED));
+                                ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("Content")
+                                                .small()
+                                                .color(if self.selected_folder == "All Content" {
+                                                    Color32::WHITE
+                                                } else {
+                                                    Color32::from_rgb(168, 198, 236)
+                                                }),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .clicked()
+                                {
+                                    self.selected_folder = "All Content".into();
+                                }
+                                if self.selected_folder != "All Content" {
+                                    let segs: Vec<String> = self
+                                        .selected_folder
+                                        .split('/')
+                                        .filter(|s| !s.is_empty())
+                                        .map(|s| s.to_string())
+                                        .collect();
+                                    let mut accum = String::new();
+                                    for (i, seg) in segs.iter().enumerate() {
+                                        if !accum.is_empty() {
+                                            accum.push('/');
+                                        }
+                                        accum.push_str(seg);
+                                        ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                                        let is_last = i + 1 == segs.len();
+                                        let target = accum.clone();
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    egui::RichText::new(seg)
+                                                        .small()
+                                                        .color(if is_last {
+                                                            Color32::WHITE
+                                                        } else {
+                                                            Color32::from_rgb(168, 198, 236)
+                                                        }),
+                                                )
+                                                .frame(false),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.selected_folder = target;
+                                        }
+                                    }
+                                    if ui
+                                        .small_button("↑ Up")
+                                        .on_hover_text("Torna alla cartella superiore")
+                                        .clicked()
+                                    {
+                                        if let Some((parent, _)) = self.selected_folder.rsplit_once('/') {
+                                            self.selected_folder = parent.to_string();
+                                        } else {
+                                            self.selected_folder = "All Content".into();
+                                        }
+                                    }
+                                }
                             });
                             if self.show_new_folder_input {
-                                ui.horizontal(|ui| {
-                                    ui.small("New Folder Name:");
-                                    ui.add_sized([160.0, 20.0], egui::TextEdit::singleline(&mut self.new_folder_name));
-                                    if ui.add(egui::Button::new("Create").fill(theme::UE5_ADD_GREEN)).clicked() {
-                                        if let Ok(created) = self.current_project.create_content_folder(&self.new_folder_name) {
+                                let parent_label = if self.selected_folder == "All Content" {
+                                    "Content/".to_string()
+                                } else {
+                                    format!("Content/{}/", self.selected_folder)
+                                };
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.small(
+                                        egui::RichText::new(format!("Nuova cartella in {}", parent_label))
+                                            .color(theme::UE5_FOLDER_GOLD),
+                                    );
+                                    let te = ui.add_sized(
+                                        [230.0, 20.0],
+                                        egui::TextEdit::singleline(&mut self.new_folder_name)
+                                            .hint_text("Es: Sub/Deep oppure Mesh, Tex, Mat"),
+                                    );
+                                    let enter_pressed =
+                                        te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                    if ui
+                                        .add(egui::Button::new("Create").fill(theme::UE5_ADD_GREEN))
+                                        .clicked()
+                                        || enter_pressed
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self
+                                            .current_project
+                                            .create_subfolders_batch(&parent_rel, &self.new_folder_name)
+                                        {
                                             self.content_folders = self.current_project.list_content_folders();
-                                            self.selected_folder = created.clone();
-                                            self.ctx.logger.info("Content", format!("Created folder Content/{}", created));
+                                            if let Some(first) = created.first() {
+                                                self.selected_folder = first.clone();
+                                            }
+                                            self.show_toast(format!(
+                                                "✓ Creat{} {} in {}",
+                                                if created.len() == 1 { "a cartella" } else { "e cartelle:" },
+                                                created.join(", "),
+                                                parent_label
+                                            ));
+                                            self.ctx.logger.info(
+                                                "Content",
+                                                format!("Created folders: {}", created.join(", ")),
+                                            );
+                                            self.new_folder_name.clear();
                                         }
                                         self.show_new_folder_input = false;
                                     }
-                                    if ui.small_button("Cancel").clicked() {
+                                    if ui
+                                        .small_button("+ Art Pack")
+                                        .on_hover_text("Crea subito Meshes, Textures e Materials dentro la cartella attiva")
+                                        .clicked()
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self
+                                            .current_project
+                                            .create_subfolders_batch(&parent_rel, "Meshes, Textures, Materials")
+                                        {
+                                            self.content_folders = self.current_project.list_content_folders();
+                                            self.show_toast(format!("✓ Creato Art Pack ({} cartelle)", created.len()));
+                                        }
+                                        self.show_new_folder_input = false;
+                                    }
+                                    if ui
+                                        .small_button("+ Character Pack")
+                                        .on_hover_text("Crea subito Meshes, Animations, Materials, Blueprints dentro la cartella attiva")
+                                        .clicked()
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self.current_project.create_subfolders_batch(
+                                            &parent_rel,
+                                            "Meshes, Animations, Materials, Blueprints",
+                                        ) {
+                                            self.content_folders = self.current_project.list_content_folders();
+                                            self.show_toast(format!("✓ Creato Character Pack ({} cartelle)", created.len()));
+                                        }
+                                        self.show_new_folder_input = false;
+                                    }
+                                    if ui.small_button("Cancel").clicked()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                    {
                                         self.show_new_folder_input = false;
                                     }
                                 });
@@ -172,21 +303,66 @@ impl EditorApp {
                                                 }
                                             }
                                         });
+                                        let mut tree_action: Option<FolderTreeAction> = None;
                                         egui::CollapsingHeader::new(&self.project_name).default_open(true).show(ui, |ui| {
                                             egui::CollapsingHeader::new("All").default_open(true).show(ui, |ui| {
                                                 egui::CollapsingHeader::new("Content").default_open(true).show(ui, |ui| {
-                                                    if ui.selectable_label(self.selected_folder == "All Content", "> (Root)").clicked() {
+                                                    if ui.selectable_label(self.selected_folder == "All Content", "📁 (Root)").clicked() {
                                                         self.selected_folder = "All Content".into();
                                                     }
-                                                    let folders = self.content_folders.clone();
-                                                    for f in folders {
-                                                        if ui.selectable_label(self.selected_folder == f, format!("> {}", f)).clicked() {
-                                                            self.selected_folder = f;
-                                                        }
+                                                    let top_folders = self.current_project.list_child_folders("All Content");
+                                                    let f_colors = self.current_project.folder_colors.clone();
+                                                    let f_favs = self.current_project.favorite_folders.clone();
+                                                    for f in top_folders {
+                                                        draw_recursive_folder_tree_node(
+                                                            ui,
+                                                            &self.current_project,
+                                                            &f,
+                                                            &mut self.selected_folder,
+                                                            &f_colors,
+                                                            &f_favs,
+                                                            &mut tree_action,
+                                                        );
                                                     }
                                                 });
                                             });
                                         });
+                                        if let Some(act) = tree_action {
+                                            match act {
+                                                FolderTreeAction::NewSubfolder(parent) => {
+                                                    self.selected_folder = parent;
+                                                    self.new_folder_name.clear();
+                                                    self.show_new_folder_input = true;
+                                                }
+                                                FolderTreeAction::Rename(path) => {
+                                                    let leaf = path.rsplit('/').next().unwrap_or(&path).to_string();
+                                                    self.renaming_folder = Some((path, leaf));
+                                                }
+                                                FolderTreeAction::SetColor(path, rgb) => {
+                                                    self.current_project.folder_colors.insert(path, rgb);
+                                                    let _ = self.current_project.save_manifest();
+                                                }
+                                                FolderTreeAction::ToggleFav(path) => {
+                                                    if let Some(pos) = self.current_project.favorite_folders.iter().position(|x| x == &path) {
+                                                        self.current_project.favorite_folders.remove(pos);
+                                                    } else {
+                                                        self.current_project.favorite_folders.push(path);
+                                                    }
+                                                    let _ = self.current_project.save_manifest();
+                                                }
+                                                FolderTreeAction::Delete(path) => {
+                                                    let _ = self.current_project.delete_content_folder(&path);
+                                                    self.content_folders = self.current_project.list_content_folders();
+                                                    if self.selected_folder == path || self.selected_folder.starts_with(&format!("{}/", path)) {
+                                                        self.selected_folder = path
+                                                            .rsplit_once('/')
+                                                            .map(|(p, _)| p.to_string())
+                                                            .unwrap_or_else(|| "All Content".into());
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminata cartella Content/{}", path));
+                                                }
+                                            }
+                                        }
                                         tree_bg_resp.context_menu(|ui| {
                                             self.draw_ue5_content_context_menu(ui);
                                         });
@@ -274,6 +450,65 @@ impl EditorApp {
                                             egui::Sense::click(),
                                         );
                                         let q = self.content_search.to_lowercase();
+                                        // Show direct child subfolders inside ANY active folder (Blueprints, Maps, Materials, AI, custom/nested...)
+                                        if self.selected_folder != "All Content" {
+                                            let child_folders = self.current_project.list_child_folders(&self.selected_folder);
+                                            if !child_folders.is_empty() {
+                                                let f_colors = self.current_project.folder_colors.clone();
+                                                let f_favs = self.current_project.favorite_folders.clone();
+                                                let mut sub_action: Option<FolderTreeAction> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for cf in &child_folders {
+                                                        let leaf = cf.rsplit('/').next().unwrap_or(cf);
+                                                        if !q.is_empty() && !leaf.to_lowercase().contains(&q) {
+                                                            continue;
+                                                        }
+                                                        let col = f_colors
+                                                            .get(cf)
+                                                            .map(|&[r, g, b]| Color32::from_rgb(r, g, b))
+                                                            .unwrap_or(theme::UE5_FOLDER_GOLD);
+                                                        let resp = ue5_panels::draw_ue5_folder_tile_colored(ui, leaf, col, false);
+                                                        if resp.clicked() || resp.double_clicked() {
+                                                            self.selected_folder = cf.clone();
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            draw_folder_context_menu_items(ui, cf, &f_favs, &mut sub_action);
+                                                        });
+                                                    }
+                                                });
+                                                if let Some(act) = sub_action {
+                                                    match act {
+                                                        FolderTreeAction::NewSubfolder(p) => {
+                                                            self.selected_folder = p;
+                                                            self.new_folder_name.clear();
+                                                            self.show_new_folder_input = true;
+                                                        }
+                                                        FolderTreeAction::Rename(p) => {
+                                                            let leaf = p.rsplit('/').next().unwrap_or(&p).to_string();
+                                                            self.renaming_folder = Some((p, leaf));
+                                                        }
+                                                        FolderTreeAction::SetColor(p, rgb) => {
+                                                            self.current_project.folder_colors.insert(p, rgb);
+                                                            let _ = self.current_project.save_manifest();
+                                                        }
+                                                        FolderTreeAction::ToggleFav(p) => {
+                                                            if let Some(pos) = self.current_project.favorite_folders.iter().position(|x| x == &p) {
+                                                                self.current_project.favorite_folders.remove(pos);
+                                                            } else {
+                                                                self.current_project.favorite_folders.push(p);
+                                                            }
+                                                            let _ = self.current_project.save_manifest();
+                                                        }
+                                                        FolderTreeAction::Delete(p) => {
+                                                            let _ = self.current_project.delete_content_folder(&p);
+                                                            self.content_folders = self.current_project.list_content_folders();
+                                                            self.show_toast(format!("🗑 Eliminata sottocartella Content/{}", p));
+                                                        }
+                                                    }
+                                                }
+                                                ui.separator();
+                                            }
+                                        }
                                         match self.selected_folder.as_str() {
                                             "Blueprints" => {
                                                 // Pure UE5 Blueprints folder: ONLY project Blueprint Classes & Blueprint Graphs!
@@ -1171,7 +1406,7 @@ impl EditorApp {
                                                 }
                                             }
                                             _ => {
-                                                let folders = self.content_folders.clone();
+                                                let folders = self.current_project.list_child_folders("All Content");
                                                 if folders.is_empty() {
                                                     ui.label("Cartella Content vuota (Progetto Blank).");
                                                     ui.small("Clicca '+ Folder' per creare le tue cartelle, oppure '+ Add' -> 'Blueprint Class...' / 'Widget Blueprint' per iniziare!");
@@ -1492,5 +1727,128 @@ impl EditorApp {
 
             // UE5 "Create New Level" Modal Dialog
             self.draw_new_level_dialog(ui_ctx);
+    }
+}
+
+enum FolderTreeAction {
+    NewSubfolder(String),
+    Rename(String),
+    SetColor(String, [u8; 3]),
+    ToggleFav(String),
+    Delete(String),
+}
+
+fn draw_folder_context_menu_items(
+    ui: &mut egui::Ui,
+    folder_path: &str,
+    favs: &[String],
+    out_action: &mut Option<FolderTreeAction>,
+) {
+    if ui.button("📁 + New Subfolder...").clicked() {
+        *out_action = Some(FolderTreeAction::NewSubfolder(folder_path.to_string()));
+        ui.close_menu();
+    }
+    if ui.button("✏ Rename Folder").clicked() {
+        *out_action = Some(FolderTreeAction::Rename(folder_path.to_string()));
+        ui.close_menu();
+    }
+    ui.menu_button("🎨 Set Folder Color", |ui| {
+        for (cname, rgb) in [
+            ("Gold (Default)", [190, 152, 88]),
+            ("Blue", [48, 132, 235]),
+            ("Green", [56, 186, 92]),
+            ("Red", [220, 68, 68]),
+            ("Purple", [165, 92, 225]),
+            ("Teal", [56, 192, 178]),
+            ("Orange", [235, 140, 48]),
+        ] {
+            if ui.button(cname).clicked() {
+                *out_action = Some(FolderTreeAction::SetColor(folder_path.to_string(), rgb));
+                ui.close_menu();
+            }
+        }
+    });
+    let is_fav = favs.iter().any(|x| x == folder_path);
+    if ui
+        .button(if is_fav { "★ Remove from Favorites" } else { "☆ Add to Favorites" })
+        .clicked()
+    {
+        *out_action = Some(FolderTreeAction::ToggleFav(folder_path.to_string()));
+        ui.close_menu();
+    }
+    ui.separator();
+    if ui
+        .button(egui::RichText::new("🗑 Delete Folder").color(Color32::from_rgb(235, 92, 92)))
+        .clicked()
+    {
+        *out_action = Some(FolderTreeAction::Delete(folder_path.to_string()));
+        ui.close_menu();
+    }
+}
+
+fn draw_recursive_folder_tree_node(
+    ui: &mut egui::Ui,
+    project: &engine_core::project::ProjectManifest,
+    folder_rel: &str,
+    selected_folder: &mut String,
+    folder_colors: &std::collections::HashMap<String, [u8; 3]>,
+    favs: &[String],
+    out_action: &mut Option<FolderTreeAction>,
+) {
+    let leaf = folder_rel.rsplit('/').next().unwrap_or(folder_rel);
+    let children = project.list_child_folders(folder_rel);
+    let col = folder_colors
+        .get(folder_rel)
+        .map(|&[r, g, b]| Color32::from_rgb(r, g, b))
+        .unwrap_or(theme::UE5_FOLDER_GOLD);
+    let is_sel = *selected_folder == folder_rel;
+
+    if children.is_empty() {
+        let resp = ui
+            .horizontal(|ui| {
+                ui.colored_label(col, "■");
+                ui.selectable_label(is_sel, leaf)
+            })
+            .inner;
+        if resp.clicked() {
+            *selected_folder = folder_rel.to_string();
+        }
+        resp.context_menu(|ui| {
+            draw_folder_context_menu_items(ui, folder_rel, favs, out_action);
+        });
+    } else {
+        let header_state = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            ui.make_persistent_id(format!("cb_tree_node_{}", folder_rel)),
+            selected_folder.starts_with(folder_rel),
+        );
+        header_state
+            .show_header(ui, |ui| {
+                let resp = ui
+                    .horizontal(|ui| {
+                        ui.colored_label(col, "■");
+                        ui.selectable_label(is_sel, leaf)
+                    })
+                    .inner;
+                if resp.clicked() {
+                    *selected_folder = folder_rel.to_string();
+                }
+                resp.context_menu(|ui| {
+                    draw_folder_context_menu_items(ui, folder_rel, favs, out_action);
+                });
+            })
+            .body(|ui| {
+                for child in children {
+                    draw_recursive_folder_tree_node(
+                        ui,
+                        project,
+                        &child,
+                        selected_folder,
+                        folder_colors,
+                        favs,
+                        out_action,
+                    );
+                }
+            });
     }
 }

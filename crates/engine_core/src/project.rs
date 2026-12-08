@@ -128,27 +128,52 @@ impl ProjectManifest {
         list
     }
 
-    /// Lists all dynamic user-created folders inside `projects/<Name>/Content/` (sorted alphabetically).
+    /// Lists ALL dynamic user-created folders recursively inside `projects/<Name>/Content/`
+    /// as canonical `/`-separated relative paths (e.g. `"Characters"`, `"Characters/Enemies"`).
     pub fn list_content_folders(&self) -> Vec<String> {
-        let Ok(entries) = std::fs::read_dir(self.content_dir()) else {
-            return Vec::new();
-        };
+        let root = self.content_dir();
         let mut folders = Vec::new();
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
-                    folders.push(name.to_string());
-                }
-            }
-        }
+        collect_folders_recursive(&root, "", &mut folders);
         folders.sort();
         folders
     }
 
-    /// Creates a new folder inside `projects/<Name>/Content/<folder_name>`.
-    pub fn create_content_folder(&self, folder_name: &str) -> anyhow::Result<String> {
-        let clean = sanitize_name(folder_name);
+    /// Lists ONLY the direct child subfolders of `parent_rel` (pass `""` or `"All Content"` for root).
+    pub fn list_child_folders(&self, parent_rel: &str) -> Vec<String> {
+        let parent_clean = if parent_rel.is_empty() || parent_rel == "All Content" {
+            String::new()
+        } else {
+            sanitize_rel_folder_path(parent_rel)
+        };
+        let target_dir = if parent_clean.is_empty() {
+            self.content_dir()
+        } else {
+            self.content_dir().join(&parent_clean)
+        };
+        let Ok(entries) = std::fs::read_dir(&target_dir) else {
+            return Vec::new();
+        };
+        let mut children = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                    let rel = if parent_clean.is_empty() {
+                        name.to_string()
+                    } else {
+                        format!("{}/{}", parent_clean, name)
+                    };
+                    children.push(rel);
+                }
+            }
+        }
+        children.sort();
+        children
+    }
+
+    /// Creates a new folder (or deeply nested path like `"Characters/Enemies/Bosses"`) inside `Content/`.
+    pub fn create_content_folder(&self, folder_path: &str) -> anyhow::Result<String> {
+        let clean = sanitize_rel_folder_path(folder_path);
         if clean.is_empty() {
             anyhow::bail!("Folder name cannot be empty");
         }
@@ -156,11 +181,52 @@ impl ProjectManifest {
         Ok(clean)
     }
 
-    /// Renames a folder inside `projects/<Name>/Content/` on disk and updates color/favorite metadata.
-    pub fn rename_content_folder(&mut self, old_name: &str, new_name: &str) -> anyhow::Result<String> {
-        let old_clean = sanitize_name(old_name);
-        let new_clean = sanitize_name(new_name);
-        if new_clean.is_empty() || old_clean == new_clean {
+    /// Creates one or more folders inside `parent_rel` (supports comma-separated batch names and nested `A/B` paths!).
+    pub fn create_subfolders_batch(&self, parent_rel: &str, raw_spec: &str) -> anyhow::Result<Vec<String>> {
+        let parent_clean = if parent_rel.is_empty() || parent_rel == "All Content" {
+            String::new()
+        } else {
+            sanitize_rel_folder_path(parent_rel)
+        };
+        let mut created = Vec::new();
+        for part in raw_spec.split(',') {
+            let sub = sanitize_rel_folder_path(part);
+            if sub.is_empty() {
+                continue;
+            }
+            let full_rel = if parent_clean.is_empty() {
+                sub
+            } else {
+                format!("{}/{}", parent_clean, sub)
+            };
+            std::fs::create_dir_all(self.content_dir().join(&full_rel))?;
+            created.push(full_rel);
+        }
+        if created.is_empty() {
+            anyhow::bail!("Folder name cannot be empty");
+        }
+        Ok(created)
+    }
+
+    /// Renames a folder (or nested subfolder) inside `Content/` on disk and cascades color/favorite metadata
+    /// to the folder and all of its nested descendants.
+    pub fn rename_content_folder(&mut self, old_rel: &str, new_name_or_path: &str) -> anyhow::Result<String> {
+        let old_clean = sanitize_rel_folder_path(old_rel);
+        let new_input = sanitize_rel_folder_path(new_name_or_path);
+        if old_clean.is_empty() || new_input.is_empty() {
+            return Ok(old_clean);
+        }
+        // If new input has no '/', keep the same parent directory and rename only the leaf segment.
+        let new_clean = if !new_input.contains('/') {
+            if let Some((parent, _)) = old_clean.rsplit_once('/') {
+                format!("{}/{}", parent, new_input)
+            } else {
+                new_input
+            }
+        } else {
+            new_input
+        };
+        if old_clean == new_clean {
             return Ok(old_clean);
         }
         let src = self.content_dir().join(&old_clean);
@@ -171,29 +237,100 @@ impl ProjectManifest {
         if dst.exists() {
             anyhow::bail!("Folder '{}' already exists", new_clean);
         }
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         std::fs::rename(&src, &dst)?;
-        if let Some(col) = self.folder_colors.remove(&old_clean) {
-            self.folder_colors.insert(new_clean.clone(), col);
+
+        // Cascade folder_colors for self + descendants
+        let old_prefix = format!("{}/", old_clean);
+        let new_prefix = format!("{}/", new_clean);
+        let keys: Vec<String> = self
+            .folder_colors
+            .keys()
+            .filter(|k| *k == &old_clean || k.starts_with(&old_prefix))
+            .cloned()
+            .collect();
+        for k in keys {
+            if let Some(col) = self.folder_colors.remove(&k) {
+                let updated = if k == old_clean {
+                    new_clean.clone()
+                } else {
+                    format!("{}{}", new_prefix, &k[old_prefix.len()..])
+                };
+                self.folder_colors.insert(updated, col);
+            }
         }
         for fav in &mut self.favorite_folders {
             if *fav == old_clean {
                 *fav = new_clean.clone();
+            } else if fav.starts_with(&old_prefix) {
+                *fav = format!("{}{}", new_prefix, &fav[old_prefix.len()..]);
             }
         }
         Ok(new_clean)
     }
 
-    /// Deletes a folder inside `projects/<Name>/Content/<folder_name>`.
-    pub fn delete_content_folder(&mut self, folder_name: &str) -> anyhow::Result<()> {
-        let clean = sanitize_name(folder_name);
+    /// Deletes a folder (and any nested subfolders) inside `Content/` and cleans color/favorite metadata.
+    pub fn delete_content_folder(&mut self, folder_rel: &str) -> anyhow::Result<()> {
+        let clean = sanitize_rel_folder_path(folder_rel);
+        if clean.is_empty() {
+            return Ok(());
+        }
         let target = self.content_dir().join(&clean);
         if target.exists() && target.is_dir() {
             std::fs::remove_dir_all(target)?;
         }
-        self.folder_colors.remove(&clean);
-        self.favorite_folders.retain(|f| f != &clean);
+        let prefix = format!("{}/", clean);
+        self.folder_colors.retain(|k, _| k != &clean && !k.starts_with(&prefix));
+        self.favorite_folders.retain(|f| f != &clean && !f.starts_with(&prefix));
         Ok(())
     }
+}
+
+fn collect_folders_recursive(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut subdirs: Vec<(String, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                subdirs.push((name.to_string(), p));
+            }
+        }
+    }
+    subdirs.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, path) in subdirs {
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{}/{}", prefix, name)
+        };
+        out.push(rel.clone());
+        collect_folders_recursive(&path, &rel, out);
+    }
+}
+
+/// Sanitizes a relative nested folder path (e.g. `"Characters/Enemies\\Bosses"` -> `"Characters/Enemies/Bosses"`).
+/// Blocks path traversal (`..`, `.`) and invalid filesystem characters.
+pub fn sanitize_rel_folder_path(raw: &str) -> String {
+    let mut segs = Vec::new();
+    for seg in raw.split(['/', '\\']) {
+        let trimmed = seg.trim();
+        if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+            continue;
+        }
+        let clean_seg: String = trimmed
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect();
+        if !clean_seg.is_empty() {
+            segs.push(clean_seg);
+        }
+    }
+    segs.join("/")
 }
 
 pub fn sanitize_name(raw: &str) -> String {
@@ -224,14 +361,32 @@ mod tests {
 
         proj.create_content_folder("MyCharacters").unwrap();
         proj.create_content_folder("MyBlueprints").unwrap();
+        // Nested subfolders + batch creation
+        let batch = proj.create_subfolders_batch("MyCharacters", "Enemies/Zombies, Heroes").unwrap();
+        assert_eq!(batch, vec!["MyCharacters/Enemies/Zombies", "MyCharacters/Heroes"]);
+        assert_eq!(proj.list_child_folders("MyCharacters"), vec!["MyCharacters/Enemies", "MyCharacters/Heroes"]);
+
         proj.folder_colors.insert("MyCharacters".into(), [40, 140, 235]);
+        proj.folder_colors.insert("MyCharacters/Enemies/Zombies".into(), [220, 68, 68]);
         proj.favorite_folders.push("MyCharacters".into());
-        let renamed = proj.rename_content_folder("MyCharacters", "Heroes").unwrap();
-        assert_eq!(renamed, "Heroes");
-        assert!(proj.folder_colors.contains_key("Heroes"));
-        assert!(proj.favorite_folders.contains(&"Heroes".to_string()));
+        proj.favorite_folders.push("MyCharacters/Heroes".into());
+
+        let renamed = proj.rename_content_folder("MyCharacters", "Actors").unwrap();
+        assert_eq!(renamed, "Actors");
+        assert!(proj.folder_colors.contains_key("Actors"));
+        assert!(proj.folder_colors.contains_key("Actors/Enemies/Zombies"));
+        assert!(proj.favorite_folders.contains(&"Actors".to_string()));
+        assert!(proj.favorite_folders.contains(&"Actors/Heroes".to_string()));
+
         let folders = proj.list_content_folders();
-        assert_eq!(folders, vec!["Heroes", "MyBlueprints"]);
+        assert!(folders.contains(&"Actors".to_string()));
+        assert!(folders.contains(&"Actors/Enemies".to_string()));
+        assert!(folders.contains(&"Actors/Enemies/Zombies".to_string()));
+        assert!(folders.contains(&"Actors/Heroes".to_string()));
+        assert!(folders.contains(&"MyBlueprints".to_string()));
+
+        proj.delete_content_folder("Actors/Enemies").unwrap();
+        assert!(!proj.folder_colors.contains_key("Actors/Enemies/Zombies"));
 
         let reloaded = ProjectManifest::load_from_dir(&dir).unwrap();
         assert_eq!(reloaded.name, "TestUnitProj_Tmp");
