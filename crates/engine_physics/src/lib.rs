@@ -211,6 +211,7 @@ struct SuspendedBody {
 #[derive(Debug, Clone, Copy)]
 struct ContactMaterial {
     kind: crate::materials::MaterialKind,
+    static_friction: f32,
     dynamic_friction: f32,
     restitution: f32,
 }
@@ -233,7 +234,12 @@ impl PhysicsHooks for MaterialContactHooks<'_> {
         let explicit_pair = self.interactions.has_override(a.kind, b.kind);
         // Rapier exposes one Coulomb coefficient per solver contact. Use the authored pair
         // coefficient when present; otherwise combine the live per-material coefficients.
-        let friction = if explicit_pair {
+        let static_friction = if explicit_pair {
+            pair.static_friction
+        } else {
+            (a.static_friction * b.static_friction).sqrt()
+        };
+        let dynamic_friction = if explicit_pair {
             pair.dynamic_friction
         } else {
             (a.dynamic_friction * b.dynamic_friction).sqrt()
@@ -244,6 +250,20 @@ impl PhysicsHooks for MaterialContactHooks<'_> {
             a.restitution.max(b.restitution) * 0.5 + (a.restitution * b.restitution).sqrt() * 0.5
         };
         for contact in context.solver_contacts.iter_mut() {
+            let velocity_a = context
+                .rigid_body1
+                .and_then(|handle| context.bodies.get(handle))
+                .map(|body| body.velocity_at_point(&contact.point))
+                .unwrap_or_else(Vector::zeros);
+            let velocity_b = context
+                .rigid_body2
+                .and_then(|handle| context.bodies.get(handle))
+                .map(|body| body.velocity_at_point(&contact.point))
+                .unwrap_or_else(Vector::zeros);
+            let relative = velocity_a - velocity_b;
+            let normal = *context.normal;
+            let tangential_speed = (relative - normal * relative.dot(&normal)).norm();
+            let friction = if tangential_speed <= 0.1 { static_friction } else { dynamic_friction };
             contact.friction = if friction.is_finite() { friction.clamp(0.0, 2.0) } else { 0.6 };
             contact.restitution = if restitution.is_finite() { restitution.clamp(0.0, 1.0) } else { 0.0 };
         }
@@ -1220,6 +1240,11 @@ impl PhysicsWorld {
                     collider,
                     ContactMaterial {
                         kind,
+                        static_friction: if material.physical.friction.is_finite() {
+                            material.effective_friction().clamp(0.0, 2.0)
+                        } else {
+                            0.8
+                        },
                         dynamic_friction: if material.physical.friction.is_finite() {
                             material.effective_friction().clamp(0.0, 2.0)
                         } else {
