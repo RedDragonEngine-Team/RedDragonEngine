@@ -256,6 +256,56 @@ impl EditorApp {
                                 self.show_metasound_window = true;
                                 ui.close_menu();
                             }
+                            if ui.button("Material Editor (UE5 Nodes)").clicked() {
+                                self.show_material_editor = !self.show_material_editor;
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                            if ui.button("UMG UI Designer").clicked() {
+                                self.show_ui_designer_window = !self.show_ui_designer_window;
+                                self.show_hud_overlay = true;
+                                ui.close_menu();
+                            }
+                            if ui.button("Sequencer / Cutscenes").clicked() {
+                                self.show_sequencer_window = !self.show_sequencer_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("Urban World Editor").clicked() {
+                                self.urban_world_editor.open = !self.urban_world_editor.open;
+                                ui.close_menu();
+                            }
+                            if ui.button("Vehicle Editor & Test Bench").clicked() {
+                                self.vehicle_editor.open = !self.vehicle_editor.open;
+                                ui.close_menu();
+                            }
+                            if ui.button("Combat, Combo & Character PBR Editor").clicked() {
+                                self.combat_editor.open = !self.combat_editor.open;
+                                ui.close_menu();
+                            }
+                            if ui.button("Quests & Gameplay").clicked() {
+                                self.show_quests_window = !self.show_quests_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("Dialogue Playtester").clicked() {
+                                self.show_dialogue_window = !self.show_dialogue_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("Animation & Rigging").clicked() {
+                                self.show_anim_window = !self.show_anim_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("NavMesh AI & Streaming").clicked() {
+                                self.show_navmesh_window = !self.show_navmesh_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("Physics & Forces Lab").clicked() {
+                                self.show_physics_window = !self.show_physics_window;
+                                ui.close_menu();
+                            }
+                            if ui.button("Levels & Persistence").clicked() {
+                                self.show_persistence_window = !self.show_persistence_window;
+                                ui.close_menu();
+                            }
                             ui.separator();
                             if ui.button("Plugins Manager").clicked() {
                                 self.show_plugins_window = true;
@@ -437,11 +487,15 @@ impl EditorApp {
 
                                 draw_vsep(ui);
 
-                                // 3. UE5 Selection Mode Dark Pill Dropdown
-                                let mode_lbl = match self.editor_mode {
-                                    EditorMode::Select => "Selection Mode",
-                                    EditorMode::Landscape => "Landscape Mode",
-                                    EditorMode::Blockout => "Blockout Mode",
+                                // 3. UE5 Selection Mode Dark Pill Dropdown (includes Sculpt & Foliage modes!)
+                                let mode_lbl = match self.landscape_state.mode {
+                                    crate::landscape_tools::LandscapeMode::Sculpt => "Sculpt",
+                                    crate::landscape_tools::LandscapeMode::Foliage => "Foliage",
+                                    crate::landscape_tools::LandscapeMode::Off => match self.editor_mode {
+                                        EditorMode::Select => "Selection Mode",
+                                        EditorMode::Landscape => "Landscape Mode",
+                                        EditorMode::Blockout => "Blockout Mode",
+                                    },
                                 };
                                 egui::Frame::none()
                                     .fill(egui::Color32::from_rgb(22, 22, 25))
@@ -466,9 +520,35 @@ impl EditorApp {
                                                 )
                                                 .width(106.0)
                                                 .show_ui(ui, |ui| {
-                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Select, "Selection Mode");
-                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Landscape, "Landscape Mode");
-                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Blockout, "Blockout Mode");
+                                                    let is_sel = self.landscape_state.mode == crate::landscape_tools::LandscapeMode::Off
+                                                        && self.editor_mode == EditorMode::Select;
+                                                    if ui.selectable_label(is_sel, "Selection Mode").clicked() {
+                                                        self.editor_mode = EditorMode::Select;
+                                                        self.landscape_state.mode = crate::landscape_tools::LandscapeMode::Off;
+                                                    }
+                                                    let is_sculpt = self.landscape_state.mode == crate::landscape_tools::LandscapeMode::Sculpt;
+                                                    if ui.selectable_label(is_sculpt, "Sculpt").clicked() {
+                                                        self.editor_mode = EditorMode::Select;
+                                                        self.landscape_state.mode = crate::landscape_tools::LandscapeMode::Sculpt;
+                                                    }
+                                                    let is_foliage = self.landscape_state.mode == crate::landscape_tools::LandscapeMode::Foliage;
+                                                    if ui.selectable_label(is_foliage, "Foliage").clicked() {
+                                                        self.editor_mode = EditorMode::Select;
+                                                        self.landscape_state.mode = crate::landscape_tools::LandscapeMode::Foliage;
+                                                    }
+                                                    ui.separator();
+                                                    let is_land = self.landscape_state.mode == crate::landscape_tools::LandscapeMode::Off
+                                                        && self.editor_mode == EditorMode::Landscape;
+                                                    if ui.selectable_label(is_land, "Landscape Mode").clicked() {
+                                                        self.editor_mode = EditorMode::Landscape;
+                                                        self.landscape_state.mode = crate::landscape_tools::LandscapeMode::Off;
+                                                    }
+                                                    let is_blk = self.landscape_state.mode == crate::landscape_tools::LandscapeMode::Off
+                                                        && self.editor_mode == EditorMode::Blockout;
+                                                    if ui.selectable_label(is_blk, "Blockout Mode").clicked() {
+                                                        self.editor_mode = EditorMode::Blockout;
+                                                        self.landscape_state.mode = crate::landscape_tools::LandscapeMode::Off;
+                                                    }
                                                 });
                                         });
                                     });
@@ -759,57 +839,6 @@ impl EditorApp {
                                         ui.checkbox(&mut self.show_outliner, "Outliner");
                                         ui.checkbox(&mut self.show_bottom_drawer, "Content Browser");
                                         ui.checkbox(&mut self.show_blueprint_window, "Blueprint Editor");
-                                    });
-                                    ui.menu_button("Tools", |ui| {
-                                        if ui.button("UMG UI Designer").clicked() {
-                                            self.show_ui_designer_window = !self.show_ui_designer_window;
-                                            self.show_hud_overlay = true;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Sequencer / Cutscenes").clicked() {
-                                            self.show_sequencer_window = !self.show_sequencer_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Urban World Editor").clicked() {
-                                            self.urban_world_editor.open = !self.urban_world_editor.open;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Vehicle Editor & Test Bench").clicked() {
-                                            self.vehicle_editor.open = !self.vehicle_editor.open;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Combat, Combo & Character PBR Editor").clicked() {
-                                            self.combat_editor.open = !self.combat_editor.open;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Quests & Gameplay").clicked() {
-                                            self.show_quests_window = !self.show_quests_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Dialogue Playtester").clicked() {
-                                            self.show_dialogue_window = !self.show_dialogue_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Animation & Rigging").clicked() {
-                                            self.show_anim_window = !self.show_anim_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("NavMesh AI & Streaming").clicked() {
-                                            self.show_navmesh_window = !self.show_navmesh_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Physics & Forces Lab").clicked() {
-                                            self.show_physics_window = !self.show_physics_window;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Material Editor (UE5 Nodes)").clicked() {
-                                            self.show_material_editor = !self.show_material_editor;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Levels & Persistence").clicked() {
-                                            self.show_persistence_window = !self.show_persistence_window;
-                                            ui.close_menu();
-                                        }
                                     });
                                 });
                             });
