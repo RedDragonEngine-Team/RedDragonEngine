@@ -85,6 +85,8 @@ pub struct RigidBodyDesc {
     pub mass: f32,
     pub friction: f32,
     pub restitution: f32,
+    #[serde(default = "default_contact_force_threshold_n")]
+    pub contact_force_threshold_n: f32,
     pub linear_damping: f32,
     pub angular_damping: f32,
     pub gravity_scale: f32,
@@ -95,6 +97,10 @@ pub struct RigidBodyDesc {
     pub layer: PhysicsLayer,
 }
 
+fn default_contact_force_threshold_n() -> f32 {
+    100.0
+}
+
 impl Default for RigidBodyDesc {
     fn default() -> Self {
         Self {
@@ -103,6 +109,7 @@ impl Default for RigidBodyDesc {
             mass: 10.0,
             friction: 0.6,
             restitution: 0.2,
+            contact_force_threshold_n: default_contact_force_threshold_n(),
             linear_damping: 0.05,
             angular_damping: 0.05,
             gravity_scale: 1.0,
@@ -524,7 +531,8 @@ impl PhysicsWorld {
         let col = ColliderBuilder::trimesh(verts, tris)
             .friction(friction)
             .restitution(restitution)
-            .active_events(ActiveEvents::COLLISION_EVENTS)
+            .active_events(ActiveEvents::COLLISION_EVENTS | ActiveEvents::CONTACT_FORCE_EVENTS)
+            .contact_force_event_threshold(default_contact_force_threshold_n())
             .build();
         let col_handle =
             self.collider_set
@@ -588,7 +596,12 @@ impl PhysicsWorld {
             .mass(desc.mass.max(0.001))
             .sensor(desc.is_sensor)
             .collision_groups(groups)
-            .active_events(ActiveEvents::COLLISION_EVENTS);
+            .active_events(ActiveEvents::COLLISION_EVENTS | ActiveEvents::CONTACT_FORCE_EVENTS)
+            .contact_force_event_threshold(if desc.contact_force_threshold_n.is_finite() {
+                desc.contact_force_threshold_n.max(0.0)
+            } else {
+                default_contact_force_threshold_n()
+            });
 
         let col_handle =
             self.collider_set
@@ -1148,7 +1161,7 @@ impl PhysicsWorld {
 
         let g = vector![self.gravity.x, self.gravity.y, self.gravity.z];
         let (collision_send, collision_recv) = rapier3d::crossbeam::channel::unbounded();
-        let (contact_force_send, _contact_force_recv) = rapier3d::crossbeam::channel::unbounded();
+        let (contact_force_send, contact_force_recv) = rapier3d::crossbeam::channel::unbounded();
         let event_handler = ChannelEventCollector::new(collision_send, contact_force_send);
 
         self.pipeline.step(
@@ -1166,6 +1179,31 @@ impl PhysicsWorld {
             &(),
             &event_handler,
         );
+
+        let mut contact_forces = HashMap::new();
+        while let Ok(event) = contact_force_recv.try_recv() {
+            contact_forces.insert((event.collider1, event.collider2), event);
+        }
+        for event in contact_forces.values() {
+            if event.total_force_magnitude <= 0.0 {
+                continue;
+            }
+            let entity_a = self.collider_to_entity.get(&event.collider1).map(|id| id.to_string());
+            let entity_b = self.collider_to_entity.get(&event.collider2).map(|id| id.to_string());
+            ctx.hooks.do_action(
+                "physics.contact_force",
+                "engine_physics",
+                &json!({
+                    "entity_a": entity_a,
+                    "entity_b": entity_b,
+                    "total_force_n": [event.total_force.x, event.total_force.y, event.total_force.z],
+                    "total_force_magnitude_n": event.total_force_magnitude,
+                    "max_force_direction": [event.max_force_direction.x, event.max_force_direction.y, event.max_force_direction.z],
+                    "max_force_magnitude_n": event.max_force_magnitude,
+                    "impulse_estimate_n_s": event.total_force_magnitude * scaled_dt,
+                }),
+            );
+        }
 
         // Sync transforms back to World
         {
@@ -1192,8 +1230,10 @@ impl PhysicsWorld {
         while let Ok(evt) = collision_recv.try_recv() {
             match evt {
                 CollisionEvent::Started(c1, c2, flags) => {
-                    let e1 = self.collider_to_entity.get(&c1).map(|u| u.to_string());
-                    let e2 = self.collider_to_entity.get(&c2).map(|u| u.to_string());
+                    let id1 = self.collider_to_entity.get(&c1).copied();
+                    let id2 = self.collider_to_entity.get(&c2).copied();
+                    let e1 = id1.map(|u| u.to_string());
+                    let e2 = id2.map(|u| u.to_string());
                     let is_sensor = flags.contains(CollisionEventFlags::SENSOR)
                         || self.sensor_colliders.contains(&c1)
                         || self.sensor_colliders.contains(&c2);
@@ -1221,6 +1261,52 @@ impl PhysicsWorld {
                     let (velocity_a, mass_a_kg) = body_motion(c1);
                     let (velocity_b, mass_b_kg) = body_motion(c2);
                     let relative_speed_m_s = (velocity_a - velocity_b).norm();
+                    let contact = self.narrow_phase.contact_pair(c1, c2).and_then(|pair| {
+                        let collider_a = self.collider_set.get(c1)?;
+                        let collider_b = self.collider_set.get(c2)?;
+                        let (manifold, point) = pair.find_deepest_contact()?;
+                        let point_a = collider_a.position().transform_point(&point.local_p1);
+                        let point_b = collider_b.position().transform_point(&point.local_p2);
+                        let point = (point_a.coords + point_b.coords) * 0.5;
+                        let normal = manifold.data.normal;
+                        let resolved_impulse = contact_forces
+                            .get(&(c1, c2))
+                            .or_else(|| contact_forces.get(&(c2, c1)))
+                            .map(|event| event.total_force_magnitude * scaled_dt)
+                            .unwrap_or_else(|| pair.total_impulse_magnitude());
+                        let normal = Vec3::new(normal.x, normal.y, normal.z).normalize_or_zero();
+                        let relative_velocity = Vec3::new(
+                            velocity_a.x - velocity_b.x,
+                            velocity_a.y - velocity_b.y,
+                            velocity_a.z - velocity_b.z,
+                        );
+                        let inverse_mass_sum = if mass_a_kg > 0.0 { 1.0 / mass_a_kg } else { 0.0 }
+                            + if mass_b_kg > 0.0 { 1.0 / mass_b_kg } else { 0.0 };
+                        let effective_mass = if inverse_mass_sum > 0.0 { 1.0 / inverse_mass_sum } else { 0.0 };
+                        let impulse_estimate = effective_mass * relative_velocity.dot(normal).abs();
+                        Some((
+                            [point.x, point.y, point.z],
+                            [normal.x, normal.y, normal.z],
+                            impulse_estimate,
+                            resolved_impulse,
+                        ))
+                    });
+                    let surface_name = |entity_id: Option<EntityId>| {
+                        let material_name = entity_id
+                            .and_then(|id| ctx.world.read().get(id).and_then(|entity| entity.material.clone()))?;
+                        let materials = ctx.materials.read();
+                        materials
+                            .get(&material_name)
+                            .map(|material| format!("{:?}", material.physical.surface_type))
+                    };
+                    let surface_a = surface_name(id1);
+                    let surface_b = surface_name(id2);
+                    let (contact_point, contact_normal, impulse_estimate_n_s, resolved_impulse_n_s) =
+                        contact
+                            .map(|(point, normal, estimate, resolved)| {
+                                (Some(point), Some(normal), estimate, resolved)
+                            })
+                            .unwrap_or((None, None, 0.0, 0.0));
                     ctx.hooks.do_action(
                         hook,
                         "engine_physics",
@@ -1232,6 +1318,12 @@ impl PhysicsWorld {
                             "mass_a_kg": mass_a_kg,
                             "mass_b_kg": mass_b_kg,
                             "relative_speed_m_s": relative_speed_m_s,
+                            "contact_point_m": contact_point,
+                            "contact_normal": contact_normal,
+                            "normal_impulse_estimate_n_s": impulse_estimate_n_s,
+                            "resolved_impulse_n_s": resolved_impulse_n_s,
+                            "surface_a": surface_a,
+                            "surface_b": surface_b,
                             "is_sensor": is_sensor,
                         }),
                     );
@@ -1501,9 +1593,20 @@ mod tests {
                 *observed_payload.lock().unwrap() = Some(payload.clone());
             },
         );
+        let force_payload = Arc::new(std::sync::Mutex::new(None));
+        let observed_force = Arc::clone(&force_payload);
+        ctx.hooks.add_action(
+            "physics.contact_force",
+            10,
+            "capture_contact_force_telemetry",
+            move |_, payload| {
+                *observed_force.lock().unwrap() = Some(payload.clone());
+            },
+        );
         let mut phys = PhysicsWorld::default();
 
         let floor_id = ctx.world.write().spawn(Entity::new("Floor"));
+        ctx.world.write().get_mut(floor_id).unwrap().material = Some("rock".into());
         phys.add_body(
             floor_id,
             Vec3::new(0.0, -0.5, 0.0),
@@ -1519,7 +1622,16 @@ mod tests {
             .world
             .write()
             .spawn(Entity::new("Crate").with_transform(Transform::from_xyz(0.0, 4.0, 0.0)));
-        phys.add_body(box_id, Vec3::new(0.0, 4.0, 0.0), Quat::IDENTITY, &RigidBodyDesc::default());
+        ctx.world.write().get_mut(box_id).unwrap().material = Some("glass".into());
+        phys.add_body(
+            box_id,
+            Vec3::new(0.0, 4.0, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                contact_force_threshold_n: 0.0,
+                ..Default::default()
+            },
+        );
 
         for _ in 0..90 {
             phys.step(&ctx, 1.0 / 60.0);
@@ -1537,7 +1649,20 @@ mod tests {
         assert!(payload["mass_a_kg"].is_number());
         assert!(payload["mass_b_kg"].is_number());
         assert!(payload["relative_speed_m_s"].is_number());
+        assert!(payload["contact_point_m"].is_array());
+        assert!(payload["contact_normal"].is_array());
+        assert!(payload["normal_impulse_estimate_n_s"].as_f64().unwrap() > 0.0, "{payload}");
+        assert!(payload["resolved_impulse_n_s"].is_number());
+        assert!(payload["surface_a"].is_string());
+        assert!(payload["surface_b"].is_string());
         assert_eq!(payload["is_sensor"], false);
+        let force = force_payload
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("contact force hook should include resolved force telemetry");
+        assert!(force["total_force_magnitude_n"].as_f64().unwrap() > 0.0, "{force}");
+        assert!(force["impulse_estimate_n_s"].as_f64().unwrap() > 0.0);
     }
 
     #[test]
