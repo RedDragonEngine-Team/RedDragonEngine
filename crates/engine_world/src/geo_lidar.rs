@@ -26,11 +26,8 @@ impl GeoOrigin {
 
     /// Convert WGS84 (lat, lon) to local engine meters (X=East, Z=-North).
     pub fn to_local_xz(&self, lat: f64, lon: f64) -> [f32; 2] {
-        let meters_per_deg_lat = 111_320.0;
-        let meters_per_deg_lon = 111_320.0 * self.lat.to_radians().cos();
-        let x = ((lon - self.lon) * meters_per_deg_lon) as f32;
-        let z = -((lat - self.lat) * meters_per_deg_lat) as f32;
-        [x, z]
+        crate::gis_fusion::GeoOriginMetric::new(self.lat, self.lon, 0.0)
+            .wgs84_to_local_xz(lat, lon)
     }
 }
 
@@ -49,6 +46,45 @@ fn geojson_ring_to_local(ring: &[Value], origin: &GeoOrigin) -> Vec<[f32; 2]> {
         points.pop();
     }
     points
+}
+
+fn geojson_road_ribbon(name: &str, points: &[[f32; 2]], width_m: f32) -> MeshData {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let half_width = width_m.clamp(1.0, 30.0) * 0.5;
+    let mut distance = 0.0_f32;
+    for segment in points.windows(2) {
+        let a = segment[0];
+        let b = segment[1];
+        let dx = b[0] - a[0];
+        let dz = b[1] - a[1];
+        let length = dx.hypot(dz);
+        if !length.is_finite() || length < 0.05 {
+            continue;
+        }
+        let nx = -dz / length * half_width;
+        let nz = dx / length * half_width;
+        let base = vertices.len() as u32;
+        let color = [0.17, 0.18, 0.19, 1.0];
+        for (x, z, u) in [
+            (a[0] - nx, a[1] - nz, 0.0),
+            (a[0] + nx, a[1] + nz, 1.0),
+            (b[0] + nx, b[1] + nz, 1.0),
+            (b[0] - nx, b[1] - nz, 0.0),
+        ] {
+            vertices.push(engine_core::mesh::Vertex {
+                position: [x, 0.025, z],
+                normal: [0.0, 1.0, 0.0],
+                uv: [u, distance / 8.0],
+                color,
+            });
+        }
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        distance += length;
+    }
+    let mut mesh = MeshData::new(name, vertices, indices);
+    mesh.material_name = "mat_asphalt_wet".into();
+    mesh
 }
 
 /// Import a GeoJSON FeatureCollection (buildings with polygons + height/levels, street signs as points)
@@ -150,13 +186,88 @@ pub fn import_geojson_city(
                 ctx.world.write().spawn(entity);
                 spawned.push(entity_name);
             }
-        } else if gtype == "Point" {
+        } else if gtype == "LineString" || gtype == "MultiLineString" {
+            let road_type = props.get("kind").and_then(Value::as_str);
+            let is_road = props.get("highway").and_then(Value::as_str).is_some()
+                || props.get("road").and_then(Value::as_str).is_some()
+                || road_type.is_some_and(|kind| {
+                    kind.eq_ignore_ascii_case("road")
+                        || kind.eq_ignore_ascii_case("street")
+                        || kind.eq_ignore_ascii_case("highway")
+                });
+            if !is_road {
+                continue;
+            }
+            let Some(coordinates) = geom.get("coordinates").and_then(Value::as_array) else {
+                continue;
+            };
+            let lines: Vec<&Value> = if gtype == "LineString" {
+                vec![geom.get("coordinates").unwrap_or(&Value::Null)]
+            } else {
+                coordinates.iter().collect()
+            };
+            let multipart = lines.len() > 1;
+            let width = props
+                .get("width")
+                .and_then(Value::as_f64)
+                .or_else(|| props.get("width").and_then(Value::as_str).and_then(|s| s.parse().ok()))
+                .or_else(|| props.get("lanes").and_then(Value::as_f64).map(|lanes| lanes * 3.2))
+                .unwrap_or(3.2)
+                .clamp(1.0, 30.0) as f32;
+            for (part_idx, line) in lines.into_iter().enumerate() {
+                let Some(coordinates) = line.as_array() else { continue; };
+                let points = geojson_ring_to_local(coordinates, &origin);
+                if points.len() < 2 {
+                    continue;
+                }
+                let mesh_name = if part_idx == 0 {
+                    format!("geo_road_{}", name)
+                } else {
+                    format!("geo_road_{}_part_{}", name, part_idx)
+                };
+                let mesh = geojson_road_ribbon(&mesh_name, &points, width);
+                if mesh.indices.is_empty() {
+                    continue;
+                }
+                ctx.meshes.write().insert(mesh_name.clone(), mesh);
+                let entity_name = if multipart {
+                    format!("{}_part_{}", name, part_idx)
+                } else {
+                    name.clone()
+                };
+                let entity = Entity::new(entity_name.clone())
+                    .with_mesh(mesh_name, "asphalt")
+                    .with_tag("geojson")
+                    .with_tag("road")
+                    .with_component("geo_properties", props.clone());
+                ctx.world.write().spawn(entity);
+                spawned.push(entity_name);
+            }
+        } else if gtype == "Point" || gtype == "MultiPoint" {
             // Street signs, streetlights, municipal POIs
-            if let Some(arr) = geom.get("coordinates").and_then(|c| c.as_array()) {
-                if let (Some(lon), Some(lat)) = (arr.first().and_then(|v| v.as_f64()), arr.get(1).and_then(|v| v.as_f64())) {
+            let Some(coordinates) = geom.get("coordinates").and_then(Value::as_array) else {
+                continue;
+            };
+            let multipoint = gtype == "MultiPoint";
+            let points: Vec<&Value> = if multipoint {
+                coordinates.iter().collect()
+            } else {
+                vec![geom.get("coordinates").unwrap_or(&Value::Null)]
+            };
+            for (point_idx, point) in points.into_iter().enumerate() {
+                let Some(arr) = point.as_array() else { continue; };
+                if let (Some(lon), Some(lat)) = (
+                    arr.first().and_then(Value::as_f64),
+                    arr.get(1).and_then(Value::as_f64),
+                ) {
                     let [x, z] = origin.to_local_xz(lat, lon);
-                    let kind = props.get("kind").and_then(|k| k.as_str()).unwrap_or("street_sign");
-                    let entity = Entity::new(name.clone())
+                    let entity_name = if multipoint {
+                        format!("{}_{}", name, point_idx)
+                    } else {
+                        name.clone()
+                    };
+                    let kind = props.get("kind").and_then(Value::as_str).unwrap_or("street_sign");
+                    let entity = Entity::new(entity_name.clone())
                         .with_transform(Transform {
                             position: glam::Vec3::new(x, 1.5, z),
                             rotation: glam::Quat::IDENTITY,
@@ -165,9 +276,9 @@ pub fn import_geojson_city(
                         .with_mesh("cube", "metal")
                         .with_tag("geojson")
                         .with_tag(kind)
-                        .with_component("geo_properties", props);
+                        .with_component("geo_properties", props.clone());
                     ctx.world.write().spawn(entity);
-                    spawned.push(name);
+                    spawned.push(entity_name);
                 }
             }
         }
@@ -329,5 +440,91 @@ mod tests {
                 && (center_z - hole_center[1]).abs() < hole_half_extent
         });
         assert!(!top_triangles_inside_hole, "courtyard roof cap must preserve the GeoJSON interior ring");
+    }
+
+    #[test]
+    fn geo_origin_uses_ellipsoid_metric_transform() {
+        let origin = GeoOrigin::palermo();
+        let metric = crate::gis_fusion::GeoOriginMetric::new(origin.lat, origin.lon, 0.0);
+        for (lat, lon) in [
+            (origin.lat, origin.lon),
+            (origin.lat + 0.001, origin.lon + 0.001),
+            (origin.lat - 0.015, origin.lon + 0.021),
+        ] {
+            let actual = origin.to_local_xz(lat, lon);
+            let expected = metric.wgs84_to_local_xz(lat, lon);
+            assert!((actual[0] - expected[0]).abs() < 1e-4);
+            assert!((actual[1] - expected[1]).abs() < 1e-4);
+        }
+        assert_eq!(origin.to_local_xz(origin.lat, origin.lon), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn geojson_lines_create_roads_and_all_multipart_segments() {
+        let ctx = EngineContext::new();
+        let document = json!({
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": { "name": "Via_Lineare", "highway": "residential", "width": 6.0 },
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[13.3610, 38.1150], [13.3620, 38.1150], [13.3620, 38.1160]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": { "name": "Strade_Multiple", "highway": "residential", "lanes": 2 },
+                    "geometry": {
+                        "type": "MultiLineString",
+                        "coordinates": [
+                            [[13.3600, 38.1150], [13.3605, 38.1150]],
+                            [[13.3600, 38.1160], [13.3605, 38.1160]]
+                        ]
+                    }
+                }
+            ]
+        }).to_string();
+        let spawned = import_geojson_city(&document, GeoOrigin::palermo(), 0.0, &ctx).unwrap();
+        assert_eq!(spawned, ["Via_Lineare", "Strade_Multiple_part_0", "Strade_Multiple_part_1"]);
+        let meshes = ctx.meshes.read();
+        for mesh_name in ["geo_road_Via_Lineare", "geo_road_Strade_Multiple", "geo_road_Strade_Multiple_part_1"] {
+            let mesh = &meshes[mesh_name];
+            assert_eq!(mesh.indices.len() % 3, 0);
+            assert!(mesh.triangle_count() >= 2);
+            assert!(!mesh.vertices.is_empty());
+            assert!(mesh.vertices.iter().all(|vertex| vertex.position.iter().all(|c| c.is_finite())));
+        }
+        let via = &meshes["geo_road_Via_Lineare"];
+        let (min_x, max_x) = via.vertices.iter().fold(
+            (f32::INFINITY, f32::NEG_INFINITY),
+            |(lo, hi), vertex| (lo.min(vertex.position[0]), hi.max(vertex.position[0])),
+        );
+        assert!(max_x - min_x > 80.0, "road ribbon should follow geographic coordinates in local meters");
+    }
+
+    #[test]
+    fn geojson_multipoint_spawns_every_point_with_stable_names() {
+        let ctx = EngineContext::new();
+        let document = json!({
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "properties": { "name": "Lampioni", "kind": "street_light" },
+                "geometry": {
+                    "type": "MultiPoint",
+                    "coordinates": [[13.3610, 38.1150], [13.3620, 38.1160], [13.3630, 38.1170]]
+                }
+            }]
+        }).to_string();
+        let spawned = import_geojson_city(&document, GeoOrigin::palermo(), 0.0, &ctx).unwrap();
+        assert_eq!(spawned, ["Lampioni_0", "Lampioni_1", "Lampioni_2"]);
+        let world = ctx.world.read();
+        for name in spawned {
+            let entity = world.find_by_name(&name).expect("every GeoJSON point must be present");
+            assert!(entity.tags.iter().any(|tag| tag == "street_light"));
+            assert!(entity.transform.position.is_finite());
+        }
     }
 }
