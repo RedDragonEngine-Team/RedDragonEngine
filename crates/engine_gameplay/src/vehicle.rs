@@ -32,10 +32,23 @@ pub fn resolve_vehicle_motion(
     }
     let extents = spec.collision_half_extents();
     let origin = from + Vec3::Y * (extents.y + 0.05);
-    let hit = physics.box_cast(origin, rotation, extents, requested_motion / distance, distance, Some(entity));
+    let direction = requested_motion / distance;
+    let incoming_velocity = Vec3::from_array(state.velocity);
+    let hit = physics.box_cast(origin, rotation, extents, direction, distance, Some(entity));
     let resolved_motion = hit.as_ref().map_or(requested_motion, |h| {
-        requested_motion / distance * (h.distance - 0.06).clamp(0.0, distance)
+        direction * (h.distance - 0.06).clamp(0.0, distance)
     });
+    if let Some(target) = hit.as_ref().and_then(|h| h.entity) {
+        let blocked_fraction = (1.0 - resolved_motion.length() / distance).clamp(0.0, 1.0);
+        if blocked_fraction > 0.0 {
+            if let Some((target_mass, target_velocity)) = physics.dynamic_body_mass_and_velocity(target) {
+                let vehicle_mass = spec.effective_mass_kg();
+                let reduced_mass = vehicle_mass * target_mass / (vehicle_mass + target_mass);
+                let relative_speed = (incoming_velocity - target_velocity).dot(direction).max(0.0);
+                physics.apply_impulse(target, direction * (reduced_mass * relative_speed * blocked_fraction));
+            }
+        }
+    }
     if (resolved_motion - requested_motion).length_squared() > 1e-6 {
         state.reconcile_blocked_motion(requested_motion, resolved_motion);
     }
@@ -111,6 +124,9 @@ pub enum VehicleKind {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VehicleSpec {
     pub kind: VehicleKind,
+    /// Vehicle mass in kilograms; nonpositive legacy values use the kind preset.
+    #[serde(default)]
+    pub mass_kg: f32,
     pub max_speed_mps: f32,
     pub reverse_speed_mps: f32,
     pub acceleration: f32,
@@ -126,6 +142,25 @@ pub struct VehicleSpec {
 }
 
 impl VehicleSpec {
+    pub fn effective_mass_kg(&self) -> f32 {
+        let fallback = match self.kind {
+            VehicleKind::ThreeWheeler => 650.0,
+            VehicleKind::Motorcycle => 210.0,
+            VehicleKind::ElectricScooter => 95.0,
+            VehicleKind::CompactCar => 1120.0,
+            VehicleKind::Sedan => 1520.0,
+            VehicleKind::Van => 2450.0,
+            VehicleKind::UrbanBus => 12_500.0,
+            VehicleKind::Tram => 28_000.0,
+            VehicleKind::Boat => 1850.0,
+        };
+        if self.mass_kg.is_finite() && (40.0..=100_000.0).contains(&self.mass_kg) {
+            self.mass_kg
+        } else {
+            fallback
+        }
+    }
+
     pub fn collision_half_extents(&self) -> Vec3 {
         let fallback = match self.kind {
             VehicleKind::ThreeWheeler => Vec3::new(0.75, 0.90, 1.15),
@@ -150,6 +185,7 @@ impl VehicleSpec {
         match kind {
             VehicleKind::ThreeWheeler => Self {
                 kind,
+                mass_kg: 650.0,
                 max_speed_mps: 20.0,
                 reverse_speed_mps: 6.0,
                 acceleration: 9.5,
@@ -162,6 +198,7 @@ impl VehicleSpec {
             },
             VehicleKind::Motorcycle => Self {
                 kind,
+                mass_kg: 210.0,
                 max_speed_mps: 46.0,
                 reverse_speed_mps: 3.0,
                 acceleration: 16.5,
@@ -174,6 +211,7 @@ impl VehicleSpec {
             },
             VehicleKind::ElectricScooter => Self {
                 kind,
+                mass_kg: 95.0,
                 max_speed_mps: 8.33, // ~30 km/h urban electric kick-scooter
                 reverse_speed_mps: 1.5,
                 acceleration: 6.2,
@@ -186,6 +224,7 @@ impl VehicleSpec {
             },
             VehicleKind::CompactCar => Self {
                 kind,
+                mass_kg: 1120.0,
                 max_speed_mps: 34.0,
                 reverse_speed_mps: 9.0,
                 acceleration: 12.0,
@@ -198,6 +237,7 @@ impl VehicleSpec {
             },
             VehicleKind::Sedan => Self {
                 kind,
+                mass_kg: 1520.0,
                 max_speed_mps: 42.0,
                 reverse_speed_mps: 10.0,
                 acceleration: 13.5,
@@ -210,6 +250,7 @@ impl VehicleSpec {
             },
             VehicleKind::Van => Self {
                 kind,
+                mass_kg: 2450.0,
                 max_speed_mps: 28.0,
                 reverse_speed_mps: 8.0,
                 acceleration: 8.5,
@@ -222,6 +263,7 @@ impl VehicleSpec {
             },
             VehicleKind::UrbanBus => Self {
                 kind,
+                mass_kg: 12_500.0,
                 max_speed_mps: 22.2, // ~80 km/h 12m transit bus
                 reverse_speed_mps: 6.0,
                 acceleration: 4.2,
@@ -234,6 +276,7 @@ impl VehicleSpec {
             },
             VehicleKind::Tram => Self {
                 kind,
+                mass_kg: 28_000.0,
                 max_speed_mps: 18.0,
                 reverse_speed_mps: 10.0,
                 acceleration: 5.0,
@@ -246,6 +289,7 @@ impl VehicleSpec {
             },
             VehicleKind::Boat => Self {
                 kind,
+                mass_kg: 1850.0,
                 max_speed_mps: 24.0,
                 reverse_speed_mps: 6.0,
                 acceleration: 7.5,
@@ -973,11 +1017,14 @@ mod tests {
         assert!(sedan_extents.is_finite() && sedan_extents.min_element() > 0.0);
         assert!(bus.collision_half_extents().z > sedan_extents.z * 2.0);
         assert!(motorcycle.collision_half_extents().x < sedan_extents.x);
+        assert!(bus.effective_mass_kg() > sedan.effective_mass_kg() * 5.0);
 
         let mut legacy = serde_json::to_value(&sedan).unwrap();
         legacy.as_object_mut().unwrap().remove("collision_half_extents_m");
+        legacy.as_object_mut().unwrap().remove("mass_kg");
         let loaded: VehicleSpec = serde_json::from_value(legacy).unwrap();
         assert_eq!(loaded.collision_half_extents(), sedan_extents);
+        assert_eq!(loaded.effective_mass_kg(), sedan.effective_mass_kg());
     }
 
     #[test]
@@ -988,13 +1035,14 @@ mod tests {
         let ctx = EngineContext::new();
         let mut physics = PhysicsWorld::default();
         let vehicle = ctx.world.write().spawn(Entity::new("TestVehicle"));
-        let wall = ctx.world.write().spawn(Entity::new("TestWall"));
+        let wall = ctx.world.write().spawn(Entity::new("TestCrate"));
         physics.add_body(
             wall,
             Vec3::new(0.0, 0.9, 5.0),
             Quat::IDENTITY,
             &RigidBodyDesc {
-                kind: BodyKind::Static,
+                kind: BodyKind::Dynamic,
+                mass: 30.0,
                 shape: ColliderShapeDesc::Box { half_extents: [4.0, 2.0, 0.5] },
                 ..Default::default()
             },
@@ -1014,6 +1062,8 @@ mod tests {
         assert!(resolved.z > 1.8 && resolved.z < 2.0, "unexpected stopped position: {resolved:?}");
         assert!(state.forward_speed > 0.0 && state.forward_speed < 4.0);
         assert!((state.velocity[2] - state.forward_speed).abs() < 1e-5);
+        let (_, crate_velocity) = physics.dynamic_body_mass_and_velocity(wall).unwrap();
+        assert!(crate_velocity.z > 0.0 && crate_velocity.z < 10.0, "unexpected impact response: {crate_velocity:?}");
     }
 
     #[test]

@@ -32,8 +32,9 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
 - La matrice è estendibile con override via codice, ma non è ancora caricata da
   un catalogo di asset modificabile senza ricompilare.
 - L'analisi impatti e il danno veicolo non sono ancora connessi a tutte le
-  collisioni runtime di Metallari vs Truzzi; la nuova sweep continua arresta e
-  riconcilia la velocità, ma non applica ancora danno o impulso all'entità colpita.
+  collisioni runtime di Metallari vs Truzzi. La sweep continua ora trasferisce
+  un impulso basato su massa ridotta e velocità relativa agli ostacoli dinamici;
+  non applica ancora danno strutturale, VFX o audio automatico.
 - Le collisioni OBB continue dei veicoli sono state aggiunte al loop PIE; resta
   da validare visualmente in guida e integrare con risposta a personaggi,
   oggetti mobili e danno.
