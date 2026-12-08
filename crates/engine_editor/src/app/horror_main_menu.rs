@@ -1164,9 +1164,12 @@ impl crate::EditorApp {
 
                 if is_hotel_intro {
                     // Hide pistol (protagonist has no weapon yet) and launch the Wake-Up Cutscene!
-                    if let Some(pid) = self.ctx.world.read().find_by_name("Remy_Pistol").map(|e| e.id) {
-                        if let Some(pe) = self.ctx.world.write().get_mut(pid) {
-                            pe.active = false;
+                    {
+                        let mut w = self.ctx.world.write();
+                        if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
+                            if let Some(pe) = w.get_mut(pid) {
+                                pe.active = false;
+                            }
                         }
                     }
                     self.re_fixed_camera_mode = false;
