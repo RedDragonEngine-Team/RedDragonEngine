@@ -15,6 +15,7 @@ mod project_io;
 pub(crate) mod remake_inventory;
 pub(crate) use remake_inventory as remake_inventory_ui;
 pub(crate) mod survival_horror_anims;
+pub(crate) mod universal_undo;
 mod viewport_ops;
 mod windows;
 pub(crate) mod zombie_enemy;
