@@ -36,6 +36,8 @@ mod tests {
         assert!(ctrl.library.contains_key("NS_Impact_MudSpray"));
         assert!(ctrl.library.contains_key("NS_Impact_SnowPuff"));
         assert!(ctrl.library.contains_key("NS_Impact_WaterSplash"));
+        assert!(ctrl.library.contains_key("NS_Impact_SoftPuff"));
+        assert!(ctrl.library.contains_key("NS_Impact_GrassChaff"));
         assert!(ctrl.library.contains_key("NS_Elemental_Fire"));
 
         // 1. Data-Driven Surface Reaction (`BPI_SurfaceReaction` -> `DT_SurfaceVFX`)
@@ -58,6 +60,8 @@ mod tests {
             (PhysicalSurfaceType::Mud, "NS_Impact_MudSpray"),
             (PhysicalSurfaceType::Snow, "NS_Impact_SnowPuff"),
             (PhysicalSurfaceType::Water, "NS_Impact_WaterSplash"),
+            (PhysicalSurfaceType::Rubber, "NS_Impact_SoftPuff"),
+            (PhysicalSurfaceType::Grass, "NS_Impact_GrassChaff"),
         ] {
             let (id, _) = mapping_ctrl
                 .trigger_surface_impact(&VfxImpactEvent {
@@ -91,5 +95,22 @@ mod tests {
             .spawn_system_at_location("NS_Impact_BloodBurst", Vec3::ZERO, 1.0, "Reused", None)
             .expect("Should reuse pooled slot");
         assert_eq!(id1, id2, "Pooled NiagaraComponentInstance should be reused without reallocating");
+    }
+
+    #[test]
+    fn every_physical_surface_has_a_material_vfx_mapping_or_is_explicitly_custom() {
+        let table = SurfaceVfxTable::default();
+        let library = NiagaraSystemAsset::default_library()
+            .into_iter()
+            .map(|system| system.name)
+            .collect::<std::collections::HashSet<_>>();
+        for surface in PhysicalSurfaceType::ALL {
+            if surface == PhysicalSurfaceType::Custom {
+                assert!(table.lookup(surface).is_none());
+                continue;
+            }
+            let entry = table.lookup(surface).unwrap_or_else(|| panic!("missing VFX row for {surface:?}"));
+            assert!(library.contains(&entry.system_name), "{} for {surface:?} is missing", entry.system_name);
+        }
     }
 }

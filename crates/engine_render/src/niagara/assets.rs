@@ -396,6 +396,22 @@ impl NiagaraSystemAsset {
         )
     }
 
+    pub fn preset_soft_impact() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_SoftPuff", [0.72, 0.68, 0.62, 0.58], 12, 0.55,
+            Vec3::new(0.0, 0.6, 0.0), Vec3::new(0.7, 0.45, 0.7),
+            Vec3::new(0.0, 0.1, 0.0), 1.4, 0.12, 0.28,
+        )
+    }
+
+    pub fn preset_grass_chaff() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_GrassChaff", [0.28, 0.58, 0.18, 0.88], 18, 0.85,
+            Vec3::new(0.0, 1.1, 0.0), Vec3::new(1.6, 0.9, 1.6),
+            Vec3::new(0.0, -2.0, 0.0), 0.65, 0.06, 0.018,
+        )
+    }
+
     /// Preset: Looping Elemental Fire with Curl Noise + Embers + Sub-UV Smoke.
     pub fn preset_elemental_fire() -> Self {
         Self {
@@ -661,6 +677,8 @@ impl NiagaraSystemAsset {
             Self::preset_mud_spray(),
             Self::preset_snow_puff(),
             Self::preset_water_splash(),
+            Self::preset_soft_impact(),
+            Self::preset_grass_chaff(),
             Self::preset_elemental_fire(),
             Self::preset_weapon_ribbon_trail(),
         ]
@@ -766,6 +784,26 @@ impl Default for SurfaceVfxTable {
                 audio_surface_hook: Some("water".into()),
             },
         );
+        rows.insert(
+            "Soft".into(),
+            VfxProfileEntry {
+                system_name: "NS_Impact_SoftPuff".into(),
+                scale: 0.8,
+                intensity: 0.75,
+                color_override: Some([0.92, 0.88, 0.82, 0.72]),
+                audio_surface_hook: Some("soft".into()),
+            },
+        );
+        rows.insert(
+            "Grass".into(),
+            VfxProfileEntry {
+                system_name: "NS_Impact_GrassChaff".into(),
+                scale: 0.9,
+                intensity: 0.9,
+                color_override: Some([0.76, 0.96, 0.60, 0.9]),
+                audio_surface_hook: Some("grass".into()),
+            },
+        );
         Self { rows }
     }
 }
@@ -773,8 +811,27 @@ impl Default for SurfaceVfxTable {
 impl SurfaceVfxTable {
     pub fn lookup(&self, surface: PhysicalSurfaceType) -> Option<&VfxProfileEntry> {
         let key = format!("{:?}", surface);
-        self.rows.get(&key).or_else(|| self.rows.get("Metal"))
+        self.rows.get(&key).or_else(|| self.rows.get(fallback_surface_key(surface)?))
     }
+}
+
+fn fallback_surface_key(surface: PhysicalSurfaceType) -> Option<&'static str> {
+    use PhysicalSurfaceType::*;
+    Some(match surface {
+        Metal | Iron | Copper | Aluminum | StructuralSteel | HighStrengthSteel => "Metal",
+        Wood | WoodLight | WoodHard | Paper | Cardboard => "Wood",
+        Plastic | SoftPlastic | Rubber | TireRubber | Fabric | Leather | FoamPadding
+        | Polycarbonate | CarbonFiber | Fiberglass => "Soft",
+        Dirt | Sand | Gravel | Asphalt | AsphaltWet | Rock | Concrete | ReinforcedConcrete
+        | Brick | Stone | Marble | Tuff => "Rock",
+        Glass | TemperedGlass | LaminatedGlass | Ceramic | Ice => "Glass",
+        Flesh => "Flesh",
+        Fluid | Water => "Water",
+        Mud => "Mud",
+        Snow => "Snow",
+        Grass => "Grass",
+        Custom => return None,
+    })
 }
 
 /// Payload transmitted via `BPI_SurfaceReaction` / `BPI_VFXReceiver` without tight coupling.
