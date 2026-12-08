@@ -299,8 +299,10 @@ pub fn draw_blueprint_editor(
                 BpSelection::Node(nid) => {
                     let active = active_graph_mut(graph, &state.active_tab);
                     state.push_undo(active);
-                    active.nodes.remove(&nid);
-                    active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                    if !active.remove_reroute_and_reconnect(nid) {
+                        active.nodes.remove(&nid);
+                        active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                    }
                     graph.compile_report.status = CompileStatus::Dirty;
                     state.selection = BpSelection::ClassDefaults;
                 }

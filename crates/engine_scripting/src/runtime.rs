@@ -249,6 +249,11 @@ impl BlueprintGraph {
                 let len = self.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 Some(json!(len as i64))
             }
+            BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
+            BlueprintNodeKind::EventCustom { event_name } => Some(json!(event_name)),
+            BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } if from_pin == "delegate_out" => {
+                Some(json!(format!("bpi.{}.{}", interface_name, function_name)))
+            }
             BlueprintNodeKind::MathAdd => {
                 let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -1285,6 +1290,9 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
+            BlueprintNodeKind::Reroute { .. } => {
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
             BlueprintNodeKind::BindEventToDispatcher {
                 target_blueprint,
                 dispatcher_name,
@@ -1292,6 +1300,8 @@ impl BlueprintGraph {
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
                 let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
+                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
                 ctx.hooks.do_action(
                     "bp.dispatcher.bind",
                     &format!("blueprint:{}", self.name),
@@ -1299,7 +1309,7 @@ impl BlueprintGraph {
                         "source_bp": source_bp,
                         "dispatcher": dispatcher_name,
                         "listener_bp": self.name,
-                        "bound_event": bound_event,
+                        "bound_event": resolved_ev,
                     }),
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
@@ -1311,6 +1321,8 @@ impl BlueprintGraph {
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
                 let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
+                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
                 ctx.hooks.do_action(
                     "bp.dispatcher.unbind",
                     &format!("blueprint:{}", self.name),
@@ -1318,7 +1330,7 @@ impl BlueprintGraph {
                         "source_bp": source_bp,
                         "dispatcher": dispatcher_name,
                         "listener_bp": self.name,
-                        "bound_event": bound_event,
+                        "bound_event": resolved_ev,
                     }),
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);

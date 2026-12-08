@@ -75,7 +75,8 @@ impl BlueprintVariable {
             | PinType::ClassRef
             | PinType::SoftObjectRef
             | PinType::SoftClassRef
-            | PinType::Interface => json!(""),
+            | PinType::Interface
+            | PinType::Delegate => json!(""),
             PinType::Vec3 | PinType::Rotator => json!([0.0, 0.0, 0.0]),
             PinType::Transform => json!({
                 "location": [0.0, 0.0, 0.0],
@@ -91,6 +92,7 @@ impl BlueprintVariable {
         let subtype = match var_type {
             PinType::ObjectRef | PinType::ClassRef | PinType::SoftObjectRef | PinType::SoftClassRef => "Actor".into(),
             PinType::Interface => "BPI_Interactable".into(),
+            PinType::Delegate => "EventDelegate".into(),
             PinType::Struct => "Vector2D".into(),
             PinType::Enum => "E_CustomEnum".into(),
             _ => String::new(),
@@ -774,6 +776,42 @@ impl BlueprintGraph {
                 || (l.to_node == node_id && l.to_pin == pin_name))
         });
     }
+
+    /// Splits an existing wire at `link_idx` by inserting a UE5 Reroute Node ("ponte") at `pos`.
+    pub fn insert_reroute_on_link(&mut self, link_idx: usize, pos: [f32; 2], pin_type: PinType) -> Option<NodeId> {
+        if link_idx >= self.links.len() {
+            return None;
+        }
+        let orig = self.links.remove(link_idx);
+        let rid = self.add_node("Reroute", pos, BlueprintNodeKind::Reroute { pin_type });
+        let (in_pin, out_pin) = if pin_type == PinType::Exec {
+            ("exec_in", "exec_out")
+        } else {
+            ("in", "out")
+        };
+        self.connect(orig.from_node, &orig.from_pin, rid, in_pin);
+        self.connect(rid, out_pin, orig.to_node, &orig.to_pin);
+        self.compile_report.status = CompileStatus::Dirty;
+        Some(rid)
+    }
+
+    /// Removes a Reroute node and smartly reconnects its upstream source pin to all its downstream target pins!
+    pub fn remove_reroute_and_reconnect(&mut self, reroute_id: NodeId) -> bool {
+        if !matches!(self.nodes.get(&reroute_id).map(|n| &n.kind), Some(BlueprintNodeKind::Reroute { .. })) {
+            return false;
+        }
+        let upstream = self.links.iter().find(|l| l.to_node == reroute_id).cloned();
+        let downstreams: Vec<BlueprintLink> = self.links.iter().filter(|l| l.from_node == reroute_id).cloned().collect();
+        self.nodes.remove(&reroute_id);
+        self.links.retain(|l| l.from_node != reroute_id && l.to_node != reroute_id);
+        if let Some(up) = upstream {
+            for dn in downstreams {
+                self.connect(up.from_node, &up.from_pin, dn.to_node, &dn.to_pin);
+            }
+        }
+        self.compile_report.status = CompileStatus::Dirty;
+        true
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1376,5 +1414,36 @@ mod tests {
         l.insert(door);
         l.dispatch_hook("PressE", &ctx);
         assert_eq!(l.graphs["BP_SecretDoor"].variables.get("Opened").and_then(|v| v.as_f64()), Some(1.0));
+    }
+
+    #[test]
+    fn test_ue5_reroute_bridge_exec_data_delegate_and_smart_delete() {
+        let ctx = EngineContext::new();
+        let lib = BlueprintLibrary::new();
+        BlueprintLibrary::install_communication_hooks(lib.clone(), &ctx);
+
+        let mut bp = BlueprintGraph::new("BP_RerouteTest");
+        bp.variables.insert("Result".into(), json!(0.0));
+        let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let c42 = bp.add_node("42", [0.0, 120.0], BlueprintNodeKind::ConstFloat(42.0));
+        let set_v = bp.add_node("Set Result", [360.0, 0.0], BlueprintNodeKind::SetVariable { name: "Result".into() });
+        bp.connect(beg, "exec_out", set_v, "exec_in");
+        bp.connect(c42, "value", set_v, "value");
+
+        // Insert Exec Reroute on link 0 and Data Reroute on link 0 (the remaining data link)
+        let r_exec = bp.insert_reroute_on_link(0, [180.0, 0.0], PinType::Exec).expect("exec reroute");
+        let data_idx = bp.links.iter().position(|l| l.from_node == c42).expect("data link");
+        let r_data = bp.insert_reroute_on_link(data_idx, [180.0, 120.0], PinType::Float).expect("data reroute");
+
+        // Execute through both Reroute bridges!
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.variables.get("Result").and_then(|v| v.as_f64()), Some(42.0));
+
+        // Smart-delete both Reroute bridges and verify links reconnect transparently!
+        assert!(bp.remove_reroute_and_reconnect(r_exec));
+        assert!(bp.remove_reroute_and_reconnect(r_data));
+        bp.variables.insert("Result".into(), json!(0.0));
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.variables.get("Result").and_then(|v| v.as_f64()), Some(42.0));
     }
 }

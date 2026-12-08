@@ -834,13 +834,261 @@ pub(super) fn draw_bp_left_sidebar(
                                 bound_event: ev_name.clone(),
                             },
                         );
-                        graph.add_node(
-                            format!("Custom Event: {}", ev_name),
-                            [base_pos[0], base_pos[1] + 135.0],
+                        let ev_id = graph.add_node(
+                            ev_name.clone(),
+                            [base_pos[0] - 230.0, base_pos[1] + 95.0],
                             BlueprintNodeKind::EventCustom { event_name: ev_name },
                         );
+                        // Auto-wire UE5 red Delegate pin from Custom Event header to Bind Event!
+                        graph.connect(ev_id, "delegate_out", bind_id, "event_delegate");
                         state.selection = BpSelection::Node(bind_id);
                     }
                 });
         });
+}
+
+struct OverrideSpec {
+    name: String,
+    tooltip: String,
+    inputs: Vec<(String, PinType)>,
+    outputs: Vec<(String, PinType)>,
+}
+
+impl OverrideSpec {
+    fn new(
+        name: &str,
+        tooltip: &str,
+        inputs: Vec<(&str, PinType)>,
+        outputs: Vec<(&str, PinType)>,
+    ) -> Self {
+        Self {
+            name: name.to_string(),
+            tooltip: tooltip.to_string(),
+            inputs: inputs.into_iter().map(|(n, t)| (n.to_string(), t)).collect(),
+            outputs: outputs.into_iter().map(|(n, t)| (n.to_string(), t)).collect(),
+        }
+    }
+}
+
+/// Collects ALL UE5-style overridable functions & lifecycle callbacks for `graph.parent_class`
+/// by walking the full `ClassRegistry` inheritance hierarchy + all implemented Blueprint Interfaces.
+fn collect_class_overrides(
+    graph: &BlueprintGraph,
+    ctx: &EngineContext,
+) -> Vec<(String, Vec<OverrideSpec>)> {
+    let reg = ctx.classes.read();
+    let cls = graph.parent_class.as_str();
+    let is_a = |base: &str| cls.eq_ignore_ascii_case(base) || reg.is_a(cls, base);
+
+    let mut groups: Vec<(String, Vec<OverrideSpec>)> = Vec::new();
+
+    // 1. UserWidget (UMG Widget Blueprints)
+    if is_a("UserWidget") {
+        groups.push((
+            "UserWidget (UMG)".into(),
+            vec![
+                OverrideSpec::new("OnInitialized", "Chiamato una sola volta alla creazione del Widget.", vec![], vec![]),
+                OverrideSpec::new("PreConstruct", "Chiamato sia nel Designer che a runtime prima di Construct.", vec![("IsDesignTime", PinType::Bool)], vec![]),
+                OverrideSpec::new("Construct", "Chiamato quando il Widget viene aggiunto alla Viewport.", vec![], vec![]),
+                OverrideSpec::new("Destruct", "Chiamato quando il Widget viene rimosso dalla Viewport.", vec![], vec![]),
+                OverrideSpec::new("Tick", "Aggiornamento per-frame del Widget.", vec![("DeltaTime", PinType::Float)], vec![]),
+                OverrideSpec::new("OnPaint", "Disegno custom procedurale sul canvas del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnMouseButtonDown", "Pressione tasto mouse sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseButtonUp", "Rilascio tasto mouse sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseMove", "Movimento cursore sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseEnter", "Il cursore entra nei limiti del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnMouseLeave", "Il cursore esce dai limiti del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnKeyDown", "Pressione tasto tastiera con focus sul Widget.", vec![("KeyName", PinType::String)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnKeyUp", "Rilascio tasto tastiera con focus sul Widget.", vec![("KeyName", PinType::String)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnFocusReceived", "Il Widget riceve il focus tastiera/gamepad.", vec![], vec![]),
+                OverrideSpec::new("OnFocusLost", "Il Widget perde il focus tastiera/gamepad.", vec![], vec![]),
+                OverrideSpec::new("OnVisibilityChanged", "Cambio di visibilità del Widget.", vec![("Visible", PinType::Bool)], vec![]),
+            ],
+        ));
+    }
+
+    // 2. Character (most specific first, UE5 order)
+    if is_a("Character") {
+        groups.push((
+            "Character".into(),
+            vec![
+                OverrideSpec::new("OnJumped", "Chiamato quando il Character esegue un salto.", vec![], vec![]),
+                OverrideSpec::new("OnLanded", "Chiamato quando il Character atterra dopo una caduta.", vec![("HitLocation", PinType::Vec3)], vec![]),
+                OverrideSpec::new("OnMovementModeChanged", "Cambio modalità di movimento (Walking, Falling, Swimming, Flying).", vec![("PrevMovementMode", PinType::String), ("NewMovementMode", PinType::String)], vec![]),
+                OverrideSpec::new("CanJumpInternal", "Determina se il Character può saltare in questo istante.", vec![], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("CanCrouch", "Determina se il Character può accovacciarsi.", vec![], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("OnStartCrouch", "Chiamato all'inizio dell'accovacciamento.", vec![("HalfHeightAdjust", PinType::Float)], vec![]),
+                OverrideSpec::new("OnEndCrouch", "Chiamato al termine dell'accovacciamento.", vec![("HalfHeightAdjust", PinType::Float)], vec![]),
+                OverrideSpec::new("OnLaunched", "Chiamato quando viene applicato un impulso di lancio.", vec![("LaunchVelocity", PinType::Vec3)], vec![]),
+            ],
+        ));
+    }
+
+    // 3. Pawn
+    if is_a("Pawn") {
+        groups.push((
+            "Pawn".into(),
+            vec![
+                OverrideSpec::new("ReceivePossessed", "Chiamato quando un Controller prende il possesso del Pawn.", vec![("NewController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveUnpossessed", "Chiamato quando il Pawn non è più posseduto.", vec![("OldController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveControllerChanged", "Notifica cambio Controller del Pawn.", vec![("OldController", PinType::ObjectRef), ("NewController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnBecomeViewTarget", "Questo Pawn diventa la telecamera attiva.", vec![("PC", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnEndViewTarget", "Questo Pawn non è più la telecamera attiva.", vec![("PC", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 4. PlayerController / AIController / Controller
+    if is_a("PlayerController") {
+        groups.push((
+            "PlayerController".into(),
+            vec![
+                OverrideSpec::new("SetupInputComponent", "Configura i binding di input del giocatore.", vec![], vec![]),
+                OverrideSpec::new("OnPlayerCameraUpdated", "Chiamato dopo l'aggiornamento della camera attiva.", vec![("DeltaTime", PinType::Float)], vec![]),
+                OverrideSpec::new("OnTogglePauseMenu", "Chiamato quando il giocatore apre/chiude la pausa.", vec![("Paused", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnViewportResized", "Cambio risoluzione della viewport.", vec![("Width", PinType::Int), ("Height", PinType::Int)], vec![]),
+            ],
+        ));
+    }
+    if is_a("AIController") {
+        groups.push((
+            "AIController".into(),
+            vec![
+                OverrideSpec::new("OnMoveCompleted", "Chiamato al completamento di un movimento NavMesh.", vec![("RequestResult", PinType::String)], vec![]),
+                OverrideSpec::new("OnTargetPerceptionUpdated", "Stimolo AI Perception (vista/udito) aggiornato.", vec![("Actor", PinType::ObjectRef), ("Sensed", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnHearingStimulus", "L'AI ha rilevato un rumore (sparo, passi, porta).", vec![("Location", PinType::Vec3), ("Loudness", PinType::Float)], vec![]),
+            ],
+        ));
+    }
+    if is_a("Controller") {
+        groups.push((
+            "Controller".into(),
+            vec![
+                OverrideSpec::new("ReceivePossess", "Il Controller prende possesso di un Pawn.", vec![("PossessedPawn", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveUnPossess", "Il Controller rilascia il Pawn posseduto.", vec![("UnpossessedPawn", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 5. GameModeBase
+    if is_a("GameModeBase") {
+        groups.push((
+            "GameModeBase".into(),
+            vec![
+                OverrideSpec::new("OnPostLogin", "Chiamato quando un nuovo PlayerController entra in partita.", vec![("NewPlayer", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnLogout", "Chiamato quando un giocatore lascia la partita.", vec![("ExitingController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ChoosePlayerStart", "Seleziona il PlayerStart di spawn per il giocatore.", vec![("Player", PinType::ObjectRef)], vec![("ReturnValue", PinType::ObjectRef)]),
+                OverrideSpec::new("FindPlayerStart", "Cerca un PlayerStart per Tag/Nome.", vec![("IncomingName", PinType::String)], vec![("ReturnValue", PinType::ObjectRef)]),
+                OverrideSpec::new("CanRestartPlayer", "Determina se il giocatore può respawnare.", vec![("Player", PinType::ObjectRef)], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("HandleStartingNewPlayer", "Inizializza inventario, camera e spawn del giocatore.", vec![("NewPlayer", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 6. Specialized Actor subclasses
+    if is_a("CameraActor") {
+        groups.push((
+            "CameraActor".into(),
+            vec![
+                OverrideSpec::new("OnCameraActivated", "Chiamato quando il Camera Director attiva questa camera.", vec![("TriggerZone", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnCameraDeactivated", "Chiamato quando questa camera viene disattivata.", vec![], vec![]),
+                OverrideSpec::new("CalcCamera", "Calcola FOV/trasformazione personalizzata della camera.", vec![("DeltaTime", PinType::Float)], vec![("OutFOV", PinType::Float)]),
+            ],
+        ));
+    }
+    if is_a("TriggerVolume") {
+        groups.push((
+            "TriggerVolume".into(),
+            vec![
+                OverrideSpec::new("OnTriggerEntered", "Un Actor è entrato nel volume Trigger.", vec![("OverlappingActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnTriggerExited", "Un Actor è uscito dal volume Trigger.", vec![("OverlappingActor", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+    if is_a("PointLightActor") {
+        groups.push((
+            "PointLightActor".into(),
+            vec![
+                OverrideSpec::new("OnLightToggled", "Chiamato quando la luce viene accesa o spenta.", vec![("IsEnabled", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnIntensityChanged", "Chiamato quando cambia l'intensità luminosa.", vec![("NewIntensity", PinType::Float)], vec![]),
+            ],
+        ));
+    }
+
+    // 7. ActorComponent & component subclasses
+    if is_a("HealthComponent") {
+        groups.push((
+            "HealthComponent".into(),
+            vec![
+                OverrideSpec::new("OnHealthChanged", "Chiamato ad ogni variazione di salute.", vec![("NewHealth", PinType::Float), ("Delta", PinType::Float)], vec![]),
+                OverrideSpec::new("OnDeath", "Chiamato quando la salute raggiunge 0.", vec![("Instigator", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+    if is_a("InventoryComponent") {
+        groups.push((
+            "InventoryComponent".into(),
+            vec![
+                OverrideSpec::new("OnItemAdded", "Un oggetto è stato aggiunto all'inventario.", vec![("ItemId", PinType::String), ("Quantity", PinType::Int)], vec![]),
+                OverrideSpec::new("OnItemRemoved", "Un oggetto è stato rimosso/usato dall'inventario.", vec![("ItemId", PinType::String)], vec![]),
+            ],
+        ));
+    }
+    if is_a("ActorComponent") {
+        groups.push((
+            "ActorComponent".into(),
+            vec![
+                OverrideSpec::new("ReceiveBeginPlay", "Avvio del componente quando l'Actor entra in gioco.", vec![], vec![]),
+                OverrideSpec::new("ReceiveEndPlay", "Arresto del componente.", vec![("EndPlayReason", PinType::String)], vec![]),
+                OverrideSpec::new("ReceiveTick", "Tick per-frame del componente.", vec![("DeltaSeconds", PinType::Float)], vec![]),
+                OverrideSpec::new("OnComponentActivated", "Il componente è stato attivato.", vec![("Reset", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnComponentDeactivated", "Il componente è stato disattivato.", vec![], vec![]),
+            ],
+        ));
+    }
+
+    // 8. Base Actor (all Actor subclasses inherit these!)
+    if is_a("Actor") || (!is_a("UserWidget") && !is_a("ActorComponent")) {
+        groups.push((
+            "Actor".into(),
+            vec![
+                OverrideSpec::new("ReceiveBeginPlay", "Chiamato all'avvio del gioco o allo spawn dell'Actor.", vec![], vec![]),
+                OverrideSpec::new("ReceiveEndPlay", "Chiamato quando l'Actor esce dal livello.", vec![("EndPlayReason", PinType::String)], vec![]),
+                OverrideSpec::new("ReceiveTick", "Chiamato ad ogni frame durante il gioco.", vec![("DeltaSeconds", PinType::Float)], vec![]),
+                OverrideSpec::new("ReceiveActorBeginOverlap", "Chiamato quando un altro Actor inizia a sovrapporsi.", vec![("OtherActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveActorEndOverlap", "Chiamato quando un altro Actor smette di sovrapporsi.", vec![("OtherActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveHit", "Chiamato su collisione fisica bloccante.", vec![("OtherActor", PinType::ObjectRef), ("HitLocation", PinType::Vec3), ("HitNormal", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveAnyDamage", "Danno generico ricevuto dall'Actor.", vec![("Damage", PinType::Float), ("DamageType", PinType::String), ("InstigatedBy", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceivePointDamage", "Danno localizzato (es. proiettile / colpo mirato).", vec![("Damage", PinType::Float), ("HitLocation", PinType::Vec3), ("HitFromDirection", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveRadialDamage", "Danno ad area (es. esplosione / granata).", vec![("DamageReceived", PinType::Float), ("Origin", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveDestroyed", "Chiamato subito prima della distruzione dell'Actor.", vec![], vec![]),
+                OverrideSpec::new("OnInteract", "Interazione del giocatore (tasto E) con questo Actor.", vec![("Interactor", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 9. Implemented Blueprint Interfaces (BPI_*)
+    for iname in &graph.implemented_interfaces {
+        if let Some(bpi) = reg.interfaces.get(iname) {
+            let mut m_specs = Vec::new();
+            for m in &bpi.methods {
+                let mut ins = vec![("Sender", PinType::ObjectRef)];
+                if m.has_float_param {
+                    ins.push(("FloatVal", PinType::Float));
+                }
+                if m.has_string_param {
+                    ins.push(("StringVal", PinType::String));
+                }
+                if m.has_vec3_param {
+                    ins.push(("Vec3Val", PinType::Vec3));
+                }
+                m_specs.push(OverrideSpec::new(&m.name, &m.description, ins, vec![]));
+            }
+            if !m_specs.is_empty() {
+                groups.push((format!("Interface: {}", iname), m_specs));
+            }
+        }
+    }
+
+    groups
 }

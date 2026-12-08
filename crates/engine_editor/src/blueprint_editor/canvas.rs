@@ -157,57 +157,145 @@ pub(super) fn draw_bp_canvas(
         }
     }
 
-    // 2. PRECOMPUTE ALL PIN SCREEN POSITIONS & HIT RECTS
+    // 2. PRECOMPUTE CONNECTED PIN SETS & EXACT PIN SCREEN POSITIONS
+    let mut connected_out: std::collections::HashSet<(NodeId, String)> = std::collections::HashSet::new();
+    let mut connected_in: std::collections::HashSet<(NodeId, String)> = std::collections::HashSet::new();
+    for l in &graph.links {
+        connected_out.insert((l.from_node, l.from_pin.clone()));
+        connected_in.insert((l.to_node, l.to_pin.clone()));
+    }
+
     let mut out_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> = std::collections::HashMap::new();
     let mut in_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> = std::collections::HashMap::new();
     let node_ids: Vec<NodeId> = graph.nodes.keys().copied().collect();
 
+    let node_header_height = |kind: &BlueprintNodeKind| -> f32 {
+        match kind {
+            BlueprintNodeKind::EventCustom { .. } | BlueprintNodeKind::EventOnInterfaceMessage { .. } => 34.0,
+            _ => 25.0,
+        }
+    };
+
     for &nid in &node_ids {
         let node = &graph.nodes[&nid];
+        if let BlueprintNodeKind::Reroute { pin_type } = node.kind {
+            let center = to_screen(node.position);
+            let (in_name, out_name) = if pin_type == PinType::Exec { ("exec_in", "exec_out") } else { ("in", "out") };
+            in_pin_pos.insert((nid, in_name.to_string()), (center - Vec2::new(6.0 * zoom, 0.0), pin_type));
+            out_pin_pos.insert((nid, out_name.to_string()), (center + Vec2::new(6.0 * zoom, 0.0), pin_type));
+            continue;
+        }
         let (in_pins, out_pins) = node.kind.pins();
-        let rows = in_pins.len().max(out_pins.len()).max(1);
-        let node_w = 186.0 * zoom;
-        let node_h = (28.0 + rows as f32 * 21.0 + 6.0) * zoom;
+        let hdr_h = node_header_height(&node.kind);
+        let body_out_count = out_pins.iter().filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out")).count();
+        let rows = in_pins.len().max(body_out_count).max(1);
+        let extra_h = if node_inline_summary(&node.kind).is_some() { 20.0 } else { 0.0 };
+        let node_w = 192.0 * zoom;
+        let node_h = (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(node.position), Vec2::new(node_w, node_h));
         for (i, p) in in_pins.iter().enumerate() {
             in_pin_pos.insert(
                 (nid, p.name.to_string()),
-                (Pos2::new(nrect.left() + 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 21.0) * zoom), p.pin_type),
+                (Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom), p.pin_type),
             );
         }
-        for (i, p) in out_pins.iter().enumerate() {
-            out_pin_pos.insert(
-                (nid, p.name.to_string()),
-                (Pos2::new(nrect.right() - 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 21.0) * zoom), p.pin_type),
-            );
+        let mut out_row = 0usize;
+        for p in &out_pins {
+            if p.pin_type == PinType::Delegate && p.name == "delegate_out" {
+                // Iconic UE5 Red Rounded Square in top-right of Event header bar!
+                out_pin_pos.insert(
+                    (nid, p.name.to_string()),
+                    (Pos2::new(nrect.right() - 13.0 * zoom, nrect.top() + (hdr_h * 0.5) * zoom), p.pin_type),
+                );
+            } else {
+                out_pin_pos.insert(
+                    (nid, p.name.to_string()),
+                    (Pos2::new(nrect.right() - 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom), p.pin_type),
+                );
+                out_row += 1;
+            }
         }
     }
 
-    // 3. DRAW CUBIC BEZIER WIRES
-    for link in &graph.links {
+    // 3. DRAW CUBIC BEZIER WIRES + INTERACTIVE WIRE HIT-TESTING (Double-Click -> UE5 Reroute Bridge!)
+    let pointer_pos = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()));
+    let mut hovered_wire: Option<(usize, PinType, Pos2)> = None;
+    if state.dragging_pin.is_none() {
+        if let Some(mpos) = pointer_pos {
+            let mut best_dist = 8.0 * zoom;
+            for (li, link) in graph.links.iter().enumerate() {
+                if let (Some(&(p0, pt)), Some(&(p1, _))) = (
+                    out_pin_pos.get(&(link.from_node, link.from_pin.clone())),
+                    in_pin_pos.get(&(link.to_node, link.to_pin.clone())),
+                ) {
+                    let tangent = ((p1.x - p0.x).abs() * 0.5).max(40.0 * zoom);
+                    let c0 = p0 + Vec2::new(tangent, 0.0);
+                    let c1 = p1 - Vec2::new(tangent, 0.0);
+                    let eval_bez = |t: f32| -> Pos2 {
+                        let u = 1.0 - t;
+                        let p = p0.to_vec2() * (u * u * u)
+                            + c0.to_vec2() * (3.0 * u * u * t)
+                            + c1.to_vec2() * (3.0 * u * t * t)
+                            + p1.to_vec2() * (t * t * t);
+                        p.to_pos2()
+                    };
+                    let mut prev = p0;
+                    for s in 1..=16 {
+                        let cur = eval_bez(s as f32 / 16.0);
+                        let seg = cur - prev;
+                        let len2 = seg.length_sq().max(1e-4);
+                        let proj = ((mpos - prev).dot(seg) / len2).clamp(0.0, 1.0);
+                        let closest = prev + seg * proj;
+                        let d = mpos.distance(closest);
+                        if d < best_dist {
+                            best_dist = d;
+                            hovered_wire = Some((li, pt, closest));
+                        }
+                        prev = cur;
+                    }
+                }
+            }
+        }
+    }
+
+    for (li, link) in graph.links.iter().enumerate() {
         if let (Some(&(p0, pt)), Some(&(p1, _))) = (
             out_pin_pos.get(&(link.from_node, link.from_pin.clone())),
             in_pin_pos.get(&(link.to_node, link.to_pin.clone())),
         ) {
             let active = graph.last_executed.contains(&link.from_node) && graph.last_executed.contains(&link.to_node);
+            let is_hov = hovered_wire.map(|(idx, _, _)| idx == li).unwrap_or(false);
             let col = if active && pt == PinType::Exec {
                 Color32::from_rgb(255, 165, 38)
             } else {
                 pin_color(pt)
             };
-            let tangent = ((p1.x - p0.x).abs() * 0.5).max(44.0 * zoom);
+            let tangent = ((p1.x - p0.x).abs() * 0.5).max(40.0 * zoom);
+            let stroke_w = if is_hov { 3.4 } else if active { 3.0 } else if pt == PinType::Exec { 2.4 } else { 2.0 };
             let bez = CubicBezierShape::from_points_stroke(
                 [p0, p0 + Vec2::new(tangent, 0.0), p1 - Vec2::new(tangent, 0.0), p1],
                 false,
                 Color32::TRANSPARENT,
-                Stroke::new((if active { 3.0 } else { 2.1 }) * zoom, col),
+                Stroke::new(stroke_w * zoom, col),
             );
             painter.add(bez);
         }
     }
 
+    let mut reroute_insert_req: Option<(usize, PinType, Pos2)> = None;
+    let mut break_wire_idx: Option<usize> = None;
+    if let Some((li, pt, closest)) = hovered_wire {
+        // Subtle UE5 wire hover dot preview showing exact bridge insertion point!
+        painter.circle_filled(closest, 4.2 * zoom, pin_color(pt));
+        painter.circle_stroke(closest, 6.2 * zoom, Stroke::new(1.2_f32, Color32::WHITE));
+        if canvas_resp.double_clicked() {
+            reroute_insert_req = Some((li, pt, closest));
+        } else if canvas_resp.clicked() && ui.input(|i| i.modifiers.alt) {
+            break_wire_idx = Some(li);
+        }
+    }
+
     // Active drag wire preview (follows mouse smoothly!)
-    let pointer_pos = ui.input(|i| i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()));
     if let Some(ref dp) = state.dragging_pin {
         let start_pos = if dp.is_output {
             out_pin_pos.get(&(dp.node_id, dp.pin_name.clone())).map(|x| x.0)
@@ -227,6 +315,54 @@ pub(super) fn draw_bp_canvas(
         }
     }
 
+    // Helper: Authentic Unreal Engine 5 Pin Renderer
+    // - Exec: White right-pointing pentagon/triangle (filled if connected, hollow outline if disconnected)
+    // - Delegate: Red rounded square (filled if connected, dark interior + red border if disconnected)
+    // - Data/Vars: Small colored circle + tiny right-pointing triangular nub (filled if connected, hollow if disconnected)
+    let draw_ue5_pin = |painter: &egui::Painter, pos: Pos2, pt: PinType, is_conn: bool, hovered: bool, zoom: f32| {
+        let col = pin_color(pt);
+        match pt {
+            PinType::Exec => {
+                let s = (if hovered { 1.15 } else { 1.0 }) * zoom;
+                let pts = vec![
+                    pos + Vec2::new(-5.0 * s, -5.2 * s),
+                    pos + Vec2::new(0.4 * s, -5.2 * s),
+                    pos + Vec2::new(6.0 * s, 0.0),
+                    pos + Vec2::new(0.4 * s, 5.2 * s),
+                    pos + Vec2::new(-5.0 * s, 5.2 * s),
+                ];
+                let fill = if is_conn { col } else { Color32::from_rgb(20, 22, 26) };
+                painter.add(egui::Shape::convex_polygon(pts, fill, Stroke::new(1.65 * zoom, col)));
+            }
+            PinType::Delegate => {
+                let side = (if hovered { 11.8 } else { 10.4 }) * zoom;
+                let r = Rect::from_center_size(pos, Vec2::splat(side));
+                let fill = if is_conn { col } else { Color32::from_rgb(16, 12, 14) };
+                painter.rect_filled(r, Rounding::same(2.4 * zoom), fill);
+                painter.rect_stroke(r, Rounding::same(2.4 * zoom), Stroke::new(1.95 * zoom, col));
+                if hovered {
+                    painter.rect_stroke(r.expand(2.2 * zoom), Rounding::same(3.2 * zoom), Stroke::new(1.2_f32, Color32::WHITE));
+                }
+            }
+            _ => {
+                let rad = (if hovered { 5.0 } else { 4.2 }) * zoom;
+                let fill = if is_conn { col } else { Color32::from_rgb(18, 20, 25) };
+                painter.circle_filled(pos, rad, fill);
+                painter.circle_stroke(pos, rad, Stroke::new(1.75 * zoom, col));
+                // Iconic UE5 tiny right-pointing arrow nub next to data pin circle!
+                let nub = vec![
+                    pos + Vec2::new(rad + 1.0 * zoom, -2.5 * zoom),
+                    pos + Vec2::new(rad + 4.0 * zoom, 0.0),
+                    pos + Vec2::new(rad + 1.0 * zoom, 2.5 * zoom),
+                ];
+                painter.add(egui::Shape::convex_polygon(nub, col, Stroke::NONE));
+                if hovered {
+                    painter.circle_stroke(pos, rad + 2.6 * zoom, Stroke::new(1.2_f32, Color32::WHITE));
+                }
+            }
+        }
+    };
+
     // 4. DRAW NODES & INTERACTIVE DRAGGABLE PINS
     let mut new_link: Option<(NodeId, String, NodeId, String)> = None;
     let mut disconnect_req: Option<(NodeId, String)> = None;
@@ -237,40 +373,134 @@ pub(super) fn draw_bp_canvas(
             let n = &graph.nodes[&nid];
             (n.title.clone(), n.position, n.kind.clone(), graph.last_executed.contains(&nid))
         };
+
+        // 4a. COMPACT UE5 REROUTE NODE ("Ponte sul filo")
+        if let BlueprintNodeKind::Reroute { pin_type } = kind {
+            let center = to_screen(pos);
+            let pill = Rect::from_center_size(center, Vec2::new(28.0 * zoom, 19.0 * zoom));
+            let selected = state.selection == BpSelection::Node(nid);
+            let (in_name, out_name) = if pin_type == PinType::Exec { ("exec_in", "exec_out") } else { ("in", "out") };
+            let is_conn = connected_in.contains(&(nid, in_name.to_string())) || connected_out.contains(&(nid, out_name.to_string()));
+            let r_resp = ui.interact(pill.expand(4.0 * zoom), ui.id().with(("bp_reroute", nid)), Sense::click_and_drag());
+            let hovered = r_resp.hovered();
+
+            painter.rect_filled(pill.translate(Vec2::new(1.5, 2.0)), Rounding::same(9.5 * zoom), Color32::from_rgba_unmultiplied(0, 0, 0, 95));
+            painter.rect_filled(pill, Rounding::same(9.5 * zoom), Color32::from_rgba_unmultiplied(24, 26, 32, 240));
+            let border = if selected {
+                Color32::from_rgb(238, 170, 26)
+            } else if hovered {
+                Color32::WHITE
+            } else {
+                Color32::from_rgb(64, 70, 84)
+            };
+            painter.rect_stroke(pill, Rounding::same(9.5 * zoom), Stroke::new(if selected { 2.0_f32 } else { 1.1_f32 }, border));
+            draw_ue5_pin(&painter, center, pin_type, is_conn, hovered, zoom);
+
+            // Dragging with Shift or from right edge drags out a new wire; normal drag moves the Reroute bridge!
+            if r_resp.drag_started() {
+                if ui.input(|i| i.modifiers.shift) {
+                    state.dragging_pin = Some(DraggedPin {
+                        node_id: nid,
+                        pin_name: out_name.to_string(),
+                        pin_type,
+                        is_output: true,
+                    });
+                } else {
+                    state.push_undo(graph);
+                    state.selection = BpSelection::Node(nid);
+                }
+            }
+            if r_resp.clicked() {
+                state.selection = BpSelection::Node(nid);
+                state.node_menu = None;
+            }
+            if r_resp.dragged_by(egui::PointerButton::Primary) && state.dragging_pin.is_none() {
+                if let Some(n) = graph.nodes.get_mut(&nid) {
+                    n.position[0] += r_resp.drag_delta().x / zoom;
+                    n.position[1] += r_resp.drag_delta().y / zoom;
+                }
+            }
+            if r_resp.drag_stopped() && state.snap_to_grid && state.dragging_pin.is_none() {
+                if let Some(n) = graph.nodes.get_mut(&nid) {
+                    n.position[0] = (n.position[0] / 16.0).round() * 16.0;
+                    n.position[1] = (n.position[1] / 16.0).round() * 16.0;
+                }
+            }
+            if r_resp.secondary_clicked() {
+                disconnect_req = Some((nid, out_name.to_string()));
+            }
+            r_resp.on_hover_text("Ponte UE5 (Reroute) — Trascina per spostare | Shift+Trascina per ramificare | Canc per rimuovere mantenendo il filo");
+            continue;
+        }
+
         let (in_pins, out_pins) = kind.pins();
-        let rows = in_pins.len().max(out_pins.len()).max(1);
+        let hdr_h = node_header_height(&kind);
+        let body_out_count = out_pins.iter().filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out")).count();
+        let rows = in_pins.len().max(body_out_count).max(1);
         let inline_badge = node_inline_summary(&kind);
         let extra_h = if inline_badge.is_some() { 20.0 } else { 0.0 };
         let node_w = 192.0 * zoom;
-        let node_h = (28.0 + rows as f32 * 21.0 + extra_h + 6.0) * zoom;
+        let node_h = (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(pos), Vec2::new(node_w, node_h));
 
         let selected = state.selection == BpSelection::Node(nid);
         let border_col = if executed {
             Color32::from_rgb(255, 165, 38)
         } else if selected {
-            Color32::from_rgb(245, 200, 72)
+            Color32::from_rgb(238, 170, 26)
         } else {
             theme::UE5_BORDER
         };
 
-        // Subtle drop shadow
+        // Subtle UE5 drop shadow & dark glass body
         painter.rect_filled(
             nrect.translate(Vec2::new(2.0, 3.0)),
-            6.0 * zoom,
-            Color32::from_rgba_unmultiplied(0, 0, 0, 95),
+            7.0 * zoom,
+            Color32::from_rgba_unmultiplied(0, 0, 0, 110),
         );
-        painter.rect_filled(nrect, 6.0 * zoom, Color32::from_rgba_unmultiplied(27, 30, 38, 245));
-        let hdr = Rect::from_min_size(nrect.min, Vec2::new(node_w, 25.0 * zoom));
-        painter.rect_filled(hdr, Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 }, node_header_color(&kind));
-        painter.rect_stroke(nrect, 6.0 * zoom, Stroke::new(if selected || executed { 2.0_f32 } else { 1.0_f32 }, border_col));
-        painter.text(
-            hdr.left_center() + Vec2::new(8.0 * zoom, 0.0),
-            egui::Align2::LEFT_CENTER,
-            &title,
-            egui::FontId::proportional((11.5 * zoom).clamp(8.5, 16.0)),
-            Color32::WHITE,
+        painter.rect_filled(nrect, 7.0 * zoom, Color32::from_rgba_unmultiplied(24, 26, 32, 246));
+        let hdr = Rect::from_min_size(nrect.min, Vec2::new(node_w, hdr_h * zoom));
+        let hdr_col = node_header_color(&kind);
+        painter.rect_filled(hdr, Rounding { nw: 7.0 * zoom, ne: 7.0 * zoom, sw: 0.0, se: 0.0 }, hdr_col);
+        // Subtle UE5 glossy top highlight inside header bar
+        let gloss = Rect::from_min_size(hdr.min + Vec2::new(1.0, 1.0), Vec2::new((node_w - 2.0).max(1.0), (hdr_h * 0.42) * zoom));
+        painter.rect_filled(
+            gloss,
+            Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 },
+            Color32::from_rgba_unmultiplied(255, 255, 255, 24),
         );
+        painter.rect_stroke(nrect, 7.0 * zoom, Stroke::new(if selected || executed { 2.2_f32 } else { 1.1_f32 }, border_col));
+
+        // Header title + optional UE5 italic subtitle (e.g. "Custom Event" / "Interface Event")
+        let subtitle: Option<&str> = match &kind {
+            BlueprintNodeKind::EventCustom { .. } => Some("Custom Event"),
+            BlueprintNodeKind::EventOnInterfaceMessage { .. } => Some("Interface Event"),
+            _ => None,
+        };
+        if let Some(sub) = subtitle {
+            painter.text(
+                Pos2::new(hdr.left() + 10.0 * zoom, hdr.top() + 11.5 * zoom),
+                egui::Align2::LEFT_CENTER,
+                &title,
+                egui::FontId::proportional((11.5 * zoom).clamp(8.5, 16.0)),
+                Color32::WHITE,
+            );
+            painter.text(
+                Pos2::new(hdr.left() + 10.0 * zoom, hdr.top() + 24.5 * zoom),
+                egui::Align2::LEFT_CENTER,
+                sub,
+                egui::FontId::proportional((9.5 * zoom).clamp(7.5, 13.0)),
+                Color32::from_rgba_unmultiplied(228, 198, 178, 210),
+            );
+        } else {
+            painter.text(
+                hdr.left_center() + Vec2::new(9.0 * zoom, 0.0),
+                egui::Align2::LEFT_CENTER,
+                &title,
+                egui::FontId::proportional((11.5 * zoom).clamp(8.5, 16.0)),
+                Color32::WHITE,
+            );
+        }
 
         // UE5-style inline value pill at bottom of node (shows selected Level, Key, Actor, Delay, Var, etc.!)
         if let Some(ref badge) = inline_badge {
@@ -294,29 +524,21 @@ pub(super) fn draw_bp_canvas(
 
         // Input Pins
         for (i, p) in in_pins.iter().enumerate() {
-            let ppos = Pos2::new(nrect.left() + 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 21.0) * zoom);
+            let ppos = Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom);
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
             let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name)), Sense::click_and_drag());
-            let pcol = pin_color(p.pin_type);
             let hovered = resp.hovered();
-
-            if p.pin_type == PinType::Exec {
-                // UE5 arrow-style Exec pin
-                let r = 4.8 * zoom;
-                painter.rect_filled(Rect::from_center_size(ppos, Vec2::splat(r * 2.0)), 1.5, pcol);
-            } else {
-                painter.circle_filled(ppos, (if hovered { 5.8 } else { 4.6 }) * zoom, pcol);
+            let is_conn = connected_in.contains(&(nid, p.name.to_string()));
+            draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
+            if !p.label.is_empty() {
+                painter.text(
+                    ppos + Vec2::new(11.0 * zoom, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    p.label,
+                    egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
+                    Color32::from_rgb(218, 222, 230),
+                );
             }
-            if hovered {
-                painter.circle_stroke(ppos, 7.5 * zoom, Stroke::new(1.5_f32, Color32::WHITE));
-            }
-            painter.text(
-                ppos + Vec2::new(10.0 * zoom, 0.0),
-                egui::Align2::LEFT_CENTER,
-                p.label,
-                egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
-                Color32::from_rgb(212, 216, 224),
-            );
 
             if resp.drag_started() {
                 pin_captured = true;
@@ -333,30 +555,31 @@ pub(super) fn draw_bp_canvas(
             }
         }
 
-        // Output Pins
-        for (i, p) in out_pins.iter().enumerate() {
-            let ppos = Pos2::new(nrect.right() - 10.0 * zoom, nrect.top() + (36.0 + i as f32 * 21.0) * zoom);
+        // Output Pins (including top-right Red Square Delegate pin in Event header!)
+        let mut out_row = 0usize;
+        for p in &out_pins {
+            let is_header_delegate = p.pin_type == PinType::Delegate && p.name == "delegate_out";
+            let ppos = if is_header_delegate {
+                Pos2::new(nrect.right() - 13.0 * zoom, hdr.center().y)
+            } else {
+                let pos_r = Pos2::new(nrect.right() - 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom);
+                out_row += 1;
+                pos_r
+            };
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
             let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name)), Sense::click_and_drag());
-            let pcol = pin_color(p.pin_type);
             let hovered = resp.hovered();
-
-            if p.pin_type == PinType::Exec {
-                let r = 4.8 * zoom;
-                painter.rect_filled(Rect::from_center_size(ppos, Vec2::splat(r * 2.0)), 1.5, pcol);
-            } else {
-                painter.circle_filled(ppos, (if hovered { 5.8 } else { 4.6 }) * zoom, pcol);
+            let is_conn = connected_out.contains(&(nid, p.name.to_string()));
+            draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
+            if !p.label.is_empty() && !is_header_delegate {
+                painter.text(
+                    ppos - Vec2::new(11.0 * zoom, 0.0),
+                    egui::Align2::RIGHT_CENTER,
+                    p.label,
+                    egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
+                    Color32::from_rgb(218, 222, 230),
+                );
             }
-            if hovered {
-                painter.circle_stroke(ppos, 7.5 * zoom, Stroke::new(1.5_f32, Color32::WHITE));
-            }
-            painter.text(
-                ppos - Vec2::new(10.0 * zoom, 0.0),
-                egui::Align2::RIGHT_CENTER,
-                p.label,
-                egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
-                Color32::from_rgb(212, 216, 224),
-            );
 
             if resp.drag_started() {
                 pin_captured = true;
@@ -487,6 +710,19 @@ pub(super) fn draw_bp_canvas(
         state.push_undo(graph);
         graph.disconnect_pin(nid, &pin);
         graph.compile_report.status = CompileStatus::Dirty;
+    }
+    if let Some((li, pt, screen_pos)) = reroute_insert_req {
+        state.push_undo(graph);
+        let gp = to_graph(screen_pos);
+        if let Some(rid) = graph.insert_reroute_on_link(li, gp, pt) {
+            state.selection = BpSelection::Node(rid);
+        }
+    } else if let Some(li) = break_wire_idx {
+        if li < graph.links.len() {
+            state.push_undo(graph);
+            graph.links.remove(li);
+            graph.compile_report.status = CompileStatus::Dirty;
+        }
     }
 
     // 5b. UE5 Graph Minimap (Bottom-Right Corner Overview)

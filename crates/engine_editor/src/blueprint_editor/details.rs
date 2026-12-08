@@ -321,11 +321,13 @@ pub(super) fn draw_bp_details_panel(
                         bound_event: ev_name.clone(),
                     },
                 );
-                graph.add_node(
-                    format!("Custom Event: {}", ev_name),
-                    [base_pos[0], base_pos[1] + 135.0],
+                let ev_id = graph.add_node(
+                    ev_name.clone(),
+                    [base_pos[0] - 230.0, base_pos[1] + 95.0],
                     BlueprintNodeKind::EventCustom { event_name: ev_name },
                 );
+                // Auto-wire UE5 red Delegate pin from Custom Event header to Bind Event!
+                graph.connect(ev_id, "delegate_out", bind_id, "event_delegate");
                 state.selection = BpSelection::Node(bind_id);
             } else if let Some((title, kind)) = spawn_req {
                 state.active_tab = super::ActiveGraphTab::EventGraph;
