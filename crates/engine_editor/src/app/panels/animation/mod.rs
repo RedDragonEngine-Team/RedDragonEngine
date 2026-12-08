@@ -57,6 +57,7 @@ pub enum AnimCreationModal {
 pub struct AnimSuiteState {
     pub mode: AnimEditorMode,
     pub modal: AnimCreationModal,
+    pub modal_confirm_cancel: bool,
     // ABP
     pub abp_asset: AnimBlueprintAsset,
     pub abp_path: Option<PathBuf>,
@@ -91,6 +92,7 @@ impl Default for AnimSuiteState {
         Self {
             mode: AnimEditorMode::AnimBlueprint,
             modal: AnimCreationModal::None,
+            modal_confirm_cancel: false,
             abp_asset: AnimBlueprintAsset::default(),
             abp_path: None,
             abp_ui: AbpGraphUiState::default(),
@@ -306,6 +308,17 @@ impl EditorApp {
                             }
                         });
                         ui.separator();
+                        if st.modal_confirm_cancel {
+                            ui.colored_label(Color32::from_rgb(245, 196, 112), format!("⚠ Vuoi annullare la creazione di Animation Blueprint '{}'?", name));
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                                    st.modal_confirm_cancel = false;
+                                    toast_msg = Some("✕ Creazione Animation Blueprint annullata".into());
+                                    close_modal = true;
+                                }
+                                if ui.button("← No, continua").clicked() { st.modal_confirm_cancel = false; }
+                            });
+                        } else {
                         ui.horizontal(|ui| {
                             if ui.add(egui::Button::new("✓ Create Animation Blueprint").fill(theme::UE5_ACCENT)).clicked() {
                                 let clean = name.trim();
@@ -326,15 +339,17 @@ impl EditorApp {
                                 st.abp_asset = asset;
                                 st.abp_path = Some(path);
                                 st.mode = AnimEditorMode::AnimBlueprint;
+                                self.selected_asset_name = Some(final_name.clone());
                                 self.content_folders = self.current_project.list_content_folders();
                                 toast_msg = Some(format!("✓ Creato ABP '{}' per Skeletal Mesh '{}'", final_name, target_sk));
                                 close_modal = true;
                                 open_tab = true;
                             }
-                            if ui.button("Cancel").clicked() {
-                                close_modal = true;
+                            if ui.button("✕ Annulla").clicked() {
+                                st.modal_confirm_cancel = true;
                             }
                         });
+                        }
                     });
             }
             AnimCreationModal::CreateMontage { folder, name, target_sk, from_existing, selected_anim } => {
@@ -389,6 +404,17 @@ impl EditorApp {
                             );
                         }
                         ui.separator();
+                        if st.modal_confirm_cancel {
+                            ui.colored_label(Color32::from_rgb(245, 196, 112), format!("⚠ Vuoi annullare la creazione di Anim Montage '{}'?", name));
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                                    st.modal_confirm_cancel = false;
+                                    toast_msg = Some("✕ Creazione Anim Montage annullata".into());
+                                    close_modal = true;
+                                }
+                                if ui.button("← No, continua").clicked() { st.modal_confirm_cancel = false; }
+                            });
+                        } else {
                         ui.horizontal(|ui| {
                             if ui.add(egui::Button::new("✓ Create Anim Montage").fill(theme::UE5_ACCENT)).clicked() {
                                 let clean = name.trim();
@@ -412,15 +438,17 @@ impl EditorApp {
                                 st.selected_section = (!st.montage.sections.is_empty()).then_some(0);
                                 st.montage_right_tab = if st.montage.sections.is_empty() { 1 } else { 0 };
                                 st.mode = AnimEditorMode::AnimMontage;
+                                self.selected_asset_name = Some(final_name.clone());
                                 self.content_folders = self.current_project.list_content_folders();
                                 toast_msg = Some(format!("✓ Creato Anim Montage '{}'", final_name));
                                 close_modal = true;
                                 open_tab = true;
                             }
-                            if ui.button("Cancel").clicked() {
-                                close_modal = true;
+                            if ui.button("✕ Annulla").clicked() {
+                                st.modal_confirm_cancel = true;
                             }
                         });
+                        }
                     });
             }
             AnimCreationModal::CreateSkeletalMesh { folder, name, template_idx } => {
@@ -445,6 +473,17 @@ impl EditorApp {
                             ui.radio_value(template_idx, idx, *lbl);
                         }
                         ui.separator();
+                        if st.modal_confirm_cancel {
+                            ui.colored_label(Color32::from_rgb(245, 196, 112), format!("⚠ Vuoi annullare la creazione della Skeletal Mesh '{}'?", name));
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                                    st.modal_confirm_cancel = false;
+                                    toast_msg = Some("✕ Creazione Skeletal Mesh annullata".into());
+                                    close_modal = true;
+                                }
+                                if ui.button("← No, continua").clicked() { st.modal_confirm_cancel = false; }
+                            });
+                        } else {
                         ui.horizontal(|ui| {
                             if ui.add(egui::Button::new("✓ Create Skeletal Mesh").fill(theme::UE5_ACCENT)).clicked() {
                                 let clean = name.trim();
@@ -466,15 +505,17 @@ impl EditorApp {
                                 st.active_sk = sk;
                                 st.active_sk_path = Some(path);
                                 st.mode = AnimEditorMode::SkeletalMesh;
+                                self.selected_asset_name = Some(final_name.clone());
                                 self.content_folders = self.current_project.list_content_folders();
                                 toast_msg = Some(format!("✓ Creata Skeletal Mesh '{}.skmesh.json'", final_name));
                                 close_modal = true;
                                 open_tab = true;
                             }
-                            if ui.button("Cancel").clicked() {
-                                close_modal = true;
+                            if ui.button("✕ Annulla").clicked() {
+                                st.modal_confirm_cancel = true;
                             }
                         });
+                        }
                     });
             }
             AnimCreationModal::None => {}

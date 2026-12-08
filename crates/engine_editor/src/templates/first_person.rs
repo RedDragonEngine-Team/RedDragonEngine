@@ -54,8 +54,7 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
             },
         );
 
-        app.install_first_person_character_blueprint();
-        app.install_first_person_blueprint_actors();
+        app.install_first_person_full_blueprints();
         let ps = app.spawn_player_start(Vec3::new(0.0, 0.0, 5.0), Quat::IDENTITY);
         app.selected_entity = Some(ps);
 

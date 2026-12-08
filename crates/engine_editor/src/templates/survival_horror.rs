@@ -77,7 +77,6 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }
         app.configure_survival_horror_anim_mode();
-        app.install_third_person_character_blueprint();
         app.set_player_visible_in_world(false);
 
         // Place UE5 PlayerStart where Remy will spawn on Play (PIE)
@@ -87,7 +86,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         // Register & spawn 2 reusable `BP_ZombieEnemy` Blueprint units + BT + all Survival Horror Blueprint Actors!
         app.bt_editor.install_zombie_behavior_tree();
         app.install_zombie_enemy_blueprint();
-        app.install_survival_horror_blueprint_actors();
+        app.install_survival_horror_full_blueprints();
         let _ = app.spawn_zombie_enemy_at(Vec3::new(-1.1, 0.0, -3.6));
         let _ = app.spawn_zombie_enemy_at(Vec3::new(1.4, 0.0, -4.8));
 

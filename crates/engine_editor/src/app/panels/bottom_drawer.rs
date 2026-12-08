@@ -1893,5 +1893,6 @@ impl EditorApp {
             self.draw_cb_tool_windows(ui_ctx, latest_metrics);
             self.draw_new_level_dialog(ui_ctx);
             self.draw_anim_creation_modals(ui_ctx);
+            self.draw_pending_asset_creation_dialog(ui_ctx);
     }
 }

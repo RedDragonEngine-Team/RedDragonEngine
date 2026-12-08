@@ -490,8 +490,10 @@ impl EditorApp {
         let bps = self.blueprints.read();
         let Some(bp) = bps
             .graphs
-            .get("BP_FirstPersonCharacter")
+            .get("BP_HorrorSurvivor")
+            .or_else(|| bps.graphs.get("BP_FirstPersonCharacter"))
             .or_else(|| bps.graphs.get("BP_ThirdPersonCharacter"))
+            .or_else(|| bps.graphs.get("BP_StarterCharacter"))
         else {
             return;
         };
@@ -501,6 +503,12 @@ impl EditorApp {
                 .find(|v| v.name == name)
                 .and_then(|v| v.default_value.as_f64())
                 .map(|v| v as f32)
+        };
+        let get_bool = |name: &str| -> Option<bool> {
+            bp.var_defs
+                .iter()
+                .find(|v| v.name == name)
+                .and_then(|v| v.default_value.as_bool())
         };
         if let Some(v) = get_f32("WalkSpeed") {
             self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
@@ -516,6 +524,9 @@ impl EditorApp {
         }
         if let Some(v) = get_f32("CameraDistance") {
             self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
+        }
+        if let Some(b) = get_bool("FixedCameraMode") {
+            self.re_fixed_camera_mode = b;
         }
     }
 

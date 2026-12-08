@@ -7,9 +7,7 @@
 use crate::app::editor_tabs::EditorTab;
 use crate::{theme, EditorApp};
 use egui::{Color32, RichText, Rounding, Vec2};
-use engine_core::material::PhysicalSurfaceType;
 use engine_core::world::World;
-use engine_scripting::{BlueprintGraph, BlueprintVariable, PinType};
 use glam::Vec3;
 
 #[derive(Clone)]
@@ -20,6 +18,7 @@ struct NewLevelDialogState {
     template: u8,
     open_after_create: bool,
     just_opened: bool,
+    confirm_cancel: bool,
 }
 
 impl Default for NewLevelDialogState {
@@ -31,6 +30,7 @@ impl Default for NewLevelDialogState {
             template: 0,
             open_after_create: true,
             just_opened: false,
+            confirm_cancel: false,
         }
     }
 }
@@ -581,14 +581,34 @@ impl EditorApp {
         }
 
         let mut confirm = false;
-        let mut cancel = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut abort_now = false;
+        if ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            dlg.confirm_cancel = true;
+        }
 
         egui::Window::new("Create New Level")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .fixed_size(Vec2::new(380.0, 230.0))
+            .fixed_size(Vec2::new(390.0, 255.0))
             .show(ui_ctx, |ui| {
+                if dlg.confirm_cancel {
+                    ui.colored_label(
+                        Color32::from_rgb(245, 196, 112),
+                        format!("⚠ Vuoi annullare la creazione del livello '{}'?", dlg.name),
+                    );
+                    ui.small("Nessun file .scene.json verrà creato.");
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                            abort_now = true;
+                        }
+                        if ui.button("← No, continua").clicked() {
+                            dlg.confirm_cancel = false;
+                        }
+                    });
+                    return;
+                }
                 ui.label(
                     RichText::new("Inserisci il nome del nuovo livello (.scene.json):")
                         .size(12.0)
@@ -630,8 +650,8 @@ impl EditorApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
+                        if ui.button("✕ Annulla").clicked() {
+                            dlg.confirm_cancel = true;
                         }
                         if ui
                             .add(
@@ -713,8 +733,10 @@ impl EditorApp {
                 }
             }
             dlg.open = false;
-        } else if cancel {
+        } else if abort_now {
             dlg.open = false;
+            dlg.confirm_cancel = false;
+            self.show_toast("✕ Creazione livello annullata");
         }
 
         ui_ctx.data_mut(|d| d.insert_temp(dlg_id, dlg));
@@ -748,12 +770,15 @@ impl EditorApp {
                 self.create_and_open_anim_montage(ui_ctx, &folder);
             }
             MenuAction::BlendSpace => {
-                let folder = if self.selected_folder == "All Content" {
-                    "Animations".to_string()
-                } else {
-                    self.selected_folder.clone()
-                };
-                self.create_and_open_blend_space(ui_ctx, &folder);
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::BlendSpace,
+                    "Blend Space",
+                    "BS",
+                    Color32::from_rgb(198, 148, 52),
+                    "Animations",
+                    "BS_Locomotion".into(),
+                );
             }
             MenuAction::SkeletalMesh => {
                 let folder = if self.selected_folder == "All Content" {
@@ -769,81 +794,87 @@ impl EditorApp {
             }
             MenuAction::BlueprintFunctionLibrary => {
                 let n = self.blueprints.read().graphs.len() + 1;
-                let name = format!("BFL_FunctionLibrary_{}", n);
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "BlueprintFunctionLibrary".into();
-                g.add_function("UtilityFunction");
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creata {}", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::BlueprintFunctionLibrary,
+                    "Blueprint Function Library",
+                    "BFL",
+                    theme::UE5_ASSET_BP,
+                    "Blueprints",
+                    format!("BFL_FunctionLibrary_{}", n),
+                );
             }
             MenuAction::BlueprintInterface => {
                 let n = self.ctx.classes.read().interfaces.len() + 1;
-                let name = format!("BPI_Interface_{}", n);
-                self.ctx.classes.write().register_interface(
-                    engine_core::actor_class::BlueprintInterfaceDef {
-                        name: name.clone(),
-                        description: "Interfaccia Blueprint disaccoppiata (UE5 BPI).".into(),
-                        methods: vec![engine_core::actor_class::InterfaceMethodDef::new(
-                            "OnInterfaceEvent",
-                            "Messaggio interfaccia richiamabile senza dipendenze.",
-                        )],
-                    },
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::BlueprintInterface,
+                    "Blueprint Interface",
+                    "BPI",
+                    Color32::from_rgb(82, 168, 224),
+                    "Blueprints",
+                    format!("BPI_Interface_{}", n),
                 );
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "Interface".into();
-                g.implemented_interfaces.push(name.clone());
-                g.add_function("OnInterfaceEvent");
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creata Interfaccia {}", name));
             }
             MenuAction::BlueprintMacroLibrary => {
                 let n = self.blueprints.read().graphs.len() + 1;
-                let name = format!("BML_MacroLibrary_{}", n);
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "Object".into();
-                g.add_macro("CustomMacro");
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creata {}", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::BlueprintFunctionLibrary,
+                    "Blueprint Macro Library",
+                    "BML",
+                    theme::UE5_ASSET_BP,
+                    "Blueprints",
+                    format!("BML_MacroLibrary_{}", n),
+                );
             }
             MenuAction::Enumeration => {
                 let n = self.blueprints.read().graphs.len() + 1;
-                let name = format!("E_CustomEnum_{}", n);
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "UserDefinedEnum".into();
-                g.add_variable(BlueprintVariable::new("State_Idle", PinType::Int));
-                g.add_variable(BlueprintVariable::new("State_Active", PinType::Int));
-                g.add_variable(BlueprintVariable::new("State_Disabled", PinType::Int));
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creata Enumeration {}", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::Enumeration,
+                    "Enumeration",
+                    "E",
+                    Color32::from_rgb(92, 178, 132),
+                    "Blueprints",
+                    format!("E_CustomEnum_{}", n),
+                );
             }
             MenuAction::Structure => {
                 let n = self.blueprints.read().graphs.len() + 1;
-                let name = format!("F_CustomStruct_{}", n);
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "UserDefinedStruct".into();
-                g.add_variable(BlueprintVariable::new("Id", PinType::String));
-                g.add_variable(BlueprintVariable::new("Value", PinType::Float));
-                g.add_variable(BlueprintVariable::new("bEnabled", PinType::Bool));
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creata Structure {}", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::Structure,
+                    "Structure",
+                    "S",
+                    Color32::from_rgb(76, 138, 212),
+                    "Blueprints",
+                    format!("F_CustomStruct_{}", n),
+                );
             }
             MenuAction::EditorUtilityBlueprint => {
                 let n = self.blueprints.read().graphs.len() + 1;
-                let name = format!("EUB_Utility_{}", n);
-                let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "EditorUtilityBlueprint".into();
-                g.add_function("RunUtility");
-                self.blueprints.write().insert(g);
-                self.open_editor_tab(EditorTab::Blueprint(name.clone()));
-                self.show_toast(format!("✓ Creato {}", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::BlueprintFunctionLibrary,
+                    "Editor Utility Blueprint",
+                    "EUB",
+                    theme::UE5_ASSET_BP,
+                    "Blueprints",
+                    format!("EUB_Utility_{}", n),
+                );
             }
             MenuAction::EditorUtilityWidget | MenuAction::WidgetBlueprint => {
-                self.create_and_open_widget();
+                let n = self.ui_widgets.len() + 1;
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::WidgetBlueprint,
+                    "Widget Blueprint",
+                    "WBP",
+                    Color32::from_rgb(92, 186, 232),
+                    "UI",
+                    format!("WBP_Widget_{}", n),
+                );
             }
             MenuAction::Level => {
                 let target_folder = if self.selected_folder == "All Content" {
@@ -862,6 +893,7 @@ impl EditorApp {
                             template: 0,
                             open_after_create: true,
                             just_opened: true,
+                            confirm_cancel: false,
                         },
                     );
                 });
@@ -871,181 +903,118 @@ impl EditorApp {
             }
             MenuAction::Material => {
                 let idx = self.ctx.materials.read().list().len() + 1;
-                let name = format!("M_Custom_{}", idx);
-                let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Plastic);
-                self.ctx.materials.write().insert(mat);
-                self.show_material_editor = true;
-                self.ctx.logger.info("Material", format!("Created Material '{}'", name));
-                self.show_toast(format!("✓ Creato Material '{}'", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::Material,
+                    "Material",
+                    "MAT",
+                    theme::UE5_ASSET_MAT,
+                    "Materials",
+                    format!("M_Custom_{}", idx),
+                );
             }
             MenuAction::MaterialInstance => {
                 let idx = self.ctx.materials.read().list().len() + 1;
-                let name = format!("MI_Instance_{}", idx);
-                let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Metal);
-                self.ctx.materials.write().insert(mat);
-                self.show_material_editor = true;
-                self.ctx.logger.info("Material", format!("Created Material Instance '{}'", name));
-                self.show_toast(format!("✓ Creato Material Instance '{}'", name));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::MaterialInstance,
+                    "Material Instance",
+                    "MI",
+                    theme::UE5_ASSET_MAT,
+                    "Materials",
+                    format!("MI_Instance_{}", idx),
+                );
             }
             MenuAction::NiagaraSystem => {
-                self.open_editor_tab(EditorTab::NiagaraVfx);
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::NiagaraSystem,
+                    "Niagara System",
+                    "NS",
+                    Color32::from_rgb(235, 132, 54),
+                    "Particles",
+                    "NS_NewEffect".into(),
+                );
             }
             MenuAction::MetaSoundSource => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("MS_Source_{}.metasound.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("MS_Source_{}", idx);
-                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.0);
-                patch.description = "UE5 MetaSound Source — mixa file audio WavePlayer, oscillatori e DSP FX.".into();
-                let first_sample = self.audio_samples.keys().next().cloned().unwrap_or_else(|| "default".into());
-                let wp = patch.add_node(
-                    "Wave Player",
-                    [30.0, 50.0],
-                    engine_audio::DspNodeKind::WavePlayer { sample_name: first_sample, pitch_ratio: 1.0, looping: false, gain: 0.9 },
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::MetaSoundSource,
+                    "MetaSound Source",
+                    "MS",
+                    Color32::from_rgb(174, 114, 242),
+                    "Audio",
+                    "MS_NewSource".into(),
                 );
-                let mix = patch.add_node(
-                    "4-Ch Audio Mixer",
-                    [260.0, 80.0],
-                    engine_audio::DspNodeKind::AudioMixer { gain_a: 1.0, gain_b: 0.5, gain_c: 0.5, gain_d: 0.5 },
-                );
-                let out = patch.add_node("Stereo Output", [500.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
-                patch.connect(wp, "out", mix, "in_a");
-                patch.connect(mix, "out", out, "in");
-                if let Ok(json) = serde_json::to_string_pretty(&patch) {
-                    let _ = std::fs::write(dir.join(format!("{}.metasound.json", name)), json);
-                }
-                self.metasound_state.graph.patches.push(patch);
-                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato MetaSound Source '{}' in Content/{}", name, folder));
             }
             MenuAction::MetaSoundPatch => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("MSP_Patch_{}.mspatch.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("MSP_Patch_{}", idx);
-                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 1.5);
-                patch.description = "Reusable UE5 MetaSound Patch (DSP FX subgraph).".into();
-                let lpf = patch.add_node("4-Pole Ladder LP", [60.0, 80.0], engine_audio::DspNodeKind::LadderLowPass { cutoff_hz: 2400.0, resonance: 0.8, drive: 1.2 });
-                let rev = patch.add_node("Schroeder Reverb", [300.0, 80.0], engine_audio::DspNodeKind::SchroederReverb { room_size: 0.65, damping: 0.4, wet: 0.35 });
-                let out = patch.add_node("Stereo Output", [540.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
-                patch.connect(lpf, "out", rev, "in");
-                patch.connect(rev, "out", out, "in");
-                if let Ok(json) = serde_json::to_string_pretty(&patch) {
-                    let _ = std::fs::write(dir.join(format!("{}.mspatch.json", name)), json);
-                }
-                self.metasound_state.graph.patches.push(patch);
-                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato MetaSound Patch '{}' in Content/{}", name, folder));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::MetaSoundPatch,
+                    "MetaSound Patch",
+                    "MSP",
+                    Color32::from_rgb(98, 206, 152),
+                    "Audio",
+                    "MSP_NewPatch".into(),
+                );
             }
             MenuAction::SoundCue => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("SC_Cue_{}.soundcue.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("SC_Cue_{}", idx);
-                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundCue\",\n  \"volume\": 1.0,\n  \"pitch_min\": 0.92,\n  \"pitch_max\": 1.08,\n  \"variations\": []\n}}\n", name);
-                let _ = std::fs::write(dir.join(format!("{}.soundcue.json", name)), payload);
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato Sound Cue '{}' in Content/{}", name, folder));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::SoundCue,
+                    "Sound Cue",
+                    "CUE",
+                    Color32::from_rgb(86, 198, 232),
+                    "Audio",
+                    "SC_NewCue".into(),
+                );
             }
             MenuAction::SoundAttenuation => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("ATT_Spatial_{}.attenuation.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("ATT_Spatial_{}", idx);
-                let asset = crate::metasound::sound_wave_editor::SoundAttenuationAsset { name: name.clone(), ..Default::default() };
-                let path = dir.join(format!("{}.attenuation.json", name));
-                if let Ok(json) = serde_json::to_string_pretty(&asset) {
-                    let _ = std::fs::write(&path, json);
-                }
-                self.metasound_state.attenuation.asset = asset;
-                self.metasound_state.attenuation.file_path = Some(path);
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato Sound Attenuation '{}' in Content/{}", name, folder));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::SoundAttenuation,
+                    "Sound Attenuation",
+                    "ATT",
+                    Color32::from_rgb(106, 184, 224),
+                    "Audio",
+                    "ATT_NewSpatial".into(),
+                );
             }
             MenuAction::SoundMix => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("SM_Mix_{}.soundmix.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("SM_Mix_{}", idx);
-                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundMix\",\n  \"fade_in_s\": 0.5,\n  \"fade_out_s\": 0.5,\n  \"bus_overrides\": {{ \"Music\": 0.5, \"Sfx\": 1.0 }}\n}}\n", name);
-                let _ = std::fs::write(dir.join(format!("{}.soundmix.json", name)), payload);
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato Sound Mix '{}' in Content/{}", name, folder));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::SoundMix,
+                    "Sound Mix",
+                    "MIX",
+                    Color32::from_rgb(84, 188, 174),
+                    "Audio",
+                    "SM_NewMix".into(),
+                );
             }
             MenuAction::SoundSubmix => {
-                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                while dir.join(format!("SUB_Submix_{}.submix.json", idx)).exists() {
-                    idx += 1;
-                }
-                let name = format!("SUB_Submix_{}", idx);
-                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundSubmix\",\n  \"gain\": 1.0,\n  \"eq_low_db\": 0.0,\n  \"eq_mid_db\": 0.0,\n  \"eq_high_db\": 0.0\n}}\n", name);
-                let _ = std::fs::write(dir.join(format!("{}.submix.json", name)), payload);
-                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
-                self.content_folders = self.current_project.list_content_folders();
-                self.open_editor_tab(EditorTab::MetaSound);
-                self.show_toast(format!("✓ Creato Sound Submix '{}' in Content/{}", name, folder));
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::SoundSubmix,
+                    "Sound Submix",
+                    "SUB",
+                    Color32::from_rgb(96, 166, 214),
+                    "Audio",
+                    "SUB_NewSubmix".into(),
+                );
             }
             MenuAction::BehaviorTree => {
                 self.show_bt_window = true;
             }
             MenuAction::CreateDataAsset(default_folder, prefix) => {
-                let folder = if self.selected_folder == "All Content" {
-                    default_folder.to_string()
-                } else {
-                    self.selected_folder.clone()
-                };
-                let dir = self.current_project.content_dir().join(&folder);
-                let _ = std::fs::create_dir_all(&dir);
-                let mut idx = 1usize;
-                let mut path = dir.join(format!("{}_{}.json", prefix, idx));
-                while path.exists() {
-                    idx += 1;
-                    path = dir.join(format!("{}_{}.json", prefix, idx));
-                }
-                let asset_name = format!("{}_{}", prefix, idx);
-                let payload = format!(
-                    "{{\n  \"name\": \"{}\",\n  \"category\": \"{}\",\n  \"engine\": \"RedDragonEngine\"\n}}\n",
-                    asset_name, folder
+                self.open_create_asset_dialog(
+                    ui_ctx,
+                    super::asset_creation_dialog::PendingAssetKind::DataAsset { prefix: prefix.into() },
+                    prefix,
+                    "DATA",
+                    Color32::from_rgb(92, 168, 214),
+                    default_folder,
+                    format!("{}_1", prefix),
                 );
-                let _ = std::fs::write(&path, payload);
-                self.content_folders = self.current_project.list_content_folders();
-                self.ctx.logger.info("Content", format!("Created asset Content/{}/{}.json", folder, asset_name));
-                self.show_toast(format!("✓ Creato asset '{}.json' in Content/{}", asset_name, folder));
             }
         }
     }
