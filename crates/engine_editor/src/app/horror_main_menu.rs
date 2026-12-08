@@ -1889,6 +1889,7 @@ impl crate::EditorApp {
                 self.horror_main_menu.close();
                 self.pie_active = false;
                 self.show_hud_overlay = false;
+                self.active_widget_name = "WBP_MainHUD".into();
                 self.set_pie_mouse_capture(false);
                 self.exit_pie_restore_player_start();
             }

@@ -281,6 +281,7 @@ impl EditorApp {
                 // Strictly prevent any menu or inventory from staying open during a cutscene
                 if self.active_widget_name == "WBP_Inventory" {
                     self.active_widget_name = "WBP_MainHUD".into();
+                    self.show_hud_overlay = false;
                 }
                 if self.horror_main_menu.is_open() {
                     self.horror_main_menu.close();
