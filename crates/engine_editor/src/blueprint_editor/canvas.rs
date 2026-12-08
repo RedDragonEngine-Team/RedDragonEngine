@@ -710,12 +710,46 @@ pub(super) fn draw_bp_canvas(
                         }
                         if !disp_names.is_empty() {
                             egui::CollapsingHeader::new("Event Dispatchers").default_open(!q.is_empty()).show(ui, |ui| {
+                                let bp_self = graph.name.clone();
                                 for dname in disp_names {
                                     if !q.is_empty() && !dname.to_lowercase().contains(&q) { continue; }
-                                    let kind = BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() };
-                                    if !matches_pin_filter(&kind) { continue; }
-                                    if ui.selectable_label(false, format!("⚡ Call {}", dname)).clicked() {
-                                        spawn_and_wire(graph, state, &format!("Call {}", dname), kind, &menu);
+                                    let call_kind = BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() };
+                                    if matches_pin_filter(&call_kind)
+                                        && ui.selectable_label(false, format!("⚡ Call {}", dname)).clicked()
+                                    {
+                                        spawn_and_wire(graph, state, &format!("Call {}", dname), call_kind, &menu);
+                                        close_menu = true;
+                                    }
+                                    let bind_kind = BlueprintNodeKind::BindEventToDispatcher {
+                                        target_blueprint: bp_self.clone(),
+                                        dispatcher_name: dname.clone(),
+                                        bound_event: format!("{}_Event", dname),
+                                    };
+                                    if matches_pin_filter(&bind_kind)
+                                        && ui.selectable_label(false, format!("🔗 Bind Event to {}", dname)).clicked()
+                                    {
+                                        spawn_and_wire(graph, state, &format!("Bind Event to {}", dname), bind_kind, &menu);
+                                        close_menu = true;
+                                    }
+                                    let unbind_kind = BlueprintNodeKind::UnbindEventFromDispatcher {
+                                        target_blueprint: bp_self.clone(),
+                                        dispatcher_name: dname.clone(),
+                                        bound_event: format!("{}_Event", dname),
+                                    };
+                                    if matches_pin_filter(&unbind_kind)
+                                        && ui.selectable_label(false, format!("✂ Unbind Event from {}", dname)).clicked()
+                                    {
+                                        spawn_and_wire(graph, state, &format!("Unbind Event from {}", dname), unbind_kind, &menu);
+                                        close_menu = true;
+                                    }
+                                    let unbind_all_kind = BlueprintNodeKind::UnbindAllFromDispatcher {
+                                        target_blueprint: bp_self.clone(),
+                                        dispatcher_name: dname.clone(),
+                                    };
+                                    if matches_pin_filter(&unbind_all_kind)
+                                        && ui.selectable_label(false, format!("🧹 Unbind All from {}", dname)).clicked()
+                                    {
+                                        spawn_and_wire(graph, state, &format!("Unbind All from {}", dname), unbind_all_kind, &menu);
                                         close_menu = true;
                                     }
                                 }

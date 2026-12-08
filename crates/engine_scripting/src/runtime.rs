@@ -138,6 +138,17 @@ impl BlueprintGraph {
             let mut steps = 0usize;
             self.exec_from_pin(start, "exec_out", dt, ctx, &mut steps);
         }
+
+        // Also execute matching events in any additional Event Graphs created under `GRAPHS`!
+        let extra_len = self.extra_graphs.len();
+        for idx in 0..extra_len {
+            let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
+            sub.variables = self.variables.clone();
+            sub.last_interface_payload = self.last_interface_payload.clone();
+            sub.execute_event(event_name, dt, ctx);
+            self.variables = sub.variables.clone();
+            self.extra_graphs[idx].graph = sub;
+        }
     }
 
     pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
@@ -191,6 +202,17 @@ impl BlueprintGraph {
             BlueprintNodeKind::RandomFloat { .. }
                 | BlueprintNodeKind::RandomInt { .. }
                 | BlueprintNodeKind::BreakVec3
+                | BlueprintNodeKind::BreakHitResult
+                | BlueprintNodeKind::GetCameraRay { .. }
+                | BlueprintNodeKind::LineTraceByChannel { .. }
+                | BlueprintNodeKind::MultiLineTraceByChannel { .. }
+                | BlueprintNodeKind::LineTraceForObjects { .. }
+                | BlueprintNodeKind::SphereTraceByChannel { .. }
+                | BlueprintNodeKind::MultiSphereTraceByChannel { .. }
+                | BlueprintNodeKind::BoxTraceByChannel { .. }
+                | BlueprintNodeKind::CapsuleTraceByChannel { .. }
+                | BlueprintNodeKind::SphereOverlapActors { .. }
+                | BlueprintNodeKind::EventOnInterfaceMessage { .. }
         );
         if single_out_cacheable {
             // Safety: `eval_data_input` is only invoked from `&mut self` (`execute_event` / `eval_exec_node`) on a single thread.
@@ -738,105 +760,226 @@ impl BlueprintGraph {
                 out_hit_actor_var,
                 out_hit_distance_var,
                 log_hit,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+                ..
             } => {
-                let (origin, fwd, origin_id) = {
+                self.run_single_trace(
+                    id,
+                    "LineTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    &out_hit_actor_var,
+                    &out_hit_distance_var,
+                    log_hit,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::LineTraceForObjects {
+                origin_entity,
+                distance,
+                object_type,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "LineTraceForObjects",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &object_type,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::SphereTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "SphereTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Sphere { radius },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::BoxTraceByChannel {
+                origin_entity,
+                distance,
+                half_size,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "BoxTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Box { half_extents: glam::Vec3::from_array(half_size) },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::CapsuleTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                half_height,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "CapsuleTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Capsule { radius, half_height },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::MultiLineTraceByChannel {
+                origin_entity,
+                distance,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_multi_trace(
+                    id,
+                    "MultiLineTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::MultiSphereTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_multi_trace(
+                    id,
+                    "MultiSphereTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Sphere { radius },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::SphereOverlapActors {
+                origin_entity,
+                radius,
+                object_filter,
+                ignore_self,
+                ignore_actors,
+            } => {
+                let pin_center = self.eval_opt_vec3_input(id, "center", ctx);
+                let pin_radius = self.eval_data_input(id, "radius", ctx).and_then(|v| v.as_f64()).map(|f| f as f32);
+                let (center, origin_id) = {
                     let w = ctx.world.read();
-                    if let Some(e) = w.find_by_name(&origin_entity) {
-                        (
-                            e.transform.position + glam::Vec3::new(0.0, 1.35, 0.0),
-                            e.transform.forward().normalize_or_zero(),
-                            Some(e.id),
-                        )
-                    } else {
-                        (glam::Vec3::new(0.0, 1.35, 0.0), -glam::Vec3::Z, None)
-                    }
+                    let found = if !origin_entity.is_empty() { w.find_by_name(&origin_entity) } else { None };
+                    let oid = if ignore_self { found.map(|e| e.id) } else { None };
+                    let c = pin_center.unwrap_or_else(|| found.map(|e| e.transform.position).unwrap_or(glam::Vec3::ZERO));
+                    (c, oid)
                 };
-                let max_d = distance.max(0.5);
-                let mut best_hit: Option<(String, f32, glam::Vec3)> = None;
-                {
-                    let w = ctx.world.read();
-                    for e in w.entities.values() {
-                        if !e.active || Some(e.id) == origin_id || e.parent == origin_id {
-                            continue;
-                        }
-                        if e.class_name == "PlayerStart"
-                            || e.tags.iter().any(|t| {
-                                t == "Player" || t == "CharacterVisual" || t == "PlayerStart"
-                            })
-                        {
-                            continue;
-                        }
-                        let is_enemy_root = e.tags.iter().any(|t| t == "Enemy")
-                            && e.parent.is_none()
-                            && !e.tags.iter().any(|x| x == "CharacterVisual");
-                        if e.mesh.is_none() && !is_enemy_root {
-                            continue;
-                        }
-                        let center = if is_enemy_root {
-                            e.transform.position + glam::Vec3::new(0.0, 1.0, 0.0)
-                        } else {
-                            e.transform.position
-                        };
-                        let to_e = center - origin;
-                        let proj = to_e.dot(fwd);
-                        if proj > 0.25 && proj < best_hit.as_ref().map(|h| h.1).unwrap_or(max_d) {
-                            let perp_sq = (to_e - fwd * proj).length_squared();
-                            let rad = if is_enemy_root {
-                                0.85
-                            } else {
-                                e.transform.scale.abs().max_element().max(0.65) * 0.65
-                            };
-                            if perp_sq <= rad * rad {
-                                let resolved_name = e
-                                    .parent
-                                    .and_then(|pid| w.get(pid).map(|p| p.name.clone()))
-                                    .unwrap_or_else(|| e.name.clone());
-                                best_hit = Some((resolved_name, proj, origin + fwd * proj));
-                            }
-                        }
-                    }
-                }
-                if let Some((hit_name, hit_dist, hit_pos)) = best_hit {
-                    if !out_hit_actor_var.is_empty() {
-                        self.variables.insert(out_hit_actor_var.clone(), Value::String(hit_name.clone()));
-                    }
-                    if !out_hit_distance_var.is_empty() {
-                        self.variables.insert(out_hit_distance_var.clone(), json!(hit_dist));
-                    }
-                    if log_hit {
-                        ctx.logger.info(
-                            "Raycast",
-                            format!(
-                                "[{}] LineTrace from '{}' HIT '{}' at {:.2}m",
-                                self.name, origin_entity, hit_name, hit_dist
-                            ),
-                        );
-                    }
-                    ctx.hooks.do_action(
-                        "blueprint.raycast_hit",
-                        &format!("blueprint:{}", self.name),
-                        &json!({
-                            "origin": origin_entity,
-                            "hit_actor": hit_name,
-                            "distance": hit_dist,
-                            "hit_pos": [hit_pos.x, hit_pos.y, hit_pos.z]
-                        }),
-                    );
-                    self.exec_from_pin(id, "hit", dt, ctx, steps);
-                } else {
-                    if !out_hit_actor_var.is_empty() {
-                        self.variables.insert(out_hit_actor_var.clone(), Value::String("None".into()));
-                    }
-                    if !out_hit_distance_var.is_empty() {
-                        self.variables.insert(out_hit_distance_var.clone(), json!(0.0));
-                    }
-                    if log_hit {
-                        ctx.logger.info(
-                            "Raycast",
-                            format!("[{}] LineTrace from '{}' -> Miss ({:.1}m)", self.name, origin_entity, max_d),
-                        );
-                    }
+                let ign: Vec<String> = ignore_actors
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let res = crate::trace::execute_sphere_overlap(ctx, center, pin_radius.unwrap_or(radius), &object_filter, origin_id, &ign);
+                self.last_overlap_actors = res.iter().map(|(n, _)| n.clone()).collect();
+                if self.last_overlap_actors.is_empty() {
                     self.exec_from_pin(id, "miss", dt, ctx, steps);
+                } else {
+                    self.exec_from_pin(id, "hit", dt, ctx, steps);
                 }
             }
             BlueprintNodeKind::MoveNpcTo { entity_name, destination } => {
@@ -1110,11 +1253,26 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
+                let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let sval = self.eval_string_input(id, "string_val", ctx);
+                let vval = self.eval_vec3_input(id, "vec3_val", ctx);
+                let payload = json!({
+                    "source_bp": self.name,
+                    "dispatcher": dispatcher_name,
+                    "float_val": fval,
+                    "string_val": sval,
+                    "vec3_val": [vval.x, vval.y, vval.z],
+                });
+                // 1. Cross-Blueprint decoupled delivery (for all Blueprints bound via BindEventToDispatcher)
+                ctx.hooks.do_action("bp.dispatcher.call", &format!("blueprint:{}", self.name), &payload);
+                // 2. Engine/Plugin hook broadcast
                 ctx.hooks.do_action(
                     &format!("bp.dispatcher.{}", dispatcher_name),
                     &format!("blueprint:{}", self.name),
-                    &json!({ "dispatcher": dispatcher_name }),
+                    &payload,
                 );
+                // 3. Local same-graph EventCustom listeners
+                self.last_interface_payload = (self.name.clone(), fval, sval.clone(), [vval.x, vval.y, vval.z]);
                 let targets: Vec<NodeId> = self
                     .nodes
                     .values()
@@ -1125,6 +1283,60 @@ impl BlueprintGraph {
                     self.last_executed.insert(t);
                     self.exec_from_pin(t, "exec_out", dt, ctx, steps);
                 }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::BindEventToDispatcher {
+                target_blueprint,
+                dispatcher_name,
+                bound_event,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.bind",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                        "listener_bp": self.name,
+                        "bound_event": bound_event,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::UnbindEventFromDispatcher {
+                target_blueprint,
+                dispatcher_name,
+                bound_event,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.unbind",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                        "listener_bp": self.name,
+                        "bound_event": bound_event,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::UnbindAllFromDispatcher {
+                target_blueprint,
+                dispatcher_name,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.unbind_all",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                    }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => self.exec_rust_impure_node(id, &kind, dt, ctx, steps),

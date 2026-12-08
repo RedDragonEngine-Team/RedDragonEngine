@@ -110,6 +110,19 @@ impl PinDef {
     }
 }
 
+fn default_trace_channel() -> String {
+    "Visibility".into()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_draw_debug() -> String {
+    "None".into()
+}
+fn default_debug_duration() -> f32 {
+    2.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BlueprintNodeKind {
     // Events
@@ -211,7 +224,129 @@ pub enum BlueprintNodeKind {
         out_hit_actor_var: String,
         out_hit_distance_var: String,
         log_hit: bool,
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default)]
+        trace_complex: bool,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
     },
+    /// UE5 Multi Line Trace By Channel: returns ALL hits along the ray sorted by distance.
+    MultiLineTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Line Trace For Objects: raycast filtered by UE5 Object Type (WorldStatic, WorldDynamic, Pawn, Interactable, PhysicsBody...).
+    LineTraceForObjects {
+        origin_entity: String,
+        distance: f32,
+        object_type: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Sphere Trace By Channel: swept 3D sphere raycast (ideal for melee, interaction cones & forgiving aiming).
+    SphereTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        radius: f32,
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Multi Sphere Trace By Channel: swept 3D sphere returning ALL intersected actors.
+    MultiSphereTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        radius: f32,
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Box Trace By Channel: swept 3D oriented/AABB box trace.
+    BoxTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        half_size: [f32; 3],
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Capsule Trace By Channel: swept 3D capsule trace (character clearance / mantle / crouch checks).
+    CapsuleTraceByChannel {
+        origin_entity: String,
+        distance: f32,
+        radius: f32,
+        half_height: f32,
+        #[serde(default = "default_trace_channel")]
+        trace_channel: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+        #[serde(default = "default_draw_debug")]
+        draw_debug: String,
+        #[serde(default = "default_debug_duration")]
+        debug_duration: f32,
+    },
+    /// UE5 Sphere Overlap Actors: instant 3D spatial overlap around a center point or actor.
+    SphereOverlapActors {
+        origin_entity: String,
+        radius: f32,
+        object_filter: String,
+        #[serde(default = "default_true")]
+        ignore_self: bool,
+        #[serde(default)]
+        ignore_actors: String,
+    },
+    /// UE5 Pure `Break Hit Result`: unpacks every field of `FHitResult` (BlockingHit, Time, Distance, Location, ImpactPoint, ImpactNormal, HitActor, HitComponent, PhysMat, TraceStart, TraceEnd).
+    BreakHitResult,
+    /// UE5 Pure `Get Actor Forward Vector`: returns normalized forward `Vec3` of an Actor.
+    GetActorForwardVector { entity_name: String },
+    /// UE5 Pure `Get Camera Ray`: returns active camera `Location`, `Forward`, and `End` point at `distance`.
+    GetCameraRay { distance: f32 },
     SetHudText { widget_name: String, text: String },
     OpenLevel { level_name: String },
     SaveGameSlot { slot_name: String },
@@ -252,6 +387,9 @@ pub enum BlueprintNodeKind {
     MacroOutput,
     CallMacro { macro_name: String },
     CallDispatcher { dispatcher_name: String },
+    BindEventToDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
+    UnbindEventFromDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
+    UnbindAllFromDispatcher { target_blueprint: String, dispatcher_name: String },
 
     // Urban World Editor & Semantic City Queries
     GetNearbyBuildings { radius: f32 },
@@ -512,13 +650,87 @@ impl BlueprintNodeKind {
                     PinDef::new("false", "False", Exec),
                 ],
             ),
-            Self::LineTraceByChannel { .. } => (
-                vec![PinDef::new("exec_in", "In", Exec)],
+            Self::LineTraceByChannel { .. }
+            | Self::LineTraceForObjects { .. }
+            | Self::SphereTraceByChannel { .. }
+            | Self::BoxTraceByChannel { .. }
+            | Self::CapsuleTraceByChannel { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("start", "Start", Vec3),
+                    PinDef::new("end", "End", Vec3),
+                    PinDef::new("ignore_actor", "Ignore Actor", String),
+                ],
                 vec![
                     PinDef::new("hit", "Hit", Exec),
                     PinDef::new("miss", "Miss", Exec),
+                    PinDef::new("return_value", "Return Value", Bool),
+                    PinDef::new("out_hit", "Out Hit", Struct),
                     PinDef::new("hit_actor", "Hit Actor", String),
+                    PinDef::new("hit_location", "Impact Point", Vec3),
+                    PinDef::new("hit_normal", "Impact Normal", Vec3),
                     PinDef::new("hit_distance", "Distance", Float),
+                    PinDef::new("hit_surface", "Phys Mat", String),
+                ],
+            ),
+            Self::MultiLineTraceByChannel { .. } | Self::MultiSphereTraceByChannel { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("start", "Start", Vec3),
+                    PinDef::new("end", "End", Vec3),
+                    PinDef::new("ignore_actor", "Ignore Actor", String),
+                ],
+                vec![
+                    PinDef::new("hit", "Hit", Exec),
+                    PinDef::new("miss", "Miss", Exec),
+                    PinDef::new("return_value", "Return Value", Bool),
+                    PinDef::new("hit_count", "Hit Count", Int),
+                    PinDef::new("out_hit", "First Hit", Struct),
+                    PinDef::new("hit_actor", "First Actor", String),
+                    PinDef::new("all_actors", "All Hit Actors", String),
+                ],
+            ),
+            Self::SphereOverlapActors { .. } => (
+                vec![
+                    PinDef::new("exec_in", "In", Exec),
+                    PinDef::new("center", "Sphere Pos", Vec3),
+                    PinDef::new("radius", "Radius", Float),
+                ],
+                vec![
+                    PinDef::new("hit", "Overlapped", Exec),
+                    PinDef::new("miss", "None", Exec),
+                    PinDef::new("return_value", "Return Value", Bool),
+                    PinDef::new("count", "Count", Int),
+                    PinDef::new("nearest_actor", "Nearest Actor", String),
+                    PinDef::new("all_actors", "Out Actors", String),
+                ],
+            ),
+            Self::BreakHitResult => (
+                vec![PinDef::new("hit", "Hit", Struct)],
+                vec![
+                    PinDef::new("blocking_hit", "Blocking Hit", Bool),
+                    PinDef::new("time", "Time", Float),
+                    PinDef::new("distance", "Distance", Float),
+                    PinDef::new("location", "Location", Vec3),
+                    PinDef::new("impact_point", "Impact Point", Vec3),
+                    PinDef::new("impact_normal", "Impact Normal", Vec3),
+                    PinDef::new("hit_actor", "Hit Actor", String),
+                    PinDef::new("hit_component", "Hit Component", String),
+                    PinDef::new("phys_mat", "Phys Mat", String),
+                    PinDef::new("trace_start", "Trace Start", Vec3),
+                    PinDef::new("trace_end", "Trace End", Vec3),
+                ],
+            ),
+            Self::GetActorForwardVector { .. } => (
+                vec![],
+                vec![PinDef::new("out", "Forward", Vec3)],
+            ),
+            Self::GetCameraRay { .. } => (
+                vec![PinDef::new("distance", "Distance", Float)],
+                vec![
+                    PinDef::new("start", "Location", Vec3),
+                    PinDef::new("forward", "Forward", Vec3),
+                    PinDef::new("end", "End", Vec3),
                 ],
             ),
             Self::Sequence { .. } => (

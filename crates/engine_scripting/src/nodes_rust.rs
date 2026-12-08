@@ -301,6 +301,29 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("vec3_val", "Vec3", Vec3),
             ],
         ),
+        CallDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("float_val", "Float", Float),
+                PinDef::new("string_val", "String", String),
+                PinDef::new("vec3_val", "Vec3", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        BindEventToDispatcher { .. } | UnbindEventFromDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("target", "Target BP", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        UnbindAllFromDispatcher { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("target", "Target BP", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
         SendInterfaceMessage { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),

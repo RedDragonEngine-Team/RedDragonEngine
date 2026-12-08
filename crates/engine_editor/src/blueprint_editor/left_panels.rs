@@ -262,9 +262,22 @@ pub(super) fn draw_bp_left_sidebar(
             egui::ScrollArea::vertical()
                 .id_salt("ue5_my_bp_scroll")
                 .show(ui, |ui| {
-                    // 2a. GRAPHS (EventGraph + Construction Script!)
-                    let mut _add_g = false;
-                    draw_ue5_section_bar(ui, "GRAPHS", "Apri EventGraph", &mut _add_g);
+                    // 2a. GRAPHS (EventGraph + UE5 Additional Event Graphs via `+`!)
+                    let mut add_g = false;
+                    draw_ue5_section_bar(ui, "GRAPHS", "Crea nuovo Event Graph", &mut add_g);
+                    if add_g {
+                        let mut idx = 0usize;
+                        let mut name = format!("NewGraph_{}", idx);
+                        while graph.extra_graphs.iter().any(|g| g.name == name) {
+                            idx += 1;
+                            name = format!("NewGraph_{}", idx);
+                        }
+                        graph.add_event_graph(name.clone());
+                        state.active_tab = ActiveGraphTab::SubGraph(name.clone());
+                        state.selection = BpSelection::SubGraph(name);
+                        state.dragging_pin = None;
+                        state.node_menu = None;
+                    }
                     if q.is_empty() || "eventgraph".contains(&q) {
                         let is_ev = state.active_tab == ActiveGraphTab::EventGraph;
                         if ui.selectable_label(is_ev, "  📐 EventGraph").clicked() {
@@ -273,20 +286,39 @@ pub(super) fn draw_bp_left_sidebar(
                             state.node_menu = None;
                         }
                     }
-                    if q.is_empty() || "construction script".contains(&q) {
-                        let is_cs = state.active_tab == ActiveGraphTab::Function("ConstructionScript".into());
-                        if ui.selectable_label(is_cs, "  🔧 Construction Script").clicked() {
-                            if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
-                                graph.add_function("ConstructionScript");
+                    let extra_graph_names: Vec<String> = graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
+                    let mut del_sg: Option<String> = None;
+                    for sg_name in extra_graph_names {
+                        if !q.is_empty() && !sg_name.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            let is_sg = state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
+                            if ui.selectable_label(is_sg, format!("  📐 {}", sg_name)).clicked() {
+                                state.active_tab = ActiveGraphTab::SubGraph(sg_name.clone());
+                                state.selection = BpSelection::SubGraph(sg_name.clone());
+                                state.dragging_pin = None;
+                                state.node_menu = None;
                             }
-                            state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
-                            state.dragging_pin = None;
-                            state.node_menu = None;
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("✕").on_hover_text("Elimina grafo").clicked() {
+                                    del_sg = Some(sg_name.clone());
+                                }
+                            });
+                        });
+                    }
+                    if let Some(rm) = del_sg {
+                        graph.delete_event_graph(&rm);
+                        if state.active_tab == ActiveGraphTab::SubGraph(rm.clone()) {
+                            state.active_tab = ActiveGraphTab::EventGraph;
+                        }
+                        if state.selection == BpSelection::SubGraph(rm) {
+                            state.selection = BpSelection::ClassDefaults;
                         }
                     }
                     ui.add_space(4.0);
 
-                    // 2b. FUNCTIONS (with UE5 `Override ▾` button!)
+                    // 2b. FUNCTIONS (UE5 style: `Construction Script` at top + user functions + `Override ▾`!)
                     egui::Frame::none()
                         .fill(Color32::from_rgb(28, 31, 37))
                         .inner_margin(egui::Margin::symmetric(6.0, 2.0))
@@ -301,25 +333,94 @@ pub(super) fn draw_bp_left_sidebar(
                                 );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.small_button("+").on_hover_text("Nuova Funzione").clicked() {
-                                        let name = format!("NewFunction_{}", graph.functions.len() + 1);
+                                        let mut idx = graph.functions.iter().filter(|f| f.name != "ConstructionScript").count() + 1;
+                                        let mut name = format!("NewFunction_{}", idx);
+                                        while graph.functions.iter().any(|f| f.name == name) {
+                                            idx += 1;
+                                            name = format!("NewFunction_{}", idx);
+                                        }
                                         graph.add_function(name.clone());
                                         state.active_tab = ActiveGraphTab::Function(name.clone());
                                         state.selection = BpSelection::Function(name);
                                     }
-                                    ui.menu_button(egui::RichText::new("Override ▾").size(10.0), |ui| {
-                                        ui.small("Override Lifecycle / Parent:");
-                                        for ov in ["ReceiveBeginPlay", "ReceiveTick", "OnTakeDamage", "OnInteract"] {
-                                            if ui.button(format!("f  {}", ov)).clicked() {
-                                                graph.add_function(ov);
-                                                state.active_tab = ActiveGraphTab::Function(ov.into());
-                                                state.selection = BpSelection::Function(ov.into());
-                                                ui.close_menu();
-                                            }
-                                        }
-                                    });
+                                    let ov_count: usize = collect_class_overrides(graph, ctx)
+                                        .iter()
+                                        .map(|(_, items)| items.len())
+                                        .sum();
+                                    ui.menu_button(
+                                        egui::RichText::new(format!("{} Override ▾", ov_count)).size(10.0),
+                                        |ui| {
+                                            ui.set_min_width(235.0);
+                                            ui.small(
+                                                egui::RichText::new(format!(
+                                                    "Override disponibili ({}):",
+                                                    graph.parent_class
+                                                ))
+                                                .strong()
+                                                .color(Color32::from_rgb(172, 198, 232)),
+                                            );
+                                            ui.separator();
+                                            let groups = collect_class_overrides(graph, ctx);
+                                            egui::ScrollArea::vertical()
+                                                .id_salt("bp_overrides_scroll")
+                                                .max_height(340.0)
+                                                .show(ui, |ui| {
+                                                    for (grp_name, items) in groups {
+                                                        ui.label(
+                                                            egui::RichText::new(&grp_name)
+                                                                .size(10.0)
+                                                                .strong()
+                                                                .color(Color32::from_rgb(126, 178, 224)),
+                                                        );
+                                                        for ov in items {
+                                                            let already = graph.functions.iter().any(|f| f.name == ov.name);
+                                                            let lbl = if already {
+                                                                format!("✓  f  {}", ov.name)
+                                                            } else {
+                                                                format!("   f  {}", ov.name)
+                                                            };
+                                                            if ui
+                                                                .button(lbl)
+                                                                .on_hover_text(ov.tooltip)
+                                                                .clicked()
+                                                            {
+                                                                if !already {
+                                                                    graph.add_function(&ov.name);
+                                                                    if let Some(f) = graph.functions.iter_mut().find(|f| f.name == ov.name) {
+                                                                        f.category = format!("Override | {}", grp_name);
+                                                                        f.inputs = ov.inputs.clone();
+                                                                        f.outputs = ov.outputs.clone();
+                                                                    }
+                                                                }
+                                                                state.active_tab = ActiveGraphTab::Function(ov.name.clone());
+                                                                state.selection = BpSelection::Function(ov.name);
+                                                                ui.close_menu();
+                                                            }
+                                                        }
+                                                        ui.add_space(3.0);
+                                                    }
+                                                });
+                                        },
+                                    );
                                 });
                             });
                         });
+                    // UE5-style Construction Script lives inside FUNCTIONS (pinned at top, non-deletable)
+                    if q.is_empty() || "construction script".contains(&q) || "constructionscript".contains(&q) {
+                        let is_cs = state.active_tab == ActiveGraphTab::Function("ConstructionScript".into());
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(214, 166, 72), "🔧");
+                            if ui.selectable_label(is_cs, "Construction Script").clicked() {
+                                if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
+                                    graph.add_function("ConstructionScript");
+                                }
+                                state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
+                                state.selection = BpSelection::Function("ConstructionScript".into());
+                                state.dragging_pin = None;
+                                state.node_menu = None;
+                            }
+                        });
+                    }
                     let fn_names: Vec<String> = graph
                         .functions
                         .iter()
@@ -359,20 +460,20 @@ pub(super) fn draw_bp_left_sidebar(
                     }
                     ui.add_space(4.0);
 
-                    // 2c. INTERFACES (UE5 BPI)
+                    // 2c. INTERFACES (UE5 BPI — Decoupled Inter-Class Communication)
                     let mut open_iface_settings = false;
                     draw_ue5_section_bar(ui, "INTERFACES", "Aggiungi Interfaccia BPI in Class Settings", &mut open_iface_settings);
                     if open_iface_settings {
                         state.selection = BpSelection::ClassSettings;
                     }
+                    let reg_ifaces = ctx.classes.read().interfaces.clone();
                     if graph.implemented_interfaces.is_empty() {
                         ui.small(
-                            egui::RichText::new("  (Nessuna BPI — clicca +)")
+                            egui::RichText::new("  (Nessuna BPI implementata — clicca +)")
                                 .color(Color32::from_rgb(122, 130, 142)),
                         );
                     } else {
                         let ifaces = graph.implemented_interfaces.clone();
-                        let reg_ifaces = ctx.classes.read().interfaces.clone();
                         for iname in &ifaces {
                             if !q.is_empty() && !iname.to_lowercase().contains(&q) {
                                 continue;
@@ -384,11 +485,16 @@ pub(super) fn draw_bp_left_sidebar(
                             );
                             if let Some(bpi) = reg_ifaces.get(iname) {
                                 for m in &bpi.methods {
+                                    let is_impl = graph.has_interface_event(iname, &m.name);
                                     ui.horizontal(|ui| {
-                                        ui.add_space(12.0);
+                                        ui.add_space(10.0);
+                                        ui.colored_label(
+                                            if is_impl { Color32::from_rgb(84, 212, 136) } else { Color32::from_rgb(138, 142, 152) },
+                                            if is_impl { "✓" } else { "○" },
+                                        ).on_hover_text(if is_impl { "Evento BPI implementato nell'EventGraph" } else { "Non ancora implementato — clicca +Ev" });
                                         ui.small(&m.name);
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if ui.small_button("+Ev").on_hover_text("Evento ricevitore BPI").clicked() {
+                                            if ui.small_button("+Ev").on_hover_text("Implementa Evento BPI nell'EventGraph").clicked() {
                                                 state.active_tab = ActiveGraphTab::EventGraph;
                                                 *spawn_node_req = Some((
                                                     format!("Event {}::{}", iname, m.name),
@@ -398,7 +504,7 @@ pub(super) fn draw_bp_left_sidebar(
                                                     },
                                                 ));
                                             }
-                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI").clicked() {
+                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI (Disaccoppiato)").clicked() {
                                                 state.active_tab = ActiveGraphTab::EventGraph;
                                                 *spawn_node_req = Some((
                                                     format!("Send {}::{}", iname, m.name),
@@ -409,11 +515,72 @@ pub(super) fn draw_bp_left_sidebar(
                                                     },
                                                 ));
                                             }
+                                            if ui.small_button("?").on_hover_text("Does Implement Interface?").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Implements {}?", iname),
+                                                    BlueprintNodeKind::DoesImplementInterface {
+                                                        interface_name: iname.clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
                                         });
                                     });
                                 }
                             }
                         }
+                    }
+                    // Decoupled UE5 Interface Messages: send ANY registered BPI message without implementing it!
+                    let external_bpis: Vec<_> = reg_ifaces
+                        .iter()
+                        .filter(|(iname, _)| !graph.implemented_interfaces.contains(*iname))
+                        .collect();
+                    if !external_bpis.is_empty() {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("📡 Messaggi BPI Esterni (Send senza Implementare)")
+                                .small()
+                                .color(Color32::from_rgb(138, 198, 212)),
+                        )
+                        .id_salt("bp_ext_bpi_msgs")
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            for (iname, bpi) in &external_bpis {
+                                if !q.is_empty() && !iname.to_lowercase().contains(&q) {
+                                    continue;
+                                }
+                                ui.small(egui::RichText::new(format!("  {}", iname)).color(Color32::from_rgb(108, 186, 204)));
+                                for m in &bpi.methods {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(10.0);
+                                        ui.small(&m.name);
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI a qualsiasi Actor senza Cast").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Send {}::{}", iname, m.name),
+                                                    BlueprintNodeKind::SendInterfaceMessage {
+                                                        interface_name: (*iname).clone(),
+                                                        function_name: m.name.clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
+                                            if ui.small_button("?").on_hover_text("Does Implement Interface?").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Implements {}?", iname),
+                                                    BlueprintNodeKind::DoesImplementInterface {
+                                                        interface_name: (*iname).clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
+                                        });
+                                    });
+                                }
+                            }
+                        });
                     }
                     ui.add_space(4.0);
 
@@ -518,30 +685,161 @@ pub(super) fn draw_bp_left_sidebar(
                     }
                     ui.add_space(4.0);
 
-                    // 2f. EVENT DISPATCHERS
+                    // 2f. EVENT DISPATCHERS (UE5: Select, Inline Rename, Call, Bind, Assign, Unbind)
                     let mut add_disp = false;
                     draw_ue5_section_bar(ui, "EVENT DISPATCHERS", "Nuovo Event Dispatcher", &mut add_disp);
                     if add_disp {
-                        let name = format!("OnEvent_{}", graph.dispatchers.len() + 1);
-                        graph.add_dispatcher(name);
+                        let mut idx = graph.dispatchers.len() + 1;
+                        let mut name = format!("OnEvent_{}", idx);
+                        while graph.dispatchers.iter().any(|d| d.name == name) {
+                            idx += 1;
+                            name = format!("OnEvent_{}", idx);
+                        }
+                        graph.add_dispatcher(name.clone());
+                        state.selection = BpSelection::Dispatcher(name.clone());
+                        state.dispatcher_rename_buf = name.clone();
+                        state.dispatcher_inline_rename = Some(name);
                     }
                     let disp_names: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
+                    let self_bp_name = graph.name.clone();
+                    let mut commit_rename: Option<(String, String)> = None;
+                    let mut spawn_assign_for: Option<String> = None;
                     for dname in disp_names {
                         if !q.is_empty() && !dname.to_lowercase().contains(&q) {
                             continue;
                         }
+                        let is_sel = state.selection == BpSelection::Dispatcher(dname.clone());
+                        let is_renaming = state.dispatcher_inline_rename.as_deref() == Some(dname.as_str());
                         ui.horizontal(|ui| {
                             ui.colored_label(Color32::from_rgb(200, 95, 175), "⚡");
-                            ui.small(&dname);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("Call").on_hover_text("Drop CallDispatcher").clicked() {
-                                    *spawn_node_req = Some((
-                                        format!("Call {}", dname),
-                                        BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
-                                    ));
+                            if is_renaming {
+                                let te = ui.add(
+                                    egui::TextEdit::singleline(&mut state.dispatcher_rename_buf)
+                                        .desired_width(115.0),
+                                );
+                                if ui.small_button("✓").on_hover_text("Conferma rinomina").clicked()
+                                    || (te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                {
+                                    commit_rename = Some((dname.clone(), state.dispatcher_rename_buf.clone()));
+                                    state.dispatcher_inline_rename = None;
                                 }
-                            });
+                                if ui.small_button("✕").on_hover_text("Annulla").clicked()
+                                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                {
+                                    state.dispatcher_inline_rename = None;
+                                }
+                            } else {
+                                let resp = ui.selectable_label(is_sel, egui::RichText::new(&dname).small());
+                                if resp.clicked() {
+                                    state.selection = BpSelection::Dispatcher(dname.clone());
+                                    state.dispatcher_rename_buf = dname.clone();
+                                }
+                                if resp.double_clicked() {
+                                    state.selection = BpSelection::Dispatcher(dname.clone());
+                                    state.dispatcher_rename_buf = dname.clone();
+                                    state.dispatcher_inline_rename = Some(dname.clone());
+                                }
+                                resp.context_menu(|ui| {
+                                    if ui.button("✎ Rinomina Event Dispatcher").clicked() {
+                                        state.selection = BpSelection::Dispatcher(dname.clone());
+                                        state.dispatcher_rename_buf = dname.clone();
+                                        state.dispatcher_inline_rename = Some(dname.clone());
+                                        ui.close_menu();
+                                    }
+                                    ui.separator();
+                                    if ui.button("⚡ Call (Broadcast)").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Call {}", dname),
+                                            BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("🔗 Bind Event to Dispatcher").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Bind Event to {}", dname),
+                                            BlueprintNodeKind::BindEventToDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                                bound_event: format!("{}_Event", dname),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("✨ Assign (Bind + Custom Event)").clicked() {
+                                        spawn_assign_for = Some(dname.clone());
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("✂ Unbind Event").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Unbind Event from {}", dname),
+                                            BlueprintNodeKind::UnbindEventFromDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                                bound_event: format!("{}_Event", dname),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("🧹 Unbind All Events").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Unbind All from {}", dname),
+                                            BlueprintNodeKind::UnbindAllFromDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("✎").on_hover_text("Rinomina Event Dispatcher").clicked() {
+                                        state.selection = BpSelection::Dispatcher(dname.clone());
+                                        state.dispatcher_rename_buf = dname.clone();
+                                        state.dispatcher_inline_rename = Some(dname.clone());
+                                    }
+                                    if ui.small_button("Bind").on_hover_text("Crea Bind + Custom Event (UE5 Assign)").clicked() {
+                                        spawn_assign_for = Some(dname.clone());
+                                    }
+                                    if ui.small_button("Call").on_hover_text("Invia Broadcast (CallDispatcher)").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Call {}", dname),
+                                            BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
+                                        ));
+                                    }
+                                });
+                            }
                         });
+                    }
+                    if let Some((old_n, new_n)) = commit_rename {
+                        if graph.rename_dispatcher(&old_n, &new_n) {
+                            state.selection = BpSelection::Dispatcher(new_n.trim().to_string());
+                            state.dispatcher_rename_buf = new_n.trim().to_string();
+                        }
+                    }
+                    if let Some(dname) = spawn_assign_for {
+                        state.active_tab = ActiveGraphTab::EventGraph;
+                        let ev_name = format!("{}_Event", dname);
+                        let base_pos = [220.0 - state.pan_offset.x, 180.0 - state.pan_offset.y];
+                        let bind_id = graph.add_node(
+                            format!("Bind Event to {}", dname),
+                            base_pos,
+                            BlueprintNodeKind::BindEventToDispatcher {
+                                target_blueprint: self_bp_name,
+                                dispatcher_name: dname,
+                                bound_event: ev_name.clone(),
+                            },
+                        );
+                        graph.add_node(
+                            format!("Custom Event: {}", ev_name),
+                            [base_pos[0], base_pos[1] + 135.0],
+                            BlueprintNodeKind::EventCustom { event_name: ev_name },
+                        );
+                        state.selection = BpSelection::Node(bind_id);
                     }
                 });
         });

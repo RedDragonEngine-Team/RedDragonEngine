@@ -615,6 +615,7 @@ impl EditorApp {
         blueprint.compile();
 
         let blueprints = BlueprintLibrary::new();
+        BlueprintLibrary::install_communication_hooks(blueprints.clone(), &ctx);
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
