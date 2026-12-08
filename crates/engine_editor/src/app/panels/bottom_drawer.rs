@@ -768,6 +768,9 @@ impl EditorApp {
                                             }
                                             "Audio" => {
                                                 let mut open_ms_patch: Option<(String, Option<PhysicalSurfaceType>)> = None;
+                                                let mut open_sound_wave: Option<(String, std::path::PathBuf)> = None;
+                                                let mut create_ms_from_wave: Option<String> = None;
+                                                let mut open_audio_asset: Option<(String, std::path::PathBuf)> = None;
                                                 let mut del_audio_patch: Option<String> = None;
                                                 let mut del_audio_file: Option<(String, std::path::PathBuf)> = None;
                                                 ui.horizontal_wrapped(|ui| {
@@ -861,47 +864,123 @@ impl EditorApp {
                                                         });
                                                     }
 
-                                                    // 3. Imported audio files inside `Content/Audio/` (.wav, .ogg, .mp3, .flac)
+                                                    // 3. Imported Sound Waves (.wav/.ogg/.mp3/.flac) & UE5 Audio Assets inside `Content/Audio/`
                                                     let audio_dir = self.current_project.content_dir().join("Audio");
+                                                    let existing_patch_names: std::collections::HashSet<String> = self
+                                                        .metasound_state
+                                                        .graph
+                                                        .patches
+                                                        .iter()
+                                                        .map(|p| p.name.clone())
+                                                        .collect();
                                                     if let Ok(entries) = std::fs::read_dir(&audio_dir) {
-                                                        for entry in entries.flatten() {
-                                                            let path = entry.path();
+                                                        let mut audio_entries: Vec<std::path::PathBuf> = entries
+                                                            .flatten()
+                                                            .map(|e| e.path())
+                                                            .filter(|p| p.is_file())
+                                                            .collect();
+                                                        audio_entries.sort();
+                                                        for path in audio_entries {
+                                                            let full_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
                                                             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                                                            if !matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac") {
+
+                                                            // A) Imported Sound Wave (.wav, .ogg, .mp3, .flac) -> Normal Sound Wave Editor (NOT MetaSound!)
+                                                            if matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac") {
+                                                                let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
+                                                                if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                                                let selected = self.selected_asset_name.as_deref() == Some(fname.as_str());
+                                                                let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                    ui,
+                                                                    &fname,
+                                                                    &format!("Sound Wave (.{})", ext),
+                                                                    "WAV",
+                                                                    Color32::from_rgb(76, 178, 224),
+                                                                    None,
+                                                                    selected,
+                                                                );
+                                                                if resp.clicked() {
+                                                                    self.selected_asset_name = Some(fname.clone());
+                                                                }
+                                                                if resp.double_clicked() {
+                                                                    open_sound_wave = Some((fname.clone(), path.clone()));
+                                                                }
+                                                                resp.context_menu(|ui| {
+                                                                    if ui.button("🔊 Open in Sound Wave Editor").clicked() {
+                                                                        open_sound_wave = Some((fname.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    if ui.button("🎛 Create MetaSound from Wave").clicked() {
+                                                                        create_ms_from_wave = Some(fname.clone());
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    ui.separator();
+                                                                    if ui
+                                                                        .button(egui::RichText::new("🗑 Delete Audio File").color(Color32::from_rgb(235, 92, 92)))
+                                                                        .clicked()
+                                                                    {
+                                                                        del_audio_file = Some((fname.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                });
                                                                 continue;
                                                             }
-                                                            let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
-                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
-                                                            let selected = self.selected_asset_name.as_deref() == Some(fname.as_str());
-                                                            let resp = ue5_panels::draw_ue5_asset_tile(
-                                                                ui,
-                                                                &fname,
-                                                                &format!("SoundWave (.{})", ext),
-                                                                "♪",
-                                                                theme::UE5_ASSET_AUDIO,
-                                                                None,
-                                                                selected,
-                                                            );
-                                                            if resp.clicked() {
-                                                                self.selected_asset_name = Some(fname.clone());
-                                                            }
-                                                            if resp.double_clicked() {
-                                                                open_ms_patch = Some((fname.clone(), None));
-                                                            }
-                                                            resp.context_menu(|ui| {
-                                                                if ui.button("🎵 Open in MetaSound Editor").clicked() {
-                                                                    open_ms_patch = Some((fname.clone(), None));
-                                                                    ui.close_menu();
+
+                                                            // B) UE5 Audio Middleware & MetaSound assets on disk
+                                                            let audio_meta = if full_name.ends_with(".metasound.json") {
+                                                                let stem = full_name.trim_end_matches(".metasound.json").to_string();
+                                                                if existing_patch_names.contains(&stem) { None } else {
+                                                                    Some((stem, "MetaSound Source", "MS", Color32::from_rgb(174, 114, 242)))
                                                                 }
-                                                                ui.separator();
-                                                                if ui
-                                                                    .button(egui::RichText::new("🗑 Delete Audio File").color(Color32::from_rgb(235, 92, 92)))
-                                                                    .clicked()
-                                                                {
-                                                                    del_audio_file = Some((fname.clone(), path.clone()));
-                                                                    ui.close_menu();
+                                                            } else if full_name.ends_with(".mspatch.json") {
+                                                                let stem = full_name.trim_end_matches(".mspatch.json").to_string();
+                                                                if existing_patch_names.contains(&stem) { None } else {
+                                                                    Some((stem, "MetaSound Patch", "MSP", Color32::from_rgb(98, 206, 152)))
                                                                 }
-                                                            });
+                                                            } else if full_name.ends_with(".soundcue.json") {
+                                                                Some((full_name.trim_end_matches(".soundcue.json").to_string(), "Sound Cue", "CUE", Color32::from_rgb(86, 198, 232)))
+                                                            } else if full_name.ends_with(".attenuation.json") {
+                                                                Some((full_name.trim_end_matches(".attenuation.json").to_string(), "Sound Attenuation", "ATT", Color32::from_rgb(106, 184, 224)))
+                                                            } else if full_name.ends_with(".soundmix.json") {
+                                                                Some((full_name.trim_end_matches(".soundmix.json").to_string(), "Sound Mix", "MIX", Color32::from_rgb(84, 188, 174)))
+                                                            } else if full_name.ends_with(".submix.json") {
+                                                                Some((full_name.trim_end_matches(".submix.json").to_string(), "Sound Submix", "SUB", Color32::from_rgb(96, 166, 214)))
+                                                            } else {
+                                                                None
+                                                            };
+
+                                                            if let Some((stem, sub, badge, col)) = audio_meta {
+                                                                if !q.is_empty() && !stem.to_lowercase().contains(&q) { continue; }
+                                                                let selected = self.selected_asset_name.as_deref() == Some(stem.as_str());
+                                                                let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                    ui,
+                                                                    &stem,
+                                                                    sub,
+                                                                    badge,
+                                                                    col,
+                                                                    None,
+                                                                    selected,
+                                                                );
+                                                                if resp.clicked() {
+                                                                    self.selected_asset_name = Some(stem.clone());
+                                                                }
+                                                                if resp.double_clicked() {
+                                                                    open_audio_asset = Some((stem.clone(), path.clone()));
+                                                                }
+                                                                resp.context_menu(|ui| {
+                                                                    if ui.button(format!("🎵 Open {} Editor", sub)).clicked() {
+                                                                        open_audio_asset = Some((stem.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    ui.separator();
+                                                                    if ui
+                                                                        .button(egui::RichText::new("🗑 Delete Audio Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                        .clicked()
+                                                                    {
+                                                                        del_audio_file = Some((stem.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                });
+                                                            }
                                                         }
                                                     }
                                                 });
@@ -926,6 +1005,111 @@ impl EditorApp {
                                                         self.selected_asset_name = None;
                                                     }
                                                     self.show_toast(format!("🗑 Eliminato file audio '{}'", fname));
+                                                }
+
+                                                if let Some((fname, fpath)) = open_sound_wave {
+                                                    if !self.audio_samples.contains_key(&fname) {
+                                                        let mut ae = engine_audio::AudioEngine::new();
+                                                        if ae.load_wav(&fname, &fpath).is_ok() {
+                                                            if let Some(samples) = ae.samples.remove(&fname) {
+                                                                self.audio_samples.insert(fname.clone(), samples);
+                                                            }
+                                                        }
+                                                    }
+                                                    self.metasound_state.sound_wave.sample_name = fname.clone();
+                                                    self.metasound_state.sound_wave.source_path = Some(fpath);
+                                                    self.metasound_state.sound_wave.trim_start = 0.0;
+                                                    self.metasound_state.sound_wave.trim_end = 1.0;
+                                                    self.metasound_state.sound_wave.status_msg = format!("🔊 Sound Wave '{}' caricato", fname);
+                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::SoundWave;
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                    self.show_toast(format!("🔊 Aperto '{}' nel Sound Wave Editor", fname));
+                                                }
+
+                                                if let Some(wave_name) = create_ms_from_wave {
+                                                    let mut patch = engine_audio::MetaSoundPatch::new(
+                                                        format!("MS_{}", wave_name),
+                                                        engine_audio::AudioBus::Sfx,
+                                                        2.5,
+                                                    );
+                                                    let w_id = patch.add_node(
+                                                        format!("Wave: {}", wave_name),
+                                                        [40.0, 80.0],
+                                                        engine_audio::DspNodeKind::WavePlayer {
+                                                            sample_name: wave_name.clone(),
+                                                            pitch_ratio: 1.0,
+                                                            looping: false,
+                                                            gain: 1.0,
+                                                        },
+                                                    );
+                                                    let mix_id = patch.add_node(
+                                                        "Audio Mixer",
+                                                        [280.0, 80.0],
+                                                        engine_audio::DspNodeKind::AudioMixer {
+                                                            gain_a: 1.0,
+                                                            gain_b: 0.5,
+                                                            gain_c: 0.5,
+                                                            gain_d: 0.5,
+                                                        },
+                                                    );
+                                                    let out_id = patch.add_node(
+                                                        "Stereo Output",
+                                                        [520.0, 80.0],
+                                                        engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 },
+                                                    );
+                                                    patch.connect(w_id, "out", mix_id, "in_a");
+                                                    patch.connect(mix_id, "out", out_id, "in");
+                                                    let pname = patch.name.clone();
+                                                    self.metasound_state.graph.patches.push(patch);
+                                                    self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                    self.show_toast(format!("🎛 Creato MetaSound '{}' da '{}'", pname, wave_name));
+                                                }
+
+                                                if let Some((stem, fpath)) = open_audio_asset {
+                                                    let fname_str = fpath.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                                                    if fname_str.ends_with(".attenuation.json") {
+                                                        if let Ok(txt) = std::fs::read_to_string(&fpath) {
+                                                            if let Ok(att) = serde_json::from_str::<crate::metasound::sound_wave_editor::SoundAttenuationAsset>(&txt) {
+                                                                self.metasound_state.attenuation.asset = att;
+                                                            }
+                                                        }
+                                                        self.metasound_state.attenuation.file_path = Some(fpath);
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
+                                                        self.show_toast(format!("📡 Aperto Sound Attenuation '{}'", stem));
+                                                    } else if fname_str.ends_with(".soundcue.json") || fname_str.ends_with(".soundmix.json") || fname_str.ends_with(".submix.json") {
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                                                        self.show_toast(format!("🎚 Aperto '{}' in Audio Middleware", stem));
+                                                    } else {
+                                                        if let Some(idx) = self.metasound_state.graph.patches.iter().position(|p| p.name == stem) {
+                                                            self.metasound_state.graph.active_idx = idx;
+                                                        } else if let Ok(txt) = std::fs::read_to_string(&fpath) {
+                                                            if let Ok(p) = serde_json::from_str::<engine_audio::MetaSoundPatch>(&txt) {
+                                                                self.metasound_state.graph.patches.push(p);
+                                                                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                            } else {
+                                                                let p = engine_audio::MetaSoundPatch::new(stem.clone(), engine_audio::AudioBus::Sfx, 2.0);
+                                                                self.metasound_state.graph.patches.push(p);
+                                                                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                            }
+                                                        }
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                        self.show_toast(format!("🎛 Aperto MetaSound '{}'", stem));
+                                                    }
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
                                                 }
 
                                                 if let Some((pname, surf_opt)) = open_ms_patch {
@@ -957,7 +1141,7 @@ impl EditorApp {
                                                         std::time::Instant::now(),
                                                     ));
                                                 }
-                                                ui.small("Click: anteprima live WASAPI  |  Doppio click: apri nel MetaSound Editor.");
+                                                ui.small("Doppio click su WAV: Sound Wave Editor  |  Doppio click su MS/MSP/CUE/ATT/MIX/SUB: MetaSound & Audio Middleware.");
                                             }
                                             "Particles" => {
                                                 ui.horizontal_wrapped(|ui| {
@@ -1330,6 +1514,18 @@ impl EditorApp {
                                                             let is_montage = fname.ends_with(".montage.json");
                                                             let is_bs = fname.ends_with(".blendspace.json");
                                                             let is_anim = is_abp || is_montage || is_bs;
+                                                            let lower_name = fname.to_lowercase();
+                                                            let is_wav = lower_name.ends_with(".wav")
+                                                                || lower_name.ends_with(".ogg")
+                                                                || lower_name.ends_with(".mp3")
+                                                                || lower_name.ends_with(".flac");
+                                                            let is_ms = fname.ends_with(".metasound.json");
+                                                            let is_msp = fname.ends_with(".mspatch.json");
+                                                            let is_cue = fname.ends_with(".soundcue.json");
+                                                            let is_att = fname.ends_with(".attenuation.json");
+                                                            let is_mix = fname.ends_with(".soundmix.json");
+                                                            let is_sub = fname.ends_with(".submix.json");
+                                                            let is_audio_asset = is_ms || is_msp || is_cue || is_att || is_mix || is_sub;
                                                             let display = if is_level {
                                                                 fname.trim_end_matches(".scene.json").to_string()
                                                             } else if is_abp {
@@ -1338,6 +1534,20 @@ impl EditorApp {
                                                                 fname.trim_end_matches(".montage.json").to_string()
                                                             } else if is_bs {
                                                                 fname.trim_end_matches(".blendspace.json").to_string()
+                                                            } else if is_ms {
+                                                                fname.trim_end_matches(".metasound.json").to_string()
+                                                            } else if is_msp {
+                                                                fname.trim_end_matches(".mspatch.json").to_string()
+                                                            } else if is_cue {
+                                                                fname.trim_end_matches(".soundcue.json").to_string()
+                                                            } else if is_att {
+                                                                fname.trim_end_matches(".attenuation.json").to_string()
+                                                            } else if is_mix {
+                                                                fname.trim_end_matches(".soundmix.json").to_string()
+                                                            } else if is_sub {
+                                                                fname.trim_end_matches(".submix.json").to_string()
+                                                            } else if is_wav {
+                                                                fpath.file_stem().and_then(|s| s.to_str()).unwrap_or(fname).to_string()
                                                             } else {
                                                                 fname.trim_end_matches(".json").to_string()
                                                             };
@@ -1349,6 +1559,20 @@ impl EditorApp {
                                                                 ("Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
                                                             } else if is_bs {
                                                                 ("Blend Space", "BS", Color32::from_rgb(198, 148, 52))
+                                                            } else if is_wav {
+                                                                ("Sound Wave", "WAV", Color32::from_rgb(76, 178, 224))
+                                                            } else if is_ms {
+                                                                ("MetaSound Source", "MS", Color32::from_rgb(174, 114, 242))
+                                                            } else if is_msp {
+                                                                ("MetaSound Patch", "MSP", Color32::from_rgb(98, 206, 152))
+                                                            } else if is_cue {
+                                                                ("Sound Cue", "CUE", Color32::from_rgb(86, 198, 232))
+                                                            } else if is_att {
+                                                                ("Sound Attenuation", "ATT", Color32::from_rgb(106, 184, 224))
+                                                            } else if is_mix {
+                                                                ("Sound Mix", "MIX", Color32::from_rgb(84, 188, 174))
+                                                            } else if is_sub {
+                                                                ("Sound Submix", "SUB", Color32::from_rgb(96, 166, 214))
                                                             } else {
                                                                 ("Asset", "FILE", Color32::from_rgb(86, 168, 214))
                                                             };
@@ -1366,6 +1590,50 @@ impl EditorApp {
                                                             }
                                                             if resp.double_clicked() && is_anim {
                                                                 self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                            } else if resp.double_clicked() && is_wav {
+                                                                if !self.audio_samples.contains_key(&display) {
+                                                                    let mut ae = engine_audio::AudioEngine::new();
+                                                                    if ae.load_wav(&display, fpath).is_ok() {
+                                                                        if let Some(samples) = ae.samples.remove(&display) {
+                                                                            self.audio_samples.insert(display.clone(), samples);
+                                                                        }
+                                                                    }
+                                                                }
+                                                                self.metasound_state.sound_wave.sample_name = display.clone();
+                                                                self.metasound_state.sound_wave.source_path = Some(fpath.clone());
+                                                                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::SoundWave;
+                                                                let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                                if !self.open_tabs.contains(&tab) { self.open_tabs.push(tab.clone()); }
+                                                                self.active_tab = tab;
+                                                                self.show_toast(format!("🔊 Aperto '{}' nel Sound Wave Editor", display));
+                                                            } else if resp.double_clicked() && is_audio_asset {
+                                                                if is_att {
+                                                                    if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                        if let Ok(att) = serde_json::from_str::<crate::metasound::sound_wave_editor::SoundAttenuationAsset>(&txt) {
+                                                                            self.metasound_state.attenuation.asset = att;
+                                                                        }
+                                                                    }
+                                                                    self.metasound_state.attenuation.file_path = Some(fpath.clone());
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
+                                                                } else if is_cue || is_mix || is_sub {
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                                                                } else {
+                                                                    if let Some(idx) = self.metasound_state.graph.patches.iter().position(|p| p.name == display) {
+                                                                        self.metasound_state.graph.active_idx = idx;
+                                                                    } else {
+                                                                        let p = std::fs::read_to_string(fpath)
+                                                                            .ok()
+                                                                            .and_then(|t| serde_json::from_str::<engine_audio::MetaSoundPatch>(&t).ok())
+                                                                            .unwrap_or_else(|| engine_audio::MetaSoundPatch::new(display.clone(), engine_audio::AudioBus::Sfx, 2.0));
+                                                                        self.metasound_state.graph.patches.push(p);
+                                                                        self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                                    }
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                                }
+                                                                let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                                if !self.open_tabs.contains(&tab) { self.open_tabs.push(tab.clone()); }
+                                                                self.active_tab = tab;
+                                                                self.show_toast(format!("🎵 Aperto '{}' ({})", display, sub));
                                                             } else if resp.double_clicked() && is_level {
                                                                 if let Ok(loaded) = World::load_from_file(fpath) {
                                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());

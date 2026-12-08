@@ -389,6 +389,50 @@ pub fn draw_metasound_graph_view(
 
             ui.separator();
 
+            // --- Imported Audio Files (1-click drop as WavePlayer node to mix real audio files!) ---
+            egui::CollapsingHeader::new(
+                RichText::new(format!("🔊 Audio Files ({})", samples_lib.len()))
+                    .strong()
+                    .color(Color32::from_rgb(86, 206, 242)),
+            )
+            .id_salt("ms_imported_waves_hdr")
+            .default_open(!samples_lib.is_empty())
+            .show(ui, |ui| {
+                if samples_lib.is_empty() {
+                    ui.small(RichText::new("Importa .WAV nel Content Browser per mixarli qui.").weak());
+                } else {
+                    let mut wave_names: Vec<&String> = samples_lib.keys().collect();
+                    wave_names.sort();
+                    egui::ScrollArea::vertical()
+                        .id_salt("ms_imported_waves_scroll")
+                        .max_height(88.0)
+                        .show(ui, |ui| {
+                            for wn in wave_names {
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .small_button("+ Mix")
+                                        .on_hover_text("Aggiunge un nodo WavePlayer per questo file audio nel grafico MetaSound")
+                                        .clicked()
+                                    {
+                                        spawn_node_kind = Some((
+                                            format!("Wave: {}", wn),
+                                            DspNodeKind::WavePlayer {
+                                                sample_name: wn.clone(),
+                                                pitch_ratio: 1.0,
+                                                looping: false,
+                                                gain: 0.9,
+                                            },
+                                        ));
+                                    }
+                                    ui.small(wn);
+                                });
+                            }
+                        });
+                }
+            });
+
+            ui.separator();
+
             // --- Searchable Patch Library ---
             ui.horizontal(|ui| {
                 ui.label(RichText::new("🎵 Patch Library").strong());

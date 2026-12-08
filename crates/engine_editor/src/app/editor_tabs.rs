@@ -292,12 +292,30 @@ impl EditorApp {
                     }
                 }
                 EditorTab::MetaSound => {
-                    let empty_samples = std::collections::HashMap::new();
+                    // Auto-sync any imported .wav files in Content/Audio into `self.audio_samples`
+                    let audio_dir = self.current_project.content_dir().join("Audio");
+                    if let Ok(entries) = std::fs::read_dir(&audio_dir) {
+                        for entry in entries.flatten() {
+                            let p = entry.path();
+                            if p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("wav")).unwrap_or(false) {
+                                if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                                    if !self.audio_samples.contains_key(stem) {
+                                        let mut ae = engine_audio::AudioEngine::new();
+                                        if ae.load_wav(stem, &p).is_ok() {
+                                            if let Some(samples) = ae.samples.remove(stem) {
+                                                self.audio_samples.insert(stem.to_string(), samples);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     metasound::draw_metasound_editor(
                         ui,
                         &mut self.metasound_state,
                         &self.audio_mixer,
-                        &empty_samples,
+                        &self.audio_samples,
                     );
                 }
                 EditorTab::NiagaraVfx => {
