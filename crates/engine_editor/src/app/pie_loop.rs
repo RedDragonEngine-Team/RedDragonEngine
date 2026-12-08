@@ -18,6 +18,16 @@ use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
+fn preferred_articulated_vehicle_part(
+    prefab: &engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
+) -> Option<&str> {
+    use engine_gameplay::vehicle_hierarchy::VehiclePartCategory::Door;
+    prefab.parts.iter()
+        .find(|part| part.attached && part.category == Door && part.articulation.is_some())
+        .or_else(|| prefab.parts.iter().find(|part| part.attached && part.articulation.is_some()))
+        .map(|part| part.id.as_str())
+}
+
 fn step_vehicle_prefab_entities(world: &mut engine_core::world::World, dt: f32) {
     let vehicle_ids = world.entities.values()
         .filter(|entity| entity.components.contains_key("VehiclePrefabState"))
@@ -837,8 +847,8 @@ impl EditorApp {
                             let available = matches!(cat, "WeaponPickup" | "Vehicle" | "NPC" | "Door");
                             let secondary_actions = if cat == "Vehicle" && ent.components.contains_key("VehiclePrefabState") {
                                 vec![engine_ui::contextual_ui::ContextualActionItem {
-                                    action_id: "toggle_driver_door".into(),
-                                    label: "Apri / chiudi portiera".into(),
+                                    action_id: "toggle_movable_vehicle_part".into(),
+                                    label: "Apri / chiudi parte mobile".into(),
                                     input_glyph: "T".into(),
                                     availability: engine_ui::contextual_ui::PromptAvailability::Available,
                                     failure_reason: None,
@@ -890,23 +900,19 @@ impl EditorApp {
                                 if let Some(vehicle) = world.get_mut(vehicle_id) {
                                     if let Some(value) = vehicle.components.get("VehiclePrefabState").cloned() {
                                         if let Ok(mut prefab) = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value) {
-                                            let door_id = prefab.parts.iter()
-                                                .find(|part| part.category == engine_gameplay::vehicle_hierarchy::VehiclePartCategory::Door
-                                                    && part.articulation.is_some())
-                                                .map(|part| part.id.clone());
-                                            if let Some(door_id) = door_id {
-                                                let open = prefab.parts.iter().find(|part| part.id == door_id)
+                                            if let Some(part_id) = preferred_articulated_vehicle_part(&prefab).map(str::to_owned) {
+                                                let open = prefab.parts.iter().find(|part| part.id == part_id)
                                                     .and_then(|part| part.articulation.as_ref())
                                                     .is_some_and(|art| art.target_deg <= art.min_deg + 1.0);
-                                                if prefab.set_part_open(&door_id, open) {
+                                                if prefab.set_part_open(&part_id, open) {
                                                     if let Ok(value) = serde_json::to_value(prefab) {
                                                         vehicle.components.insert("VehiclePrefabState".into(), value);
                                                     }
                                                     self.action_rpg.notifications.push(
-                                                        "vehicle_door_toggled",
+                                                        "vehicle_part_toggled",
                                                         engine_ui::contextual_ui::NotificationKind::Info,
-                                                        "Portiera",
-                                                        if open { "Apertura portiera avviata" } else { "Chiusura portiera avviata" },
+                                                        "Parte del veicolo",
+                                                        if open { format!("Apertura avviata: {part_id}") } else { format!("Chiusura avviata: {part_id}") },
                                                         4, 1.8,
                                                     );
                                                 }
@@ -2468,5 +2474,18 @@ mod runtime_vehicle_articulation_tests {
         assert!(articulation.current_deg > 0.0);
         assert!(world.get(part_entity_id).unwrap().transform.rotation.dot(Quat::IDENTITY).abs() < 0.999);
         assert!(door.articulation.as_ref().unwrap().current_deg == 0.0, "the serialized source prefab remains immutable");
+    }
+
+    #[test]
+    fn part_interaction_selects_door_then_first_movable_component() {
+        use engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab as Prefab;
+        let car = Prefab::build_reference_automobile();
+        let bus = Prefab::build_reference_urban_bus();
+        let motorcycle = Prefab::build_reference_motorcycle();
+        let scooter = Prefab::build_reference_electric_scooter();
+        assert_eq!(preferred_articulated_vehicle_part(&car), Some("door_front_left"));
+        assert_eq!(preferred_articulated_vehicle_part(&bus), Some("door_front_double"));
+        assert_eq!(preferred_articulated_vehicle_part(&motorcycle), Some("kickstand_side"));
+        assert_eq!(preferred_articulated_vehicle_part(&scooter), Some("folding_stem_hinge"));
     }
 }
