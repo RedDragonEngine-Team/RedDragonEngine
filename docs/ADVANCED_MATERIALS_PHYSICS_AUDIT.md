@@ -8,6 +8,12 @@ rame duttile, carta/cartone fibrosi e plastica morbida elastica. La matrice dei
 contatti usa i loro coefficienti tramite la risoluzione generica già presente.
 I profili sono valori iniziali di gameplay, non misure certificate di laboratorio.
 
+La risposta fisica dei materiali assegnati agli attori raggiunge ora anche i
+collider statici: la sincronizzazione usa attrito effettivo e restituzione del
+materiale su AABB e TriMesh; la finestra Details applica subito i nuovi coefficienti ai
+collider esistenti. I test verificano i coefficienti Rapier e dimostrano che una
+superficie a basso attrito lascia scorrere un corpo piu a lungo di una ad alto attrito.
+
 Il catalogo preesistente include già vetro comune/temperato/laminato, metalli,
 legno, ceramica, gomma, asfalto asciutto/bagnato, terra, sabbia, erba, fango,
 ghiaccio e neve. Esistono inoltre API di analisi impatti, danno progressivo,
@@ -27,6 +33,9 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
 
 - I nuovi profili non sono ancora risorse editabili dall'editor e non hanno
   preview o strumenti di calibrazione.
+- Il catalogo SI `engine_physics::MaterialKind` e le proprieta `PhysicalSurfaceProperties`
+  restano separati: il collegamento runtime trasferisce attrito e restituzione,
+  non densita, audio, frattura o danno.
 - Le proprietà strutturali non sono tutte esposte come campi simulati; molti
   effetti visivi e audio dipendono da profili discreti.
 - La matrice è estendibile con override via codice, ma non è ancora caricata da

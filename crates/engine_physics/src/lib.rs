@@ -421,6 +421,32 @@ impl PhysicsWorld {
         aabb: engine_core::mesh::Aabb,
         kind: BodyKind,
     ) {
+        self.add_mesh_aabb_collider_impl(entity, position, rotation, scale, aabb, kind, None);
+    }
+
+    pub fn add_mesh_aabb_collider_with_material(
+        &mut self,
+        entity: EntityId,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+        aabb: engine_core::mesh::Aabb,
+        kind: BodyKind,
+        material: &Material,
+    ) {
+        self.add_mesh_aabb_collider_impl(entity, position, rotation, scale, aabb, kind, Some(material));
+    }
+
+    fn add_mesh_aabb_collider_impl(
+        &mut self,
+        entity: EntityId,
+        position: Vec3,
+        rotation: Quat,
+        scale: Vec3,
+        aabb: engine_core::mesh::Aabb,
+        kind: BodyKind,
+        material: Option<&Material>,
+    ) {
         let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return };
         if !scale.is_finite() || !aabb.min.is_finite() || !aabb.max.is_finite()
             || aabb.min.x > aabb.max.x || aabb.min.y > aabb.max.y || aabb.min.z > aabb.max.z
@@ -428,15 +454,16 @@ impl PhysicsWorld {
             return;
         }
         let ext = (aabb.extents() * scale.abs()).max(Vec3::splat(0.15));
+        let shape = ColliderShapeDesc::Box { half_extents: ext.to_array() };
+        let desc = material.map_or_else(
+            || RigidBodyDesc { kind, shape: shape.clone(), ..Default::default() },
+            |surface| RigidBodyDesc::from_material(surface, kind, shape.clone()),
+        );
         self.add_body(
             entity,
             position + rotation.normalize() * (aabb.center() * scale),
             rotation.normalize(),
-            &RigidBodyDesc {
-                kind,
-                shape: ColliderShapeDesc::Box { half_extents: ext.to_array() },
-                ..Default::default()
-            },
+            &desc,
         );
         if let Some(body) = self.entity_to_body.get(&entity).and_then(|h| self.rigid_body_set.get(*h)) {
             self.body_from_entity_offsets.insert(entity, entity_pose.inverse() * *body.position());
@@ -645,6 +672,24 @@ impl PhysicsWorld {
                 body.apply_torque_impulse(vector![torque.x, torque.y, torque.z], true);
             }
         }
+    }
+
+    /// Updates friction and restitution for every collider attached to an entity.
+    pub fn set_surface_response(&mut self, entity: EntityId, friction: f32, restitution: f32) -> bool {
+        let Some(&body_handle) = self.entity_to_body.get(&entity) else { return false; };
+        let Some(body) = self.rigid_body_set.get(body_handle) else { return false; };
+        let collider_handles = body.colliders().to_vec();
+        let friction = if friction.is_finite() { friction.clamp(0.0, 10.0) } else { 0.6 };
+        let restitution = if restitution.is_finite() { restitution.clamp(0.0, 1.0) } else { 0.2 };
+        let mut updated = false;
+        for handle in collider_handles {
+            if let Some(collider) = self.collider_set.get_mut(handle) {
+                collider.set_friction(friction);
+                collider.set_restitution(restitution);
+                updated = true;
+            }
+        }
+        updated
     }
 
     /// Blasts all dynamic rigid bodies within `radius` outward and upward with linear distance falloff.
@@ -923,6 +968,24 @@ impl PhysicsWorld {
         world: &engine_core::world::World,
         meshes: &HashMap<String, MeshData>,
     ) -> CollisionValidationReport {
+        self.sync_world_static_colliders_impl(world, meshes, None)
+    }
+
+    pub fn sync_world_static_colliders_with_materials(
+        &mut self,
+        world: &engine_core::world::World,
+        meshes: &HashMap<String, MeshData>,
+        materials: &engine_core::material::MaterialLibrary,
+    ) -> CollisionValidationReport {
+        self.sync_world_static_colliders_impl(world, meshes, Some(materials))
+    }
+
+    fn sync_world_static_colliders_impl(
+        &mut self,
+        world: &engine_core::world::World,
+        meshes: &HashMap<String, MeshData>,
+        materials: Option<&engine_core::material::MaterialLibrary>,
+    ) -> CollisionValidationReport {
         let mut rep = CollisionValidationReport::default();
         for ent in world.entities.values() {
             if !ent.active || ent.light.is_some() {
@@ -949,6 +1012,8 @@ impl PhysicsWorld {
             rep.entities_checked += 1;
             let Some(mname) = ent.mesh.as_deref() else { continue; };
             let Some(mesh) = meshes.get(mname) else { continue; };
+            let surface = ent.material.as_deref()
+                .and_then(|name| materials.and_then(|library| library.get(name)));
 
             if !ent.transform.position.is_finite() || !ent.transform.scale.is_finite() {
                 rep.invalid_transforms += 1;
@@ -967,18 +1032,30 @@ impl PhysicsWorld {
                         ent.transform.rotation,
                         ent.transform.scale,
                         mesh,
-                        0.75,
-                        0.05,
+                        surface.map_or(0.75, |m| m.effective_friction()),
+                        surface.map_or(0.05, |m| m.physical.restitution),
                     )
                 } else {
-                    self.add_mesh_aabb_collider(
-                        ent.id,
-                        ent.transform.position,
-                        ent.transform.rotation,
-                        ent.transform.scale,
-                        mesh.aabb(),
-                        BodyKind::Static,
-                    );
+                    if let Some(material) = surface {
+                        self.add_mesh_aabb_collider_with_material(
+                            ent.id,
+                            ent.transform.position,
+                            ent.transform.rotation,
+                            ent.transform.scale,
+                            mesh.aabb(),
+                            BodyKind::Static,
+                            material,
+                        );
+                    } else {
+                        self.add_mesh_aabb_collider(
+                            ent.id,
+                            ent.transform.position,
+                            ent.transform.rotation,
+                            ent.transform.scale,
+                            mesh.aabb(),
+                            BodyKind::Static,
+                        );
+                    }
                     true
                 };
                 if ok {
@@ -1152,6 +1229,103 @@ impl PhysicsWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn world_mesh_colliders_inherit_assigned_physical_material_response() {
+        use super::*;
+        use engine_core::material::{Material, PhysicalSurfaceType};
+        use engine_core::mesh::{MeshData, Vertex};
+        use engine_core::world::Entity;
+
+        let ctx = EngineContext::new();
+        let entity = ctx.world.write().spawn(Entity::new("IcePlatform"));
+        ctx.world.write().get_mut(entity).unwrap().material = Some("test_ice".into());
+        ctx.meshes.write().insert(
+            "ice_platform_mesh".into(),
+            MeshData::new(
+                "ice_platform_mesh",
+                vec![
+                    Vertex { position: [-2.0, 0.0, -2.0], normal: [0.0, 1.0, 0.0], uv: [0.0, 0.0], color: [1.0; 4] },
+                    Vertex { position: [2.0, 0.0, -2.0], normal: [0.0, 1.0, 0.0], uv: [1.0, 0.0], color: [1.0; 4] },
+                    Vertex { position: [2.0, 0.0, 2.0], normal: [0.0, 1.0, 0.0], uv: [1.0, 1.0], color: [1.0; 4] },
+                    Vertex { position: [-2.0, 0.0, 2.0], normal: [0.0, 1.0, 0.0], uv: [0.0, 1.0], color: [1.0; 4] },
+                ],
+                vec![0, 1, 2, 0, 2, 3],
+            ),
+        );
+        ctx.world.write().get_mut(entity).unwrap().mesh = Some("ice_platform_mesh".into());
+        let mut material = Material::preset("test_ice", PhysicalSurfaceType::Rock);
+        material.physical.friction = 0.11;
+        material.physical.restitution = 0.83;
+        ctx.materials.write().insert(material);
+
+        let mut physics = PhysicsWorld::default();
+        physics.sync_world_static_colliders_with_materials(
+            &ctx.world.read(), &ctx.meshes.read(), &ctx.materials.read(),
+        );
+        let body = &physics.rigid_body_set[physics.entity_to_body[&entity]];
+        let collider = &physics.collider_set[body.colliders()[0]];
+        assert!((collider.friction() - 0.11).abs() < 1e-5);
+        assert!((collider.restitution() - 0.83).abs() < 1e-5);
+        assert!(physics.set_surface_response(entity, 0.42, 0.27));
+        let body = &physics.rigid_body_set[physics.entity_to_body[&entity]];
+        let collider = &physics.collider_set[body.colliders()[0]];
+        assert!((collider.friction() - 0.42).abs() < 1e-5);
+        assert!((collider.restitution() - 0.27).abs() < 1e-5);
+    }
+
+    #[test]
+    fn static_surface_material_friction_changes_dynamic_body_motion() {
+        use super::*;
+        use engine_core::material::{Material, PhysicalSurfaceType};
+        use engine_core::mesh::Aabb;
+        use engine_core::world::Entity;
+
+        fn travel_distance(surface_friction: f32) -> f32 {
+            let ctx = EngineContext::new();
+            let mut physics = PhysicsWorld::default();
+            let floor = ctx.world.write().spawn(Entity::new("FrictionFloor"));
+            let box_id = ctx.world.write().spawn(Entity::new("SlidingBox"));
+            let mut floor_material = Material::preset("test_surface", PhysicalSurfaceType::Rock);
+            floor_material.physical.friction = surface_friction;
+            physics.add_mesh_aabb_collider_with_material(
+                floor,
+                Vec3::new(0.0, -0.2, 0.0),
+                Quat::IDENTITY,
+                Vec3::ONE,
+                Aabb { min: Vec3::new(-8.0, -0.2, -8.0), max: Vec3::new(8.0, 0.2, 8.0) },
+                BodyKind::Static,
+                &floor_material,
+            );
+            physics.add_body(
+                box_id,
+                Vec3::new(0.0, 0.2, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc {
+                    mass: 1.0,
+                    friction: 0.6,
+                    linear_damping: 0.0,
+                    angular_damping: 0.0,
+                    lock_rotations: true,
+                    shape: ColliderShapeDesc::Box { half_extents: [0.2; 3] },
+                    ..Default::default()
+                },
+            );
+            physics.set_velocity(box_id, Vec3::X * 5.0);
+            for _ in 0..120 {
+                physics.step(&ctx, 1.0 / 60.0);
+            }
+            let distance = ctx.world.read().get(box_id).unwrap().transform.position.x;
+            distance
+        }
+
+        let low_grip_distance = travel_distance(0.1);
+        let high_grip_distance = travel_distance(0.9);
+        assert!(
+            low_grip_distance > high_grip_distance + 0.5,
+            "surface friction did not materially change sliding: low={low_grip_distance}, high={high_grip_distance}",
+        );
+    }
+
     #[test]
     fn carried_body_is_absent_from_queries_and_restores_at_drop_pose() {
         use super::*;

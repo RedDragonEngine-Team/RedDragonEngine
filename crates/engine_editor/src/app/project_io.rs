@@ -765,7 +765,11 @@ impl EditorApp {
         // Register all static world geometry (including batched urban building TriMeshes, terrain, roads,
         // balconies, vehicles & props) into Rapier3D PhysicsWorld on load!
         self.physics = engine_physics::PhysicsWorld::default();
-        let col_rep = self.physics.sync_world_static_colliders(&self.ctx.world.read(), &self.ctx.meshes.read());
+        let col_rep = self.physics.sync_world_static_colliders_with_materials(
+            &self.ctx.world.read(),
+            &self.ctx.meshes.read(),
+            &self.ctx.materials.read(),
+        );
         self.ctx.logger.info(
             "Physics",
             format!(

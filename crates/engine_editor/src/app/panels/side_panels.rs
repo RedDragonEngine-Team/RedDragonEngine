@@ -942,12 +942,18 @@ impl EditorApp {
                                             }
                                             if ui.small_button("+ Static Collider").clicked() {
                                                 let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.2)).to_array() };
-                                                self.physics.add_body(sel_id, pos, rot, &RigidBodyDesc { kind: BodyKind::Static, shape, ..Default::default() });
+                                                let desc = self.ctx.materials.read().get(&mat_name)
+                                                    .map(|m| RigidBodyDesc::from_material(m, BodyKind::Static, shape.clone()))
+                                                    .unwrap_or(RigidBodyDesc { kind: BodyKind::Static, shape, ..Default::default() });
+                                                self.physics.add_body(sel_id, pos, rot, &desc);
                                             }
                                             if ui.small_button("+ TriMesh").clicked() {
                                                 if let Some(mn) = &mesh_name {
                                                     if let Some(mdata) = self.ctx.meshes.read().get(mn) {
-                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, mdata, 0.7, 0.15);
+                                                        let response = self.ctx.materials.read().get(&mat_name)
+                                                            .map(|m| (m.effective_friction(), m.physical.restitution))
+                                                            .unwrap_or((0.7, 0.15));
+                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, mdata, response.0, response.1);
                                                     }
                                                 }
                                             }
@@ -1037,6 +1043,13 @@ impl EditorApp {
                                 self.physics.set_body_transform(sel_id, curr.transform.position, curr.transform.rotation);
                                 self.cached_obstacles.clear();
                                 self.cached_obstacles_entity_count = usize::MAX;
+                            }
+                            if curr.material != prev.material {
+                                let response = curr.material.as_deref()
+                                    .and_then(|name| self.ctx.materials.read().get(name)
+                                        .map(|m| (m.effective_friction(), m.physical.restitution)))
+                                    .unwrap_or((RigidBodyDesc::default().friction, RigidBodyDesc::default().restitution));
+                                self.physics.set_surface_response(sel_id, response.0, response.1);
                             }
                             if prop_changed {
                                 let already_pushed = ui.ctx().data(|d| d.get_temp::<bool>(undo_drag_id).unwrap_or(false));

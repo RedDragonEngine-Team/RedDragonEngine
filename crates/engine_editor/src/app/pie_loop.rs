@@ -92,12 +92,21 @@ impl EditorApp {
             let Some(mesh_name) = actor.mesh.as_deref() else { return false };
             let meshes = self.ctx.meshes.read();
             let Some(mesh) = meshes.get(mesh_name).filter(|m| !m.vertices.is_empty()) else { return false };
-            (actor.transform, mesh.aabb())
+            (actor.transform, mesh.aabb(), actor.material.clone())
         };
-        self.physics.add_mesh_aabb_collider(
-            entity, collider.0.position, collider.0.rotation, collider.0.scale, collider.1,
-            engine_physics::BodyKind::Static,
-        );
+        let surface = collider.2.as_deref()
+            .and_then(|name| self.ctx.materials.read().get(name).cloned());
+        if let Some(material) = surface {
+            self.physics.add_mesh_aabb_collider_with_material(
+                entity, collider.0.position, collider.0.rotation, collider.0.scale, collider.1,
+                engine_physics::BodyKind::Static, &material,
+            );
+        } else {
+            self.physics.add_mesh_aabb_collider(
+                entity, collider.0.position, collider.0.rotation, collider.0.scale, collider.1,
+                engine_physics::BodyKind::Static,
+            );
+        }
         self.physics.has_body(entity)
     }
 
@@ -208,7 +217,11 @@ impl EditorApp {
                                 }
                             }
                         }
-                        self.physics.sync_world_static_colliders(&world_r, &self.ctx.meshes.read());
+                        self.physics.sync_world_static_colliders_with_materials(
+                            &world_r,
+                            &self.ctx.meshes.read(),
+                            &self.ctx.materials.read(),
+                        );
                     }
                     self.ctx.logger.info(
                         "CityStreaming",
