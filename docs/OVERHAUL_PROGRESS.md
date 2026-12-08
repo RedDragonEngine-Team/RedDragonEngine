@@ -82,6 +82,20 @@ These are source locations, not certification that each feature works end to end
   cleared when the skeleton changes. The workspace suite passes (240 tests);
   actual pickup, sheathing and hit detection still need interactive verification,
   and absent pose/socket data still uses the existing positional fallback.
+- Picking up a mesh with an existing physics body previously left its collider at
+  the old location, and physics synchronization could overwrite the carried mesh
+  pose. Its body and colliders are now suspended during carry and restored at the
+  drop pose, retaining original body type and collider enabled states. Swapping
+  items restores the previous item's collider; Stop PIE restores suspended bodies
+  and clears transient held/combat state while retaining authored combo graphs.
+  If a dropped mesh had no body, PIE may create a static AABB fallback unless the
+  entity is marked `NoCollision`. Mesh AABB bodies now retain their actor-relative
+  offset during physics synchronization and gizmo moves; invalid bounds are
+  rejected. Tests cover query visibility, carried transforms, dynamic-body restore,
+  intentionally disabled colliders, actor offsets and session-state reset; the
+  workspace suite passes (252 tests). GUI pickup/drop/swap and scene restoration
+  have not yet been tested interactively. Drop clearance, throwing and fully
+  data-driven weapon definitions also remain open.
 - Swept melee hits previously enforced `max_targets` separately on every frame,
   so a single swing could exceed its configured limit. The limit now counts the
   targets already hit during that swing. A regression test reproduces the old

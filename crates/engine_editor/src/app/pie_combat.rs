@@ -314,8 +314,15 @@ impl EditorApp {
             *self.ctx.world.write() = snap.world;
             {
                 let w = self.ctx.world.read();
+                if let Some(held) = self.action_rpg.guitar_entity_id {
+                    if w.get(held).is_none() {
+                        self.physics.remove_body(held);
+                    }
+                }
                 for e in w.entities.values() {
-                    self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                    if !self.physics.resume_body(e.id, e.transform.position, e.transform.rotation) {
+                        self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                    }
                 }
             }
             self.camera.position = snap.cam_pos;
@@ -336,6 +343,7 @@ impl EditorApp {
                 .map(|w| w.kind == plugin_survival_horror::RemakeItemKind::Handgun)
                 .unwrap_or(false);
         }
+        self.action_rpg.reset_pickup_session();
 
         self.combat_coordinator =
             engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));

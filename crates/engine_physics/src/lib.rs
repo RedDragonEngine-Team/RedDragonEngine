@@ -184,6 +184,11 @@ struct KinematicControl {
     target_body: Isometry<Real>,
 }
 
+struct SuspendedBody {
+    body_enabled: bool,
+    colliders: Vec<(ColliderHandle, bool)>,
+}
+
 pub struct PhysicsWorld {
     pub gravity: Vec3,
     /// Global physics time scale (1.0 = normal, 0.25 = bullet-time slow-mo, 2.0 = fast-forward).
@@ -207,6 +212,7 @@ pub struct PhysicsWorld {
     sensor_colliders: HashSet<ColliderHandle>,
     kinematic_controls: HashMap<EntityId, KinematicControl>,
     body_from_entity_offsets: HashMap<EntityId, Isometry<Real>>,
+    suspended_bodies: HashMap<EntityId, SuspendedBody>,
 }
 
 impl Default for PhysicsWorld {
@@ -238,6 +244,7 @@ impl PhysicsWorld {
             sensor_colliders: HashSet::new(),
             kinematic_controls: HashMap::new(),
             body_from_entity_offsets: HashMap::new(),
+            suspended_bodies: HashMap::new(),
         }
     }
 
@@ -267,7 +274,7 @@ impl PhysicsWorld {
     /// Temporarily hand motion authority to a kinematic controller while
     /// preserving the body's local offset and original type.
     pub fn begin_kinematic_control(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
-        if self.kinematic_controls.contains_key(&entity) { return false; }
+        if self.kinematic_controls.contains_key(&entity) || self.suspended_bodies.contains_key(&entity) { return false; }
         let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return false };
         let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
         let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
@@ -281,6 +288,51 @@ impl PhysicsWorld {
         body.set_next_kinematic_position(body_pose);
         self.body_from_entity_offsets.insert(entity, control.body_from_entity);
         self.kinematic_controls.insert(entity, control);
+        true
+    }
+
+    /// Temporarily remove a carried entity's body from simulation and queries,
+    /// retaining its body type, collider states and actor-relative offset.
+    pub fn suspend_body(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
+        if self.suspended_bodies.contains_key(&entity) || self.kinematic_controls.contains_key(&entity) { return false; }
+        let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
+        let body_enabled = body.is_enabled();
+        let offset = entity_pose.inverse() * *body.position();
+        let handles = body.colliders().to_vec();
+        body.set_enabled(false);
+        let mut colliders = Vec::with_capacity(handles.len());
+        for handle in handles {
+            if let Some(collider) = self.collider_set.get_mut(handle) {
+                let enabled = collider.is_enabled();
+                if body_enabled { collider.set_enabled(false); }
+                colliders.push((handle, enabled));
+            }
+        }
+        self.body_from_entity_offsets.insert(entity, offset);
+        self.suspended_bodies.insert(entity, SuspendedBody { body_enabled, colliders });
+        self.query_dirty = true;
+        true
+    }
+
+    /// Restore the original enabled states at a new entity pose after dropping.
+    pub fn resume_body(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
+        if Self::entity_isometry(position, rotation).is_none() { return false; }
+        let Some(state) = self.suspended_bodies.remove(&entity) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        self.set_body_transform(entity, position, rotation);
+        if let Some(body) = self.rigid_body_set.get_mut(handle) {
+            body.set_enabled(state.body_enabled);
+        }
+        if state.body_enabled {
+            for (handle, enabled) in state.colliders {
+                if let Some(collider) = self.collider_set.get_mut(handle) {
+                    collider.set_enabled(enabled);
+                }
+            }
+        }
+        self.query_dirty = true;
         true
     }
 
@@ -335,6 +387,7 @@ impl PhysicsWorld {
     pub fn remove_body(&mut self, entity: EntityId) -> bool {
         self.kinematic_controls.remove(&entity);
         self.body_from_entity_offsets.remove(&entity);
+        self.suspended_bodies.remove(&entity);
         if let Some(handle) = self.entity_to_body.remove(&entity) {
             self.collider_to_entity.retain(|ch, &mut eid| {
                 if eid == entity {
@@ -368,17 +421,26 @@ impl PhysicsWorld {
         aabb: engine_core::mesh::Aabb,
         kind: BodyKind,
     ) {
+        let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return };
+        if !scale.is_finite() || !aabb.min.is_finite() || !aabb.max.is_finite()
+            || aabb.min.x > aabb.max.x || aabb.min.y > aabb.max.y || aabb.min.z > aabb.max.z
+        {
+            return;
+        }
         let ext = (aabb.extents() * scale.abs()).max(Vec3::splat(0.15));
         self.add_body(
             entity,
-            position + rotation * (aabb.center() * scale),
-            rotation,
+            position + rotation.normalize() * (aabb.center() * scale),
+            rotation.normalize(),
             &RigidBodyDesc {
                 kind,
                 shape: ColliderShapeDesc::Box { half_extents: ext.to_array() },
                 ..Default::default()
             },
         );
+        if let Some(body) = self.entity_to_body.get(&entity).and_then(|h| self.rigid_body_set.get(*h)) {
+            self.body_from_entity_offsets.insert(entity, entity_pose.inverse() * *body.position());
+        }
     }
 
     /// Builds an exact triangle-mesh (`TriMesh`) static collider directly from any `MeshData` (e.g. Terrain or Level Geometry).
@@ -1024,6 +1086,7 @@ impl PhysicsWorld {
                 if let (Some(entity), Some(body)) =
                     (world.get_mut(entity_id), self.rigid_body_set.get(body_handle))
                 {
+                    if !body.is_enabled() { continue; }
                     let pose = if let Some(offset) = self.body_from_entity_offsets.get(&entity_id) {
                         body.position() * offset.inverse()
                     } else {
@@ -1079,6 +1142,53 @@ impl PhysicsWorld {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn carried_body_is_absent_from_queries_and_restores_at_drop_pose() {
+        use super::*;
+        use engine_core::world::Entity;
+        let ctx = EngineContext::new();
+        let entity = ctx.world.write().spawn(Entity::new("Pickup"));
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(entity, Vec3::new(0.0, 0.5, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Dynamic,
+            shape: ColliderShapeDesc::Box { half_extents: [0.2, 0.2, 0.2] },
+            ..Default::default()
+        });
+        assert!(physics.raycast(Vec3::new(0.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).is_some());
+        assert!(physics.suspend_body(entity, Vec3::ZERO, Quat::IDENTITY));
+        assert!(!physics.suspend_body(entity, Vec3::ZERO, Quat::IDENTITY));
+        assert!(physics.raycast(Vec3::new(0.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).is_none());
+
+        ctx.world.write().get_mut(entity).unwrap().transform.position = Vec3::new(2.0, 1.0, 0.0);
+        physics.step(&ctx, 1.0 / 60.0);
+        assert_eq!(ctx.world.read().get(entity).unwrap().transform.position, Vec3::new(2.0, 1.0, 0.0));
+        assert!(physics.resume_body(entity, Vec3::new(4.0, 0.0, 0.0), Quat::IDENTITY));
+        assert!(physics.raycast(Vec3::new(0.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).is_none());
+        assert_eq!(physics.raycast(Vec3::new(4.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).unwrap().entity, Some(entity));
+        assert_eq!(physics.rigid_body_set[physics.entity_to_body[&entity]].body_type(), RigidBodyType::Dynamic);
+        physics.step(&ctx, 1.0 / 60.0);
+        let pos = ctx.world.read().get(entity).unwrap().transform.position;
+        assert!((pos.x - 4.0).abs() < 0.01 && pos.y.abs() < 0.01);
+    }
+
+    #[test]
+    fn suspended_body_preserves_intentionally_disabled_colliders() {
+        use super::*;
+        use engine_core::world::Entity;
+        let ctx = EngineContext::new();
+        let entity = ctx.world.write().spawn(Entity::new("DisabledCollider"));
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(entity, Vec3::ZERO, Quat::IDENTITY, &RigidBodyDesc::default());
+        let body_handle = physics.entity_to_body[&entity];
+        let collider_handle = physics.rigid_body_set[body_handle].colliders()[0];
+        physics.collider_set.get_mut(collider_handle).unwrap().set_enabled(false);
+        assert!(physics.suspend_body(entity, Vec3::ZERO, Quat::IDENTITY));
+        assert!(physics.resume_body(entity, Vec3::X, Quat::IDENTITY));
+        assert!(physics.rigid_body_set[body_handle].is_enabled());
+        assert!(!physics.collider_set[collider_handle].is_enabled());
+        physics.step(&ctx, 1.0 / 60.0);
+        assert!(!physics.collider_set[collider_handle].is_enabled());
+    }
+    #[test]
     fn mesh_aabb_center_follows_entity_rotation() {
         use super::*;
         use engine_core::{mesh::Aabb, world::Entity};
@@ -1089,6 +1199,13 @@ mod tests {
             Vec3::ONE, Aabb { min: Vec3::new(1.5, -0.5, -0.5), max: Vec3::new(2.5, 0.5, 0.5) }, BodyKind::Static);
         assert_eq!(physics.raycast(Vec3::new(0.0, 3.0, -2.0), Vec3::NEG_Y, 5.0).unwrap().entity, Some(entity));
         assert!(physics.raycast(Vec3::new(2.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).is_none());
+        physics.step(&ctx, 1.0 / 60.0);
+        assert!(ctx.world.read().get(entity).unwrap().transform.position.length() < 1e-4);
+        physics.set_body_transform(entity, Vec3::new(5.0, 0.0, 0.0), Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        assert_eq!(physics.raycast(Vec3::new(5.0, 3.0, -2.0), Vec3::NEG_Y, 5.0).unwrap().entity, Some(entity));
+        let invalid = ctx.world.write().spawn(Entity::new("InvalidMesh"));
+        physics.add_mesh_aabb_collider(invalid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, Aabb::empty(), BodyKind::Static);
+        assert!(!physics.has_body(invalid));
     }
     #[test]
     fn kinematic_control_moves_collider_and_preserves_entity_offset_and_body_type() {
