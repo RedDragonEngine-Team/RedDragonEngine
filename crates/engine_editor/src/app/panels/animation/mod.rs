@@ -5,13 +5,15 @@
 //! - `blend_space_editor.rs`: 1D/2D Blend Space Grid Editor linked to a target Skeletal Mesh.
 
 pub mod abp_graph;
+pub mod abp_nodes;
 pub mod blend_space_editor;
 pub mod montage_editor;
 pub mod skeletal_mesh;
 
 use crate::app::editor_tabs::EditorTab;
 use crate::{theme, EditorApp};
-use abp_graph::{draw_abp_workspace, AbpGraphUiState, AnimBlueprintAsset};
+use abp_graph::{draw_abp_workspace, AbpGraphUiState};
+use abp_nodes::AnimBlueprintAsset;
 use blend_space_editor::{draw_blend_space_workspace, BlendSpaceAsset};
 use egui::{Color32, RichText};
 use montage_editor::{draw_montage_editor_workspace, AnimMontageAsset};
