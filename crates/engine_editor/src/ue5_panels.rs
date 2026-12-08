@@ -172,8 +172,8 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             p.circle_filled(Pos2::new(c.x + r * 0.52, c.y + r * 0.16), r * 0.38, accent);
         }
         ActorIconKind::Niagara => {
-            // Spark star
-            let pts = vec![
+            // Spark star (stack array — zero heap allocation!)
+            let pts = [
                 Pos2::new(c.x, c.y - r),
                 Pos2::new(c.x + r * 0.28, c.y - r * 0.28),
                 Pos2::new(c.x + r, c.y),
@@ -244,6 +244,7 @@ pub fn draw_inline_actor_icon(ui: &mut Ui, kind: ActorIconKind, accent: Color32)
 /// Crisp vector icon types for Editor Toolbars, Outliner, and Content Browser.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum UiIconKind {
     Save,
     Export,
@@ -597,9 +598,10 @@ pub fn draw_ue5_asset_tile(
     let stripe_rect = Rect::from_min_size(Pos2::new(rect.left() + 2.0, thumb_rect.bottom()), Vec2::new(size.x - 4.0, 3.0));
     p.rect_filled(stripe_rect, Rounding::ZERO, stripe_color);
 
-    // Truncated asset name
-    let short_name = if name.len() > 14 {
-        format!("{}..", &name[..12])
+    // UTF-8 safe truncated asset name
+    let short_name = if name.chars().count() > 14 {
+        let prefix: String = name.chars().take(12).collect();
+        format!("{}..", prefix)
     } else {
         name.to_string()
     };
@@ -611,9 +613,10 @@ pub fn draw_ue5_asset_tile(
         Color32::WHITE,
     );
 
-    // Subtle asset type subtitle
-    let short_type = if asset_type.len() > 16 {
-        format!("{}..", &asset_type[..14])
+    // UTF-8 safe subtle asset type subtitle
+    let short_type = if asset_type.chars().count() > 16 {
+        let prefix: String = asset_type.chars().take(14).collect();
+        format!("{}..", prefix)
     } else {
         asset_type.to_string()
     };

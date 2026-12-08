@@ -597,6 +597,8 @@ impl EditorApp {
                             ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, false));
                         }
                         let mut w = self.ctx.world.write();
+                        let level_name_snap = w.level_name.clone();
+                        let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
                         let pre_edit_ent = w.get(sel_id).cloned();
                         if let Some(ent) = w.get_mut(sel_id) {
                                 ui.horizontal(|ui| {
@@ -666,6 +668,25 @@ impl EditorApp {
                             ui.separator();
 
                             egui::ScrollArea::vertical().show(ui, |ui| {
+                                let mut pctx = super::prerendered_inspector::PreRenderedInspectorCtx {
+                                    plugin: &mut self.prerendered_bg,
+                                    camera: &mut self.camera,
+                                    renderer: &mut self.renderer,
+                                    status_toast: &mut self.status_toast,
+                                    active_blueprint_name: &mut self.active_blueprint_name,
+                                    open_tabs: &mut self.open_tabs,
+                                    active_tab: &mut self.active_tab,
+                                    level_name: &level_name_snap,
+                                };
+                                if let Some(new_e) = super::prerendered_inspector::draw_prerendered_details_section(
+                                    ui,
+                                    &ent.name,
+                                    &ent.class_name,
+                                    &mut pctx,
+                                ) {
+                                    deferred_spawn_ent = Some(new_e);
+                                }
+
                                 egui::CollapsingHeader::new("Transform").default_open(true).show(ui, |ui| {
                                     ui.horizontal(|ui| {
                                         ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut ent.transform.position, 0.1);
@@ -1028,6 +1049,9 @@ impl EditorApp {
                                     }
                                 }
                             }
+                        }
+                        if let Some(new_ent) = deferred_spawn_ent {
+                            w.spawn(new_ent);
                         }
                         if sync_sun_dir.is_some() || sync_gi_intensity.is_some() {
                             // Keep World Light Actors in sync so they don't overwrite the slider next frame!

@@ -423,9 +423,10 @@ impl VulkanRenderer {
                 cnt
             };
 
-            // Compute Texel-Snapped Directional Sun Shadow Matrix (60m x 60m coverage, ZERO shadow swimming/pop-in!)
+            // Compute Texel-Snapped Directional Sun Shadow Matrix:
+            // Tight 24m x 24m high-res frustum in Pre-Rendered GC mode (2.3cm/texel crisp character shadows!), 60m x 60m otherwise.
             let sun_dir = self.settings.sun_direction.normalize_or_zero();
-            let shadow_radius = 30.0_f32;
+            let shadow_radius = if self.prerendered_mode { 12.0_f32 } else { 30.0_f32 };
             let tile_res = (SHADOW_MAP_SIZE / 2) as f32; // 1024.0
             let world_units_per_texel = (shadow_radius * 2.0) / tile_res;
             let light_up = if sun_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
@@ -532,7 +533,8 @@ impl VulkanRenderer {
             let scene_caster_hash = crate::shadow_cache::ShadowAtlasCache::hash_scene_casters(
                 draw_list.iter().map(|it| &it.model),
             );
-            let mut any_tile_dirty = false;
+            // In Pre-Rendered GC mode always refresh shadow map so animated skinned character/zombie shadows stay 100% live!
+            let mut any_tile_dirty = self.prerendered_mode;
             for (idx, (_, _, tile_vp)) in atlas_tiles.iter().take(active_tiles).enumerate() {
                 if self.shadow_cache.needs_rebuild(idx, tile_vp, scene_caster_hash) {
                     any_tile_dirty = true;
@@ -575,8 +577,9 @@ impl VulkanRenderer {
                     );
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &draw_list {
-                        // SkyDome (shading_model == 5) never casts shadows over the world
-                        if item.emissive_flags[3] >= 4.5 {
+                        // Skip SkyDome (shading_model == 5) and transparent Shadow-Catcher floor planes
+                        // so neither casts spurious shadows or self-shadows!
+                        if item.emissive_flags[3] >= 4.5 || item.color[3] < 0.05 {
                             continue;
                         }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
@@ -593,7 +596,9 @@ impl VulkanRenderer {
                                 self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
                                 last_shadow_vb = Some(gm.vb.buffer);
                             }
-                            let sh_lod = gm.lod_ranges.last().copied().unwrap_or(super::GpuLodRange {
+                            // Always use LOD0 (full watertight mesh) for the shadow map!
+                            // Using the coarsest decimated LOD caused missing/striped triangles inside character shadows.
+                            let sh_lod = gm.lod_ranges.first().copied().unwrap_or(super::GpuLodRange {
                                 first_index: 0,
                                 index_count: gm.index_count,
                                 threshold: 0.0,

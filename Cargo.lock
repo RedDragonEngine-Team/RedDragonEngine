@@ -1030,8 +1030,10 @@ dependencies = [
  "engine_ui",
  "engine_world",
  "glam",
+ "image",
  "plugin_prerendered_bg",
  "plugin_survival_horror",
+ "serde",
  "serde_json",
  "winit",
 ]

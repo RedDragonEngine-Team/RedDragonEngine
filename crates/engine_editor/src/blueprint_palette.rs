@@ -46,7 +46,19 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::EventCustom { .. }
         | BlueprintNodeKind::EventInputKey { .. }
         | BlueprintNodeKind::EventOnOverlap { .. }
-        | BlueprintNodeKind::EventTimer { .. } => Color32::from_rgb(168, 36, 36),
+        | BlueprintNodeKind::EventTimer { .. }
+        | BlueprintNodeKind::EventOnInterfaceMessage { .. } => Color32::from_rgb(168, 36, 36),
+        BlueprintNodeKind::SendInterfaceMessage { .. }
+        | BlueprintNodeKind::DoesImplementInterface { .. }
+        | BlueprintNodeKind::CastToClass { .. } => Color32::from_rgb(24, 138, 152),
+        BlueprintNodeKind::GameFindNearestActorByTag { .. }
+        | BlueprintNodeKind::GameCheckLineOfSight { .. }
+        | BlueprintNodeKind::GameSmoothDampVec3 { .. }
+        | BlueprintNodeKind::GameCooldownGate { .. }
+        | BlueprintNodeKind::GameWeightedRandom
+        | BlueprintNodeKind::GameApplyArmorDamage { .. }
+        | BlueprintNodeKind::GamePredictInterceptPos { .. }
+        | BlueprintNodeKind::GameHasGameplayTag { .. } => Color32::from_rgb(192, 102, 34),
         BlueprintNodeKind::FunctionEntry { .. }
         | BlueprintNodeKind::FunctionReturn
         | BlueprintNodeKind::CallFunction { .. } => Color32::from_rgb(42, 92, 165),
@@ -119,7 +131,65 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::AddPhysicsImpulse { .. }
         | BlueprintNodeKind::PlayAnimation { .. }
         | BlueprintNodeKind::LineTraceByChannel { .. }
-        | BlueprintNodeKind::MoveNpcTo { .. } => Color32::from_rgb(142, 78, 32),
+        | BlueprintNodeKind::MoveNpcTo { .. }
+        | BlueprintNodeKind::TriggerFracture { .. } => Color32::from_rgb(142, 78, 32),
+        BlueprintNodeKind::RustOptionSome
+        | BlueprintNodeKind::RustOptionNone
+        | BlueprintNodeKind::RustOptionIsSome
+        | BlueprintNodeKind::RustOptionUnwrapOr
+        | BlueprintNodeKind::RustResultOk
+        | BlueprintNodeKind::RustResultErr
+        | BlueprintNodeKind::RustResultIsOk
+        | BlueprintNodeKind::RustTryPropagate => Color32::from_rgb(186, 82, 42),
+        BlueprintNodeKind::RustMakeStruct { .. }
+        | BlueprintNodeKind::RustBreakStruct { .. }
+        | BlueprintNodeKind::RustMakeEnum { .. }
+        | BlueprintNodeKind::RustMatchEnum { .. }
+        | BlueprintNodeKind::RustMakeTuple
+        | BlueprintNodeKind::RustBreakTuple => Color32::from_rgb(28, 138, 102),
+        BlueprintNodeKind::RustBorrowRef { .. }
+        | BlueprintNodeKind::RustBorrowMut { .. }
+        | BlueprintNodeKind::RustCloneValue
+        | BlueprintNodeKind::RustMoveValue { .. }
+        | BlueprintNodeKind::RustCallTraitMethod { .. }
+        | BlueprintNodeKind::RustImplementsTrait { .. }
+        | BlueprintNodeKind::RustGenericCast { .. } => Color32::from_rgb(168, 128, 34),
+        BlueprintNodeKind::RustForEach { .. }
+        | BlueprintNodeKind::RustVecPop { .. }
+        | BlueprintNodeKind::RustVecRemove { .. }
+        | BlueprintNodeKind::RustVecContains { .. }
+        | BlueprintNodeKind::RustVecFilterGt { .. }
+        | BlueprintNodeKind::RustVecMapScale { .. }
+        | BlueprintNodeKind::RustMapInsert { .. }
+        | BlueprintNodeKind::RustMapGet { .. }
+        | BlueprintNodeKind::RustMapRemove { .. }
+        | BlueprintNodeKind::RustMapContainsKey { .. }
+        | BlueprintNodeKind::RustMapLen { .. } => Color32::from_rgb(112, 68, 186),
+        BlueprintNodeKind::BitAnd
+        | BlueprintNodeKind::BitOr
+        | BlueprintNodeKind::BitXor
+        | BlueprintNodeKind::BitNot
+        | BlueprintNodeKind::BitShl
+        | BlueprintNodeKind::BitShr
+        | BlueprintNodeKind::MathSqrt
+        | BlueprintNodeKind::MathFloor
+        | BlueprintNodeKind::MathCeil
+        | BlueprintNodeKind::MathRound
+        | BlueprintNodeKind::MathTan
+        | BlueprintNodeKind::MathAtan2
+        | BlueprintNodeKind::MathSignum
+        | BlueprintNodeKind::MathDegToRad
+        | BlueprintNodeKind::MathRadToDeg
+        | BlueprintNodeKind::MathSmoothStep
+        | BlueprintNodeKind::Vec3Dot
+        | BlueprintNodeKind::Vec3Cross
+        | BlueprintNodeKind::Vec3Length
+        | BlueprintNodeKind::Vec3Reflect
+        | BlueprintNodeKind::Vec3Project
+        | BlueprintNodeKind::QuatFromEuler
+        | BlueprintNodeKind::QuatMultiply
+        | BlueprintNodeKind::QuatSlerp
+        | BlueprintNodeKind::QuatRotateVec3 => Color32::from_rgb(56, 128, 52),
         _ => Color32::from_rgb(38, 86, 148),
     }
 }
@@ -225,5 +295,347 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Level & Save", "Load Game Slot", BlueprintNodeKind::LoadGameSlot { slot_name: "slot1".into() }),
         ("Level & Save", "Set Persistence Flag", BlueprintNodeKind::SetPersistenceFlag { key: "door_unlocked".into(), value: json!(true) }),
         ("Hooks", "Fire Engine Hook", BlueprintNodeKind::FireHook { hook_name: "custom.event".into(), payload: json!({}) }),
+        // === FULL RUST LANGUAGE PALETTE ===
+        ("Rust | Option & Result", "Some(T) — Wrap Option", BlueprintNodeKind::RustOptionSome),
+        ("Rust | Option & Result", "None — Empty Option", BlueprintNodeKind::RustOptionNone),
+        ("Rust | Option & Result", "Option::is_some", BlueprintNodeKind::RustOptionIsSome),
+        ("Rust | Option & Result", "Option::unwrap_or", BlueprintNodeKind::RustOptionUnwrapOr),
+        ("Rust | Option & Result", "Ok(T) — Wrap Result", BlueprintNodeKind::RustResultOk),
+        ("Rust | Option & Result", "Err(E) — Error Result", BlueprintNodeKind::RustResultErr),
+        ("Rust | Option & Result", "Result::is_ok", BlueprintNodeKind::RustResultIsOk),
+        ("Rust | Option & Result", "Try (?) Propagate Option / Result", BlueprintNodeKind::RustTryPropagate),
+        ("Rust | Struct, Enum & Match", "Make Struct", BlueprintNodeKind::RustMakeStruct { struct_name: "ItemData".into(), field_a: "id".into(), field_b: "value".into() }),
+        ("Rust | Struct, Enum & Match", "Break Struct (Get Field)", BlueprintNodeKind::RustBreakStruct { struct_name: "ItemData".into(), field: "value".into() }),
+        ("Rust | Struct, Enum & Match", "Make Enum Variant", BlueprintNodeKind::RustMakeEnum { enum_name: "DamageType".into(), variant: "Physical".into() }),
+        ("Rust | Struct, Enum & Match", "Match Enum (Exhaustive)", BlueprintNodeKind::RustMatchEnum { enum_name: "DamageType".into(), arm_a: "Physical".into(), arm_b: "Fire".into(), arm_c: "Poison".into() }),
+        ("Rust | Struct, Enum & Match", "Make Tuple (A, B)", BlueprintNodeKind::RustMakeTuple),
+        ("Rust | Struct, Enum & Match", "Break Tuple (0, 1)", BlueprintNodeKind::RustBreakTuple),
+        ("Rust | Ownership & Borrowing", "Borrow Immutable (&T)", BlueprintNodeKind::RustBorrowRef { var_name: "Score".into() }),
+        ("Rust | Ownership & Borrowing", "Borrow Mutable (&mut T)", BlueprintNodeKind::RustBorrowMut { var_name: "Score".into() }),
+        ("Rust | Ownership & Borrowing", "Clone Value (.clone())", BlueprintNodeKind::RustCloneValue),
+        ("Rust | Ownership & Borrowing", "Move Ownership (from -> to)", BlueprintNodeKind::RustMoveValue { from_var: "TempItem".into(), to_var: "EquippedItem".into() }),
+        ("Rust | Traits & Generics", "Call Trait / Interface Method", BlueprintNodeKind::RustCallTraitMethod { trait_name: "IDamageable".into(), method_name: "apply_damage".into() }),
+        ("Rust | Traits & Generics", "Implements Trait (where T: Trait)", BlueprintNodeKind::RustImplementsTrait { trait_name: "IDamageable".into() }),
+        ("Rust | Traits & Generics", "Generic Cast (as / TryInto<T>)", BlueprintNodeKind::RustGenericCast { target_type: "f32".into() }),
+        ("Rust | Iterators & Vec", "For Each (iter())", BlueprintNodeKind::RustForEach { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::pop", BlueprintNodeKind::RustVecPop { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::remove (Index)", BlueprintNodeKind::RustVecRemove { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Vec::contains", BlueprintNodeKind::RustVecContains { array_var: "Inventory".into() }),
+        ("Rust | Iterators & Vec", "Iter::filter (> threshold)", BlueprintNodeKind::RustVecFilterGt { array_var: "Values".into(), threshold: 0.0 }),
+        ("Rust | Iterators & Vec", "Iter::map (* factor)", BlueprintNodeKind::RustVecMapScale { array_var: "Values".into(), factor: 2.0 }),
+        ("Rust | Iterators & Vec", "Loop Break", BlueprintNodeKind::RustLoopBreak),
+        ("Rust | Iterators & Vec", "Loop Continue", BlueprintNodeKind::RustLoopContinue),
+        ("Rust | HashMap", "HashMap::insert", BlueprintNodeKind::RustMapInsert { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::get -> Option<V>", BlueprintNodeKind::RustMapGet { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::remove", BlueprintNodeKind::RustMapRemove { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::contains_key", BlueprintNodeKind::RustMapContainsKey { map_var: "StatsMap".into() }),
+        ("Rust | HashMap", "HashMap::len", BlueprintNodeKind::RustMapLen { map_var: "StatsMap".into() }),
+        ("Rust | Bitwise & Math+", "Bitwise AND (A & B)", BlueprintNodeKind::BitAnd),
+        ("Rust | Bitwise & Math+", "Bitwise OR (A | B)", BlueprintNodeKind::BitOr),
+        ("Rust | Bitwise & Math+", "Bitwise XOR (A ^ B)", BlueprintNodeKind::BitXor),
+        ("Rust | Bitwise & Math+", "Bitwise NOT (!A)", BlueprintNodeKind::BitNot),
+        ("Rust | Bitwise & Math+", "Shift Left (A << B)", BlueprintNodeKind::BitShl),
+        ("Rust | Bitwise & Math+", "Shift Right (A >> B)", BlueprintNodeKind::BitShr),
+        ("Rust | Bitwise & Math+", "Sqrt (√A)", BlueprintNodeKind::MathSqrt),
+        ("Rust | Bitwise & Math+", "Floor", BlueprintNodeKind::MathFloor),
+        ("Rust | Bitwise & Math+", "Ceil", BlueprintNodeKind::MathCeil),
+        ("Rust | Bitwise & Math+", "Round", BlueprintNodeKind::MathRound),
+        ("Rust | Bitwise & Math+", "Tan (Radians)", BlueprintNodeKind::MathTan),
+        ("Rust | Bitwise & Math+", "Atan2 (Y, X)", BlueprintNodeKind::MathAtan2),
+        ("Rust | Bitwise & Math+", "Signum", BlueprintNodeKind::MathSignum),
+        ("Rust | Bitwise & Math+", "Degrees -> Radians", BlueprintNodeKind::MathDegToRad),
+        ("Rust | Bitwise & Math+", "Radians -> Degrees", BlueprintNodeKind::MathRadToDeg),
+        ("Rust | Bitwise & Math+", "SmoothStep", BlueprintNodeKind::MathSmoothStep),
+        ("Rust | Vector3 & Quat", "Vec3 Dot Product", BlueprintNodeKind::Vec3Dot),
+        ("Rust | Vector3 & Quat", "Vec3 Cross Product", BlueprintNodeKind::Vec3Cross),
+        ("Rust | Vector3 & Quat", "Vec3 Length", BlueprintNodeKind::Vec3Length),
+        ("Rust | Vector3 & Quat", "Vec3 Reflect", BlueprintNodeKind::Vec3Reflect),
+        ("Rust | Vector3 & Quat", "Vec3 Project", BlueprintNodeKind::Vec3Project),
+        ("Rust | Vector3 & Quat", "Quat::from_euler", BlueprintNodeKind::QuatFromEuler),
+        ("Rust | Vector3 & Quat", "Quat Multiply (Q1 * Q2)", BlueprintNodeKind::QuatMultiply),
+        ("Rust | Vector3 & Quat", "Quat Slerp", BlueprintNodeKind::QuatSlerp),
+        ("Rust | Vector3 & Quat", "Quat Rotate Vec3", BlueprintNodeKind::QuatRotateVec3),
+        ("Rust | String+", "String::len", BlueprintNodeKind::StringLen),
+        ("Rust | String+", "String::split", BlueprintNodeKind::StringSplit { delimiter: ",".into() }),
+        ("Rust | String+", "String::replace", BlueprintNodeKind::StringReplace { from: "old".into(), to: "new".into() }),
+        ("Rust | String+", "String::to_lowercase", BlueprintNodeKind::StringToLower),
+        ("Rust | String+", "String::to_uppercase", BlueprintNodeKind::StringToUpper),
+        ("Rust | String+", "String::trim", BlueprintNodeKind::StringTrim),
+        ("Rust | String+", "format!(\"{}\", arg)", BlueprintNodeKind::StringFormat),
+        ("Engine | Camera & Cinematic", "Set Camera FOV", BlueprintNodeKind::SetCameraFov { fov_deg: 65.0 }),
+        ("Engine | Camera & Cinematic", "Blend To Virtual Camera", BlueprintNodeKind::BlendToVirtualCamera { camera_name: "Cam_Boss".into(), blend_s: 0.75 }),
+        ("Engine | Camera & Cinematic", "Play Cinematic Sequence", BlueprintNodeKind::PlayCinematicSequence { sequence_name: "IntroCutscene".into() }),
+        ("Engine | Weather & Materials", "Set Weather Preset", BlueprintNodeKind::SetWeatherPreset { preset: "Thunderstorm".into() }),
+        ("Engine | Weather & Materials", "Set Time of Day (Hour)", BlueprintNodeKind::SetTimeOfDay { hour: 18.5 }),
+        ("Engine | Weather & Materials", "Sample 3D Wind Field", BlueprintNodeKind::SampleWindAt),
+        ("Engine | Weather & Materials", "Set Surface Wetness", BlueprintNodeKind::SetSurfaceWetness { entity_name: "Road_01".into(), wetness: 0.9 }),
+        ("Engine | Audio & Destruction", "Play Spatial 3D Sound", BlueprintNodeKind::PlaySpatialSound { cue_id: "SFX_Impact_Metal".into() }),
+        ("Engine | Audio & Destruction", "Set Acoustic Portal Openness", BlueprintNodeKind::SetAcousticPortal { portal_name: "WindowA".into(), openness: 1.0 }),
+        ("Engine | Audio & Destruction", "Trigger Voronoi Fracture", BlueprintNodeKind::TriggerFracture { entity_name: "GlassWindow".into(), energy_j: 250.0 }),
+        ("Engine | Niagara VFX", "Niagara Spawn At Location", BlueprintNodeKind::NiagaraSpawnAtLocation { system_name: "NS_Brazier_CinematicFire".into(), location: [0.0, 1.0, 0.0], scale: 1.0, tag: "VFX_01".into() }),
+        ("Engine | Niagara VFX", "Niagara Set User Param", BlueprintNodeKind::NiagaraSetUserParam { instance_tag: "VFX_01".into(), param_name: "SpawnRate".into(), value: 120.0 }),
+        ("Engine | Niagara VFX", "Niagara Trigger Surface Impact", BlueprintNodeKind::NiagaraTriggerSurfaceImpact { surface: "Metal".into(), location: [0.0, 1.0, 0.0], intensity: 1.0 }),
+        ("Engine | Animation Blueprint", "ABP Link Anim Layer", BlueprintNodeKind::AbpLinkAnimLayer { layer_name: "PistolLayer".into(), blend_time: 0.2 }),
+        ("Engine | Animation Blueprint", "ABP Play Montage", BlueprintNodeKind::AbpPlayMontage { montage_name: "Reload".into(), slot: "UpperBody".into(), blend_in: 0.15, blend_out: 0.2 }),
+        ("Engine | Input & Time", "Get Input Axis", BlueprintNodeKind::GetInputAxis { axis_name: "MoveForward".into() }),
+        ("Engine | Input & Time", "Is Key Down", BlueprintNodeKind::IsKeyDown { key: "Space".into() }),
+        ("Engine | Input & Time", "Set Time Dilation (Slow-Mo)", BlueprintNodeKind::SetTimeDilation { scale: 0.35 }),
+        ("Engine | Input & Time", "Get Delta Time (dt)", BlueprintNodeKind::GetDeltaTime),
+        ("Engine | Input & Time", "Get Game Time (s)", BlueprintNodeKind::GetGameTime),
+        // === PRE-RENDERED BACKGROUNDS & FIXED CAMERAS (RE GC STYLE) ===
+        ("Pre-Rendered & Fixed Camera", "Event On Camera Zone Changed", BlueprintNodeKind::EventOnCameraZoneChanged),
+        ("Pre-Rendered & Fixed Camera", "Set Pre-Rendered Mode (On/Off)", BlueprintNodeKind::SetPreRenderedMode { enabled: true }),
+        ("Pre-Rendered & Fixed Camera", "Set Pre-Rendered Plate & Depth Mask", BlueprintNodeKind::SetPreRenderedPlate { plate_path: "assets/prerendered/victorian_library/cam01_entry.png".into(), depth_mask_path: String::new() }),
+        ("Pre-Rendered & Fixed Camera", "Add Fixed Camera Trigger Zone", BlueprintNodeKind::AddFixedCameraZone { zone_id: "cam_custom_01".into(), plate_path: "assets/prerendered/victorian_library/cam01_entry.png".into(), fov_deg: 44.0 }),
+        ("Pre-Rendered & Fixed Camera", "Set Fixed Camera Transform & FOV", BlueprintNodeKind::SetFixedCamera { fov_deg: 44.0 }),
+        ("Pre-Rendered & Fixed Camera", "Get Active Camera Zone ID", BlueprintNodeKind::GetActiveCameraZone),
+        ("Pre-Rendered & Fixed Camera", "Is Player In Camera Zone", BlueprintNodeKind::IsPlayerInCameraZone { zone_id: "cam01_entry".into() }),
+        ("Pre-Rendered & Fixed Camera", "Set Shadow-Catcher Opacity", BlueprintNodeKind::SetShadowCatcherOpacity { opacity: 0.80 }),
+        ("Pre-Rendered & Fixed Camera", "Set Zone Light Flicker (Lantern/Fire)", BlueprintNodeKind::SetZoneLightFlicker { light_name: "PointLight_Lantern".into(), speed: 6.5, amount: 0.16 }),
+        ("Pre-Rendered & Fixed Camera", "Trigger Fixed Camera Cut", BlueprintNodeKind::TriggerCameraCut { zone_id: "cam02_fireplace".into(), fade_s: 0.0 }),
+        // === BLUEPRINT INTERFACES (UE5 BPI) & CLASS HIERARCHY ===
+        ("Interfaces & Class Casting", "Event On Interface Message (BPI)", BlueprintNodeKind::EventOnInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into() }),
+        ("Interfaces & Class Casting", "Send Interface Message (Decoupled)", BlueprintNodeKind::SendInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into(), target_entity: "Locked_Mansion_Door".into() }),
+        ("Interfaces & Class Casting", "Does Implement Interface?", BlueprintNodeKind::DoesImplementInterface { interface_name: "BPI_Interactable".into(), target_entity: "Locked_Mansion_Door".into() }),
+        ("Interfaces & Class Casting", "Cast To Class (Hierarchy Check)", BlueprintNodeKind::CastToClass { target_class: "Character".into(), target_entity: "Remy_Player".into() }),
+        // === RUST GAME-DEV OPTIMIZED NODES (AI, COMBAT, MOVEMENT, LOOT, TAGS) ===
+        ("Rust | Game-Dev (AI & Combat)", "Find Nearest Actor By Tag", BlueprintNodeKind::GameFindNearestActorByTag { tag: "Enemy".into() }),
+        ("Rust | Game-Dev (AI & Combat)", "Check Line of Sight / Range", BlueprintNodeKind::GameCheckLineOfSight { from_entity: "BP_ZombieEnemy_01".into(), to_entity: "Remy_Player".into(), max_dist: 12.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Smooth Damp Vec3 (VInterpTo)", BlueprintNodeKind::GameSmoothDampVec3 { speed: 6.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Cooldown Gate (Rate Limiter)", BlueprintNodeKind::GameCooldownGate { cooldown_s: 1.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Weighted Random Choice (Loot/AI)", BlueprintNodeKind::GameWeightedRandom),
+        ("Rust | Game-Dev (AI & Combat)", "Apply Armor & Crit Damage", BlueprintNodeKind::GameApplyArmorDamage { armor_pct: 0.25 }),
+        ("Rust | Game-Dev (AI & Combat)", "Predict Projectile Intercept Pos", BlueprintNodeKind::GamePredictInterceptPos { projectile_speed: 25.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Has Gameplay Tag?", BlueprintNodeKind::GameHasGameplayTag { entity_name: "Remy_Player".into(), tag: "Player".into() }),
     ]
+}
+
+/// Concise Italian hover-balloon tooltip explaining what each Blueprint / Rust node does.
+pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
+    use BlueprintNodeKind::*;
+    match kind {
+        // Events
+        EventBeginPlay => "Evento eseguito una sola volta all'avvio del livello o quando l'Actor viene spawnato.",
+        EventTick => "Evento eseguito a ogni frame; fornisce il Delta Time (dt) trascorso dall'ultimo frame.",
+        EventInputKey { .. } => "Si attiva quando il giocatore preme il tasto configurato (es. E, Space, F).",
+        EventOnOverlap { .. } => "Si attiva quando un'entità con il tag indicato entra nel volume di trigger.",
+        EventTimer { .. } => "Esegue periodicamente il ramo di uscita all'intervallo in secondi impostato.",
+        EventOnHook { .. } => "Ascolta un hook globale dell'engine (stile WordPress, es. physics.impact).",
+        EventCustom { .. } => "Definisce un evento personalizzato richiamabile da altri nodi o Event Dispatcher.",
+        CallCustomEvent { .. } => "Invoca un Custom Event definito in questo Blueprint.",
+
+        // Flow Control
+        Branch => "Controllo condizionale (if / else): esegue True o False in base al pin Condition.",
+        Sequence { .. } => "Esegue in ordine sequenziale i rami Then 0, Then 1, Then 2...",
+        ForLoop { .. } => "Ripete Loop Body per ogni indice intero da Start a End, poi esegue Completed.",
+        WhileLoop { .. } => "Continua a eseguire Loop Body finché Condition resta True (con limite anti-freeze).",
+        FlipFlop => "Alterna automaticamente tra uscita A e uscita B a ogni attivazione.",
+        DoOnce => "Esegue il ramo di uscita una sola volta finché non viene resettato.",
+        Gate { .. } => "Cancello di flusso: lascia passare l'esecuzione solo quando è aperto (Open/Close/Toggle).",
+        SwitchOnInt => "Dirama l'esecuzione su Case 0, Case 1, Case 2 o Default in base a un intero.",
+        SwitchOnString { .. } => "Dirama l'esecuzione confrontando una stringa con i casi configurati.",
+        Select => "Operatore ternario: restituisce A se Condition è True, altrimenti B.",
+        Delay { .. } => "Attende il numero di secondi indicato prima di proseguire sul ramo di uscita.",
+
+        // Variables & Arrays
+        ConstFloat(_) => "Valore costante in virgola mobile (f32 / f64).",
+        ConstInt(_) => "Valore costante intero (i64).",
+        ConstBool(_) => "Valore costante booleano (true / false).",
+        ConstString(_) => "Testo costante (String).",
+        ConstVec3(_) => "Vettore 3D costante (X, Y, Z).",
+        GetVariable { .. } => "Legge il valore corrente della variabile selezionata.",
+        SetVariable { .. } => "Assegna un nuovo valore alla variabile selezionata.",
+        IncrementVar { .. } => "Incrementa una variabile numerica del delta indicato (+=).",
+        ArrayPush { .. } => "Aggiunge un elemento in coda a un Vec / Array.",
+        ArrayGet { .. } => "Legge l'elemento di un Vec / Array all'indice specificato.",
+        ArrayLength { .. } => "Restituisce il numero totale di elementi presenti nell'Array.",
+        ArrayClear { .. } => "Svuota completamente tutti gli elementi dell'Array.",
+
+        // Math, Logic, Vec3, String
+        MathAdd => "Somma due numeri (A + B).",
+        MathSub => "Sottrae B da A (A - B).",
+        MathMul => "Moltiplica due numeri (A * B).",
+        MathDiv => "Divide A per B (protetto contro divisione per zero).",
+        MathMod => "Resto della divisione intera / modulo (A % B).",
+        MathAbs => "Valore assoluto |A|.",
+        MathSin => "Seno trigonometrico di un angolo in radianti.",
+        MathCos => "Coseno trigonometrico di un angolo in radianti.",
+        MathPow => "Elevamento a potenza (A ^ B).",
+        MathMin => "Restituisce il minore tra A e B.",
+        MathMax => "Restituisce il maggiore tra A e B.",
+        MathLerp => "Interpolazione lineare tra A e B in base ad Alpha (0..1).",
+        MathClamp { .. } => "Limita un valore numerico nell'intervallo [Min, Max].",
+        RandomFloat { .. } => "Genera un numero decimale casuale nell'intervallo indicato.",
+        RandomInt { .. } => "Genera un numero intero casuale nell'intervallo indicato.",
+        CompareGreater => "Restituisce true se A > B.",
+        CompareLess => "Restituisce true se A < B.",
+        CompareGreaterEq => "Restituisce true se A >= B.",
+        CompareLessEq => "Restituisce true se A <= B.",
+        CompareEqual => "Restituisce true se A == B.",
+        CompareNotEqual => "Restituisce true se A != B.",
+        LogicAnd => "AND logico: true solo se entrambi A e B sono true.",
+        LogicOr => "OR logico: true se almeno uno tra A e B è true.",
+        LogicXor => "XOR logico: true se A e B sono diversi.",
+        LogicNot => "Negazione logica (!A): inverte true e false.",
+        MakeVec3 => "Costruisce un vettore 3D a partire dalle componenti X, Y, Z.",
+        BreakVec3 => "Separa un vettore 3D nelle sue tre componenti X, Y, Z.",
+        Vec3Add => "Somma due vettori 3D componente per componente.",
+        Vec3Sub => "Sottrae due vettori 3D (A - B).",
+        Vec3Scale => "Moltiplica un vettore 3D per uno scalare float.",
+        Vec3Normalize => "Normalizza un vettore 3D a lunghezza unitaria (1.0).",
+        Vec3Distance => "Calcola la distanza euclidea in metri tra due punti 3D.",
+        Vec3Lerp => "Interpola linearmente tra due vettori 3D.",
+        StringAppend => "Concatena due stringhe (A + B).",
+        StringContains => "Verifica se una stringa contiene la sottostringa cercata.",
+        ToString => "Converte qualsiasi valore (numero, bool, vettore) in testo String.",
+
+        // Actor, Gameplay, Physics, AI, UI, Save, Hooks
+        PrintLog { .. } => "Stampa un messaggio nell'Output Log dell'Editor per debug rapido.",
+        SpawnEntity { .. } => "Crea (spawna) un nuovo Actor 3D nel mondo con mesh, materiale e posizione.",
+        SpawnPrefab { .. } => "Istanzia un Prefab salvato nella posizione 3D indicata.",
+        DestroyEntity { .. } => "Rimuove permanentemente l'entità indicata dalla scena.",
+        GetActorLocation { .. } => "Legge la posizione 3D (Vec3) dell'Actor specificato.",
+        GetDistance { .. } => "Calcola la distanza in metri tra due Actor nella scena.",
+        MoveEntity { .. } => "Sposta l'Actor aggiungendo un offset 3D alla sua posizione attuale.",
+        SetEntityPosition { .. } => "Imposta direttamente le coordinate 3D assolute di un Actor.",
+        RotateEntityYaw { .. } => "Ruota l'Actor attorno all'asse verticale Y (gradi al secondo).",
+        SetActorScale { .. } => "Modifica la scala 3D (X, Y, Z) dell'Actor.",
+        LookAtTarget { .. } => "Orienta l'Actor in modo che guardi verso l'Actor bersaglio.",
+        SetEntityMaterial { .. } => "Cambia dinamicamente il materiale PBR di un Actor a runtime.",
+        SetEntityActive { .. } => "Attiva o nasconde (visibilità/esecuzione) un Actor nella scena.",
+        ApplyDamage { .. } => "Infligge danno numerico a un bersaglio attivando gli hook di combattimento.",
+        CameraShake { .. } => "Applica una scossa cinematica alla camera (es. esplosioni o impatti).",
+        NotifyQuestEvent { .. } => "Notifica un progresso al sistema Quest/Missioni.",
+        AddPhysicsImpulse { .. } => "Applica un impulso fisico istantaneo (Rapier3D) al corpo rigido.",
+        PlayAnimation { .. } => "Avvia uno stato o clip di animazione scheletrica sull'Actor.",
+        LineTraceByChannel { .. } => "Esegue un Raycast 3D dal personaggio e salva l'Actor colpito e la distanza.",
+        MoveNpcTo { .. } => "Muove un NPC verso la destinazione 3D usando la navigazione A*.",
+        SetHudText { .. } => "Aggiorna il testo di un widget UMG nell'HUD in tempo reale.",
+        PlaySoundSurface { .. } => "Riproduce un suono procedurale/campionato basato sul materiale fisico.",
+        OpenLevel { .. } => "Carica e apre un altro livello del progetto.",
+        SaveGameSlot { .. } => "Salva lo stato persistente del gioco nello slot indicato.",
+        LoadGameSlot { .. } => "Carica lo stato salvato dallo slot indicato.",
+        SetPersistenceFlag { .. } => "Salva un flag persistente tra livelli (es. porte sbloccate, chiavi).",
+        FireHook { .. } => "Emette un hook personalizzato globale ascoltabile da altri Blueprint o plugin.",
+        NiagaraSpawnAtLocation { .. } => "Spawna un sistema di particelle Niagara VFX nella posizione 3D scelta.",
+        NiagaraSetUserParam { .. } => "Modifica a runtime un parametro di un effetto Niagara attivo.",
+        NiagaraTriggerSurfaceImpact { .. } => "Attiva particelle d'impatto coerenti col materiale della superficie.",
+        AbpLinkAnimLayer { .. } => "Collega dinamicamente un Animation Layer all'AnimBlueprint del personaggio.",
+        AbpPlayMontage { .. } => "Riproduce un Animation Montage su uno slot specifico (es. UpperBody).",
+        FunctionEntry { .. } => "Punto di ingresso di una Funzione Blueprint riutilizzabile.",
+        FunctionReturn => "Termina la funzione e restituisce il valore di uscita.",
+        CallFunction { .. } => "Chiama una Funzione definita in questo Blueprint.",
+        MacroEntry { .. } => "Punto di ingresso di una Macro Blueprint espandibile.",
+        MacroOutput => "Punto di uscita di una Macro Blueprint.",
+        CallMacro { .. } => "Espande ed esegue una Macro definita in questo Blueprint.",
+        CallDispatcher { .. } => "Notifica tutti gli ascoltatori registrati su questo Event Dispatcher.",
+
+        // === FULL RUST LANGUAGE TOOLTIPS ===
+        RustOptionSome => "Rust Option::Some(T) — Incapsula un valore presente in modo sicuro (zero null pointer).",
+        RustOptionNone => "Rust Option::None — Rappresenta l'assenza esplicita di un valore.",
+        RustOptionIsSome => "Rust Option::is_some() — Restituisce true se l'Option contiene un valore Some(T).",
+        RustOptionUnwrapOr => "Rust Option::unwrap_or(default) — Estrae il valore se Some, altrimenti usa il fallback senza panic.",
+        RustResultOk => "Rust Result::Ok(T) — Incapsula il risultato valido di un'operazione fallibile.",
+        RustResultErr => "Rust Result::Err(E) — Incapsula un errore tipizzato da gestire senza crash.",
+        RustResultIsOk => "Rust Result::is_ok() — Restituisce true se il Result è Ok(T).",
+        RustTryPropagate => "Operatore Rust `?` — Se Some/Ok prosegue su Ok/Some con il valore; se None/Err esce pulito su Err/None senza panic.",
+        RustMakeStruct { .. } => "Costruisce una struct Rust tipizzata combinando i suoi campi.",
+        RustBreakStruct { .. } => "Estrae un campo specifico da una struct Rust.",
+        RustMakeEnum { .. } => "Costruisce una variante di un enum Rust con eventuale payload associato.",
+        RustMatchEnum { .. } => "Rust `match` esaustivo: smista il flusso sul braccio della variante corrispondente (o `_ Default`) esponendo il payload.",
+        RustMakeTuple => "Crea una tupla Rust (A, B) raggruppando due valori di tipo qualsiasi.",
+        RustBreakTuple => "Destruttura una tupla Rust (A, B) nei suoi elementi 0 e 1.",
+        RustBorrowRef { .. } => "Prestito immutabile Rust (`&T`): legge una variabile senza spostarne l'ownership.",
+        RustBorrowMut { .. } => "Prestito mutabile esclusivo Rust (`&mut T`): modifica in sicurezza una variabile sul posto.",
+        RustCloneValue => "Rust `.clone()` — Crea una copia esplicita di un valore non-Copy (es. String o Vec).",
+        RustMoveValue { .. } => "Trasferisce esplicitamente l'ownership (Move) di una variabile in un'altra.",
+        RustCallTraitMethod { .. } => "Invoca un metodo di un `trait` Rust / Blueprint Interface su un bersaglio disaccoppiato.",
+        RustImplementsTrait { .. } => "Verifica se un'entità o tipo implementa il `trait` / interfaccia richiesta.",
+        RustGenericCast { .. } => "Conversione di tipo generica Rust (`as` / `TryInto<T>`).",
+        RustForEach { .. } => "Iteratore Rust `for item in vec.iter()`: esegue Loop Body per ogni elemento e poi Completed.",
+        RustVecPop { .. } => "Rust `Vec::pop()` — Rimuove e restituisce l'ultimo elemento del vettore come Option<T>.",
+        RustVecRemove { .. } => "Rust `Vec::remove(index)` — Rimuove l'elemento all'indice specificato.",
+        RustVecContains { .. } => "Rust `Vec::contains(&item)` — Verifica se l'elemento è presente nel Vec.",
+        RustVecFilterGt { .. } => "Iteratore funzionale `.iter().filter(|x| x > threshold)` — Filtra gli elementi del Vec.",
+        RustVecMapScale { .. } => "Iteratore funzionale `.iter().map(|x| x * factor)` — Trasforma ogni elemento del Vec.",
+        RustMapInsert { .. } => "Rust `HashMap::insert(k, v)` — Inserisce o aggiorna una coppia chiave-valore.",
+        RustMapGet { .. } => "Rust `HashMap::get(&k)` — Cerca una chiave e restituisce `Option<V>`.",
+        RustMapRemove { .. } => "Rust `HashMap::remove(&k)` — Rimuove una chiave dalla HashMap.",
+        RustMapContainsKey { .. } => "Rust `HashMap::contains_key(&k)` — Verifica se la chiave esiste nella HashMap.",
+        RustMapLen { .. } => "Rust `HashMap::len()` — Numero di elementi presenti nella HashMap.",
+        RustLoopBreak => "Rust `break` — Interrompe immediatamente il ciclo corrente.",
+        RustLoopContinue => "Rust `continue` — Salta all'iterazione successiva del ciclo corrente.",
+        BitAnd => "Operatore bitwise AND (`a & b`) su interi.",
+        BitOr => "Operatore bitwise OR (`a | b`) su interi (utile per bitmask/flag).",
+        BitXor => "Operatore bitwise XOR (`a ^ b`) su interi.",
+        BitNot => "Operatore bitwise NOT (`!a`) su interi.",
+        BitShl => "Shift bit a sinistra (`a << b`).",
+        BitShr => "Shift bit a destra (`a >> b`).",
+        MathSqrt => "Radice quadrata `sqrt(a)` (protetta per valori negativi).",
+        MathFloor => "Arrotonda per difetto all'intero inferiore `floor(a)`.",
+        MathCeil => "Arrotonda per eccesso all'intero superiore `ceil(a)`.",
+        MathRound => "Arrotonda all'intero più vicino `round(a)`.",
+        MathTan => "Tangente trigonometrica `tan(rad)`.",
+        MathAtan2 => "Arcotangente a due argomenti `atan2(y, x)` per calcolare angoli direzionali.",
+        MathSignum => "Restituisce il segno del numero (-1.0 o +1.0).",
+        MathDegToRad => "Converte un angolo da gradi a radianti.",
+        MathRadToDeg => "Converte un angolo da radianti a gradi.",
+        MathSmoothStep => "Curva morbida Hermite `smoothstep(edge0, edge1, x)` in 0..1.",
+        Vec3Dot => "Prodotto scalare `dot(A, B)` tra due vettori 3D (allineamento / angolo).",
+        Vec3Cross => "Prodotto vettoriale `cross(A, B)` per calcolare un vettore perpendicolare.",
+        Vec3Length => "Lunghezza (modulo) di un vettore 3D.",
+        Vec3Reflect => "Riflette un vettore A rispetto a una normale N (rimbalzi/proiettili).",
+        Vec3Project => "Proietta il vettore A lungo la direzione del vettore B.",
+        QuatFromEuler => "Crea un quaternione di rotazione 3D da angoli Yaw/Pitch/Roll (gradi).",
+        QuatMultiply => "Combina due rotazioni quaternione (`Q1 * Q2`).",
+        QuatSlerp => "Interpolazione sferica fluida (`slerp`) tra due quaternioni.",
+        QuatRotateVec3 => "Ruota un vettore 3D applicando un quaternione.",
+        StringLen => "Restituisce il numero di caratteri della stringa.",
+        StringSplit { .. } => "Divide una stringa in un `Vec<String>` usando il delimitatore.",
+        StringReplace { .. } => "Sostituisce tutte le occorrenze di un testo dentro la stringa.",
+        StringToLower => "Converte la stringa tutta in minuscolo.",
+        StringToUpper => "Converte la stringa tutta in MAIUSCOLO.",
+        StringTrim => "Rimuove gli spazi vuoti iniziali e finali dalla stringa.",
+        StringFormat => "Formatta una stringa sostituendo `{}` con il valore passato (stile `format!`).",
+        SetCameraFov { .. } => "Cambia il campo visivo (FOV in gradi) della camera attiva.",
+        BlendToVirtualCamera { .. } => "Effettua un blend cinematografico fluido verso una Virtual Camera.",
+        PlayCinematicSequence { .. } => "Avvia la riproduzione di una Cinematic Sequence multi-track.",
+        SetWeatherPreset { .. } => "Cambia dinamicamente il meteo (Clear, Thunderstorm, Snow, Fog, Sandstorm).",
+        SetTimeOfDay { .. } => "Imposta l'ora del giorno (0..24h) nel ciclo astronomico Sole/Luna.",
+        SampleWindAt => "Interroga il vettore del vento 3D (m/s) in una coordinata del mondo.",
+        SetSurfaceWetness { .. } => "Modifica il grado di bagnato/pozzanghere di una superficie reattiva (0..1).",
+        PlaySpatialSound { .. } => "Riproduce un suono 3D spazializzato con riverbero e portali acustici.",
+        SetAcousticPortal { .. } => "Apre o chiude dinamicamente un portale acustico (porta/finestra).",
+        TriggerFracture { .. } => "Attiva una frattura Voronoi / distruzione fisica sull'entità bersaglio.",
+        GetInputAxis { .. } => "Legge il valore di un asse di input (-1..1, es. MoveForward / Turn).",
+        IsKeyDown { .. } => "Verifica se un tasto della tastiera è attualmente premuto.",
+        SetTimeDilation { .. } => "Modifica la velocità del tempo di gioco (es. 0.35 per slow-motion).",
+        GetDeltaTime => "Restituisce il Delta Time (`dt` in secondi) del frame corrente.",
+        GetGameTime => "Restituisce il tempo totale di gioco trascorso in secondi.",
+        // Pre-Rendered Backgrounds & Fixed Cameras
+        EventOnCameraZoneChanged => "Evento attivato automaticamente quando il giocatore entra in una nuova zona trigger di telecamera fissa.",
+        SetPreRenderedMode { .. } => "Attiva o disattiva la modalità fondali prerenderizzati 2D + Z-depth Vulkan (stile Resident Evil GameCube).",
+        SetPreRenderedPlate { .. } => "Cambia istantaneamente (0 ms via cache GPU) il fondale 2D prerenderizzato e la sua maschera di profondità.",
+        AddFixedCameraZone { .. } => "Crea e registra dinamicamente una nuova zona trigger AABB con telecamera fissa e fondale 2D dedicato.",
+        SetFixedCamera { .. } => "Imposta posizione, punto mirato (Target) e FOV della telecamera fissa attiva.",
+        GetActiveCameraZone => "Restituisce l'ID (String) della zona di telecamera fissa attualmente attiva.",
+        IsPlayerInCameraZone { .. } => "Verifica se il giocatore si trova attualmente dentro una specifica zona trigger di telecamera fissa.",
+        SetShadowCatcherOpacity { .. } => "Regola l'intensità (0.0–1.0) delle ombre dinamiche 3D proiettate sul pavimento 2D prerenderizzato.",
+        SetZoneLightFlicker { .. } => "Imposta velocità e intensità del tremolio dinamico di una luce della zona (lanterna a olio, camino, candele).",
+        TriggerCameraCut { .. } => "Forza uno stacco di telecamera immediato (o con dissolvenza) verso una specifica zona/inquadratura fissa.",
+        // Blueprint Interfaces (BPI) & Class Hierarchy
+        EventOnInterfaceMessage { .. } => "Evento interfaccia UE5 (BPI): si attiva quando qualsiasi altro Blueprint invia questo messaggio senza dipendenze dirette.",
+        SendInterfaceMessage { .. } => "Invia un messaggio Blueprint Interface (es. BPI_Interactable::OnInteract) a un Actor target senza fare Cast né creare dipendenze.",
+        DoesImplementInterface { .. } => "Verifica se un Actor o una sua classe padre nella gerarchia implementa una specifica interfaccia BPI.",
+        CastToClass { .. } => "Controlla la gerarchia delle classi (es. BP_ZombieBoss -> Character -> Actor): esegue Cast Succeeded o Cast Failed.",
+        // Rust Game-Dev Optimized Nodes
+        GameFindNearestActorByTag { .. } => "Scansiona il mondo e trova l'Actor attivo più vicino con il Tag o Classe indicato (restituisce Nome, Posizione e Distanza).",
+        GameCheckLineOfSight { .. } => "Verifica se due Actor sono entro la distanza di visione/aggro (ideale per AI nemici, torrette e stealth).",
+        GameSmoothDampVec3 { .. } => "Interpolazione esponenziale indipendente dal framerate (stile UE5 VInterpTo) per movimenti fluidi di camere, armi o piattaforme.",
+        GameCooldownGate { .. } => "Timer di ricarica integrato: lascia passare l'esecuzione su Ready solo allo scadere del cooldown (es. sparo, abilità, attacco AI).",
+        GameWeightedRandom => "Sceglie un indice casuale (0, 1 o 2) pesato in base ai 3 pesi in ingresso (perfetto per tabelle loot e scelte AI).",
+        GameApplyArmorDamage { .. } => "Calcola il danno finale agli HP combinando Danno Base, moltiplicatore Critico e riduzione Armatura (%).",
+        GamePredictInterceptPos { .. } => "Calcola il punto di mira anticipato (lead target) per colpire un bersaglio in movimento con un proiettile.",
+        GameHasGameplayTag { .. } => "Controlla se un Actor nel mondo possiede uno specifico Gameplay Tag (es. Player, Enemy, Locked, Poisoned).",
+    }
 }

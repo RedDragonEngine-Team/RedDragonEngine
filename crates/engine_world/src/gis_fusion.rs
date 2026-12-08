@@ -1026,10 +1026,10 @@ mod tests {
 
         let osm = r#"{
           "elements": [
-            {"type":"node","id":1,"lat":45.0001,"lon":12.0001},
-            {"type":"node","id":2,"lat":45.0001,"lon":12.0002},
-            {"type":"node","id":3,"lat":45.0002,"lon":12.0002},
-            {"type":"node","id":4,"lat":45.0002,"lon":12.0001},
+            {"type":"node","id":1,"lat":45.0003,"lon":12.0003},
+            {"type":"node","id":2,"lat":45.0003,"lon":12.0004},
+            {"type":"node","id":3,"lat":45.0004,"lon":12.0004},
+            {"type":"node","id":4,"lat":45.0004,"lon":12.0003},
             {"type":"node","id":5,"lat":45.00015,"lon":12.00015,"tags":{"highway":"bus_stop","name":"OSM Stop"}},
             {"type":"way","id":10,"nodes":[1,2,3,4,1],"tags":{"building":"yes","building:levels":"4","addr:street":"Via Test","addr:housenumber":"12"}},
             {"type":"way","id":20,"nodes":[1,2],"tags":{"highway":"residential","name":"Via Test","maxspeed":"30"}}

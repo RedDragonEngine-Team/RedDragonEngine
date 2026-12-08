@@ -70,3 +70,292 @@ pub fn raycast_ground(camera: &Camera, local_x: f32, local_y: f32, vp_w: f32, vp
         None
     }
 }
+
+/// Draws Unreal Engine 5-style 3D Editor Viewport visualizers in Edit Mode (hidden in PIE):
+/// - Trigger Volumes & Pre-Rendered Fixed Camera Zones (3D orange wireframe AABBs + CineCamera frustums)
+/// - PointLight / SpotLight / DirectionalLight / SkyLight billboard icons & attenuation radius spheres
+/// - Camera Actors, Level Managers, PlayerStart forward arrow, and Blueprint Actor gizmos
+pub fn draw_ue5_scene_visualizers(
+    painter: &egui::Painter,
+    camera: &Camera,
+    vp_rect: egui::Rect,
+    world: &World,
+    selected_entity: Option<EntityId>,
+    prerendered_bg: &plugin_prerendered_bg::PreRenderedBgPlugin,
+) {
+    use egui::{Align2, Color32, FontId, Pos2, Stroke, Vec2};
+    use engine_core::world::LightKind;
+
+    let proj = |p: Vec3| -> Option<Pos2> {
+        camera
+            .project_to_screen(p, vp_rect.width(), vp_rect.height())
+            .map(|[x, y]| Pos2::new(vp_rect.left() + x, vp_rect.top() + y))
+    };
+
+    let draw_box_aabb = |min_b: Vec3, max_b: Vec3, col: Color32, width: f32| {
+        let c = [
+            Vec3::new(min_b.x, min_b.y, min_b.z),
+            Vec3::new(max_b.x, min_b.y, min_b.z),
+            Vec3::new(max_b.x, max_b.y, min_b.z),
+            Vec3::new(min_b.x, max_b.y, min_b.z),
+            Vec3::new(min_b.x, min_b.y, max_b.z),
+            Vec3::new(max_b.x, min_b.y, max_b.z),
+            Vec3::new(max_b.x, max_b.y, max_b.z),
+            Vec3::new(min_b.x, max_b.y, max_b.z),
+        ];
+        for (a, b) in [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ] {
+            if let (Some(pa), Some(pb)) = (proj(c[a]), proj(c[b])) {
+                painter.line_segment([pa, pb], Stroke::new(width, col));
+            }
+        }
+    };
+
+    let draw_sphere_rings = |center: Vec3, radius: f32, col: Color32, width: f32| {
+        let segs = 24;
+        for plane in 0..3 {
+            let mut prev = None;
+            for i in 0..=segs {
+                let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                let off = match plane {
+                    0 => Vec3::new(a.cos() * radius, 0.0, a.sin() * radius),
+                    1 => Vec3::new(a.cos() * radius, a.sin() * radius, 0.0),
+                    _ => Vec3::new(0.0, a.sin() * radius, a.cos() * radius),
+                };
+                let cur = proj(center + off);
+                if let (Some(p0), Some(p1)) = (prev, cur) {
+                    painter.line_segment([p0, p1], Stroke::new(width, col));
+                }
+                prev = cur;
+            }
+        }
+    };
+
+    let draw_camera_frustum = |origin: Vec3, target: Vec3, col: Color32, label: &str| {
+        let fwd = (target - origin).normalize_or_zero();
+        if fwd.length_squared() < 1e-4 {
+            return;
+        }
+        let right = fwd.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(fwd).normalize_or_zero();
+        let len = 0.85_f32;
+        let hw = 0.42_f32;
+        let hh = 0.28_f32;
+        let tip = origin + fwd * len;
+        let f_pts = [
+            tip - right * hw - up * hh,
+            tip + right * hw - up * hh,
+            tip + right * hw + up * hh,
+            tip - right * hw + up * hh,
+        ];
+        if let Some(po) = proj(origin) {
+            painter.circle_filled(po, 4.5, col);
+            for fp in &f_pts {
+                if let Some(pf) = proj(*fp) {
+                    painter.line_segment([po, pf], Stroke::new(1.3_f32, col));
+                }
+            }
+            for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+                if let (Some(pa), Some(pb)) = (proj(f_pts[a]), proj(f_pts[b])) {
+                    painter.line_segment([pa, pb], Stroke::new(1.4_f32, col));
+                }
+            }
+            // Subtle sightline toward camera target
+            if let Some(pt) = proj(target) {
+                painter.line_segment(
+                    [po, pt],
+                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 85)),
+                );
+            }
+            painter.text(
+                po + Vec2::new(0.0, -12.0),
+                Align2::CENTER_BOTTOM,
+                label,
+                FontId::proportional(10.5),
+                col,
+            );
+        }
+    };
+
+    let draw_badge = |pos: Pos2, bg: Color32, fg: Color32, text: &str| {
+        let pill = egui::Rect::from_center_size(pos, Vec2::new((text.len() as f32 * 6.0 + 12.0).max(28.0), 17.0));
+        painter.rect_filled(pill, 4.0, bg);
+        painter.rect_stroke(pill, 4.0, Stroke::new(1.0_f32, fg));
+        painter.text(pill.center(), Align2::CENTER_CENTER, text, FontId::proportional(10.0), fg);
+    };
+
+    // 1. Pre-Rendered Fixed Camera Zones (3D Orange Trigger AABBs + Fixed CineCamera Frustums)
+    if prerendered_bg.enabled {
+        for z in &prerendered_bg.zones {
+            let is_active = prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str());
+            let box_col = if is_active {
+                Color32::from_rgba_unmultiplied(255, 195, 65, 210)
+            } else {
+                Color32::from_rgba_unmultiplied(235, 145, 48, 125)
+            };
+            let min_b = Vec3::new(z.trigger_min.x, 0.05, z.trigger_min.z);
+            let max_b = Vec3::new(z.trigger_max.x, 2.4, z.trigger_max.z);
+            draw_box_aabb(min_b, max_b, box_col, if is_active { 1.7 } else { 1.1 });
+
+            let center = (min_b + max_b) * 0.5;
+            if let Some(cp) = proj(center) {
+                draw_badge(
+                    cp,
+                    Color32::from_rgba_unmultiplied(32, 22, 10, 185),
+                    box_col,
+                    &format!("TRIGGER: {}", z.id),
+                );
+            }
+            let cam_col = if is_active {
+                Color32::from_rgb(95, 215, 255)
+            } else {
+                Color32::from_rgba_unmultiplied(110, 185, 235, 175)
+            };
+            draw_camera_frustum(z.camera_pos, z.camera_target, cam_col, &format!("CAM {}", z.id));
+        }
+    }
+
+    // 2. Scene Entity Visualizers (Triggers, Lights, Cameras, PlayerStart, Interactive Blueprints)
+    for ent in world.entities.values() {
+        if !ent.active {
+            continue;
+        }
+        let is_sel = selected_entity == Some(ent.id);
+        let pos = ent.transform.position;
+        let cls = ent.class_name.as_str();
+        let low_name = ent.name.to_lowercase();
+
+        // A. Lights (Point, Spot, Directional, SkyLight, BP_FlickeringLantern)
+        if let Some(ref lc) = ent.light {
+            let col = Color32::from_rgb(
+                (lc.color[0].clamp(0.25, 1.0) * 255.0) as u8,
+                (lc.color[1].clamp(0.25, 1.0) * 255.0) as u8,
+                (lc.color[2].clamp(0.25, 1.0) * 255.0) as u8,
+            );
+            if let Some(sp) = proj(pos) {
+                let r = if is_sel { 9.5 } else { 7.0 };
+                painter.circle_filled(sp, r + 4.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 65));
+                painter.circle_filled(sp, r, col);
+                painter.circle_stroke(sp, r + 2.0, Stroke::new(1.2_f32, Color32::WHITE));
+                // Sun/bulb rays
+                for i in 0..8 {
+                    let a = (i as f32 / 8.0) * std::f32::consts::TAU;
+                    let d = Vec2::new(a.cos(), a.sin());
+                    painter.line_segment([sp + d * (r + 3.0), sp + d * (r + 7.5)], Stroke::new(1.2_f32, col));
+                }
+                if is_sel {
+                    draw_badge(
+                        sp + Vec2::new(0.0, -20.0),
+                        Color32::from_rgba_unmultiplied(24, 20, 12, 210),
+                        col,
+                        &ent.name,
+                    );
+                }
+            }
+            match lc.kind {
+                LightKind::Point if is_sel => {
+                    draw_sphere_rings(pos, lc.radius.clamp(1.0, 14.0), Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140), 1.1);
+                }
+                LightKind::Spot => {
+                    let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
+                    let tip = pos + fwd * 2.2;
+                    if let (Some(a), Some(b)) = (proj(pos), proj(tip)) {
+                        painter.line_segment([a, b], Stroke::new(1.6_f32, col));
+                    }
+                    if is_sel {
+                        draw_sphere_rings(pos, (lc.radius * 0.5).clamp(1.0, 10.0), Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 120), 1.0);
+                    }
+                }
+                LightKind::Directional => {
+                    let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
+                    if let (Some(a), Some(b)) = (proj(pos), proj(pos + fwd * 2.5)) {
+                        painter.line_segment([a, b], Stroke::new(2.0_f32, col));
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+
+        // B. Trigger Volumes & Invisible Walls
+        if cls == "TriggerVolume" || cls == "BP_PreRenderedCameraZone" || low_name.contains("trigger") {
+            let is_wall = ent.tags.iter().any(|t| t == "InvisibleWall");
+            if is_wall && !is_sel {
+                continue;
+            }
+            let half = ent.transform.scale.abs().max(Vec3::splat(0.6)) * 0.5;
+            let col = if is_wall {
+                Color32::from_rgba_unmultiplied(72, 208, 255, 180)
+            } else if is_sel {
+                Color32::from_rgb(255, 210, 75)
+            } else {
+                Color32::from_rgba_unmultiplied(245, 162, 52, 195)
+            };
+            draw_box_aabb(pos - half, pos + half, col, if is_sel { 2.0 } else { 1.3 });
+            if let Some(sp) = proj(pos) {
+                draw_badge(
+                    sp,
+                    Color32::from_rgba_unmultiplied(28, 18, 10, 195),
+                    col,
+                    if is_wall { "COLLIDER" } else { &ent.name },
+                );
+            }
+            continue;
+        }
+
+        // C. PlayerStart (Green Direction Arrow + Badge)
+        if cls == "PlayerStart" || ent.tags.iter().any(|t| t == "PlayerStart") {
+            let fwd = (ent.transform.rotation * Vec3::Z).normalize_or_zero();
+            let col = Color32::from_rgb(72, 232, 130);
+            if let (Some(a), Some(b)) = (proj(pos + Vec3::new(0.0, 0.9, 0.0)), proj(pos + Vec3::new(0.0, 0.9, 0.0) + fwd * 1.4)) {
+                painter.line_segment([a, b], Stroke::new(2.4_f32, col));
+                painter.circle_filled(b, 3.5, col);
+                draw_badge(a + Vec2::new(0.0, -18.0), Color32::from_rgba_unmultiplied(12, 34, 20, 210), col, "PlayerStart");
+            }
+            continue;
+        }
+
+        // D. Camera Actors & PreRendered Level Manager
+        if cls == "CameraActor" || cls == "BP_PreRenderedLevelManager" {
+            let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
+            let col = if is_sel { Color32::from_rgb(115, 230, 255) } else { Color32::from_rgb(82, 175, 245) };
+            draw_camera_frustum(pos, pos + fwd * 2.0, col, &ent.name);
+            continue;
+        }
+
+        // E. Interactive Template Blueprint Actors (Pickup, JumpPad, LockedDoor, SaveTypewriter, Lantern)
+        if cls == "BP_FlickeringLantern" {
+            let col = Color32::from_rgb(255, 196, 68);
+            if let Some(sp) = proj(pos) {
+                painter.circle_filled(sp, 7.0, col);
+                draw_badge(sp + Vec2::new(0.0, -16.0), Color32::from_rgba_unmultiplied(32, 22, 8, 200), col, "Lantern");
+            }
+            if is_sel {
+                draw_sphere_rings(pos, 3.5, Color32::from_rgba_unmultiplied(255, 196, 68, 130), 1.1);
+            }
+        } else if cls == "BP_PickupItem" {
+            let col = Color32::from_rgb(78, 228, 136);
+            draw_sphere_rings(pos, 0.65, Color32::from_rgba_unmultiplied(78, 228, 136, 150), 1.1);
+            if is_sel {
+                if let Some(sp) = proj(pos + Vec3::new(0.0, 0.85, 0.0)) {
+                    draw_badge(sp, Color32::from_rgba_unmultiplied(12, 32, 18, 200), col, &ent.name);
+                }
+            }
+        } else if cls == "BP_JumpPad" {
+            let col = Color32::from_rgb(72, 238, 132);
+            if let (Some(a), Some(b)) = (proj(pos), proj(pos + Vec3::new(0.0, 1.8, 0.0))) {
+                painter.line_segment([a, b], Stroke::new(2.4_f32, col));
+                draw_badge(b + Vec2::new(0.0, -10.0), Color32::from_rgba_unmultiplied(12, 32, 20, 200), col, "JumpPad ↑");
+            }
+        } else if cls == "BP_LockedDoor" || cls == "BP_SaveTypewriter" {
+            let col = Color32::from_rgb(245, 172, 62);
+            if is_sel {
+                let half = Vec3::new(0.95, 1.0, 0.85);
+                draw_box_aabb(pos - half, pos + half, col, 1.4);
+            }
+        }
+    }
+}

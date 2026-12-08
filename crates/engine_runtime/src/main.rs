@@ -7,13 +7,14 @@
 //! - `assets/characters/remy/Remy.glb` (Playable Animated Character `Remy_Player`)
 
 use engine_animation::{apply_cpu_skinning, sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
-use engine_assets::import_gltf;
+use engine_assets::{import_gltf, import_gltf_animations_for_skeleton};
 use engine_audio::LiveAudioMixer;
 use engine_core::hooks::core_hooks;
 use engine_core::material::{Material, PhysicalSurfaceType};
 use engine_core::mesh::MeshData;
 use engine_core::plugin::PluginManager;
-use engine_core::world::{Entity, Transform, World};
+use engine_core::settings::{EngineSettings, GameplayCameraMode};
+use engine_core::world::{Entity, EntityId, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
@@ -25,7 +26,15 @@ use engine_world::blockout::blockout_stairs;
 use engine_world::terrain::Terrain;
 use glam::{Quat, Vec3};
 use plugin_prerendered_bg::PreRenderedBgPlugin;
-use plugin_survival_horror::SurvivalHorrorPlugin;
+use plugin_survival_horror::{RemakeInventory, RemakeInventoryAction, SurvivalHorrorPlugin};
+
+mod combat;
+mod remake_inventory {
+    #[path = "../../../engine_editor/src/app/remake_inventory/icons.rs"]
+    pub(super) mod icons;
+    #[path = "../../../engine_editor/src/app/remake_inventory/overlay.rs"]
+    pub mod overlay;
+}
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,30 +44,123 @@ use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{CursorGrabMode, Window, WindowId};
+use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId};
 
-struct StandaloneGame {
-    window: Option<Arc<Window>>,
-    renderer: Option<VulkanRenderer>,
-    egui_ctx: egui::Context,
-    ctx: EngineContext,
-    plugins: PluginManager,
-    physics: PhysicsWorld,
-    blueprints: BlueprintLibrary,
-    hud: Option<UiTree>,
-    player_ctrl: PlayerController,
-    remy_skel: Option<Skeleton>,
-    remy_sm: Option<AnimStateMachine>,
-    remy_clips: BTreeMap<String, AnimationClip>,
-    remy_parts: Vec<(String, MeshData)>,
-    remy_dir: Option<PathBuf>,
-    _audio: Arc<LiveAudioMixer>,
-    camera: Camera,
-    keys: HashSet<KeyCode>,
-    mouse_down: bool,
-    last_mouse: Option<(f64, f64)>,
-    last_frame: Instant,
-    elapsed: f32,
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct GameRuntimeConfig {
+    game_title: String,
+    version: String,
+    company_name: String,
+    #[allow(dead_code)]
+    description: String,
+    project_template: String,
+    window_width: u32,
+    window_height: u32,
+    fullscreen: bool,
+    resizable: bool,
+    #[allow(dead_code)]
+    vsync: bool,
+    fps_cap: u32,
+    #[allow(dead_code)]
+    graphics_preset: String,
+    lock_cursor: bool,
+    show_fps_overlay: bool,
+    enable_splash_screen: bool,
+    splash_duration_secs: f32,
+    #[allow(dead_code)]
+    master_volume: f32,
+    icon_file: Option<String>,
+    engine_settings: EngineSettings,
+}
+
+impl Default for GameRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            game_title: String::new(),
+            version: "1.0.0".to_string(),
+            company_name: "RedDragon Studio".to_string(),
+            description: String::new(),
+            project_template: String::new(),
+            window_width: 1280,
+            window_height: 720,
+            fullscreen: false,
+            resizable: true,
+            vsync: true,
+            fps_cap: 0,
+            graphics_preset: "High".to_string(),
+            lock_cursor: true,
+            show_fps_overlay: false,
+            enable_splash_screen: false,
+            splash_duration_secs: 1.8,
+            master_volume: 0.85,
+            icon_file: None,
+            engine_settings: EngineSettings::default(),
+        }
+    }
+}
+
+pub(crate) struct RuntimeZombie {
+    pub(crate) entity_id: EntityId,
+    pub(crate) display_name: String,
+    pub(crate) parts: Vec<(String, MeshData)>,
+    pub(crate) skel: Skeleton,
+    pub(crate) clips: BTreeMap<String, AnimationClip>,
+    pub(crate) anim_time: f32,
+    pub(crate) death_time: f32,
+    pub(crate) walk_speed: f32,
+    pub(crate) aggro_range: f32,
+    pub(crate) hp: f32,
+    pub(crate) max_hp: f32,
+    pub(crate) alive: bool,
+    pub(crate) spawn_pos: Vec3,
+    pub(crate) attack_cooldown: f32,
+}
+
+pub(crate) struct StandaloneGame {
+    pub(crate) window: Option<Arc<Window>>,
+    pub(crate) renderer: Option<VulkanRenderer>,
+    pub(crate) egui_ctx: egui::Context,
+    pub(crate) egui_events: Vec<egui::Event>,
+    pub(crate) base_dir: PathBuf,
+    pub(crate) ctx: EngineContext,
+    pub(crate) config: GameRuntimeConfig,
+    pub(crate) prerendered_bg: PreRenderedBgPlugin,
+    pub(crate) plugins: PluginManager,
+    pub(crate) physics: PhysicsWorld,
+    pub(crate) blueprints: BlueprintLibrary,
+    pub(crate) hud: Option<UiTree>,
+    pub(crate) has_survival_inventory: bool,
+    pub(crate) inventory_open: bool,
+    pub(crate) remake_inventory: RemakeInventory,
+    pub(crate) player_hp: f32,
+    pub(crate) horror_pistol_equipped: bool,
+    pub(crate) horror_ammo: u32,
+    pub(crate) shoot_anim_timer: f32,
+    pub(crate) shoot_anim_elapsed: f32,
+    pub(crate) muzzle_flash_timer: f32,
+    pub(crate) damage_flash_timer: f32,
+    pub(crate) footstep_timer: f32,
+    pub(crate) pistol_muzzle_pos: Option<Vec3>,
+    pub(crate) pistol_muzzle_dir: Option<Vec3>,
+    pub(crate) spawn_pos: Vec3,
+    pub(crate) spawn_yaw: f32,
+    pub(crate) toast: Option<(String, Instant)>,
+    pub(crate) player_ctrl: PlayerController,
+    pub(crate) remy_skel: Option<Skeleton>,
+    pub(crate) remy_sm: Option<AnimStateMachine>,
+    pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
+    pub(crate) remy_parts: Vec<(String, MeshData)>,
+    pub(crate) remy_dir: Option<PathBuf>,
+    pub(crate) zombie_dir: Option<PathBuf>,
+    pub(crate) zombies: Vec<RuntimeZombie>,
+    pub(crate) audio: Arc<LiveAudioMixer>,
+    pub(crate) camera: Camera,
+    pub(crate) keys: HashSet<KeyCode>,
+    pub(crate) mouse_down: bool,
+    pub(crate) last_mouse: Option<(f64, f64)>,
+    pub(crate) last_frame: Instant,
+    pub(crate) elapsed: f32,
 }
 
 impl StandaloneGame {
@@ -70,8 +172,20 @@ impl StandaloneGame {
         candidates.into_iter().find(|p| p.join("Remy.glb").exists())
     }
 
+    fn resolve_zombie_dir(base_dir: &Path) -> Option<PathBuf> {
+        let candidates = [
+            base_dir.join("assets/characters/zombie"),
+            PathBuf::from("assets/characters/zombie"),
+        ];
+        candidates.into_iter().find(|p| p.join("Zombie.glb").exists())
+    }
+
     fn new(scene_path: PathBuf) -> Self {
         let base_dir = scene_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+        let config: GameRuntimeConfig = std::fs::read_to_string(base_dir.join("game.config.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
         let ctx = EngineContext::new();
         let audio = LiveAudioMixer::start();
         let mixer = Arc::clone(&audio);
@@ -99,7 +213,20 @@ impl StandaloneGame {
             }
         }
 
-        // 1b. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
+        // 1b. Load Packaged Custom/Imported 3D Meshes (game.meshes.json: user GLB/OBJ, Sponza, sculpted terrain, etc.)
+        let meshes_path = base_dir.join("game.meshes.json");
+        if let Ok(text) = std::fs::read_to_string(&meshes_path) {
+            if let Ok(custom_meshes) = serde_json::from_str::<BTreeMap<String, MeshData>>(&text) {
+                let count = custom_meshes.len();
+                let mut lib = ctx.meshes.write();
+                for (name, md) in custom_meshes {
+                    lib.insert(name, md);
+                }
+                ctx.logger.info("Runtime", format!("Loaded {} packaged custom/imported mesh(es)", count));
+            }
+        }
+
+        // 1c. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
         let ms_path = base_dir.join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
@@ -162,7 +289,7 @@ impl StandaloneGame {
             }
         }
 
-        // 4. Load Packaged UMG HUD (game.ui.json)
+        // 4. Load Packaged UMG HUD (game.ui.json) & Detect Survival Horror Template Inventory
         let mut hud = None;
         let ui_path = base_dir.join("game.ui.json");
         if let Ok(text) = std::fs::read_to_string(&ui_path) {
@@ -171,8 +298,55 @@ impl StandaloneGame {
                 hud = Some(tree);
             }
         }
+        let has_survival_inventory =
+            config.project_template == "SurvivalHorror" || base_dir.join("game.inventory_ui.json").exists();
 
-        // 5. Load Animated Remy Rig if Remy_Player is in the packaged scene
+        // 4b. Load Pre-Rendered Camera Zones if exported with this level (`game.prerendered_zones.json`)
+        let prerendered_bg = PreRenderedBgPlugin::load_from_file(&base_dir.join("game.prerendered_zones.json"))
+            .unwrap_or_default();
+
+        // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and apply EngineSettings!
+        let mut player_ctrl = PlayerController::default();
+        player_ctrl.apply_engine_settings(&config.engine_settings);
+        let show_third_person_body =
+            config.engine_settings.camera_mode != GameplayCameraMode::FirstPerson;
+        let start_tf = {
+            let mut w = ctx.world.write();
+            let mut found: Option<(Vec3, Quat)> = None;
+            for e in w.entities.values_mut() {
+                if e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart") {
+                    if found.is_none() {
+                        let mut p = e.transform.position;
+                        p.y = (p.y - 0.9).max(0.0);
+                        found = Some((p, e.transform.rotation));
+                    }
+                    e.active = false;
+                }
+            }
+            let player_root = w.find_by_name("Remy_Player").map(|e| e.id);
+            for e in w.entities.values_mut() {
+                let is_player_root = player_root.is_some_and(|pid| e.id == pid);
+                let is_player_child = player_root.is_some_and(|pid| e.parent == Some(pid));
+                if e.name == "Remy_Pistol" {
+                    e.active = false;
+                } else if is_player_root || is_player_child || e.tags.iter().any(|t| t == "RemyPart") {
+                    e.active = show_third_person_body;
+                }
+            }
+            found
+        };
+        let mut spawn_pos = Vec3::ZERO;
+        let mut spawn_yaw = 0.0_f32;
+        if let Some((pos, rot)) = start_tf {
+            let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
+            player_ctrl.position = pos;
+            player_ctrl.yaw = yaw;
+            player_ctrl.cam_yaw = yaw;
+            spawn_pos = pos;
+            spawn_yaw = yaw;
+        }
+
+        // 6. Load Animated Remy Rig if Remy_Player is in the packaged scene
         let remy_dir = Self::resolve_remy_dir(&base_dir);
         let mut remy_skel = None;
         let mut remy_sm = None;
@@ -181,6 +355,12 @@ impl StandaloneGame {
         if let Some(ref rdir) = remy_dir {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
                 if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")) {
+                    {
+                        let mut mats = ctx.materials.write();
+                        for m in &bundle.materials {
+                            mats.insert(m.clone());
+                        }
+                    }
                     if let Some(skel) = bundle.skeletons.into_iter().next() {
                         let mut sm = AnimStateMachine::new("Idle");
                         for mut clip in bundle.animations {
@@ -195,10 +375,31 @@ impl StandaloneGame {
                             sm.state_clips.insert(cname.clone(), cname.clone());
                             remy_clips.insert(cname, clip);
                         }
+                        // Load companion Mixamo clips: FastRun, PistolIdle, Shooting
+                        for (fname, canonical, looping) in [
+                            ("FastRun.glb", "Run", true),
+                            ("PistolIdle.glb", "PistolIdle", true),
+                            ("Shooting.glb", "Shooting", false),
+                        ] {
+                            let cpath = rdir.join(fname);
+                            if cpath.exists() {
+                                if let Ok(extra) = import_gltf_animations_for_skeleton(&cpath, &skel) {
+                                    if let Some(mut clip) = extra.into_iter().next() {
+                                        clip.name = canonical.into();
+                                        clip.looping = looping;
+                                        sm.state_clips.insert(canonical.into(), canonical.into());
+                                        remy_clips.insert(canonical.into(), clip);
+                                    }
+                                }
+                            }
+                        }
                         let mut meshes = ctx.meshes.write();
                         for md in bundle.meshes {
+                            // Match exact editor mesh key format `Remy_<mesh.name>`
+                            let key = format!("Remy_{}", md.name);
+                            meshes.insert(key.clone(), md.clone());
                             meshes.insert(md.name.clone(), md.clone());
-                            remy_parts.push((md.name.clone(), md));
+                            remy_parts.push((key, md));
                         }
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
@@ -207,64 +408,309 @@ impl StandaloneGame {
             }
         }
 
-        Self {
+        // 7. Load Animated Zombie Enemy Rigs (`BP_ZombieEnemy_*`) if present in the packaged scene
+        let zombie_dir = Self::resolve_zombie_dir(&base_dir);
+        let mut zombies = Vec::new();
+        if let Some(ref zdir) = zombie_dir {
+            let zombie_roots: Vec<EntityId> = {
+                let w = ctx.world.read();
+                w.entities
+                    .values()
+                    .filter(|e| e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy"))
+                    .map(|e| e.id)
+                    .collect()
+            };
+            if !zombie_roots.is_empty() {
+                if let Ok(bundle) = import_gltf(&zdir.join("Zombie.glb")) {
+                    // Register Zombie materials with relative Albedo/Normal texture paths
+                    {
+                        let mut mats = ctx.materials.write();
+                        for mut m in bundle.materials {
+                            let safe_mat: String = m
+                                .name
+                                .chars()
+                                .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                .collect();
+                            let alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
+                            let norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
+                            if alb.exists() {
+                                m.albedo_texture = Some(alb.to_string_lossy().to_string());
+                                m.base_color = [1.0, 1.0, 1.0, 1.0];
+                            }
+                            if norm.exists() {
+                                m.normal_texture = Some(norm.to_string_lossy().to_string());
+                            }
+                            mats.insert(m);
+                        }
+                    }
+
+                    if let Some(skel) = bundle.skeletons.into_iter().next() {
+                        let mut base_clips = BTreeMap::new();
+                        for (fname, canonical, looping) in [
+                            ("ZombieIdle.glb", "Idle", true),
+                            ("ZombieWalk.glb", "Walk", true),
+                            ("ZombieAttack.glb", "Attack", false),
+                            ("ZombieDeath.glb", "Death", false),
+                        ] {
+                            let cp = zdir.join(fname);
+                            if cp.exists() {
+                                if let Ok(extra) = import_gltf_animations_for_skeleton(&cp, &skel) {
+                                    if let Some(mut clip) = extra.into_iter().next() {
+                                        clip.name = canonical.into();
+                                        clip.looping = looping;
+                                        base_clips.insert(canonical.to_string(), clip);
+                                    }
+                                }
+                            }
+                        }
+                        for c in bundle.animations {
+                            base_clips.entry(c.name.clone()).or_insert(c);
+                        }
+
+                        for (z_idx, root_id) in zombie_roots.into_iter().enumerate() {
+                            let child_mesh_keys: Vec<String> = {
+                                let w = ctx.world.read();
+                                w.entities
+                                    .values()
+                                    .filter(|e| e.parent == Some(root_id))
+                                    .filter_map(|e| e.mesh.clone())
+                                    .collect()
+                            };
+                            let mut parts = Vec::new();
+                            let mut meshes = ctx.meshes.write();
+                            for base_md in &bundle.meshes {
+                                // Match child's exact mesh_id (e.g. `Zombie_1_<mesh.name>`)
+                                let matched_key = child_mesh_keys
+                                    .iter()
+                                    .find(|k| k.ends_with(&base_md.name))
+                                    .cloned()
+                                    .unwrap_or_else(|| format!("Zombie_{}_{}", z_idx + 1, base_md.name));
+                                meshes.insert(matched_key.clone(), base_md.clone());
+                                parts.push((matched_key, base_md.clone()));
+                            }
+                            let (z_name, z_spawn) = {
+                                let w = ctx.world.read();
+                                w.get(root_id)
+                                    .map(|e| (e.name.clone(), e.transform.position))
+                                    .unwrap_or_else(|| (format!("BP_ZombieEnemy_{:02}", z_idx + 1), Vec3::ZERO))
+                            };
+                            zombies.push(RuntimeZombie {
+                                entity_id: root_id,
+                                display_name: z_name,
+                                parts,
+                                skel: skel.clone(),
+                                clips: base_clips.clone(),
+                                anim_time: (z_idx as f32) * 0.7,
+                                death_time: 0.0,
+                                walk_speed: 1.25,
+                                aggro_range: 11.0,
+                                hp: 100.0,
+                                max_hp: 100.0,
+                                alive: true,
+                                spawn_pos: z_spawn,
+                                attack_cooldown: 0.6,
+                            });
+                        }
+                        ctx.logger.info("Runtime", format!("Loaded {} animated Zombie enemy unit(s)", zombies.len()));
+                    }
+                }
+            }
+        }
+
+        let game = Self {
             window: None,
             renderer: None,
             egui_ctx: egui::Context::default(),
+            egui_events: Vec::new(),
+            base_dir,
             ctx,
+            config,
+            prerendered_bg,
             plugins,
             physics,
             blueprints,
             hud,
-            player_ctrl: PlayerController::default(),
+            has_survival_inventory,
+            inventory_open: false,
+            remake_inventory: RemakeInventory::default(),
+            player_hp: 100.0,
+            horror_pistol_equipped: false,
+            horror_ammo: 15,
+            shoot_anim_timer: 0.0,
+            shoot_anim_elapsed: 0.0,
+            muzzle_flash_timer: 0.0,
+            damage_flash_timer: 0.0,
+            footstep_timer: 0.0,
+            pistol_muzzle_pos: None,
+            pistol_muzzle_dir: None,
+            spawn_pos,
+            spawn_yaw,
+            toast: None,
+            player_ctrl,
             remy_skel,
             remy_sm,
             remy_clips,
             remy_parts,
             remy_dir,
-            _audio: audio,
+            zombie_dir,
+            zombies,
+            audio,
             camera: Camera::default(),
             keys: HashSet::new(),
             mouse_down: false,
             last_mouse: None,
             last_frame: Instant::now(),
             elapsed: 0.0,
+        };
+        if game.has_survival_inventory {
+            game.ensure_pistol_entity();
         }
+        game
     }
 }
 
 impl ApplicationHandler for StandaloneGame {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_none() {
-            let title = format!("{} — Standalone Vulkan 1.3 Game", self.ctx.world.read().level_name);
-            let attrs = Window::default_attributes()
+            let title = if self.config.game_title.trim().is_empty() {
+                format!("{} — Standalone Vulkan 1.3 Game", self.ctx.world.read().level_name)
+            } else {
+                format!("{} v{}", self.config.game_title, self.config.version)
+            };
+            let mut attrs = Window::default_attributes()
                 .with_title(title)
-                .with_inner_size(LogicalSize::new(1280.0, 720.0));
+                .with_resizable(self.config.resizable)
+                .with_inner_size(LogicalSize::new(
+                    self.config.window_width.max(640) as f64,
+                    self.config.window_height.max(360) as f64,
+                ));
+            if self.config.fullscreen {
+                attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
+            }
+            if let Some(ref icon_name) = self.config.icon_file {
+                let icon_path = self.base_dir.join(icon_name);
+                if let Ok(img) = image::open(&icon_path) {
+                    let rgba = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    if let Ok(icon) = Icon::from_rgba(rgba.into_raw(), w, h) {
+                        attrs = attrs.with_window_icon(Some(icon));
+                    }
+                }
+            }
             let win = Arc::new(event_loop.create_window(attrs).expect("create_window"));
             let s = win.inner_size();
             let mut renderer = VulkanRenderer::new(win.as_ref(), s.width, s.height)
                 .expect("Failed to init Vulkan 1.3 Runtime");
 
-            // Load Remy diffuse textures if present
-            if let Some(ref rdir) = self.remy_dir {
-                for (mat_name, fname) in [
-                    ("remy_body", "Remy_Body_Diffuse.png"),
-                    ("remy_bottoms", "Remy_Bottoms_Diffuse.png"),
-                    ("remy_hair", "Remy_Hair_Diffuse.png"),
-                    ("remy_shoes", "Remy_Shoes_Diffuse.png"),
-                    ("remy_tops", "Remy_Tops_Diffuse.png"),
-                ] {
-                    let tp = rdir.join(fname);
-                    if tp.exists() {
-                        let _ = renderer.load_material_texture(mat_name, &tp);
+            // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
+            let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
+            {
+                let mut mats = self.ctx.materials.write();
+                let mat_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                for mname in mat_names {
+                    // 1) Remy diffuse + normal maps
+                    if let Some(ref rdir) = self.remy_dir {
+                        let lower = mname.to_lowercase();
+                        let prefix = if lower.contains("body") && !lower.contains("ch10") {
+                            Some("Remy_Body")
+                        } else if lower.contains("top") {
+                            Some("Remy_Top")
+                        } else if lower.contains("bottom") {
+                            Some("Remy_Bottom")
+                        } else if lower.contains("shoe") {
+                            Some("Remy_Shoes")
+                        } else if lower.contains("hair") {
+                            Some("Remy_Hair")
+                        } else {
+                            None
+                        };
+                        if let Some(pref) = prefix {
+                            let diff = rdir.join(format!("{}_Diffuse.png", pref));
+                            let norm = rdir.join(format!("{}_Normal.png", pref));
+                            let alb_opt = diff.exists().then_some(diff);
+                            let norm_opt = norm.exists().then_some(norm);
+                            if alb_opt.is_some() || norm_opt.is_some() {
+                                if let Some(mat) = mats.get_mut(&mname) {
+                                    if let Some(ref p) = alb_opt {
+                                        mat.albedo_texture = Some(p.to_string_lossy().to_string());
+                                    }
+                                    if let Some(ref p) = norm_opt {
+                                        mat.normal_texture = Some(p.to_string_lossy().to_string());
+                                    }
+                                }
+                                pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                                continue;
+                            }
+                        }
+                    }
+
+                    // 2) Zombie or any other material with relative/absolute albedo/normal paths
+                    if let Some(mat) = mats.get(&mname) {
+                        let resolve_tex = |opt: &Option<String>| -> Option<PathBuf> {
+                            let s = opt.as_deref()?;
+                            let p = PathBuf::from(s);
+                            if p.exists() {
+                                return Some(p);
+                            }
+                            let rel = self.base_dir.join(s);
+                            if rel.exists() {
+                                return Some(rel);
+                            }
+                            None
+                        };
+                        let mut alb_opt = resolve_tex(&mat.albedo_texture);
+                        let mut norm_opt = resolve_tex(&mat.normal_texture);
+                        if alb_opt.is_none() {
+                            if let Some(ref zdir) = self.zombie_dir {
+                                let safe_mat: String = mname
+                                    .chars()
+                                    .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                    .collect();
+                                let z_alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
+                                let z_norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
+                                if z_alb.exists() {
+                                    alb_opt = Some(z_alb);
+                                }
+                                if z_norm.exists() {
+                                    norm_opt = Some(z_norm);
+                                }
+                            }
+                        }
+                        if alb_opt.is_some() || norm_opt.is_some() {
+                            pbr_batch.push((mname, alb_opt, norm_opt, None, None));
+                        }
                     }
                 }
             }
+            if !pbr_batch.is_empty() {
+                let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
+            }
 
-            let _ = win
-                .set_cursor_grab(CursorGrabMode::Locked)
-                .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
-            win.set_cursor_visible(false);
+            // Enable Pre-Rendered GameCube Background Mode & load initial camera plate if present
+            if self.prerendered_bg.enabled {
+                renderer.prerendered_mode = true;
+                if let Some(zone) = self
+                    .prerendered_bg
+                    .active_zone()
+                    .or_else(|| self.prerendered_bg.zones.first())
+                {
+                    let plate = self.base_dir.join(&zone.background_plate_path);
+                    let depth = zone.depth_mask_path.as_ref().map(|d| self.base_dir.join(d));
+                    if plate.exists() {
+                        let _ = renderer.load_prerendered_plate(&plate, depth.as_deref());
+                    }
+                    self.camera.position = zone.camera_pos;
+                    self.camera.target = zone.camera_target;
+                    self.camera.fov_degrees = zone.fov_degrees;
+                }
+            }
+
+            if self.config.lock_cursor {
+                let _ = win
+                    .set_cursor_grab(CursorGrabMode::Locked)
+                    .or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
+                win.set_cursor_visible(false);
+            }
             win.request_redraw();
             self.window = Some(win);
             self.renderer = Some(renderer);
@@ -277,6 +723,9 @@ impl ApplicationHandler for StandaloneGame {
         _device_id: DeviceId,
         event: DeviceEvent,
     ) {
+        if self.inventory_open {
+            return;
+        }
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
             self.player_ctrl.look(dx as f32, dy as f32);
         }
@@ -302,22 +751,119 @@ impl ApplicationHandler for StandaloneGame {
                     let key_str = format!("{:?}", code);
                     let short = key_str.strip_prefix("Key").unwrap_or(&key_str);
                     self.blueprints.dispatch_hook(&format!("Input:{}", short), &self.ctx);
+                    if code == KeyCode::F11 {
+                        self.config.fullscreen = !self.config.fullscreen;
+                        if let Some(w) = self.window.as_ref() {
+                            w.set_fullscreen(if self.config.fullscreen {
+                                Some(Fullscreen::Borderless(None))
+                            } else {
+                                None
+                            });
+                        }
+                    }
+                    if (code == KeyCode::Tab || code == KeyCode::KeyI) && self.has_survival_inventory && self.player_hp > 0.0 {
+                        self.inventory_open = !self.inventory_open;
+                        self.play_ui_click_sfx();
+                        if let Some(w) = self.window.as_ref() {
+                            if self.inventory_open {
+                                let _ = w.set_cursor_grab(CursorGrabMode::None);
+                                w.set_cursor_visible(true);
+                            } else if self.config.lock_cursor {
+                                let _ = w
+                                    .set_cursor_grab(CursorGrabMode::Locked)
+                                    .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                                w.set_cursor_visible(false);
+                            }
+                        }
+                    }
+                    if !self.inventory_open {
+                        if code == KeyCode::KeyF {
+                            self.fire_pistol();
+                        } else if code == KeyCode::KeyR {
+                            self.reload_or_restart();
+                        }
+                    }
+                    if self.inventory_open {
+                        let egui_k = match code {
+                            KeyCode::ArrowUp => Some(egui::Key::ArrowUp),
+                            KeyCode::ArrowDown => Some(egui::Key::ArrowDown),
+                            KeyCode::ArrowLeft => Some(egui::Key::ArrowLeft),
+                            KeyCode::ArrowRight => Some(egui::Key::ArrowRight),
+                            KeyCode::Enter => Some(egui::Key::Enter),
+                            KeyCode::Space => Some(egui::Key::Space),
+                            KeyCode::Backspace => Some(egui::Key::Backspace),
+                            _ => None,
+                        };
+                        if let Some(k) = egui_k {
+                            self.egui_events.push(egui::Event::Key {
+                                key: k,
+                                physical_key: Some(k),
+                                pressed: true,
+                                repeat: false,
+                                modifiers: egui::Modifiers::NONE,
+                            });
+                        }
+                    }
                     if code == KeyCode::Escape {
-                        self.plugins.unload_all(&self.ctx);
-                        event_loop.exit();
+                        if self.inventory_open {
+                            self.inventory_open = false;
+                            if let Some(w) = self.window.as_ref() {
+                                if self.config.lock_cursor {
+                                    let _ = w
+                                        .set_cursor_grab(CursorGrabMode::Locked)
+                                        .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                                    w.set_cursor_visible(false);
+                                }
+                            }
+                        } else {
+                            self.plugins.unload_all(&self.ctx);
+                            event_loop.exit();
+                        }
                     }
                 } else {
                     self.keys.remove(&code);
                 }
             }
-            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => {
-                self.mouse_down = state == ElementState::Pressed;
-                if !self.mouse_down {
-                    self.last_mouse = None;
+            WindowEvent::MouseInput { state, button, .. } => {
+                if button == MouseButton::Right {
+                    self.mouse_down = state == ElementState::Pressed;
+                    if !self.mouse_down {
+                        self.last_mouse = None;
+                    }
+                }
+                if button == MouseButton::Left && state == ElementState::Pressed && !self.inventory_open {
+                    self.fire_pistol();
+                }
+                if self.inventory_open {
+                    let ebtn = match button {
+                        MouseButton::Left => Some(egui::PointerButton::Primary),
+                        MouseButton::Right => Some(egui::PointerButton::Secondary),
+                        MouseButton::Middle => Some(egui::PointerButton::Middle),
+                        _ => None,
+                    };
+                    if let Some(btn) = ebtn {
+                        let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                        let pos = self
+                            .last_mouse
+                            .map(|(x, y)| egui::pos2(x as f32 / ppp, y as f32 / ppp))
+                            .unwrap_or(egui::Pos2::ZERO);
+                        self.egui_events.push(egui::Event::PointerButton {
+                            pos,
+                            button: btn,
+                            pressed: state == ElementState::Pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                    }
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if let Some((lx, ly)) = self.last_mouse {
+                if self.inventory_open {
+                    let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                    self.egui_events.push(egui::Event::PointerMoved(egui::pos2(
+                        position.x as f32 / ppp,
+                        position.y as f32 / ppp,
+                    )));
+                } else if let Some((lx, ly)) = self.last_mouse {
                     let dx = (position.x - lx) as f32;
                     let dy = (position.y - ly) as f32;
                     self.player_ctrl.look(dx, dy);
@@ -333,13 +879,46 @@ impl ApplicationHandler for StandaloneGame {
                 self.last_frame = now;
                 self.elapsed += dt;
 
-                // 1. Update Playable Remy Character (or Free Camera if no Remy_Player)
-                let fwd = (self.keys.contains(&KeyCode::KeyW) as i32 - self.keys.contains(&KeyCode::KeyS) as i32) as f32;
-                let right = (self.keys.contains(&KeyCode::KeyD) as i32 - self.keys.contains(&KeyCode::KeyA) as i32) as f32;
+                // 0. Tick combat & FX timers + camera shake decay
+                if self.shoot_anim_timer > 0.0 {
+                    self.shoot_anim_timer = (self.shoot_anim_timer - dt).max(0.0);
+                    self.shoot_anim_elapsed += dt;
+                }
+                if self.muzzle_flash_timer > 0.0 {
+                    self.muzzle_flash_timer = (self.muzzle_flash_timer - dt).max(0.0);
+                    if self.muzzle_flash_timer <= 0.0 {
+                        let mut w = self.ctx.world.write();
+                        if let Some(fid) = w.find_by_name("MuzzleFlash_FX").map(|e| e.id) {
+                            if let Some(fe) = w.get_mut(fid) {
+                                fe.active = false;
+                            }
+                        }
+                    }
+                }
+                if self.damage_flash_timer > 0.0 {
+                    self.damage_flash_timer = (self.damage_flash_timer - dt).max(0.0);
+                }
+
+                // 1. Update Playable Remy Character (paused while Inventory is open or Dead)
+                let (fwd, right) = if self.inventory_open || self.player_hp <= 0.0 {
+                    (0.0, 0.0)
+                } else {
+                    (
+                        (self.keys.contains(&KeyCode::KeyW) as i32 - self.keys.contains(&KeyCode::KeyS) as i32) as f32,
+                        (self.keys.contains(&KeyCode::KeyD) as i32 - self.keys.contains(&KeyCode::KeyA) as i32) as f32,
+                    )
+                };
                 let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
-                if let Some(rid) = remy_id {
-                    // Live-sync BP_ThirdPersonCharacter exposed variables into PlayerController
-                    if let Some(bp) = self.blueprints.graphs.get("BP_ThirdPersonCharacter") {
+                let is_first_person =
+                    self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson;
+                if remy_id.is_some() || is_first_person {
+                    // Live-sync BP_ThirdPersonCharacter or BP_FirstPersonCharacter exposed variables into PlayerController
+                    let bp_opt = self
+                        .blueprints
+                        .graphs
+                        .get("BP_FirstPersonCharacter")
+                        .or_else(|| self.blueprints.graphs.get("BP_ThirdPersonCharacter"));
+                    if let Some(bp) = bp_opt {
                         let get_f32 = |n: &str| {
                             bp.var_defs
                                 .iter()
@@ -376,32 +955,218 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                     }
-                    if let Some(e) = self.ctx.world.write().get_mut(rid) {
-                        e.transform.position = self.player_ctrl.position;
-                        e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
-                    }
-                    if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
-                        let target_state = if speed > 0.15 { "Walk" } else { "Idle" };
-                        if self.remy_clips.contains_key(target_state) {
-                            sm.current_state = target_state.into();
+                    // Apply Pre-Rendered Multi-Zone Fixed Camera OR Classic Fixed Camera
+                    if self.prerendered_bg.enabled {
+                        if let Some((zone, switched)) =
+                            self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
+                        {
+                            self.camera.position = zone.camera_pos;
+                            self.camera.target = zone.camera_target;
+                            self.camera.fov_degrees = zone.fov_degrees;
+                            let plate_rel = zone.background_plate_path.clone();
+                            let depth_rel = zone.depth_mask_path.clone();
+                            let title = zone.display_title.clone();
+                            let lights_snap = zone.dynamic_lights.clone();
+                            if switched {
+                                let plate = self.base_dir.join(&plate_rel);
+                                let depth = depth_rel.as_ref().map(|d| self.base_dir.join(d));
+                                if let Some(r) = self.renderer.as_mut() {
+                                    r.prerendered_mode = true;
+                                    let _ = r.load_prerendered_plate(&plate, depth.as_deref());
+                                }
+                                self.show_toast(format!("🎬 {}", title));
+                            }
+                            let t_now = self.elapsed;
+                            let mut w = self.ctx.world.write();
+                            for dl in &lights_snap {
+                                if dl.flicker_amount > 0.001 {
+                                    let target_name = if dl.name.contains("Lantern") {
+                                        "PointLight_Lantern"
+                                    } else if dl.name.contains("Fireplace") {
+                                        "PointLight_Fireplace"
+                                    } else {
+                                        dl.name.as_str()
+                                    };
+                                    if let Some(eid) = w.find_by_name(target_name).map(|e| e.id) {
+                                        if let Some(e) = w.get_mut(eid) {
+                                            if let Some(ref mut lc) = e.light {
+                                                lc.intensity = dl.sampled_intensity(t_now);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
-                            let norm_t = (self.elapsed / clip.duration.max(0.1)).fract();
-                            let pose = sample_clip_normalized(Some(clip), norm_t, skel);
-                            let skin_mats = skel.compute_skin_matrices(&pose);
+                    } else if self.config.engine_settings.camera_mode == GameplayCameraMode::FixedCamera {
+                        self.camera.position = Vec3::new(3.8, 3.1, 6.2);
+                        self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
+                        self.camera.fov_degrees = 46.0;
+                    }
+                    self.camera.update_shake(dt);
+
+                    // Footstep audio while walking/running
+                    if speed > 0.45 && self.player_ctrl.grounded && !self.inventory_open && self.player_hp > 0.0 {
+                        let sprinting = speed > 5.2;
+                        let step_interval = if sprinting { 0.34 } else { 0.50 };
+                        self.footstep_timer += dt;
+                        if self.footstep_timer >= step_interval {
+                            self.footstep_timer = 0.0;
+                            self.play_footstep_sfx(sprinting);
+                        }
+                    } else {
+                        self.footstep_timer = 0.0;
+                    }
+
+                    if let Some(rid) = remy_id {
+                        if let Some(e) = self.ctx.world.write().get_mut(rid) {
+                            e.transform.position = self.player_ctrl.position;
+                            e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
+                        }
+                        let mut last_pose: Option<Vec<engine_animation::BoneTransform>> = None;
+                        if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
+                            let target_state = if self.shoot_anim_timer > 0.0 && self.remy_clips.contains_key("Shooting") {
+                                "Shooting"
+                            } else if self.horror_pistol_equipped
+                                && self.mouse_down
+                                && self.remy_clips.contains_key("PistolIdle")
+                            {
+                                "PistolIdle"
+                            } else if speed > 5.2 && self.remy_clips.contains_key("Run") {
+                                "Run"
+                            } else if speed > 0.15 {
+                                "Walk"
+                            } else {
+                                "Idle"
+                            };
+                            if self.remy_clips.contains_key(target_state) {
+                                sm.current_state = target_state.into();
+                            }
+                            if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
+                                let norm_t = if sm.current_state == "Shooting" {
+                                    (self.shoot_anim_elapsed / clip.duration.max(0.1)).clamp(0.0, 0.99)
+                                } else {
+                                    (self.elapsed / clip.duration.max(0.1)).fract()
+                                };
+                                let pose = sample_clip_normalized(Some(clip), norm_t, skel);
+                                let skin_mats = skel.compute_skin_matrices(&pose);
+                                let mut meshes = self.ctx.meshes.write();
+                                for (mname, base_md) in &self.remy_parts {
+                                    meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
+                                }
+                                if let Some(r) = self.renderer.as_mut() {
+                                    for (mname, _) in &self.remy_parts {
+                                        r.invalidate_mesh(mname);
+                                    }
+                                }
+                                last_pose = Some(pose);
+                            }
+                        }
+                        if let Some(pose) = last_pose {
+                            self.update_attached_pistol_socket(&pose);
+                        }
+                    }
+                } else {
+                    self.camera.fly_move(fwd, right, 0.0, dt * 8.0);
+                }
+
+                // 1b. Update Animated Zombie Enemies (Chase AI, Bite Damage & Death Animation)
+                let mut total_bite_dmg = 0.0_f32;
+                if !self.zombies.is_empty() && !self.inventory_open {
+                    let player_pos = self.player_ctrl.position;
+                    let player_alive = self.player_hp > 0.0;
+                    for z in &mut self.zombies {
+                        if !z.alive {
+                            // Play ZombieDeath once and hold final fallen pose
+                            z.death_time += dt;
+                            if let Some(clip) = z.clips.get("Death") {
+                                let norm_t = (z.death_time / clip.duration.max(0.1)).clamp(0.0, 0.99);
+                                let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
+                                let skin_mats = z.skel.compute_skin_matrices(&pose);
+                                let mut meshes = self.ctx.meshes.write();
+                                for (mname, base_md) in &z.parts {
+                                    meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
+                                }
+                                if let Some(r) = self.renderer.as_mut() {
+                                    for (mname, _) in &z.parts {
+                                        r.invalidate_mesh(mname);
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+
+                        z.anim_time += dt;
+                        z.attack_cooldown = (z.attack_cooldown - dt).max(0.0);
+                        let mut z_pos = {
+                            self.ctx
+                                .world
+                                .read()
+                                .get(z.entity_id)
+                                .map(|e| e.transform.position)
+                                .unwrap_or(Vec3::ZERO)
+                        };
+                        let to_player = Vec3::new(player_pos.x - z_pos.x, 0.0, player_pos.z - z_pos.z);
+                        let dist = to_player.length();
+                        let mut moving = false;
+                        if player_alive && dist > 1.35 && dist < z.aggro_range {
+                            let dir = to_player / dist;
+                            z_pos += dir * z.walk_speed * dt;
+                            let yaw = dir.x.atan2(dir.z);
+                            if let Some(e) = self.ctx.world.write().get_mut(z.entity_id) {
+                                e.transform.position = z_pos;
+                                e.transform.rotation = Quat::from_rotation_y(yaw);
+                            }
+                            moving = true;
+                        } else if player_alive && dist <= 1.35 && dist > 0.01 {
+                            let dir = to_player / dist;
+                            let yaw = dir.x.atan2(dir.z);
+                            if let Some(e) = self.ctx.world.write().get_mut(z.entity_id) {
+                                e.transform.rotation = Quat::from_rotation_y(yaw);
+                            }
+                        }
+
+                        // Deal bite damage to the player when in melee range!
+                        if player_alive && dist <= 1.55 && z.attack_cooldown <= 0.0 {
+                            total_bite_dmg += 18.0;
+                            z.attack_cooldown = 1.35;
+                        }
+
+                        let clip_key = if player_alive && dist <= 1.55 && z.clips.contains_key("Attack") {
+                            "Attack"
+                        } else if moving && z.clips.contains_key("Walk") {
+                            "Walk"
+                        } else {
+                            "Idle"
+                        };
+                        if let Some(clip) = z.clips.get(clip_key).or_else(|| z.clips.values().next()) {
+                            let norm_t = (z.anim_time / clip.duration.max(0.1)).fract();
+                            let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
+                            let skin_mats = z.skel.compute_skin_matrices(&pose);
                             let mut meshes = self.ctx.meshes.write();
-                            for (mname, base_md) in &self.remy_parts {
+                            for (mname, base_md) in &z.parts {
                                 meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
                             }
                             if let Some(r) = self.renderer.as_mut() {
-                                for (mname, _) in &self.remy_parts {
+                                for (mname, _) in &z.parts {
                                     r.invalidate_mesh(mname);
                                 }
                             }
                         }
                     }
-                } else {
-                    self.camera.fly_move(fwd, right, 0.0, dt * 8.0);
+                }
+                if total_bite_dmg > 0.0 && self.player_hp > 0.0 {
+                    self.player_hp = (self.player_hp - total_bite_dmg).max(0.0);
+                    self.damage_flash_timer = 0.45;
+                    self.camera.shake_intensity = 0.18;
+                    self.audio.play_surface_impact(PhysicalSurfaceType::Wood);
+                    if self.player_hp <= 0.0 {
+                        self.show_toast("SEI MORTO! Premi [R] per riprovare.");
+                    } else {
+                        self.show_toast(format!(
+                            "Attacco Zombie! -{:.0} HP (HP: {:.0}/100)",
+                            total_bite_dmg, self.player_hp
+                        ));
+                    }
                 }
 
                 // 2. Step Physics, Blueprints & Plugins
@@ -409,65 +1174,389 @@ impl ApplicationHandler for StandaloneGame {
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
 
-                // 3. Render Optional Live UMG HUD Overlay
-                let (prims, ppp, tex_delta) = if let (Some(hud), Some(win)) = (&self.hud, &self.window) {
-                    let ppp = win.scale_factor() as f32;
-                    let sz = win.inner_size();
-                    let raw = egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(sz.width as f32 / ppp, sz.height as f32 / ppp),
-                        )),
-                        ..Default::default()
-                    };
-                    let out = self.egui_ctx.run(raw, |ui_ctx| {
-                        let scr = ui_ctx.screen_rect();
-                        egui::Area::new(egui::Id::new("runtime_umg_hud"))
-                            .fixed_pos(scr.min)
-                            .show(ui_ctx, |ui| {
-                                let p = ui.painter();
-                                for w in hud.widgets.values() {
-                                    if !w.visible {
-                                        continue;
-                                    }
-                                    let r = egui::Rect::from_min_size(
-                                        egui::pos2(scr.left() + w.rect.x, scr.top() + w.rect.y),
-                                        egui::vec2(w.rect.width, w.rect.height),
-                                    );
-                                    match &w.kind {
-                                        WidgetKind::Panel { .. } => {
-                                            p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 185));
-                                        }
-                                        WidgetKind::Text { content, font_size, color } => {
-                                            p.text(
-                                                r.left_center(),
-                                                egui::Align2::LEFT_CENTER,
-                                                content,
-                                                egui::FontId::proportional(*font_size),
-                                                egui::Color32::from_rgba_unmultiplied(
-                                                    (color.r * 255.0) as u8,
-                                                    (color.g * 255.0) as u8,
-                                                    (color.b * 255.0) as u8,
-                                                    (color.a * 255.0) as u8,
-                                                ),
-                                            );
-                                        }
-                                        _ => {}
-                                    }
+                // 3. Render Live UMG HUD, Interactive Resident Evil Remake Inventory (Tab/I), Damage Flash, Toast & FPS Overlay
+                let mut inv_action = RemakeInventoryAction::None;
+                let mut inv_play_sfx = false;
+                let was_inv_open = self.inventory_open;
+                let zombie_map_pts: Vec<(Vec3, bool)> = if self.inventory_open {
+                    let w = self.ctx.world.read();
+                    self.zombies
+                        .iter()
+                        .filter_map(|z| w.get(z.entity_id).map(|e| (e.transform.position, z.alive)))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let dmg_flash = self.damage_flash_timer;
+                let toast_text = self
+                    .toast
+                    .as_ref()
+                    .filter(|(_, at)| at.elapsed().as_secs_f32() < 3.0)
+                    .map(|(m, _)| m.clone());
+                let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
+                    let show_splash = self.config.enable_splash_screen
+                        && self.elapsed < self.config.splash_duration_secs;
+                    if show_splash
+                        || dmg_flash > 0.0
+                        || toast_text.is_some()
+                        || self.player_hp <= 0.0
+                        || self.hud.is_some()
+                        || self.has_survival_inventory
+                        || self.config.show_fps_overlay
+                    {
+                        let ppp = win.scale_factor() as f32;
+                        let sz = win.inner_size();
+                        let raw = egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(sz.width as f32 / ppp, sz.height as f32 / ppp),
+                            )),
+                            events: std::mem::take(&mut self.egui_events),
+                            ..Default::default()
+                        };
+                        let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
+                        let frame_ms = dt * 1000.0;
+                        let show_fps = self.config.show_fps_overlay;
+                        let splash_t = if self.config.splash_duration_secs > 0.01 {
+                            (self.elapsed / self.config.splash_duration_secs).clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
+                        let splash_title = if self.config.game_title.trim().is_empty() {
+                            "RedDragon Game".to_string()
+                        } else {
+                            self.config.game_title.clone()
+                        };
+                        let splash_ver = self.config.version.clone();
+                        let splash_studio = self.config.company_name.clone();
+                        let hud_opt = &self.hud;
+                        let has_inv = self.has_survival_inventory;
+                        let player_hp = self.player_hp;
+                        let player_pos = self.player_ctrl.position;
+                        let player_yaw = self.player_ctrl.yaw;
+                        let pistol_eq = self.horror_pistol_equipped;
+                        let ammo = self.horror_ammo;
+                        let inv_open = self.inventory_open;
+                        let inv_ref = &mut self.remake_inventory;
+                        let out = self.egui_ctx.run(raw, |ui_ctx| {
+                            let scr = ui_ctx.screen_rect();
+                            if inv_open {
+                                egui::Area::new(egui::Id::new("runtime_remake_inventory"))
+                                    .fixed_pos(scr.min)
+                                    .show(ui_ctx, |ui| {
+                                        let (act, sfx) = remake_inventory::overlay::draw_remake_inventory_overlay(
+                                            ui,
+                                            scr,
+                                            inv_ref,
+                                            player_hp,
+                                            player_pos,
+                                            player_yaw,
+                                            &zombie_map_pts,
+                                            dt,
+                                        );
+                                        inv_action = act;
+                                        inv_play_sfx = sfx;
+                                    });
+                            } else {
+                                if let Some(hud) = hud_opt {
+                                    let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
+                                    let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
+                                    let to_col = |c: &engine_ui::UiColor| {
+                                        egui::Color32::from_rgba_unmultiplied(
+                                            (c.r * 255.0) as u8,
+                                            (c.g * 255.0) as u8,
+                                            (c.b * 255.0) as u8,
+                                            (c.a * 255.0) as u8,
+                                        )
+                                    };
+                                    let mut ordered: Vec<_> = hud.widgets.values().filter(|w| w.visible).collect();
+                                    ordered.sort_by_key(|w| w.style.z_index);
+                                    egui::Area::new(egui::Id::new("runtime_umg_hud"))
+                                        .fixed_pos(scr.min)
+                                        .show(ui_ctx, |ui| {
+                                            let p = ui.painter();
+                                            for w in ordered {
+                                                let r = egui::Rect::from_min_size(
+                                                    egui::pos2(scr.left() + w.rect.x * sx, scr.top() + w.rect.y * sy),
+                                                    egui::vec2(w.rect.width * sx, w.rect.height * sy),
+                                                );
+                                                let rad = w.style.corner_radius.max(4.0);
+                                                match &w.kind {
+                                                    WidgetKind::Panel { title } => {
+                                                        p.rect_filled(r, rad, to_col(&w.style.background));
+                                                        p.rect_stroke(r, rad, egui::Stroke::new(1.0_f32, to_col(&w.style.border_color)));
+                                                        if let Some(t) = title {
+                                                            p.text(
+                                                                egui::pos2(r.left() + 8.0, r.top() + 10.0),
+                                                                egui::Align2::LEFT_CENTER,
+                                                                t,
+                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                                egui::Color32::WHITE,
+                                                            );
+                                                        }
+                                                    }
+                                                    WidgetKind::Text { content, font_size, color } => {
+                                                        p.text(
+                                                            r.left_center(),
+                                                            egui::Align2::LEFT_CENTER,
+                                                            content,
+                                                            egui::FontId::proportional((*font_size * sy).clamp(10.0, 42.0)),
+                                                            to_col(color),
+                                                        );
+                                                    }
+                                                    WidgetKind::ProgressBar { value, min, max, fill_color, show_label } => {
+                                                        let frac = ((*value - *min) / (*max - *min).max(0.0001)).clamp(0.0, 1.0);
+                                                        p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(16, 20, 28, 210));
+                                                        let fill_r = egui::Rect::from_min_size(
+                                                            r.min,
+                                                            egui::vec2(r.width() * frac, r.height()),
+                                                        );
+                                                        p.rect_filled(fill_r, 4.0, to_col(fill_color));
+                                                        p.rect_stroke(r, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(55, 65, 82)));
+                                                        if *show_label {
+                                                            p.text(
+                                                                r.center(),
+                                                                egui::Align2::CENTER_CENTER,
+                                                                format!("{} {:.0}/{:.0}", w.name, value, max),
+                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
+                                                                egui::Color32::WHITE,
+                                                            );
+                                                        }
+                                                    }
+                                                    WidgetKind::Button { label, .. } => {
+                                                        p.rect_filled(r, 5.0, to_col(&w.style.background));
+                                                        p.rect_stroke(r, 5.0, egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(78, 128, 196)));
+                                                        p.text(
+                                                            r.center(),
+                                                            egui::Align2::CENTER_CENTER,
+                                                            label,
+                                                            egui::FontId::proportional((12.5 * sy).clamp(10.0, 22.0)),
+                                                            egui::Color32::WHITE,
+                                                        );
+                                                    }
+                                                    WidgetKind::Image { tint, .. } => {
+                                                        p.rect_filled(r, 3.0, to_col(tint));
+                                                    }
+                                                    _ => {}
+                                                }
+                                            }
+                                        });
                                 }
-                            });
-                    });
-                    let prims = self.egui_ctx.tessellate(out.shapes, ppp);
-                    (prims, ppp, Some(out.textures_delta))
+                                // Bottom-Right Survival Horror Status Bar (matches Editor PIE!)
+                                if has_inv {
+                                    egui::Area::new(egui::Id::new("runtime_survival_status"))
+                                        .fixed_pos(egui::pos2(scr.right() - 255.0, scr.bottom() - 70.0))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 16, 22, 220))
+                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(65, 76, 94)))
+                                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                                .rounding(egui::Rounding::same(5.0))
+                                                .show(ui, |ui| {
+                                                    ui.set_min_width(230.0);
+                                                    let hp_frac = (player_hp / 100.0).clamp(0.0, 1.0);
+                                                    let bar_col = if hp_frac > 0.55 {
+                                                        egui::Color32::from_rgb(52, 195, 92)
+                                                    } else if hp_frac > 0.25 {
+                                                        egui::Color32::from_rgb(225, 165, 38)
+                                                    } else {
+                                                        egui::Color32::from_rgb(215, 48, 52)
+                                                    };
+                                                    ui.add(
+                                                        egui::ProgressBar::new(hp_frac)
+                                                            .fill(bar_col)
+                                                            .text(format!("HP {:.0}/100", player_hp)),
+                                                    );
+                                                    ui.add_space(3.0);
+                                                    let status_txt = if pistol_eq {
+                                                        format!("SAMURAI EDGE {}/15  |  [Tab / I] Inventario", ammo)
+                                                    } else {
+                                                        "DISARMATO  |  [Tab / I] Equipaggia".to_string()
+                                                    };
+                                                    ui.colored_label(
+                                                        egui::Color32::from_rgb(210, 220, 232),
+                                                        egui::RichText::new(status_txt).size(11.0).strong(),
+                                                    );
+                                                });
+                                        });
+                                }
+                            }
+                            if show_fps {
+                                egui::Area::new(egui::Id::new("runtime_fps_badge"))
+                                    .fixed_pos(egui::pos2(scr.right() - 142.0, scr.top() + 10.0))
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(egui::Color32::from_rgba_unmultiplied(10, 14, 20, 195))
+                                            .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                                            .rounding(egui::Rounding::same(4.0))
+                                            .show(ui, |ui| {
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(110, 235, 130),
+                                                    egui::RichText::new(format!("{} FPS ({:.1} ms)", fps, frame_ms))
+                                                        .monospace()
+                                                        .strong()
+                                                        .size(11.5),
+                                                );
+                                            });
+                                    });
+                            }
+                            if show_splash {
+                                let fade = if splash_t > 0.78 {
+                                    ((1.0 - splash_t) / 0.22).clamp(0.0, 1.0)
+                                } else {
+                                    (splash_t / 0.18).clamp(0.0, 1.0)
+                                };
+                                let alpha = (fade * 240.0) as u8;
+                                egui::Area::new(egui::Id::new("runtime_splash_overlay"))
+                                    .fixed_pos(scr.min)
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        let p = ui.painter();
+                                        p.rect_filled(scr, 0.0, egui::Color32::from_rgba_unmultiplied(8, 10, 16, alpha));
+                                        let c = scr.center();
+                                        p.text(
+                                            egui::pos2(c.x, c.y - 26.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            &splash_title,
+                                            egui::FontId::proportional(34.0),
+                                            egui::Color32::from_rgba_unmultiplied(245, 248, 255, alpha),
+                                        );
+                                        p.text(
+                                            egui::pos2(c.x, c.y + 8.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            format!("{}  •  v{}", splash_studio, splash_ver),
+                                            egui::FontId::proportional(14.0),
+                                            egui::Color32::from_rgba_unmultiplied(160, 185, 220, alpha),
+                                        );
+                                        p.text(
+                                            egui::pos2(c.x, c.y + 42.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            "Powered by RedDragonEngine (Rust + Vulkan 1.3)",
+                                            egui::FontId::proportional(11.5),
+                                            egui::Color32::from_rgba_unmultiplied(115, 130, 155, alpha),
+                                        );
+                                    });
+                            }
+                            if dmg_flash > 0.0 {
+                                let a = ((dmg_flash / 0.45).clamp(0.0, 1.0) * 110.0) as u8;
+                                egui::Area::new(egui::Id::new("runtime_damage_flash"))
+                                    .fixed_pos(scr.min)
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        ui.painter().rect_filled(
+                                            scr,
+                                            0.0,
+                                            egui::Color32::from_rgba_unmultiplied(195, 20, 24, a),
+                                        );
+                                    });
+                            }
+                            if player_hp <= 0.0 {
+                                egui::Area::new(egui::Id::new("runtime_game_over"))
+                                    .fixed_pos(scr.min)
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        let p = ui.painter();
+                                        p.rect_filled(
+                                            scr,
+                                            0.0,
+                                            egui::Color32::from_rgba_unmultiplied(18, 4, 6, 210),
+                                        );
+                                        let c = scr.center();
+                                        p.text(
+                                            egui::pos2(c.x, c.y - 20.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            "SEI MORTO",
+                                            egui::FontId::proportional(44.0),
+                                            egui::Color32::from_rgb(225, 42, 46),
+                                        );
+                                        p.text(
+                                            egui::pos2(c.x, c.y + 26.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            "Premi [R] per riprovare  •  [ESC] Esci",
+                                            egui::FontId::proportional(16.0),
+                                            egui::Color32::from_rgb(225, 228, 235),
+                                        );
+                                    });
+                            }
+                            if let Some(ref msg) = toast_text {
+                                egui::Area::new(egui::Id::new("runtime_toast"))
+                                    .anchor(egui::Align2::CENTER_TOP, [0.0, 18.0])
+                                    .order(egui::Order::Tooltip)
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(egui::Color32::from_rgba_unmultiplied(14, 18, 26, 225))
+                                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(78, 128, 196)))
+                                            .inner_margin(egui::Margin::symmetric(14.0, 6.0))
+                                            .rounding(egui::Rounding::same(5.0))
+                                            .show(ui, |ui| {
+                                                ui.colored_label(
+                                                    egui::Color32::WHITE,
+                                                    egui::RichText::new(msg).strong().size(13.0),
+                                                );
+                                            });
+                                    });
+                            }
+                        });
+                        let prims = self.egui_ctx.tessellate(out.shapes, ppp);
+                        (prims, ppp, Some(out.textures_delta))
+                    } else {
+                        (Vec::new(), 1.0, None)
+                    }
                 } else {
                     (Vec::new(), 1.0, None)
                 };
+
+                // Handle any RemakeInventory actions (Heal, Equip, Reload, Close) & UI SFX
+                if inv_play_sfx {
+                    self.play_ui_click_sfx();
+                }
+                match inv_action {
+                    RemakeInventoryAction::Healed { new_hp, .. } => {
+                        self.player_hp = new_hp.clamp(0.0, 100.0);
+                        self.show_toast(format!("Curato! HP: {:.0}/100", self.player_hp));
+                    }
+                    RemakeInventoryAction::WeaponEquipped { is_handgun, ammo } => {
+                        self.horror_pistol_equipped = is_handgun;
+                        self.horror_ammo = ammo;
+                        if is_handgun {
+                            self.ensure_pistol_entity();
+                            self.show_toast("Samurai Edge equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
+                        } else {
+                            self.show_toast("Arma riposta");
+                        }
+                    }
+                    RemakeInventoryAction::Reloaded { new_ammo } => {
+                        self.horror_ammo = new_ammo;
+                        self.show_toast(format!("Pistola ricaricata ({}/15)", new_ammo));
+                    }
+                    RemakeInventoryAction::CloseInventory => {
+                        self.inventory_open = false;
+                    }
+                    _ => {}
+                }
+                if was_inv_open && !self.inventory_open {
+                    if let Some(w) = self.window.as_ref() {
+                        if self.config.lock_cursor {
+                            let _ = w
+                                .set_cursor_grab(CursorGrabMode::Locked)
+                                .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                            w.set_cursor_visible(false);
+                        }
+                    }
+                }
 
                 if let Some(r) = self.renderer.as_mut() {
                     if let Some(td) = tex_delta {
                         let _ = r.update_egui_textures(&td);
                     }
                     let _ = r.render_frame(&self.ctx, &self.camera, None, None, &prims, ppp, dt);
+                }
+                if self.config.fps_cap > 0 {
+                    let target = std::time::Duration::from_secs_f64(1.0 / (self.config.fps_cap as f64));
+                    let spent = now.elapsed();
+                    if spent < target {
+                        std::thread::sleep(target - spent);
+                    }
                 }
                 if let Some(w) = self.window.as_ref() {
                     w.request_redraw();
@@ -482,7 +1571,18 @@ fn main() {
     let scene_path = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("game.scene.json"));
+        .unwrap_or_else(|| {
+            // Look beside the packaged .exe first so double-clicking from any folder works!
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(dir) = exe.parent() {
+                    let candidate = dir.join("game.scene.json");
+                    if candidate.exists() {
+                        return candidate;
+                    }
+                }
+            }
+            PathBuf::from("game.scene.json")
+        });
     let event_loop = EventLoop::new().expect("EventLoop::new");
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut app = StandaloneGame::new(scene_path);

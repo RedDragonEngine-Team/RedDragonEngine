@@ -234,6 +234,7 @@ impl EditorApp {
                                         // UE5 Color-Coded Asset Type Filter Pills
                                         for (lbl, folder, col) in [
                                             ("All", "All Content", Color32::from_rgb(76, 84, 98)),
+                                            ("Maps", "Maps", theme::UE5_ASSET_MAP),
                                             ("Blueprints", "Blueprints", Color32::from_rgb(38, 114, 212)),
                                             ("Materials", "Materials", Color32::from_rgb(56, 168, 92)),
                                             ("Meshes", "Meshes", Color32::from_rgb(42, 168, 198)),
@@ -522,25 +523,102 @@ impl EditorApp {
                                                 });
                                                 ui.small("Double-click any Niagara System asset to spawn it in the Level.");
                                             }
-                                            "Maps" => {
+                                            "Maps" | "Levels" => {
+                                                let mut load_level_id: Option<&'static str> = None;
                                                 ui.horizontal_wrapped(|ui| {
-                                                    let resp = ue5_panels::draw_ue5_asset_tile(
-                                                        ui,
-                                                        level_name,
-                                                        "Level Map",
-                                                        "MAP",
-                                                        theme::UE5_ASSET_MAP,
-                                                        None,
-                                                        self.selected_asset_name.as_deref() == Some(level_name),
-                                                    );
-                                                    if resp.double_clicked() {
-                                                        if let Ok(loaded) = World::load_from_file(Path::new("scenes/main.scene.json")) {
-                                                            *self.ctx.world.write() = loaded;
-                                                            self.ctx.logger.info("Scene", "Reloaded scenes/main.scene.json");
+                                                    // 1. Current Active Level Map
+                                                    if q.is_empty() || level_name.to_lowercase().contains(&q) {
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            level_name,
+                                                            "Active Level",
+                                                            "MAP",
+                                                            theme::UE5_ASSET_MAP,
+                                                            None,
+                                                            self.selected_asset_name.as_deref() == Some(level_name),
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(level_name.to_string());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            let p = self.current_project.scene_path();
+                                                            if let Ok(loaded) = World::load_from_file(&p) {
+                                                                *self.ctx.world.write() = loaded;
+                                                                self.show_toast(format!("Ricaricato livello {}", level_name));
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // 2. Template-specific Levels ONLY for the active project's template!
+                                                    let template_maps: &[(&'static str, &'static str, &'static str)] =
+                                                        match self.current_project.template.as_str() {
+                                                            "SurvivalHorror" => &[
+                                                                ("MansionHallway_Horror", "Survival Horror - 3D Hall", "horror"),
+                                                                ("VictorianLibrary_PreRendered", "Survival Horror - 3 Cam GC", "victorian"),
+                                                            ],
+                                                            "ThirdPerson" => &[
+                                                                ("ThirdPerson_Playground", "Third Person - Remy", "third_person"),
+                                                            ],
+                                                            "FirstPerson" => &[
+                                                                ("FirstPerson_Arena", "First Person - True FPS", "first_person"),
+                                                            ],
+                                                            "StarterBase" => &[
+                                                                ("StarterBase_Demo", "Starter Base - Demo", "starter"),
+                                                            ],
+                                                            "BenchmarkSponza" => &[
+                                                                ("CrytekSponza_Benchmark", "Benchmark PBR - Sponza", "sponza"),
+                                                            ],
+                                                            _ => &[],
+                                                        };
+                                                    for (mname, msub, mid) in template_maps {
+                                                        if !q.is_empty()
+                                                            && !mname.to_lowercase().contains(&q)
+                                                            && !msub.to_lowercase().contains(&q)
+                                                        {
+                                                            continue;
+                                                        }
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            mname,
+                                                            msub,
+                                                            "MAP",
+                                                            theme::UE5_ASSET_MAP,
+                                                            None,
+                                                            self.selected_asset_name.as_deref() == Some(*mname),
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some((*mname).to_string());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            load_level_id = Some(mid);
                                                         }
                                                     }
                                                 });
-                                                ui.small("Double-click a Map asset to load it from scenes/main.scene.json.");
+                                                ui.small("Fai doppio clic su qualsiasi Livello (MAP) per caricarlo nella Viewport e giocarci.");
+                                                if let Some(mid) = load_level_id {
+                                                    let pname = self.project_name.clone();
+                                                    match mid {
+                                                        "victorian" => {
+                                                            crate::templates::survival_horror::load_victorian_library_prerendered_level(self);
+                                                        }
+                                                        "horror" => {
+                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::SurvivalHorror, false);
+                                                        }
+                                                        "third_person" => {
+                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::ThirdPerson, false);
+                                                        }
+                                                        "first_person" => {
+                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::FirstPerson, false);
+                                                        }
+                                                        "starter" => {
+                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::StarterBase, false);
+                                                        }
+                                                        "sponza" => {
+                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::BenchmarkSponza, false);
+                                                        }
+                                                        _ => {}
+                                                    }
+                                                }
                                             }
                                             "UI" => {
                                                 let widget_list: Vec<(String, usize)> = self

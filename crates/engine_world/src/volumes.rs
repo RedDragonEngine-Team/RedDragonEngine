@@ -82,7 +82,7 @@ impl WorldVolumeRegistry {
 
     pub fn volumes_at(&self, pos: Vec3) -> Vec<&WorldVolume> {
         let mut hits: Vec<&WorldVolume> = self.volumes.iter().filter(|v| v.contains(pos)).collect();
-        hits.sort_by(|a, b| b.priority.cmp(&a.priority));
+        hits.sort_by_key(|a| std::cmp::Reverse(a.priority));
         hits
     }
 
