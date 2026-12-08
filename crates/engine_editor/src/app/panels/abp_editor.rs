@@ -41,7 +41,10 @@ impl EditorApp {
                 ui.ctx().data_mut(|d| d.insert_temp(st_id, st));
                 return;
             }
-            AnimEditorMode::AnimBlueprint => {}
+            AnimEditorMode::AnimBlueprint => {
+                // Persist mode switch back into egui temp storage so returning from Montage/BlendSpace sticks!
+                ui.ctx().data_mut(|d| d.insert_temp(st_id, st.clone()));
+            }
         }
 
         // 1. TOP UE5 ANIMATION BLUEPRINT TOOLBAR
