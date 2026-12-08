@@ -273,6 +273,27 @@ impl EditorApp {
                     let requested_motion = next_vpos - prev_vpos;
                     let requested_distance = requested_motion.length();
                     let mut character_candidates = Vec::new();
+                    let zombie_ids: HashSet<_> = self.zombie_enemies.iter().map(|enemy| enemy.entity_id).collect();
+                    let other_character_proxies: Vec<_> = self.ctx.world.read().entities.values()
+                        .filter(|entity| {
+                            entity.id != vid
+                                && entity.active
+                                && !zombie_ids.contains(&entity.id)
+                                && !entity.tags.contains("Player")
+                                && !entity.tags.contains("Dead")
+                                && (entity.tags.contains("Character")
+                                    || entity.class_name == "Character"
+                                    || entity.class_name.ends_with("Character"))
+                        })
+                        .map(|entity| {
+                            let radius = entity.components.get("CharacterCapsuleRadius")
+                                .and_then(|value| value.as_f64()).unwrap_or(0.36) as f32;
+                            let height = entity.components.get("CharacterCapsuleHeight")
+                                .and_then(|value| value.as_f64()).unwrap_or(1.82) as f32;
+                            (entity.id, entity.transform.position, radius.clamp(0.1, 1.5), height.clamp(0.5, 4.0))
+                        })
+                        .collect();
+                    let mut other_character_candidates = Vec::new();
                     if requested_distance > 1e-4 {
                         for (idx, enemy) in self.zombie_enemies.iter().enumerate() {
                             if !enemy.alive { continue; }
@@ -288,8 +309,23 @@ impl EditorApp {
                                 character_candidates.push((distance, idx, enemy.entity_id, enemy.loco.position));
                             }
                         }
+                        for (entity_id, position, radius, height) in &other_character_proxies {
+                            if let Some(distance) = engine_gameplay::vehicle::vehicle_capsule_sweep_toi(
+                                &self.action_rpg.active_vehicle_spec,
+                                prev_vpos,
+                                requested_motion,
+                                v_rot,
+                                *position,
+                                *radius,
+                                *height,
+                            ) {
+                                other_character_candidates.push((distance, *entity_id, *position));
+                            }
+                        }
                     }
-                    let nearest_character = character_candidates.iter().map(|c| c.0).fold(f32::INFINITY, f32::min);
+                    let nearest_character = character_candidates.iter().map(|c| c.0)
+                        .chain(other_character_candidates.iter().map(|c| c.0))
+                        .fold(f32::INFINITY, f32::min);
                     let character_limited_distance = if nearest_character.is_finite() {
                         (nearest_character - 0.06).clamp(0.0, requested_distance)
                     } else {
@@ -379,6 +415,59 @@ impl EditorApp {
                             if let Some(sfx) = self.action_rpg.skill_sfx.get(sfx_key) {
                                 self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.9, 0.9);
                             }
+                            self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
+                            self.action_rpg.vehicle_hud.integrity_norm = self.action_rpg.active_vehicle_damage.body_health;
+                            if let Ok(value) = serde_json::to_value(&self.action_rpg.active_vehicle_damage) {
+                                if let Some(vehicle) = self.ctx.world.write().get_mut(vid) {
+                                    vehicle.components.insert("VehicleDamageState".into(), value);
+                                }
+                            }
+                        }
+                    }
+                    for (distance, character_id, character_pos) in other_character_candidates {
+                        if distance > resolved_distance + 0.08 { continue; }
+                        current_character_contacts.insert(character_id);
+                        if !self.action_rpg.vehicle_contacted_characters.contains(&character_id)
+                            && impact_speed_mps >= 2.5
+                        {
+                            let damage = (self.action_rpg.active_vehicle_spec.effective_mass_kg()
+                                * impact_speed_mps / 350.0).clamp(5.0, 120.0);
+                            let mut push = (character_pos - prev_vpos).with_y(0.0).normalize_or_zero();
+                            if push.length_squared() < 1e-6 {
+                                push = requested_motion.with_y(0.0).normalize_or_zero();
+                            }
+                            let knockback = push * (damage * 0.16).clamp(2.5, 10.5);
+                            let mut world = self.ctx.world.write();
+                            if let Some(entity) = world.get_mut(character_id) {
+                                if let Some(health) = entity.components.get("Health").and_then(|value| value.as_f64()) {
+                                    let remaining_health = (health as f32 - damage).max(0.0);
+                                    entity.components.insert("Health".into(), serde_json::json!(remaining_health));
+                                    if remaining_health <= 0.0 {
+                                        entity.tags.insert("Dead".into());
+                                    }
+                                }
+                            }
+                            drop(world);
+                            self.physics.apply_impulse(character_id, knockback);
+                            self.ctx.hooks.do_action(
+                                "gameplay.vehicle_character_impact",
+                                "engine_gameplay",
+                                &serde_json::json!({
+                                    "vehicle_entity": vid.to_string(),
+                                    "character_entity": character_id.to_string(),
+                                    "damage": damage,
+                                    "impact_speed_m_s": impact_speed_mps,
+                                    "knockback_impulse_n_s": knockback.to_array(),
+                                    "impact_point_m": (prev_vpos + requested_motion.normalize_or_zero() * distance).to_array(),
+                                }),
+                            );
+                            self.audio_mixer.play_surface_impact_scaled(
+                                engine_core::material::PhysicalSurfaceType::Flesh,
+                                impact_speed_mps / 22.0,
+                            );
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(
+                                (impact_speed_mps * 0.009).clamp(0.04, 0.18),
+                            );
                             self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
                             self.action_rpg.vehicle_hud.integrity_norm = self.action_rpg.active_vehicle_damage.body_health;
                             if let Ok(value) = serde_json::to_value(&self.action_rpg.active_vehicle_damage) {

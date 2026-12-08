@@ -83,9 +83,13 @@ preset were aligned to the measured 2.67 m span.
   throttle/steering based on engine/wheel condition. Category presets include
   legacy-safe vehicle mass. The extents are currently
   preset/data fields rather than measured from each rendered asset; runtime
-  collision against zombie character capsules now limits travel and drives
-  damage, knockback, hit reactions and impact SFX. Player and generic character
-  reaction remains unintegrated.
+  collision against zombie capsules limits travel and drives damage, knockback,
+  hit reactions and impact SFX. Non-player world entities classified as
+  `Character` are swept as well; their `Health` component is reduced when
+  present, a physics body receives knockback impulse, Flesh impact audio plays,
+  and `gameplay.vehicle_character_impact` is emitted for Blueprint/gameplay
+  consumers. Generic animation reactions and a separate on-foot player target
+  remain unintegrated (the active driver is excluded from self-collision).
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 

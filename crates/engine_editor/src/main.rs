@@ -495,6 +495,18 @@ impl EditorApp {
         ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 20, "bp_hook_bridge", move |_, _| {
             bp_for_hook.write().dispatch_hook(core_hooks::PHYSICS_IMPACT, &ctx_for_hook);
         });
+        let bp_for_vehicle_impact = Arc::clone(&blueprints);
+        let ctx_for_vehicle_impact = ctx.clone();
+        ctx.hooks.add_action(
+            "gameplay.vehicle_character_impact",
+            20,
+            "bp_vehicle_character_impact_bridge",
+            move |_, _| {
+                bp_for_vehicle_impact
+                    .write()
+                    .dispatch_hook("gameplay.vehicle_character_impact", &ctx_for_vehicle_impact);
+            },
+        );
 
         let mut ui_widgets = std::collections::BTreeMap::new();
         let mut widget_graphs = std::collections::BTreeMap::new();
