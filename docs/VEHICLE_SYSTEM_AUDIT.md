@@ -72,8 +72,12 @@ preset were aligned to the measured 2.67 m span.
   fallback. The editor preview and demo Sedan runtime now use separate meshes
   for authored moving parts; the driver can toggle the door near the vehicle,
   and PIE advances the articulated child transforms using their hinge pivots.
-  This still covers only the high-fidelity demo Sedan, and door clearance and
-  interaction require an in-engine visual acceptance pass.
+  Vehicle Editor viewport spawns now use the same split-mesh hydration for all
+  four library prefabs; `T` toggles a door or the first available articulated
+  component. Entering these actors reads their serialized mass, driving spec,
+  wheels, seat and camera sockets rather than inferring a kind from the name.
+  The map's automatically inserted actor remains the Sedan. Door clearance,
+  seat fit and handling require an in-engine visual acceptance pass.
 - PIE vehicle translation now uses a continuous oriented box cast with per-kind
   half extents (including legacy-safe defaults for saved `VehicleSpec` values),
   replacing the generic character capsule previously used for cars, buses,

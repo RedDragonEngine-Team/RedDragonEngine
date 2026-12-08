@@ -303,6 +303,12 @@ vehicle collider bounds are calculated from the selected prefab's attached
 part dimensions instead of using one sedan-sized box. Runtime interaction,
 rendered clearances and physics behavior still need a live editor review.
 
+Entering a Vehicle Editor spawn now restores its actual serialized driving
+specification, mass, seat and wheel anchors, geometry-derived sweep bounds and
+camera sockets. Vehicle-kind/name presets remain the fallback for older actors
+without `VehiclePrefabState`. A focused test checks all four library prefabs;
+seat entry and driving still need end-to-end PIE validation.
+
 PIE also batches vertical raycasts for the active vehicle's wheel anchors,
 ignores its own collider, and applies measured per-wheel compression to city
 car wheel-child offsets. The samples feed spring/damper forces into chassis
