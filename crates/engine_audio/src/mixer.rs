@@ -40,6 +40,14 @@ struct MixerSharedState {
     lpf_prev_r: f32,
 }
 
+fn scaled_impact_mix(intensity: f32) -> Option<(f32, f32)> {
+    let intensity = if intensity.is_finite() { intensity.clamp(0.0, 1.0) } else { 0.0 };
+    if intensity < 0.04 {
+        return None;
+    }
+    Some((0.18 + intensity * 0.72, 0.72 + intensity * 0.56))
+}
+
 /// Real-time Windows WASAPI Stereo Submix Audio Mixer for MetaSound patches.
 pub struct LiveAudioMixer {
     state: Arc<Mutex<MixerSharedState>>,
@@ -185,6 +193,13 @@ impl LiveAudioMixer {
     pub fn play_surface_impact(&self, surface: PhysicalSurfaceType) {
         let patch = MetaSoundPatch::preset_surface_impact(surface);
         let _ = self.play_patch(&patch, &HashMap::new(), 0.9, 0.9);
+    }
+
+    /// Plays a material-specific impact with gain and pitch tied to normalized impact strength.
+    pub fn play_surface_impact_scaled(&self, surface: PhysicalSurfaceType, intensity: f32) {
+        let Some((gain, pitch)) = scaled_impact_mix(intensity) else { return; };
+        let patch = MetaSoundPatch::preset_surface_impact(surface);
+        let _ = self.play_patch_pitched(&patch, &HashMap::new(), gain, gain, pitch);
     }
 
     pub fn play_patch(
@@ -340,6 +355,21 @@ impl LiveAudioMixer {
 
     pub fn snapshot_lowpass_hz(&self) -> f32 {
         self.state.lock().snapshots.current.global_lowpass_hz
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scaled_impact_mix;
+
+    #[test]
+    fn surface_impact_gain_and_pitch_follow_contact_strength() {
+        assert!(scaled_impact_mix(0.0).is_none());
+        assert!(scaled_impact_mix(f32::NAN).is_none());
+        let light = scaled_impact_mix(0.2).unwrap();
+        let heavy = scaled_impact_mix(0.9).unwrap();
+        assert!(heavy.0 > light.0 && heavy.1 > light.1);
+        assert!(heavy.0 <= 0.9 && heavy.1 <= 1.3);
     }
 }
 

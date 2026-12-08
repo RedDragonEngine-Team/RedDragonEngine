@@ -45,8 +45,9 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
   an impulse based on reduced mass and relative speed to dynamic obstacles;
   new contacts damage body, engine and wheels, persist health on the entity
   component, display body health in the HUD, and reduce throttle/steering.
-  Geometric deformation, localized component choice, VFX and automatic audio
-  remain unimplemented.
+  Vehicle impacts now play a MetaSound selected from the contacted surface,
+  with gain and pitch scaled by impact speed. Geometric deformation, localized
+  component choice, VFX, and unified audio for other collision paths remain open.
 - Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
   integrate nel loop PIE. Una sweep OBB-capsule rileva anche i rig zombie, limita
   il movimento prima del contatto e inoltra danno, knockback, hit reaction e SFX
