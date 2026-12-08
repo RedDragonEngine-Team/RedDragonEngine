@@ -1120,6 +1120,8 @@ impl crate::EditorApp {
         match action {
             HorrorMenuAction::None => {}
             HorrorMenuAction::ExecuteNewGame { target_map } => {
+                // Ensure Hotel Room 3D assets are registered if starting in HotelRoom_204
+                crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
                 // If target_map is another real `.scene.json` in this project's Content/, travel to it!
                 let cur_lvl = self.ctx.world.read().level_name.clone();
                 if !target_map.is_empty() && !target_map.eq_ignore_ascii_case(&cur_lvl) {
@@ -1131,14 +1133,26 @@ impl crate::EditorApp {
                         self.open_project_level(&lp);
                     }
                 }
+                let active_lvl = self.ctx.world.read().level_name.clone();
+                let is_hotel_intro = active_lvl.eq_ignore_ascii_case("HotelRoom_204")
+                    || target_map.eq_ignore_ascii_case("HotelRoom_204")
+                    || self.project_name.eq_ignore_ascii_case("Horror_Game");
+
                 // Reset fresh survival horror run state at PlayerStart
                 self.player_hp = 100.0;
-                self.horror_ammo = 12;
-                self.horror_pistol_equipped = true;
-                self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
-                self.remake_inventory.slots[5] = None;
-                self.remake_inventory.slots[7] = None;
-                self.remake_inventory.equipped_weapon_slot = Some(0);
+                if is_hotel_intro {
+                    // Protagonist starts with NOTHING in inventory except a single Photo of a person!
+                    self.horror_ammo = 0;
+                    self.horror_pistol_equipped = false;
+                    self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                } else {
+                    self.horror_ammo = 12;
+                    self.horror_pistol_equipped = true;
+                    self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                    self.remake_inventory.slots[5] = None;
+                    self.remake_inventory.slots[7] = None;
+                    self.remake_inventory.equipped_weapon_slot = Some(0);
+                }
                 self.horror_main_menu.session_playtime_secs = 0.0;
                 self.horror_main_menu.close();
                 self.active_widget_name = "WBP_MainHUD".into();
@@ -1147,8 +1161,22 @@ impl crate::EditorApp {
                 self.enter_pie_at_player_start();
                 // Ensure menu stays closed after re-entering at PlayerStart
                 self.horror_main_menu.close();
-                self.set_pie_mouse_capture(true);
-                self.show_toast(format!("▶ Nuova Partita avviata — {}", self.ctx.world.read().level_name));
+
+                if is_hotel_intro {
+                    // Hide pistol (protagonist has no weapon yet) and launch the Wake-Up Cutscene!
+                    if let Some(pid) = self.ctx.world.read().find_by_name("Remy_Pistol").map(|e| e.id) {
+                        if let Some(pe) = self.ctx.world.write().get_mut(pid) {
+                            pe.active = false;
+                        }
+                    }
+                    self.re_fixed_camera_mode = false;
+                    self.horror_intro_cutscene
+                        .start_hotel_wakeup(self.player_ctrl.position, self.player_ctrl.yaw);
+                    self.set_pie_mouse_capture(false);
+                } else {
+                    self.set_pie_mouse_capture(true);
+                    self.show_toast(format!("▶ Nuova Partita avviata — {}", active_lvl));
+                }
             }
             HorrorMenuAction::ExecuteLoadSlot(slot) => {
                 // Travel to saved level if different from currently open level

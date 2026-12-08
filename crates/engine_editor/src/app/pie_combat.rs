@@ -315,6 +315,7 @@ impl EditorApp {
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
         self.horror_main_menu.close();
+        self.horror_intro_cutscene.stop();
         if let Some(vehicle) = self.action_rpg.active_vehicle_id.take() {
             self.physics.end_kinematic_control(vehicle, Vec3::ZERO);
         }

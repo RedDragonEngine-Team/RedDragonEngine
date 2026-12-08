@@ -836,6 +836,7 @@ impl EditorApp {
                 self.bt_editor.install_zombie_behavior_tree();
                 self.install_zombie_enemy_blueprint();
                 self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
                 self.load_horror_saves_and_options();
                 if !self.ui_widgets.contains_key("WBP_MainMenu") {
                     self.ui_widgets.insert(
@@ -846,6 +847,38 @@ impl EditorApp {
                         "WBP_MainMenu".into(),
                         Self::make_default_widget_graph("WBP_MainMenu"),
                     );
+                }
+                // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
+                // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
+                if manifest.name.eq_ignore_ascii_case("Horror_Game") {
+                    let hotel_map_path = manifest
+                        .content_dir()
+                        .join("SurvivalHorror")
+                        .join("Maps")
+                        .join("HotelRoom_204.scene.json");
+                    if !hotel_map_path.exists() {
+                        let hotel_json = crate::templates::hotel_room::build_hotel_room_204_into_world(self);
+                        if !hotel_json.is_empty() {
+                            let _ = write_atomic_str(&hotel_map_path, &hotel_json);
+                            let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &hotel_json);
+                            self.active_level_path = Some(hotel_map_path);
+                        }
+                        if let Some(gm) = self.blueprints.write().graphs.get_mut("BP_HorrorGameMode") {
+                            gm.variables.insert("StartLevelName".into(), serde_json::json!("HotelRoom_204"));
+                            if let Some(v) = gm.var_defs.iter_mut().find(|v| v.name == "StartLevelName") {
+                                v.default_value = serde_json::json!("HotelRoom_204");
+                            } else {
+                                let mut v = engine_scripting::BlueprintVariable::new("StartLevelName", engine_scripting::PinType::String);
+                                v.default_value = serde_json::json!("HotelRoom_204");
+                                v.category = "Maps".into();
+                                v.tooltip = "Mappa iniziale per Nuova Partita".into();
+                                gm.add_variable(v);
+                            }
+                        }
+                        self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                        self.horror_pistol_equipped = false;
+                        self.horror_ammo = 0;
+                    }
                 }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
                 // to the new Resident Evil Remake Widget Blueprint (`REmake_InventoryRoot`).

@@ -199,6 +199,27 @@ pub(super) fn draw_remake_item_icon(painter: &egui::Painter, rect: Rect, kind: R
             painter.line_segment([c + Vec2::new(s * 0.22, 0.0), c + Vec2::new(s * 0.22, s * 0.14)], sk(2.4, gold));
             painter.line_segment([c + Vec2::new(s * 0.34, 0.0), c + Vec2::new(s * 0.34, s * 0.14)], sk(2.4, gold));
         }
+        RemakeItemKind::Photo => {
+            // Vintage Polaroid / Sepia Portrait Photograph
+            let frame = Rect::from_center_size(c, Vec2::new(s * 0.66, s * 0.78));
+            painter.rect_filled(frame, 2.0, Color32::from_rgb(228, 222, 206));
+            painter.rect_stroke(frame, 2.0, sk(1.3, Color32::from_rgb(138, 128, 110)));
+            let inner = Rect::from_min_max(
+                Pos2::new(frame.left() + s * 0.06, frame.top() + s * 0.06),
+                Pos2::new(frame.right() - s * 0.06, frame.bottom() - s * 0.18),
+            );
+            painter.rect_filled(inner, 1.0, Color32::from_rgb(44, 38, 36));
+            // Portrait head + shoulders silhouette inside the photograph
+            let pc = inner.center();
+            painter.circle_filled(pc + Vec2::new(0.0, -s * 0.08), s * 0.11, Color32::from_rgb(184, 168, 148));
+            let shoulders = Rect::from_center_size(pc + Vec2::new(0.0, s * 0.12), Vec2::new(s * 0.34, s * 0.18));
+            painter.rect_filled(shoulders, 5.0, Color32::from_rgb(156, 140, 122));
+            // Subtle handwritten scribble line on bottom white Polaroid margin
+            painter.line_segment(
+                [Pos2::new(frame.left() + s * 0.12, frame.bottom() - s * 0.08), Pos2::new(frame.right() - s * 0.14, frame.bottom() - s * 0.08)],
+                sk(1.2, Color32::from_rgb(112, 92, 86)),
+            );
+        }
     }
 }
 
