@@ -26,16 +26,29 @@ impl McpServer {
             "engine.list_content_folders" => Some(self.tool_list_content_folders(args)),
             "engine.create_content_folder" => Some(self.tool_create_content_folder(agent_id, args)),
             "engine.engine_diagnostics" => Some(self.tool_engine_diagnostics()),
+            "engine.ai_evaluate_decision" => Some(tool_ai_evaluate_decision(args)),
             _ => None,
         }
     }
 
     fn tool_batch_execute(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        if let Err(reason) = self.coordinator.can_agent_mutate(agent_id, None) {
+            anyhow::bail!("{reason}");
+        }
         let ops = args
             .get("operations")
             .and_then(|v| v.as_array())
             .ok_or_else(|| anyhow::anyhow!("'operations' array is required"))?;
         let stop_on_error = args.get("stop_on_error").and_then(|v| v.as_bool()).unwrap_or(false);
+        let rollback_on_error = args
+            .get("rollback_on_error")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(stop_on_error);
+
+        // Capture transactional snapshot for atomic rollback if any step fails (§8)
+        let world_snap = self.ctx.world.read().clone();
+        let mats_snap = self.ctx.materials.read().clone();
+
         let mut results = Vec::with_capacity(ops.len());
         let mut ok_count = 0usize;
         let mut err_count = 0usize;
@@ -45,12 +58,22 @@ impl McpServer {
             if tool == "engine.batch_execute" {
                 err_count += 1;
                 results.push(json!({ "index": idx, "tool": tool, "ok": false, "error": "Nested batch_execute is disallowed" }));
-                if stop_on_error {
+                if stop_on_error || rollback_on_error {
                     break;
                 }
                 continue;
             }
             let op_args = op.get("args").cloned().unwrap_or_else(|| json!({}));
+            if let Some(target_ent) = op_args.get("entity_name").and_then(|v| v.as_str()).or_else(|| op_args.get("name").and_then(|v| v.as_str())) {
+                if let Err(reason) = self.coordinator.can_agent_mutate(agent_id, Some(target_ent)) {
+                    err_count += 1;
+                    results.push(json!({ "index": idx, "tool": tool, "ok": false, "error": reason }));
+                    if stop_on_error || rollback_on_error {
+                        break;
+                    }
+                    continue;
+                }
+            }
             match self.call_tool(tool, &op_args) {
                 Ok(val) => {
                     ok_count += 1;
@@ -59,19 +82,31 @@ impl McpServer {
                 Err(e) => {
                     err_count += 1;
                     results.push(json!({ "index": idx, "tool": tool, "ok": false, "error": e.to_string() }));
-                    if stop_on_error {
+                    if stop_on_error || rollback_on_error {
                         break;
                     }
                 }
             }
         }
+        let mut rolled_back = false;
+        if err_count > 0 && rollback_on_error {
+            *self.ctx.world.write() = world_snap;
+            *self.ctx.materials.write() = mats_snap;
+            rolled_back = true;
+        }
         self.coordinator.record_activity(
             agent_id,
             "engine.batch_execute",
-            format!("Batch ran {} ops ({} ok, {} err)", results.len(), ok_count, err_count),
+            format!("Batch ran {} ops ({} ok, {} err, rolled_back={})", results.len(), ok_count, err_count, rolled_back),
             &self.ctx,
         );
-        Ok(json!({ "executed": results.len(), "ok_count": ok_count, "error_count": err_count, "results": results }))
+        Ok(json!({
+            "executed": results.len(),
+            "ok_count": ok_count,
+            "error_count": err_count,
+            "rolled_back": rolled_back,
+            "results": results
+        }))
     }
 
     fn tool_query_entities(&self, args: &Value) -> anyhow::Result<Value> {
@@ -364,8 +399,63 @@ pub fn agent_tools_manifest() -> Vec<Value> {
             "description": "Return live engine telemetry (entities, lights, materials, meshes, blueprints, hooks, agents).",
             "inputSchema": { "type": "object", "properties": {} }
         }),
+        json!({
+            "name": "engine.ai_evaluate_decision",
+            "description": "Evaluate a validated BT, State Machine, State Tree, or Utility AI asset against a JSON object of boolean condition flags.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "asset_path": { "type": "string" },
+                    "context": { "type": "object", "additionalProperties": { "type": "boolean" } }
+                },
+                "required": ["asset_path"]
+            }
+        }),
     ]
     .into_iter()
     .chain(crate::animation_tools::animation_tool_schemas())
     .collect()
+}
+
+fn tool_ai_evaluate_decision(args: &Value) -> anyhow::Result<Value> {
+    let path = args.get("asset_path").and_then(Value::as_str)
+        .ok_or_else(|| anyhow::anyhow!("'asset_path' is required"))?;
+    let asset = engine_gameplay::ai_framework::DecisionAsset::load(path).map_err(anyhow::Error::msg)?;
+    let context = args.get("context").and_then(Value::as_object);
+    let mut runtime = engine_gameplay::ai_framework::DecisionRuntime::default();
+    let choice = runtime.evaluate(
+        &asset,
+        |condition| context.and_then(|values| values.get(condition)).and_then(Value::as_bool).unwrap_or(false),
+        |curve| curve.iter().map(|(_, score)| *score).fold(0.0_f32, f32::max),
+    ).map_err(anyhow::Error::msg)?;
+    Ok(json!({
+        "asset": asset.name,
+        "valid": true,
+        "choice": choice.map(|choice| json!({
+            "action_id": choice.action_id,
+            "priority": choice.priority,
+            "score": choice.score,
+            "next_state": choice.next_state
+        }))
+    }))
+}
+
+#[cfg(test)]
+mod ai_decision_tests {
+    use super::*;
+
+    #[test]
+    fn ai_tool_validates_and_evaluates_serialized_asset_with_context() {
+        let asset = engine_gameplay::ai_framework::DecisionAsset::example_assets()
+            .remove("BT_Guard_Default").unwrap();
+        let path = std::env::temp_dir().join(format!("mcp-ai-decision-{}.json", uuid::Uuid::new_v4()));
+        std::fs::write(&path, serde_json::to_vec(&asset).unwrap()).unwrap();
+        let result = tool_ai_evaluate_decision(&json!({
+            "asset_path": path,
+            "context": { "low_health": false, "has_line_of_sight": true }
+        })).unwrap();
+        assert_eq!(result["valid"], true);
+        assert_eq!(result["choice"]["action_id"], "engage");
+        std::fs::remove_file(path).unwrap();
+    }
 }

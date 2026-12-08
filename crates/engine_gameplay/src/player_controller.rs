@@ -119,6 +119,13 @@ fn default_ground_accel() -> f32 { 38.0 }
 fn default_ground_decel() -> f32 { 44.0 }
 fn default_turn_rate_deg() -> f32 { 640.0 }
 
+fn camera_relative_wish(cam_forward: Vec3, forward: f32, right: f32) -> Vec3 {
+    let mut cam_fwd = cam_forward.with_y(0.0).normalize_or_zero();
+    if cam_fwd.length_squared() < 0.01 { cam_fwd = -Vec3::Z; }
+    let cam_right = Vec3::Y.cross(cam_fwd).normalize_or_zero();
+    cam_fwd * forward + cam_right * right
+}
+
 fn default_air_control() -> f32 { 0.65 }
 fn default_coyote() -> f32 { 0.12 }
 fn default_jump_buf() -> f32 { 0.14 }
@@ -263,14 +270,8 @@ impl PlayerController {
             }
             MovementMode::Modern => {
                 // Camera-relative 360° directional movement with smooth yaw rotation & ground inertia!
-                let mut cam_fwd = camera.target - camera.position;
-                cam_fwd.y = 0.0;
-                cam_fwd = cam_fwd.normalize_or_zero();
-                if cam_fwd.length_squared() < 0.01 {
-                    cam_fwd = -Vec3::Z;
-                }
-                let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
-                let wish = (cam_fwd * input.forward + cam_right * input.right).normalize_or_zero();
+                let wish = camera_relative_wish(camera.target - camera.position, input.forward, input.right)
+                    .normalize_or_zero();
                 let max_turn = self.max_turn_rate_deg_s.max(90.0).to_radians() * dt.clamp(0.0, 0.1);
                 let rotate_towards = |cur: f32, tgt: f32, step: f32| -> f32 {
                     let mut diff = tgt - cur;
@@ -393,7 +394,15 @@ impl PlayerController {
             }
         }
 
-        // Update camera perspective independently of MovementMode
+        self.update_camera(camera, dt);
+
+        horiz_move.length()
+    }
+
+    /// Updates the view from the controller's current transform without integrating movement.
+    /// Use this when another authoritative motor owns position and velocity.
+    pub fn update_camera(&mut self, camera: &mut Camera, dt: f32) {
+        // Camera perspective is independent of MovementMode.
         let orbit_offset = Vec3::new(
             self.cam_yaw.sin() * self.cam_pitch.cos(),
             self.cam_pitch.sin(),
@@ -428,7 +437,6 @@ impl PlayerController {
             }
         }
 
-        horiz_move.length()
     }
 
     /// UE5 `USpringArmComponent` Camera Collision pass: sweeps a sphere probe from the player focus
@@ -466,6 +474,13 @@ impl PlayerController {
 mod tests {
     use super::*;
     use crate::collision::{CharacterCollider, ObstacleBox};
+
+    #[test]
+    fn camera_relative_right_input_uses_positive_world_x_for_positive_z_forward() {
+        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::X);
+        assert_eq!(camera_relative_wish(Vec3::Z, 1.0, 0.0), Vec3::Z);
+        assert_eq!(camera_relative_wish(Vec3::ZERO, 1.0, 0.0), Vec3::NEG_Z);
+    }
 
     #[test]
     fn leaving_a_platform_expires_coyote_time_instead_of_granting_air_jumps() {

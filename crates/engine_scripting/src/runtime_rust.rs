@@ -354,6 +354,28 @@ impl BlueprintGraph {
                     _ => Some(json!(dist <= limit)),
                 }
             }
+            GameEvaluateDecisionAsset { asset_path } => {
+                let Some(asset) = engine_gameplay::ai_framework::DecisionAsset::load(asset_path).ok() else {
+                    return Some(match from_pin {
+                        "valid" => json!(false),
+                        "action_id" | "next_state" => json!(""),
+                        _ => json!(0),
+                    });
+                };
+                let mut runtime = engine_gameplay::ai_framework::DecisionRuntime::default();
+                let choice = runtime.evaluate(
+                    &asset,
+                    |condition| self.variables.get(condition).and_then(Value::as_bool).unwrap_or(false),
+                    |curve| curve.iter().map(|(_, score)| *score).fold(0.0_f32, f32::max),
+                ).ok().flatten();
+                match from_pin {
+                    "valid" => Some(json!(choice.is_some())),
+                    "action_id" => Some(json!(choice.as_ref().map(|choice| choice.action_id.as_str()).unwrap_or(""))),
+                    "priority" => Some(json!(choice.as_ref().map(|choice| choice.priority).unwrap_or(0))),
+                    "next_state" => Some(json!(choice.and_then(|choice| choice.next_state).unwrap_or_default())),
+                    _ => Some(Value::Null),
+                }
+            }
             GameSmoothDampVec3 { speed } => {
                 let cur = self.eval_vec3_input(src_id, "current", ctx);
                 let tgt = self.eval_vec3_input(src_id, "target", ctx);

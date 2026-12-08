@@ -11,12 +11,16 @@ mod bench_env;
 mod bench_gameplay;
 mod bench_locomotion;
 mod bench_physics;
+mod bench_pipeline;
 mod bench_ui;
 mod bench_vfx;
 mod project_scaffold;
 mod validate_gameplay;
 mod validate_locomotion;
+mod validate_pipeline;
 mod validate_projects;
+mod validate_decision_asset;
+mod validate_ai_world;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -273,13 +277,38 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Validate a headless AI decision asset from JSON or RON.
+    ValidateDecisionAsset { path: PathBuf },
+    /// Run independent headless AI navigation, combat, crowd, traffic and urban simulation scenes.
+    ValidateAiWorld {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run Release Character Controller, Locomotion, Compression, 4-Tier Crowd LOD/URO, IK & Ragdoll benchmark suite (§10).
     BenchLocomotion {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Execute a CommandProcessor action (`spawn_entity`, `undo`, `redo`, etc.) with optional `--dry-run`.
+    Cmd {
+        action: String,
+        #[arg(long, default_value = "{}")]
+        args: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Run full Advanced Character Controller & Locomotion validation across 4 skeletons/profiles, Two-Handed Grip IK, Vehicle Wheel IK & Ragdoll (§11).
     ValidateLocomotion {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Release Editor, Asset Registry, DDC, Nested Prefab & AI Workflow benchmark suite (§11).
+    BenchPipeline {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
+    ValidatePipeline {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -730,11 +759,32 @@ fn main() -> anyhow::Result<()> {
         Commands::ValidateGameplay { out } => {
             validate_gameplay::run_gameplay_validation(out.as_deref())?;
         }
+        Commands::ValidateDecisionAsset { path } => {
+            validate_decision_asset::validate(&path)?;
+        }
+        Commands::ValidateAiWorld { out } => {
+            validate_ai_world::run(out.as_deref())?;
+        }
         Commands::BenchLocomotion { out } => {
             bench_locomotion::run_locomotion_benchmarks(out.as_deref())?;
         }
+        Commands::Cmd { action, args, dry_run } => {
+            let mut payload: Value = serde_json::from_str(&args)?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("action".to_string(), json!(action));
+                obj.insert("dry_run".to_string(), json!(dry_run));
+            }
+            let resp = call_live_tool(&cli.addr, "engine.command_execute", payload)?;
+            println!("{}", serde_json::to_string_pretty(&resp)?);
+        }
         Commands::ValidateLocomotion { out } => {
             validate_locomotion::run_locomotion_validation(out.as_deref())?;
+        }
+        Commands::BenchPipeline { out } => {
+            bench_pipeline::run_pipeline_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidatePipeline { out } => {
+            validate_pipeline::run_pipeline_validation(out.as_deref())?;
         }
     }
     Ok(())

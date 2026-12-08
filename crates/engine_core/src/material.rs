@@ -1224,7 +1224,7 @@ impl Material {
 }
 
 /// Central material library supporting deduplication, revision tracking, and fast lookup by name.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct MaterialLibrary {
     materials: HashMap<String, Material>,
     revision: u64,

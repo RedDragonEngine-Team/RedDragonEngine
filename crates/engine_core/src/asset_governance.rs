@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
+/// Computes a deterministic hex-encoded `blake3` digest for arbitrary bytes.
+pub fn blake3_hex(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
 /// Stable 128-bit asset identifier (deterministic from namespace + canonical path or random seed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 pub struct AssetGuid(pub [u8; 16]);
@@ -648,6 +653,208 @@ impl AssetCatalog {
             attribution_entries,
         }
     }
+
+    pub fn records_iter(&self) -> impl Iterator<Item = &AssetRecord> {
+        self.records.values()
+    }
+
+    /// Detects duplicate content hashes across registered assets (`§1`).
+    pub fn find_duplicate_content_hashes(&self) -> Vec<(String, Vec<AssetGuid>)> {
+        let mut by_hash: HashMap<&str, Vec<AssetGuid>> = HashMap::new();
+        for rec in self.records.values() {
+            if !rec.content_hash_hex.is_empty() {
+                by_hash.entry(rec.content_hash_hex.as_str()).or_default().push(rec.guid);
+            }
+        }
+        let mut dups: Vec<(String, Vec<AssetGuid>)> = by_hash
+            .into_iter()
+            .filter(|(_, guids)| guids.len() > 1)
+            .map(|(h, mut guids)| {
+                guids.sort_by_key(|g| g.0);
+                (h.to_string(), guids)
+            })
+            .collect();
+        dups.sort_by(|a, b| a.0.cmp(&b.0));
+        dups
+    }
+
+    /// Detects registered assets whose `source_path` no longer exists on disk (`§1`).
+    pub fn find_missing_source_files(&self, project_root: &std::path::Path) -> Vec<AssetGuid> {
+        self.records
+            .values()
+            .filter(|rec| {
+                let Some(ref src) = rec.source_path else {
+                    return false;
+                };
+                if src.starts_with("builtin://") || src.starts_with("procedural://") {
+                    return false;
+                }
+                let p = std::path::Path::new(src);
+                let resolved = if p.is_absolute() {
+                    p.to_path_buf()
+                } else {
+                    project_root.join(p)
+                };
+                !resolved.exists()
+            })
+            .map(|r| r.guid)
+            .collect()
+    }
+
+    /// Atomically batch-renames/moves multiple assets, creating redirectors for every item (`§1`).
+    pub fn batch_rename_or_move(
+        &mut self,
+        renames: &[(String, String)],
+    ) -> Result<Vec<AssetGuid>, String> {
+        let mut moved = Vec::with_capacity(renames.len());
+        for (old_p, new_p) in renames {
+            moved.push(self.rename_asset(old_p, new_p)?);
+        }
+        self.redirectors.compact();
+        Ok(moved)
+    }
+
+    /// Repairs entity `mesh`/`material` references and material texture paths using `self.redirectors` (`§1`).
+    pub fn repair_world_references(
+        &self,
+        world: &mut crate::world::World,
+        materials: &mut crate::material::MaterialLibrary,
+    ) -> usize {
+        let mut repaired = 0usize;
+        for ent in world.entities.values_mut() {
+            if let Some(ref m) = ent.mesh {
+                let resolved = self.redirectors.resolve(m);
+                if resolved != m {
+                    ent.mesh = Some(resolved.to_string());
+                    repaired += 1;
+                }
+            }
+            if let Some(ref mat) = ent.material {
+                let resolved = self.redirectors.resolve(mat);
+                if resolved != mat {
+                    ent.material = Some(resolved.to_string());
+                    repaired += 1;
+                }
+            }
+        }
+        let mat_names: Vec<String> = materials.list().iter().map(|m| m.name.clone()).collect();
+        for mname in mat_names {
+            if let Some(mat) = materials.get_mut(&mname) {
+                for slot in [
+                    &mut mat.albedo_texture,
+                    &mut mat.normal_texture,
+                    &mut mat.metallic_roughness_texture,
+                    &mut mat.emissive_texture,
+                ] {
+                    if let Some(p) = slot.as_ref() {
+                        let resolved = self.redirectors.resolve(p).to_string();
+                        if resolved != *p {
+                            *slot = Some(resolved);
+                            repaired += 1;
+                        }
+                    }
+                }
+            }
+        }
+        repaired
+    }
+
+    /// Persists the `AssetCatalog` + `RedirectorTable` to disk (`Saved/asset_catalog.json`) (`§1`).
+    pub fn save_to_file(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let encoded = ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::default())?;
+        std::fs::write(path, encoded)?;
+        Ok(())
+    }
+
+    /// Loads a persisted `AssetCatalog` from disk and rebuilds all inverted search indices (`§1`).
+    pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
+        let raw = std::fs::read_to_string(path)?;
+        let mut loaded: Self = if let Ok(v) = ron::from_str(&raw) {
+            v
+        } else {
+            serde_json::from_str(&raw)?
+        };
+        loaded.rebuild_indices();
+        Ok(loaded)
+    }
+
+    pub fn rebuild_indices(&mut self) {
+        self.path_to_guid.clear();
+        self.tag_index.clear();
+        self.type_index.clear();
+        self.reverse_deps.clear();
+        for (&guid, rec) in &self.records {
+            self.path_to_guid.insert(rec.logical_path.clone(), guid);
+            self.type_index
+                .entry(rec.asset_type.as_str().to_string())
+                .or_default()
+                .push(guid);
+            for tag in &rec.tags {
+                self.tag_index.entry(tag.to_lowercase()).or_default().push(guid);
+            }
+            for &dep in &rec.dependencies {
+                self.reverse_deps.entry(dep).or_default().insert(guid);
+            }
+        }
+    }
+}
+
+/// Lightweight cross-platform asset hot-reload watcher using `(mtime_ns, content_hash)` (`§1`).
+#[derive(Debug, Clone, Default)]
+pub struct AssetHotReloadWatcher {
+    tracked: HashMap<AssetGuid, (std::path::PathBuf, u128, String)>,
+}
+
+impl AssetHotReloadWatcher {
+    pub fn sync_from_catalog(&mut self, catalog: &AssetCatalog, project_root: &std::path::Path) {
+        for rec in catalog.records_iter() {
+            let Some(ref src) = rec.source_path else { continue };
+            if src.starts_with("builtin://") || src.starts_with("procedural://") {
+                continue;
+            }
+            let p = std::path::Path::new(src);
+            let full = if p.is_absolute() { p.to_path_buf() } else { project_root.join(p) };
+            if !self.tracked.contains_key(&rec.guid) {
+                let mtime = file_mtime_ns(&full);
+                self.tracked
+                    .insert(rec.guid, (full, mtime, rec.content_hash_hex.clone()));
+            }
+        }
+    }
+
+    /// Polls tracked asset source files and returns GUIDs whose disk content changed since last poll.
+    pub fn poll_changed_sources(&mut self) -> Vec<AssetGuid> {
+        let mut changed = Vec::new();
+        for (&guid, (path, last_mtime, last_hash)) in &mut self.tracked {
+            let mtime = file_mtime_ns(path);
+            if mtime == 0 || mtime == *last_mtime {
+                continue;
+            }
+            *last_mtime = mtime;
+            if let Ok(bytes) = std::fs::read(path) {
+                let new_hash = blake3::hash(&bytes).to_hex().to_string();
+                if &new_hash != last_hash {
+                    *last_hash = new_hash;
+                    changed.push(guid);
+                }
+            }
+        }
+        changed
+    }
+}
+
+fn file_mtime_ns(path: &std::path::Path) -> u128 {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
 #[cfg(test)]

@@ -665,96 +665,111 @@ impl EditorApp {
                             )
                             .default_open(true)
                             .show(ui, |ui| {
-                                for (id, name, active, typ, icon, col) in entities {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        if ue5_panels::draw_eye_toggle_button(ui, active) {
-                                            let mut w = self.ctx.world.write();
-                                            let new_active = !active;
-                                            if let Some(e) = w.get_mut(id) {
-                                                e.active = new_active;
-                                            }
-                                            for child in w.entities.values_mut() {
-                                                if child.parent == Some(id) {
-                                                    child.active = new_active;
-                                                }
-                                            }
-                                        }
-                                        ue5_panels::draw_inline_actor_icon(ui, icon, col);
-                                        let sel = self.selected_entity == Some(id);
-                                        let row_w = ui.available_width();
-                                        let name_w = (row_w - 78.0).max(64.0);
-
-                                        let is_renaming_this = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
-                                        if is_renaming_this {
-                                            if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
-                                                let ed = ui.add_sized(
-                                                    [name_w, 18.0],
-                                                    egui::TextEdit::singleline(draft),
-                                                );
-                                                if *needs_focus {
-                                                    ed.request_focus();
-                                                    *needs_focus = false;
-                                                }
-                                                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                                                if esc {
-                                                    renaming = None;
-                                                } else if enter || ed.lost_focus() {
-                                                    let new_n = draft.trim().to_string();
-                                                    if !new_n.is_empty() && new_n != name {
-                                                        commit_rename = Some((id, new_n));
+                                let ctrl_held = ui.input(|i| i.modifiers.ctrl);
+                                let total_rows = entities.len();
+                                egui::ScrollArea::vertical()
+                                    .id_salt("outliner_virt_rows")
+                                    .max_height((list_h - 26.0).max(40.0))
+                                    .show_rows(ui, 20.0, total_rows, |ui, row_range| {
+                                        for row_idx in row_range {
+                                            let (id, ref name, active, ref typ, icon, col) = entities[row_idx];
+                                            ui.horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing.x = 4.0;
+                                                if ue5_panels::draw_eye_toggle_button(ui, active) {
+                                                    let mut w = self.ctx.world.write();
+                                                    let new_active = !active;
+                                                    if let Some(e) = w.get_mut(id) {
+                                                        e.active = new_active;
                                                     }
-                                                    renaming = None;
+                                                    for child in w.entities.values_mut() {
+                                                        if child.parent == Some(id) {
+                                                            child.active = new_active;
+                                                        }
+                                                    }
                                                 }
-                                            }
-                                        } else {
-                                            let resp = ui.add_sized(
-                                                [name_w, 18.0],
-                                                egui::SelectableLabel::new(
-                                                    sel,
-                                                    egui::RichText::new(&name).size(11.5),
-                                                ),
-                                            );
-                                            if resp.clicked() {
-                                                self.selected_entity = Some(id);
-                                            }
-                                            if resp.double_clicked() {
-                                                self.selected_entity = Some(id);
-                                                let w = self.ctx.world.read();
-                                                let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
-                                            }
-                                            resp.context_menu(|ui| {
-                                                self.selected_entity = Some(id);
-                                                if ui.button("✏ Rename (F2)").clicked() {
-                                                    renaming = Some((id, name.clone(), true));
-                                                    ui.close_menu();
+                                                ue5_panels::draw_inline_actor_icon(ui, icon, col);
+                                                let sel = self.selected_entity == Some(id)
+                                                    || self.pro_editor.selected_entities.contains(&id);
+                                                let row_w = ui.available_width();
+                                                let name_w = (row_w - 78.0).max(64.0);
+
+                                                let is_renaming_this = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
+                                                if is_renaming_this {
+                                                    if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
+                                                        let ed = ui.add_sized(
+                                                            [name_w, 18.0],
+                                                            egui::TextEdit::singleline(draft),
+                                                        );
+                                                        if *needs_focus {
+                                                            ed.request_focus();
+                                                            *needs_focus = false;
+                                                        }
+                                                        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                        if esc {
+                                                            renaming = None;
+                                                        } else if enter || ed.lost_focus() {
+                                                            let new_n = draft.trim().to_string();
+                                                            if !new_n.is_empty() && new_n != *name {
+                                                                commit_rename = Some((id, new_n));
+                                                            }
+                                                            renaming = None;
+                                                        }
+                                                    }
+                                                } else {
+                                                    let resp = ui.add_sized(
+                                                        [name_w, 18.0],
+                                                        egui::SelectableLabel::new(
+                                                            sel,
+                                                            egui::RichText::new(name).size(11.5),
+                                                        ),
+                                                    );
+                                                    if resp.clicked() {
+                                                        if ctrl_held {
+                                                            self.pro_editor.toggle_multi_selection(id, &mut self.selected_entity);
+                                                        } else {
+                                                            self.selected_entity = Some(id);
+                                                            self.pro_editor.sync_single_selection(Some(id));
+                                                        }
+                                                    }
+                                                    if resp.double_clicked() {
+                                                        self.selected_entity = Some(id);
+                                                        self.pro_editor.sync_single_selection(Some(id));
+                                                        let w = self.ctx.world.read();
+                                                        let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                                    }
+                                                    resp.context_menu(|ui| {
+                                                        self.selected_entity = Some(id);
+                                                        if ui.button("✏ Rename (F2)").clicked() {
+                                                            renaming = Some((id, name.clone(), true));
+                                                            ui.close_menu();
+                                                        }
+                                                        if ui.button("🎯 Focus Camera (F)").clicked() {
+                                                            let w = self.ctx.world.read();
+                                                            let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                                            ui.close_menu();
+                                                        }
+                                                        if ui.button("📋 Duplicate").clicked() {
+                                                            duplicate_id = Some(id);
+                                                            ui.close_menu();
+                                                        }
+                                                        ui.separator();
+                                                        if ui
+                                                            .button(egui::RichText::new("🗑 Delete").color(Color32::from_rgb(235, 92, 92)))
+                                                            .clicked()
+                                                        {
+                                                            delete_id = Some(id);
+                                                            ui.close_menu();
+                                                        }
+                                                    });
                                                 }
-                                                if ui.button("🎯 Focus Camera (F)").clicked() {
-                                                    let w = self.ctx.world.read();
-                                                    let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
-                                                    ui.close_menu();
-                                                }
-                                                if ui.button("📋 Duplicate").clicked() {
-                                                    duplicate_id = Some(id);
-                                                    ui.close_menu();
-                                                }
-                                                ui.separator();
-                                                if ui
-                                                    .button(egui::RichText::new("🗑 Delete").color(Color32::from_rgb(235, 92, 92)))
-                                                    .clicked()
-                                                {
-                                                    delete_id = Some(id);
-                                                    ui.close_menu();
-                                                }
+                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                    let short_typ = if typ.len() > 12 { format!("{}…", &typ[..11]) } else { typ.clone() };
+                                                    ui.label(egui::RichText::new(short_typ).size(10.0).color(theme::UE5_TEXT_MUTED));
+                                                });
                                             });
                                         }
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            let short_typ = if typ.len() > 12 { format!("{}…", &typ[..11]) } else { typ };
-                                            ui.label(egui::RichText::new(short_typ).size(10.0).color(theme::UE5_TEXT_MUTED));
-                                        });
                                     });
-                                }
                             });
                         });
 

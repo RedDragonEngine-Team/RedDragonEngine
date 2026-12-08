@@ -10,6 +10,7 @@ use crate::{theme, EditorApp};
 use egui::epaint::CubicBezierShape;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Rounding, Sense, Stroke, Vec2};
 use engine_gameplay::enemy_ai::{bb_keys, EnemyAIConfig, EnemyAIState};
+use engine_gameplay::ai_framework::{DecisionAsset, DecisionModel, DecisionRuntime, DecisionChoice, BehaviorBranch, StateTransition, StateTreeNode, UtilityOption};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -305,9 +306,15 @@ pub struct BehaviorTreeEditorState {
     pub selected_node: Option<u32>,
     pub pan: Vec2,
     pub right_tab_blackboard: bool,
+    pub right_tab_decisions: bool,
     pub new_bt_name: String,
     pub new_dec_cond: String,
     pub new_dec_abort: String,
+    pub decision_assets: std::collections::BTreeMap<String, DecisionAsset>,
+    pub active_decision_asset: String,
+    pub decision_probe_flags: std::collections::BTreeSet<String>,
+    pub decision_runtime: DecisionRuntime,
+    pub decision_eval_result: String,
 }
 
 impl Default for BehaviorTreeEditorState {
@@ -317,15 +324,22 @@ impl Default for BehaviorTreeEditorState {
             "BT_NPC_Default".into(),
             BehaviorTreeAsset::preset_enemy("BT_NPC_Default", EnemyAIConfig::ranged_shooter()),
         );
+        let decision_assets = DecisionAsset::example_assets();
         Self {
             trees,
             active_tree: "BT_NPC_Default".into(),
             selected_node: Some(2),
             pan: Vec2::ZERO,
             right_tab_blackboard: true,
+            right_tab_decisions: false,
             new_bt_name: "BT_CustomEnemy".into(),
             new_dec_cond: "HasLineOfSight == true".into(),
             new_dec_abort: "Both".into(),
+            active_decision_asset: decision_assets.keys().next().cloned().unwrap_or_default(),
+            decision_assets,
+            decision_probe_flags: std::collections::BTreeSet::new(),
+            decision_runtime: DecisionRuntime::default(),
+            decision_eval_result: "Choose a model and evaluate a probe context.".into(),
         }
     }
 }
@@ -592,13 +606,25 @@ impl EditorApp {
                         egui::Layout::top_down(egui::Align::LEFT),
                         |ui| {
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.bt_editor.right_tab_blackboard, true, "Blackboard & Config");
-                                ui.selectable_value(&mut self.bt_editor.right_tab_blackboard, false, "Node Details");
+                                if ui.selectable_label(self.bt_editor.right_tab_blackboard, "Blackboard & Config").clicked() {
+                                    self.bt_editor.right_tab_blackboard = true;
+                                    self.bt_editor.right_tab_decisions = false;
+                                }
+                                if ui.selectable_label(self.bt_editor.right_tab_decisions, "Decision Models").clicked() {
+                                    self.bt_editor.right_tab_blackboard = false;
+                                    self.bt_editor.right_tab_decisions = true;
+                                }
+                                if ui.selectable_label(!self.bt_editor.right_tab_blackboard && !self.bt_editor.right_tab_decisions, "Node Details").clicked() {
+                                    self.bt_editor.right_tab_blackboard = false;
+                                    self.bt_editor.right_tab_decisions = false;
+                                }
                             });
                             ui.separator();
 
                             egui::ScrollArea::vertical().show(ui, |ui| {
-                                if self.bt_editor.right_tab_blackboard {
+                                if self.bt_editor.right_tab_decisions {
+                                    self.draw_decision_models_editor(ui);
+                                } else if self.bt_editor.right_tab_blackboard {
                                     // Live Blackboard Inspector
                                     ui.strong(RichText::new("Live Blackboard (Zombie_01)").color(theme::UE5_ACCENT));
                                     if let Some(z) = self.zombie_enemies.first() {
@@ -727,5 +753,184 @@ impl EditorApp {
                         }
                     }
                 }
+    }
+
+    fn draw_decision_models_editor(&mut self, ui: &mut egui::Ui) {
+        let mut save_asset = false;
+        let mut reload_assets = false;
+        let mut run_probe = false;
+        let mut validate = false;
+        let names: Vec<String> = self.bt_editor.decision_assets.keys().cloned().collect();
+        egui::ComboBox::from_id_salt("ai_decision_asset")
+            .selected_text(&self.bt_editor.active_decision_asset)
+            .show_ui(ui, |ui| {
+                for name in &names {
+                    ui.selectable_value(&mut self.bt_editor.active_decision_asset, name.clone(), name);
+                }
+            });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Validate Asset").clicked() { validate = true; }
+            if ui.button("Evaluate Probe").clicked() { run_probe = true; }
+            if ui.button("Save to Content/AI").clicked() { save_asset = true; }
+            if ui.button("Load Content/AI").clicked() { reload_assets = true; }
+        });
+
+        let active = self.bt_editor.active_decision_asset.clone();
+        let mut validation_result = None;
+        let mut evaluated_result = None;
+        if let Some(asset) = self.bt_editor.decision_assets.get_mut(&active) {
+            ui.add(egui::TextEdit::singleline(&mut asset.name).hint_text("Decision asset name"));
+            let model_label = match asset.model {
+                DecisionModel::BehaviorTree { .. } => "Behavior Tree",
+                DecisionModel::StateMachine { .. } => "State Machine",
+                DecisionModel::StateTree { .. } => "State Tree",
+                DecisionModel::Utility { .. } => "Utility AI",
+            };
+            ui.colored_label(theme::UE5_ACCENT, format!("Shared decision runtime • {model_label}"));
+            match &mut asset.model {
+                DecisionModel::BehaviorTree { branches } => {
+                    ui.strong("Selector branches • predicates run as a sequence");
+                    for (i, branch) in branches.iter_mut().enumerate() {
+                        ui.group(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(format!("Branch {} priority", i + 1));
+                                ui.add(egui::DragValue::new(&mut branch.choice.priority));
+                                ui.label("Action");
+                                ui.text_edit_singleline(&mut branch.choice.action_id);
+                                ui.selectable_value(&mut branch.choice.interrupt_policy, engine_gameplay::ai_framework::InterruptPolicy::Never, "No interrupt");
+                                ui.selectable_value(&mut branch.choice.interrupt_policy, engine_gameplay::ai_framework::InterruptPolicy::HigherPriority, "Higher priority");
+                                ui.selectable_value(&mut branch.choice.interrupt_policy, engine_gameplay::ai_framework::InterruptPolicy::AnyValidChoice, "Any valid");
+                            });
+                            for condition in &mut branch.conditions {
+                                ui.add(egui::TextEdit::singleline(condition).hint_text("condition id"));
+                            }
+                            if ui.small_button("+ Condition").clicked() { branch.conditions.push("has_line_of_sight".into()); }
+                        });
+                    }
+                    if ui.button("+ Selector Branch").clicked() {
+                        branches.push(BehaviorBranch { conditions: vec![], choice: DecisionChoice::new("new_action", 0) });
+                    }
+                }
+                DecisionModel::StateMachine { initial_state, transitions, state_choices } => {
+                    ui.horizontal(|ui| { ui.label("Initial state"); ui.text_edit_singleline(initial_state); });
+                    ui.strong("Transitions and state actions");
+                    for transition in transitions.iter_mut() {
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(&mut transition.from);
+                            ui.label("→");
+                            ui.text_edit_singleline(&mut transition.to);
+                            ui.label("if");
+                            ui.text_edit_singleline(&mut transition.condition);
+                            ui.text_edit_singleline(&mut transition.choice.action_id);
+                            ui.add(egui::DragValue::new(&mut transition.choice.priority));
+                        });
+                    }
+                    if ui.button("+ Transition").clicked() {
+                        transitions.push(StateTransition { from: initial_state.clone(), to: "next_state".into(), condition: "condition_id".into(), choice: DecisionChoice::new("action_id", 0) });
+                    }
+                    for (state, choice) in state_choices.iter_mut() {
+                        ui.horizontal(|ui| { ui.label(state.as_str()); ui.text_edit_singleline(&mut choice.action_id); ui.add(egui::DragValue::new(&mut choice.priority)); });
+                    }
+                    if ui.button("+ State action").clicked() { state_choices.insert("new_state".into(), DecisionChoice::new("idle", 0)); }
+                }
+                DecisionModel::StateTree { root_id, nodes } => {
+                    ui.horizontal(|ui| { ui.label("Root node"); ui.text_edit_singleline(root_id); });
+                    ui.strong("Hierarchical state nodes • parent conditions gate descendants");
+                    for node in nodes.iter_mut() {
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(&mut node.id);
+                            ui.label("parent");
+                            let mut parent = node.parent.clone().unwrap_or_default();
+                            ui.text_edit_singleline(&mut parent);
+                            node.parent = (!parent.is_empty()).then_some(parent);
+                            ui.label("when");
+                            let mut condition = node.condition.clone().unwrap_or_default();
+                            ui.text_edit_singleline(&mut condition);
+                            node.condition = (!condition.is_empty()).then_some(condition);
+                            if let Some(choice) = &mut node.choice { ui.text_edit_singleline(&mut choice.action_id); ui.add(egui::DragValue::new(&mut choice.priority)); }
+                            ui.add(egui::DragValue::new(&mut node.priority));
+                        });
+                    }
+                    if ui.button("+ State node").clicked() {
+                        nodes.push(StateTreeNode { id: format!("node_{}", nodes.len()), parent: Some(root_id.clone()), condition: None, choice: Some(DecisionChoice::new("action_id", 0)), priority: 0 });
+                    }
+                }
+                DecisionModel::Utility { options } => {
+                    ui.strong("Utility options • predicates gate normalized utility scores");
+                    for option in options.iter_mut() {
+                        ui.group(|ui| {
+                            ui.horizontal(|ui| {
+                                let mut condition = option.condition.clone().unwrap_or_default();
+                                ui.text_edit_singleline(&mut condition);
+                                option.condition = (!condition.is_empty()).then_some(condition);
+                                ui.text_edit_singleline(&mut option.choice.action_id);
+                                ui.add(egui::DragValue::new(&mut option.choice.priority));
+                                ui.label("score");
+                                let mut score = option.score_curve.last().map(|(_, v)| *v).unwrap_or(0.0);
+                                if ui.add(egui::Slider::new(&mut score, 0.0..=1.0)).changed() {
+                                    if option.score_curve.is_empty() { option.score_curve.push((0.0, score)); } else if let Some(last) = option.score_curve.last_mut() { last.1 = score; }
+                                }
+                            });
+                        });
+                    }
+                    if ui.button("+ Utility option").clicked() {
+                        options.push(UtilityOption { condition: Some("condition_id".into()), score_curve: vec![(0.0, 0.5)], choice: DecisionChoice::new("action_id", 0) });
+                    }
+                }
+            }
+            if validate { validation_result = Some(asset.validate()); }
+            if run_probe {
+                let probe = self.bt_editor.decision_probe_flags.clone();
+                evaluated_result = Some(self.bt_editor.decision_runtime.evaluate(asset, |id| probe.contains(id), |curve| curve.last().map(|p| p.1).unwrap_or(0.0)));
+            }
+        } else {
+            ui.colored_label(egui::Color32::LIGHT_RED, "Selected decision asset is missing.");
+        }
+
+        if let Some(result) = validation_result {
+            self.bt_editor.decision_eval_result = match result { Ok(()) => "Asset valid".into(), Err(e) => format!("Asset invalid: {e}") };
+        }
+        if let Some(result) = evaluated_result {
+            self.bt_editor.decision_eval_result = match result {
+                Ok(Some(choice)) => format!("Active action: {} • priority {} • score {:.3} • interrupts {}", choice.action_id, choice.priority, choice.score, self.bt_editor.decision_runtime.interrupt_count),
+                Ok(None) => "No valid action".into(),
+                Err(e) => format!("Evaluation failed: {e}"),
+            };
+        }
+        ui.separator();
+        ui.strong("Decision Probe Context");
+        for flag in ["low_health", "threat_known", "has_line_of_sight", "heard_noise", "has_destination", "in_range"] {
+            let mut active = self.bt_editor.decision_probe_flags.contains(flag);
+            if ui.checkbox(&mut active, flag).changed() {
+                if active { self.bt_editor.decision_probe_flags.insert(flag.into()); } else { self.bt_editor.decision_probe_flags.remove(flag); }
+            }
+        }
+        ui.label(&self.bt_editor.decision_eval_result);
+
+        if save_asset {
+            if let Some(asset) = self.bt_editor.decision_assets.get(&active) {
+                let safe_name: String = asset.name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+                let dir = self.current_project.content_dir().join("AI").join("Decisions");
+                let path = dir.join(format!("{safe_name}.decision.json"));
+                let result = std::fs::create_dir_all(&dir).and_then(|_| serde_json::to_string_pretty(asset).map_err(std::io::Error::other).and_then(|raw| std::fs::write(&path, raw)));
+                self.bt_editor.decision_eval_result = match result { Ok(()) => format!("Saved {}", path.display()), Err(e) => format!("Save failed: {e}") };
+            }
+        }
+        if reload_assets {
+            let dir = self.current_project.content_dir().join("AI").join("Decisions");
+            let mut loaded = 0usize;
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) != Some("json") { continue; }
+                    if let Ok(raw) = std::fs::read_to_string(&path) {
+                        if let Ok(asset) = serde_json::from_str::<DecisionAsset>(&raw) {
+                            if asset.validate().is_ok() { self.bt_editor.decision_assets.insert(asset.name.clone(), asset); loaded += 1; }
+                        }
+                    }
+                }
+            }
+            self.bt_editor.decision_eval_result = format!("Loaded {loaded} validated decision assets from Content/AI/Decisions");
+        }
     }
 }

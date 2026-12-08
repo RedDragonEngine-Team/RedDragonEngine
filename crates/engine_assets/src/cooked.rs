@@ -74,21 +74,16 @@ fn align16(n: usize) -> usize {
     (n + 15) & !15
 }
 
-/// Computes a fast `blake3` source fingerprint (file size + modified timestamp + first/last 64 KiB + format version)
-/// for deterministic Derived Data Cache (DDC) invalidation.
+/// Computes a deterministic `blake3` source fingerprint using actual file byte content + `COOKED_FORMAT_VERSION` + salt
+/// so unchanged assets are NEVER recompiled even across git checkouts or timestamp changes (`§3`).
 pub fn source_file_fingerprint(path: &Path, extra_salt: &str) -> Result<[u8; 32]> {
-    let meta = fs::metadata(path).with_context(|| format!("stat source asset '{}'", path.display()))?;
+    let bytes = fs::read(path).with_context(|| format!("read source asset '{}'", path.display()))?;
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"DDC_SRC_V1");
+    hasher.update(b"DDC_SRC_V2");
     hasher.update(&COOKED_FORMAT_VERSION.to_le_bytes());
     hasher.update(extra_salt.as_bytes());
-    hasher.update(&meta.len().to_le_bytes());
-    if let Ok(mtime) = meta.modified() {
-        if let Ok(dur) = mtime.duration_since(std::time::UNIX_EPOCH) {
-            hasher.update(&dur.as_secs().to_le_bytes());
-            hasher.update(&dur.subsec_nanos().to_le_bytes());
-        }
-    }
+    hasher.update(&(bytes.len() as u64).to_le_bytes());
+    hasher.update(&bytes);
     Ok(*hasher.finalize().as_bytes())
 }
 
@@ -404,6 +399,54 @@ impl DerivedDataCache {
         }
         Ok(Some((meshes, materials)))
     }
+}
+
+/// Cooks a `CompressedAnimationClip` into LZ4-compressed `.eanim` bytes (`§3`, `§10`).
+pub fn cook_animation_clip_to_bytes(
+    clip: &engine_animation::AnimationClip,
+    pos_tol_m: f32,
+    rot_tol_deg: f32,
+) -> Result<Vec<u8>> {
+    let comp = engine_animation::compression::CompressedAnimationClip::from_clip(
+        clip,
+        pos_tol_m,
+        rot_tol_deg,
+    );
+    let json = serde_json::to_vec(&comp)?;
+    let comp_bytes = lz4_flex::compress_prepend_size(&json);
+    let mut out = Vec::with_capacity(12 + comp_bytes.len());
+    out.extend_from_slice(b"EANI");
+    out.extend_from_slice(&COOKED_FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(&(comp_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&comp_bytes);
+    Ok(out)
+}
+
+/// Cooks a compiled shader payload (SPIR-V or WGSL) into `.eshader` DDC bytes (`§3`).
+pub fn cook_shader_to_bytes(name: &str, spirv_words: &[u32]) -> Result<Vec<u8>> {
+    let raw: &[u8] = bytemuck::cast_slice(spirv_words);
+    let comp_bytes = lz4_flex::compress_prepend_size(raw);
+    let mut out = Vec::with_capacity(16 + name.len() + comp_bytes.len());
+    out.extend_from_slice(b"ESHD");
+    out.extend_from_slice(&COOKED_FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(&(name.len() as u32).to_le_bytes());
+    out.extend_from_slice(name.as_bytes());
+    out.extend_from_slice(&(comp_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&comp_bytes);
+    Ok(out)
+}
+
+/// Cooks a serialized World/Map JSON into LZ4-compressed `.escene` DDC bytes (`§3`).
+pub fn cook_scene_json_to_bytes(scene_json: &[u8]) -> Result<Vec<u8>> {
+    let hash = blake3::hash(scene_json);
+    let comp_bytes = lz4_flex::compress_prepend_size(scene_json);
+    let mut out = Vec::with_capacity(44 + comp_bytes.len());
+    out.extend_from_slice(b"ESCN");
+    out.extend_from_slice(&COOKED_FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(hash.as_bytes());
+    out.extend_from_slice(&(comp_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&comp_bytes);
+    Ok(out)
 }
 
 #[cfg(test)]

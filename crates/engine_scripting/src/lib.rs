@@ -766,6 +766,33 @@ mod tests {
     }
 
     #[test]
+    fn blueprint_evaluates_shared_decision_asset_from_boolean_context_variables() {
+        let ctx = EngineContext::new();
+        let asset = engine_gameplay::ai_framework::DecisionAsset::example_assets()
+            .remove("BT_Guard_Default").unwrap();
+        let dir = std::env::temp_dir().join(format!("bp-ai-decision-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let asset_path = dir.join("guard.json");
+        std::fs::write(&asset_path, serde_json::to_vec(&asset).unwrap()).unwrap();
+
+        let mut bp = BlueprintGraph::new("BP_AiDecisionProbe");
+        bp.variables.insert("low_health".into(), json!(false));
+        bp.variables.insert("has_line_of_sight".into(), json!(true));
+        let begin = bp.add_node("Begin Play", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let evaluate = bp.add_node("Evaluate Decision", [180.0, 0.0], BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path: asset_path.to_string_lossy().to_string() });
+        let set_action = bp.add_node("Store Selected Action", [380.0, 0.0], BlueprintNodeKind::SetVariable { name: "selected_action".into() });
+        bp.connect(begin, "exec_out", set_action, "exec_in");
+        bp.connect(evaluate, "action_id", set_action, "value");
+        bp.execute_event("BeginPlay", 1.0 / 60.0, &ctx);
+
+        assert_eq!(bp.variables.get("selected_action").and_then(Value::as_str), Some("engage"));
+        let outputs = BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path: asset_path.to_string_lossy().to_string() }.pins().1;
+        assert!(outputs.iter().any(|pin| pin.name == "valid"));
+        assert!(outputs.iter().any(|pin| pin.name == "priority"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn test_all_24_blueprint_vfx_nodes_and_event_callbacks() {
         let ctx = EngineContext::new();
         let cmd_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));

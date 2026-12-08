@@ -269,6 +269,7 @@ struct ExportedRuntimeConfig {
 struct BuildManifestEntry {
     path: String,
     bytes: u64,
+    blake3: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -282,6 +283,7 @@ struct BuildManifest {
     executable: String,
     total_files: usize,
     total_bytes: u64,
+    category_breakdown: BTreeMap<String, u64>,
     files: Vec<BuildManifestEntry>,
 }
 
@@ -466,19 +468,34 @@ fn copy_character_runtime_dir(src: &Path, dst: &Path) -> std::io::Result<(usize,
     Ok((files, bytes))
 }
 
-/// Copies all user-imported files inside a project's `Content/` folder into `<export_dir>/Content/`.
+/// Copies runtime user-imported files inside `Content/` into `<export_dir>/Content/`,
+/// excluding editor-only raw sources (`.fbx`, `.blend`, `.psd`, `.kra`, `.xcf`) and editor caches.
 fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u64)> {
     let mut files = 0usize;
     let mut bytes = 0u64;
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
         let to = dst.join(entry.file_name());
         if path.is_dir() {
+            if matches!(name.as_str(), "Autosave" | "Backups" | ".git" | "DerivedDataCache") {
+                continue;
+            }
             let (f, b) = copy_project_content_dir(&path, &to)?;
             files += f;
             bytes += b;
         } else {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if name == "export_preset.json"
+                || matches!(ext.as_str(), "fbx" | "blend" | "psd" | "kra" | "xcf" | "tmp" | "bak")
+            {
+                continue;
+            }
             if let Some(parent) = to.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -503,9 +520,13 @@ fn collect_manifest_entries(root: &Path, dir: &Path, out: &mut Vec<BuildManifest
                     .unwrap_or(&p)
                     .to_string_lossy()
                     .replace('\\', "/");
+                let hash = std::fs::read(&p)
+                    .map(|b| engine_core::asset_governance::blake3_hex(&b))
+                    .unwrap_or_default();
                 out.push(BuildManifestEntry {
                     path: rel,
                     bytes: meta.len(),
+                    blake3: hash,
                 });
             }
         }
@@ -607,6 +628,22 @@ pub fn start_async_export(
                 .map(|(_, v)| v)
         })
         .cloned();
+    let license_notices_snap = {
+        let audit = ctx
+            .asset_catalog
+            .read()
+            .audit_licenses(engine_core::asset_governance::LicensePolicy::PrototypePermissive);
+        if audit.attribution_entries.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "THIRD-PARTY ASSET NOTICES ({} compliant / {} total)\n{}\n",
+                audit.compliant_assets,
+                audit.total_assets,
+                audit.attribution_entries.join("\n")
+            )
+        }
+    };
     let workspace_root = resolve_workspace_root();
 
     let progress_bg = Arc::clone(&progress);
@@ -621,6 +658,7 @@ pub fn start_async_export(
             blueprints_snap,
             hud_snap.as_ref(),
             inventory_hud_snap.as_ref(),
+            &license_notices_snap,
             &progress_bg,
         );
         if let Err(err) = res {
@@ -644,6 +682,7 @@ fn run_export_worker(
     mut blueprints: BTreeMap<String, BlueprintGraph>,
     hud: Option<&UiTree>,
     inventory_hud: Option<&UiTree>,
+    license_notices: &str,
     progress: &SharedExportProgress,
 ) -> Result<(), String> {
     let project_template = proj.project_template.as_str();
@@ -959,6 +998,33 @@ fn run_export_worker(
                 .lock()
                 .log(format!("✓ Texture della scena copiate e rese portabili ({})", custom_tex_count));
         }
+        // Incrementally cook custom meshes into Content/Cooked/<name>.emesh
+        if !custom_meshes.is_empty() {
+            let cooked_dir = export_dir.join("Content").join("Cooked");
+            let _ = std::fs::create_dir_all(&cooked_dir);
+            let mut cooked_n = 0usize;
+            for (mesh_name, mesh_data) in &custom_meshes {
+                let safe_name: String = mesh_name
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                    .collect();
+                if let Ok(bytes) = engine_assets::cooked::cook_mesh_to_bytes(mesh_data) {
+                    if std::fs::write(cooked_dir.join(format!("{}.emesh", safe_name)), bytes).is_ok() {
+                        cooked_n += 1;
+                    }
+                }
+            }
+            if cooked_n > 0 {
+                progress.lock().log(format!(
+                    "✓ Mesh custom cucite in Content/Cooked/*.emesh ({})",
+                    cooked_n
+                ));
+            }
+        }
+        if !license_notices.is_empty() {
+            let _ = std::fs::write(export_dir.join("THIRD_PARTY_NOTICES.txt"), license_notices);
+            progress.lock().log("✓ THIRD_PARTY_NOTICES.txt generato.");
+        }
 
         progress.lock().log(format!(
             "✓ Asset del progetto impacchettati: {} file ({:.1} MB)",
@@ -1126,6 +1192,21 @@ fn run_export_worker(
     let total_bytes: u64 = entries.iter().map(|e| e.bytes).sum();
 
     if settings.generate_manifest {
+        let mut category_breakdown: BTreeMap<String, u64> = BTreeMap::new();
+        for entry in &entries {
+            let cat = if entry.path.ends_with(".exe") {
+                "executable"
+            } else if entry.path.contains("/Cooked/") || entry.path.ends_with(".emesh") || entry.path.ends_with(".etex") {
+                "cooked_assets"
+            } else if entry.path.starts_with("Content/") || entry.path.starts_with("assets/") {
+                "content"
+            } else if entry.path.ends_with(".json") {
+                "metadata_and_scenes"
+            } else {
+                "other"
+            };
+            *category_breakdown.entry(cat.to_string()).or_insert(0) += entry.bytes;
+        }
         let manifest = BuildManifest {
             game_name: settings.game_name.clone(),
             version: settings.version.clone(),
@@ -1140,6 +1221,7 @@ fn run_export_worker(
                 .to_string(),
             total_files: file_count,
             total_bytes,
+            category_breakdown,
             files: entries,
         };
         if let Ok(json) = serde_json::to_string_pretty(&manifest) {

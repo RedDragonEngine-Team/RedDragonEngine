@@ -1,0 +1,36 @@
+{
+  "asset_catalog_10k": {
+    "batch_rename_50_and_repair_ms": 0.1137,
+    "duplicate_detection_ms": 3.2238,
+    "duplicate_groups": 500,
+    "insert_10k_ms": 22.1144,
+    "repaired_references": 50,
+    "search_100_queries_ms": 154.5461,
+    "search_hits_total": 550
+  },
+  "ddc_and_cooking": {
+    "cold_cook_all_formats_ms": 1.0372999999999999,
+    "eanim_bytes": 232,
+    "emesh_bytes": 864,
+    "escene_bytes": 85,
+    "eshader_bytes": 44,
+    "etex_mip_levels": 3,
+    "warm_100_ddc_loads_ms": 19.229799999999997,
+    "warm_hits": 100
+  },
+  "metadata": {
+    "architecture": "x86_64",
+    "build_profile": "release",
+    "logical_processors_available": 12,
+    "os": "windows",
+    "unix_time_seconds": 1796773282
+  },
+  "prefab_composition_100": {
+    "preserved_overrides": 0,
+    "propagate_100_ms": 0.24810000000000001,
+    "spawn_100_nested_variant_ms": 0.9951999999999999,
+    "updated_entities": 100,
+    "world_entities": 200
+  },
+  "total_benchmark_ms": 208.5586
+}

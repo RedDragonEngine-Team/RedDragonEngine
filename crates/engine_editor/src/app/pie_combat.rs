@@ -224,6 +224,20 @@ impl EditorApp {
     /// (so Stop PIE restores every actor, enemy & transform cleanly like UE5/Unity), hides `PlayerStart`
     /// markers, and spawns/positions `Remy_Player` at the active `PlayerStart`.
     pub(crate) fn enter_pie_at_player_start(&mut self) {
+        match self.character_debug.load_project_movement_profile(&self.current_project.project_dir()) {
+            Ok(loaded) => {
+                self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
+                if loaded {
+                    self.ctx.logger.info("CharacterProfile", format!(
+                        "Loaded project movement profile '{}'", self.character_debug.profile.profile_id));
+                }
+            }
+            Err(error) => {
+                self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
+                self.ctx.logger.error("CharacterProfile", format!(
+                    "Could not load project movement profile; keeping editor preset: {error}"));
+            }
+        }
         if self.pie_snapshot.is_none() {
             let world_clone = self.ctx.world.read().clone();
             self.pie_snapshot = Some(crate::PieSceneSnapshot {
@@ -271,9 +285,9 @@ impl EditorApp {
             for e in w.entities.values_mut() {
                 if e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart") {
                     if found.is_none() {
-                        let mut p = e.transform.position;
-                        p.y = (p.y - 0.9).max(0.0);
-                        found = Some((p, e.transform.rotation));
+                        let mut spawn_pos = e.transform.position;
+                        spawn_pos.y -= 0.9; // PlayerStart marker is centered over the character feet.
+                        found = Some((spawn_pos, e.transform.rotation));
                     }
                     e.active = false;
                 }
@@ -305,6 +319,8 @@ impl EditorApp {
             self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.05;
             self.player_ctrl.yaw = yaw;
             self.character_debug.reset_runtime_for_pie(pos);
+            self.character_debug.motor.yaw_rad = yaw;
+            self.character_debug.motor.grounded = self.player_ctrl.grounded;
             if self.player_ctrl.scheme == engine_gameplay::player_controller::ControlScheme::FirstPerson {
                 self.player_ctrl.cam_yaw = yaw;
                 self.player_ctrl.cam_pitch = 0.0;
@@ -320,6 +336,10 @@ impl EditorApp {
                 "PlayerStart",
                 format!("Spawned Remy_Player at PlayerStart ({:.2}, {:.2}, {:.2})", pos.x, pos.y, pos.z),
             );
+        } else {
+            self.character_debug.reset_runtime_for_pie(self.player_ctrl.position);
+            self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
+            self.character_debug.motor.grounded = self.player_ctrl.grounded;
         }
 
         // In Survival Horror projects, start Play-In-Editor on the evocative Resident Evil Main Menu!
@@ -377,6 +397,10 @@ impl EditorApp {
                 .map(|w| w.kind == plugin_survival_horror::RemakeItemKind::Handgun)
                 .unwrap_or(false);
         }
+        // Clear PIE-only locomotion authority and debug state together with the restored player.
+        self.character_debug.reset_runtime_for_pie(self.player_ctrl.position);
+        self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
+        self.character_debug.motor.grounded = self.player_ctrl.grounded;
         self.action_rpg.reset_pickup_session();
 
         self.combat_coordinator =

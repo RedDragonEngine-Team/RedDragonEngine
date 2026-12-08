@@ -8,7 +8,9 @@
 use crate::EditorApp;
 use engine_animation::{blend_layered_pose, sample_clip_normalized, upper_body_bone_mask};
 use engine_gameplay::collision::CharacterCollider;
+use engine_gameplay::character_locomotion::{CharacterMoveIntent, MotionAuthorityMode, MovementDomain};
 use engine_gameplay::player_controller::PlayerInput;
+use engine_animation::root_motion::RootMotionMode;
 use crate::{ColliderShapeDesc, Entity, RigidBodyDesc};
 use engine_physics::destruction::fracture_box_preserving_momentum;
 use engine_physics::impact::shattered_entity_ids;
@@ -27,6 +29,21 @@ fn resolve_player_entity(world: &engine_core::world::World) -> Option<&Entity> {
         .find(|entity| entity.active)
         .or_else(|| world.find_by_name("Remy_Player"))
         .or_else(|| world.find_by_name("SK_Mannequin_01"))
+}
+
+fn camera_relative_wish(camera_forward: Vec3, forward: f32, right: f32) -> Vec3 {
+    let mut cam_fwd = camera_forward.with_y(0.0).normalize_or_zero();
+    if cam_fwd.length_squared() < 0.01 { cam_fwd = -Vec3::Z; }
+    let cam_right = Vec3::Y.cross(cam_fwd).normalize_or_zero();
+    cam_fwd * forward + cam_right * right
+}
+
+fn root_motion_mode_for_motor(graph: &engine_animation::runtime_graph::UnifiedAnimGraph, preview_active: bool) -> RootMotionMode {
+    if preview_active { return RootMotionMode::InPlace; }
+    graph.active_montage.as_ref()
+        .filter(|montage| montage.slot == engine_animation::runtime_graph::MontageLayerSlot::FullBody)
+        .map(|montage| montage.root_motion_mode)
+        .unwrap_or(RootMotionMode::InPlace)
 }
 
 #[cfg(test)]
@@ -1670,7 +1687,7 @@ impl EditorApp {
             };
             if self.quick_turn_remaining > 0.0 {
                 let step = (std::f32::consts::PI / 0.36 * dt).min(self.quick_turn_remaining);
-                self.player_ctrl.yaw += step;
+                self.character_debug.motor.yaw_rad += step;
                 self.quick_turn_remaining = (self.quick_turn_remaining - step).max(0.0);
                 input.forward = 0.0;
                 input.right = 0.0;
@@ -1680,7 +1697,6 @@ impl EditorApp {
             self.horror_aim_pitch += (target_pitch - self.horror_aim_pitch) * (dt * 12.0).clamp(0.0, 1.0);
 
             // Sample true floor height under player (sculpted Terrain if present)
-            let has_floor_terrain = self.ctx.world.read().find_by_name("Floor_Terrain").is_some();
             self.player_ctrl.ground_y =
                 self.sample_scene_floor_y(self.player_ctrl.position.x, self.player_ctrl.position.z);
             let has_rapier_colliders = self.physics.metrics().total_colliders > 0;
@@ -1755,184 +1771,115 @@ impl EditorApp {
             let trace_jump = std::env::var_os("RED_DRAGON_TRACE_JUMP").is_some()
                 && (input.jump || !self.player_ctrl.grounded);
 
-            // Asymmetric Ballistic Gravity (§3): crisp ascent, athletic apex hang, weighty descent, variable short-hop!
-            if !was_grounded {
-                let prof = &self.character_debug.profile;
-                self.player_ctrl.gravity = if pre_update_vy > prof.apex_velocity_threshold_m_s {
-                    let hop_mult = if !input.jump { prof.short_hop_gravity_mult } else { 1.0 };
-                    -(prof.gravity_up_m_s2 * hop_mult)
-                } else if pre_update_vy.abs() <= prof.apex_velocity_threshold_m_s {
-                    -prof.gravity_apex_m_s2
-                } else {
-                    -prof.gravity_down_m_s2
-                };
+            // The persistent UniversalCharacterMotor is the sole movement and capsule-sweep writer.
+            let mut wish = if self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank {
+                self.player_ctrl.yaw -= input.right * self.player_ctrl.tank_turn_speed * dt;
+                Vec3::new(self.player_ctrl.yaw.sin(), 0.0, self.player_ctrl.yaw.cos()) * input.forward
             } else {
-                self.player_ctrl.gravity = -self.character_debug.profile.gravity_up_m_s2;
-            }
-
-            self.player_ctrl.update(input, dt, &mut self.camera);
-            self.player_ctrl.velocity_y = self
-                .player_ctrl
-                .velocity_y
-                .max(-self.character_debug.profile.terminal_fall_speed_m_s);
-
-            if self.character_debug.crouched && self.character_debug.slide_timer_s <= 0.0 && was_grounded {
-                // Scale horizontal displacement smoothly to crouched gait speed
-                let crouch_ratio = (self.character_debug.profile.crouch_speed_m_s
-                    / self.player_ctrl.walk_speed.max(0.5))
-                .clamp(0.35, 0.85);
-                let horiz = (self.player_ctrl.position - prev_pos).with_y(0.0);
-                self.player_ctrl.position.x = prev_pos.x + horiz.x * crouch_ratio;
-                self.player_ctrl.position.z = prev_pos.z + horiz.z * crouch_ratio;
-            }
-            if self.character_debug.slide_timer_s > 0.0 {
-                let slide_u = (self.character_debug.slide_timer_s / 0.52).clamp(0.0, 1.0);
-                let slide_spd = self.character_debug.profile.slide_min_speed_m_s
-                    + (self.character_debug.profile.slide_initial_speed_m_s
-                        - self.character_debug.profile.slide_min_speed_m_s)
-                        * slide_u;
-                self.player_ctrl.position += self.character_debug.action_dir_world * (slide_spd * dt);
-            }
+                camera_relative_wish(self.camera.target - self.camera.position, input.forward, input.right)
+            };
             if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
-                // Apply responsive Dodge / Roll burst displacement (§1, §7)
-                self.player_ctrl.position += self.action_rpg.combat_ctrl.dodge_dir
-                    * (self.character_debug.profile.dodge_speed_m_s * dt);
+                wish = self.action_rpg.combat_ctrl.dodge_dir.with_y(0.0).normalize_or_zero();
             }
-            let mut desired_delta = self.player_ctrl.position - prev_pos;
-
-            if has_rapier_colliders {
-                let res = self.physics.move_character_capsule_stateful(
-                    prev_pos,
-                    desired_delta,
-                    self.character_debug.profile.capsule_radius_m,
-                    self.character_debug.current_capsule_height_m,
-                    self.character_debug.profile.max_step_height_m,
-                    self.character_debug.profile.max_walkable_slope_deg,
-                    was_grounded,
-                    dt,
-                    player_entity_id,
-                );
-                let mut resolved = res.position;
-                if res.hit_ceiling && self.player_ctrl.velocity_y > 0.0 {
-                    self.player_ctrl.velocity_y = 0.0;
-                }
-                // Moving Platform linear + yaw carry (§1)
-                let support_xform = res.support_entity.and_then(|sid| {
-                    self.ctx
-                        .world
-                        .read()
-                        .get(sid)
-                        .map(|e| (e.transform.position, e.transform.rotation))
-                });
-                let (plat_delta, plat_yaw) = crate::character_debug::compute_moving_platform_carry(
-                    &mut self.character_debug.platform_tracker,
-                    if res.grounded { res.support_entity } else { None },
-                    support_xform,
-                    resolved,
-                    dt,
-                );
-                if plat_delta.length_squared() > 1e-8 || plat_yaw.abs() > 1e-6 {
-                    resolved += plat_delta;
-                    self.player_ctrl.yaw += plat_yaw;
-                    desired_delta += plat_delta;
-                }
-
-                self.character_debug.last_ground_normal = res.ground_normal;
-                self.character_debug.last_slope_deg = res.slope_angle_deg;
-                self.character_debug.last_stepped_up_m = res.stepped_up_m;
-                self.character_debug.last_hit_ceiling = res.hit_ceiling;
-                self.character_debug.contact_points.clear();
-                if res.grounded {
-                    self.character_debug
-                        .contact_points
-                        .push((resolved, res.ground_normal));
-                }
-                if res.hit_wall {
-                    self.character_debug
-                        .contact_points
-                        .push((resolved + Vec3::Y * 0.85, res.hit_normal));
-                }
-
-                if trace_jump {
-                    eprintln!(
-                        "PIE Jump input={} dt={dt:.4} start={:.4} desired={:.4} actual={:.4} vy={:.4} supported={} slope={:.1}",
-                        input.jump, prev_pos.y, desired_delta.y, resolved.y,
-                        self.player_ctrl.velocity_y, res.grounded, res.slope_angle_deg,
-                    );
-                }
-                let mut is_supported = res.grounded;
-                if has_floor_terrain && resolved.y <= self.player_ctrl.ground_y + 0.002 {
-                    resolved.y = resolved.y.max(self.player_ctrl.ground_y);
-                    is_supported = true;
-                }
-                if !was_grounded && is_supported {
-                    self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
-                }
-                self.player_ctrl.apply_collision_result(resolved, is_supported);
-                let cam_pivot = self.player_ctrl.position + Vec3::Y * 1.48;
-                self.camera.position = self.physics.resolve_camera_spring_arm(
-                    cam_pivot,
-                    self.camera.position,
-                    0.24,
-                    player_entity_id,
-                );
+            let aim_dir_world = self.player_ctrl.strafe_lock_yaw.map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos()))
+                .or_else(|| (self.player_ctrl.camera_mode == engine_core::settings::GameplayCameraMode::FirstPerson)
+                    .then(|| (self.camera.target - self.camera.position).with_y(0.0).normalize_or_zero()));
+            let root_authority = match self.character_debug.pending_root_motion_mode {
+                RootMotionMode::ExtractHorizontal => Some(MotionAuthorityMode::HybridRootHorizontalPhysicsVertical),
+                RootMotionMode::ExtractFull3D => Some(MotionAuthorityMode::RootMotionFull),
+                RootMotionMode::InPlace => None,
+            };
+            let motor_authority = if self.character_debug.ragdoll.state == engine_physics::ragdoll::RagdollState::FullRagdoll {
+                MotionAuthorityMode::RagdollDriven
+            } else if self.character_debug.authority_mode == MotionAuthorityMode::VehicleSeated {
+                MotionAuthorityMode::VehicleSeated
+            } else if let Some(authority) = root_authority {
+                authority
             } else {
-                let col = CharacterCollider::default().resolve_with_ground(
-                    self.player_ctrl.position,
-                    &self.cached_obstacles,
-                    self.player_ctrl.ground_y,
-                );
-                if !was_grounded && col.grounded {
-                    self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
+                MotionAuthorityMode::PhysicsDrivenInPlace
+            };
+            let kb_disp = if self.action_rpg.enabled {
+                self.action_rpg.protagonist_hit_reaction.tick(dt)
+            } else {
+                Vec3::ZERO
+            };
+            let pending_root_motion = self.character_debug.pending_root_motion_delta;
+            {
+                let profile = self.character_debug.profile.clone();
+                let motor = &mut self.character_debug.motor;
+                motor.profile = profile;
+                if motor_authority == MotionAuthorityMode::VehicleSeated
+                    || motor.authority == MotionAuthorityMode::VehicleSeated
+                {
+                    // Vehicle owns the transform while seated; rebase without integrating a capsule.
+                    motor.position = self.player_ctrl.position;
+                    motor.yaw_rad = self.player_ctrl.yaw;
+                    motor.velocity = Vec3::new(self.player_ctrl.velocity_xz.x, self.player_ctrl.velocity_y,
+                        self.player_ctrl.velocity_xz.z);
+                    motor.grounded = self.player_ctrl.grounded;
                 }
-                self.character_debug.last_ground_normal = Vec3::Y;
-                self.character_debug.last_slope_deg = 0.0;
-                self.player_ctrl.apply_collision_result(col.position, col.grounded);
+                motor.authority = motor_authority;
+                let intent = CharacterMoveIntent {
+                    wish_dir_world: wish,
+                    aim_dir_world,
+                    sprint: input.sprint,
+                    jump_held: input.jump,
+                    crouch_held: wants_crouch,
+                    root_motion_delta: pending_root_motion.world_translation,
+                    root_yaw_delta_rad: pending_root_motion.yaw_delta_rad,
+                    dodge_pressed: self.action_rpg.enabled
+                        && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05
+                        && motor.domain != MovementDomain::Dodging,
+                    external_knockback_velocity: if dt > 1e-5 { kb_disp / dt } else { Vec3::ZERO },
+                    ..Default::default()
+                };
+                motor.step_with_obstacles(
+                    intent,
+                    Some(&mut self.physics),
+                    Some(self.player_ctrl.ground_y),
+                    player_entity_id,
+                    &self.cached_obstacles,
+                    dt,
+                );
+                // Carry a grounded character with moving platforms using the same motor authority.
+                let support_xform = motor.platform.entity.and_then(|sid| self.ctx.world.read().get(sid)
+                    .map(|e| (e.transform.position, e.transform.rotation)));
+                let (carry_delta, carry_yaw) = crate::character_debug::compute_moving_platform_carry(
+                    &mut self.character_debug.platform_tracker, motor.platform.entity, support_xform,
+                    motor.position, dt);
+                motor.position += carry_delta;
+                motor.yaw_rad += carry_yaw;
+            }
+            let motor = &self.character_debug.motor;
+            self.character_debug.sync_controller_from_motor(&mut self.player_ctrl);
+            self.character_debug.current_capsule_height_m = motor.current_capsule_height_m;
+            self.character_debug.last_ground_normal = motor.ground_normal;
+            self.character_debug.last_slope_deg = motor.slope_angle_deg;
+            self.character_debug.last_hit_ceiling = motor.hit_ceiling;
+            self.character_debug.last_landing_impact_speed = motor.last_landing_impact_speed_m_s;
+            self.character_debug.crouched = motor.domain == MovementDomain::Crouching;
+            self.character_debug.slide_timer_s = if motor.domain == MovementDomain::Sliding { 0.52 } else { 0.0 };
+            self.character_debug.domain = motor.domain;
+            self.character_debug.jump_phase = motor.jump_phase;
+            self.character_debug.authority_mode = motor.authority;
+            self.character_debug.contact_points.clear();
+            if motor.grounded { self.character_debug.contact_points.push((motor.position, motor.ground_normal)); }
+            if motor.hit_wall { self.character_debug.contact_points.push((motor.position + Vec3::Y * 0.85, motor.wall_normal)); }
+            if trace_jump {
+                eprintln!("PIE Jump input={} dt={dt:.4} start={:.4} end={:.4} vy={:.4} grounded={} phase={:?}",
+                    input.jump, prev_pos.y, motor.position.y, motor.velocity.y, motor.grounded, motor.jump_phase);
+            }
+            if !was_grounded && motor.grounded {
+                self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
+            }
+            self.player_ctrl.update_camera(&mut self.camera, dt);
+            if has_rapier_colliders {
+                self.camera.position = self.physics.resolve_camera_spring_arm(
+                    self.player_ctrl.position + Vec3::Y * 1.48, self.camera.position, 0.24, player_entity_id);
+            } else {
                 self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
             }
 
-            // Update authoritative MovementDomain & 7-Phase Jump lifecycle (§1, §2, §3)
-            self.character_debug.authority_mode = if self.character_debug.ragdoll.state
-                == engine_physics::ragdoll::RagdollState::FullRagdoll
-            {
-                engine_gameplay::character_locomotion::MotionAuthorityMode::RagdollDriven
-            } else {
-                engine_gameplay::character_locomotion::MotionAuthorityMode::PhysicsDrivenInPlace
-            };
-            self.character_debug.domain = if !self.player_ctrl.grounded {
-                engine_gameplay::character_locomotion::MovementDomain::Airborne
-            } else if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
-                engine_gameplay::character_locomotion::MovementDomain::Dodging
-            } else if self.character_debug.slide_timer_s > 0.0 {
-                engine_gameplay::character_locomotion::MovementDomain::Sliding
-            } else if self.character_debug.crouched {
-                engine_gameplay::character_locomotion::MovementDomain::Crouching
-            } else {
-                engine_gameplay::character_locomotion::MovementDomain::Grounded
-            };
-            self.character_debug.jump_phase = match self.player_ctrl.jump_state {
-                engine_gameplay::player_controller::JumpLifecycleState::Grounded => {
-                    engine_gameplay::character_locomotion::JumpPhase7::Grounded
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::JumpStart => {
-                    engine_gameplay::character_locomotion::JumpPhase7::Anticipation
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::Ascending => {
-                    engine_gameplay::character_locomotion::JumpPhase7::Ascending
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::Apex => {
-                    engine_gameplay::character_locomotion::JumpPhase7::Apex
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::Falling => {
-                    engine_gameplay::character_locomotion::JumpPhase7::Descending
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::Landing => {
-                    engine_gameplay::character_locomotion::JumpPhase7::LightLanding
-                }
-                engine_gameplay::player_controller::JumpLifecycleState::HardLanding => {
-                    engine_gameplay::character_locomotion::JumpPhase7::HeavyLanding
-                }
-            };
             // Animation follows resolved horizontal displacement, including collision
             // and dodge movement, rather than the controller's requested speed.
             let resolved_velocity = if dt.is_finite() && dt > 1e-5 {
@@ -2895,21 +2842,6 @@ impl EditorApp {
                         _ => {}
                     }
                 }
-                let kb_disp = self.action_rpg.protagonist_hit_reaction.tick(dt);
-                if kb_disp.length_squared() > 1e-6 && self.physics.metrics().total_colliders > 0 {
-                    let res = self.physics.move_character_capsule_stateful(
-                        self.player_ctrl.position,
-                        kb_disp,
-                        self.character_debug.profile.capsule_radius_m,
-                        self.character_debug.current_capsule_height_m,
-                        self.character_debug.profile.max_step_height_m,
-                        self.character_debug.profile.max_walkable_slope_deg,
-                        self.player_ctrl.grounded,
-                        dt,
-                        None,
-                    );
-                    self.player_ctrl.position = res.position;
-                }
             }
 
             // ─── Authoritative UnifiedAnimGraph + Foot IK + Two-Handed Grip IK + Vehicle IK + Ragdoll (§4–§10) ───
@@ -2924,6 +2856,8 @@ impl EditorApp {
                 && !self.horror_weapon_enabled
                 && self.action_rpg.active_vehicle_id.is_none();
 
+            let evaluated_root_motion_mode = root_motion_mode_for_motor(
+                &self.character_debug.anim_graph, self.character_debug.preview_active);
             let (mut poses, rm_delta) = if self.character_debug.preview_active {
                 if let Some(pclip) = self.mannequin_clips.get(&self.character_debug.preview_clip_name) {
                     self.character_debug.preview_time_s =
@@ -2961,6 +2895,12 @@ impl EditorApp {
                 )
             };
             self.character_debug.last_root_motion_delta = rm_delta.world_translation;
+            self.character_debug.pending_root_motion_mode = evaluated_root_motion_mode;
+            self.character_debug.pending_root_motion_delta = if evaluated_root_motion_mode == RootMotionMode::InPlace {
+                engine_animation::root_motion::RootMotionDelta::default()
+            } else {
+                rm_delta
+            };
 
             let is_dead_or_dying =
                 self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying();
@@ -3236,17 +3176,29 @@ impl EditorApp {
                     None,
                     dt,
                 );
+                if self.character_debug.ragdoll.state == engine_physics::ragdoll::RagdollState::FullRagdoll {
+                    // The articulated pelvis owns the root during full ragdoll; keep the motor's
+                    // suspended capsule state aligned for the get-up handoff.
+                    self.character_debug.motor.position = sim_nodes[engine_physics::ragdoll::RagdollNodeId::Pelvis as usize];
+                    self.player_ctrl.position = self.character_debug.motor.position;
+                }
                 // Trigger pose-matched GetUpSupine / GetUpProne clip when ragdoll begins auto-recovery!
                 if prev_rag_state == engine_physics::ragdoll::RagdollState::FullRagdoll {
                     match self.character_debug.ragdoll.state {
                         engine_physics::ragdoll::RagdollState::RecoveringSupine => {
                             self.player_ctrl.position = self.character_debug.ragdoll.recovery_root_pos;
                             self.player_ctrl.yaw = self.character_debug.ragdoll.recovery_root_yaw;
+                            self.character_debug.motor.position = self.player_ctrl.position;
+                            self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
+                            self.character_debug.motor.velocity = Vec3::ZERO;
                             self.mannequin_sm.transition_to("GetUpSupine", 0.12, 0.0);
                         }
                         engine_physics::ragdoll::RagdollState::RecoveringProne => {
                             self.player_ctrl.position = self.character_debug.ragdoll.recovery_root_pos;
                             self.player_ctrl.yaw = self.character_debug.ragdoll.recovery_root_yaw;
+                            self.character_debug.motor.position = self.player_ctrl.position;
+                            self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
+                            self.character_debug.motor.velocity = Vec3::ZERO;
                             self.mannequin_sm.transition_to("GetUpProne", 0.12, 0.0);
                         }
                         _ => {}
@@ -4609,6 +4561,34 @@ mod runtime_vehicle_articulation_tests {
             let half = glam::Vec3::from_array(spec.collision_half_extents_m);
             assert!(half.is_finite() && half.min_element() > 0.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod locomotion_input_basis_tests {
+    use super::*;
+
+    #[test]
+    fn camera_relative_right_input_uses_positive_world_x_for_positive_z_forward() {
+        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::X);
+        assert_eq!(camera_relative_wish(Vec3::Z, 1.0, 0.0), Vec3::Z);
+        assert_eq!(camera_relative_wish(Vec3::ZERO, 1.0, 0.0), Vec3::NEG_Z);
+    }
+
+    #[test]
+    fn only_full_body_montage_root_motion_drives_the_motor() {
+        let mut graph = engine_animation::runtime_graph::UnifiedAnimGraph::default();
+        graph.play_montage_with_root_motion(
+            "rooted", engine_animation::runtime_graph::MontageLayerSlot::FullBody,
+            0.6, 0.05, 0.05, 1.0, true, RootMotionMode::ExtractHorizontal,
+        );
+        assert_eq!(root_motion_mode_for_motor(&graph, false), RootMotionMode::ExtractHorizontal);
+        assert_eq!(root_motion_mode_for_motor(&graph, true), RootMotionMode::InPlace);
+        graph.play_montage_with_root_motion(
+            "upper", engine_animation::runtime_graph::MontageLayerSlot::UpperBody,
+            0.6, 0.05, 0.05, 1.0, false, RootMotionMode::ExtractFull3D,
+        );
+        assert_eq!(root_motion_mode_for_motor(&graph, false), RootMotionMode::InPlace);
     }
 }
 

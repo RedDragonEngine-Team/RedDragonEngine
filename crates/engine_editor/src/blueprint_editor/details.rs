@@ -647,6 +647,11 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             draw_ue5_picker(ui, "bp_pk_los_to", "To Actor:", to_entity, &pctx.actors, "Seleziona target...");
             ui.add(egui::DragValue::new(max_dist).speed(0.2).range(0.5..=200.0).suffix(" m"));
         }
+        BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path } => {
+            ui.small("Decision asset (.json or .ron):");
+            ui.text_edit_singleline(asset_path);
+            ui.small("Condition IDs are read from Blueprint Bool variables.");
+        }
         BlueprintNodeKind::GameSmoothDampVec3 { speed } => {
             ui.add(egui::Slider::new(speed, 0.5..=30.0).text("Interp Speed"));
         }

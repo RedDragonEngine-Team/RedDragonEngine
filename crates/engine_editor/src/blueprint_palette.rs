@@ -473,6 +473,7 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         // === RUST GAME-DEV OPTIMIZED NODES (AI, COMBAT, MOVEMENT, LOOT, TAGS) ===
         ("Rust | Game-Dev (AI & Combat)", "Find Nearest Actor By Tag", BlueprintNodeKind::GameFindNearestActorByTag { tag: "Enemy".into() }),
         ("Rust | Game-Dev (AI & Combat)", "Check Line of Sight / Range", BlueprintNodeKind::GameCheckLineOfSight { from_entity: "BP_ZombieEnemy_01".into(), to_entity: "Remy_Player".into(), max_dist: 12.0 }),
+        ("Rust | Game-Dev (AI & Combat)", "Evaluate Decision Asset", BlueprintNodeKind::GameEvaluateDecisionAsset { asset_path: "Content/AI/Decisions/BT_Guard_Default.json".into() }),
         ("Rust | Game-Dev (AI & Combat)", "Smooth Damp Vec3 (VInterpTo)", BlueprintNodeKind::GameSmoothDampVec3 { speed: 6.0 }),
         ("Rust | Game-Dev (AI & Combat)", "Cooldown Gate (Rate Limiter)", BlueprintNodeKind::GameCooldownGate { cooldown_s: 1.0 }),
         ("Rust | Game-Dev (AI & Combat)", "Weighted Random Choice (Loot/AI)", BlueprintNodeKind::GameWeightedRandom),
@@ -719,6 +720,7 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         // Rust Game-Dev Optimized Nodes
         GameFindNearestActorByTag { .. } => "Scansiona il mondo e trova l'Actor attivo più vicino con il Tag o Classe indicato (restituisce Nome, Posizione e Distanza).",
         GameCheckLineOfSight { .. } => "Verifica se due Actor sono entro la distanza di visione/aggro (ideale per AI nemici, torrette e stealth).",
+        GameEvaluateDecisionAsset { .. } => "Valuta un asset BT/State Machine/State Tree/Utility serializzato; le condizioni leggono Blueprint Bool variables con lo stesso nome. Propone l'azione selezionata senza mantenere stato di interruzione runtime.",
         GameSmoothDampVec3 { .. } => "Interpolazione esponenziale indipendente dal framerate (stile UE5 VInterpTo) per movimenti fluidi di camere, armi o piattaforme.",
         GameCooldownGate { .. } => "Timer di ricarica integrato: lascia passare l'esecuzione su Ready solo allo scadere del cooldown (es. sparo, abilità, attacco AI).",
         GameWeightedRandom => "Sceglie un indice casuale (0, 1 o 2) pesato in base ai 3 pesi in ingresso (perfetto per tabelle loot e scelte AI).",

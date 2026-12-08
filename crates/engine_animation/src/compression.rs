@@ -82,7 +82,8 @@ pub struct CompressedKey {
     pub time_u16: u16,
     pub trans_u16: [u16; 3],
     pub rot_s3: [u16; 3],
-    pub uniform_scale_u16: u16,
+    /// Per-axis signed scale quantized over [-4, 4].
+    pub scale_u16: [u16; 3],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,7 +126,9 @@ impl CompressedAnimationClip {
 
         let mut tracks = Vec::with_capacity(bone_indices.len());
         for bi in bone_indices {
-            let Some(src_keys) = clip.tracks.get(&bi) else { continue };
+            let Some(src_keys) = clip.tracks.get(&bi) else {
+                continue;
+            };
             if src_keys.is_empty() {
                 continue;
             }
@@ -149,8 +152,8 @@ impl CompressedAnimationClip {
                             (((v - mn) / sp).clamp(0.0, 1.0) * 65535.0).round() as u16
                         }
                     };
-                    let s_avg = ((k.transform.scale.x + k.transform.scale.y + k.transform.scale.z) / 3.0)
-                        .clamp(0.0, 4.0);
+                    let q_scale =
+                        |v: f32| (((v.clamp(-4.0, 4.0) + 4.0) / 8.0) * 65535.0).round() as u16;
                     CompressedKey {
                         time_u16: tu,
                         trans_u16: [
@@ -159,7 +162,11 @@ impl CompressedAnimationClip {
                             q_axis(tr.z, min_t.z, span.z),
                         ],
                         rot_s3: pack_quat_smallest_three(k.transform.rotation),
-                        uniform_scale_u16: ((s_avg / 4.0) * 65535.0).round() as u16,
+                        scale_u16: [
+                            q_scale(k.transform.scale.x),
+                            q_scale(k.transform.scale.y),
+                            q_scale(k.transform.scale.z),
+                        ],
                     }
                 })
                 .collect();
@@ -182,7 +189,7 @@ impl CompressedAnimationClip {
     #[inline]
     fn decode_key(track: &CompressedBoneTrack, k: &CompressedKey) -> BoneTransform {
         let dq = |raw: u16, mn: f32, sp: f32| mn + (raw as f32 / 65535.0) * sp;
-        let s = (k.uniform_scale_u16 as f32 / 65535.0) * 4.0;
+        let dq_scale = |raw: u16| (raw as f32 / 65535.0) * 8.0 - 4.0;
         BoneTransform {
             translation: Vec3::new(
                 dq(k.trans_u16[0], track.min_trans[0], track.span_trans[0]),
@@ -190,11 +197,20 @@ impl CompressedAnimationClip {
                 dq(k.trans_u16[2], track.min_trans[2], track.span_trans[2]),
             ),
             rotation: unpack_quat_smallest_three(k.rot_s3),
-            scale: Vec3::splat(s),
+            scale: Vec3::new(
+                dq_scale(k.scale_u16[0]),
+                dq_scale(k.scale_u16[1]),
+                dq_scale(k.scale_u16[2]),
+            ),
         }
     }
 
-    pub fn sample_bone(&self, bone_idx: usize, time: f32, fallback: BoneTransform) -> BoneTransform {
+    pub fn sample_bone(
+        &self,
+        bone_idx: usize,
+        time: f32,
+        fallback: BoneTransform,
+    ) -> BoneTransform {
         let Ok(ti) = self.tracks.binary_search_by_key(&bone_idx, |t| t.bone_idx) else {
             return fallback;
         };
@@ -227,7 +243,12 @@ impl CompressedAnimationClip {
     }
 
     /// Zero-allocation pose sampling directly into `out_poses`.
-    pub fn sample_pose_into(&self, time: f32, skeleton: &Skeleton, out_poses: &mut Vec<BoneTransform>) {
+    pub fn sample_pose_into(
+        &self,
+        time: f32,
+        skeleton: &Skeleton,
+        out_poses: &mut Vec<BoneTransform>,
+    ) {
         out_poses.resize(skeleton.bones.len(), BoneTransform::default());
         for (bi, b) in skeleton.bones.iter().enumerate() {
             out_poses[bi] = self.sample_bone(bi, time, b.local_bind_pose);
@@ -246,7 +267,8 @@ impl CompressedAnimationClip {
     pub fn measure_stats(&self, raw: &AnimationClip) -> CompressionStats {
         let raw_kfs: usize = raw.tracks.values().map(Vec::len).sum();
         let comp_kfs: usize = self.tracks.iter().map(|t| t.keys.len()).sum();
-        let raw_bytes = raw.tracks.len() * (std::mem::size_of::<usize>() + std::mem::size_of::<Vec<Keyframe>>())
+        let raw_bytes = raw.tracks.len()
+            * (std::mem::size_of::<usize>() + std::mem::size_of::<Vec<Keyframe>>())
             + raw_kfs * std::mem::size_of::<Keyframe>();
         let comp_bytes = self.heap_bytes().max(1);
 
@@ -255,7 +277,12 @@ impl CompressedAnimationClip {
         for (&bi, keys) in &raw.tracks {
             for k in keys {
                 let recon = self.sample_bone(bi, k.time, k.transform);
-                let ang = k.transform.rotation.normalize().angle_between(recon.rotation).to_degrees();
+                let ang = k
+                    .transform
+                    .rotation
+                    .normalize()
+                    .angle_between(recon.rotation)
+                    .to_degrees();
                 let pos_mm = k.transform.translation.distance(recon.translation) * 1000.0;
                 max_rot_deg = max_rot_deg.max(ang);
                 max_pos_mm = max_pos_mm.max(pos_mm);
@@ -290,7 +317,10 @@ fn decimate_keyframes(src: &[Keyframe], pos_tol: f32, rot_tol_rad: f32) -> Vec<K
             let alpha = ((km.time - k_start.time) / span).clamp(0.0, 1.0);
             let interp = k_start.transform.lerp(k_end.transform, alpha);
             if interp.translation.distance(km.transform.translation) > pos_tol
-                || interp.rotation.angle_between(km.transform.rotation.normalize()) > rot_tol_rad
+                || interp
+                    .rotation
+                    .angle_between(km.transform.rotation.normalize())
+                    > rot_tol_rad
                 || (interp.scale - km.transform.scale).length() > 0.005
             {
                 exceeded = true;
@@ -320,12 +350,25 @@ mod tests {
             for f in 0..=60 {
                 let t = f as f32 / 60.0;
                 // Mix of smooth & constant tracks typical of humanoid locomotion
-                let angle = if bi < 18 { (t * std::f32::consts::TAU).sin() * 0.65 } else { 0.15 };
+                let angle = if bi < 18 {
+                    (t * std::f32::consts::TAU).sin() * 0.65
+                } else {
+                    0.15
+                };
                 keys.push(Keyframe {
                     time: t,
                     transform: BoneTransform {
-                        translation: Vec3::new(0.0, 0.95 + (if bi == 0 { angle * 0.04 } else { 0.0 }), 0.0),
-                        rotation: Quat::from_euler(glam::EulerRot::YXZ, angle, angle * 0.3, -angle * 0.2),
+                        translation: Vec3::new(
+                            0.0,
+                            0.95 + (if bi == 0 { angle * 0.04 } else { 0.0 }),
+                            0.0,
+                        ),
+                        rotation: Quat::from_euler(
+                            glam::EulerRot::YXZ,
+                            angle,
+                            angle * 0.3,
+                            -angle * 0.2,
+                        ),
                         scale: Vec3::ONE,
                     },
                 });
@@ -355,6 +398,37 @@ mod tests {
             stats.max_pos_error_mm < 1.0,
             "Translation error too high: {:.4} mm",
             stats.max_pos_error_mm
+        );
+    }
+
+    #[test]
+    fn compressed_clip_preserves_non_uniform_and_negative_scale() {
+        let mut tracks = HashMap::new();
+        let expected = Vec3::new(1.75, 0.5, -1.25);
+        tracks.insert(
+            0,
+            vec![Keyframe {
+                time: 0.0,
+                transform: BoneTransform {
+                    scale: expected,
+                    ..BoneTransform::default()
+                },
+            }],
+        );
+        let clip = AnimationClip {
+            name: "scaled_rig".into(),
+            duration: 1.0,
+            looping: false,
+            tracks,
+            notifies: Vec::new(),
+        };
+        let compressed = CompressedAnimationClip::from_clip(&clip, 0.001, 0.1);
+        let decoded = compressed
+            .sample_bone(0, 0.0, BoneTransform::default())
+            .scale;
+        assert!(
+            (decoded - expected).abs().max_element() < 0.0002,
+            "decoded scale: {decoded:?}"
         );
     }
 }

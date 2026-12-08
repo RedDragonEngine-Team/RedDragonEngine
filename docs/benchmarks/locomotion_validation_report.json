@@ -23,6 +23,14 @@
     "auto_get_up_completed": true,
     "min_particle_y_m": 0.05999999865889549
   },
+  "run_metadata": {
+    "architecture": "x86_64",
+    "build_profile": "release",
+    "logical_processors_available": 12,
+    "os": "windows",
+    "processor_identifier_env": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+    "unix_time_seconds": 1796772061
+  },
   "status": "ALL_LOCOMOTION_VALIDATIONS_PASSED",
   "two_handed_project_attachments_and_off_hand_ik": [
     {
@@ -94,5 +102,13 @@
       "id": "non_humanoid_quadruped_creature",
       "profile": "quadruped_creature"
     }
-  ]
+  ],
+  "validation_scope": {
+    "character_assets": [
+      "assets/characters/remy/Remy.glb",
+      "assets/characters/zombie/Zombie.glb"
+    ],
+    "dynamic_project_data": "read-only discovery of existing project Content/Data/items.json catalogs",
+    "writes": "only the optional --out report path"
+  }
 }

@@ -1,0 +1,34 @@
+{
+  "ai_transactional_rollback_verified": true,
+  "ddc_formats_verified": [
+    ".emesh",
+    ".etex",
+    ".eanim",
+    ".eshader",
+    ".escene"
+  ],
+  "discovered_on_disk_projects": [
+    {
+      "has_scenes_dir": false,
+      "name": "SciFiTacticalArena",
+      "template": "\"ThirdPerson\""
+    },
+    {
+      "has_scenes_dir": false,
+      "name": "MetallariVsTruzzi",
+      "template": "\"ActionRPG_StylizedAnime\""
+    },
+    {
+      "has_scenes_dir": false,
+      "name": "MyGameProject",
+      "template": "\"StarterBase\""
+    }
+  ],
+  "prefab_override_preserved": true,
+  "redirector_repaired_refs": 1,
+  "reopened_entities": 5,
+  "showcase_project": "PipelineShowcase",
+  "status": "ALL_PIPELINE_VALIDATIONS_PASSED",
+  "total_validation_ms": 50.2693,
+  "urban_override_preserved": true
+}

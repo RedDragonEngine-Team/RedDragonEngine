@@ -140,6 +140,25 @@ pub fn import_model_with_options(
 
     apply_import_options(&mut bundle, opts);
 
+    // Run Interchange validation, optional auto-repair & skeleton validation on every import (§2)
+    for mesh in &mut bundle.meshes {
+        let rep = interchange::analyze_mesh(mesh);
+        for w in rep.warnings {
+            bundle.warnings.push(format!("[{}] {}", mesh.name, w));
+        }
+        for e in rep.errors {
+            bundle.warnings.push(format!("[{}] ERROR: {}", mesh.name, e));
+        }
+        if opts.recalculate_normals || rep.non_finite_vertices > 0 || rep.degenerate_triangles > 0 {
+            let _ = interchange::repair_mesh_with_report(mesh, false);
+        }
+    }
+    for skel in &bundle.skeletons {
+        for sw in interchange::validate_skeleton(skel, 256) {
+            bundle.warnings.push(sw);
+        }
+    }
+
     {
         let mut mats = ctx.materials.write();
         for m in &bundle.materials {
@@ -148,8 +167,10 @@ pub fn import_model_with_options(
     }
     {
         let mut meshes = ctx.meshes.write();
+        let mut reg = ctx.asset_registry.write();
         for mesh in &bundle.meshes {
             meshes.insert(mesh.name.clone(), mesh.clone());
+            reg.register_mesh(mesh.name.clone(), mesh.clone(), false);
         }
     }
     ctx.logger.info(

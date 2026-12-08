@@ -4,6 +4,7 @@
 use super::blackboard::{bb_keys, Blackboard, EnemyAIState};
 use super::config::EnemyAIConfig;
 use super::tactical::{CombatCoordinator, EqsQuery};
+use crate::ai_framework::DecisionRuntime;
 use engine_core::world::EntityId;
 use glam::Vec3;
 
@@ -89,18 +90,28 @@ impl EnemyBehaviorTree {
         }
 
         // Determine highest-priority valid branch (UE5 Decorator + ObserverAborts::Both)
-        let desired_state = if cfg.retreat_hp_ratio > 0.0
-            && hp_ratio <= cfg.retreat_hp_ratio
-            && (bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT) || bb.get_float(bb_keys::THREAT_SCORE) > 10.0)
-        {
-            EnemyAIState::Retreat
-        } else if bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT) || bb.get_float(bb_keys::THREAT_SCORE) >= 45.0 {
-            EnemyAIState::Combat
-        } else if bb.get_vec3(bb_keys::LAST_KNOWN_LOCATION).is_some() && bb.get_float(bb_keys::INVESTIGATE_TIMER) > 0.0 {
-            EnemyAIState::Investigate
-        } else {
-            EnemyAIState::Idle
-        };
+        // The same deterministic priority arbitration is available to BT, StateTree,
+        // State Machine and Utility agents; this tree contributes its branch conditions.
+        let visible_or_threatened = bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT)
+            || bb.get_float(bb_keys::THREAT_SCORE) > 10.0;
+        let desired_state = DecisionRuntime::select_highest_priority([
+            (
+                EnemyAIState::Retreat,
+                100,
+                if cfg.retreat_hp_ratio > 0.0 && hp_ratio <= cfg.retreat_hp_ratio && visible_or_threatened { 1.0 } else { f32::NAN },
+            ),
+            (
+                EnemyAIState::Combat,
+                80,
+                if bb.get_bool(bb_keys::HAS_LINE_OF_SIGHT) || bb.get_float(bb_keys::THREAT_SCORE) >= 45.0 { 1.0 } else { f32::NAN },
+            ),
+            (
+                EnemyAIState::Investigate,
+                40,
+                if bb.get_vec3(bb_keys::LAST_KNOWN_LOCATION).is_some() && bb.get_float(bb_keys::INVESTIGATE_TIMER) > 0.0 { 1.0 } else { f32::NAN },
+            ),
+            (EnemyAIState::Idle, 0, 1.0),
+        ]).unwrap_or(EnemyAIState::Idle);
 
         // Observer Abort: if branch changed, cleanly abort previous branch!
         if self.active_branch != Some(desired_state) {

@@ -662,7 +662,9 @@ impl ApplicationHandler for EditorApp {
                             modifiers: egui_mods,
                         });
                     }
-                    if code == KeyCode::F1 && shift_held && self.pie_active {
+                    if code == KeyCode::KeyP && ctrl_held && !self.pie_active {
+                        self.pro_editor.show_command_palette = !self.pro_editor.show_command_palette;
+                    } else if code == KeyCode::F1 && shift_held && self.pie_active {
                         // UE5 Signature Shortcut: Shift+F1 releases/re-captures mouse cursor to edit live during PIE!
                         let next = !self.pie_mouse_captured;
                         self.set_pie_mouse_capture(next);

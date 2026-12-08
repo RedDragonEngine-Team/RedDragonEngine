@@ -346,6 +346,15 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("distance", "Distance", Float),
             ],
         ),
+        GameEvaluateDecisionAsset { .. } => (
+            vec![],
+            vec![
+                PinDef::new("valid", "Asset Valid", Bool),
+                PinDef::new("action_id", "Selected Action", String),
+                PinDef::new("priority", "Priority", Int),
+                PinDef::new("next_state", "Next State", String),
+            ],
+        ),
         GameSmoothDampVec3 { .. } => (
             vec![
                 PinDef::new("current", "Current", Vec3),

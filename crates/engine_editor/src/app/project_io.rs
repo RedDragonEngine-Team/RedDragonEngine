@@ -226,6 +226,7 @@ impl EditorApp {
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
     pub(crate) fn reset_project_state(&mut self) {
         self.ctx.world.write().entities.clear();
+        self.tiled_nav_mesh = engine_world::tiled_navmesh::TiledNavMesh::new(self.tiled_nav_mesh.config);
         *self.ctx.undo.write() = engine_core::world::UndoHistory::new(64);
         *self.ctx.classes.write() = engine_core::actor_class::ClassRegistry::with_builtin_classes();
         *self.ctx.materials.write() = engine_core::material::MaterialLibrary::with_defaults();
@@ -493,8 +494,20 @@ impl EditorApp {
         // 6b. Persist Global GameInstance Singleton & Level Streaming configuration
         let _ = self.ctx.game_instance.read().save_to_file(&saved.join("global_game_instance.json"));
         let _ = self.ctx.level_streaming.read().save_to_file(&saved.join("level_streaming.json"));
+        if let Ok(stream_state) = self.tiled_nav_mesh.stream_bridge.serialize_state() {
+            let _ = write_atomic_str(&saved.join("navmesh_stream_state.json"), &stream_state);
+        }
 
-        // 7. Persist Editor Workspace State (Camera, Active Folder, Niagara VFX Emitters)
+        // 7. Persist Editor Workspace State (Camera, Active Folder, Niagara VFX Emitters) + Asset Catalog
+        let _ = self
+            .ctx
+            .asset_catalog
+            .read()
+            .save_to_file(&saved.join("asset_catalog.json"));
+        let _ = self
+            .urban_world_editor
+            .model
+            .save_to_file(&saved.join("urban_world_model.json"));
         let ed_state = PersistedEditorState {
             camera_pos: self.camera.position.to_array(),
             camera_target: self.camera.target.to_array(),
@@ -645,7 +658,29 @@ impl EditorApp {
             );
         }
 
-        // 2. Load Custom Classes
+        // 2. Load Custom Classes & Persistent Asset Catalog (`Saved/asset_catalog.json`)
+        let catalog_path = manifest.saved_dir().join("asset_catalog.json");
+        if catalog_path.exists() {
+            if let Ok(cat) = engine_core::asset_governance::AssetCatalog::load_from_file(&catalog_path) {
+                *self.ctx.asset_catalog.write() = cat;
+            }
+        }
+        let urban_path = manifest.saved_dir().join("urban_world_model.json");
+        if urban_path.exists() {
+            if let Ok(model) = engine_world::urban_model::UrbanWorldModel::load_from_file(&urban_path) {
+                self.urban_world_editor.model = model;
+            }
+        }
+        // Check crash-recovery autosave timestamp vs main.scene.json (§5)
+        let autosave_p = manifest.saved_dir().join("Autosave").join("autosave.scene.json");
+        let main_scene_p = manifest.scene_path();
+        if autosave_p.exists() && main_scene_p.exists() {
+            let auto_m = std::fs::metadata(&autosave_p).and_then(|m| m.modified()).ok();
+            let main_m = std::fs::metadata(&main_scene_p).and_then(|m| m.modified()).ok();
+            if auto_m > main_m {
+                self.pro_editor.pending_autosave_recovery = Some(autosave_p);
+            }
+        }
         if let Ok(cls_txt) = std::fs::read_to_string(manifest.classes_path()) {
             if let Ok(reg) = serde_json::from_str(&cls_txt) {
                 *self.ctx.classes.write() = reg;
@@ -2048,12 +2083,55 @@ impl EditorApp {
                                     }
                                 }
                             }
+                            let hash_hex = std::fs::read(&effective_path)
+                                .map(|b| engine_core::asset_registry::ContentHash::from_bytes(&b).short_hex())
+                                .unwrap_or_default();
+                            {
+                                let mut cat = self.ctx.asset_catalog.write();
+                                let mut mat_guids = Vec::new();
+                                for mat in &bundle.materials {
+                                    let lp = format!("/Game/{}/Materials/{}", req.target_folder, mat.name);
+                                    let mg = engine_core::asset_governance::AssetGuid::deterministic(&self.project_name, &lp);
+                                    cat.register(engine_core::asset_governance::AssetRecord {
+                                        guid: mg,
+                                        logical_path: lp,
+                                        source_path: Some(effective_path.display().to_string()),
+                                        asset_type: engine_core::asset_governance::AssetTypeId::Material,
+                                        content_hash_hex: hash_hex.clone(),
+                                        version: 1,
+                                        estimated_memory_bytes: 4096,
+                                        tags: vec!["imported".into(), "material".into()],
+                                        dependencies: Vec::new(),
+                                        license: engine_core::asset_governance::LicenseInfo::default(),
+                                        package_id: None,
+                                    });
+                                    mat_guids.push(mg);
+                                }
+                                for m in &bundle.meshes {
+                                    let lp = format!("/Game/{}/Meshes/{}", req.target_folder, m.name);
+                                    let guid = engine_core::asset_governance::AssetGuid::deterministic(&self.project_name, &lp);
+                                    cat.register(engine_core::asset_governance::AssetRecord {
+                                        guid,
+                                        logical_path: lp,
+                                        source_path: Some(effective_path.display().to_string()),
+                                        asset_type: engine_core::asset_governance::AssetTypeId::StaticMesh,
+                                        content_hash_hex: hash_hex.clone(),
+                                        version: 1,
+                                        estimated_memory_bytes: engine_core::asset_registry::AssetRegistry::estimate_mesh_bytes(m) as u64,
+                                        tags: vec!["imported".into(), "mesh".into()],
+                                        dependencies: mat_guids.clone(),
+                                        license: engine_core::asset_governance::LicenseInfo::default(),
+                                        package_id: None,
+                                    });
+                                }
+                            }
                             let msg = format!(
-                                "✓ 3D '{}' ({} meshes, {} mats, {} anims)",
+                                "✓ 3D '{}' ({} meshes, {} mats, {} anims, {} warnings)",
                                 fname,
                                 bundle.meshes.len(),
                                 bundle.materials.len(),
-                                bundle.animations.len()
+                                bundle.animations.len(),
+                                bundle.warnings.len(),
                             );
                             self.import_dialog.history.push(msg.clone());
                             last_summary = msg;
@@ -2067,10 +2145,21 @@ impl EditorApp {
                     }
                 }
                 ImportedAssetKind::TexturePbr => {
+                    let tex_sem = engine_assets::interchange::classify_texture_semantic(&fname);
+                    let tex_path_str = effective_path.display().to_string();
                     let mat_name = if req.options.create_material_for_texture {
                         let mname = format!("M_{}", stem);
                         let mut m = engine_core::material::Material::preset(&mname, PhysicalSurfaceType::Custom);
-                        m.albedo_texture = Some(effective_path.display().to_string());
+                        match tex_sem.semantic {
+                            engine_assets::interchange::TextureSemantic::Normal => m.normal_texture = Some(tex_path_str.clone()),
+                            engine_assets::interchange::TextureSemantic::Roughness
+                            | engine_assets::interchange::TextureSemantic::Metallic
+                            | engine_assets::interchange::TextureSemantic::PackedOrm => {
+                                m.metallic_roughness_texture = Some(tex_path_str.clone());
+                            }
+                            engine_assets::interchange::TextureSemantic::Emissive => m.emissive_texture = Some(tex_path_str.clone()),
+                            _ => m.albedo_texture = Some(tex_path_str.clone()),
+                        }
                         m.ensure_default_graph();
                         self.ctx.materials.write().insert(m);
                         Some(mname)
@@ -2078,6 +2167,26 @@ impl EditorApp {
                         self.selected_entity
                             .and_then(|id| self.ctx.world.read().get(id).and_then(|e| e.material.clone()))
                     };
+                    {
+                        let hash_hex = std::fs::read(&effective_path)
+                            .map(|b| engine_core::asset_registry::ContentHash::from_bytes(&b).short_hex())
+                            .unwrap_or_default();
+                        let lp = format!("/Game/{}/Textures/{}", req.target_folder, fname);
+                        let guid = engine_core::asset_governance::AssetGuid::deterministic(&self.project_name, &lp);
+                        self.ctx.asset_catalog.write().register(engine_core::asset_governance::AssetRecord {
+                            guid,
+                            logical_path: lp,
+                            source_path: Some(tex_path_str),
+                            asset_type: engine_core::asset_governance::AssetTypeId::Texture,
+                            content_hash_hex: hash_hex,
+                            version: 1,
+                            estimated_memory_bytes: std::fs::metadata(&effective_path).map(|m| m.len()).unwrap_or(0),
+                            tags: vec!["imported".into(), "texture".into(), format!("{:?}", tex_sem).to_lowercase()],
+                            dependencies: Vec::new(),
+                            license: engine_core::asset_governance::LicenseInfo::default(),
+                            package_id: None,
+                        });
+                    }
                     if let Some(r) = self.renderer.as_mut() {
                         let res = match &mat_name {
                             Some(mn) => r.load_material_texture(mn, &effective_path),
