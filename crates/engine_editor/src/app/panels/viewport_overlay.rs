@@ -555,6 +555,41 @@ impl EditorApp {
                         }
                     }
 
+                    // 7b. GENERIC STYLIZED ANIME ACTION RPG HUD OVERLAY (Active when project ships Content/Data/abilities.json)
+                    if self.action_rpg.enabled && !self.project_browser.open {
+                        let (p_pos, p_yaw) = {
+                            let w = self.ctx.world.read();
+                            w.find_by_name("Remy_Player")
+                                .map(|e| (e.transform.position, e.transform.rotation.to_euler(glam::EulerRot::YXZ).0))
+                                .unwrap_or((Vec3::ZERO, 0.0))
+                        };
+                        let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self
+                            .zombie_enemies
+                            .iter()
+                            .enumerate()
+                            .map(|(i, z)| (1000 + i as u64, z.display_name.clone(), z.loco.position, z.hp, z.max_hp, z.alive))
+                            .collect();
+                        let npc_hud: Vec<(String, Vec3)> = self
+                            .ctx
+                            .world
+                            .read()
+                            .entities
+                            .values()
+                            .filter(|e| e.tags.contains("NPC"))
+                            .map(|e| (e.name.clone(), e.transform.position))
+                            .collect();
+                        self.action_rpg.draw_hud(
+                            ui_ctx,
+                            self.viewport_rect_logical,
+                            &self.camera,
+                            p_pos,
+                            p_yaw,
+                            self.player_hp,
+                            &enemy_hud,
+                            &npc_hud,
+                        );
+                    }
+
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)
                     if let Some(launch) = project_browser::draw_project_browser(ui_ctx, &mut self.project_browser) {
                         match launch {

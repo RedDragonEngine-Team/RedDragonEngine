@@ -91,7 +91,7 @@ struct ObjectPush {
     model: mat4x4<f32>,
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,     // x=metallic, y=roughness, z=emissive_strength, w=ao
-    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (0=Lit,1=Unlit,2=ClearCoat,3=Subsurface)
+    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (0=Lit,1=Unlit,2=ClearCoat,3=Subsurface,4=StylizedAnime)
 };
 
 var<push_constant> obj: ObjectPush;
@@ -410,6 +410,70 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let hdr_col = srgb_to_linear(in.color.rgb) * core_boost * scene.cam_pos_exp.w;
         return vec4<f32>(linear_to_srgb(aces_tonemap(hdr_col)), p_alpha);
     }
+    if (shading_model == 5u) {
+        // Procedural Atmospheric Sky Dome (Night Starfield + Luminous Moon + Drifting Clouds + Horizon Glow!)
+        let d = normalize(in.world_pos - scene.cam_pos_exp.xyz);
+        let up = clamp(d.y, -0.1, 1.0);
+        let h_pow = pow(clamp(up, 0.0, 1.0), 0.55);
+        let t = scene.mode_snap.z;
+
+        let is_night = clamp(1.0 - (scene.sun_dir_int.w - 0.35) * 1.1, 0.0, 1.0);
+        // Deep clear nocturnal Palermo midnight sky (zero milky fog!)
+        let n_zenith = vec3<f32>(0.005, 0.008, 0.032);
+        let n_mid = vec3<f32>(0.018, 0.020, 0.075);
+        let n_horiz = vec3<f32>(0.065, 0.032, 0.125);
+        let night_sky = mix(mix(n_horiz, n_mid, smoothstep(0.0, 0.22, up)), n_zenith, smoothstep(0.16, 0.78, h_pow));
+
+        // Day palette fallback for daytime projects
+        let day_sky = mix(vec3<f32>(0.62, 0.78, 0.96), srgb_to_linear(scene.sky_gi.xyz) * 1.15, h_pow);
+        var sky = mix(day_sky, night_sky, is_night);
+
+        // Subtle dark drifting night clouds (kept sparse so the starfield shines brightly!)
+        if (up > 0.02) {
+            let uv_c = d.xz / (up + 0.25);
+            let c1 = sin(uv_c.x * 1.35 + t * 0.018) * cos(uv_c.y * 1.25 - t * 0.014);
+            let c2 = sin((uv_c.x * 2.8 - uv_c.y * 2.3) + t * 0.028) * 0.5;
+            let cloud = smoothstep(0.45, 0.95, (c1 + c2) * 0.5 + 0.32) * smoothstep(0.02, 0.22, up) * (1.0 - smoothstep(0.48, 0.90, up) * 0.65);
+            let cloud_night = vec3<f32>(0.06, 0.045, 0.14);
+            let cloud_col = mix(vec3<f32>(0.92, 0.94, 0.98), cloud_night, is_night);
+            sky = mix(sky, cloud_col, cloud * 0.35);
+        }
+
+        // Rich 2-layer twinkling nocturnal Starfield (fine stars + bright constellation stars!)
+        if (is_night > 0.2 && up > 0.03) {
+            let horiz_fade = smoothstep(0.03, 0.16, up) * is_night;
+            // Layer 1: bright crisp stars
+            let sg1 = floor(d * 145.0);
+            let sf1 = fract(d * 145.0) - vec3<f32>(0.5);
+            let sh1 = fract(sin(dot(sg1, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
+            if (sh1 > 0.965) {
+                let d_dot = clamp(1.0 - length(sf1) * 2.4, 0.0, 1.0);
+                let tw = 0.65 + 0.35 * sin(t * 2.8 + sh1 * 900.0);
+                let sb = smoothstep(0.965, 0.996, sh1) * d_dot * d_dot * tw * horiz_fade;
+                let st = mix(vec3<f32>(0.76, 0.88, 1.0), vec3<f32>(1.0, 0.94, 0.78), fract(sh1 * 73.1));
+                sky = sky + st * sb * 3.4;
+            }
+            // Layer 2: dense sparkling background stars
+            let sg2 = floor(d * 290.0);
+            let sh2 = fract(sin(dot(sg2, vec3<f32>(41.231, 19.713, 83.417))) * 29431.7123);
+            if (sh2 > 0.982) {
+                let tw2 = 0.55 + 0.45 * sin(t * 3.6 + sh2 * 600.0);
+                let sb2 = smoothstep(0.982, 0.998, sh2) * tw2 * horiz_fade;
+                sky = sky + vec3<f32>(0.85, 0.90, 1.0) * sb2 * 1.9;
+            }
+        }
+
+        // Full Moon disc + Lunar Corona (visible above Piazza Noce's skyline!)
+        let moon_dir = normalize(vec3<f32>(0.42, 0.25, 0.87));
+        let cel_dir = mix(normalize(scene.sun_dir_int.xyz), moon_dir, is_night);
+        let cos_m = max(dot(d, cel_dir), 0.0);
+        let halo = pow(cos_m, 18.0) * 0.22 + pow(cos_m, 110.0) * 0.72;
+        let disc = smoothstep(0.9986, 0.9993, cos_m);
+        let cel_col = mix(vec3<f32>(1.0, 0.92, 0.72), vec3<f32>(0.92, 0.95, 1.0), is_night);
+        sky = sky + cel_col * (halo * 0.80 + disc * 2.6);
+
+        return vec4<f32>(linear_to_srgb(aces_tonemap(sky)), 1.0);
+    }
     if (mode == 1u || shading_model == 1u) {
         let unlit_col = albedo + srgb_to_linear(obj.emissive_flags.xyz) * obj.pbr_params.z;
         return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
@@ -496,6 +560,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let cc_g = g_smith(ndv, max(ndl, 0.001), 0.08);
         let cc_spec = (cc_d * cc_g * cc_f) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
         direct = direct + cc_spec * ndl * sun_radiance * shadow_vis * 0.75;
+    }
+
+    // Generic Stylized Anime / Cel-Shading (shading_model == 4)
+    if (shading_model == 4u) {
+        let lit_factor = ndl * shadow_vis;
+        let band_mid = smoothstep(0.18, 0.24, lit_factor);
+        let band_hi = smoothstep(0.62, 0.68, lit_factor);
+        let shadow_tint = vec3<f32>(0.16, 0.11, 0.26);
+        let toon_col = mix(base_albedo * shadow_tint, base_albedo * 0.90, band_mid);
+        let toon_lit = mix(toon_col, base_albedo * 1.12, band_hi);
+        let toon_spec = smoothstep(0.88, 0.92, ndh) * (1.0 - roughness * 0.72) * shadow_vis * 0.35;
+        // Apply anime rim highlight only on vertical/curved silhouettes (never wash out flat horizontal floors!)
+        let vert_rim = 1.0 - smoothstep(0.55, 0.85, abs(n.y));
+        let rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.2) * smoothstep(0.05, 0.35, ndl + 0.25) * 0.22 * vert_rim;
+        let ink_edge = mix(1.0, smoothstep(0.14, 0.24, ndv), vert_rim);
+        direct = ((toon_lit * (1.0 / PI) + vec3<f32>(toon_spec + rim)) * sun_radiance) * ink_edge;
     }
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
@@ -640,8 +720,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (gi_quality >= 1.5 && fog_d > 0.0002 && mode == 0u) {
         let cam_dist = length(scene.cam_pos_exp.xyz - in.world_pos);
         let fog_f = clamp(1.0 - exp(-cam_dist * fog_d), 0.0, 0.55);
-        let sun_scatter = pow(max(dot(-v, l), 0.0), 6.0) * 0.38;
-        let fog_col = srgb_to_linear(scene.sky_gi.xyz) * 0.65 + vec3<f32>(1.0, 0.84, 0.58) * sun_scatter;
+        let sun_scatter = pow(max(dot(-v, l), 0.0), 6.0) * 0.32 * clamp(scene.sun_dir_int.w * 0.35, 0.0, 1.0);
+        let fog_col = srgb_to_linear(scene.sky_gi.xyz) * 0.55 + srgb_to_linear(scene.sun_color_sh.xyz) * sun_scatter;
         color = mix(color, fog_col, fog_f);
     }
     if (abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
@@ -735,19 +815,21 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
 
     let sun_dir = normalize(scene.sun_dir_int.xyz);
     let sun_elev = clamp(sun_dir.y, -0.35, 1.0);
-    let sunset_f = smoothstep(0.32, -0.04, sun_elev) * smoothstep(-0.32, 0.02, sun_elev);
-    let night_f = smoothstep(0.05, -0.25, sun_elev);
+    let night_by_int = clamp((0.65 - scene.sun_dir_int.w) * 2.5, 0.0, 1.0);
+    let night_by_elev = 1.0 - smoothstep(-0.25, 0.05, sun_elev);
+    let night_f = max(night_by_elev, night_by_int);
+    let sunset_f = (1.0 - smoothstep(-0.04, 0.32, sun_elev)) * smoothstep(-0.32, 0.02, sun_elev) * (1.0 - night_f);
 
     let up = clamp(dir.y, 0.0, 1.0);
     let day_horizon = vec3<f32>(0.72, 0.84, 0.96);
     let day_zenith = vec3<f32>(0.14, 0.40, 0.84);
     let sunset_horizon = vec3<f32>(0.96, 0.46, 0.18);
-    let night_zenith = vec3<f32>(0.02, 0.04, 0.10);
-    let night_horizon = vec3<f32>(0.05, 0.08, 0.16);
+    let night_zenith = vec3<f32>(0.0005, 0.0009, 0.0038);
+    let night_horizon = vec3<f32>(0.0040, 0.0022, 0.0140);
 
     let horizon = mix(mix(day_horizon, sunset_horizon, sunset_f), night_horizon, night_f);
     let zenith = mix(day_zenith, night_zenith, night_f);
-    let ground = mix(vec3<f32>(0.18, 0.19, 0.22), vec3<f32>(0.04, 0.04, 0.06), night_f);
+    let ground = mix(vec3<f32>(0.18, 0.19, 0.22), vec3<f32>(0.001, 0.001, 0.002), night_f);
 
     var col = select(
         mix(horizon, ground, clamp(-dir.y * 3.0, 0.0, 1.0)),
@@ -755,18 +837,59 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         dir.y >= 0.0,
     );
 
-    // Subtle procedural volumetric cloud wisps in the upper sky
-    if (dir.y > 0.04) {
-        let cu = dir.xz / (dir.y + 0.18) * 1.8 + vec2<f32>(scene.mode_snap.z * 0.015, 0.0);
+    // Subtle procedural volumetric cloud wisps in the upper sky (with cloud occlusion factor for starfield!)
+    var cloud_mask = 0.0;
+    if (dir.y > 0.03) {
+        let cu = dir.xz / (dir.y + 0.20) * 1.85 + vec2<f32>(scene.mode_snap.z * 0.012, -scene.mode_snap.z * 0.006);
         let c1 = sin(cu.x * 2.1 + cos(cu.y * 1.7)) * cos(cu.y * 2.3 - sin(cu.x * 1.4));
-        let cloud = smoothstep(0.32, 0.85, c1 * 0.5 + 0.5) * smoothstep(0.04, 0.28, dir.y);
+        let c2 = sin((cu.x * 4.2 - cu.y * 3.5) + scene.mode_snap.z * 0.02) * 0.35;
+        cloud_mask = smoothstep(0.42, 0.92, (c1 + c2) * 0.5 + 0.45) * smoothstep(0.03, 0.24, dir.y);
         let cloud_col = mix(vec3<f32>(0.96, 0.97, 0.99), vec3<f32>(1.0, 0.62, 0.36), sunset_f);
-        col = mix(col, cloud_col * (1.0 - night_f * 0.78), cloud * 0.42);
+        let night_cloud = vec3<f32>(0.008, 0.006, 0.024);
+        col = mix(col, mix(cloud_col, night_cloud, night_f), cloud_mask * mix(0.42, 0.38, night_f));
     }
 
-    // Sun disk & Rayleigh/Mie atmospheric halo
+    // 3-Layer GPU Starfield (varying sizes, warm/cool star colors, gentle twinkle, cloud occlusion & horizon light-pollution fade)
+    if (night_f > 0.15 && dir.y > 0.02) {
+        let t = scene.mode_snap.z;
+        let h_fade = smoothstep(0.02, 0.16, dir.y) * night_f * (1.0 - cloud_mask * 0.85);
+        // Layer 1: Primary bright constellation stars (larger crisp points)
+        let sg1 = floor(dir * 115.0);
+        let sf1 = fract(dir * 115.0) - vec3<f32>(0.5);
+        let sh1 = fract(sin(dot(sg1, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (sh1 > 0.962) {
+            let d_dot = clamp(1.0 - length(sf1) * 2.2, 0.0, 1.0);
+            let tw = 0.72 + 0.28 * sin(t * 2.4 + sh1 * 900.0);
+            let sb = smoothstep(0.962, 0.996, sh1) * d_dot * d_dot * tw * h_fade;
+            let st = mix(vec3<f32>(0.68, 0.84, 1.0), vec3<f32>(1.0, 0.90, 0.72), fract(sh1 * 73.1));
+            col = col + st * sb * 3.8;
+        }
+        // Layer 2: Medium crisp stars
+        let sg2 = floor(dir * 210.0);
+        let sf2 = fract(dir * 210.0) - vec3<f32>(0.5);
+        let sh2 = fract(sin(dot(sg2, vec3<f32>(41.231, 19.713, 83.417))) * 29431.7123);
+        if (sh2 > 0.968) {
+            let d2 = clamp(1.0 - length(sf2) * 2.5, 0.0, 1.0);
+            let tw2 = 0.65 + 0.35 * sin(t * 3.2 + sh2 * 600.0);
+            col = col + vec3<f32>(0.84, 0.90, 1.0) * smoothstep(0.968, 0.998, sh2) * d2 * d2 * tw2 * h_fade * 2.2;
+        }
+        // Layer 3: Subtle faint Milky Way background star dust
+        let sg3 = floor(dir * 360.0);
+        let sh3 = fract(sin(dot(sg3, vec3<f32>(91.113, 53.719, 17.431))) * 18421.317);
+        if (sh3 > 0.982) {
+            col = col + vec3<f32>(0.72, 0.78, 0.98) * smoothstep(0.982, 0.999, sh3) * h_fade * 0.9;
+        }
+        // Luminous Full Moon disc + Lunar Corona above the city skyline
+        let moon_dir = normalize(vec3<f32>(0.48, 0.25, 0.84));
+        let mdot = max(dot(dir, moon_dir), 0.0);
+        let m_halo = pow(mdot, 16.0) * 0.045 + pow(mdot, 110.0) * 0.35;
+        let m_disc = smoothstep(0.9984, 0.9991, mdot) * 2.1;
+        col = col + vec3<f32>(0.90, 0.94, 1.0) * (m_halo + m_disc) * night_f;
+    }
+
+    // Sun disk & Rayleigh/Mie atmospheric halo (day/sunset only)
     let sdot = max(dot(dir, sun_dir), 0.0);
-    let mie_halo = pow(sdot, 10.0) * (0.42 + sunset_f * 0.55) * (1.0 - night_f * 0.85);
+    let mie_halo = pow(sdot, 10.0) * (0.42 + sunset_f * 0.55) * (1.0 - night_f);
     let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8 * (1.0 - night_f);
     let sun_tint = mix(vec3<f32>(1.0, 0.95, 0.82), vec3<f32>(1.0, 0.52, 0.20), sunset_f);
     col = col + sun_tint * (mie_halo + disk);

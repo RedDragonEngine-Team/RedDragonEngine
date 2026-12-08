@@ -52,6 +52,7 @@ impl EditorApp {
         self.shoot_anim_timer = 0.0;
         self.muzzle_flash_timer = 0.0;
         self.zombie_enemies.clear();
+        self.action_rpg.reset();
         self.bt_editor = crate::behavior_tree_editor::BehaviorTreeEditorState::default();
         self.engine_settings = engine_core::settings::EngineSettings::default();
         self.apply_engine_settings_live();
@@ -217,10 +218,29 @@ impl EditorApp {
 
         // 5. Load Custom Materials & Re-Upload All Material Albedo Textures to Vulkan GPU
         let mat_dir = manifest.saved_dir().join("materials");
+        let proj_dir = manifest.project_dir();
         if let Ok(entries) = std::fs::read_dir(&mat_dir) {
             for e in entries.flatten() {
                 if let Ok(txt) = std::fs::read_to_string(e.path()) {
-                    if let Ok(m) = serde_json::from_str(&txt) {
+                    if let Ok(mut m) = serde_json::from_str::<engine_core::material::Material>(&txt) {
+                        // Resolve all project-relative PBR texture paths cleanly even when opened via OS .eproj double-click!
+                        let resolve_tex = |opt: &mut Option<String>| {
+                            if let Some(tex) = opt.clone() {
+                                let p = std::path::Path::new(&tex);
+                                if !p.exists() {
+                                    if let Some(fname) = p.file_name() {
+                                        let cand = proj_dir.join("Content").join("Textures").join(fname);
+                                        if cand.exists() {
+                                            *opt = Some(cand.to_string_lossy().to_string());
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                        resolve_tex(&mut m.albedo_texture);
+                        resolve_tex(&mut m.normal_texture);
+                        resolve_tex(&mut m.metallic_roughness_texture);
+                        resolve_tex(&mut m.emissive_texture);
                         self.ctx.materials.write().insert(m);
                     }
                 }
@@ -328,6 +348,32 @@ impl EditorApp {
             if let Some(r) = self.renderer.as_mut() {
                 Self::load_remy_gpu_textures(&self.ctx, r);
             }
+            // If `Remy_Player` was created from a data-driven spec without child Mixamo parts,
+            // attach all 7 real 67-bone Mixamo mesh parts directly onto `Remy_Player`!
+            let remy_needs_parts = {
+                let w = self.ctx.world.read();
+                w.find_by_name("Remy_Player")
+                    .map(|root| !w.entities.values().any(|c| c.parent == Some(root.id)))
+                    .unwrap_or(false)
+            };
+            if remy_needs_parts && !self.player_rig_parts.is_empty() {
+                let mut w = self.ctx.world.write();
+                if let Some(root_id) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                    if let Some(root_e) = w.get_mut(root_id) {
+                        root_e.mesh = None;
+                        root_e.material = None;
+                        root_e.transform.scale = Vec3::splat(self.player_rig_scale);
+                    }
+                    for (idx, (mesh_key, _, mat_name)) in self.player_rig_parts.iter().enumerate() {
+                        let mut child = Entity::new(format!("Remy_Part_{}", idx))
+                            .with_class("SkeletalMeshComponent")
+                            .with_mesh(mesh_key.clone(), mat_name.clone())
+                            .with_tag("PlayerPart");
+                        child.parent = Some(root_id);
+                        w.spawn(child);
+                    }
+                }
+            }
             if manifest.template == "SurvivalHorror" {
                 self.re_fixed_camera_mode = true;
                 self.configure_survival_horror_anim_mode();
@@ -413,12 +459,263 @@ impl EditorApp {
             }
         }
 
+        // 5c. Generic Urban LiDAR Tile & Action RPG Hydration (zero game hardcoding!)
+        self.action_rpg.load_from_project_dir(&manifest.project_dir(), &manifest.name);
+        {
+            let mut meshes = self.ctx.meshes.write();
+            meshes.insert("mesh_v_guitar".into(), engine_world::urban_tile_importer::build_v_guitar_mesh());
+            meshes.insert("sky_dome".into(), engine_world::urban_tile_importer::build_sky_dome_mesh(560.0));
+            meshes.insert("mesh_city_car".into(), engine_world::urban_tile_importer::build_city_car_mesh());
+            meshes.insert("mesh_city_scooter".into(), engine_world::urban_tile_importer::build_scooter_mesh());
+            meshes.insert("mesh_sicilian_palm".into(), engine_world::urban_tile_importer::build_palm_tree_mesh());
+            meshes.insert("mesh_urban_bench".into(), engine_world::urban_tile_importer::build_urban_bench_mesh());
+            meshes.insert("mesh_bus_stop".into(), engine_world::gis_fusion::build_bus_stop_mesh());
+        }
+
+        // Hydrate multi-source GIS procedural urban details (Sidewalks & 3D Balconies) if `gis_fusion_config.json` exists
+        let gis_cfg_path = manifest.content_dir().join("Data").join("gis_fusion_config.json");
+        if let Ok(gis_txt) = std::fs::read_to_string(&gis_cfg_path) {
+            if let Ok(gcfg) = serde_json::from_str::<serde_json::Value>(&gis_txt) {
+                let lat = gcfg["origin_wgs84"][0].as_f64().unwrap_or(0.0);
+                let lon = gcfg["origin_wgs84"][1].as_f64().unwrap_or(0.0);
+                let elev = gcfg["origin_elevation_m"].as_f64().unwrap_or(0.0);
+                let rad = gcfg["radius_m"].as_f64().unwrap_or(280.0) as f32;
+                let mut gws = engine_world::gis_fusion::GisFusionWorkspace::new(
+                    engine_world::gis_fusion::GeoOriginMetric::new(lat, lon, elev),
+                    rad,
+                );
+                if let Some(rel) = gcfg["osm_source"]["file"].as_str() {
+                    if let Ok(osm_txt) = std::fs::read_to_string(manifest.project_dir().join(rel)) {
+                        let meta = engine_world::gis_fusion::GisSourceMetadata {
+                            source_id: "osm_live".into(), name: "OSM".into(), url: "".into(),
+                            license: "ODbL 1.0".into(), share_alike_database: true,
+                            publication_date: "2026".into(), survey_date: "2026".into(),
+                            crs: "EPSG:4326".into(), status: "imported".into(), features_imported: 0,
+                        };
+                        let _ = gws.ingest_osm_json(&osm_txt, meta);
+                    }
+                }
+                let art = gws.build_urban_artifacts("ProjectGIS", 0, 0.0);
+                // Keep sidewalks from OSM; `urban_balconies` is now generated strictly from the unified
+                // single-source-of-truth `building_arch` facade anchors inside `urban_tile_importer` (zero floating objects!).
+                let mut meshes = self.ctx.meshes.write();
+                meshes.insert(art.sidewalks_mesh.name.clone(), art.sidewalks_mesh);
+            }
+        }
+
+        let urban_cfg_path = manifest.content_dir().join("Data").join("urban_lidar_config.json");
+        if let Ok(cfg_txt) = std::fs::read_to_string(&urban_cfg_path) {
+            if let Ok(cfg) = serde_json::from_str::<serde_json::Value>(&cfg_txt) {
+                let cx = cfg["center_xz"][0].as_f64().unwrap_or(0.0) as f32;
+                let cz = cfg["center_xz"][1].as_f64().unwrap_or(0.0) as f32;
+                let rad = cfg["radius_m"].as_f64().unwrap_or(150.0) as f32;
+                let max_b = cfg["max_buildings"].as_u64().unwrap_or(220) as usize;
+                if let Some(dir_rel) = cfg["tiles_dir"].as_str() {
+                    let tdir = manifest.project_dir().join(dir_rel);
+                    let tile_size = cfg["tile_size_m"].as_f64().unwrap_or(500.0) as f32;
+                    let mut streamer = engine_world::urban_tile_importer::CityStreamingManager::index_directory(
+                        tdir,
+                        [cx, cz],
+                        tile_size,
+                        rad,
+                        max_b,
+                    );
+                    if streamer.enabled {
+                        let total_indexed = streamer.indexed_tiles.len();
+                        if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
+                            let mut meshes = self.ctx.meshes.write();
+                            meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
+                            meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
+                            meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                            for (_, bm) in district.buildings_by_mat {
+                                meshes.insert(bm.name.clone(), bm);
+                            }
+                            self.action_rpg.minimap_roads = district.road_segments_2d;
+                            self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                            self.ctx.logger.info(
+                                "CityStreaming",
+                                format!(
+                                    "Indexed {} city tiles; streamed {} active tiles ({} buildings, {} roads)",
+                                    total_indexed, streamer.active_tiles_loaded, district.building_count, district.road_count
+                                ),
+                            );
+                        }
+                        self.city_streamer = streamer;
+                    }
+                } else if let Some(tile_rel) = cfg["tile_file"].as_str() {
+                    let tile_path = manifest.project_dir().join(tile_rel);
+                    if let Ok(txt) = std::fs::read_to_string(&tile_path) {
+                        if let Ok(district) = engine_world::urban_tile_importer::import_urban_lidar_tile(&txt, [cx, cz], rad, max_b) {
+                            let mut meshes = self.ctx.meshes.write();
+                            meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
+                            meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
+                            meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                            meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                            for (_, bm) in district.buildings_by_mat {
+                                meshes.insert(bm.name.clone(), bm);
+                            }
+                            self.action_rpg.minimap_roads = district.road_segments_2d;
+                            self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                        }
+                    }
+                }
+            }
+        }
+
+        if self.action_rpg.enabled {
+            self.player_hp = self.action_rpg.progression.max_hp;
+            self.action_rpg.guitar_entity_id = self.ctx.world.read().find_by_name("Protagonist_ElectricGuitar").map(|e| e.id);
+            if let Some(gid) = self.action_rpg.guitar_entity_id {
+                if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                    ge.transform.position = Vec3::new(-0.14, 1.16, -0.22);
+                    ge.transform.rotation = Quat::from_rotation_z(-0.55);
+                }
+            }
+
+            // Apply generic data-driven protagonist material styling from `Content/Data/protagonist.json`
+            let protag_path = manifest.content_dir().join("Data").join("protagonist.json");
+            let protag_json = std::fs::read_to_string(&protag_path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            if let Some(ref pj) = protag_json {
+                if let Some(ov_map) = pj["material_overrides"].as_object() {
+                    let mut mats = self.ctx.materials.write();
+                    let names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                    for mname in names {
+                        let low = mname.to_lowercase();
+                        for (slot_key, ov) in ov_map {
+                            if low.contains(slot_key.as_str()) {
+                                if let Some(m) = mats.get_mut(&mname) {
+                                    if let Some(arr) = ov["base_color"].as_array() {
+                                        if arr.len() >= 4 {
+                                            m.base_color = [
+                                                arr[0].as_f64().unwrap_or(1.0) as f32,
+                                                arr[1].as_f64().unwrap_or(1.0) as f32,
+                                                arr[2].as_f64().unwrap_or(1.0) as f32,
+                                                arr[3].as_f64().unwrap_or(1.0) as f32,
+                                            ];
+                                        }
+                                    }
+                                    if let Some(v) = ov["metallic"].as_f64() { m.metallic = v as f32; }
+                                    if let Some(v) = ov["roughness"].as_f64() { m.roughness = v as f32; }
+                                    if let Some(arr) = ov["emissive"].as_array() {
+                                        if arr.len() >= 3 {
+                                            m.emissive = [
+                                                arr[0].as_f64().unwrap_or(0.0) as f32,
+                                                arr[1].as_f64().unwrap_or(0.0) as f32,
+                                                arr[2].as_f64().unwrap_or(0.0) as f32,
+                                            ];
+                                        }
+                                    }
+                                    if let Some(v) = ov["emissive_strength"].as_f64() { m.emissive_strength = v as f32; }
+                                    if ov["stylized_anime"].as_bool().unwrap_or(false) {
+                                        m.shading_model = engine_core::material::MaterialShadingModel::StylizedAnime;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let enemy_roots: Vec<(engine_core::world::EntityId, String, Vec3, f32)> = self
+                .ctx
+                .world
+                .read()
+                .entities
+                .values()
+                .filter(|e| e.tags.contains("Enemy") && !e.tags.contains("ZombiePart"))
+                .map(|e| {
+                    let hp = e.components.get("hp").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32;
+                    let dname = e
+                        .components
+                        .get("display_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&e.name)
+                        .to_string();
+                    (e.id, dname, e.transform.position, hp)
+                })
+                .collect();
+            for (idx, (eid, ename, epos, ehp)) in enemy_roots.into_iter().enumerate() {
+                if let Some(e) = self.ctx.world.write().get_mut(eid) {
+                    e.mesh = None;
+                    e.material = None;
+                }
+                if let Some(mut rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
+                    &self.ctx,
+                    self.renderer.as_mut(),
+                    idx + 1,
+                    epos,
+                    Some(eid),
+                ) {
+                    rig.display_name = ename;
+                    rig.hp = ehp;
+                    rig.max_hp = ehp;
+                    self.zombie_enemies.push(rig);
+                }
+            }
+
+            // Apply optional data-driven enemy material tint (e.g. neon urban streetwear styling)
+            if let Some(ref pj) = protag_json {
+                if let Some(et) = pj.get("enemy_material_tint").filter(|v| v.is_object()) {
+                    let mut mats = self.ctx.materials.write();
+                    let names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                    for mname in names {
+                        let low = mname.to_lowercase();
+                        if low.contains("zombie") || low.contains("parasite") || low.contains("enemy") {
+                            if let Some(m) = mats.get_mut(&mname) {
+                                if let Some(arr) = et["base_color"].as_array() {
+                                    if arr.len() >= 4 {
+                                        m.base_color = [
+                                            arr[0].as_f64().unwrap_or(1.0) as f32,
+                                            arr[1].as_f64().unwrap_or(1.0) as f32,
+                                            arr[2].as_f64().unwrap_or(1.0) as f32,
+                                            arr[3].as_f64().unwrap_or(1.0) as f32,
+                                        ];
+                                    }
+                                }
+                                if let Some(arr) = et["emissive"].as_array() {
+                                    if arr.len() >= 3 {
+                                        m.emissive = [
+                                            arr[0].as_f64().unwrap_or(0.0) as f32,
+                                            arr[1].as_f64().unwrap_or(0.0) as f32,
+                                            arr[2].as_f64().unwrap_or(0.0) as f32,
+                                        ];
+                                    }
+                                }
+                                if let Some(v) = et["emissive_strength"].as_f64() { m.emissive_strength = v as f32; }
+                                if et["stylized_anime"].as_bool().unwrap_or(false) {
+                                    m.shading_model = engine_core::material::MaterialShadingModel::StylizedAnime;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            self.action_rpg.enemies_total = self.zombie_enemies.len();
+            // Frame heroic third-person angle showing protagonist + guitar + rival squad + buildings + night sky & moon!
+            self.camera.position = Vec3::new(-6.8, 3.3, -8.2);
+            self.camera.target = Vec3::new(3.8, 2.7, 4.5);
+        }
+
         // Upload every material's saved PBR texture maps in parallel (rayon + single GPU stall!)
         if let Some(r) = self.renderer.as_mut() {
             let batch = engine_render::vulkan_renderer::material_pbr_batch(
                 self.ctx.materials.read().list(),
             );
             let _ = r.load_material_pbr_maps_batch(&batch);
+            let is_night = self.ctx.world.read().entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Night"));
+            if is_night {
+                r.settings.sun_direction = Vec3::new(-0.35, 0.45, -0.55).normalize();
+                r.settings.sun_intensity = 0.26;
+                r.settings.sky_color = [0.02, 0.025, 0.08];
+                r.settings.gi_intensity = 0.16;
+                r.settings.fog_density = 0.0;
+                r.settings.bloom_intensity = 0.36;
+                r.settings.exposure = 0.92;
+            }
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present
@@ -447,12 +744,36 @@ impl EditorApp {
 
         // 5d. Load persistent Engine & Project Settings (`Saved/engine_settings.json`)
         let settings_path = manifest.saved_dir().join("engine_settings.json");
+        let has_saved_settings = settings_path.exists();
         self.engine_settings = engine_core::settings::EngineSettings::load_from_file(&settings_path)
             .unwrap_or_else(|_| match manifest.template.as_str() {
                 "SurvivalHorror" => engine_core::settings::EngineSettings::survival_horror_preset(),
                 "FirstPerson" => engine_core::settings::EngineSettings::first_person_preset(),
                 _ => engine_core::settings::EngineSettings::default(),
             });
+        // Preserve the scene's own DirectionalLight / SkyLight / NightAtmosphere settings when no explicit
+        // `engine_settings.json` overrides them (prevents default daytime sun_intensity=2.4 from clobbering night scenes!).
+        if !has_saved_settings {
+            let w = self.ctx.world.read();
+            let is_night = w.entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Notte") || e.name.contains("Night"));
+            for e in w.entities.values() {
+                if let Some(ref lc) = e.light {
+                    match lc.kind {
+                        engine_core::world::LightKind::Directional => {
+                            self.engine_settings.sun_intensity = lc.intensity;
+                        }
+                        engine_core::world::LightKind::SkyLight => {
+                            self.engine_settings.gi_intensity = lc.intensity;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if is_night {
+                self.engine_settings.exposure = 0.92;
+                self.engine_settings.bloom_intensity = 0.34;
+            }
+        }
         self.apply_engine_settings_live();
 
         // 6. Load real dynamic Content/ folders from disk

@@ -23,6 +23,9 @@ pub struct ProjectManifest {
     /// Favorited Content Browser folders.
     #[serde(default)]
     pub favorite_folders: Vec<String>,
+    /// Optional custom root directory when opened via "Browse..." outside `projects/<Name>`.
+    #[serde(skip)]
+    pub custom_root_dir: Option<PathBuf>,
 }
 
 impl ProjectManifest {
@@ -38,11 +41,16 @@ impl ProjectManifest {
             last_saved_at: now,
             folder_colors: HashMap::new(),
             favorite_folders: Vec::new(),
+            custom_root_dir: None,
         }
     }
 
     pub fn project_dir(&self) -> PathBuf {
-        Path::new(PROJECTS_ROOT).join(&self.name)
+        if let Some(dir) = &self.custom_root_dir {
+            dir.clone()
+        } else {
+            Path::new(PROJECTS_ROOT).join(&self.name)
+        }
     }
 
     pub fn content_dir(&self) -> PathBuf {
@@ -80,13 +88,21 @@ impl ProjectManifest {
         Ok(())
     }
 
+    pub fn load_from_manifest_file(manifest_file: &Path) -> anyhow::Result<Self> {
+        let text = std::fs::read_to_string(manifest_file)?;
+        let mut m: Self = serde_json::from_str(&text)?;
+        if let Some(parent) = manifest_file.parent() {
+            m.custom_root_dir = Some(parent.to_path_buf());
+        }
+        Ok(m)
+    }
+
     pub fn load_from_dir(dir: &Path) -> anyhow::Result<Self> {
         for entry in std::fs::read_dir(dir)? {
             let path = entry?.path();
             if let Some(fname) = path.file_name().and_then(|s| s.to_str()) {
                 if fname.ends_with(".eproj.json") {
-                    let text = std::fs::read_to_string(&path)?;
-                    return Ok(serde_json::from_str(&text)?);
+                    return Self::load_from_manifest_file(&path);
                 }
             }
         }

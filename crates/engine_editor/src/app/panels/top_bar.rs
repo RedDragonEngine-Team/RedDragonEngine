@@ -30,6 +30,20 @@ impl EditorApp {
                                 self.project_browser.open = true;
                                 ui.close_menu();
                             }
+                            if ui.button("Sfoglia / Apri Progetto (.eproj.json)...").clicked() {
+                                if let Some(path) = crate::project_browser::browse_project_file_dialog() {
+                                    match engine_core::project::ProjectManifest::load_from_manifest_file(&path) {
+                                        Ok(manifest) => {
+                                            self.load_project(manifest);
+                                            self.project_browser.open = false;
+                                        }
+                                        Err(e) => {
+                                            self.show_toast(format!("Errore apertura progetto: {}", e));
+                                        }
+                                    }
+                                }
+                                ui.close_menu();
+                            }
                             if ui.button("Save Project (Ctrl+S)").clicked() {
                                 self.save_current_project();
                                 ui.close_menu();

@@ -64,6 +64,10 @@ pub enum MaterialShadingModel {
     Subsurface,
     ClearCoat,
     TwoSidedFoliage,
+    /// Generic stylized anime/cel-shaded PBR shading model (quantized bands, colored shadows, rim light, ink edge).
+    StylizedAnime,
+    /// Procedural atmospheric Sky Dome (day/night Rayleigh gradient, twinkling starfield, moon/sun disc & clouds).
+    SkyDome,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

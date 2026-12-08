@@ -50,7 +50,59 @@ impl EditorApp {
             && self.horror_weapon_enabled
             && self.active_widget_name == "WBP_Inventory";
 
+        // Dynamic City-Wide Tile Streaming (works in BOTH Edit Mode & Play Mode as you explore the entire city!)
+        if self.city_streamer.enabled {
+            let viewer_xz = if self.pie_active {
+                self.ctx
+                    .world
+                    .read()
+                    .find_by_name("Remy_Player")
+                    .map(|e| [e.transform.position.x, e.transform.position.z])
+                    .unwrap_or([self.camera.position.x, self.camera.position.z])
+            } else {
+                [self.camera.position.x, self.camera.position.z]
+            };
+            if self.city_streamer.needs_stream_update(viewer_xz, 220.0) {
+                if let Ok(district) = self.city_streamer.stream_around(viewer_xz) {
+                    let mut invalid_names = vec![
+                        district.terrain_mesh.name.clone(),
+                        district.roofs_mesh.name.clone(),
+                        district.roads_mesh.name.clone(),
+                        district.arch_components_mesh.name.clone(),
+                    ];
+                    {
+                        let mut meshes = self.ctx.meshes.write();
+                        meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
+                        meshes.insert(district.roofs_mesh.name.clone(), district.roofs_mesh);
+                        meshes.insert(district.roads_mesh.name.clone(), district.roads_mesh);
+                        meshes.insert(district.arch_components_mesh.name.clone(), district.arch_components_mesh);
+                        for (_, bm) in district.buildings_by_mat {
+                            invalid_names.push(bm.name.clone());
+                            meshes.insert(bm.name.clone(), bm);
+                        }
+                    }
+                    if let Some(r) = self.renderer.as_mut() {
+                        for n in &invalid_names {
+                            r.invalidate_mesh(n);
+                        }
+                    }
+                    self.action_rpg.minimap_roads = district.road_segments_2d;
+                    self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                    self.ctx.logger.info(
+                        "CityStreaming",
+                        format!(
+                            "Streamed {} city tiles ({} buildings) at ({:.0}, {:.0})",
+                            self.city_streamer.active_tiles_loaded, district.building_count, viewer_xz[0], viewer_xz[1]
+                        ),
+                    );
+                }
+            }
+        }
+
         if self.pie_active && !remake_inv_paused {
+            if self.action_rpg.enabled {
+                self.step_action_rpg_combat(dt);
+            }
             self.sync_character_blueprint_to_controller();
             let raw_fwd = (self.keys_held.contains(&KeyCode::KeyW) as i32
                 - self.keys_held.contains(&KeyCode::KeyS) as i32) as f32;
@@ -585,6 +637,341 @@ impl EditorApp {
                 pe.transform.scale = Vec3::ONE;
                 pe.active = player_active && self.horror_pistol_equipped;
             }
+        }
+    }
+
+    /// Steps generic data-driven Action RPG combat, skills (`[1]..[4]`, `J/Q/E/R`), Lock-On (`F`),
+    /// real-time VFX bursts, Mixamo enemy damage/knockback/death, and Quest XP progression!
+    fn step_action_rpg_combat(&mut self, dt: f32) {
+        self.action_rpg.tick_timers(dt);
+
+        let (player_pos, mut player_rot) = {
+            let w = self.ctx.world.read();
+            w.find_by_name("Remy_Player")
+                .map(|e| (e.transform.position, e.transform.rotation))
+                .unwrap_or((Vec3::ZERO, Quat::IDENTITY))
+        };
+        let mut player_fwd = (player_rot * Vec3::Z).normalize_or_zero();
+
+        // Gather live enemies for Lock-On, Assisted Rotation & Sweep Hitbox evaluation
+        let enemy_candidates: Vec<(u64, Vec3, bool)> = self
+            .zombie_enemies
+            .iter()
+            .enumerate()
+            .map(|(i, z)| (1000 + i as u64, z.loco.position, z.alive))
+            .collect();
+        let lock_list: Vec<(u64, Vec3, bool, bool)> = enemy_candidates
+            .iter()
+            .map(|&(id, pos, alive)| (id, pos, alive, true))
+            .collect();
+
+        let f_down = self.keys_held.contains(&KeyCode::KeyF) || self.keys_held.contains(&KeyCode::Tab);
+        if self.action_rpg.edge_trigger(5, f_down) {
+            self.action_rpg.targeting.acquire_or_switch(player_pos, player_fwd, &lock_list, true);
+        } else {
+            self.action_rpg.targeting.validate_or_reacquire(player_pos, player_fwd, &lock_list);
+        }
+
+        // LMB / J: 4-Hit Explorer Guitar Melee Combo (with input buffering & assisted target rotation!)
+        let lmb_edge = self.action_rpg.edge_trigger(
+            0,
+            self.keys_held.contains(&KeyCode::KeyJ) || (self.left_mouse_down && self.pointer_in_3d_viewport),
+        );
+        let started_step = if lmb_edge {
+            self.action_rpg.melee.request_attack()
+        } else {
+            None
+        };
+        let auto_chained = self.action_rpg.melee.tick(dt);
+        if started_step.or(auto_chained).is_some() {
+            // Play weapon swing whoosh immediately on swing (even if attack misses!)
+            if let Some(sfx) = self.action_rpg.skill_sfx.get("melee.whoosh") {
+                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.78, 0.78);
+            }
+            // Assisted rotation toward locked or nearest enemy within 7m
+            let aim_target = self
+                .action_rpg
+                .targeting
+                .locked_target
+                .and_then(|tid| enemy_candidates.iter().find(|e| e.0 == tid && e.2))
+                .or_else(|| {
+                    enemy_candidates
+                        .iter()
+                        .filter(|e| e.2 && e.1.distance(player_pos) < 7.0)
+                        .min_by(|a, b| a.1.distance(player_pos).partial_cmp(&b.1.distance(player_pos)).unwrap_or(std::cmp::Ordering::Equal))
+                });
+            if let Some(&(_, tpos, _)) = aim_target {
+                let to_t = Vec3::new(tpos.x - player_pos.x, 0.0, tpos.z - player_pos.z).normalize_or_zero();
+                if to_t.length_squared() > 0.01 {
+                    let yaw = to_t.x.atan2(to_t.z);
+                    player_rot = Quat::from_rotation_y(yaw);
+                    player_fwd = to_t;
+                    let pid_opt = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                    if let Some(pid) = pid_opt {
+                        if let Some(pe) = self.ctx.world.write().get_mut(pid) {
+                            pe.transform.rotation = player_rot;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Smooth Explorer Electric Guitar Equipment Stances & 4-Hit Melee Trajectories (zero snapping!)
+        let mut curr_weapon_base = player_pos + Vec3::Y * 1.15;
+        let mut curr_weapon_tip = curr_weapon_base + player_fwd * 1.1;
+        if let Some(gid) = self.action_rpg.guitar_entity_id {
+            let (target_local_pos, target_local_rot) = if self.action_rpg.melee.is_swinging() {
+                let p = (self.action_rpg.melee.elapsed_s / self.action_rpg.melee.duration_s.max(0.01)).clamp(0.0, 1.0);
+                match self.action_rpg.melee.step {
+                    1 => {
+                        // Step 1: Horizontal right-to-left slash
+                        let ang = -1.35 + p * 2.75;
+                        (Vec3::new(ang.sin() * 0.75, 1.12, 0.45 + ang.cos() * 0.45), Quat::from_euler(glam::EulerRot::YXZ, ang, 1.35, 0.25))
+                    }
+                    2 => {
+                        // Step 2: Reverse left-to-right backhand
+                        let ang = 1.35 - p * 2.75;
+                        (Vec3::new(ang.sin() * 0.78, 1.16, 0.45 + ang.cos() * 0.45), Quat::from_euler(glam::EulerRot::YXZ, ang, 1.25, -0.35))
+                    }
+                    3 => {
+                        // Step 3: Overhead vertical smash!
+                        let pitch = -0.6 + p * 2.35;
+                        (Vec3::new(0.18, 1.85 - p * 1.05, 0.45 + p * 0.48), Quat::from_euler(glam::EulerRot::YXZ, 0.12, pitch, 0.0))
+                    }
+                    _ => {
+                        // Step 4: 360° spinning metal finisher!
+                        let ang = p * std::f32::consts::TAU;
+                        (Vec3::new(ang.sin() * 0.88, 1.15, ang.cos() * 0.88), Quat::from_euler(glam::EulerRot::YXZ, ang, 1.48, 0.15))
+                    }
+                }
+            } else if self.action_rpg.last_vfx_flash_s > 0.05 {
+                // Musician power-chord pose during signature skills
+                (Vec3::new(0.08, 1.04, 0.34), Quat::from_euler(glam::EulerRot::YXZ, 0.35, 0.12, 1.22))
+            } else if self.action_rpg.melee.combat_stance_timer_s > 0.01 {
+                // Combat Ready stance (gripped in right hand at side)
+                (Vec3::new(0.36, 1.02, 0.28), Quat::from_euler(glam::EulerRot::YXZ, 0.28, 0.65, -0.35))
+            } else {
+                // Exploration stance: cleanly slung diagonally across back!
+                (Vec3::new(-0.14, 1.16, -0.22), Quat::from_rotation_z(-0.55))
+            };
+
+            let target_w_pos = player_pos + player_rot * target_local_pos;
+            let target_w_rot = player_rot * target_local_rot;
+            let blend = if self.action_rpg.melee.is_swinging() {
+                (dt * 32.0).clamp(0.0, 1.0)
+            } else {
+                (dt * 11.0).clamp(0.0, 1.0)
+            };
+            if !self.action_rpg.melee.initialized_weapon_pose {
+                self.action_rpg.melee.current_weapon_pos = target_w_pos;
+                self.action_rpg.melee.current_weapon_rot = target_w_rot;
+                self.action_rpg.melee.initialized_weapon_pose = true;
+            } else {
+                self.action_rpg.melee.current_weapon_pos = self.action_rpg.melee.current_weapon_pos.lerp(target_w_pos, blend);
+                self.action_rpg.melee.current_weapon_rot = self.action_rpg.melee.current_weapon_rot.slerp(target_w_rot, blend);
+            }
+            curr_weapon_base = self.action_rpg.melee.current_weapon_pos;
+            curr_weapon_tip = curr_weapon_base + (self.action_rpg.melee.current_weapon_rot * Vec3::Y) * 1.15;
+
+            if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                ge.transform.position = self.action_rpg.melee.current_weapon_pos;
+                ge.transform.rotation = self.action_rpg.melee.current_weapon_rot;
+                ge.transform.scale = Vec3::splat(1.12);
+            }
+        }
+
+        // Active-Frame Sweep Hitbox & Live 3D Weapon Ribbon Trail (only during active attack frames!)
+        if self.action_rpg.melee.is_hitbox_active() {
+            let step = self.action_rpg.melee.step;
+            let (step_name, _, _, _, base_dmg, crit_chance, trail_rgb) =
+                crate::action_rpg_pie::MeleeComboState::step_spec(step);
+            self.action_rpg.weapon_trail.push(crate::action_rpg_pie::WeaponTrailSample {
+                base: curr_weapon_base,
+                tip: curr_weapon_tip,
+                age_s: 0.0,
+                max_age_s: 0.22,
+                color: trail_rgb,
+            });
+            let prev_tip = self.action_rpg.melee.prev_weapon_tip.unwrap_or(curr_weapon_tip);
+            self.action_rpg.melee.prev_weapon_tip = Some(curr_weapon_tip);
+
+            // Sweep segment [prev_tip -> curr_tip] + weapon reach capsule against every live enemy
+            let sweep_mid = (prev_tip + curr_weapon_tip) * 0.5;
+            let hit_radius = if step == 4 { 2.8 } else { 2.15 };
+            for (idx, z) in self.zombie_enemies.iter_mut().enumerate() {
+                if !z.alive {
+                    continue;
+                }
+                let eid = 1000 + idx as u64;
+                if self.action_rpg.melee.hit_enemies_this_swing.contains(&eid) {
+                    continue;
+                }
+                let enemy_center = z.loco.position + Vec3::Y * 1.1;
+                let d_tip = enemy_center.distance(curr_weapon_tip);
+                let d_mid = enemy_center.distance(sweep_mid);
+                let d_plr = z.loco.position.distance(player_pos);
+                if d_tip <= hit_radius || d_mid <= hit_radius || (step == 4 && d_plr <= 3.2) {
+                    self.action_rpg.melee.hit_enemies_this_swing.insert(eid);
+                    let is_crit = self.action_rpg.next_rand_01() < crit_chance;
+                    let dmg = (base_dmg * if is_crit { 1.75 } else { 1.0 }).round();
+                    z.hp = (z.hp - dmg).max(0.0);
+                    let push = Vec3::new(z.loco.position.x - player_pos.x, 0.0, z.loco.position.z - player_pos.z).normalize_or_zero();
+                    z.loco.position += push * if step >= 3 { 0.85 } else { 0.42 };
+
+                    // Synchronized impact audio (ONLY plays on real hit!)
+                    let sfx_key = if is_crit { "melee.hit_crit" } else if step >= 3 { "melee.hit_heavy" } else { "melee.hit_light" };
+                    if let Some(sfx) = self.action_rpg.skill_sfx.get(sfx_key) {
+                        self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.92, 0.92);
+                    }
+                    // Impact-point Niagara sparks + hitstop + camera shake
+                    let impact_pt = enemy_center - push * 0.25;
+                    let spark_col = if is_crit { [1.0, 0.88, 0.22, 1.0] } else if step >= 3 { [0.72, 0.18, 1.0, 1.0] } else { [0.95, 0.88, 1.0, 1.0] };
+                    let mut sparks = Vec::new();
+                    let sp_n = if is_crit { 28 } else { 16 };
+                    for k in 0..sp_n {
+                        let a = (k as f32 / sp_n as f32) * std::f32::consts::TAU;
+                        sparks.push(engine_render::particles::Particle {
+                            position: impact_pt,
+                            velocity: Vec3::new(a.cos() * 4.2 + push.x * 2.5, 1.8 + (k % 3) as f32 * 0.7, a.sin() * 4.2 + push.z * 2.5),
+                            age: 0.0,
+                            lifetime: 0.38,
+                        });
+                    }
+                    let cfg = engine_render::particles::ParticleEmitterConfig {
+                        name: format!("MeleeHit_{}", step),
+                        position: impact_pt,
+                        spawn_rate: 0.0,
+                        max_particles: sp_n,
+                        lifetime: 0.42,
+                        start_size: if is_crit { 0.26 } else { 0.16 },
+                        end_size: 0.02,
+                        start_color: spark_col,
+                        end_color: [spark_col[0], spark_col[1], spark_col[2], 0.0],
+                        active: false,
+                        ..Default::default()
+                    };
+                    self.niagara.emitters.push((cfg, sparks, 0.0));
+                    if self.niagara.emitters.len() > 24 { self.niagara.emitters.remove(0); }
+
+                    self.camera.shake_intensity = self.camera.shake_intensity.max(if is_crit { 0.26 } else if step >= 3 { 0.18 } else { 0.09 });
+                    self.action_rpg.melee.hitstop_remaining_s = if is_crit { 0.06 } else { 0.025 };
+                    self.action_rpg.progression.energy = (self.action_rpg.progression.energy + 6.0).min(self.action_rpg.progression.max_energy);
+                    self.action_rpg.record_combo_hit(step_name, dmg);
+
+                    // World-Space Floating Combat Text showing exact applied damage!
+                    let (fct_txt, fct_kind, fct_scale) = if is_crit {
+                        (format!("{:.0} CRITICO!", dmg), crate::action_rpg_pie::CombatTextKind::Critical, 1.32)
+                    } else if step >= 3 {
+                        (format!("{:.0}", dmg), crate::action_rpg_pie::CombatTextKind::Heavy, 1.14)
+                    } else {
+                        (format!("{:.0}", dmg), crate::action_rpg_pie::CombatTextKind::Normal, 1.0)
+                    };
+                    self.action_rpg.spawn_fct(impact_pt + Vec3::Y * 0.6, fct_txt, fct_kind, fct_scale);
+
+                    if z.hp <= 0.0 {
+                        z.alive = false;
+                        z.sm.current_state = "Death".into();
+                        z.sm.current_time = 0.0;
+                        self.action_rpg.enemies_defeated += 1;
+                        self.action_rpg.progression.grant_xp(60);
+                        self.action_rpg.spawn_fct(impact_pt + Vec3::Y * 1.1, "+60 ESP", crate::action_rpg_pie::CombatTextKind::EnergyGain, 1.05);
+                    }
+                }
+            }
+        }
+
+        // Signature Skills ([1]..[4] / K, Q, E, R)
+        let trigger_slot = if self.action_rpg.edge_trigger(1, self.keys_held.contains(&KeyCode::Digit1) || self.keys_held.contains(&KeyCode::KeyK)) {
+            Some(1)
+        } else if self.action_rpg.edge_trigger(2, self.keys_held.contains(&KeyCode::Digit2) || self.keys_held.contains(&KeyCode::KeyQ)) {
+            Some(2)
+        } else if self.action_rpg.edge_trigger(3, self.keys_held.contains(&KeyCode::Digit3) || self.keys_held.contains(&KeyCode::KeyE)) {
+            Some(3)
+        } else if self.action_rpg.edge_trigger(4, self.keys_held.contains(&KeyCode::Digit4) || self.keys_held.contains(&KeyCode::KeyR)) {
+            Some(4)
+        } else {
+            None
+        };
+
+        if let Some(slot) = trigger_slot {
+            if let Some((ab, hits)) = self.action_rpg.try_cast_ability(slot, player_pos, player_fwd, &enemy_candidates) {
+                if let Some(sfx) = self.action_rpg.skill_sfx.get(&ab.attack_id) {
+                    self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.95, 0.95);
+                }
+                let vfx_col = match slot {
+                    1 => [0.10, 0.85, 1.0, 1.0],
+                    2 => [1.0, 0.14, 0.55, 1.0],
+                    3 => [0.62, 0.16, 1.0, 1.0],
+                    _ => [0.92, 0.12, 1.0, 1.0],
+                };
+                let burst_origin = player_pos + Vec3::Y * 1.1 + player_fwd * 0.9;
+                let mut burst_particles = Vec::new();
+                let count = 24 + slot * 16;
+                for i in 0..count {
+                    let ang = (i as f32 / count as f32) * std::f32::consts::TAU;
+                    let spd = 4.5 + slot as f32 * 2.2;
+                    burst_particles.push(engine_render::particles::Particle {
+                        position: burst_origin,
+                        velocity: Vec3::new(ang.cos() * spd, 1.6 + (i % 4) as f32 * 0.6, ang.sin() * spd),
+                        age: 0.0,
+                        lifetime: 0.65 + slot as f32 * 0.12,
+                    });
+                }
+                let mut cfg = engine_render::particles::ParticleEmitterConfig {
+                    name: format!("SkillBurst_{}", slot),
+                    position: burst_origin,
+                    spawn_rate: 0.0,
+                    max_particles: count,
+                    lifetime: 0.9,
+                    start_size: 0.28 + slot as f32 * 0.08,
+                    end_size: 0.04,
+                    start_color: vfx_col,
+                    end_color: [vfx_col[0], vfx_col[1], vfx_col[2], 0.0],
+                    active: false,
+                    ..Default::default()
+                };
+                cfg.gravity = Vec3::new(0.0, -1.2, 0.0);
+                self.niagara.emitters.push((cfg, burst_particles, 0.0));
+                if self.niagara.emitters.len() > 24 {
+                    self.niagara.emitters.remove(0);
+                }
+                self.camera.shake_intensity = self.camera.shake_intensity.max(ab.camera_shake * 0.32);
+
+                for (cid, dmg, impulse) in hits {
+                    let idx = (cid - 1000) as usize;
+                    if let Some(z) = self.zombie_enemies.get_mut(idx) {
+                        if z.alive {
+                            z.hp = (z.hp - dmg).max(0.0);
+                            z.loco.position += Vec3::new(impulse.x, 0.0, impulse.z) * 0.18;
+                            let kind = if slot >= 3 {
+                                crate::action_rpg_pie::CombatTextKind::Energy
+                            } else {
+                                crate::action_rpg_pie::CombatTextKind::Heavy
+                            };
+                            self.action_rpg.spawn_fct(z.loco.position + Vec3::Y * 1.9, format!("{:.0}", dmg), kind, if slot == 4 { 1.4 } else { 1.15 });
+                            if z.hp <= 0.0 {
+                                z.alive = false;
+                                z.sm.current_state = "Death".into();
+                                z.sm.current_time = 0.0;
+                                self.action_rpg.enemies_defeated += 1;
+                                self.action_rpg.progression.grant_xp(60);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !self.action_rpg.quest_completed
+            && self.action_rpg.enemies_total > 0
+            && self.action_rpg.enemies_defeated >= self.action_rpg.enemies_total
+        {
+            self.action_rpg.quest_completed = true;
+            let lvls = self.action_rpg.progression.grant_xp(250);
+            self.show_toast(format!(
+                "MISSIONE COMPLETATA: {}! (+250 ESP, +{} LIV)",
+                self.action_rpg.quest_title, lvls
+            ));
         }
     }
 }

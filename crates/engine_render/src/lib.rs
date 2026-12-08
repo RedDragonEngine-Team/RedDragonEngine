@@ -12,6 +12,7 @@ pub mod post_process;
 pub mod render_graph;
 pub mod shaders;
 pub mod shadow_cache;
+pub mod stylized_anime;
 pub mod view_mode;
 pub mod vulkan_helpers;
 pub mod vulkan_renderer;

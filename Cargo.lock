@@ -835,7 +835,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "engine_assets",
  "engine_core",
+ "engine_gameplay",
  "engine_scripting",
  "engine_ui",
  "engine_world",
@@ -1000,7 +1002,6 @@ dependencies = [
  "egui",
  "engine_assets",
  "engine_core",
- "engine_gameplay",
  "glam",
  "gpu-allocator",
  "image",
@@ -1039,6 +1040,7 @@ dependencies = [
 name = "engine_scripting"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "engine_core",
  "glam",
  "parking_lot",
@@ -1065,6 +1067,7 @@ name = "engine_world"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "earcutr",
  "engine_core",
  "glam",
