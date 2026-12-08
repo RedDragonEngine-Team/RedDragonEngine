@@ -98,8 +98,8 @@ pub fn analyze_impact_with_core_materials_and_matrix(
 ) -> ImpactReport {
     let mat_a = PhysicalMaterial::from_core_material(material_a);
     let mat_b = PhysicalMaterial::from_core_material(material_b);
-    let kind_a = MaterialKind::from_surface_type(material_a.physical.surface_type).unwrap_or(input.material_a);
-    let kind_b = MaterialKind::from_surface_type(material_b.physical.surface_type).unwrap_or(input.material_b);
+    let kind_a = MaterialKind::from_core_material(material_a).unwrap_or(input.material_a);
+    let kind_b = MaterialKind::from_core_material(material_b).unwrap_or(input.material_b);
     let resolved = matrix.resolve(kind_a, kind_b);
     let has_authored_pair = matrix.has_override(kind_a, kind_b);
     let pair = MaterialInteraction {

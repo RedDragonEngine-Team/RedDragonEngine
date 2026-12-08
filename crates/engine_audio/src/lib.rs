@@ -54,20 +54,28 @@ pub struct MetaSoundGraph {
 impl MetaSoundGraph {
     pub fn impact_for_surface(surface: PhysicalSurfaceType) -> Self {
         let (freq, noise_gain, decay, cutoff) = match surface {
-            PhysicalSurfaceType::Metal | PhysicalSurfaceType::Iron => (680.0, 0.25, 0.35, 6500.0),
+            PhysicalSurfaceType::Metal | PhysicalSurfaceType::Iron | PhysicalSurfaceType::Aluminum
+            | PhysicalSurfaceType::StructuralSteel | PhysicalSurfaceType::HighStrengthSteel => (680.0, 0.25, 0.35, 6500.0),
             PhysicalSurfaceType::Copper => (520.0, 0.30, 0.28, 5200.0),
-            PhysicalSurfaceType::Wood => (210.0, 0.35, 0.14, 1800.0),
-            PhysicalSurfaceType::Plastic => (390.0, 0.20, 0.10, 3200.0),
+            PhysicalSurfaceType::Wood | PhysicalSurfaceType::WoodLight | PhysicalSurfaceType::WoodHard => (210.0, 0.35, 0.14, 1800.0),
+            PhysicalSurfaceType::Plastic | PhysicalSurfaceType::Polycarbonate => (390.0, 0.20, 0.10, 3200.0),
             PhysicalSurfaceType::SoftPlastic => (300.0, 0.28, 0.12, 2600.0),
             PhysicalSurfaceType::Paper => (120.0, 0.55, 0.08, 4500.0),
             PhysicalSurfaceType::Cardboard => (150.0, 0.48, 0.13, 2100.0),
-            PhysicalSurfaceType::Dirt => (95.0, 0.65, 0.16, 900.0),
-            PhysicalSurfaceType::Fluid => (320.0, 0.50, 0.28, 2200.0),
-            PhysicalSurfaceType::Rock => (145.0, 0.55, 0.18, 1600.0),
-            PhysicalSurfaceType::Glass => (1850.0, 0.45, 0.26, 9500.0),
-            PhysicalSurfaceType::Flesh => (110.0, 0.30, 0.10, 800.0),
-            PhysicalSurfaceType::Rubber => (165.0, 0.12, 0.15, 1100.0),
-            PhysicalSurfaceType::Custom => (260.0, 0.25, 0.15, 2500.0),
+            PhysicalSurfaceType::Dirt | PhysicalSurfaceType::Sand | PhysicalSurfaceType::Gravel | PhysicalSurfaceType::Grass => (95.0, 0.65, 0.16, 900.0),
+            PhysicalSurfaceType::Mud => (70.0, 0.72, 0.22, 700.0),
+            PhysicalSurfaceType::Snow | PhysicalSurfaceType::Ice => (240.0, 0.50, 0.20, 1700.0),
+            PhysicalSurfaceType::Fluid | PhysicalSurfaceType::Water => (320.0, 0.50, 0.28, 2200.0),
+            PhysicalSurfaceType::Rock | PhysicalSurfaceType::Stone | PhysicalSurfaceType::Marble
+            | PhysicalSurfaceType::Tuff | PhysicalSurfaceType::Concrete | PhysicalSurfaceType::ReinforcedConcrete
+            | PhysicalSurfaceType::Brick | PhysicalSurfaceType::Ceramic | PhysicalSurfaceType::Asphalt
+            | PhysicalSurfaceType::AsphaltWet => (145.0, 0.55, 0.18, 1600.0),
+            PhysicalSurfaceType::Glass | PhysicalSurfaceType::TemperedGlass | PhysicalSurfaceType::LaminatedGlass => (1850.0, 0.45, 0.26, 9500.0),
+            PhysicalSurfaceType::Flesh | PhysicalSurfaceType::Leather | PhysicalSurfaceType::Fabric
+            | PhysicalSurfaceType::FoamPadding => (110.0, 0.30, 0.10, 800.0),
+            PhysicalSurfaceType::Rubber | PhysicalSurfaceType::TireRubber => (165.0, 0.12, 0.15, 1100.0),
+            PhysicalSurfaceType::CarbonFiber | PhysicalSurfaceType::Fiberglass => (520.0, 0.28, 0.22, 4400.0),
+            _ => (260.0, 0.25, 0.15, 2500.0),
         };
         Self {
             name: format!("impact_{:?}", surface).to_lowercase(),

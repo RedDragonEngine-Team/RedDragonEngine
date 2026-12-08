@@ -189,8 +189,19 @@ impl StandaloneGame {
         let ctx = EngineContext::new();
         let audio = LiveAudioMixer::start();
         let mixer = Arc::clone(&audio);
-        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "runtime_audio", move |_, _| {
-            mixer.play_surface_impact(PhysicalSurfaceType::Wood);
+        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "runtime_audio", move |_, payload| {
+            let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
+            let surface_b = payload.get("surface_b").and_then(|value| value.as_str());
+            let mass_a = payload.get("mass_a_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
+            let mass_b = payload.get("mass_b_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
+            let surface_name = if mass_a > mass_b { surface_a } else { surface_b }
+                .or(surface_a)
+                .or(surface_b);
+            let surface = surface_name
+                .and_then(PhysicalSurfaceType::from_name)
+                .unwrap_or(PhysicalSurfaceType::Wood);
+            let speed = payload.get("relative_speed_m_s").and_then(|value| value.as_f64()).unwrap_or(0.0) as f32;
+            mixer.play_surface_impact_scaled(surface, speed / 18.0);
         });
 
         let mut plugins = PluginManager::new();

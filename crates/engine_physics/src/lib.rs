@@ -1233,7 +1233,7 @@ impl PhysicsWorld {
                     continue;
                 };
                 let Some(material) = materials.get(material_name) else { continue };
-                let Some(kind) = crate::materials::MaterialKind::from_surface_type(material.physical.surface_type) else {
+                let Some(kind) = crate::materials::MaterialKind::from_core_material(material) else {
                     continue;
                 };
                 self.collider_materials.insert(
