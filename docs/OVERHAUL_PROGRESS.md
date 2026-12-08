@@ -51,9 +51,14 @@ These are source locations, not certification that each feature works end to end
 - The Play-in-Editor vehicle loop (`engine_editor/src/app/pie_loop.rs`) directly
   switches into a vehicle based on proximity and selects presets from names. It
   does not demonstrate seat reservation, door state or a safe entry path. The
-  exit check tries the left side but uses the right side without checking it when
-  left is blocked; it also does not reject exit at speed. These are source-level
-  findings, not a substitute for interactive reproduction.
+  previous exit logic used the right side unchecked if the left was blocked, and
+  permitted exit at speed. It now calls a shared gameplay exit query: the vehicle
+  must be nearly stationary, and both candidates are checked for clearance and a
+  reachable path. Automated tests cover speed, floor, obstacles on both sides,
+  an obstructed path and excessive height difference; workspace tests pass (232).
+  This is a partial fix: the vehicle is excluded from the path sweep, floor height
+  still comes from the editor's sampling, and door animation, seat availability,
+  standalone runtime integration and interactive verification remain open.
 - The same editor loop scans entities and handles interactions separately from
   the generic `engine_gameplay::interaction` system. Inspect integration and
   performance before replacing either implementation.
