@@ -297,6 +297,8 @@ pub struct PhysicsWorld {
     kinematic_controls: HashMap<EntityId, KinematicControl>,
     body_from_entity_offsets: HashMap<EntityId, Isometry<Real>>,
     suspended_bodies: HashMap<EntityId, SuspendedBody>,
+    cached_mat_revision: u64,
+    cached_mat_collider_count: usize,
 }
 
 impl Default for PhysicsWorld {
@@ -331,6 +333,8 @@ impl PhysicsWorld {
             kinematic_controls: HashMap::new(),
             body_from_entity_offsets: HashMap::new(),
             suspended_bodies: HashMap::new(),
+            cached_mat_revision: u64::MAX,
+            cached_mat_collider_count: usize::MAX,
         }
     }
 
@@ -1250,10 +1254,18 @@ impl PhysicsWorld {
         }
         self.integration_parameters.dt = scaled_dt;
 
-        // Refresh surface tags from the live project material library so material edits apply
-        // to the very next solver step without rebuilding bodies or colliders.
-        self.collider_materials.clear();
+        // Refresh surface tags only when colliders, material slots, or MaterialLibrary revision changed!
+        let mat_dirty = !ctx
+            .changes
+            .write()
+            .drain_subsystem(engine_core::command::DirtyFlags::MATERIAL_SLOTS)
+            .is_empty();
+        let current_mat_rev = ctx.materials.read().revision();
+        if mat_dirty
+            || self.cached_mat_revision != current_mat_rev
+            || self.cached_mat_collider_count != self.collider_to_entity.len()
         {
+            self.collider_materials.clear();
             let world = ctx.world.read();
             let materials = ctx.materials.read();
             for (&collider, &entity_id) in &self.collider_to_entity {
@@ -1286,6 +1298,8 @@ impl PhysicsWorld {
                     },
                 );
             }
+            self.cached_mat_revision = current_mat_rev;
+            self.cached_mat_collider_count = self.collider_to_entity.len();
         }
 
         // Apply realistic Water Buoyancy & Fluid Drag if water_level is enabled
@@ -1556,12 +1570,38 @@ impl PhysicsWorld {
                                     );
                                 }
                             }
-                            let payload = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
-                            ctx.hooks.do_action("physics.impact_report", "engine_physics", &payload);
-                            if report.outcome_a == crate::impact::ImpactOutcome::FractureShatter
-                                || report.outcome_b == crate::impact::ImpactOutcome::FractureShatter
+                            let should_fracture = report.outcome_a
+                                == crate::impact::ImpactOutcome::FractureShatter
+                                || report.outcome_b == crate::impact::ImpactOutcome::FractureShatter;
+
+                            // Publish typed ImpactReport + unified cross-subsystem impact contract (zero JSON overhead!)
+                            ctx.events.publish_typed(report.clone());
+                            let _ = engine_core::impact_pipeline::dispatch_physical_impact(
+                                ctx,
+                                &engine_core::impact_pipeline::PhysicalImpactContract {
+                                    primary_entity: report.entity_a.or(report.entity_b),
+                                    secondary_entity: report.entity_b,
+                                    world_point: Vec3::from_array(point),
+                                    world_normal: Vec3::from_array(normal),
+                                    relative_speed_mps: relative_speed_m_s,
+                                    absorbed_energy_j: report.absorbed_energy_j,
+                                    impulse_ns: resolved_impulse_n_s.max(impulse_estimate_n_s),
+                                    primary_surface: surface_a,
+                                    secondary_surface: surface_b,
+                                    computed_damage: (report.damage_delta_a + report.damage_delta_b) * 100.0,
+                                    should_fracture,
+                                    source_tag: "engine_physics".into(),
+                                },
+                            );
+
+                            if ctx.hooks.has_action_listeners("physics.impact_report")
+                                || (should_fracture && ctx.hooks.has_action_listeners("physics.fracture"))
                             {
-                                ctx.hooks.do_action("physics.fracture", "engine_physics", &payload);
+                                let payload = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
+                                ctx.hooks.do_action("physics.impact_report", "engine_physics", &payload);
+                                if should_fracture {
+                                    ctx.hooks.do_action("physics.fracture", "engine_physics", &payload);
+                                }
                             }
                         }
                     }

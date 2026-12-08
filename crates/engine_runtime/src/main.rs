@@ -6,7 +6,7 @@
 //! - `game.ui.json` (Live UMG HUD Overlay)
 //! - `assets/characters/remy/Remy.glb` (Playable Animated Character `Remy_Player`)
 
-use engine_animation::{apply_cpu_skinning, sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
+use engine_animation::{sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
 use engine_assets::{import_gltf, import_gltf_animations_for_skeleton};
 use engine_audio::LiveAudioMixer;
 use engine_core::hooks::core_hooks;
@@ -34,12 +34,7 @@ use plugin_prerendered_bg::PreRenderedBgPlugin;
 use plugin_survival_horror::{RemakeInventory, RemakeInventoryAction, SurvivalHorrorPlugin};
 
 mod combat;
-mod remake_inventory {
-    #[path = "../../../engine_editor/src/app/remake_inventory/icons.rs"]
-    pub(super) mod icons;
-    #[path = "../../../engine_editor/src/app/remake_inventory/overlay.rs"]
-    pub mod overlay;
-}
+use plugin_survival_horror::ui as remake_inventory;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -101,6 +96,7 @@ struct GameRuntimeConfig {
     #[allow(dead_code)]
     master_volume: f32,
     icon_file: Option<String>,
+    enabled_plugins: Option<Vec<String>>,
     engine_settings: EngineSettings,
 }
 
@@ -125,6 +121,7 @@ impl Default for GameRuntimeConfig {
             splash_duration_secs: 1.8,
             master_volume: 0.85,
             icon_file: None,
+            enabled_plugins: None,
             engine_settings: EngineSettings::default(),
         }
     }
@@ -189,6 +186,8 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_dir: Option<PathBuf>,
     pub(crate) zombie_dir: Option<PathBuf>,
     pub(crate) zombies: Vec<RuntimeZombie>,
+    #[allow(dead_code)]
+    pub(crate) metasound_patches: Vec<engine_audio::MetaSoundPatch>,
     pub(crate) audio: Arc<LiveAudioMixer>,
     pub(crate) camera: Camera,
     pub(crate) keys: HashSet<KeyCode>,
@@ -200,6 +199,19 @@ pub(crate) struct StandaloneGame {
 
 impl StandaloneGame {
     fn process_impact_vfx_events(&mut self) {
+        // 1. Drain unified typed cross-subsystem impact cues (zero JSON overhead!)
+        for vfx_cue in self.ctx.events.drain_typed::<engine_core::impact_pipeline::SurfaceVfxImpactCue>() {
+            let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
+                surface: vfx_cue.surface,
+                location: vfx_cue.position,
+                normal: vfx_cue.normal,
+                intensity: vfx_cue.intensity,
+            });
+        }
+        for cam_cue in self.ctx.events.drain_typed::<engine_core::impact_pipeline::CameraFeedbackCue>() {
+            self.camera.shake_intensity = self.camera.shake_intensity.max(cam_cue.trauma_01 * 0.35);
+        }
+        // 2. Also drain any legacy hook-queued ImpactReports
         let reports = self
             .impact_vfx_queue
             .lock()
@@ -348,6 +360,8 @@ impl StandaloneGame {
         let mut plugins = PluginManager::new();
         let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
         let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
+        plugins.apply_project_plugin_filter(config.enabled_plugins.as_deref(), &ctx);
+        ctx.reflection.write().sync_from_plugin_manager(&plugins);
 
         let terrain = Terrain::new("RuntimeTerrain", 36, 36, 0.8);
         ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
@@ -379,10 +393,12 @@ impl StandaloneGame {
         }
 
         // 1c. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
+        let mut metasound_patches = Vec::new();
         let ms_path = base_dir.join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
                 ctx.logger.info("Runtime", format!("Loaded {} packaged MetaSound audio patches", patches.len()));
+                metasound_patches = patches;
             }
         }
 
@@ -731,6 +747,7 @@ impl StandaloneGame {
             remy_dir,
             zombie_dir,
             zombies,
+            metasound_patches,
             audio,
             camera: Camera::default(),
             keys: HashSet::new(),
@@ -1126,13 +1143,19 @@ impl ApplicationHandler for StandaloneGame {
                             .resolve(self.player_ctrl.position, &obstacles);
                         self.player_ctrl.apply_collision_result(col.position, col.grounded);
                     }
-                    // Apply Pre-Rendered Multi-Zone Fixed Camera OR Classic Fixed Camera
-                    if self.prerendered_bg.enabled {
+                    // Apply Pre-Rendered Multi-Zone Fixed Camera (only when official.prerendered_bg plugin is enabled!)
+                    if self.plugins.is_enabled("official.prerendered_bg") && self.prerendered_bg.enabled {
                         if let Some((zone, switched)) =
                             self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
                         {
-                            self.camera.position = zone.camera_pos;
-                            self.camera.target = zone.camera_target;
+                            let (cam_pos, cam_target) = zone.evaluate_camera_pose(
+                                self.player_ctrl.position,
+                                self.camera.position,
+                                self.camera.target,
+                                dt,
+                            );
+                            self.camera.position = cam_pos;
+                            self.camera.target = cam_target;
                             self.camera.fov_degrees = zone.fov_degrees;
                             let plate_rel = zone.background_plate_path.clone();
                             let depth_rel = zone.depth_mask_path.clone();
@@ -1220,13 +1243,10 @@ impl ApplicationHandler for StandaloneGame {
                                 };
                                 let pose = sample_clip_normalized(Some(clip), norm_t, skel);
                                 let skin_mats = skel.compute_skin_matrices(&pose);
-                                let mut meshes = self.ctx.meshes.write();
-                                for (mname, base_md) in &self.remy_parts {
-                                    meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
-                                }
                                 if let Some(r) = self.renderer.as_mut() {
-                                    for (mname, _) in &self.remy_parts {
-                                        r.invalidate_mesh(mname);
+                                    for (mname, base_md) in &self.remy_parts {
+                                        let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
+                                        r.update_mesh_vertices_in_place(mname, &verts);
                                     }
                                 }
                                 last_pose = Some(pose);
@@ -1253,13 +1273,10 @@ impl ApplicationHandler for StandaloneGame {
                                 let norm_t = (z.death_time / clip.duration.max(0.1)).clamp(0.0, 0.99);
                                 let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
                                 let skin_mats = z.skel.compute_skin_matrices(&pose);
-                                let mut meshes = self.ctx.meshes.write();
-                                for (mname, base_md) in &z.parts {
-                                    meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
-                                }
                                 if let Some(r) = self.renderer.as_mut() {
-                                    for (mname, _) in &z.parts {
-                                        r.invalidate_mesh(mname);
+                                    for (mname, base_md) in &z.parts {
+                                        let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
+                                        r.update_mesh_vertices_in_place(mname, &verts);
                                     }
                                 }
                             }
@@ -1313,13 +1330,10 @@ impl ApplicationHandler for StandaloneGame {
                             let norm_t = (z.anim_time / clip.duration.max(0.1)).fract();
                             let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
                             let skin_mats = z.skel.compute_skin_matrices(&pose);
-                            let mut meshes = self.ctx.meshes.write();
-                            for (mname, base_md) in &z.parts {
-                                meshes.insert(mname.clone(), apply_cpu_skinning(base_md, &skin_mats));
-                            }
                             if let Some(r) = self.renderer.as_mut() {
-                                for (mname, _) in &z.parts {
-                                    r.invalidate_mesh(mname);
+                                for (mname, base_md) in &z.parts {
+                                    let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
+                                    r.update_mesh_vertices_in_place(mname, &verts);
                                 }
                             }
                         }
@@ -1340,15 +1354,22 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
 
-                // 2. Step Physics, Blueprints & Plugins
+                // 2. Step Vehicles, Physics, Blueprints, Level Streaming & Enabled Plugins
+                engine_gameplay::vehicle_hierarchy::step_world_vehicle_prefabs(&mut self.ctx.world.write(), dt);
                 self.physics.step(&self.ctx, dt);
                 self.process_impact_vfx_events();
                 self.process_fracture_events(dt);
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
+                let collision_dirty = !self
+                    .ctx
+                    .changes
+                    .write()
+                    .drain_subsystem(engine_core::command::DirtyFlags::COLLISION)
+                    .is_empty();
                 let entity_count = self.ctx.world.read().entities.len();
-                if entity_count != self.last_synced_entity_count {
-                    sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "runtime spawn/despawn");
+                if collision_dirty || entity_count != self.last_synced_entity_count {
+                    sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "runtime change-tracker");
                     self.last_synced_entity_count = entity_count;
                 }
                 self.niagara.update_with_camera(dt, self.camera.position);

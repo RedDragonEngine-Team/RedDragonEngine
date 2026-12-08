@@ -500,9 +500,9 @@ impl VulkanRenderer {
             };
 
             let is_dynamic_skinned = !data.skin_weights.is_empty()
-                || name.starts_with("Remy_")
-                || name.starts_with("Zombie_")
-                || name == "SK_Mannequin";
+                || name.contains("_Part_")
+                || name.starts_with("SK_")
+                || name.contains("Skinned");
             let vb = if is_dynamic_skinned {
                 self.mem_mgr.create_host_buffer(
                     &self.device,

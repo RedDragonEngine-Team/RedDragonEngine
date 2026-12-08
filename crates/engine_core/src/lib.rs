@@ -5,10 +5,12 @@ pub mod asset_governance;
 pub mod asset_registry;
 pub mod camera;
 pub mod command;
+pub mod ecs;
 pub mod events;
 pub mod frameworks;
 pub mod game_instance;
 pub mod hooks;
+pub mod impact_pipeline;
 pub mod input;
 pub mod level_streaming;
 pub mod logging;
@@ -23,6 +25,7 @@ pub mod prefab;
 pub mod profiler;
 pub mod project;
 pub mod recipe;
+pub mod reflection;
 pub mod settings;
 pub mod streaming;
 pub mod surface_material;
@@ -68,6 +71,8 @@ pub struct EngineContext {
     pub command_processor: Arc<RwLock<command::CommandProcessor>>,
     pub game_instance: Arc<RwLock<game_instance::GlobalGameInstance>>,
     pub level_streaming: Arc<RwLock<level_streaming::LevelStreamingManager>>,
+    pub memory_budget: Arc<RwLock<perf_budget::MemoryBudgetTracker>>,
+    pub reflection: Arc<RwLock<reflection::ReflectionRegistry>>,
 }
 
 impl EngineContext {
@@ -120,6 +125,8 @@ impl EngineContext {
             command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),
             game_instance: Arc::new(RwLock::new(game_instance::GlobalGameInstance::default())),
             level_streaming: Arc::new(RwLock::new(level_streaming::LevelStreamingManager::default())),
+            memory_budget: Arc::new(RwLock::new(perf_budget::MemoryBudgetTracker::default())),
+            reflection: Arc::new(RwLock::new(reflection::ReflectionRegistry::default())),
         }
     }
 

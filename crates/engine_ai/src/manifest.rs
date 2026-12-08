@@ -1092,10 +1092,42 @@ impl McpServer {
                     },
                     "required": ["lab"]
                 }
+            },
+            {
+                "name": "engine.reflection_schema",
+                "description": "Export the unified engine reflection schema (Classes, Blueprint Interfaces, Hooks, Reflected Actions & Active Plugin extensions).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "format": { "type": "string", "description": "json | markdown" }
+                    }
+                }
+            },
+            {
+                "name": "engine.invoke_reflected_action",
+                "description": "Invoke any canonical reflected engine action (world.spawn_entity, world.delete_entity, world.set_transform, physics.dispatch_impact).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action_id": { "type": "string" },
+                        "params": { "type": "object" }
+                    },
+                    "required": ["action_id"]
+                }
             }
         ]);
         let mut all = base.as_array().cloned().unwrap_or_default();
-        all.extend(crate::agent_tools::agent_tools_manifest());
+        let mut seen: std::collections::HashSet<String> = all
+            .iter()
+            .filter_map(|t| t.get("name").and_then(Value::as_str).map(String::from))
+            .collect();
+        for tool in crate::agent_tools::agent_tools_manifest() {
+            if let Some(name) = tool.get("name").and_then(Value::as_str) {
+                if seen.insert(name.to_string()) {
+                    all.push(tool);
+                }
+            }
+        }
         Value::Array(all)
     }
 }

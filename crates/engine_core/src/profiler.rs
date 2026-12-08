@@ -1,8 +1,14 @@
-//! Real-time CPU/GPU/Object Profiler with bottleneck detection.
+//! Real-time CPU/GPU/Object Profiler with lock-free atomic counters & low-allocation scope table.
+//!
+//! Optimized for Mandate §7:
+//! - Replaces 12 separate `RwLock` scalar fields with lock-free `AtomicU64` / `AtomicU32` / `AtomicUsize`
+//! - Uses a compact reusable `Vec<ScopeAccum>` slot table so repeated `record_scope` calls within
+//!   a frame perform zero heap `String` allocations and zero `HashMap` rehashing!
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -53,63 +59,94 @@ pub struct FrameMetrics {
     pub bottlenecks: Vec<String>,
 }
 
+struct ScopeAccum {
+    name: String,
+    category: String,
+    duration_ms: f64,
+    calls: u32,
+}
+
+struct ActiveFrameState {
+    frame_start: Instant,
+    /// Persistent slot table: entries keep their `String` capacity across frames (only `calls` is zeroed!).
+    scopes: Vec<ScopeAccum>,
+}
+
 pub struct Profiler {
-    frame_index: RwLock<u64>,
-    frame_start: RwLock<Instant>,
-    current_scopes: RwLock<HashMap<(String, String), (f64, u32)>>,
+    frame_index: AtomicU64,
+    active: Mutex<ActiveFrameState>,
     history: RwLock<VecDeque<FrameMetrics>>,
     max_history: usize,
-    draw_calls: RwLock<u32>,
-    state_binds: RwLock<u32>,
-    culled_entities: RwLock<u32>,
-    triangles: RwLock<u64>,
-    gpu_frame_ms: RwLock<f64>,
-    ui_gpu_ms: RwLock<f64>,
-    vram_allocated_mb: RwLock<f64>,
-    vram_device_local_mb: RwLock<f64>,
-    entity_count: RwLock<usize>,
-    physics_bodies: RwLock<usize>,
-    active_particles: RwLock<usize>,
+    draw_calls: AtomicU32,
+    state_binds: AtomicU32,
+    culled_entities: AtomicU32,
+    triangles: AtomicU64,
+    gpu_frame_ms_bits: AtomicU64,
+    ui_gpu_ms_bits: AtomicU64,
+    vram_allocated_mb_bits: AtomicU64,
+    vram_device_local_mb_bits: AtomicU64,
+    entity_count: AtomicUsize,
+    physics_bodies: AtomicUsize,
+    active_particles: AtomicUsize,
 }
 
 impl Profiler {
     pub fn new(max_history: usize) -> Arc<Self> {
         Arc::new(Self {
-            frame_index: RwLock::new(0),
-            frame_start: RwLock::new(Instant::now()),
-            current_scopes: RwLock::new(HashMap::new()),
+            frame_index: AtomicU64::new(0),
+            active: Mutex::new(ActiveFrameState {
+                frame_start: Instant::now(),
+                scopes: Vec::with_capacity(32),
+            }),
             history: RwLock::new(VecDeque::with_capacity(max_history)),
             max_history,
-            draw_calls: RwLock::new(0),
-            state_binds: RwLock::new(0),
-            culled_entities: RwLock::new(0),
-            triangles: RwLock::new(0),
-            gpu_frame_ms: RwLock::new(0.0),
-            ui_gpu_ms: RwLock::new(0.0),
-            vram_allocated_mb: RwLock::new(0.0),
-            vram_device_local_mb: RwLock::new(0.0),
-            entity_count: RwLock::new(0),
-            physics_bodies: RwLock::new(0),
-            active_particles: RwLock::new(0),
+            draw_calls: AtomicU32::new(0),
+            state_binds: AtomicU32::new(0),
+            culled_entities: AtomicU32::new(0),
+            triangles: AtomicU64::new(0),
+            gpu_frame_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            ui_gpu_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            vram_allocated_mb_bits: AtomicU64::new(0.0f64.to_bits()),
+            vram_device_local_mb_bits: AtomicU64::new(0.0f64.to_bits()),
+            entity_count: AtomicUsize::new(0),
+            physics_bodies: AtomicUsize::new(0),
+            active_particles: AtomicUsize::new(0),
         })
     }
 
     pub fn begin_frame(&self) {
-        *self.frame_start.write() = Instant::now();
-        self.current_scopes.write().clear();
-        *self.draw_calls.write() = 0;
-        *self.state_binds.write() = 0;
-        *self.culled_entities.write() = 0;
-        *self.triangles.write() = 0;
+        {
+            let mut active = self.active.lock();
+            active.frame_start = Instant::now();
+            for s in &mut active.scopes {
+                s.duration_ms = 0.0;
+                s.calls = 0;
+            }
+        }
+        self.draw_calls.store(0, Ordering::Relaxed);
+        self.state_binds.store(0, Ordering::Relaxed);
+        self.culled_entities.store(0, Ordering::Relaxed);
+        self.triangles.store(0, Ordering::Relaxed);
     }
 
+    /// Records a scope sample with zero `String` heap allocation once a scope name has been seen once!
     pub fn record_scope(&self, name: &str, category: &str, duration_ms: f64) {
-        let mut scopes = self.current_scopes.write();
-        let entry = scopes
-            .entry((name.to_string(), category.to_string()))
-            .or_insert((0.0, 0));
-        entry.0 += duration_ms;
-        entry.1 += 1;
+        let mut active = self.active.lock();
+        if let Some(slot) = active
+            .scopes
+            .iter_mut()
+            .find(|s| s.name == name && s.category == category)
+        {
+            slot.duration_ms += duration_ms;
+            slot.calls += 1;
+            return;
+        }
+        active.scopes.push(ScopeAccum {
+            name: name.to_string(),
+            category: category.to_string(),
+            duration_ms,
+            calls: 1,
+        });
     }
 
     pub fn scope(self: &Arc<Self>, name: impl Into<String>, category: impl Into<String>) -> ProfileGuard {
@@ -122,8 +159,8 @@ impl Profiler {
     }
 
     pub fn set_render_stats(&self, draw_calls: u32, triangles: u64) {
-        *self.draw_calls.write() = draw_calls;
-        *self.triangles.write() = triangles;
+        self.draw_calls.store(draw_calls, Ordering::Relaxed);
+        self.triangles.store(triangles, Ordering::Relaxed);
     }
 
     pub fn set_render_batch_stats(
@@ -133,46 +170,60 @@ impl Profiler {
         state_binds: u32,
         culled_entities: u32,
     ) {
-        *self.draw_calls.write() = draw_calls;
-        *self.triangles.write() = triangles;
-        *self.state_binds.write() = state_binds;
-        *self.culled_entities.write() = culled_entities;
+        self.draw_calls.store(draw_calls, Ordering::Relaxed);
+        self.triangles.store(triangles, Ordering::Relaxed);
+        self.state_binds.store(state_binds, Ordering::Relaxed);
+        self.culled_entities.store(culled_entities, Ordering::Relaxed);
     }
 
     pub fn set_gpu_stats(&self, gpu_frame_ms: f64, vram_allocated_bytes: u64, vram_device_local_bytes: u64) {
-        *self.gpu_frame_ms.write() = gpu_frame_ms;
-        *self.vram_allocated_mb.write() = vram_allocated_bytes as f64 / (1024.0 * 1024.0);
-        *self.vram_device_local_mb.write() = vram_device_local_bytes as f64 / (1024.0 * 1024.0);
+        self.gpu_frame_ms_bits
+            .store(gpu_frame_ms.to_bits(), Ordering::Relaxed);
+        self.vram_allocated_mb_bits.store(
+            (vram_allocated_bytes as f64 / (1024.0 * 1024.0)).to_bits(),
+            Ordering::Relaxed,
+        );
+        self.vram_device_local_mb_bits.store(
+            (vram_device_local_bytes as f64 / (1024.0 * 1024.0)).to_bits(),
+            Ordering::Relaxed,
+        );
     }
 
     pub fn set_ui_gpu_ms(&self, ui_gpu_ms: f64) {
-        *self.ui_gpu_ms.write() = ui_gpu_ms;
+        self.ui_gpu_ms_bits
+            .store(ui_gpu_ms.to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_world_stats(&self, entity_count: usize, physics_bodies: usize, active_particles: usize) {
-        *self.entity_count.write() = entity_count;
-        *self.physics_bodies.write() = physics_bodies;
-        *self.active_particles.write() = active_particles;
+        self.entity_count.store(entity_count, Ordering::Relaxed);
+        self.physics_bodies.store(physics_bodies, Ordering::Relaxed);
+        self.active_particles.store(active_particles, Ordering::Relaxed);
     }
 
     pub fn end_frame(&self) -> FrameMetrics {
-        let total_ms = self.frame_start.read().elapsed().as_secs_f64() * 1000.0;
-        let mut idx = self.frame_index.write();
-        *idx += 1;
-        let frame_index = *idx;
+        let frame_index = self.frame_index.fetch_add(1, Ordering::Relaxed) + 1;
+        let (total_ms, mut scopes) = {
+            let active = self.active.lock();
+            let elapsed = active.frame_start.elapsed().as_secs_f64() * 1000.0;
+            let active_scopes: Vec<ScopeSample> = active
+                .scopes
+                .iter()
+                .filter(|s| s.calls > 0)
+                .map(|s| ScopeSample {
+                    name: s.name.clone(),
+                    category: s.category.clone(),
+                    duration_ms: s.duration_ms,
+                    calls: s.calls,
+                })
+                .collect();
+            (elapsed, active_scopes)
+        };
 
-        let mut scopes: Vec<ScopeSample> = self
-            .current_scopes
-            .read()
-            .iter()
-            .map(|((name, cat), (ms, calls))| ScopeSample {
-                name: name.clone(),
-                category: cat.clone(),
-                duration_ms: *ms,
-                calls: *calls,
-            })
-            .collect();
-        scopes.sort_by(|a, b| b.duration_ms.partial_cmp(&a.duration_ms).unwrap_or(std::cmp::Ordering::Equal));
+        scopes.sort_by(|a, b| {
+            b.duration_ms
+                .partial_cmp(&a.duration_ms)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let mut bottlenecks = Vec::new();
         for s in &scopes {
@@ -183,26 +234,31 @@ impl Profiler {
                 ));
             }
         }
-        let draw_calls = *self.draw_calls.read();
+        let draw_calls = self.draw_calls.load(Ordering::Relaxed);
         if draw_calls > 2000 {
-            bottlenecks.push(format!("High draw call count: {} (consider instancing/batching)", draw_calls));
+            bottlenecks.push(format!(
+                "High draw call count: {} (consider instancing/batching)",
+                draw_calls
+            ));
         }
 
         let metrics = FrameMetrics {
             frame_index,
             total_frame_ms: total_ms,
-            gpu_frame_ms: *self.gpu_frame_ms.read(),
-            ui_gpu_ms: *self.ui_gpu_ms.read(),
+            gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
+            ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),
             fps: if total_ms > 0.0001 { 1000.0 / total_ms } else { 0.0 },
             draw_calls,
-            state_binds: *self.state_binds.read(),
-            culled_entities: *self.culled_entities.read(),
-            triangles: *self.triangles.read(),
-            vram_allocated_mb: *self.vram_allocated_mb.read(),
-            vram_device_local_mb: *self.vram_device_local_mb.read(),
-            entity_count: *self.entity_count.read(),
-            physics_bodies: *self.physics_bodies.read(),
-            active_particles: *self.active_particles.read(),
+            state_binds: self.state_binds.load(Ordering::Relaxed),
+            culled_entities: self.culled_entities.load(Ordering::Relaxed),
+            triangles: self.triangles.load(Ordering::Relaxed),
+            vram_allocated_mb: f64::from_bits(self.vram_allocated_mb_bits.load(Ordering::Relaxed)),
+            vram_device_local_mb: f64::from_bits(
+                self.vram_device_local_mb_bits.load(Ordering::Relaxed),
+            ),
+            entity_count: self.entity_count.load(Ordering::Relaxed),
+            physics_bodies: self.physics_bodies.load(Ordering::Relaxed),
+            active_particles: self.active_particles.load(Ordering::Relaxed),
             scopes,
             bottlenecks,
         };
@@ -275,12 +331,16 @@ mod tests {
         let p = Profiler::new(64);
         for i in 1..=20 {
             p.begin_frame();
+            p.record_scope("physics.step", "Physics", 0.45);
+            p.record_scope("physics.step", "Physics", 0.15);
             p.set_render_batch_stats(100, 50_000, 12, 35);
             p.set_gpu_stats(i as f64 * 0.5, 64 * 1024 * 1024, 48 * 1024 * 1024);
             let m = p.end_frame();
             assert_eq!(m.draw_calls, 100);
             assert_eq!(m.state_binds, 12);
             assert_eq!(m.culled_entities, 35);
+            assert_eq!(m.scopes.len(), 1);
+            assert_eq!(m.scopes[0].calls, 2);
             assert!((m.vram_allocated_mb - 64.0).abs() < 0.01);
         }
         let pct = p.percentiles();

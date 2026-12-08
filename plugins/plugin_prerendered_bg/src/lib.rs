@@ -584,15 +584,44 @@ impl EnginePlugin for PreRenderedBgPlugin {
     fn manifest(&self) -> PluginManifest {
         let mut m = PluginManifest::simple(
             "official.prerendered_bg",
-            "Pre-Rendered Backgrounds (GC/RE Style)",
+            "Pre-Rendered Backgrounds (Fixed-Camera Suite)",
             "2.0.0",
             "Engine Core Team",
-            "Resident Evil GameCube/HD-grade fixed camera zones with O(1) hysteresis switching, VRAM plate preloading, SoftTrack/Rail camera modes, foreground occlusion masks, and real-time Vulkan Shadow-Catcher.",
+            "Fixed camera zones with O(1) hysteresis switching, VRAM plate preloading, SoftTrack/Rail camera modes, foreground occlusion masks, and real-time Vulkan Shadow-Catcher.",
             "Rendering / Camera",
         );
         m.icon = "🎬".into();
-        m.tags = vec!["camera".into(), "prerendered".into(), "shadow-catcher".into(), "horror".into(), "re-remake".into()];
+        m.capabilities_provided = vec!["cap.prerendered_camera".into(), "cap.depth_plate".into()];
+        m.tags = vec!["camera".into(), "prerendered".into(), "shadow-catcher".into()];
+        m.owned_hook_tags = vec!["prerendered_bg".into()];
         m
+    }
+
+    fn provided_components(&self) -> Vec<engine_core::plugin::PluginComponentSchema> {
+        vec![engine_core::plugin::PluginComponentSchema {
+            component_key: "PreRenderedCameraZone".into(),
+            display_name: "Pre-Rendered Camera Zone".into(),
+            default_json: json!({ "fov_degrees": 50.0, "shadow_catcher_opacity": 0.65 }),
+            persistent: true,
+        }]
+    }
+
+    fn provided_asset_importers(&self) -> Vec<engine_core::plugin::PluginAssetImporter> {
+        vec![engine_core::plugin::PluginAssetImporter {
+            importer_id: "prerendered.depth_plate".into(),
+            asset_type_name: "PreRenderedDepthPlate".into(),
+            extensions: vec!["plate.json".into()],
+            description: "Imports RGB background plates paired with 16-bit Z-depth occlusion masks.".into(),
+        }]
+    }
+
+    fn provided_editor_extensions(&self) -> Vec<engine_core::plugin::PluginEditorExtension> {
+        vec![engine_core::plugin::PluginEditorExtension {
+            panel_id: "official.prerendered_bg.inspector".into(),
+            menu_path: "Window/Cinematics/Pre-Rendered Zones".into(),
+            title: "Pre-Rendered Camera Zones".into(),
+            icon: "🎬".into(),
+        }]
     }
 
     fn config(&self) -> serde_json::Value {
@@ -606,11 +635,26 @@ impl EnginePlugin for PreRenderedBgPlugin {
         })
     }
 
-    fn on_load(&mut self, ctx: &EngineContext) -> anyhow::Result<()> {
-        let logger = ctx.logger.clone();
-        ctx.hooks.add_action(core_hooks::LEVEL_LOADED, 10, "prerendered_bg", move |_, payload| {
-            logger.info("PreRenderedBG", format!("Ready for fixed-camera zones on level: {}", payload));
-        });
+    fn on_load(&mut self, _ctx: &EngineContext) -> anyhow::Result<()> {
         Ok(())
+    }
+
+    fn on_enable(&mut self, ctx: &EngineContext) {
+        let logger = ctx.logger.clone();
+        ctx.hooks.add_action(
+            core_hooks::LEVEL_LOADED,
+            10,
+            "official.prerendered_bg:level_loaded",
+            move |_, payload| {
+                logger.info(
+                    "PreRenderedBG",
+                    format!("Ready for fixed-camera zones on level: {}", payload),
+                );
+            },
+        );
+    }
+
+    fn on_disable(&mut self, ctx: &EngineContext) {
+        ctx.hooks.remove_all_by_tag("official.prerendered_bg");
     }
 }

@@ -1,9 +1,11 @@
 //! WBP_Inventory UMG Widget Blueprint Builder, Full EventGraph & WYSIWYG Designer Renderer.
 
-use super::icons::{draw_metallic_roller, draw_remake_ecg_monitor, draw_remake_item_icon, sk};
 use egui::{Align2, Color32, FontId, Pos2, Rect, Vec2};
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
 use engine_ui::{Anchor, UiColor, UiRect, UiTree, Widget, WidgetKind};
+use plugin_survival_horror::ui::icons::{
+    draw_metallic_roller, draw_remake_ecg_monitor, draw_remake_item_icon, sk,
+};
 use plugin_survival_horror::{HealthStatus, RemakeInventory, RemakeItemKind};
 use serde_json::json;
 /// Builds the real UMG Widget Blueprint (`WBP_Inventory`) with authentic Resident Evil Remake hierarchy

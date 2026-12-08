@@ -806,7 +806,9 @@ impl McpServer {
                 let mut lights = Vec::new();
                 let mut actors = Vec::new();
                 for e in w.entities.values() {
-                    if e.tags.iter().any(|t| t == "RemyPart" || t == "ImportedPart") {
+                    if e.tags.iter().any(|t| t == "CharacterVisual" || t == "ImportedPart")
+                        || (e.parent.is_some() && e.tags.contains("NoSave"))
+                    {
                         continue;
                     }
                     if let Some(l) = &e.light {
@@ -1699,6 +1701,26 @@ impl McpServer {
                 self.ctx.hooks.do_action("vfx.open_lab", agent_id, &json!({ "lab": lab }));
                 Ok(json!({ "opened_vfx_lab": lab }))
             }
+            "engine.reflection_schema" => {
+                let fmt = args.get("format").and_then(|v| v.as_str()).unwrap_or("json");
+                let reg = self.ctx.reflection.read();
+                if fmt.eq_ignore_ascii_case("markdown") {
+                    Ok(json!({ "markdown": reg.generate_markdown_docs(&self.ctx) }))
+                } else {
+                    Ok(reg.export_unified_schema_json(&self.ctx))
+                }
+            }
+            "engine.invoke_reflected_action" => {
+                let action_id = args.get("action_id").and_then(|v| v.as_str()).unwrap_or("");
+                let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
+                let res = self
+                    .ctx
+                    .reflection
+                    .read()
+                    .invoke_action(&self.ctx, action_id, &params)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                Ok(res)
+            }
             other => {
                 if let Some(res) = self.try_call_agent_tool(agent_id, other, args) {
                     res
@@ -1719,4 +1741,43 @@ fn parse_vec3(v: Option<&Value>, default: Vec3) -> Vec3 {
     let Some(arr) = v.and_then(|x| x.as_array()) else { return default; };
     if arr.len() < 3 { return default; }
     Vec3::new(arr[0].as_f64().unwrap_or(default.x as f64) as f32, arr[1].as_f64().unwrap_or(default.y as f64) as f32, arr[2].as_f64().unwrap_or(default.z as f64) as f32)
+}
+
+#[cfg(test)]
+mod reflection_and_dedup_tests {
+    use super::*;
+
+    #[test]
+    fn mcp_tools_manifest_has_zero_duplicates_and_exposes_unified_reflection() {
+        let ctx = EngineContext::new();
+        let srv = McpServer::new(ctx.clone(), Arc::new(MultiAgentCoordinator::new()));
+        let manifest = srv.tools_manifest();
+        let arr = manifest.as_array().expect("tools_manifest must be an array");
+        let mut seen = std::collections::HashSet::new();
+        for tool in arr {
+            let name = tool["name"].as_str().expect("tool must have a string name");
+            assert!(
+                seen.insert(name.to_string()),
+                "Duplicate MCP tool schema detected: '{}'",
+                name
+            );
+        }
+        assert!(seen.contains("engine.reflection_schema"));
+        assert!(seen.contains("engine.invoke_reflected_action"));
+
+        let schema = srv.call_tool("engine.reflection_schema", &json!({})).unwrap();
+        assert!(schema["class_count"].as_u64().unwrap_or(0) >= 10);
+
+        let spawned = srv
+            .call_tool(
+                "engine.invoke_reflected_action",
+                &json!({
+                    "action_id": "world.spawn_entity",
+                    "params": { "name": "McpReflectedActor", "mesh": "cube", "material": "metal", "position": [2.0, 1.0, 0.0] }
+                }),
+            )
+            .unwrap();
+        assert_eq!(spawned["command_name"], "SpawnEntity");
+        assert!(ctx.world.read().find_by_name("McpReflectedActor").is_some());
+    }
 }

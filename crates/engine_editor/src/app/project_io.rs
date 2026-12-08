@@ -323,7 +323,7 @@ impl EditorApp {
                 }
             }
         }
-        self.ctx.materials.read().list().len().hash(&mut h);
+        self.ctx.materials.read().len().hash(&mut h);
         self.ui_widgets.len().hash(&mut h);
         for (name, tree) in &self.ui_widgets {
             name.hash(&mut h);
@@ -351,7 +351,7 @@ impl EditorApp {
     }
 
     pub(crate) fn refresh_project_dirty(&mut self) {
-        if self.pie_active {
+        if self.pie_active || self.project_dirty {
             return;
         }
         let cur = self.compute_project_fingerprint();

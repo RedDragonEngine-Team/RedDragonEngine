@@ -1,11 +1,17 @@
 //! WordPress-style Hook System (`add_action`, `do_action`, `add_filter`, `apply_filters`).
 //! Enables zero-dependency communication across core engine subsystems, plugins,
 //! visual scripts, CLI commands, and AI agents.
+//!
+//! Optimized for Mandate §3, §4 & §7:
+//! - Pre-flattened `Arc<[ActionCallback]>` snapshot per hook (zero `Vec` allocation per `do_action`!)
+//! - Zero-overhead fast return when a hook has no listeners
+//! - `VecDeque` O(1) ring-buffer history with opt-in high-frequency tick tracing (eliminates per-tick JSON formatting & `Vec::remove(0)` memmoves)
+//! - Bulk `remove_by_tag` / `remove_by_tag_prefix` for strict zero-cost plugin disable/unload isolation.
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 pub type HookHandle = u64;
@@ -30,14 +36,61 @@ struct FilterEntry {
     callback: FilterCallback,
 }
 
-/// Central WordPress-style hook registry with priority ordering (lower runs first, default = 10).
 #[derive(Default)]
+struct ActionBucket {
+    by_priority: BTreeMap<i32, Vec<ActionEntry>>,
+    flat_cache: Arc<[ActionCallback]>,
+}
+
+impl ActionBucket {
+    fn rebuild_cache(&mut self) {
+        let flat: Vec<ActionCallback> = self
+            .by_priority
+            .values()
+            .flat_map(|entries| entries.iter().map(|e| Arc::clone(&e.callback)))
+            .collect();
+        self.flat_cache = Arc::from(flat);
+    }
+}
+
+#[derive(Default)]
+struct FilterBucket {
+    by_priority: BTreeMap<i32, Vec<FilterEntry>>,
+    flat_cache: Arc<[FilterCallback]>,
+}
+
+impl FilterBucket {
+    fn rebuild_cache(&mut self) {
+        let flat: Vec<FilterCallback> = self
+            .by_priority
+            .values()
+            .flat_map(|entries| entries.iter().map(|e| Arc::clone(&e.callback)))
+            .collect();
+        self.flat_cache = Arc::from(flat);
+    }
+}
+
+/// Central WordPress-style hook registry with priority ordering (lower runs first, default = 10).
 pub struct HookRegistry {
     next_id: AtomicU64,
-    actions: RwLock<BTreeMap<String, BTreeMap<i32, Vec<ActionEntry>>>>,
-    filters: RwLock<BTreeMap<String, BTreeMap<i32, Vec<FilterEntry>>>>,
-    history: RwLock<Vec<(String, String)>>,
-    detailed_history: RwLock<Vec<(String, String, String)>>,
+    actions: RwLock<HashMap<String, ActionBucket>>,
+    filters: RwLock<HashMap<String, FilterBucket>>,
+    history: Mutex<VecDeque<(String, String)>>,
+    detailed_history: Mutex<VecDeque<(String, String, String)>>,
+    trace_high_frequency: AtomicBool,
+}
+
+impl Default for HookRegistry {
+    fn default() -> Self {
+        Self {
+            next_id: AtomicU64::new(0),
+            actions: RwLock::new(HashMap::new()),
+            filters: RwLock::new(HashMap::new()),
+            history: Mutex::new(VecDeque::with_capacity(256)),
+            detailed_history: Mutex::new(VecDeque::with_capacity(256)),
+            trace_high_frequency: AtomicBool::new(false),
+        }
+    }
 }
 
 impl HookRegistry {
@@ -45,16 +98,36 @@ impl HookRegistry {
         Arc::new(Self::default())
     }
 
+    /// Toggle recording of high-frequency per-frame hooks (`engine.tick`, `render.pre_pass`, `render.post_pass`).
+    pub fn set_trace_high_frequency(&self, enabled: bool) {
+        self.trace_high_frequency.store(enabled, Ordering::Relaxed);
+    }
+
+    #[inline]
+    pub fn has_action_listeners(&self, hook_name: &str) -> bool {
+        self.actions
+            .read()
+            .get(hook_name)
+            .map(|b| !b.flat_cache.is_empty())
+            .unwrap_or(false)
+    }
+
     /// Register an action callback on `hook_name` with a priority (default convention: 10).
-    pub fn add_action<F>(&self, hook_name: impl Into<String>, priority: i32, tag: impl Into<String>, cb: F) -> HookHandle
+    pub fn add_action<F>(
+        &self,
+        hook_name: impl Into<String>,
+        priority: i32,
+        tag: impl Into<String>,
+        cb: F,
+    ) -> HookHandle
     where
         F: Fn(&HookContext, &Value) + Send + Sync + 'static,
     {
         let handle = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let mut actions = self.actions.write();
-        actions
-            .entry(hook_name.into())
-            .or_default()
+        let bucket = actions.entry(hook_name.into()).or_default();
+        bucket
+            .by_priority
             .entry(priority)
             .or_default()
             .push(ActionEntry {
@@ -62,46 +135,62 @@ impl HookRegistry {
                 tag: tag.into(),
                 callback: Arc::new(cb),
             });
+        bucket.rebuild_cache();
         handle
+    }
+
+    #[inline]
+    fn is_high_frequency_hook(hook_name: &str) -> bool {
+        matches!(
+            hook_name,
+            core_hooks::ENGINE_TICK
+                | core_hooks::RENDER_PRE_PASS
+                | core_hooks::RENDER_POST_PASS
+                | "physics.contact_force"
+        )
     }
 
     /// Fire all callbacks registered for `hook_name` in priority order.
     pub fn do_action(&self, hook_name: &str, source: &str, payload: &Value) {
-        let callbacks: Vec<ActionCallback> = {
+        let callbacks = {
             let actions = self.actions.read();
-            match actions.get(hook_name) {
-                Some(by_priority) => by_priority
-                    .values()
-                    .flat_map(|entries| entries.iter().map(|e| Arc::clone(&e.callback)))
-                    .collect(),
-                None => Vec::new(),
-            }
+            actions.get(hook_name).map(|b| Arc::clone(&b.flat_cache))
         };
 
-        {
-            let mut hist = self.history.write();
-            if hist.len() >= 256 {
-                hist.remove(0);
-            }
-            hist.push((hook_name.to_string(), source.to_string()));
+        let should_log = !Self::is_high_frequency_hook(hook_name)
+            || self.trace_high_frequency.load(Ordering::Relaxed);
 
-            let mut dhist = self.detailed_history.write();
+        if should_log {
+            let mut hist = self.history.lock();
+            if hist.len() >= 256 {
+                hist.pop_front();
+            }
+            hist.push_back((hook_name.to_string(), source.to_string()));
+
+            let mut dhist = self.detailed_history.lock();
             if dhist.len() >= 256 {
-                dhist.remove(0);
+                dhist.pop_front();
             }
             let mut preview = payload.to_string();
             if preview.len() > 200 {
                 preview.truncate(200);
                 preview.push_str("...");
             }
-            dhist.push((hook_name.to_string(), source.to_string(), preview));
+            dhist.push_back((hook_name.to_string(), source.to_string(), preview));
+        }
+
+        let Some(cbs) = callbacks else {
+            return;
+        };
+        if cbs.is_empty() {
+            return;
         }
 
         let ctx = HookContext {
             hook_name: hook_name.to_string(),
             source: source.to_string(),
         };
-        for cb in callbacks {
+        for cb in cbs.iter() {
             cb(&ctx, payload);
         }
     }
@@ -109,27 +198,107 @@ impl HookRegistry {
     /// Remove a previously registered action by handle.
     pub fn remove_action(&self, hook_name: &str, handle: HookHandle) -> bool {
         let mut actions = self.actions.write();
-        if let Some(by_priority) = actions.get_mut(hook_name) {
-            for entries in by_priority.values_mut() {
+        if let Some(bucket) = actions.get_mut(hook_name) {
+            let mut removed = false;
+            for entries in bucket.by_priority.values_mut() {
                 if let Some(pos) = entries.iter().position(|e| e.handle == handle) {
                     entries.remove(pos);
-                    return true;
+                    removed = true;
+                    break;
                 }
+            }
+            if removed {
+                bucket.by_priority.retain(|_, v| !v.is_empty());
+                bucket.rebuild_cache();
+                if bucket.flat_cache.is_empty() {
+                    actions.remove(hook_name);
+                }
+                return true;
             }
         }
         false
     }
 
+    /// Removes all action & filter listeners matching `owner_tag` or prefixed by `owner_tag`
+    /// (e.g. when disabling or unloading a plugin). Returns total listeners detached.
+    pub fn remove_all_by_tag(&self, owner_tag: &str) -> usize {
+        let prefix = format!("{}:", owner_tag);
+        let matches_owner = |t: &str| t == owner_tag || t.starts_with(&prefix);
+        let mut removed = 0usize;
+
+        {
+            let mut actions = self.actions.write();
+            let mut empty_hooks = Vec::new();
+            for (hname, bucket) in actions.iter_mut() {
+                let mut changed = false;
+                for entries in bucket.by_priority.values_mut() {
+                    let before = entries.len();
+                    entries.retain(|e| !matches_owner(&e.tag));
+                    let delta = before - entries.len();
+                    if delta > 0 {
+                        removed += delta;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    bucket.by_priority.retain(|_, v| !v.is_empty());
+                    bucket.rebuild_cache();
+                }
+                if bucket.flat_cache.is_empty() {
+                    empty_hooks.push(hname.clone());
+                }
+            }
+            for k in empty_hooks {
+                actions.remove(&k);
+            }
+        }
+
+        {
+            let mut filters = self.filters.write();
+            let mut empty_hooks = Vec::new();
+            for (hname, bucket) in filters.iter_mut() {
+                let mut changed = false;
+                for entries in bucket.by_priority.values_mut() {
+                    let before = entries.len();
+                    entries.retain(|e| !matches_owner(&e.tag));
+                    let delta = before - entries.len();
+                    if delta > 0 {
+                        removed += delta;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    bucket.by_priority.retain(|_, v| !v.is_empty());
+                    bucket.rebuild_cache();
+                }
+                if bucket.flat_cache.is_empty() {
+                    empty_hooks.push(hname.clone());
+                }
+            }
+            for k in empty_hooks {
+                filters.remove(&k);
+            }
+        }
+
+        removed
+    }
+
     /// Register a filter callback that transforms a `Value` as it passes through `apply_filters`.
-    pub fn add_filter<F>(&self, hook_name: impl Into<String>, priority: i32, tag: impl Into<String>, cb: F) -> HookHandle
+    pub fn add_filter<F>(
+        &self,
+        hook_name: impl Into<String>,
+        priority: i32,
+        tag: impl Into<String>,
+        cb: F,
+    ) -> HookHandle
     where
         F: Fn(&HookContext, Value) -> Value + Send + Sync + 'static,
     {
         let handle = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let mut filters = self.filters.write();
-        filters
-            .entry(hook_name.into())
-            .or_default()
+        let bucket = filters.entry(hook_name.into()).or_default();
+        bucket
+            .by_priority
             .entry(priority)
             .or_default()
             .push(FilterEntry {
@@ -137,27 +306,28 @@ impl HookRegistry {
                 tag: tag.into(),
                 callback: Arc::new(cb),
             });
+        bucket.rebuild_cache();
         handle
     }
 
     /// Pass `initial` value through every registered filter for `hook_name` in priority order.
     pub fn apply_filters(&self, hook_name: &str, source: &str, mut value: Value) -> Value {
-        let callbacks: Vec<FilterCallback> = {
+        let callbacks = {
             let filters = self.filters.read();
-            match filters.get(hook_name) {
-                Some(by_priority) => by_priority
-                    .values()
-                    .flat_map(|entries| entries.iter().map(|e| Arc::clone(&e.callback)))
-                    .collect(),
-                None => Vec::new(),
-            }
+            filters.get(hook_name).map(|b| Arc::clone(&b.flat_cache))
         };
+        let Some(cbs) = callbacks else {
+            return value;
+        };
+        if cbs.is_empty() {
+            return value;
+        }
 
         let ctx = HookContext {
             hook_name: hook_name.to_string(),
             source: source.to_string(),
         };
-        for cb in callbacks {
+        for cb in cbs.iter() {
             value = cb(&ctx, value);
         }
         value
@@ -165,12 +335,22 @@ impl HookRegistry {
 
     pub fn remove_filter(&self, hook_name: &str, handle: HookHandle) -> bool {
         let mut filters = self.filters.write();
-        if let Some(by_priority) = filters.get_mut(hook_name) {
-            for entries in by_priority.values_mut() {
+        if let Some(bucket) = filters.get_mut(hook_name) {
+            let mut removed = false;
+            for entries in bucket.by_priority.values_mut() {
                 if let Some(pos) = entries.iter().position(|e| e.handle == handle) {
                     entries.remove(pos);
-                    return true;
+                    removed = true;
+                    break;
                 }
+            }
+            if removed {
+                bucket.by_priority.retain(|_, v| !v.is_empty());
+                bucket.rebuild_cache();
+                if bucket.flat_cache.is_empty() {
+                    filters.remove(hook_name);
+                }
+                return true;
             }
         }
         false
@@ -181,8 +361,10 @@ impl HookRegistry {
         let actions = self.actions.read();
         actions
             .iter()
-            .map(|(k, by_prio)| {
-                let tags = by_prio
+            .filter(|(_, b)| !b.flat_cache.is_empty())
+            .map(|(k, bucket)| {
+                let tags = bucket
+                    .by_priority
                     .values()
                     .flat_map(|v| v.iter().map(|e| e.tag.clone()))
                     .collect();
@@ -195,8 +377,10 @@ impl HookRegistry {
         let filters = self.filters.read();
         filters
             .iter()
-            .map(|(k, by_prio)| {
-                let tags = by_prio
+            .filter(|(_, b)| !b.flat_cache.is_empty())
+            .map(|(k, bucket)| {
+                let tags = bucket
+                    .by_priority
                     .values()
                     .flat_map(|v| v.iter().map(|e| e.tag.clone()))
                     .collect();
@@ -206,12 +390,12 @@ impl HookRegistry {
     }
 
     pub fn recent_hooks(&self) -> Vec<(String, String)> {
-        self.history.read().clone()
+        self.history.lock().iter().cloned().collect()
     }
 
     pub fn recent_hooks_detailed(&self, limit: usize) -> Vec<(String, String, String)> {
         self.detailed_history
-            .read()
+            .lock()
             .iter()
             .rev()
             .take(limit)
@@ -220,8 +404,8 @@ impl HookRegistry {
     }
 
     pub fn clear_history(&self) {
-        self.history.write().clear();
-        self.detailed_history.write().clear();
+        self.history.lock().clear();
+        self.detailed_history.lock().clear();
     }
 }
 
@@ -312,7 +496,7 @@ mod tests {
     use std::sync::atomic::AtomicI32;
 
     #[test]
-    fn test_wordpress_hooks_priority_and_filters() {
+    fn test_wordpress_hooks_priority_filters_and_tag_cleanup() {
         let hooks = HookRegistry::new();
         let order = Arc::new(RwLock::new(Vec::<i32>::new()));
 
@@ -346,5 +530,11 @@ mod tests {
         assert!(hooks.remove_action("once", h));
         hooks.do_action("once", "test", &Value::Null);
         assert_eq!(counter.load(Ordering::Relaxed), 1);
+
+        // Tag-based bulk removal (plugin disable isolation)
+        hooks.add_action("plugin.evt", 10, "plugin.sample:listener1", |_, _| {});
+        hooks.add_filter("plugin.flt", 10, "plugin.sample", |_, v| v);
+        assert_eq!(hooks.remove_all_by_tag("plugin.sample"), 2);
+        assert!(!hooks.has_action_listeners("plugin.evt"));
     }
 }

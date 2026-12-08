@@ -523,9 +523,10 @@ impl VulkanRenderer {
                 ],
                 character_contact_ao: {
                     let w = ctx.world.read();
-                    w.find_by_name("Remy_Player")
-                        .or_else(|| w.find_by_name("SK_Mannequin_01"))
-                        .filter(|e| e.active)
+                    w.find_by_tag("Player")
+                        .into_iter()
+                        .find(|e| e.active)
+                        .or_else(|| w.find_by_name("SK_Mannequin_01").filter(|e| e.active))
                         .map(|e| [e.transform.position.x, e.transform.position.y, e.transform.position.z, 1.0])
                         .unwrap_or([0.0, -999.0, 0.0, 0.0])
                 },

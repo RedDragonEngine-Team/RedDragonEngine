@@ -915,6 +915,8 @@ dependencies = [
  "engine_world",
  "glam",
  "image",
+ "plugin_prerendered_bg",
+ "plugin_survival_horror",
  "rayon",
  "serde_json",
  "uuid",
@@ -2349,6 +2351,7 @@ name = "plugin_survival_horror"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "egui",
  "engine_core",
  "glam",
  "serde",

@@ -46,7 +46,7 @@ impl GameFrameworkKind {
     pub fn default_plugins(self) -> Vec<&'static str> {
         match self {
             Self::ActionRpg => vec!["gameplay.character", "gameplay.health", "gameplay.combat", "gameplay.inventory", "gameplay.quests"],
-            Self::SurvivalHorror => vec!["gameplay.character", "gameplay.health", "gameplay.inventory", "plugin.survival_horror", "plugin.prerendered_bg"],
+            Self::SurvivalHorror => vec!["gameplay.character", "gameplay.health", "gameplay.inventory", "genre.survival_horror", "official.prerendered_bg"],
             Self::FirstPersonShooter => vec!["gameplay.character", "gameplay.health", "gameplay.weapons"],
             Self::ThirdPersonShooter => vec!["gameplay.character", "gameplay.health", "gameplay.weapons"],
             Self::Racing => vec!["gameplay.vehicles", "engine.physics", "engine.audio"],
@@ -141,15 +141,22 @@ pub fn builtin_plugin_catalog() -> Vec<PluginDescriptor> {
         mk("gameplay.inventory", "Inventory & Items", PluginCategory::Gameplay, &[]),
         mk("gameplay.quests", "Quests & Dialogue", PluginCategory::Gameplay, &[]),
         mk("gameplay.vehicles", "Vehicle Physics", PluginCategory::Gameplay, &["engine.physics"]),
-        mk("plugin.survival_horror", "Survival Horror Kit", PluginCategory::GameFramework, &["gameplay.character", "gameplay.inventory", "gameplay.health"]),
-        mk("plugin.prerendered_bg", "Pre-Rendered Backgrounds", PluginCategory::RenderingBackend, &["engine.render"]),
+        mk("genre.survival_horror", "Survival Horror Kit", PluginCategory::GameFramework, &["gameplay.character", "gameplay.inventory", "gameplay.health"]),
+        mk("official.prerendered_bg", "Pre-Rendered Backgrounds", PluginCategory::RenderingBackend, &["engine.render"]),
     ]
 }
 
 /// Resolves a `ProjectCompositionSpec` into a verified topological plugin load plan (excluding unused modules!).
 pub fn resolve_project_composition(spec: &ProjectCompositionSpec) -> Result<ResolutionPlan, String> {
     let catalog = builtin_plugin_catalog();
-    let mut wanted: Vec<String> = spec.enabled_plugins.clone();
+    let normalize_id = |raw: &str| -> String {
+        match raw {
+            "plugin.survival_horror" => "genre.survival_horror".into(),
+            "plugin.prerendered_bg" => "official.prerendered_bg".into(),
+            other => other.into(),
+        }
+    };
+    let mut wanted: Vec<String> = spec.enabled_plugins.iter().map(|s| normalize_id(s)).collect();
     for fw in &spec.frameworks {
         for p in fw.default_plugins() {
             if !wanted.iter().any(|x| x == p) {

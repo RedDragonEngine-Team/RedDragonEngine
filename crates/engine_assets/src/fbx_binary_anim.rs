@@ -622,29 +622,33 @@ mod tests {
 
     #[test]
     fn test_import_real_mixamo_7700_fbx_animations_if_present() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent().unwrap().parent().unwrap()
-            .join("projects/MetallariVsTruzzi/Content/Animations/Mixamo");
-        if !dir.exists() {
+        let projects_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("projects");
+        let Ok(projects) = std::fs::read_dir(&projects_root) else {
             return;
-        }
-        for (fname, expected_name) in [
-            ("Jumping.fbx", "Jumping"),
-            ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal"),
-            ("Standing_React_Death_Backward.fbx", "DeathBackward"),
-            ("Guitar_Playing.fbx", "GuitarPlaying"),
-        ] {
-            let p = dir.join(fname);
-            if !p.exists() { continue; }
-            let (skel, clip, rep) = import_binary_fbx_animation(&p, Some(expected_name), None).unwrap();
-            assert_eq!(rep.fbx_version, 7700);
-            assert!(skel.bones.len() >= 50, "{} bones={}", fname, skel.bones.len());
-            assert!(clip.tracks.len() >= 20, "{} tracks={}", fname, clip.tracks.len());
-            assert!(rep.duration_s > 0.2);
-            println!(
-                "FBX {} -> ver={} bones={} tracks={} kfs={} dur={:.2}s fps={:.1} root_motion={}",
-                fname, rep.fbx_version, rep.bone_count, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, rep.has_root_motion
-            );
+        };
+        for proj_entry in projects.flatten() {
+            let anim_dir = proj_entry.path().join("Content/Animations/Mixamo");
+            let Ok(files) = std::fs::read_dir(&anim_dir) else {
+                continue;
+            };
+            for file_entry in files.flatten() {
+                let p = file_entry.path();
+                if p.extension().and_then(|e| e.to_str()) != Some("fbx") {
+                    continue;
+                }
+                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Clip");
+                let (skel, clip, rep) =
+                    import_binary_fbx_animation(&p, Some(stem), None).unwrap();
+                assert_eq!(rep.fbx_version, 7700);
+                assert!(skel.bones.len() >= 50, "{:?} bones={}", p, skel.bones.len());
+                assert!(clip.tracks.len() >= 20, "{:?} tracks={}", p, clip.tracks.len());
+                assert!(rep.duration_s > 0.2);
+            }
         }
     }
 }

@@ -50,7 +50,11 @@ impl BuildProfile {
     }
 
     pub fn target_subdir(self) -> &'static str {
-        if self.is_release() { "release" } else { "debug" }
+        match self {
+            Self::Shipping => "shipping",
+            Self::Development => "release",
+            Self::Debug => "debug",
+        }
     }
 }
 
@@ -475,14 +479,6 @@ fn copy_project_content_dir(src: &Path, dst: &Path) -> std::io::Result<(usize, u
             files += f;
             bytes += b;
         } else {
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|s| s.to_ascii_lowercase())
-                .unwrap_or_default();
-            if ext == "fbx" {
-                continue;
-            }
             if let Some(parent) = to.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -833,7 +829,13 @@ fn run_export_worker(
     }
 
     if settings.include_metasounds {
-        let ms_src = workspace_root.join("metasound_patches.json");
+        let proj_ms = proj
+            .project_content_dir
+            .as_ref()
+            .and_then(|c| c.parent())
+            .map(|root| root.join("Saved/metasound_patches.json"))
+            .filter(|p| p.exists());
+        let ms_src = proj_ms.unwrap_or_else(|| workspace_root.join("metasound_patches.json"));
         if ms_src.exists() {
             let _ = std::fs::copy(&ms_src, export_dir.join("metasound_patches.json"));
             progress.lock().log("✓ MetaSound patches inclusi");
@@ -910,7 +912,12 @@ fn run_export_worker(
             if !used_mat_names.contains(m.name.as_str()) {
                 continue;
             }
-            for tex_slot in [&mut m.albedo_texture, &mut m.normal_texture] {
+            for tex_slot in [
+                &mut m.albedo_texture,
+                &mut m.normal_texture,
+                &mut m.metallic_roughness_texture,
+                &mut m.emissive_texture,
+            ] {
                 if let Some(tex_str) = tex_slot.clone() {
                     let src_path = Path::new(&tex_str);
                     if src_path.exists() {
@@ -1003,8 +1010,14 @@ fn run_export_worker(
         let cargo_bin = resolve_cargo_exe();
         let mut cmd = Command::new(&cargo_bin);
         cmd.current_dir(workspace_root).arg("build");
-        if settings.build_profile.is_release() {
-            cmd.arg("--release");
+        match settings.build_profile {
+            BuildProfile::Shipping => {
+                cmd.args(["--profile", "shipping"]);
+            }
+            BuildProfile::Development => {
+                cmd.arg("--release");
+            }
+            BuildProfile::Debug => {}
         }
         cmd.args(["-p", "engine_runtime"])
             .stdout(Stdio::piped())
