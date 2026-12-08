@@ -12,6 +12,8 @@ use engine_gameplay::player_controller::PlayerInput;
 use crate::{ColliderShapeDesc, Entity, RigidBodyDesc};
 use engine_physics::destruction::fracture_box_preserving_momentum;
 use engine_physics::impact::shattered_entity_ids;
+use engine_physics::materials::ImpactEffectProfile;
+use engine_render::niagara::VfxImpactEvent;
 use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
 use winit::keyboard::KeyCode;
@@ -36,6 +38,33 @@ pub(crate) enum BoneRole {
 }
 
 impl EditorApp {
+    fn process_impact_vfx_events(&mut self) {
+        let reports = self
+            .impact_vfx_queue
+            .lock()
+            .map(|mut queue| std::mem::take(&mut *queue))
+            .unwrap_or_default();
+        for report in reports {
+            let surface = match report.effect_profile {
+                ImpactEffectProfile::MetalSparks => engine_core::material::PhysicalSurfaceType::Metal,
+                ImpactEffectProfile::StoneDust => engine_core::material::PhysicalSurfaceType::Rock,
+                ImpactEffectProfile::WoodSplinters => engine_core::material::PhysicalSurfaceType::Wood,
+                ImpactEffectProfile::GlassShatter => engine_core::material::PhysicalSurfaceType::Glass,
+                ImpactEffectProfile::SoftThud => engine_core::material::PhysicalSurfaceType::Flesh,
+                ImpactEffectProfile::WaterSplash => engine_core::material::PhysicalSurfaceType::Water,
+                ImpactEffectProfile::MudSpray => engine_core::material::PhysicalSurfaceType::Mud,
+                ImpactEffectProfile::SnowPuff => engine_core::material::PhysicalSurfaceType::Snow,
+            };
+            let intensity = (report.absorbed_energy_j / 250.0).sqrt().clamp(0.25, 3.0);
+            let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
+                surface,
+                location: report.contact_point,
+                normal: report.contact_normal,
+                intensity,
+            });
+        }
+    }
+
     fn process_fracture_events(&mut self, dt: f32) {
         let reports = self
             .fracture_queue
@@ -1289,6 +1318,7 @@ impl EditorApp {
 
             if self.pie_active {
                 self.physics.step(&self.ctx, dt);
+                self.process_impact_vfx_events();
                 self.process_fracture_events(dt);
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }

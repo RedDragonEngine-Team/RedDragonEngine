@@ -181,6 +181,7 @@ pub(crate) struct EditorApp {
     interaction_material_a: MaterialKind,
     interaction_material_b: MaterialKind,
     fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
+    impact_vfx_queue: Arc<Mutex<Vec<ImpactReport>>>,
     debris_budget: DebrisBudgetManager,
     niagara: NiagaraSystem,
     camera: Camera,
@@ -341,6 +342,15 @@ impl EditorApp {
         ctx.hooks.add_action("physics.fracture", 20, "runtime_fracture_queue", move |_, payload| {
             if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
                 if let Ok(mut queue) = fracture_queue_hook.lock() {
+                    queue.push(report);
+                }
+            }
+        });
+        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
+        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
+        ctx.hooks.add_action("physics.impact_report", 20, "niagara_physics_impact", move |_, payload| {
+            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
                     queue.push(report);
                 }
             }
@@ -726,6 +736,7 @@ impl EditorApp {
             interaction_material_a: MaterialKind::TireRubber,
             interaction_material_b: MaterialKind::AsphaltWet,
             fracture_queue,
+            impact_vfx_queue,
             debris_budget: DebrisBudgetManager::new(96, 10.0),
             niagara,
             camera: Camera::default(),

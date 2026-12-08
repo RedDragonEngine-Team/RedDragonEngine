@@ -30,6 +30,12 @@ mod tests {
         let mut ctrl = VfxController::default();
         assert!(ctrl.library.contains_key("NS_Impact_MetalSparks"));
         assert!(ctrl.library.contains_key("NS_Impact_BloodBurst"));
+        assert!(ctrl.library.contains_key("NS_Impact_WoodSplinters"));
+        assert!(ctrl.library.contains_key("NS_Impact_StoneDust"));
+        assert!(ctrl.library.contains_key("NS_Impact_GlassShatter"));
+        assert!(ctrl.library.contains_key("NS_Impact_MudSpray"));
+        assert!(ctrl.library.contains_key("NS_Impact_SnowPuff"));
+        assert!(ctrl.library.contains_key("NS_Impact_WaterSplash"));
         assert!(ctrl.library.contains_key("NS_Elemental_Fire"));
 
         // 1. Data-Driven Surface Reaction (`BPI_SurfaceReaction` -> `DT_SurfaceVFX`)
@@ -43,6 +49,26 @@ mod tests {
             .expect("Metal surface should spawn NS_Impact_MetalSparks");
         assert_eq!(audio_hook.as_deref(), Some("metal"));
         assert_eq!(ctrl.active_instance_count(), 1);
+
+        let mut mapping_ctrl = VfxController::default();
+        for (surface, expected_system) in [
+            (PhysicalSurfaceType::Wood, "NS_Impact_WoodSplinters"),
+            (PhysicalSurfaceType::Rock, "NS_Impact_StoneDust"),
+            (PhysicalSurfaceType::Glass, "NS_Impact_GlassShatter"),
+            (PhysicalSurfaceType::Mud, "NS_Impact_MudSpray"),
+            (PhysicalSurfaceType::Snow, "NS_Impact_SnowPuff"),
+            (PhysicalSurfaceType::Water, "NS_Impact_WaterSplash"),
+        ] {
+            let (id, _) = mapping_ctrl
+                .trigger_surface_impact(&VfxImpactEvent {
+                    surface,
+                    location: Vec3::ZERO,
+                    normal: Vec3::Y,
+                    intensity: 1.0,
+                })
+                .unwrap();
+            assert_eq!(mapping_ctrl.instances.iter().find(|instance| instance.id == id).unwrap().system_name, expected_system);
+        }
 
         // 2. Live Blueprint `Set Variable` update
         ctrl.set_user_param_float("SurfaceImpact", "User.Intensity", 2.0);

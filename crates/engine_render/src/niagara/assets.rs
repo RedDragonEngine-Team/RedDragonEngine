@@ -308,6 +308,94 @@ impl NiagaraSystemAsset {
         }
     }
 
+    fn preset_material_impact(
+        name: &str,
+        color: [f32; 4],
+        burst_count: u32,
+        lifetime: f32,
+        velocity: Vec3,
+        spread: Vec3,
+        gravity: Vec3,
+        drag: f32,
+        start_size: f32,
+        end_size: f32,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            effect_type: NiagaraEffectType::default(),
+            default_params: NiagaraUserParams { color: [1.0; 4], intensity: 1.0, ..Default::default() },
+            looping: false,
+            duration: lifetime,
+            emitters: vec![NiagaraEmitterAsset {
+                name: format!("NE_{}", name.trim_start_matches("NS_Impact_")),
+                role: NiagaraEmitterRole::SparksDebris,
+                enabled: true,
+                spawn_rate: 0.0,
+                burst_count,
+                max_particles: burst_count as usize * 4,
+                lifetime,
+                initial_velocity: velocity,
+                velocity_spread: spread,
+                gravity,
+                drag,
+                start_size,
+                end_size,
+                start_color: color,
+                end_color: [color[0] * 0.55, color[1] * 0.55, color[2] * 0.55, 0.0],
+                modules: vec![],
+                data_interfaces: vec![],
+            }],
+        }
+    }
+
+    pub fn preset_wood_splinters() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_WoodSplinters", [0.58, 0.30, 0.12, 0.95], 24, 1.2,
+            Vec3::new(0.0, 2.2, 0.0), Vec3::new(2.2, 1.8, 2.2),
+            Vec3::new(0.0, -9.81, 0.0), 0.3, 0.075, 0.018,
+        )
+    }
+
+    pub fn preset_stone_dust() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_StoneDust", [0.62, 0.60, 0.56, 0.55], 28, 1.4,
+            Vec3::new(0.0, 1.4, 0.0), Vec3::new(1.3, 0.8, 1.3),
+            Vec3::new(0.0, 0.25, 0.0), 1.25, 0.08, 0.42,
+        )
+    }
+
+    pub fn preset_glass_shatter() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_GlassShatter", [0.68, 0.88, 1.0, 0.88], 36, 0.95,
+            Vec3::new(0.0, 3.4, 0.0), Vec3::new(3.0, 2.0, 3.0),
+            Vec3::new(0.0, -9.81, 0.0), 0.18, 0.045, 0.008,
+        )
+    }
+
+    pub fn preset_mud_spray() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_MudSpray", [0.34, 0.20, 0.09, 0.85], 24, 0.8,
+            Vec3::new(0.0, 1.8, 0.0), Vec3::new(1.7, 1.2, 1.7),
+            Vec3::new(0.0, -9.81, 0.0), 0.7, 0.08, 0.025,
+        )
+    }
+
+    pub fn preset_snow_puff() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_SnowPuff", [0.82, 0.90, 1.0, 0.82], 26, 1.25,
+            Vec3::new(0.0, 1.3, 0.0), Vec3::new(1.4, 0.8, 1.4),
+            Vec3::new(0.0, 0.45, 0.0), 0.85, 0.07, 0.24,
+        )
+    }
+
+    pub fn preset_water_splash() -> Self {
+        Self::preset_material_impact(
+            "NS_Impact_WaterSplash", [0.36, 0.72, 0.95, 0.78], 32, 0.9,
+            Vec3::new(0.0, 2.4, 0.0), Vec3::new(2.0, 1.4, 2.0),
+            Vec3::new(0.0, -9.81, 0.0), 0.4, 0.055, 0.012,
+        )
+    }
+
     /// Preset: Looping Elemental Fire with Curl Noise + Embers + Sub-UV Smoke.
     pub fn preset_elemental_fire() -> Self {
         Self {
@@ -567,6 +655,12 @@ impl NiagaraSystemAsset {
             Self::preset_cave_sunbeam_dust(),
             Self::preset_metal_sparks(),
             Self::preset_blood_impact(),
+            Self::preset_wood_splinters(),
+            Self::preset_stone_dust(),
+            Self::preset_glass_shatter(),
+            Self::preset_mud_spray(),
+            Self::preset_snow_puff(),
+            Self::preset_water_splash(),
             Self::preset_elemental_fire(),
             Self::preset_weapon_ribbon_trail(),
         ]
@@ -615,7 +709,7 @@ impl Default for SurfaceVfxTable {
         rows.insert(
             "Wood".into(),
             VfxProfileEntry {
-                system_name: "NS_Impact_MetalSparks".into(),
+                system_name: "NS_Impact_WoodSplinters".into(),
                 scale: 0.85,
                 intensity: 0.9,
                 color_override: Some([0.65, 0.45, 0.24, 0.9]),
@@ -625,7 +719,7 @@ impl Default for SurfaceVfxTable {
         rows.insert(
             "Rock".into(),
             VfxProfileEntry {
-                system_name: "NS_Impact_MetalSparks".into(),
+                system_name: "NS_Impact_StoneDust".into(),
                 scale: 1.1,
                 intensity: 1.0,
                 color_override: Some([0.62, 0.60, 0.56, 0.9]),
@@ -635,11 +729,41 @@ impl Default for SurfaceVfxTable {
         rows.insert(
             "Glass".into(),
             VfxProfileEntry {
-                system_name: "NS_Impact_MetalSparks".into(),
+                system_name: "NS_Impact_GlassShatter".into(),
                 scale: 1.15,
                 intensity: 1.3,
                 color_override: Some([0.75, 0.92, 1.0, 0.9]),
                 audio_surface_hook: Some("glass".into()),
+            },
+        );
+        rows.insert(
+            "Mud".into(),
+            VfxProfileEntry {
+                system_name: "NS_Impact_MudSpray".into(),
+                scale: 1.0,
+                intensity: 1.0,
+                color_override: Some([0.75, 0.55, 0.34, 0.9]),
+                audio_surface_hook: Some("mud".into()),
+            },
+        );
+        rows.insert(
+            "Snow".into(),
+            VfxProfileEntry {
+                system_name: "NS_Impact_SnowPuff".into(),
+                scale: 1.0,
+                intensity: 0.9,
+                color_override: Some([0.9, 0.96, 1.0, 0.9]),
+                audio_surface_hook: Some("snow".into()),
+            },
+        );
+        rows.insert(
+            "Water".into(),
+            VfxProfileEntry {
+                system_name: "NS_Impact_WaterSplash".into(),
+                scale: 1.1,
+                intensity: 1.1,
+                color_override: Some([0.55, 0.82, 1.0, 0.82]),
+                audio_surface_hook: Some("water".into()),
             },
         );
         Self { rows }
