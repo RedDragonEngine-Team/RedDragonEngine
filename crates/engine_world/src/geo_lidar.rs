@@ -9,6 +9,7 @@ use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeoOrigin {
@@ -384,6 +385,138 @@ pub fn import_lidar_xyz_to_terrain(
     Ok((terrain, mesh))
 }
 
+/// Import LAS or LAZ point data into a bounded-memory height grid. Ground-class
+/// returns are preferred when present; files without ground labels fall back
+/// to all valid returns. Points are streamed in chunks, so import memory is
+/// proportional to the requested terrain resolution rather than scan size.
+pub fn import_las_laz_to_terrain(
+    name: impl Into<String>,
+    path: impl AsRef<Path>,
+    grid_res: usize,
+) -> anyhow::Result<(Terrain, MeshData)> {
+    let mut reader = las::Reader::from_path(path.as_ref())
+        .map_err(|error| anyhow::anyhow!("failed to open LAS/LAZ: {error}"))?;
+    let bounds = reader.header().bounds();
+    let (min_x, max_x, min_z, max_z) = (bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y);
+    if ![
+        min_x,
+        max_x,
+        min_z,
+        max_z,
+        bounds.min.z,
+        bounds.max.z,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
+        || max_x < min_x
+        || max_z < min_z
+        || [min_x, max_x, min_z, max_z]
+            .iter()
+            .any(|v| v.abs() > 1.0e9)
+        || [bounds.min.z, bounds.max.z]
+            .iter()
+            .any(|v| v.abs() > 1.0e6)
+    {
+        anyhow::bail!("LAS/LAZ contains invalid or unsupported coordinate bounds");
+    }
+
+    let res = grid_res.clamp(4, 512);
+    let span_x = (max_x - min_x).max(1.0);
+    let span_z = (max_z - min_z).max(1.0);
+    let cell_size = (span_x.max(span_z) / (res as f64 - 1.0)) as f32;
+    if !cell_size.is_finite() || cell_size <= 0.0 {
+        anyhow::bail!("LAS/LAZ bounds cannot be represented as a terrain grid");
+    }
+    let cell_count = res * res;
+    let (mut all_sum, mut all_count, mut ground_sum, mut ground_count) = (
+        vec![0.0_f64; cell_count],
+        vec![0_u64; cell_count],
+        vec![0.0_f64; cell_count],
+        vec![0_u64; cell_count],
+    );
+    let mut valid_points = 0_u64;
+    loop {
+        let chunk = reader
+            .read_points(65_536)
+            .map_err(|error| anyhow::anyhow!("failed while reading LAS/LAZ points: {error}"))?;
+        if chunk.is_empty() {
+            break;
+        }
+        for point in chunk.points() {
+            let point = point
+                .map_err(|error| anyhow::anyhow!("invalid LAS/LAZ point record: {error}"))?;
+            if !point.x.is_finite()
+                || !point.y.is_finite()
+                || !point.z.is_finite()
+                || point.z.abs() > 1.0e6
+            {
+                continue;
+            }
+            let gx = (((point.x - min_x) / span_x) * (res - 1) as f64)
+                .round()
+                .clamp(0.0, (res - 1) as f64) as usize;
+            let gz = (((point.y - min_z) / span_z) * (res - 1) as f64)
+                .round()
+                .clamp(0.0, (res - 1) as f64) as usize;
+            let index = gz * res + gx;
+            all_sum[index] += point.z;
+            all_count[index] += 1;
+            if point.classification == las::point::Classification::Ground {
+                ground_sum[index] += point.z;
+                ground_count[index] += 1;
+            }
+            valid_points += 1;
+        }
+    }
+    if valid_points == 0 {
+        anyhow::bail!("LAS/LAZ input contained no valid points");
+    }
+    let use_ground = ground_count.iter().any(|count| *count > 0);
+    let counts = if use_ground { &ground_count } else { &all_count };
+    let sums = if use_ground { &ground_sum } else { &all_sum };
+    let mut terrain = Terrain::new(name, res, res, cell_size);
+    for (index, (&sum, &count)) in sums.iter().zip(counts.iter()).enumerate() {
+        if count > 0 {
+            terrain.heights[index] = (sum / count as f64) as f32;
+        }
+    }
+
+    let mut nearest_source = vec![usize::MAX; cell_count];
+    let mut frontier = VecDeque::new();
+    for (index, count) in counts.iter().enumerate() {
+        if *count > 0 {
+            nearest_source[index] = index;
+            frontier.push_back(index);
+        }
+    }
+    while let Some(index) = frontier.pop_front() {
+        let x = index % res;
+        let z = index / res;
+        let neighbors = [
+            (x.checked_sub(1), Some(z)),
+            ((x + 1 < res).then_some(x + 1), Some(z)),
+            (Some(x), z.checked_sub(1)),
+            (Some(x), (z + 1 < res).then_some(z + 1)),
+        ];
+        for (nx, nz) in neighbors {
+            let (Some(nx), Some(nz)) = (nx, nz) else { continue };
+            let neighbor = nz * res + nx;
+            if nearest_source[neighbor] == usize::MAX {
+                nearest_source[neighbor] = nearest_source[index];
+                frontier.push_back(neighbor);
+            }
+        }
+    }
+    for index in 0..cell_count {
+        if counts[index] == 0 {
+            terrain.heights[index] = terrain.heights[nearest_source[index]];
+        }
+    }
+
+    let mesh = terrain.to_mesh();
+    Ok((terrain, mesh))
+}
+
 /// Sample Palermo GeoJSON snippet useful for instant demos & tests.
 pub fn sample_palermo_geojson() -> String {
     json!({
@@ -425,6 +558,64 @@ mod tests {
         let (terrain, mesh) = import_lidar_xyz_to_terrain("MontePellegrino", lidar, 8).unwrap();
         assert_eq!(terrain.width_verts, 8);
         assert!(mesh.triangle_count() > 0);
+    }
+
+    #[test]
+    fn las_import_streams_points_and_prefers_ground_classification() {
+        use las::{point::Classification, Builder, Point, Version, Writer};
+
+        for (extension, compressed) in [("las", false), ("laz", true)] {
+            let path = std::env::temp_dir().join(format!(
+                "red-dragon-lidar-{}-{}.{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+                extension
+            ));
+            let mut builder = Builder::from(Version::new(1, 2));
+            builder.point_format.is_compressed = compressed;
+            let header = builder.into_header().unwrap();
+            let mut writer = Writer::new(std::fs::File::create(&path).unwrap(), header).unwrap();
+            for (x, y, z) in [
+                (0.0, 0.0, 1.0),
+                (10.0, 0.0, 2.0),
+                (0.0, 10.0, 3.0),
+                (10.0, 10.0, 4.0),
+            ] {
+                writer
+                    .write_point(Point {
+                        x,
+                        y,
+                        z,
+                        classification: Classification::Ground,
+                        ..Default::default()
+                    })
+                    .unwrap();
+            }
+            writer
+                .write_point(Point {
+                    x: 5.0,
+                    y: 5.0,
+                    z: 120.0,
+                    classification: Classification::Building,
+                    ..Default::default()
+                })
+                .unwrap();
+            writer.close().unwrap();
+
+            let (terrain, mesh) = import_las_laz_to_terrain("ground-scan", &path, 4).unwrap();
+            let _ = std::fs::remove_file(path);
+            assert_eq!(terrain.width_verts, 4, "{extension}");
+            assert!(terrain
+                .heights
+                .iter()
+                .copied()
+                .fold(f32::NEG_INFINITY, f32::max)
+                < 10.0);
+            assert!(mesh.triangle_count() > 0);
+        }
     }
 
     #[test]

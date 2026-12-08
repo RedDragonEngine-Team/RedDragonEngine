@@ -51,6 +51,31 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId};
 
+fn sync_runtime_scene_colliders(
+    ctx: &EngineContext,
+    physics: &mut PhysicsWorld,
+    phase: &str,
+) -> engine_physics::CollisionValidationReport {
+    let report = {
+        let world = ctx.world.read();
+        let meshes = ctx.meshes.read();
+        let materials = ctx.materials.read();
+        physics.sync_world_static_colliders_with_materials(&world, &meshes, &materials)
+    };
+    ctx.logger.info(
+        "RuntimePhysics",
+        format!(
+            "Collider sync {phase}: checked {}, created {}, active {}, triangles {}, invalid transforms {}",
+            report.entities_checked,
+            report.missing_colliders_repaired,
+            report.colliders_active,
+            report.trimesh_triangles,
+            report.invalid_transforms
+        ),
+    );
+    report
+}
+
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(default)]
 struct GameRuntimeConfig {
@@ -414,6 +439,10 @@ impl StandaloneGame {
             );
         }
 
+        // Packaged levels need the same mesh/material collision registration as
+        // Play-in-Editor before BeginPlay scripts can issue physics operations.
+        sync_runtime_scene_colliders(&ctx, &mut physics, "before BeginPlay");
+
         // 3. Load Packaged Blueprints (game.blueprints.json) & Run BeginPlay
         let mut blueprints = BlueprintLibrary::default();
         let bp_path = base_dir.join("game.blueprints.json");
@@ -427,6 +456,8 @@ impl StandaloneGame {
                 ctx.logger.info("Runtime", format!("Loaded & started {} Blueprint(s)", blueprints.graphs.len()));
             }
         }
+        // Capture mesh actors spawned by BeginPlay without scanning the world per frame.
+        sync_runtime_scene_colliders(&ctx, &mut physics, "after BeginPlay");
 
         // 4. Load Packaged UMG HUD (game.ui.json) & Detect Survival Horror Template Inventory
         let mut hud = None;
@@ -1708,6 +1739,46 @@ impl ApplicationHandler for StandaloneGame {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod runtime_physics_tests {
+    use super::*;
+
+    #[test]
+    fn packaged_mesh_entities_receive_physics_colliders() {
+        let ctx = EngineContext::new();
+        let entity = ctx
+            .world
+            .write()
+            .spawn(Entity::new("PackagedBuilding").with_mesh("building_mesh", "stone"));
+        let vertex = |position| engine_core::mesh::Vertex {
+            position,
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.0, 0.0],
+            color: [1.0; 4],
+        };
+        ctx.meshes.write().insert(
+            "building_mesh".into(),
+            MeshData::new(
+                "building_mesh",
+                vec![
+                    vertex([-1.0, 0.0, -1.0]),
+                    vertex([1.0, 0.0, -1.0]),
+                    vertex([0.0, 2.0, 1.0]),
+                ],
+                vec![0, 1, 2],
+            ),
+        );
+
+        let mut physics = PhysicsWorld::default();
+        let first = sync_runtime_scene_colliders(&ctx, &mut physics, "test");
+        assert_eq!(first.missing_colliders_repaired, 1);
+        assert!(physics.has_body(entity));
+        let second = sync_runtime_scene_colliders(&ctx, &mut physics, "test repeat");
+        assert_eq!(second.missing_colliders_repaired, 0);
+        assert_eq!(second.colliders_active, first.colliders_active);
     }
 }
 

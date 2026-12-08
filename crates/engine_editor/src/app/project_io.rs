@@ -10,7 +10,9 @@ use engine_render::particles::NiagaraSystem;
 use engine_render::view_mode::RenderSettings;
 use engine_scripting::BlueprintGraph;
 use engine_ui::UiTree;
-use engine_world::geo_lidar::{import_geojson_city, import_lidar_xyz_to_terrain, GeoOrigin};
+use engine_world::geo_lidar::{
+    import_geojson_city, import_las_laz_to_terrain, import_lidar_xyz_to_terrain, GeoOrigin,
+};
 use engine_core::mesh::MeshData;
 use glam::{Quat, Vec3};
 use std::time::Instant;
@@ -1248,11 +1250,27 @@ impl EditorApp {
                 }
                 ImportedAssetKind::GeoLidar => {
                     let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
-                    if import_dialog::is_unsupported_lidar_extension(&ext) {
-                        let msg = format!("LiDAR '{}': formato .{} non supportato; sono supportati solo GeoJSON e XYZ testuale", fname, ext);
-                        self.ctx.logger.error("Import", &msg);
-                        self.import_dialog.history.push(msg.clone());
-                        last_summary = msg;
+                    if ext == "las" || ext == "laz" {
+                        match import_las_laz_to_terrain(&stem, &effective_path, 256) {
+                            Ok((terrain, mesh)) => {
+                                self.terrain = terrain;
+                                self.ctx.meshes.write().insert("terrain".into(), mesh);
+                                if let Some(renderer) = self.renderer.as_mut() {
+                                    renderer.invalidate_mesh("terrain");
+                                }
+                                ok_count += 1;
+                                let msg = format!("LiDAR .{} '{}' importato nel Terreno", ext, fname);
+                                self.ctx.logger.info("Import", &msg);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
+                            }
+                            Err(error) => {
+                                let msg = format!("LiDAR '{}': import fallito: {}", fname, error);
+                                self.ctx.logger.error("Import", &msg);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
+                            }
+                        }
                         continue;
                     }
                     match std::fs::read_to_string(&effective_path) {
@@ -1273,7 +1291,7 @@ impl EditorApp {
                                 }
                             }
                         }
-                        Ok(text) => match import_lidar_xyz_to_terrain(&stem, &text, 24) {
+                        Ok(text) => match import_lidar_xyz_to_terrain(&stem, &text, 256) {
                             Ok((t, lmesh)) => {
                                 self.terrain = t;
                                 self.ctx.meshes.write().insert("terrain".into(), lmesh);

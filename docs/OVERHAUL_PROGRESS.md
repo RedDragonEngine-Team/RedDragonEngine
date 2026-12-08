@@ -222,6 +222,32 @@ These are source locations, not certification that each feature works end to end
 - Visual verification on uneven project terrain and proper 2-wheel / bus axle
   suspension remain open. No private project scene or asset was committed.
 
+### LAS/LAZ terrain import
+
+- The editor can now open LAS and compressed LAZ files. Point records stream in
+  fixed chunks and aggregate directly into a resolution-bounded grid, keeping
+  import memory proportional to terrain resolution. Ground-classified samples
+  take precedence; scans without ground labels fall back to all valid returns.
+- Import rejects invalid or unsupported coordinate bounds, limits the grid to
+  512 by 512, fills unsampled cells from their nearest sampled cell, and emits
+  the terrain mesh. The `las` dependency is MIT licensed; LAZ compression is
+  enabled through its `laz` feature.
+- A generated LAS and a generated compressed LAZ fixture both pass through the
+  importer test, including ground-over-building filtering. `cargo check
+  -p engine_editor` passes. CRS metadata and georeferenced placement remain open;
+  this path rasterizes the file's horizontal extent like the existing XYZ path.
+
+### Packaged-level physics registration
+
+- The standalone runtime now synchronizes loaded scene meshes into Rapier using
+  the same material-aware collider builder as the editor. It runs once before
+  Blueprint `BeginPlay` and again after it to pick up mesh entities spawned by
+  startup scripts; the existing sync is idempotent for already registered
+  bodies. A runtime test verifies registration and duplicate-free repeated sync.
+- Actors created later during gameplay still need an explicit incremental spawn
+  hook. Physics behavior and material audio in a real packaged Palermo level
+  remain unverified interactively.
+
 ## Open gates
 
 1. Complete repository-wide audit and record source-backed findings; distinguish

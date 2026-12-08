@@ -54,6 +54,13 @@ trasferisce le impostazioni al profilo SI. Le collisioni Rapier pubblicano ora
 entità e inviano `physics.fracture` quando la classificazione è shatter. I due
 hook di report/frattura sono inoltrati anche ai Blueprint tramite Event On Hook.
 
+La registrazione dei collider dei livelli packaged è stata collegata anche al
+runtime standalone: una sync material-aware avviene prima e dopo Blueprint
+`BeginPlay`, includendo gli attori con mesh creati all'avvio senza scansioni per
+frame. Il test di runtime controlla la prima registrazione e l'idempotenza della
+sync. Gli spawn successivi a `BeginPlay` richiedono ancora un hook incrementale,
+e un playtest packaged con impatti/audio/VFX resta da verificare.
+
 ## Verifica di questa tranche
 
 - Test mirati dei profili aggiunti e della sweep veicolo contro un muro:
