@@ -866,6 +866,11 @@ impl EditorApp {
                     ctrl_menu.name = "BP_MainMenuController".into();
                     self.blueprints.write().insert(ctrl_menu);
                 }
+                if !self.blueprints.read().graphs.contains_key("BP_MainMenuController") {
+                    let mut ctrl_menu = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                    ctrl_menu.name = "BP_MainMenuController".into();
+                    self.blueprints.write().insert(ctrl_menu);
+                }
                 // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
                 // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
                 if manifest.name.eq_ignore_ascii_case("Horror_Game") {
@@ -912,21 +917,34 @@ impl EditorApp {
                                 let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &updated_json);
                             }
                         }
+                        let bp_dir = manifest.saved_dir().join("blueprints");
+                        let _ = std::fs::create_dir_all(&bp_dir);
+                        let persist_bp = |bp: &engine_scripting::BlueprintGraph| {
+                            if let Ok(js) = serde_json::to_string_pretty(bp) {
+                                let _ = write_atomic_str(&bp_dir.join(format!("{}.bp.json", bp.name)), &js);
+                            }
+                        };
                         if !self.blueprints.read().graphs.contains_key("BP_Level_HotelRoom204") {
-                            self.blueprints
-                                .write()
-                                .insert(crate::templates::hotel_room::make_hotel_room_level_blueprint());
+                            let lb = crate::templates::hotel_room::make_hotel_room_level_blueprint();
+                            persist_bp(&lb);
+                            self.blueprints.write().insert(lb);
                         }
                         if !self.blueprints.read().graphs.contains_key("BP_MainMenu") {
-                            self.blueprints
-                                .write()
-                                .insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
+                            let mm_bp = crate::app::horror_main_menu::make_bp_main_menu_actor();
+                            persist_bp(&mm_bp);
+                            self.blueprints.write().insert(mm_bp);
                         }
-                        let main_menu_map = manifest.content_dir().join("Maps").join("MainMenu.scene.json");
-                        if !main_menu_map.is_file() {
+                        if let Some(ctrl) = self.blueprints.read().graphs.get("BP_MainMenuController") {
+                            if !bp_dir.join("BP_MainMenuController.bp.json").is_file() {
+                                persist_bp(ctrl);
+                            }
+                        }
+                        // Ensure `MainMenu.scene.json` exists in `Content/SurvivalHorror/Maps/` (right next to `HotelRoom_204.scene.json`!)
+                        let sh_main_menu = manifest.content_dir().join("SurvivalHorror").join("Maps").join("MainMenu.scene.json");
+                        if !sh_main_menu.is_file() {
                             let mm_world = crate::app::horror_main_menu::build_main_menu_level_world();
                             if let Ok(mm_json) = serde_json::to_string_pretty(&mm_world) {
-                                let _ = write_atomic_str(&main_menu_map, &mm_json);
+                                let _ = write_atomic_str(&sh_main_menu, &mm_json);
                             }
                         }
                     }

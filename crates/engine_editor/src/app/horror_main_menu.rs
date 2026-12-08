@@ -1720,26 +1720,29 @@ impl crate::EditorApp {
         if let Some(s) = bp_start {
             return s;
         }
-        // Discover real gameplay `.scene.json` maps in this project's Content/Maps/ (excluding MainMenu!)
-        let maps_dir = self.current_project.content_dir().join("Maps");
-        if let Ok(rd) = std::fs::read_dir(&maps_dir) {
-            let mut candidates: Vec<String> = rd
-                .flatten()
-                .filter_map(|e| {
+        // Discover real gameplay `.scene.json` maps in `Content/SurvivalHorror/Maps/` and `Content/Maps/` (excluding MainMenu!)
+        let mut candidates: Vec<String> = Vec::new();
+        for maps_dir in [
+            self.current_project.content_dir().join("SurvivalHorror").join("Maps"),
+            self.current_project.content_dir().join("Maps"),
+        ] {
+            if let Ok(rd) = std::fs::read_dir(&maps_dir) {
+                for e in rd.flatten() {
                     let fname = e.file_name().to_string_lossy().to_string();
-                    fname
-                        .strip_suffix(".scene.json")
-                        .map(|stem| stem.to_string())
-                        .filter(|stem| is_valid_dest(stem))
-                })
-                .collect();
-            candidates.sort();
-            if let Some(hotel) = candidates.iter().find(|c| c.eq_ignore_ascii_case("HotelRoom_204")) {
-                return hotel.clone();
+                    if let Some(stem) = fname.strip_suffix(".scene.json") {
+                        if is_valid_dest(stem) && !candidates.iter().any(|c| c.eq_ignore_ascii_case(stem)) {
+                            candidates.push(stem.to_string());
+                        }
+                    }
+                }
             }
-            if let Some(first) = candidates.into_iter().next() {
-                return first;
-            }
+        }
+        candidates.sort();
+        if let Some(hotel) = candidates.iter().find(|c| c.eq_ignore_ascii_case("HotelRoom_204")) {
+            return hotel.clone();
+        }
+        if let Some(first) = candidates.into_iter().next() {
+            return first;
         }
         self.ctx.world.read().level_name.clone()
     }
@@ -1823,6 +1826,10 @@ impl crate::EditorApp {
                         &target_map,
                     )
                     .or_else(|| {
+                        let sh = content_dir.join("SurvivalHorror").join("Maps").join(format!("{}.scene.json", target_map));
+                        if sh.is_file() {
+                            return Some(sh);
+                        }
                         let direct = content_dir.join("Maps").join(format!("{}.scene.json", target_map));
                         direct.is_file().then_some(direct)
                     });
