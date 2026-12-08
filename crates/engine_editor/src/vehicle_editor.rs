@@ -7,9 +7,7 @@
 use engine_assets::ddc::BinaryPackage;
 use engine_core::mesh::MeshData;
 use engine_core::surface_material::{AutomotiveFinishKind, AutomotivePaintProfile};
-use engine_gameplay::vehicle::{
-    step_vehicle_physics, DrivingProfile, VehicleInput, VehicleState,
-};
+use engine_gameplay::vehicle::{step_vehicle_physics, DrivingProfile, SeatKind, VehicleInput, VehicleKind, VehicleState};
 use engine_gameplay::vehicle_hierarchy::{
     HighFidelityVehiclePrefab, IndicatorLightMode, InteriorStreamingLod, VehiclePartCategory,
 };
@@ -18,7 +16,9 @@ use engine_physics::material_physics::{
 };
 use engine_physics::materials::{MaterialInteractionMatrix, MaterialKind, PhysicalMaterial};
 use engine_world::geometry_kernel::LoftStation;
-use engine_world::vehicle_mesh_builder::{synthesize_curved_assembly_mesh, SubPartMeshDesc};
+use engine_world::vehicle_mesh_builder::{
+    synthesize_curved_assembly_mesh, SubPartArticulation, SubPartMeshDesc, SubPartShape,
+};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +117,7 @@ pub fn build_prefab_mesh(
 
     let pbr = prefab.paint.evaluate_pbr(0.8);
     let visible = prefab.visible_parts_for_interior_lod();
-    let subparts: Vec<SubPartMeshDesc> = visible
+    let mut subparts: Vec<SubPartMeshDesc> = visible
         .into_iter()
         .map(|p| {
             let color = match p.category {
@@ -140,9 +140,35 @@ pub fn build_prefab_mesh(
                 bevel: !matches!(p.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
                 is_wheel: p.category == VehiclePartCategory::WheelTire,
                 is_ring: matches!(p.category, VehiclePartCategory::SteeringWheel | VehiclePartCategory::BrakeDisc),
+                shape: match p.category {
+                    VehiclePartCategory::Seat => SubPartShape::Seat,
+                    VehiclePartCategory::Handrail => SubPartShape::HandrailFrame,
+                    _ => SubPartShape::Box,
+                },
+                articulation: p.articulation.as_ref().map(|art| SubPartArticulation {
+                    axis: art.axis,
+                    pivot: articulation_pivot(p),
+                    angle_deg: art.current_deg,
+                }),
             }
         })
         .collect();
+
+    // Generate cabin seats from the bus passenger seat anchors.
+    if prefab.base.spec.kind == VehicleKind::UrbanBus && lod <= 2 {
+        for seat in prefab.base.seats.iter().filter(|seat| seat.kind == SeatKind::Passenger) {
+            subparts.push(SubPartMeshDesc {
+                local_offset: seat.local_pos,
+                dimensions: [0.48, 0.64, 0.44],
+                color: [0.16, 0.20, 0.25, 1.0],
+                bevel: true,
+                is_wheel: false,
+                is_ring: false,
+                shape: SubPartShape::Seat,
+                articulation: None,
+            });
+        }
+    }
 
     synthesize_curved_assembly_mesh(
         &prefab.base.id,
@@ -152,6 +178,30 @@ pub fn build_prefab_mesh(
         lod,
         xray_hide_coachwork,
     )
+}
+
+fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
+    let axis = part
+        .articulation
+        .as_ref()
+        .map(|art| glam::Vec3::from_array(art.axis).normalize_or_zero())
+        .unwrap_or(glam::Vec3::ZERO);
+    let dimensions = glam::Vec3::from_array(part.dimensions);
+    let hinge_axis = (0..3)
+        .filter(|&i| axis[i].abs() < 0.5)
+        .max_by(|&a, &b| dimensions[a].total_cmp(&dimensions[b]));
+    let Some(hinge_axis) = hinge_axis else {
+        return [0.0; 3];
+    };
+    let sign = match part.category {
+        VehiclePartCategory::Hood => -1.0,
+        VehiclePartCategory::Mirror => part.local_offset[0].signum(),
+        VehiclePartCategory::FoldingStem => -1.0,
+        _ => 1.0,
+    };
+    let mut pivot = [0.0; 3];
+    pivot[hinge_axis] = dimensions[hinge_axis].max(0.0) * 0.5 * sign;
+    pivot
 }
 
 /// Writes the 4 deliverable `.json` prefabs and pre-cooked multi-LOD `.rpak` packages into `assets_dir`.
@@ -194,6 +244,8 @@ impl VehicleEditorState {
         if !self.open {
             return;
         }
+        let articulation_dt = ctx.input(|input| input.unstable_dt).clamp(0.0, 0.1);
+        self.prefab.step_articulations(articulation_dt);
         if !self.library_cooked {
             let dir = Path::new("assets/vehicles");
             if let Ok(cnt) = cook_vehicle_asset_library(dir) {

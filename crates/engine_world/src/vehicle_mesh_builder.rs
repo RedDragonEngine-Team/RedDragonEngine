@@ -8,7 +8,7 @@ use crate::geometry_kernel::{
     loft_superellipse_body, revolve_profile_x, EditableMesh, LoftStation,
 };
 use engine_core::mesh::{MeshData, Vertex};
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 #[derive(Debug, Clone)]
 pub struct SubPartMeshDesc {
@@ -18,6 +18,23 @@ pub struct SubPartMeshDesc {
     pub bevel: bool,
     pub is_wheel: bool,
     pub is_ring: bool, // steering wheel / brake disc
+    pub shape: SubPartShape,
+    pub articulation: Option<SubPartArticulation>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SubPartArticulation {
+    pub axis: [f32; 3],
+    /// Hinge location in the part's local coordinates, relative to its center.
+    pub pivot: [f32; 3],
+    pub angle_deg: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubPartShape {
+    Box,
+    Seat,
+    HandrailFrame,
 }
 
 fn append_mesh(
@@ -37,6 +54,152 @@ fn append_mesh(
     for &i in &src.indices {
         dst_idx.push(base + i);
     }
+}
+
+fn append_colored_box(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    center: [f32; 3],
+    dimensions: [f32; 3],
+    color: [f32; 4],
+    bevel: bool,
+    lod_level: u8,
+) {
+    let mut em = EditableMesh::unit_cube("part", Vec3::from_array(dimensions));
+    if bevel && lod_level <= 1 {
+        em.bevel_face(5, 0.08, 0.03);
+        if lod_level == 0 {
+            em.subdivide();
+        }
+    }
+    let mut md = em.to_runtime_mesh();
+    for v in &mut md.vertices {
+        v.color = color;
+    }
+    append_mesh(verts, indices, &md, center);
+}
+
+fn append_tube_between(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+    radial_segments: usize,
+    color: [f32; 4],
+) {
+    let axis = (end - start).normalize_or_zero();
+    if axis.length_squared() < 0.5 || !radius.is_finite() || radius <= 0.0 {
+        return;
+    }
+    let reference = if axis.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+    let tangent = axis.cross(reference).normalize_or_zero();
+    let bitangent = axis.cross(tangent).normalize_or_zero();
+    let segments = radial_segments.clamp(5, 12);
+    let base = verts.len() as u32;
+    for (ring, point) in [start, end].into_iter().enumerate() {
+        for i in 0..segments {
+            let angle = std::f32::consts::TAU * i as f32 / segments as f32;
+            let normal = tangent * angle.cos() + bitangent * angle.sin();
+            verts.push(Vertex {
+                position: (point + normal * radius).to_array(),
+                normal: normal.to_array(),
+                uv: [i as f32 / segments as f32, ring as f32],
+                color,
+            });
+        }
+    }
+    for i in 0..segments as u32 {
+        let next = (i + 1) % segments as u32;
+        let a = base + i;
+        let b = base + next;
+        let c = base + segments as u32 + i;
+        let d = base + segments as u32 + next;
+        indices.extend_from_slice(&[a, b, c, b, d, c]);
+    }
+}
+
+fn append_handrail_frame(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    center: [f32; 3],
+    dimensions: [f32; 3],
+    color: [f32; 4],
+    lod_level: u8,
+) {
+    let center = Vec3::from_array(center);
+    let [width, height, length] = dimensions.map(|v| v.max(0.1));
+    let side_x = width * 0.42;
+    let low_y = -height * 0.40;
+    let high_y = height * 0.38;
+    let z0 = -length * 0.46;
+    let z1 = length * 0.46;
+    let radius = (width.min(height) * 0.018).clamp(0.012, 0.045);
+    let segments = if lod_level == 0 { 10 } else { 7 };
+    for side in [-side_x, side_x] {
+        for y in [height * 0.10, high_y] {
+            append_tube_between(
+                verts,
+                indices,
+                center + Vec3::new(side, y, z0),
+                center + Vec3::new(side, y, z1),
+                radius,
+                segments,
+                color,
+            );
+        }
+        let post_count = (length / 1.25).ceil().clamp(2.0, 12.0) as usize;
+        for post in 0..=post_count {
+            let t = post as f32 / post_count as f32;
+            let z = z0 + (z1 - z0) * t;
+            append_tube_between(
+                verts,
+                indices,
+                center + Vec3::new(side, low_y, z),
+                center + Vec3::new(side, high_y, z),
+                radius,
+                segments,
+                color,
+            );
+        }
+    }
+}
+
+fn append_seat_mesh(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    center: [f32; 3],
+    dimensions: [f32; 3],
+    color: [f32; 4],
+    lod_level: u8,
+) {
+    let [width, height, depth] = dimensions.map(|v| v.max(0.08));
+    append_colored_box(
+        verts,
+        indices,
+        [
+            center[0],
+            center[1] - height * 0.30,
+            center[2] + depth * 0.08,
+        ],
+        [width, height * 0.22, depth],
+        color,
+        true,
+        lod_level,
+    );
+    append_colored_box(
+        verts,
+        indices,
+        [
+            center[0],
+            center[1] + height * 0.06,
+            center[2] - depth * 0.38,
+        ],
+        [width, height * 0.68, depth * 0.22],
+        color,
+        true,
+        lod_level,
+    );
 }
 
 /// Adds a lightweight alloy rim, hub and five spokes to a tire mesh. The wheel
@@ -197,6 +360,8 @@ pub fn synthesize_curved_assembly_mesh(
     }
 
     for part in subparts {
+        let mut part_verts = Vec::new();
+        let mut part_indices = Vec::new();
         if part.is_wheel {
             let r = (part.dimensions[1] * 0.5).max(0.05);
             let hw = (part.dimensions[0] * 0.5).max(0.02);
@@ -212,12 +377,12 @@ pub fn synthesize_curved_assembly_mesh(
                 (r * 0.35, hw * 0.85),
             ];
             let wheel_mesh = revolve_profile_x("wheel", &profile, wheel_segs, [0.0; 3], part.color);
-            append_mesh(&mut verts, &mut indices, &wheel_mesh, part.local_offset);
+            append_mesh(&mut part_verts, &mut part_indices, &wheel_mesh, [0.0; 3]);
             if lod_level <= 2 {
                 append_wheel_rim(
-                    &mut verts,
-                    &mut indices,
-                    part.local_offset,
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
                     r,
                     hw,
                     wheel_segs / 2,
@@ -234,21 +399,57 @@ pub fn synthesize_curved_assembly_mesh(
             ];
             let ring_mesh =
                 revolve_profile_x("ring", &profile, wheel_segs.max(12), [0.0; 3], part.color);
-            append_mesh(&mut verts, &mut indices, &ring_mesh, part.local_offset);
+            append_mesh(&mut part_verts, &mut part_indices, &ring_mesh, [0.0; 3]);
         } else {
-            let mut em = EditableMesh::unit_cube("part", Vec3::from_array(part.dimensions));
-            if part.bevel && lod_level <= 1 {
-                em.bevel_face(5, 0.08, 0.03);
-                if lod_level == 0 {
-                    em.subdivide();
-                }
+            match part.shape {
+                SubPartShape::Box => append_colored_box(
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
+                    part.dimensions,
+                    part.color,
+                    part.bevel,
+                    lod_level,
+                ),
+                SubPartShape::Seat => append_seat_mesh(
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
+                    part.dimensions,
+                    part.color,
+                    lod_level,
+                ),
+                SubPartShape::HandrailFrame => append_handrail_frame(
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
+                    part.dimensions,
+                    part.color,
+                    lod_level,
+                ),
             }
-            let mut md = em.to_runtime_mesh();
-            for v in &mut md.vertices {
-                v.color = part.color;
-            }
-            append_mesh(&mut verts, &mut indices, &md, part.local_offset);
         }
+
+        let base = verts.len() as u32;
+        let transform = part.articulation.and_then(|art| {
+            let axis = Vec3::from_array(art.axis).normalize_or_zero();
+            (axis.length_squared() > 0.5 && art.angle_deg.is_finite())
+                .then(|| (Quat::from_axis_angle(axis, art.angle_deg.to_radians()), Vec3::from_array(art.pivot)))
+        });
+        for mut vertex in part_verts {
+            let local = Vec3::from_array(vertex.position);
+            let position = if let Some((rotation, pivot)) = transform {
+                pivot + rotation * (local - pivot)
+            } else {
+                local
+            };
+            vertex.position = (position + Vec3::from_array(part.local_offset)).to_array();
+            if let Some((rotation, _)) = transform {
+                vertex.normal = (rotation * Vec3::from_array(vertex.normal)).normalize_or_zero().to_array();
+            }
+            verts.push(vertex);
+        }
+        indices.extend(part_indices.into_iter().map(|index| base + index));
     }
 
     MeshData::new(name, verts, indices)
@@ -257,6 +458,34 @@ pub fn synthesize_curved_assembly_mesh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn articulated_part_rotates_around_its_local_hinge_pivot() {
+        let part = SubPartMeshDesc {
+            local_offset: [2.0, 0.0, 0.0],
+            dimensions: [2.0, 1.0, 0.2],
+            color: [1.0; 4],
+            bevel: false,
+            is_wheel: false,
+            is_ring: false,
+            shape: SubPartShape::Box,
+            articulation: Some(SubPartArticulation {
+                axis: [0.0, 1.0, 0.0],
+                pivot: [-1.0, 0.0, 0.0],
+                angle_deg: 90.0,
+            }),
+        };
+        let mesh = synthesize_curved_assembly_mesh("hinged", &[], [0.0; 4], &[part], 4, true);
+        let min = mesh.vertices.iter().fold(Vec3::splat(f32::INFINITY), |acc, v| {
+            acc.min(Vec3::from_array(v.position))
+        });
+        let max = mesh.vertices.iter().fold(Vec3::splat(f32::NEG_INFINITY), |acc, v| {
+            acc.max(Vec3::from_array(v.position))
+        });
+        let center = (min + max) * 0.5;
+        assert!((center.x - 1.0).abs() < 1e-4, "rotated box center x: {center:?}");
+        assert!((center.z + 1.0).abs() < 1e-4, "rotated box center z: {center:?}");
+    }
 
     #[test]
     fn test_multi_lod_curved_assembly_synthesis_and_xray() {
@@ -291,6 +520,8 @@ mod tests {
                 bevel: false,
                 is_wheel: true,
                 is_ring: false,
+                shape: SubPartShape::Box,
+                articulation: None,
             },
             SubPartMeshDesc {
                 local_offset: [-0.38, 0.58, 0.1],
@@ -299,6 +530,8 @@ mod tests {
                 bevel: true,
                 is_wheel: false,
                 is_ring: false,
+                shape: SubPartShape::Box,
+                articulation: None,
             },
         ];
 
@@ -360,6 +593,67 @@ mod tests {
         assert!(
             lod2.indices.len() > lod3.indices.len(),
             "rim detail should be removed at distant LODs"
+        );
+    }
+
+    #[test]
+    fn handrails_and_seats_generate_usable_interior_geometry() {
+        let frame = synthesize_curved_assembly_mesh(
+            "bus_handrail",
+            &[],
+            [0.2, 0.2, 0.2, 1.0],
+            &[SubPartMeshDesc {
+                local_offset: [0.0, 1.65, 0.0],
+                dimensions: [1.65, 2.1, 9.2],
+                color: [0.68, 0.70, 0.73, 1.0],
+                bevel: false,
+                is_wheel: false,
+                is_ring: false,
+                shape: SubPartShape::HandrailFrame,
+                articulation: None,
+            }],
+            1,
+            false,
+        );
+        assert!(
+            frame.indices.len() > 900,
+            "handrail should be a multi-bar frame, not one block"
+        );
+        let min_x = frame
+            .vertices
+            .iter()
+            .map(|v| v.position[0])
+            .fold(f32::INFINITY, f32::min);
+        let max_x = frame
+            .vertices
+            .iter()
+            .map(|v| v.position[0])
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            max_x - min_x < 1.6,
+            "frame posts must leave the cabin center open"
+        );
+
+        let seat = synthesize_curved_assembly_mesh(
+            "bus_seat",
+            &[],
+            [0.2, 0.2, 0.2, 1.0],
+            &[SubPartMeshDesc {
+                local_offset: [0.88, 0.95, 2.4],
+                dimensions: [0.48, 0.64, 0.44],
+                color: [0.16, 0.20, 0.25, 1.0],
+                bevel: true,
+                is_wheel: false,
+                is_ring: false,
+                shape: SubPartShape::Seat,
+                articulation: None,
+            }],
+            0,
+            false,
+        );
+        assert!(
+            seat.indices.len() > 36,
+            "seat should have separate cushion and backrest meshes"
         );
     }
 }

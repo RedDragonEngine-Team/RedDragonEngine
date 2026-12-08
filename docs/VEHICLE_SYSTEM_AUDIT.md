@@ -47,8 +47,17 @@ preset were aligned to the measured 2.67 m span.
 
 - Physics derives wheelbase from finite wheel-anchor positions and the steering
   axle, so vehicles with different wheel layouts use their configured geometry.
+- Configurable forward and reverse speed limits now cap the physics solver per
+  vehicle class; old serialized `VehicleConfig` data receives safe defaults.
 - Configurations without a valid axle span safely retain a 2.65 m fallback.
 - Added validation coverage for automobile, bus, scooter and empty wheel layouts.
+- Added an allocation-free wheel animation update that derives spin from traveled
+  distance and steering angle from the vehicle state, using each configured
+  wheel radius and steerable flag.
+- Added a suspension step that accepts per-wheel ground compression samples and
+  applies spring and damper forces to sprung vertical motion. The existing
+  no-sample API remains stable on flat ground; the physics/runtime caller must
+  supply raycast compression values to get dynamic terrain response.
 - All nine gameplay vehicle presets now place their wheel anchors to match the
   configured wheelbase; the three-wheeler's rear axle and the Sedan's declared
   wheelbase were corrected as part of this alignment.
@@ -56,6 +65,13 @@ preset were aligned to the measured 2.67 m span.
   capped hubs to wheel meshes at LOD 0–2; it omits that detail at LOD 3–4. This
   applies to all vehicle prefabs using the builder. The LOD test verifies the
   added material geometry and its removal at distant LODs.
+- The urban bus mesh now synthesizes passenger seats from its seat anchors and
+  renders its handrail as a thin multi-bar frame rather than a cabin-wide block.
+- PIE camera cycling now uses the selected vehicle's camera sockets, including
+  socket position, look direction, FOV, exterior collision handling and a chase
+  fallback. The vehicle editor preview now advances articulated parts with the
+  real UI frame delta and rotates their generated submesh around a derived local
+  hinge pivot; this has not yet been connected to gameplay runtime rendering.
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 
@@ -64,28 +80,59 @@ preset were aligned to the measured 2.67 m span.
 The geometry-level before/after comparison is deterministic: default car 2.65 m,
 bus 5.85 m and scooter 0.86 m both before and after, while the physics value
 now matches each geometry instead of remaining 2.65 m. The wheelbase calculation
-uses iterator folds and does not allocate per simulation step.
+uses one iterator fold and does not allocate per simulation step.
 
 Verification run: `cargo test -p engine_physics -p engine_gameplay -p
 engine_world` completed successfully (31 physics, 60 gameplay and 46 world
 tests). The focused seat-entry test and wheelbase test also passed.
-The focused procedural mesh LOD test passed after adding wheel details, and the
-full `cargo test --workspace` suite passed after all changes.
+The focused procedural mesh tests passed for LODs, handrails and seats. Targeted
+tests also passed for wheel animation, configured speed limits, suspension
+compression, prefab cameras, and articulated opening/closing. The full
+`cargo test --workspace` suite passed.
 
-Runtime FPS, p95/p99 frame time, draw calls, visible triangles, VRAM, load time,
-physics cost and animation cost have not been benchmarked. This repository state
-does not provide a captured baseline scene or a repeatable vehicle benchmark
-run, so no runtime performance improvement is claimed. Visual quality also
-requires rendering the assets in the editor; this audit did not fabricate
-screenshots or claim an unobserved visual improvement.
+### Vehicle physics benchmark
+
+`engine-cli bench-physics` was run in Release mode on Windows 11 Home with an
+Intel Core i7-8700K. The historical baseline was built from commit `d39a089`;
+the current build includes the geometry-derived wheelbase and sampled-suspension
+path. Seven runs were made for each build. The existing 20-vehicle × 60-step
+car workload measured a median of 0.0961 ms before and 0.1127 ms after (+17.3%,
+about 13.8 ns per simulated vehicle step). The absolute cost remains below
+0.12 ms for 1,200 vehicle steps, but this is a measured regression and should
+be revisited before increasing traffic counts.
+
+The new four-class workload runs 100 vehicles × 600 steps per class, with wheel
+compression samples. Medians of seven runs for the 100-vehicle step were:
+
+| Class | Wheelbase | p50 ms | p95 ms | p99 ms | 600-step batch ms |
+|---|---:|---:|---:|---:|---:|
+| Automobile | 2.67 m | 0.0191 | 0.0256 | 0.0346 | 11.18 |
+| Urban bus | 5.85 m | 0.0154 | 0.0234 | 0.0323 | 9.31 |
+| Motorcycle | 1.44 m | 0.0104 | 0.0198 | 0.0319 | 8.50 |
+| Electric scooter | 0.86 m | 0.0105 | 0.0217 | 0.0281 | 8.45 |
+
+These are physics-only measurements. They do not include rendering, asset load,
+GPU, memory, or animation-transform costs.
+
+Runtime FPS/frame time, draw calls, visible triangles, VRAM, asset load time,
+and animation-transform cost have not been benchmarked. Visual quality still
+needs editor screenshots and an interactive review; this report does not claim
+an unobserved visual result.
 
 ## Remaining work
 
+- Reduce the measured 17.3% physics microbenchmark regression while retaining
+  geometry-correct steering and validate with repeated Release measurements.
 - Run a repeatable in-engine visual and performance capture for all four assets.
-- Verify runtime wheel mesh rotation, suspension travel, vehicle collision,
+- Wire per-wheel ground raycasts into the runtime suspension API and verify
+  suspension travel on uneven terrain.
+- Connect the wheel animation state to render transforms and verify wheel mesh
+  rotation in the runtime; the reusable update API is now available.
+- Verify vehicle collision,
   entry/exit placement and camera collision in an interactive scene.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
-  current articulation metadata alone does not establish collision-free motion.
+  preview hinges are currently inferred from part dimensions/category and need
+  authored pivot metadata plus collision-clearance validation.
 - Capture frame time, draw-call, triangle, VRAM and physics metrics for near,
   medium and distant vehicle LODs.
 - Extend the JSON asset workflow and presets when additional vehicle categories

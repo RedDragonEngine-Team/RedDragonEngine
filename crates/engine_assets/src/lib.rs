@@ -45,7 +45,7 @@ pub fn classify_asset_path(path: &Path) -> ImportedAssetKind {
         "glb" | "gltf" | "fbx" | "obj" | "stl" => ImportedAssetKind::Model3D,
         "png" | "jpg" | "jpeg" | "tga" | "bmp" | "hdr" | "webp" => ImportedAssetKind::TexturePbr,
         "wav" | "ogg" | "mp3" | "flac" => ImportedAssetKind::Audio,
-        "geojson" | "xyz" | "las" => ImportedAssetKind::GeoLidar,
+        "geojson" | "xyz" | "las" | "laz" => ImportedAssetKind::GeoLidar,
         _ => ImportedAssetKind::Unknown,
     }
 }
@@ -732,6 +732,8 @@ mod tests {
         assert_eq!(classify_asset_path(Path::new("albedo.png")), ImportedAssetKind::TexturePbr);
         assert_eq!(classify_asset_path(Path::new("footstep.wav")), ImportedAssetKind::Audio);
         assert_eq!(classify_asset_path(Path::new("palermo.geojson")), ImportedAssetKind::GeoLidar);
+        assert_eq!(classify_asset_path(Path::new("survey.las")), ImportedAssetKind::GeoLidar);
+        assert_eq!(classify_asset_path(Path::new("survey.laz")), ImportedAssetKind::GeoLidar);
 
         let mut bundle = ImportedAssetBundle {
             source_path: "test.obj".into(),

@@ -251,6 +251,34 @@ pub struct WheelState {
     pub slip_ratio: f32,
     pub surface_friction: f32,
     pub spin_angle: f32,
+    #[serde(default)]
+    pub steer_angle_rad: f32,
+}
+
+/// Updates the visual state for each wheel without allocating. The caller owns
+/// wheel state storage so it can keep animation data beside its render entities.
+/// Wheel arrays must follow the same order as `asset.wheels`.
+pub fn update_vehicle_wheel_animation(
+    asset: &VehicleAsset,
+    state: &VehicleState,
+    wheel_states: &mut [WheelState],
+    dt: f32,
+) {
+    if !dt.is_finite() || dt <= 0.0 || !state.forward_speed.is_finite() {
+        return;
+    }
+    let dt = dt.min(0.1);
+    let steer = if state.steer_angle.is_finite() {
+        state.steer_angle
+    } else {
+        0.0
+    };
+    for (spec, wheel) in asset.wheels.iter().zip(wheel_states.iter_mut()) {
+        let radius = spec.radius.max(0.05);
+        wheel.spin_angle = (wheel.spin_angle - state.forward_speed * dt / radius)
+            .rem_euclid(std::f32::consts::TAU);
+        wheel.steer_angle_rad = if spec.steerable { steer } else { 0.0 };
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1012,6 +1040,26 @@ mod tests {
             assert!(
                 (span - expected).abs() < 1e-4,
                 "{kind:?} wheel anchors span {span:.2} m but spec declares {expected:.2} m"
+            );
+        }
+    }
+
+    #[test]
+    fn wheel_animation_tracks_rolling_distance_and_front_steering() {
+        let asset = VehicleAsset::from_preset("car", VehicleKind::Sedan);
+        let mut state = VehicleState::default();
+        state.forward_speed = 8.0;
+        state.steer_angle = 0.4;
+        let mut wheels = vec![WheelState::default(); asset.wheels.len()];
+
+        update_vehicle_wheel_animation(&asset, &state, &mut wheels, 1.0 / 60.0);
+
+        for (spec, wheel) in asset.wheels.iter().zip(wheels.iter()) {
+            let expected_spin = (-(8.0 / spec.radius) / 60.0).rem_euclid(std::f32::consts::TAU);
+            assert!((wheel.spin_angle - expected_spin).abs() < 1e-5);
+            assert_eq!(
+                wheel.steer_angle_rad,
+                if spec.steerable { 0.4 } else { 0.0 }
             );
         }
     }
