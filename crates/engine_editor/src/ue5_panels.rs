@@ -1039,11 +1039,36 @@ pub fn draw_modular_panel_header(
     pop_out_os
 }
 
-/// Smooth cubic-eased window open animation (`0.0 -> 1.0` over 220ms) for modern UE5 fade-in & subtle border glow.
+/// Smooth quartic-eased window open animation (`0.0 -> 1.0` over 240ms) for modern UE5 fade-in & subtle border glow.
+/// Automatically detects re-opening even when called conditionally (`if show_win { ... }`), so EVERY floating
+/// tool window animates smoothly on every open!
 pub fn animate_window_open(ui_ctx: &egui::Context, key: &str, is_open: bool) -> (f32, egui::Frame) {
-    let raw = ui_ctx.animate_bool_with_time(egui::Id::new(("win_anim", key)), is_open, 0.22);
-    // Smooth ease-out cubic: 1 - (1 - t)^3
-    let t = 1.0 - (1.0 - raw).powi(3);
+    let now = ui_ctx.input(|i| i.time);
+    let cur_frame = ui_ctx.cumulative_pass_nr();
+    let state_id = egui::Id::new(("win_anim_v2", key));
+
+    let raw = if !is_open {
+        ui_ctx.data_mut(|d| d.remove::<(u64, f64)>(state_id));
+        0.0_f32
+    } else {
+        let start_t = ui_ctx.data_mut(|d| {
+            let prev = d.get_temp::<(u64, f64)>(state_id);
+            let st = match prev {
+                Some((last_f, s)) if cur_frame <= last_f.saturating_add(2) => s,
+                _ => now,
+            };
+            d.insert_temp(state_id, (cur_frame, st));
+            st
+        });
+        let u = ((now - start_t) / 0.24).clamp(0.0, 1.0) as f32;
+        if u < 1.0 {
+            ui_ctx.request_repaint();
+        }
+        u
+    };
+
+    // Smooth ease-out quartic: 1 - (1 - u)^4 (snappy start, silky settle)
+    let t = 1.0 - (1.0 - raw).powi(4);
     let glow_mix = (1.0 - t).clamp(0.0, 1.0);
     let border_col = Color32::from_rgb(
         (theme::UE5_BORDER.r() as f32 * (1.0 - glow_mix) + theme::UE5_ACCENT.r() as f32 * glow_mix) as u8,
@@ -1054,10 +1079,47 @@ pub fn animate_window_open(ui_ctx: &egui::Context, key: &str, is_open: bool) -> 
         theme::UE5_PANEL.r(),
         theme::UE5_PANEL.g(),
         theme::UE5_PANEL.b(),
-        (t * 250.0).clamp(15.0, 255.0) as u8,
+        (t * 252.0).clamp(18.0, 255.0) as u8,
     );
     let frame = egui::Frame::window(&ui_ctx.style())
         .fill(bg)
-        .stroke(Stroke::new(1.0 + glow_mix * 0.8, border_col));
+        .stroke(Stroke::new(1.0 + glow_mix * 0.9, border_col));
     (t, frame)
+}
+
+/// Smooth ease-out-cubic slide progress (`0.0 -> 1.0` open, `1.0 -> 0.0` close) for docked UE5 panels
+/// (Content Drawer, Left Place Actors Dock, Right Outliner/Details Dock).
+pub fn animate_panel_slide(ui_ctx: &egui::Context, key: &str, is_open: bool, duration_s: f32) -> f32 {
+    let raw = ui_ctx.animate_bool_with_time(egui::Id::new(("panel_slide_anim", key)), is_open, duration_s);
+    if raw > 0.0 && raw < 1.0 {
+        ui_ctx.request_repaint();
+    }
+    // Smooth ease-out-cubic on open, ease-in-out on close
+    if is_open {
+        1.0 - (1.0 - raw).powi(3)
+    } else {
+        raw * raw * (3.0 - 2.0 * raw)
+    }
+}
+
+/// Smooth 190ms UE5 fade-in transition whenever switching between Document Tabs
+/// (Blueprint, Niagara VFX, Material Editor, MetaSound, AnimBP, Behavior Tree, Project Settings).
+pub fn animate_tab_transition(ui_ctx: &egui::Context, tab_key: &str) -> f32 {
+    let now = ui_ctx.input(|i| i.time);
+    let state_id = egui::Id::new("ue5_active_tab_anim_state");
+    let start_t = ui_ctx.data_mut(|d| {
+        let prev = d.get_temp::<(String, f64)>(state_id);
+        match prev {
+            Some((k, st)) if k == tab_key => st,
+            _ => {
+                d.insert_temp(state_id, (tab_key.to_string(), now));
+                now
+            }
+        }
+    });
+    let u = ((now - start_t) / 0.19).clamp(0.0, 1.0) as f32;
+    if u < 1.0 {
+        ui_ctx.request_repaint();
+    }
+    1.0 - (1.0 - u).powi(3)
 }

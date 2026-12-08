@@ -35,7 +35,13 @@ impl EditorApp {
                 dock_mode = 3;
             }
 
-            if self.show_bottom_drawer {
+            let cb_slide_t = ue5_panels::animate_panel_slide(
+                ui_ctx,
+                "ue5_content_drawer_slide",
+                self.show_bottom_drawer && !self.pie_active,
+                0.24,
+            );
+            if self.show_bottom_drawer || (dock_mode == 1 && cb_slide_t > 0.01) {
                 let mut next_dock_mode = dock_mode;
                 let mut cb_start_drag = false;
                 let mut draw_content_browser = |ui: &mut egui::Ui| {
@@ -2103,18 +2109,39 @@ impl EditorApp {
                         }
                     }
                     _ => {
-                        // Default (1): Docked cleanly in layout under Viewport
-                        egui::TopBottomPanel::bottom("ue5_content_browser")
-                            .default_height(205.0)
-                            .min_height(110.0)
-                            .resizable(true)
-                            .frame(
-                                egui::Frame::none()
-                                    .fill(theme::UE5_PANEL)
-                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                    .inner_margin(egui::Margin::same(4.0)),
-                            )
-                            .show(ui_ctx, draw_content_browser);
+                        // Default (1): Docked cleanly under Viewport with smooth UE5 slide-up / slide-down animation!
+                        let h_id = egui::Id::new("ue5_cb_saved_height");
+                        let saved_h = ui_ctx.data(|d| d.get_temp::<f32>(h_id).unwrap_or(215.0));
+                        let slide_t = cb_slide_t;
+                        if slide_t > 0.01 {
+                            let panel = if slide_t < 0.995 {
+                                egui::TopBottomPanel::bottom("ue5_content_browser")
+                                    .exact_height((saved_h * slide_t).max(8.0))
+                                    .resizable(false)
+                            } else {
+                                egui::TopBottomPanel::bottom("ue5_content_browser")
+                                    .default_height(saved_h)
+                                    .min_height(110.0)
+                                    .resizable(true)
+                            };
+                            let resp = panel
+                                .frame(
+                                    egui::Frame::none()
+                                        .fill(theme::UE5_PANEL)
+                                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                        .inner_margin(egui::Margin::same(4.0)),
+                                )
+                                .show(ui_ctx, |ui| {
+                                    ui.multiply_opacity(slide_t);
+                                    draw_content_browser(ui);
+                                });
+                            if slide_t >= 0.995 {
+                                let cur_h = resp.response.rect.height();
+                                if cur_h >= 110.0 {
+                                    ui_ctx.data_mut(|d| d.insert_temp(h_id, cur_h));
+                                }
+                            }
+                        }
                     }
                 }
                 if cb_start_drag {

@@ -108,11 +108,22 @@ impl EditorApp {
             .copied()
             .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::Left)
             .collect();
-        if !left_docked.is_empty() {
-            egui::SidePanel::left("ue5_left_dock")
-                .default_width(235.0)
-                .min_width(190.0)
-                .max_width(420.0)
+        let left_open = !left_docked.is_empty();
+        let left_t = ue5_panels::animate_panel_slide(ui_ctx, "ue5_left_dock_slide", left_open, 0.22);
+        if left_open && left_t > 0.01 {
+            let lw_id = egui::Id::new("ue5_left_dock_saved_w");
+            let saved_lw = ui_ctx.data(|d| d.get_temp::<f32>(lw_id).unwrap_or(235.0));
+            let panel = if left_t < 0.995 {
+                egui::SidePanel::left("ue5_left_dock")
+                    .exact_width((saved_lw * left_t).max(12.0))
+                    .resizable(false)
+            } else {
+                egui::SidePanel::left("ue5_left_dock")
+                    .default_width(saved_lw)
+                    .min_width(190.0)
+                    .max_width(420.0)
+            };
+            let resp = panel
                 .frame(
                     egui::Frame::none()
                         .fill(theme::UE5_PANEL)
@@ -120,6 +131,7 @@ impl EditorApp {
                         .inner_margin(egui::Margin::same(4.0)),
                 )
                 .show(ui_ctx, |ui| {
+                    ui.multiply_opacity(left_t);
                     let avail = ui.available_size();
                     if left_docked.len() == 1 {
                         self.draw_dock_panel_body(ui, left_docked[0], level_name);
@@ -160,6 +172,12 @@ impl EditorApp {
                         }
                     }
                 });
+            if left_t >= 0.995 {
+                let w = resp.response.rect.width();
+                if w >= 190.0 {
+                    ui_ctx.data_mut(|d| d.insert_temp(lw_id, w));
+                }
+            }
         }
 
         // 3. DYNAMIC RIGHT DOCK (Outliner + Details or any dragged panel, with draggable splitter!)
@@ -168,11 +186,22 @@ impl EditorApp {
             .copied()
             .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::Right)
             .collect();
-        if !right_docked.is_empty() {
-            egui::SidePanel::right("ue5_right_dock")
-                .default_width(305.0)
-                .min_width(245.0)
-                .max_width(500.0)
+        let right_open = !right_docked.is_empty();
+        let right_t = ue5_panels::animate_panel_slide(ui_ctx, "ue5_right_dock_slide", right_open, 0.22);
+        if right_open && right_t > 0.01 {
+            let rw_id = egui::Id::new("ue5_right_dock_saved_w");
+            let saved_rw = ui_ctx.data(|d| d.get_temp::<f32>(rw_id).unwrap_or(305.0));
+            let panel = if right_t < 0.995 {
+                egui::SidePanel::right("ue5_right_dock")
+                    .exact_width((saved_rw * right_t).max(12.0))
+                    .resizable(false)
+            } else {
+                egui::SidePanel::right("ue5_right_dock")
+                    .default_width(saved_rw)
+                    .min_width(245.0)
+                    .max_width(500.0)
+            };
+            let resp = panel
                 .frame(
                     egui::Frame::none()
                         .fill(theme::UE5_PANEL)
@@ -180,6 +209,7 @@ impl EditorApp {
                         .inner_margin(egui::Margin::same(4.0)),
                 )
                 .show(ui_ctx, |ui| {
+                    ui.multiply_opacity(right_t);
                     let avail = ui.available_size();
                     if right_docked.len() == 1 {
                         self.draw_dock_panel_body(ui, right_docked[0], level_name);
@@ -220,6 +250,12 @@ impl EditorApp {
                         }
                     }
                 });
+            if right_t >= 0.995 {
+                let w = resp.response.rect.width();
+                if w >= 245.0 {
+                    ui_ctx.data_mut(|d| d.insert_temp(rw_id, w));
+                }
+            }
         }
 
         // 4. SLIDE-OUT SIDEBAR OVERLAY DRAWERS (UE5 Auto-Hide Sidebar Panels!)
