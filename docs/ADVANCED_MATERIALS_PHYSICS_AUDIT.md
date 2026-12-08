@@ -21,10 +21,18 @@ budget detriti, meccanica dei materiali, audio spaziale e signage italiano.
 La loro presenza nel codice non dimostra da sola che ogni evento di collisione
 del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
 
+L'hook universale `physics.impact` ora include velocita lineari dei due corpi,
+masse dinamiche e velocita relativa, mantenendo gli ID delle entita; i trigger
+riutilizzano lo stesso schema e indicano `is_sensor`. Un test Rapier verifica che
+la telemetria arrivi all'hook durante un contatto reale. Punto di contatto,
+normale, impulso risolto e superfici materiali non sono ancora inclusi: non e
+ancora sufficiente per classificare danno e VFX in modo universale.
+
 ## Verifica di questa tranche
 
 - Test mirati dei profili aggiunti e della sweep veicolo contro un muro:
   superati.
+- Test `engine_physics::test_gravity_and_impact`: telemetria dell'hook verificata.
 - `cargo check -p engine_gameplay -p engine_editor`: superato.
 - Il test conferma densità relative e modelli meccanici; non pretende di
   validare deformazione o rottura runtime.
