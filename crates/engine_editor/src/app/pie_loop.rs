@@ -118,14 +118,9 @@ impl EditorApp {
 
     /// Single source of truth for sampling the active level's walkable ground height at `(x, z)`.
     pub(crate) fn sample_scene_floor_y(&self, x: f32, z: f32) -> f32 {
-        let (has_terrain, has_sponza) = {
-            let w = self.ctx.world.read();
-            (w.find_by_name("Floor_Terrain").is_some(), w.find_by_name("Sponza_Atrium").is_some())
-        };
+        let has_terrain = self.ctx.world.read().find_by_name("Floor_Terrain").is_some();
         if has_terrain {
             self.terrain.sample_height(x, z)
-        } else if has_sponza {
-            -0.025
         } else {
             0.0
         }

@@ -2,7 +2,6 @@
 //! Each template lives in its own self-contained file implementing `ProjectTemplateBuilder`,
 //! declaring its required Content folders, Plugins, World actors, Lights, Blueprints & HUD.
 
-pub(crate) mod benchmark_sponza;
 mod first_person;
 mod starter_base;
 pub mod survival_horror;
@@ -34,7 +33,6 @@ pub fn apply_modular_template(app: &mut EditorApp, template: ProjectTemplate) {
         ProjectTemplate::ThirdPerson => Some(Box::new(third_person::ThirdPersonTemplate)),
         ProjectTemplate::FirstPerson => Some(Box::new(first_person::FirstPersonTemplate)),
         ProjectTemplate::SurvivalHorror => Some(Box::new(survival_horror::SurvivalHorrorTemplate)),
-        ProjectTemplate::BenchmarkSponza => Some(Box::new(benchmark_sponza::BenchmarkSponzaTemplate)),
     };
 
     if let Some(b) = builder {

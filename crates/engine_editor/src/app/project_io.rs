@@ -3,8 +3,7 @@
 use crate::{import_dialog, project_browser, EditorApp};
 use engine_core::material::PhysicalSurfaceType;
 use engine_core::project::ProjectManifest;
-use engine_core::world::{Entity, LightComponent, Transform, World};
-use engine_gameplay::camera::{CameraKeyframe, CutsceneTimeline};
+use engine_core::world::{Entity, Transform, World};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::particles::NiagaraSystem;
 use engine_render::view_mode::RenderSettings;
@@ -367,95 +366,7 @@ impl EditorApp {
         }
 
         // 5b. Re-hydrate Procedural / External Asset Meshes referenced by the loaded Scene
-        let (has_sponza, has_remy, sponza_root_id) = {
-            let w = self.ctx.world.read();
-            let sponza_root = w.find_by_name("Sponza_Atrium").map(|e| e.id);
-            let sponza_any = manifest.template == "BenchmarkSponza"
-                || sponza_root.is_some()
-                || w.entities.values().any(|e| e.mesh.as_deref().map(|m| m.starts_with("Sponza_")).unwrap_or(false));
-            let remy_any = w.find_by_name("Remy_Player").is_some();
-            (sponza_any, remy_any, sponza_root)
-        };
-
-        if has_sponza {
-            let sponza_obj = Self::resolve_sponza_dir().join("sponza.obj");
-            if let Ok((merged, sponza_mats)) = crate::templates::benchmark_sponza::load_sponza_cached(&sponza_obj) {
-                {
-                    let mut mats = self.ctx.materials.write();
-                    for m in &sponza_mats {
-                        if mats.get(&m.name).is_none() {
-                            mats.insert(m.clone());
-                        }
-                    }
-                }
-                {
-                    let mut meshes = self.ctx.meshes.write();
-                    let mut reg = self.ctx.asset_registry.write();
-                    for md in merged {
-                        reg.register_mesh(md.name.clone(), md.clone(), false);
-                        meshes.insert(md.name.clone(), md);
-                    }
-                }
-                if let Some(sid) = sponza_root_id {
-                    self.physics.add_body(
-                        sid,
-                        Vec3::new(0.0, -0.5, 0.0),
-                        Quat::IDENTITY,
-                        &RigidBodyDesc {
-                            kind: BodyKind::Static,
-                            shape: ColliderShapeDesc::Box { half_extents: [25.0, 0.5, 16.0] },
-                            ..Default::default()
-                        },
-                    );
-                }
-                if let Some(r) = self.renderer.as_mut() {
-                    r.settings.sun_direction = Vec3::new(0.48, 0.74, 0.46).normalize();
-                    r.settings.sun_intensity = 2.8;
-                    r.settings.gi_intensity = 0.82;
-                    r.settings.gi_ao_strength = 0.85;
-                    r.settings.bloom_intensity = 0.22;
-                    r.gi.point_lights = vec![
-                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                    ];
-                }
-                // Ensure Sponza Light Actors exist in Outliner (also upgrades older saved Sponza projects!)
-                let has_lights = self.ctx.world.read().entities.values().any(|e| e.light.is_some());
-                if !has_lights {
-                    let sun_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.62, -0.84, 0.0);
-                    self.spawn_light_actor("DirectionalLight_Sun", Vec3::new(0.0, 14.0, 0.0), sun_rot, LightComponent::directional());
-                    self.spawn_light_actor("SkyLight_Atmosphere", Vec3::new(0.0, 16.0, 0.0), Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.82));
-                    for (i, pos) in [
-                        Vec3::new(-4.8, 2.2, -1.6),
-                        Vec3::new(4.8, 2.2, -1.6),
-                        Vec3::new(-4.8, 2.2, 1.6),
-                        Vec3::new(4.8, 2.2, 1.6),
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        self.spawn_light_actor(
-                            &format!("PointLight_Torch_{}", i + 1),
-                            *pos,
-                            Quat::IDENTITY,
-                            LightComponent::point([1.0, 0.80, 0.58], 2.0, 7.0),
-                        );
-                    }
-                }
-                self.camera.position = Vec3::new(-9.5, 2.8, 0.2);
-                self.camera.target = Vec3::new(2.0, 3.2, 0.0);
-                self.sequencer = CutsceneTimeline::new("Sponza_Benchmark_Flythrough", 12.0);
-                self.sequencer.looping = true;
-                self.sequencer.camera_track = vec![
-                    CameraKeyframe { time: 0.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 4.0, position: Vec3::new(0.0, 2.2, 2.6), target: Vec3::new(6.0, 4.2, -1.5), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 8.0, position: Vec3::new(9.5, 6.2, -1.8), target: Vec3::new(-4.0, 2.8, 0.5), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 12.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
-                ];
-            }
-        }
+        let has_remy = self.ctx.world.read().find_by_name("Remy_Player").is_some();
 
         if has_remy {
             let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig(&self.ctx);
