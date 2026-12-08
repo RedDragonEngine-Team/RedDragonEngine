@@ -269,6 +269,15 @@ These are source locations, not certification that each feature works end to end
   entity count change still need a dirty-world signal. Physics behavior and
   material audio in a real packaged Palermo level remain unverified interactively.
 
+### Runtime city-car wheel articulation
+
+- The procedural city-car chassis no longer contains static wheel geometry.
+  Project hydration creates four non-colliding child mesh entities at the
+  authored axle positions; PIE advances wheel spin from vehicle speed and
+  steers the front pair. The importer test checks that wheels are separate.
+- `cargo check -p engine_editor` passes. Runtime visual acceptance remains to
+  be captured in an interactive Palermo session.
+
 ## Open gates
 
 1. Complete repository-wide audit and record source-backed findings; distinguish

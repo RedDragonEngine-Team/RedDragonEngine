@@ -610,6 +610,24 @@ impl EditorApp {
                             ve.transform.position = next_vpos;
                             ve.transform.rotation = v_rot;
                         }
+                        let wheel_ids = w.entities.values()
+                            .filter(|entity| entity.parent == Some(vid) && entity.tags.contains("VehicleWheel"))
+                            .map(|entity| entity.id)
+                            .collect::<Vec<_>>();
+                        let wheel_speed = self.action_rpg.active_vehicle_state.forward_speed;
+                        let wheel_steer = self.action_rpg.active_vehicle_state.steer_angle.clamp(-0.65, 0.65);
+                        for wheel_id in wheel_ids {
+                            if let Some(wheel) = w.get_mut(wheel_id) {
+                                let Some(data) = wheel.components.get_mut("VehicleWheel") else { continue };
+                                let index = data["index"].as_u64().unwrap_or(0) as usize;
+                                let radius = data["radius"].as_f64().unwrap_or(0.34).max(0.05) as f32;
+                                let mut phase = data["phase"].as_f64().unwrap_or(0.0) as f32;
+                                phase = (phase - wheel_speed * dt.clamp(0.0, 0.05) / radius) % std::f32::consts::TAU;
+                                data["phase"] = serde_json::json!(phase);
+                                let steer = if index < 2 { wheel_steer } else { 0.0 };
+                                wheel.transform.rotation = Quat::from_rotation_y(steer) * Quat::from_rotation_x(phase);
+                            }
+                        }
                         if let Some(pid) = w.find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id) {
                             if let Some(pe) = w.get_mut(pid) {
                                 // Keep the character aligned to the selected vehicle's authored driver anchor.
