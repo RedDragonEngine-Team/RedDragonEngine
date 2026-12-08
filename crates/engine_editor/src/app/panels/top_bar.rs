@@ -306,6 +306,16 @@ impl EditorApp {
                                 self.show_persistence_window = !self.show_persistence_window;
                                 ui.close_menu();
                             }
+                            ui.menu_button("World Demos", |ui| {
+                                for kind in engine_world::landscape_demos::LandscapeDemoKind::all() {
+                                    if ui.button(kind.display_name()).clicked() {
+                                        let msg = engine_world::landscape_demos::spawn_landscape_demo_into_world(kind, &self.ctx);
+                                        self.ctx.logger.info("Landscape", msg.clone());
+                                        self.show_toast(msg);
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
                             ui.separator();
                             if ui.button("Plugins Manager").clicked() {
                                 self.show_plugins_window = true;
