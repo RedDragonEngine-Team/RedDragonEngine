@@ -24,19 +24,39 @@ pub fn focus_camera_on_entity(camera: &mut Camera, world: &World, id: EntityId) 
 
 /// Duplicates the selected actor (and any composite child parts!) with a clean `+1.5m` offset (UE5 `Ctrl+D`).
 pub fn duplicate_entity(world: &mut World, id: EntityId) -> Option<EntityId> {
+    duplicate_entity_with_offset(world, id, Vec3::new(1.5, 0.0, 0.0))
+}
+
+/// Duplicates the selected actor IN PLACE (zero offset) for UE5 `Shift + Axis Drag` gizmo duplication.
+pub fn duplicate_entity_in_place(world: &mut World, id: EntityId) -> Option<EntityId> {
+    duplicate_entity_with_offset(world, id, Vec3::ZERO)
+}
+
+fn duplicate_entity_with_offset(world: &mut World, id: EntityId, offset: Vec3) -> Option<EntityId> {
     let orig = world.get(id)?.clone();
-    let mut copy = Entity::new(format!("{}_Copy", orig.name));
+    // Generate clean UE5-style unique name (e.g. Cube -> Cube_2, Cube_2 -> Cube_3)
+    let base = orig.name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_');
+    let base = if base.is_empty() { orig.name.as_str() } else { base };
+    let mut idx = 2usize;
+    let mut unique_name = format!("{}_{}", base, idx);
+    while world.entities.values().any(|e| e.name == unique_name) {
+        idx += 1;
+        unique_name = format!("{}_{}", base, idx);
+    }
+
+    let mut copy = Entity::new(unique_name.clone());
     copy.class_name = orig.class_name.clone();
     copy.transform = orig.transform;
-    copy.transform.position += Vec3::new(1.5, 0.0, 0.0);
+    copy.transform.position += offset;
     copy.mesh = orig.mesh.clone();
     copy.material = orig.material.clone();
     copy.light = orig.light.clone();
+    copy.components = orig.components.clone();
     copy.tags = orig.tags.clone();
     copy.active = orig.active;
     let new_root = world.spawn(copy);
 
-    // Also duplicate composite children (e.g. Remy parts) attached to this root
+    // Also duplicate composite children (e.g. imported parts) attached to this root
     let children: Vec<Entity> = world
         .entities
         .values()
@@ -47,14 +67,136 @@ pub fn duplicate_entity(world: &mut World, id: EntityId) -> Option<EntityId> {
         let mut ccopy = Entity::new(format!("{}_Copy", ch.name));
         ccopy.class_name = ch.class_name;
         ccopy.transform = ch.transform;
+        ccopy.transform.position += offset;
         ccopy.mesh = ch.mesh;
         ccopy.material = ch.material;
+        ccopy.components = ch.components;
         ccopy.tags = ch.tags;
         ccopy.active = ch.active;
         ccopy.parent = Some(new_root);
         world.spawn(ccopy);
     }
     Some(new_root)
+}
+
+/// Computes the exact world-space AABB `(min, max)` of an entity (including its mesh or child meshes).
+pub fn entity_world_aabb(
+    world: &World,
+    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    id: EntityId,
+) -> Option<(Vec3, Vec3)> {
+    let root = world.get(id)?;
+    let mut min_w = Vec3::splat(f32::INFINITY);
+    let mut max_w = Vec3::splat(f32::NEG_INFINITY);
+
+    let mut visit = |ent: &Entity| {
+        let (lmin, lmax) = match ent.mesh.as_deref() {
+            Some("cube") | Some("sphere") => (Vec3::splat(-0.5), Vec3::splat(0.5)),
+            Some("plane") => (Vec3::new(-0.5, -0.02, -0.5), Vec3::new(0.5, 0.02, 0.5)),
+            Some(mname) => {
+                if let Some(md) = meshes.get(mname).filter(|m| !m.vertices.is_empty()) {
+                    let a = md.aabb();
+                    (a.min, a.max)
+                } else {
+                    (Vec3::splat(-0.5), Vec3::splat(0.5))
+                }
+            }
+            None => (Vec3::splat(-0.5), Vec3::splat(0.5)),
+        };
+        let m = ent.transform.matrix();
+        for cx in [lmin.x, lmax.x] {
+            for cy in [lmin.y, lmax.y] {
+                for cz in [lmin.z, lmax.z] {
+                    let p = m.transform_point3(Vec3::new(cx, cy, cz));
+                    min_w = min_w.min(p);
+                    max_w = max_w.max(p);
+                }
+            }
+        }
+    };
+
+    visit(root);
+    for ch in world.entities.values() {
+        if ch.active && ch.parent == Some(id) && ch.mesh.is_some() {
+            visit(ch);
+        }
+    }
+
+    if min_w.x.is_finite() && max_w.x.is_finite() {
+        Some((min_w, max_w))
+    } else {
+        None
+    }
+}
+
+/// Unreal Engine 5-style `End` key ("Snap to Floor"):
+/// Drops the selected Actor straight down so its exact bottom rests flush on the highest surface
+/// of any Actor underneath (floor, table, platform, stairs, box, imported mesh) — or `Y = 0.0` if none.
+pub fn snap_entity_to_floor(
+    world: &mut World,
+    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    id: EntityId,
+) -> Option<(Vec3, glam::Quat, String, String)> {
+    let (sel_min, sel_max) = entity_world_aabb(world, meshes, id)?;
+    let (cur_pos, cur_rot, ent_name) = {
+        let e = world.get(id)?;
+        (e.transform.position, e.transform.rotation, e.name.clone())
+    };
+    let pivot_to_bottom = cur_pos.y - sel_min.y;
+    let margin = 0.015_f32;
+
+    let mut best_y: Option<f32> = None;
+    let mut best_surface = String::from("Ground (Y=0)");
+
+    for cand in world.entities.values() {
+        if cand.id == id || cand.parent == Some(id) || !cand.active {
+            continue;
+        }
+        if cand.light.is_some()
+            || cand.tags.contains("NoCollision")
+            || cand.class_name.contains("Camera")
+            || cand.class_name.contains("Trigger")
+            || cand.class_name.contains("Volume")
+            || cand.class_name == "PlayerStart"
+            || cand.mesh.is_none()
+        {
+            continue;
+        }
+        let Some((cmin, cmax)) = entity_world_aabb(world, meshes, cand.id) else {
+            continue;
+        };
+        // Check horizontal X/Z footprint overlap (inset slightly so side-touching neighbors don't snag)
+        let overlap_x = (sel_max.x - margin) >= cmin.x && (sel_min.x + margin) <= cmax.x;
+        let overlap_z = (sel_max.z - margin) >= cmin.z && (sel_min.z + margin) <= cmax.z;
+        if !overlap_x || !overlap_z {
+            continue;
+        }
+        // Surface must be underneath the actor (or intersecting its lower half if slightly embedded in floor)
+        let is_below = cmax.y <= sel_min.y + 0.25 || (cmax.y < sel_max.y - 0.05 && cmin.y < sel_min.y);
+        if !is_below {
+            continue;
+        }
+        if best_y.map(|by| cmax.y > by).unwrap_or(true) {
+            best_y = Some(cmax.y);
+            best_surface = cand.name.clone();
+        }
+    }
+
+    let target_surface_y = best_y.unwrap_or(0.0);
+    let new_y = target_surface_y + pivot_to_bottom;
+    let delta_y = new_y - cur_pos.y;
+
+    if let Some(ent) = world.get_mut(id) {
+        ent.transform.position.y = new_y;
+    }
+    for ch in world.entities.values_mut() {
+        if ch.parent == Some(id) {
+            ch.transform.position.y += delta_y;
+        }
+    }
+
+    let new_pos = Vec3::new(cur_pos.x, new_y, cur_pos.z);
+    Some((new_pos, cur_rot, ent_name, best_surface))
 }
 
 /// Intersects a screen ray with the `Y = 0` ground plane for viewport drag-and-drop & terrain brushes.
