@@ -8,6 +8,8 @@ use engine_physics::materials::{MaterialInteractionMatrix, MaterialKind};
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::Path;
 
 // ============================================================================
 // 1. CHARACTER LIFECYCLE & DEATH STATES (§2.3)
@@ -312,7 +314,92 @@ pub struct ComboGraphAsset {
     pub nodes: HashMap<String, CombatAttackNode>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct StoredComboGraph {
+    schema_version: u32,
+    graph: ComboGraphAsset,
+}
+
 impl ComboGraphAsset {
+    /// Validate references and attack windows before accepting authored data.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.id.trim().is_empty() || self.nodes.is_empty() {
+            return Err("A combo graph needs an id and at least one node".into());
+        }
+        for entry in [&self.entry_light, &self.entry_heavy] {
+            if !self.nodes.contains_key(entry) {
+                return Err(format!("Missing entry node '{entry}'"));
+            }
+        }
+        let mut keys: Vec<_> = self.nodes.keys().collect();
+        keys.sort();
+        for key in keys {
+            let node = &self.nodes[key];
+            if key.trim().is_empty() || node.node_id != *key {
+                return Err(format!("Node key '{key}' does not match its node_id"));
+            }
+            if node.animation_clip.trim().is_empty() || node.socket_bone.trim().is_empty() {
+                return Err(format!("Node '{key}' needs an animation clip and socket"));
+            }
+            let duration = node.total_duration_s;
+            let valid_window = |start: f32, end: f32| {
+                start.is_finite() && end.is_finite() && start >= 0.0 && start <= end && end <= duration
+            };
+            if !duration.is_finite() || duration <= 0.0
+                || !valid_window(node.hitbox_start_s, node.hitbox_end_s)
+                || !valid_window(node.combo_window_start_s, node.combo_window_end_s)
+                || !valid_window(node.dodge_cancel_start_s, node.dodge_cancel_start_s)
+            {
+                return Err(format!("Node '{key}' has invalid duration or timing windows"));
+            }
+            if [node.base_damage, node.stamina_cost, node.knockback_force, node.hitstop_s, node.camera_shake]
+                .iter().any(|v| !v.is_finite() || *v < 0.0)
+                || !node.launch_up.is_finite() || node.max_targets == 0
+            {
+                return Err(format!("Node '{key}' has invalid attack values"));
+            }
+            for (target, _) in node.transitions.values() {
+                if !self.nodes.contains_key(target) {
+                    return Err(format!("Node '{key}' references missing transition '{target}'"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path) -> Result<Self, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let stored: StoredComboGraph = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if stored.schema_version != 1 {
+            return Err(format!("{}: unsupported combo schema {}", path.display(), stored.schema_version));
+        }
+        stored.graph.validate()?;
+        Ok(stored.graph)
+    }
+
+    /// Write a validated graph to a temporary sibling before replacing the target.
+    pub fn save_to_file(&self, path: &Path) -> Result<(), String> {
+        self.validate()?;
+        let stored = StoredComboGraph { schema_version: 1, graph: self.clone() };
+        let json = serde_json::to_vec_pretty(&serde_json::to_value(stored).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        let filename = path.file_name().ok_or_else(|| "Combo path has no file name".to_string())?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        let temp = parent.join(format!(".{}.{}.tmp", filename.to_string_lossy(), uuid::Uuid::new_v4()));
+        let result = (|| -> Result<(), String> {
+            let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)
+                .map_err(|e| format!("{}: {e}", temp.display()))?;
+            file.write_all(&json).and_then(|_| file.sync_all()).map_err(|e| format!("{}: {e}", temp.display()))?;
+            drop(file);
+            std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+            Ok(())
+        })();
+        if result.is_err() { let _ = std::fs::remove_file(&temp); }
+        result
+    }
+
     /// Default unarmed martial arts / street-brawler branching combo graph:
     /// Light -> Light -> Heavy (Jab -> Cross -> Uppercut) OR Light -> Heavy (Jab -> Roundhouse Kick)!
     pub fn preset_unarmed_brawler() -> Self {
@@ -960,6 +1047,49 @@ pub fn compute_bone_socket_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combo_assets_round_trip_and_reject_invalid_overwrites() {
+        let dir = std::env::temp_dir().join(format!("red-dragon-combo-test-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("combo.json");
+        let mut graph = ComboGraphAsset::preset_unarmed_brawler();
+        ComboGraphAsset::preset_heavy_weapon().validate().unwrap();
+        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "CustomPunch".into();
+        graph.save_to_file(&path).unwrap();
+        let loaded = ComboGraphAsset::load_from_file(&path).unwrap();
+        assert_eq!(loaded.nodes[&loaded.entry_light].animation_clip, "CustomPunch");
+
+        // A second valid save replaces the original, including on Windows.
+        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "SecondPunch".into();
+        graph.save_to_file(&path).unwrap();
+        let before_invalid_save = std::fs::read(&path).unwrap();
+        assert_eq!(ComboGraphAsset::load_from_file(&path).unwrap().nodes[&graph.entry_light].animation_clip, "SecondPunch");
+        graph.nodes.get_mut(&graph.entry_light).unwrap().hitbox_end_s = -1.0;
+        assert!(graph.save_to_file(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before_invalid_save);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+
+        let mut stored: serde_json::Value = serde_json::from_slice(&before_invalid_save).unwrap();
+        stored["schema_version"] = 999.into();
+        std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+        assert!(ComboGraphAsset::load_from_file(&path).unwrap_err().contains("unsupported combo schema"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn combo_validation_rejects_dangling_transitions_and_nonfinite_values() {
+        let mut graph = ComboGraphAsset::preset_unarmed_brawler();
+        graph.entry_light = "missing".into();
+        assert!(graph.validate().is_err());
+        graph = ComboGraphAsset::preset_unarmed_brawler();
+        graph.nodes.get_mut(&graph.entry_light).unwrap().transitions.insert(
+            ComboInputKind::HeavyAttack, ("missing".into(), false),
+        );
+        assert!(graph.validate().is_err());
+        graph = ComboGraphAsset::preset_unarmed_brawler();
+        graph.nodes.get_mut(&graph.entry_light).unwrap().base_damage = f32::NAN;
+        assert!(graph.validate().is_err());
+    }
 
     #[test]
     fn zero_health_begins_death_once_and_does_not_restart_the_timer() {

@@ -312,6 +312,9 @@ pub struct ActionRpgPieState {
     pub combat_ctrl: engine_gameplay::advanced_combat::CombatController,
     pub unarmed_combo: engine_gameplay::advanced_combat::ComboGraphAsset,
     pub weapon_combo: engine_gameplay::advanced_combat::ComboGraphAsset,
+    pub combo_asset_dir: Option<PathBuf>,
+    pub unarmed_combo_load_error: Option<String>,
+    pub weapon_combo_load_error: Option<String>,
     pub active_vehicle_id: Option<engine_core::world::EntityId>,
     pub active_vehicle_spec: engine_gameplay::vehicle::VehicleSpec,
     pub active_vehicle_state: engine_gameplay::vehicle::VehicleState,
@@ -389,6 +392,9 @@ impl Default for ActionRpgPieState {
             combat_ctrl: engine_gameplay::advanced_combat::CombatController::new(1),
             unarmed_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler(),
             weapon_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_heavy_weapon(),
+            combo_asset_dir: None,
+            unarmed_combo_load_error: None,
+            weapon_combo_load_error: None,
             active_vehicle_id: None,
             active_vehicle_spec: engine_gameplay::vehicle::VehicleSpec::preset(
                 engine_gameplay::vehicle::VehicleKind::Sedan,
@@ -472,6 +478,14 @@ fn project_world_to_viewport(world_pos: Vec3, camera: &Camera, vp: egui::Rect) -
     Some(egui::pos2(sx, sy))
 }
 
+fn load_optional_combo(path: &Path) -> Result<Option<engine_gameplay::advanced_combat::ComboGraphAsset>, String> {
+    match std::fs::metadata(path) {
+        Ok(_) => engine_gameplay::advanced_combat::ComboGraphAsset::load_from_file(path).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
 impl ActionRpgPieState {
     pub fn reset(&mut self) {
         *self = Self::default();
@@ -546,6 +560,17 @@ impl ActionRpgPieState {
     pub fn load_from_project_dir(&mut self, project_dir: &Path, project_name: &str) {
         self.reset();
         let data_dir = project_dir.join("Content").join("Data");
+        self.combo_asset_dir = Some(data_dir.clone());
+        match load_optional_combo(&data_dir.join("combo_unarmed.json")) {
+            Ok(Some(graph)) => self.unarmed_combo = graph,
+            Ok(None) => {},
+            Err(error) => self.unarmed_combo_load_error = Some(error),
+        }
+        match load_optional_combo(&data_dir.join("combo_weapon.json")) {
+            Ok(Some(graph)) => self.weapon_combo = graph,
+            Ok(None) => {},
+            Err(error) => self.weapon_combo_load_error = Some(error),
+        }
         let ab_path = data_dir.join("abilities.json");
         if let Ok(txt) = std::fs::read_to_string(&ab_path) {
             if let Ok(list) = serde_json::from_str::<Vec<AttackData>>(&txt) {
@@ -1878,5 +1903,33 @@ impl ActionRpgPieState {
                 ui.label("— Bordo Ciano: Zona 3D");
                 ui.label("— Grigio Scuro: Vettoriale");
             });
+    }
+}
+
+#[cfg(test)]
+mod combo_project_tests {
+    use super::*;
+
+    #[test]
+    fn project_load_restores_authored_combo_and_reports_corrupt_files() {
+        let project = std::env::temp_dir().join(format!(
+            "red-dragon-project-combo-test-{}", engine_core::world::EntityId::new_v4()
+        ));
+        let data = project.join("Content").join("Data");
+        let mut graph = engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler();
+        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "SavedPunch".into();
+        graph.save_to_file(&data.join("combo_unarmed.json")).unwrap();
+
+        let mut state = ActionRpgPieState::default();
+        state.load_from_project_dir(&project, "test");
+        assert_eq!(state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip, "SavedPunch");
+        assert!(state.unarmed_combo_load_error.is_none());
+        assert!(state.weapon_combo_load_error.is_none()); // absent file uses the default
+
+        std::fs::write(data.join("combo_weapon.json"), b"not json").unwrap();
+        state.load_from_project_dir(&project, "test");
+        assert!(state.weapon_combo_load_error.is_some());
+        assert_eq!(state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip, "SavedPunch");
+        std::fs::remove_dir_all(project).unwrap();
     }
 }
