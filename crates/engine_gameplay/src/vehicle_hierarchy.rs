@@ -871,14 +871,10 @@ mod tests {
     }
 
     #[test]
-    fn test_write_and_load_4_deliverable_vehicle_assets_on_disk() {
-        let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let assets_dir = manifest_dir
-            .parent()
-            .and_then(|p| p.parent())
-            .unwrap()
-            .join("assets")
-            .join("vehicles");
+    fn test_write_and_load_4_vehicle_assets_in_temporary_directory() {
+        // Never overwrite the repository's (possibly user-edited) vehicle assets.
+        let assets_dir = std::env::temp_dir()
+            .join(format!("red-dragon-vehicle-test-{}", uuid::Uuid::new_v4()));
         let written = HighFidelityVehiclePrefab::write_reference_asset_library(&assets_dir).unwrap();
         assert_eq!(written.len(), 4);
         for path in &written {
@@ -888,5 +884,6 @@ mod tests {
             assert!(!loaded.cameras.is_empty());
             assert!(!loaded.gauges.is_empty());
         }
+        std::fs::remove_dir_all(&assets_dir).unwrap();
     }
 }

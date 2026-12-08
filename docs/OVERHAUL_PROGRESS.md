@@ -15,9 +15,20 @@ files. Measurements must identify the revision, build, machine and workload.
   need to be recorded with the measurements. The tracked Rust files contain
   117,170 nonblank lines by PowerShell `Measure-Object -Line`.
 - The first `cargo test --workspace --no-fail-fast` attempt failed while compiling
-  because drive C: ran out of space; this is not a test result. A clean target
-  directory on D: is being used for a repeat. Existing release executables predate
-  the starting revision and cannot establish a baseline for it.
+  because drive C: ran out of space. Repeating with `CARGO_TARGET_DIR`, `TEMP`
+  and `TMP` on D: passed: 230 tests, 0 failed, 0 ignored, across 29 test and
+  documentation test binaries. Compilation emitted warnings. Logs are local at
+  `D:\RedDragonEngine-codex-baseline\tests.log`. Tests are not evidence of
+  visual quality or end-to-end gameplay. A fresh `cargo build --release -p
+  engine_cli` took 141.44 seconds from an empty target directory, with warnings;
+  this measures a cold build on this machine, not editor or game startup.
+- Three sequential `engine-cli bench-physics` Release runs at the starting code
+  revision (60 steps, 1,000 dynamic bodies) produced step p50/p95/p99 in ms:
+  `3.0911/4.0961/4.2487`, `3.0902/4.3078/4.4232`, and
+  `3.0602/4.1784/5.0309`. The same workload returned 0/1,000 ray hits and
+  500/500 sweep hits, so the ray timing is not a valid successful-query
+  benchmark. Full raw reports are local in `D:\RedDragonEngine-codex-baseline`.
+  These isolated CPU timings do not establish frame, GPU, RAM or VRAM baselines.
 
 ## Initial architecture inventory
 
@@ -49,6 +60,15 @@ These are source locations, not certification that each feature works end to end
 - The standalone runtime imports editor source files by relative path even though
   the existing architecture test checks only manifest dependencies. Investigate
   extraction to a shared layer and add coverage before changing the boundary.
+- `engine_gameplay::vehicle_hierarchy` has a test that writes four reference
+  vehicles into tracked `assets/vehicles` instead of a temporary directory. The
+  baseline run rewrote those files; normalized Git hashes were unchanged and the
+  original checkout format was restored. The test now uses a unique temporary
+  directory and its focused test passes; the repository assets remain unchanged.
+- The baseline physics benchmark consistently reports no ray hits because the
+  basic raycast reads a stale query pipeline after insertion, whereas capsule
+  sweeps refresh it. Verify and repair all affected query paths and retest after
+  insertions, removals and body transforms.
 - The repository already tracks character assets outside `projects/`; their
   provenance and relationship to private game content need review. Do not add or
   republish game-specific assets as part of this work.
