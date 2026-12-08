@@ -512,16 +512,6 @@ impl EditorApp {
                 // Apply responsive Dodge Roll burst displacement (§8)
                 self.player_ctrl.position += self.action_rpg.combat_ctrl.dodge_dir * (9.5 * dt);
             }
-            if self.player_ctrl.last_fall_damage > 0.5 && self.action_rpg.enabled {
-                let fdmg = self.player_ctrl.last_fall_damage;
-                self.player_hp = (self.player_hp - fdmg).max(0.0);
-                self.action_rpg.spawn_fct(
-                    self.player_ctrl.position + Vec3::Y * 1.8,
-                    format!("-{:.0} CADUTA", fdmg),
-                    crate::action_rpg_pie::CombatTextKind::Heavy,
-                    1.1,
-                );
-            }
             let desired_delta = self.player_ctrl.position - prev_pos;
 
             if self.physics.metrics().total_colliders > 0 {
@@ -535,20 +525,10 @@ impl EditorApp {
                     dt,
                     None,
                 );
-                self.player_ctrl.position = res.position;
-                if self.player_ctrl.position.y < self.player_ctrl.ground_y {
-                    self.player_ctrl.position.y = self.player_ctrl.ground_y;
-                    self.player_ctrl.grounded = true;
-                    if self.player_ctrl.velocity_y < 0.0 {
-                        self.player_ctrl.velocity_y = 0.0;
-                    }
-                } else if res.grounded && self.player_ctrl.velocity_y <= 0.05 {
-                    // Only latch `grounded` when descending or stationary (NEVER kill upward jump takeoff!)
-                    self.player_ctrl.grounded = true;
-                    if self.player_ctrl.velocity_y < 0.0 {
-                        self.player_ctrl.velocity_y = 0.0;
-                    }
-                }
+                let mut resolved = res.position;
+                let floor_contact = resolved.y <= self.player_ctrl.ground_y + 0.002;
+                resolved.y = resolved.y.max(self.player_ctrl.ground_y);
+                self.player_ctrl.apply_collision_result(resolved, res.grounded || floor_contact);
                 let cam_pivot = self.player_ctrl.position + Vec3::Y * 1.48;
                 self.camera.position = self.physics.resolve_camera_spring_arm(
                     cam_pivot,
@@ -562,14 +542,18 @@ impl EditorApp {
                     &self.cached_obstacles,
                     self.player_ctrl.ground_y,
                 );
-                self.player_ctrl.position = col.position;
+                self.player_ctrl.apply_collision_result(col.position, col.grounded);
                 self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
-                if col.grounded {
-                    self.player_ctrl.grounded = true;
-                    if self.player_ctrl.velocity_y < 0.0 {
-                        self.player_ctrl.velocity_y = 0.0;
-                    }
-                }
+            }
+            if self.player_ctrl.last_fall_damage > 0.5 && self.action_rpg.enabled {
+                let fdmg = self.player_ctrl.last_fall_damage;
+                self.player_hp = (self.player_hp - fdmg).max(0.0);
+                self.action_rpg.spawn_fct(
+                    self.player_ctrl.position + Vec3::Y * 1.8,
+                    format!("-{:.0} CADUTA", fdmg),
+                    crate::action_rpg_pie::CombatTextKind::Heavy,
+                    1.1,
+                );
             }
             self.mannequin_speed = speed;
             self.mannequin_sm.set_param("Speed", speed);
