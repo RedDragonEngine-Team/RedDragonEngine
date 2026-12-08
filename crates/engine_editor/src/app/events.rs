@@ -701,6 +701,8 @@ impl ApplicationHandler for EditorApp {
                         self.quick_turn_remaining = std::f32::consts::PI;
                     } else if code == KeyCode::KeyF && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
                         self.fire_horror_pistol();
+                    } else if code == KeyCode::KeyV && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
+                        self.try_manual_defensive_dagger_stab();
                     } else if code == KeyCode::KeyR && self.pie_active && self.horror_weapon_enabled {
                         self.horror_ammo = 12;
                         self.show_toast("Reloaded! Ammo: 12/12");
