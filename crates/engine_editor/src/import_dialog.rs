@@ -11,12 +11,6 @@ use egui::{Color32, Rounding};
 use engine_assets::{classify_asset_path, ImportOptions, ImportedAssetKind};
 use std::path::PathBuf;
 
-/// LAS and LAZ are routed through the geospatial importer so the UI can report
-/// their unsupported status instead of silently treating their bytes as XYZ text.
-pub(crate) fn is_unsupported_lidar_extension(ext: &str) -> bool {
-    matches!(ext.to_ascii_lowercase().as_str(), "las" | "laz")
-}
-
 pub struct ImportDialogState {
     pub open: bool,
     pub queued_files: Vec<PathBuf>,
@@ -67,7 +61,7 @@ pub fn open_windows_file_picker() -> Vec<PathBuf> {
         "|3D Models (*.glb, *.gltf, *.fbx, *.obj, *.stl)|*.glb;*.gltf;*.fbx;*.obj;*.stl",
         "|Textures (*.png, *.jpg, *.tga, *.bmp, *.hdr)|*.png;*.jpg;*.jpeg;*.tga;*.bmp;*.hdr",
         "|Audio (*.wav, *.ogg, *.mp3)|*.wav;*.ogg;*.mp3",
-        "|Geo & LiDAR (*.geojson, *.xyz)|*.geojson;*.xyz",
+        "|Geo & LiDAR (*.geojson, *.xyz, *.las, *.laz)|*.geojson;*.xyz;*.las;*.laz",
         "|All Files (*.*)|*.*'; ",
         "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { ",
         "foreach ($f in $d.FileNames) { [Console]::WriteLine($f) } }"
@@ -311,17 +305,4 @@ pub fn draw_import_dialog(
 
     state.open = open_flag && !close_clicked;
     exec_req
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_unsupported_lidar_extension;
-
-    #[test]
-    fn las_and_laz_are_explicitly_unsupported() {
-        assert!(is_unsupported_lidar_extension("las"));
-        assert!(is_unsupported_lidar_extension("LAZ"));
-        assert!(!is_unsupported_lidar_extension("xyz"));
-        assert!(!is_unsupported_lidar_extension("geojson"));
-    }
 }

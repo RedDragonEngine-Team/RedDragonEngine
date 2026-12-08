@@ -13,3 +13,4 @@ rand.workspace = true
 anyhow.workspace = true
 blake3.workspace = true
 earcutr.workspace = true
+las = { version = "0.11.2", features = ["laz"] }
