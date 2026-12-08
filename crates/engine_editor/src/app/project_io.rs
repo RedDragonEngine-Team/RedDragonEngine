@@ -852,13 +852,14 @@ impl EditorApp {
                 let needs_re0_graph_upgrade = self
                     .widget_graphs
                     .get("WBP_MainMenu")
-                    .map(|g| g.functions.is_empty())
+                    .map(|g| g.functions.len() < 8)
                     .unwrap_or(true);
                 if needs_re0_graph_upgrade {
-                    self.widget_graphs.insert(
-                        "WBP_MainMenu".into(),
-                        crate::app::horror_main_menu::make_horror_main_menu_widget_graph(),
-                    );
+                    let mg = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                    self.widget_graphs.insert("WBP_MainMenu".into(), mg.clone());
+                    let mut ctrl_menu = mg;
+                    ctrl_menu.name = "BP_MainMenuController".into();
+                    self.blueprints.write().insert(ctrl_menu);
                 }
                 // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
                 // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
@@ -924,7 +925,7 @@ impl EditorApp {
                 let needs_graph_upgrade = self
                     .widget_graphs
                     .get("WBP_Inventory")
-                    .map(|g| g.functions.is_empty())
+                    .map(|g| g.functions.len() < 8)
                     .unwrap_or(true);
                 if needs_graph_upgrade {
                     let g = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
