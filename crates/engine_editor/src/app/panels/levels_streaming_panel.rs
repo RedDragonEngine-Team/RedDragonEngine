@@ -117,6 +117,36 @@ impl EditorApp {
                         *self.ctx.world.write() = loaded_world;
                         self.selected_entity = None;
                         self.player_ctrl.position = spawn_pos;
+                        self.player_ctrl.velocity_y = 0.0;
+                        self.player_ctrl.grounded = false;
+
+                        // Ensure floor static collider exists in the newly loaded map during PIE
+                        let floor_info = self
+                            .ctx
+                            .world
+                            .read()
+                            .entities
+                            .values()
+                            .find(|e| e.name.to_ascii_lowercase().contains("floor"))
+                            .map(|e| (e.id, e.transform.position, e.transform.scale));
+                        if let Some((fid, fpos, fscale)) = floor_info {
+                            self.physics.add_body(
+                                fid,
+                                fpos,
+                                glam::Quat::IDENTITY,
+                                &engine_physics::RigidBodyDesc {
+                                    kind: engine_physics::BodyKind::Static,
+                                    shape: engine_physics::ColliderShapeDesc::Box {
+                                        half_extents: [
+                                            (fscale.x * 0.5).max(20.0),
+                                            (fscale.y * 0.5).max(0.25),
+                                            (fscale.z * 0.5).max(20.0),
+                                        ],
+                                    },
+                                    ..Default::default()
+                                },
+                            );
+                        }
 
                         // Record travel & persist Global GameInstance atomically to disk
                         let (travel_count, var_count) = {
@@ -146,9 +176,18 @@ impl EditorApp {
                     }
                 }
             } else {
+                let avail: Vec<String> = LevelStreamingManager::discover_project_levels(&content_dir)
+                    .into_iter()
+                    .map(|(n, _)| n)
+                    .collect();
+                let avail_str = if avail.is_empty() {
+                    "(nessuna mappa in Content/)".to_string()
+                } else {
+                    avail.join(", ")
+                };
                 self.show_toast(format!(
-                    "✗ Livello '{}' non trovato in Content/ (.scene.json)",
-                    req.level_name_or_path
+                    "✗ OpenLevel: mappa '{}' non trovata! Disponibili: {}",
+                    req.level_name_or_path, avail_str
                 ));
             }
         }

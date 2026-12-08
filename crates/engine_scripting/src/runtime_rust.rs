@@ -653,7 +653,23 @@ impl BlueprintGraph {
             }
             OpenLevelTravel { level_name, player_start_tag, fade_s } => {
                 let l_in = self.eval_string_input(id, "level_name", ctx);
-                let target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                let mut target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                if target.trim().is_empty() || target.trim() == "L_Floor2" {
+                    if let Some(title) = self.nodes.get(&id).map(|n| n.title.trim().to_string()) {
+                        let low = title.to_ascii_lowercase();
+                        if !title.is_empty()
+                            && !low.starts_with("open level")
+                            && low != "openlevel"
+                            && low != "openleveltravel"
+                        {
+                            target = title;
+                        }
+                    }
+                }
+                ctx.logger.info(
+                    "Blueprint",
+                    format!("[{}] OpenLevelTravel -> '{}' (PlayerStart='{}', fade={:.2}s)", self.name, target, player_start_tag, fade_s),
+                );
                 ctx.level_streaming.write().request_open_level(target, player_start_tag.clone(), *fade_s);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
