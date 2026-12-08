@@ -158,19 +158,21 @@ impl EditorApp {
 
         let mut open = self.show_plugins_window;
         let scr = ui_ctx.screen_rect();
-        let win_w = (scr.width() - 80.0).clamp(780.0, 1080.0);
-        let win_h = (scr.height() - 90.0).clamp(500.0, 660.0);
+        let win_w = (scr.width() - 120.0).clamp(780.0, 1020.0);
+        let win_h = (scr.height() - 120.0).clamp(480.0, 620.0);
 
         let mut toggle_req: Option<(String, bool)> = None;
         let mut batch_enable: Option<bool> = None;
         let mut create_plugin_req: Option<NewPluginWizard> = None;
 
         egui::Window::new("Plugins Manager — RedDragon Modular Extensions")
+            .id(egui::Id::new("ue5_plugins_manager_win_v2"))
             .open(&mut open)
             .frame(frame)
-            .default_size([win_w, win_h])
-            .min_size([740.0, 460.0])
-            .resizable(true)
+            .anchor(Align2::CENTER_CENTER, [0.0, (1.0 - t) * 14.0])
+            .fixed_size([win_w, win_h])
+            .collapsible(false)
+            .resizable(false)
             .show(ui_ctx, |ui| {
                 ui.multiply_opacity(t);
 
@@ -536,7 +538,7 @@ impl EditorApp {
                                                     .rounding(Rounding::same(4.0))
                                                     .inner_margin(egui::Margin::symmetric(6.0, 2.0))
                                                     .show(ui, |ui| {
-                                                        ui.small(format!("#{}", tag));
+                                                        ui.add(egui::Label::new(RichText::new(format!("#{}", tag)).small()).extend());
                                                     });
                                             }
                                         });
