@@ -466,23 +466,43 @@ pub fn import_las_laz_to_terrain(
     path: impl AsRef<Path>,
     grid_res: usize,
 ) -> anyhow::Result<(Terrain, MeshData)> {
+    import_las_laz_to_terrain_internal(name, path, grid_res, None)
+}
+
+pub fn import_las_laz_to_terrain_with_crs(
+    name: impl Into<String>,
+    path: impl AsRef<Path>,
+    grid_res: usize,
+    origin: GeoOrigin,
+    crs: GeoCoordinateReferenceSystem,
+) -> anyhow::Result<(Terrain, MeshData)> {
+    import_las_laz_to_terrain_internal(name, path, grid_res, Some((origin, crs)))
+}
+
+fn import_las_laz_to_terrain_internal(
+    name: impl Into<String>,
+    path: impl AsRef<Path>,
+    grid_res: usize,
+    transform: Option<(GeoOrigin, GeoCoordinateReferenceSystem)>,
+) -> anyhow::Result<(Terrain, MeshData)> {
     let mut reader = las::Reader::from_path(path.as_ref())
         .map_err(|error| anyhow::anyhow!("failed to open LAS/LAZ: {error}"))?;
     let bounds = reader.header().bounds();
-    let (min_x, max_x, min_z, max_z) = (bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y);
+    let (source_min_x, source_max_x, source_min_y, source_max_y) =
+        (bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y);
     if ![
-        min_x,
-        max_x,
-        min_z,
-        max_z,
+        source_min_x,
+        source_max_x,
+        source_min_y,
+        source_max_y,
         bounds.min.z,
         bounds.max.z,
     ]
     .iter()
     .all(|v| v.is_finite())
-        || max_x < min_x
-        || max_z < min_z
-        || [min_x, max_x, min_z, max_z]
+        || source_max_x < source_min_x
+        || source_max_y < source_min_y
+        || [source_min_x, source_max_x, source_min_y, source_max_y]
             .iter()
             .any(|v| v.abs() > 1.0e9)
         || [bounds.min.z, bounds.max.z]
@@ -492,6 +512,27 @@ pub fn import_las_laz_to_terrain(
         anyhow::bail!("LAS/LAZ contains invalid or unsupported coordinate bounds");
     }
 
+    let (min_x, max_x, min_z, max_z) = if let Some((origin, crs)) = transform.as_ref() {
+        let corners = [
+            (source_min_x, source_min_y),
+            (source_min_x, source_max_y),
+            (source_max_x, source_min_y),
+            (source_max_x, source_max_y),
+        ];
+        let projected: Vec<[f32; 2]> = corners
+            .into_iter()
+            .map(|(x, y)| origin.coordinates_to_local_xz(x, y, *crs))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| anyhow::anyhow!("LAS/LAZ bounds do not match {}", crs.label()))?;
+        let min_x = projected.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min) as f64;
+        let max_x = projected.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max) as f64;
+        let min_z = projected.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min) as f64;
+        let max_z = projected.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max) as f64;
+        (min_x, max_x, min_z, max_z)
+    } else {
+        (source_min_x, source_max_x, source_min_y, source_max_y)
+    };
+
     let res = grid_res.clamp(4, 512);
     let span_x = (max_x - min_x).max(1.0);
     let span_z = (max_z - min_z).max(1.0);
@@ -499,7 +540,9 @@ pub fn import_las_laz_to_terrain(
     if !cell_size.is_finite() || cell_size <= 0.0 {
         anyhow::bail!("LAS/LAZ bounds cannot be represented as a terrain grid");
     }
-    let cell_count = res * res;
+    let width_res = ((span_x / cell_size as f64).round() as usize + 1).clamp(2, res);
+    let depth_res = ((span_z / cell_size as f64).round() as usize + 1).clamp(2, res);
+    let cell_count = width_res * depth_res;
     let (mut all_sum, mut all_count, mut ground_sum, mut ground_count) = (
         vec![0.0_f64; cell_count],
         vec![0_u64; cell_count],
@@ -524,13 +567,21 @@ pub fn import_las_laz_to_terrain(
             {
                 continue;
             }
-            let gx = (((point.x - min_x) / span_x) * (res - 1) as f64)
+            let (point_x, point_z) = if let Some((origin, crs)) = transform.as_ref() {
+                let Some(local) = origin.coordinates_to_local_xz(point.x, point.y, *crs) else {
+                    continue;
+                };
+                (local[0] as f64, local[1] as f64)
+            } else {
+                (point.x, point.y)
+            };
+            let gx = (((point_x - min_x) / span_x) * (width_res - 1) as f64)
                 .round()
-                .clamp(0.0, (res - 1) as f64) as usize;
-            let gz = (((point.y - min_z) / span_z) * (res - 1) as f64)
+                .clamp(0.0, (width_res - 1) as f64) as usize;
+            let gz = (((point_z - min_z) / span_z) * (depth_res - 1) as f64)
                 .round()
-                .clamp(0.0, (res - 1) as f64) as usize;
-            let index = gz * res + gx;
+                .clamp(0.0, (depth_res - 1) as f64) as usize;
+            let index = gz * width_res + gx;
             all_sum[index] += point.z;
             all_count[index] += 1;
             if point.classification == las::point::Classification::Ground {
@@ -546,7 +597,11 @@ pub fn import_las_laz_to_terrain(
     let use_ground = ground_count.iter().any(|count| *count > 0);
     let counts = if use_ground { &ground_count } else { &all_count };
     let sums = if use_ground { &ground_sum } else { &all_sum };
-    let mut terrain = Terrain::new(name, res, res, cell_size);
+    let mut terrain = Terrain::new(name, width_res, depth_res, cell_size);
+    if let Some((_, crs)) = transform.as_ref() {
+        terrain.origin_xz = [((min_x + max_x) * 0.5) as f32, ((min_z + max_z) * 0.5) as f32];
+        terrain.source_crs = Some(crs.label().into());
+    }
     for (index, (&sum, &count)) in sums.iter().zip(counts.iter()).enumerate() {
         if count > 0 {
             terrain.heights[index] = (sum / count as f64) as f32;
@@ -562,17 +617,17 @@ pub fn import_las_laz_to_terrain(
         }
     }
     while let Some(index) = frontier.pop_front() {
-        let x = index % res;
-        let z = index / res;
+        let x = index % width_res;
+        let z = index / width_res;
         let neighbors = [
             (x.checked_sub(1), Some(z)),
-            ((x + 1 < res).then_some(x + 1), Some(z)),
+            ((x + 1 < width_res).then_some(x + 1), Some(z)),
             (Some(x), z.checked_sub(1)),
-            (Some(x), (z + 1 < res).then_some(z + 1)),
+            (Some(x), (z + 1 < depth_res).then_some(z + 1)),
         ];
         for (nx, nz) in neighbors {
             let (Some(nx), Some(nz)) = (nx, nz) else { continue };
-            let neighbor = nz * res + nx;
+            let neighbor = nz * width_res + nx;
             if nearest_source[neighbor] == usize::MAX {
                 nearest_source[neighbor] = nearest_source[index];
                 frontier.push_back(neighbor);
@@ -745,6 +800,93 @@ mod tests {
                 < 10.0);
             assert!(mesh.triangle_count() > 0);
         }
+    }
+
+    #[test]
+    fn las_import_places_utm_terrain_at_local_city_origin() {
+        use las::{point::Classification, Builder, Point, Version, Writer};
+
+        let origin = GeoOrigin::palermo();
+        let (easting, northing) =
+            crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
+        let path = std::env::temp_dir().join(format!(
+            "red-dragon-lidar-utm-{}-{}.las",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut builder = Builder::from(Version::new(1, 2));
+        builder.transforms.x.offset = easting;
+        builder.transforms.y.offset = northing;
+        let header = builder.into_header().unwrap();
+        let mut writer = Writer::new(std::fs::File::create(&path).unwrap(), header).unwrap();
+        for (dx, dy, z) in [
+            (-10.0, -10.0, 1.0),
+            (10.0, -10.0, 2.0),
+            (-10.0, 10.0, 3.0),
+            (10.0, 10.0, 4.0),
+        ] {
+            writer
+                .write_point(Point {
+                    x: easting + dx,
+                    y: northing + dy,
+                    z,
+                    classification: Classification::Ground,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        writer.close().unwrap();
+        let (terrain, mesh) = import_las_laz_to_terrain_with_crs(
+            "palermo-lidar",
+            &path,
+            4,
+            origin,
+            GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833,
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(terrain.source_crs.as_deref(), Some("ETRS89 / UTM 33N / EPSG:25833"));
+        assert!(terrain.origin_xz[0].abs() < 0.1);
+        assert!(terrain.origin_xz[1].abs() < 0.1);
+        assert_eq!(mesh.vertices.len(), 16);
+        assert!(mesh.vertices.iter().all(|vertex| {
+            (vertex.position[0] - terrain.origin_xz[0]).abs() < 20.0
+                && (vertex.position[2] - terrain.origin_xz[1]).abs() < 20.0
+        }));
+    }
+
+    #[test]
+    fn las_terrain_grid_preserves_non_square_scan_aspect_ratio() {
+        use las::{point::Classification, Builder, Point, Version, Writer};
+
+        let path = std::env::temp_dir().join(format!(
+            "red-dragon-lidar-aspect-{}-{}.las",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let header = Builder::from(Version::new(1, 2)).into_header().unwrap();
+        let mut writer = Writer::new(std::fs::File::create(&path).unwrap(), header).unwrap();
+        for (x, y, z) in [(0.0, 0.0, 1.0), (10.0, 0.0, 2.0), (0.0, 2.0, 3.0), (10.0, 2.0, 4.0)] {
+            writer
+                .write_point(Point {
+                    x,
+                    y,
+                    z,
+                    classification: Classification::Ground,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        writer.close().unwrap();
+        let (terrain, _) = import_las_laz_to_terrain("wide-scan", &path, 5).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!((terrain.width_verts, terrain.depth_verts), (5, 2));
     }
 
     #[test]

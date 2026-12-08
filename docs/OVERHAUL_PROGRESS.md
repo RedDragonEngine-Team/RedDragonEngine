@@ -233,12 +233,16 @@ These are source locations, not certification that each feature works end to end
   take precedence; scans without ground labels fall back to all valid returns.
 - Import rejects invalid or unsupported coordinate bounds, limits the grid to
   512 by 512, fills unsampled cells from their nearest sampled cell, and emits
-  the terrain mesh. The `las` dependency is MIT licensed; LAZ compression is
-  enabled through its `laz` feature.
+  a rectangular terrain grid without stretching non-square scans. With a selected
+  CRS, it reprojects points to the Palermo local frame, preserves the grid's
+  world origin and source CRS in serialized Terrain, and keeps mesh vertices and
+  height sampling in the same coordinates. The `las` dependency is MIT licensed;
+  LAZ compression is enabled through its `laz` feature.
 - A generated LAS and a generated compressed LAZ fixture both pass through the
-  importer test, including ground-over-building filtering. `cargo check
-  -p engine_editor` passes. CRS metadata and georeferenced placement remain open;
-  this path rasterizes the file's horizontal extent like the existing XYZ path.
+  importer test, including ground-over-building filtering. A UTM 33N fixture
+  verifies world placement at the Palermo origin and a wide scan verifies aspect
+  ratio. `cargo check -p engine_editor` passes. Other CRS zones/datums and
+  vertical CRS conversions remain open.
 
 ### Explicit GeoJSON coordinate reference
 
@@ -248,8 +252,8 @@ These are source locations, not certification that each feature works end to end
   actors retain a `source_crs` component.
 - A Palermo control-point test confirms both coordinate systems land within 2 cm
   of one another and checks that UTM values are rejected when WGS84 is selected.
-- Other CRS zones/datums and world-position preservation for LAS/LAZ terrain
-  imports remain open.
+- Other CRS zones and datums remain open; LAS/LAZ Terrain now retains its
+  source CRS and local world origin when imported with one of the supported CRS.
 
 ### Packaged-level physics registration
 

@@ -11,7 +11,8 @@ use engine_render::view_mode::RenderSettings;
 use engine_scripting::BlueprintGraph;
 use engine_ui::UiTree;
 use engine_world::geo_lidar::{
-    import_geojson_city_with_crs, import_las_laz_to_terrain, import_lidar_xyz_to_terrain, GeoOrigin,
+    import_geojson_city_with_crs, import_las_laz_to_terrain_with_crs,
+    import_lidar_xyz_to_terrain, GeoOrigin,
 };
 use engine_core::mesh::MeshData;
 use glam::{Quat, Vec3};
@@ -1251,7 +1252,13 @@ impl EditorApp {
                 ImportedAssetKind::GeoLidar => {
                     let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
                     if ext == "las" || ext == "laz" {
-                        match import_las_laz_to_terrain(&stem, &effective_path, 256) {
+                        match import_las_laz_to_terrain_with_crs(
+                            &stem,
+                            &effective_path,
+                            256,
+                            GeoOrigin::palermo(),
+                            req.geo_crs,
+                        ) {
                             Ok((terrain, mesh)) => {
                                 self.terrain = terrain;
                                 self.ctx.meshes.write().insert("terrain".into(), mesh);
