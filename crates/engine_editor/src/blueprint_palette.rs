@@ -246,6 +246,41 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::Vec3Length
         | BlueprintNodeKind::Vec3Reflect
         | BlueprintNodeKind::Vec3Project
+        | BlueprintNodeKind::Vec3Mul
+        | BlueprintNodeKind::Vec3Div
+        | BlueprintNodeKind::Vec3Negate
+        | BlueprintNodeKind::Vec3LengthSquared
+        | BlueprintNodeKind::Vec3Distance2D
+        | BlueprintNodeKind::Vec3ProjectOnTo
+        | BlueprintNodeKind::Vec3ClampSize
+        | BlueprintNodeKind::Vec3VInterpTo
+        | BlueprintNodeKind::Vec3MoveTowards
+        | BlueprintNodeKind::Vec3RotateByRotator
+        | BlueprintNodeKind::Vec3UnrotateByRotator
+        | BlueprintNodeKind::ConstRotator(_)
+        | BlueprintNodeKind::MakeRotator
+        | BlueprintNodeKind::BreakRotator
+        | BlueprintNodeKind::CombineRotators
+        | BlueprintNodeKind::DeltaRotator
+        | BlueprintNodeKind::InvertRotator
+        | BlueprintNodeKind::RotatorLerp
+        | BlueprintNodeKind::RInterpTo
+        | BlueprintNodeKind::FindLookAtRotation
+        | BlueprintNodeKind::GetForwardVector
+        | BlueprintNodeKind::GetRightVector
+        | BlueprintNodeKind::GetUpVector
+        | BlueprintNodeKind::MakeRotFromX
+        | BlueprintNodeKind::MakeTransform
+        | BlueprintNodeKind::BreakTransform
+        | BlueprintNodeKind::ComposeTransforms
+        | BlueprintNodeKind::InvertTransform
+        | BlueprintNodeKind::TransformLocation
+        | BlueprintNodeKind::InverseTransformLocation
+        | BlueprintNodeKind::TransformDirection
+        | BlueprintNodeKind::InverseTransformDirection
+        | BlueprintNodeKind::TransformLerp
+        | BlueprintNodeKind::MathFInterpTo
+        | BlueprintNodeKind::MathMapRangeClamped
         | BlueprintNodeKind::QuatFromEuler
         | BlueprintNodeKind::QuatMultiply
         | BlueprintNodeKind::QuatSlerp
@@ -298,6 +333,8 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Math", "Min (A, B)", BlueprintNodeKind::MathMin),
         ("Math", "Max (A, B)", BlueprintNodeKind::MathMax),
         ("Math", "Lerp (Float)", BlueprintNodeKind::MathLerp),
+        ("Math", "FInterp To (Smooth Float)", BlueprintNodeKind::MathFInterpTo),
+        ("Math", "Map Range Clamped", BlueprintNodeKind::MathMapRangeClamped),
         ("Math", "Clamp (Float)", BlueprintNodeKind::MathClamp { min: 0.0, max: 100.0 }),
         ("Math", "Random Float in Range", BlueprintNodeKind::RandomFloat { min: 0.0, max: 1.0 }),
         ("Math", "Random Int in Range", BlueprintNodeKind::RandomInt { min: 1, max: 10 }),
@@ -315,10 +352,49 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Vector3", "Break Vector (X, Y, Z)", BlueprintNodeKind::BreakVec3),
         ("Vector3", "Vector + Vector", BlueprintNodeKind::Vec3Add),
         ("Vector3", "Vector - Vector", BlueprintNodeKind::Vec3Sub),
+        ("Vector3", "Vector * Vector", BlueprintNodeKind::Vec3Mul),
+        ("Vector3", "Vector / Vector", BlueprintNodeKind::Vec3Div),
         ("Vector3", "Vector * Float", BlueprintNodeKind::Vec3Scale),
+        ("Vector3", "Negate Vector (-V)", BlueprintNodeKind::Vec3Negate),
         ("Vector3", "Normalize Vector", BlueprintNodeKind::Vec3Normalize),
+        ("Vector3", "Vector Length", BlueprintNodeKind::Vec3Length),
+        ("Vector3", "Vector Length Squared", BlueprintNodeKind::Vec3LengthSquared),
+        ("Vector3", "Dot Product (A · B)", BlueprintNodeKind::Vec3Dot),
+        ("Vector3", "Cross Product (A × B)", BlueprintNodeKind::Vec3Cross),
         ("Vector3", "Vector Distance", BlueprintNodeKind::Vec3Distance),
+        ("Vector3", "Vector Distance 2D (XZ)", BlueprintNodeKind::Vec3Distance2D),
+        ("Vector3", "Vector Reflect", BlueprintNodeKind::Vec3Reflect),
+        ("Vector3", "Project Vector On To", BlueprintNodeKind::Vec3ProjectOnTo),
+        ("Vector3", "Clamp Vector Size", BlueprintNodeKind::Vec3ClampSize),
         ("Vector3", "Vector Lerp", BlueprintNodeKind::Vec3Lerp),
+        ("Vector3", "VInterp To (Smooth Vector)", BlueprintNodeKind::Vec3VInterpTo),
+        ("Vector3", "Move Towards Vector", BlueprintNodeKind::Vec3MoveTowards),
+        ("Vector3", "Rotate Vector by Rotator", BlueprintNodeKind::Vec3RotateByRotator),
+        ("Vector3", "Unrotate Vector by Rotator", BlueprintNodeKind::Vec3UnrotateByRotator),
+        // === ROTATOR (UE5 ROTATION MATH) ===
+        ("Rotator", "Const Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::ConstRotator([0.0, 0.0, 0.0])),
+        ("Rotator", "Make Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::MakeRotator),
+        ("Rotator", "Break Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::BreakRotator),
+        ("Rotator", "Combine Rotators (A + B)", BlueprintNodeKind::CombineRotators),
+        ("Rotator", "Delta (Rotator)", BlueprintNodeKind::DeltaRotator),
+        ("Rotator", "Invert Rotator", BlueprintNodeKind::InvertRotator),
+        ("Rotator", "Lerp (Rotator / Slerp)", BlueprintNodeKind::RotatorLerp),
+        ("Rotator", "RInterp To (Smooth Rotator)", BlueprintNodeKind::RInterpTo),
+        ("Rotator", "Find Look At Rotation", BlueprintNodeKind::FindLookAtRotation),
+        ("Rotator", "Get Forward Vector (from Rotator)", BlueprintNodeKind::GetForwardVector),
+        ("Rotator", "Get Right Vector (from Rotator)", BlueprintNodeKind::GetRightVector),
+        ("Rotator", "Get Up Vector (from Rotator)", BlueprintNodeKind::GetUpVector),
+        ("Rotator", "Make Rot from X (Forward Dir)", BlueprintNodeKind::MakeRotFromX),
+        // === TRANSFORM (UE5 LOCATION + ROTATION + SCALE) ===
+        ("Transform", "Make Transform", BlueprintNodeKind::MakeTransform),
+        ("Transform", "Break Transform", BlueprintNodeKind::BreakTransform),
+        ("Transform", "Compose Transforms (A * B)", BlueprintNodeKind::ComposeTransforms),
+        ("Transform", "Invert Transform", BlueprintNodeKind::InvertTransform),
+        ("Transform", "Transform Location (Local -> World)", BlueprintNodeKind::TransformLocation),
+        ("Transform", "Inverse Transform Location (World -> Local)", BlueprintNodeKind::InverseTransformLocation),
+        ("Transform", "Transform Direction (Local -> World)", BlueprintNodeKind::TransformDirection),
+        ("Transform", "Inverse Transform Direction (World -> Local)", BlueprintNodeKind::InverseTransformDirection),
+        ("Transform", "Lerp (Transform)", BlueprintNodeKind::TransformLerp),
         ("String", "Append String (A + B)", BlueprintNodeKind::StringAppend),
         ("String", "String Contains", BlueprintNodeKind::StringContains),
         ("String", "To String (Convert)", BlueprintNodeKind::ToString),
@@ -327,6 +403,16 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Actor & World", "Spawn Prefab", BlueprintNodeKind::SpawnPrefab { prefab_name: "Crate".into(), position: [0.0, 1.0, 0.0] }),
         ("Actor & World", "Destroy Actor", BlueprintNodeKind::DestroyEntity { entity_name: "BP_Spawned".into() }),
         ("Actor & World", "Get Actor Location", BlueprintNodeKind::GetActorLocation { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Rotation", BlueprintNodeKind::GetActorRotation { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Set Actor Rotation", BlueprintNodeKind::SetActorRotation { entity_name: "Remy_Player".into(), rotation: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Get Actor Scale 3D", BlueprintNodeKind::GetActorScale3D { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Transform", BlueprintNodeKind::GetActorTransform { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Set Actor Transform", BlueprintNodeKind::SetActorTransform { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Add Actor World Offset (Pin)", BlueprintNodeKind::AddActorWorldOffset { entity_name: "Remy_Player".into(), delta: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Add Actor World Rotation", BlueprintNodeKind::AddActorWorldRotation { entity_name: "Remy_Player".into(), delta: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Get Actor Forward Vector", BlueprintNodeKind::GetActorForwardVector { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Right Vector", BlueprintNodeKind::GetActorRightVector { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Up Vector", BlueprintNodeKind::GetActorUpVector { entity_name: "Remy_Player".into() }),
         ("Actor & World", "Get Distance Between Actors", BlueprintNodeKind::GetDistance { entity_a: "Remy_Player".into(), entity_b: "NPC_Guard_01".into() }),
         ("Actor & World", "Add Actor World Offset", BlueprintNodeKind::MoveEntity { entity_name: "BP_Spinning_Obelisk".into(), delta: [0.0, 1.0, 0.0] }),
         ("Actor & World", "Set Actor Location", BlueprintNodeKind::SetEntityPosition { entity_name: "BP_Spinning_Obelisk".into(), position: [0.0, 1.5, 0.0] }),
@@ -917,5 +1003,50 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         InventoryEquipItem { .. } => "Equipaggia un oggetto o un'arma in uno slot configurabile applicando socket, modificatori e abilità.",
         InteractionTrigger { .. } => "Avvia un'interazione contestuale universale tra un attore e un bersaglio.",
         FactionGetAttitude { .. } => "Valuta la relazione diplomatica (Hostile, Neutral, Friendly, Allied) tra due fazioni.",
+        // Complete UE5 Vector3, Rotator, Transform, Actor Transform & Scalar Math Tooltips
+        Vec3Mul => "Moltiplica componente per componente due vettori 3D (A * B).",
+        Vec3Div => "Divide componente per componente due vettori 3D (A / B, protetto da divisione per zero).",
+        Vec3Negate => "Inverte la direzione di un vettore 3D (-V).",
+        Vec3LengthSquared => "Lunghezza al quadrato del vettore (più veloce di Length per confronti di distanza).",
+        Vec3Distance2D => "Distanza orizzontale sul piano XZ tra due punti 3D.",
+        Vec3ProjectOnTo => "Proietta il vettore V lungo la direzione del vettore Target.",
+        Vec3ClampSize => "Limita la lunghezza di un vettore tra Min e Max mantenendone la direzione.",
+        Vec3VInterpTo => "Interpolazione fluida indipendente dal framerate (VInterpTo UE5) da Current verso Target.",
+        Vec3MoveTowards => "Avvicina Current a Target di al massimo Max Delta unità.",
+        Vec3RotateByRotator => "Ruota un vettore 3D applicando un Rotator (Roll, Pitch, Yaw).",
+        Vec3UnrotateByRotator => "Applica la rotazione inversa di un Rotator a un vettore 3D.",
+        ConstRotator(_) => "Costante Rotator UE5 in gradi (Roll, Pitch, Yaw).",
+        MakeRotator => "Crea un Rotator UE5 a partire da Roll (X), Pitch (Y) e Yaw (Z) in gradi.",
+        BreakRotator => "Scompone un Rotator nelle sue componenti Roll (X), Pitch (Y) e Yaw (Z) in gradi.",
+        CombineRotators => "Combina due Rotator (prima A, poi B) tramite composizione di quaternioni.",
+        DeltaRotator => "Calcola la differenza angolare normalizzata ([-180°, +180°]) tra due Rotator.",
+        InvertRotator => "Calcola la rotazione inversa di un Rotator.",
+        RotatorLerp => "Interpolazione sferica (Slerp) tra Rotator A e B in base ad Alpha (0..1).",
+        RInterpTo => "Interpolazione fluida di rotazione indipendente dal framerate (RInterpTo UE5).",
+        FindLookAtRotation => "Calcola il Rotator necessario per guardare dal punto Start verso Target.",
+        GetForwardVector => "Estrae il vettore unitario Forward (+Z) da un Rotator.",
+        GetRightVector => "Estrae il vettore unitario Right (+X) da un Rotator.",
+        GetUpVector => "Estrae il vettore unitario Up (+Y) da un Rotator.",
+        MakeRotFromX => "Crea un Rotator allineato a una direzione Forward data.",
+        MakeTransform => "Crea un Transform UE5 da Location (Vec3), Rotation (Rotator) e Scale (Vec3).",
+        BreakTransform => "Scompone un Transform UE5 in Location, Rotation e Scale.",
+        ComposeTransforms => "Combina due Transform UE5 (A * B) nello spazio gerarchico.",
+        InvertTransform => "Calcola il Transform inverso (T⁻¹).",
+        TransformLocation => "Converte un punto 3D dallo spazio locale del Transform allo spazio mondo.",
+        InverseTransformLocation => "Converte un punto 3D dallo spazio mondo allo spazio locale del Transform.",
+        TransformDirection => "Converte una direzione 3D dallo spazio locale allo spazio mondo (senza traslazione).",
+        InverseTransformDirection => "Converte una direzione 3D dallo spazio mondo allo spazio locale.",
+        TransformLerp => "Interpola linearmente Location/Scale e sfericamente Rotation tra due Transform.",
+        GetActorRotation { .. } => "Restituisce la rotazione attuale (Rotator) di un Actor nella scena.",
+        SetActorRotation { .. } => "Imposta la rotazione mondo (Rotator) di un Actor nella scena.",
+        GetActorScale3D { .. } => "Restituisce la scala 3D (Vec3) di un Actor nella scena.",
+        GetActorTransform { .. } => "Restituisce il Transform completo (Location, Rotation, Scale) di un Actor.",
+        SetActorTransform { .. } => "Imposta Location, Rotation e Scale di un Actor con un solo Transform.",
+        AddActorWorldOffset { .. } => "Aggiunge un offset di posizione (Vec3) a un Actor nello spazio mondo.",
+        AddActorWorldRotation { .. } => "Aggiunge una rotazione incrementale (Rotator) a un Actor nello spazio mondo.",
+        GetActorRightVector { .. } => "Restituisce il vettore Right (+X) orientato dell'Actor.",
+        GetActorUpVector { .. } => "Restituisce il vettore Up (+Y) orientato dell'Actor.",
+        MathFInterpTo => "Interpolazione fluida di un Float indipendente dal framerate (FInterpTo UE5).",
+        MathMapRangeClamped => "Rimappa un valore dall'intervallo [InA, InB] a [OutA, OutB] con clamp automatico.",
     }
 }

@@ -521,9 +521,14 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("is_hostile", "Is Hostile", Bool),
             ],
         ),
-        _ => (
-            vec![PinDef::new("exec_in", "In", Exec)],
-            vec![PinDef::new("exec_out", "Out", Exec)],
-        ),
+        _ => {
+            if let Some(pair) = crate::math_transform::math_transform_pins(kind) {
+                return pair;
+            }
+            (
+                vec![PinDef::new("exec_in", "In", Exec)],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            )
+        }
     }
 }
