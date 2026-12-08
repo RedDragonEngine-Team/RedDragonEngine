@@ -208,7 +208,7 @@ impl BlueprintGraph {
                 | BlueprintNodeKind::ForEachLoop { .. }
                 | BlueprintNodeKind::GetAllActorsOfClass { .. }
                 | BlueprintNodeKind::GetAllActorsWithTag { .. }
-                | BlueprintNodeKind::StringSplit
+                | BlueprintNodeKind::StringSplit { .. }
                 | BlueprintNodeKind::RandomBool
                 | BlueprintNodeKind::RandomBoolWithWeight { .. }
                 | BlueprintNodeKind::GetCameraRay { .. }

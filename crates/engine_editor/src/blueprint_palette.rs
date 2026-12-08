@@ -143,11 +143,6 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::NearlyEqualFloat { .. }
         | BlueprintNodeKind::InRangeFloat { .. }
         | BlueprintNodeKind::ClampInt { .. }
-        | BlueprintNodeKind::StringLen
-        | BlueprintNodeKind::StringToUpper
-        | BlueprintNodeKind::StringToLower
-        | BlueprintNodeKind::StringReplace
-        | BlueprintNodeKind::StringSplit
         | BlueprintNodeKind::ArrayContains { .. }
         | BlueprintNodeKind::ArrayFind { .. }
         | BlueprintNodeKind::ArrayLastIndex { .. }
@@ -459,11 +454,6 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("String", "Append String (A + B)", BlueprintNodeKind::StringAppend),
         ("String", "String Contains", BlueprintNodeKind::StringContains),
         ("String", "To String (Convert)", BlueprintNodeKind::ToString),
-        ("String", "Len (String Length)", BlueprintNodeKind::StringLen),
-        ("String", "To Upper (String)", BlueprintNodeKind::StringToUpper),
-        ("String", "To Lower (String)", BlueprintNodeKind::StringToLower),
-        ("String", "Replace (String)", BlueprintNodeKind::StringReplace),
-        ("String", "Split (String)", BlueprintNodeKind::StringSplit),
         ("Actor & World", "Print String / Log", BlueprintNodeKind::PrintLog { message: "Hello UE5 Blueprint!".into() }),
         ("Actor & World", "Spawn Actor", BlueprintNodeKind::SpawnEntity { name: "BP_Spawned".into(), mesh: "cube".into(), material: "metal".into(), position: [0.0, 2.0, 2.0] }),
         ("Actor & World", "Spawn Prefab", BlueprintNodeKind::SpawnPrefab { prefab_name: "Crate".into(), position: [0.0, 1.0, 0.0] }),
@@ -1153,11 +1143,6 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
         ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",
         ArrayLastIndex { .. } => "Restituisce l'ultimo indice valido dell'Array (-1 se vuoto).",
-        StringLen => "Restituisce la lunghezza in caratteri di una stringa.",
-        StringToUpper => "Converte una stringa tutta in MAIUSCOLO.",
-        StringToLower => "Converte una stringa tutta in minuscolo.",
-        StringReplace => "Sostituisce tutte le occorrenze di From con To all'interno della stringa.",
-        StringSplit => "Divide una stringa in Left e Right alla prima occorrenza del separatore.",
         RandomBool => "Restituisce true o false casualmente (50/50).",
         RandomBoolWithWeight { .. } => "Restituisce true con probabilità Weight (0.0..1.0).",
         NearlyEqualFloat { .. } => "Verifica se due Float sono uguali entro Error Tolerance.",

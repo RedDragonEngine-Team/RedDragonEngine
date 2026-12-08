@@ -20,6 +20,7 @@ pub mod blueprint_ext;
 pub mod components;
 pub mod math_transform;
 pub mod nodes;
+pub mod ue5_core_nodes;
 mod nodes_rust;
 pub mod rust_nodes;
 pub mod trace;
@@ -1583,5 +1584,105 @@ mod tests {
         bp.execute_event("BeginPlay", 0.016, &ctx);
         assert_eq!(bp.components.iter().find(|c| c.name == "FlashlightSpot").unwrap().intensity, 9.5);
         assert_eq!(bp.variables.get("ReadIntensity").and_then(|v| v.as_f64()), Some(9.5));
+    }
+
+    #[test]
+    fn test_ue5_core_is_valid_flow_world_array_string_nodes() {
+        let ctx = EngineContext::new();
+        {
+            let mut w = ctx.world.write();
+            let mut e1 = Entity::new("Enemy_1");
+            e1.tags.insert("Hostile".into());
+            w.spawn(e1);
+            w.spawn(Entity::new("Door_1"));
+        }
+
+        let mut bp = BlueprintGraph::new("BP_UE5CoreTest");
+        bp.variables.insert("ValidHits".into(), json!(0.0));
+        bp.variables.insert("InvalidHits".into(), json!(0.0));
+        bp.variables.insert("DoNHits".into(), json!(0.0));
+        bp.variables.insert("Gate0".into(), json!(0.0));
+        bp.variables.insert("Gate1".into(), json!(0.0));
+        bp.variables.insert("Items".into(), json!(["Key", "Medkit", "Ammo"]));
+        bp.variables.insert("LoopCount".into(), json!(0.0));
+
+        // 1. IsValid (exec): valid entity -> is_valid, missing -> is_not_valid
+        let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let obj_ok = bp.add_node("Enemy_1", [100.0, 80.0], BlueprintNodeKind::ConstString("Enemy_1".into()));
+        let iv_ok = bp.add_node("IsValid Ok", [160.0, 0.0], BlueprintNodeKind::IsValid);
+        let inc_ok = bp.add_node("Inc Valid", [320.0, 0.0], BlueprintNodeKind::IncrementVar { name: "ValidHits".into(), delta: 1.0 });
+        let obj_bad = bp.add_node("Missing", [420.0, 80.0], BlueprintNodeKind::ConstString("MissingActor".into()));
+        let iv_bad = bp.add_node("IsValid Bad", [480.0, 0.0], BlueprintNodeKind::IsValid);
+        let inc_bad = bp.add_node("Inc Invalid", [640.0, 0.0], BlueprintNodeKind::IncrementVar { name: "InvalidHits".into(), delta: 1.0 });
+
+        // 2. ForEachLoop over "Items" (3 elements)
+        let fe = bp.add_node("ForEach", [800.0, 0.0], BlueprintNodeKind::ForEachLoop { array_var: "Items".into() });
+        let inc_loop = bp.add_node("Inc Loop", [960.0, 0.0], BlueprintNodeKind::IncrementVar { name: "LoopCount".into(), delta: 1.0 });
+
+        // 3. AddActorTag + ArrayRemoveIndex
+        let add_tag = bp.add_node("AddTag", [960.0, 120.0], BlueprintNodeKind::AddActorTag { entity_name: "Door_1".into(), tag: "Locked".into() });
+        let rem_i = bp.add_node("Idx1", [1080.0, 200.0], BlueprintNodeKind::ConstInt(1));
+        let rem_idx = bp.add_node("RemoveIdx", [1120.0, 120.0], BlueprintNodeKind::ArrayRemoveIndex { array_var: "Items".into() });
+
+        // 4. Pure checks saved into variables
+        let has_tag = bp.add_node("HasTag", [1120.0, 260.0], BlueprintNodeKind::ActorHasTag { entity_name: "Door_1".into(), tag: "Locked".into() });
+        let set_has_tag = bp.add_node("Set HasTag", [1280.0, 120.0], BlueprintNodeKind::SetVariable { name: "DoorLocked".into() });
+
+        let clamp_val = bp.add_node("V", [1260.0, 420.0], BlueprintNodeKind::ConstInt(250));
+        let clamp = bp.add_node("ClampInt", [1400.0, 420.0], BlueprintNodeKind::ClampInt { min: 0, max: 100 });
+        let set_clamp = bp.add_node("Set Clamp", [1440.0, 120.0], BlueprintNodeKind::SetVariable { name: "Clamped".into() });
+
+        let ammo_str = bp.add_node("Ammo", [1260.0, 500.0], BlueprintNodeKind::ConstString("Ammo".into()));
+        let arr_contains = bp.add_node("Contains", [1400.0, 500.0], BlueprintNodeKind::ArrayContains { array_var: "Items".into() });
+        let set_contains = bp.add_node("Set Contains", [1600.0, 120.0], BlueprintNodeKind::SetVariable { name: "HasAmmo".into() });
+
+        bp.connect(beg, "exec_out", iv_ok, "exec_in");
+        bp.connect(obj_ok, "value", iv_ok, "object");
+        bp.connect(iv_ok, "is_valid", inc_ok, "exec_in");
+        bp.connect(inc_ok, "exec_out", iv_bad, "exec_in");
+        bp.connect(obj_bad, "value", iv_bad, "object");
+        bp.connect(iv_bad, "is_not_valid", inc_bad, "exec_in");
+        bp.connect(inc_bad, "exec_out", fe, "exec_in");
+        bp.connect(fe, "loop_body", inc_loop, "exec_in");
+        bp.connect(fe, "completed", add_tag, "exec_in");
+        bp.connect(add_tag, "exec_out", rem_idx, "exec_in");
+        bp.connect(rem_i, "value", rem_idx, "index");
+        bp.connect(rem_idx, "exec_out", set_has_tag, "exec_in");
+        bp.connect(has_tag, "out", set_has_tag, "value");
+        bp.connect(set_has_tag, "exec_out", set_clamp, "exec_in");
+        bp.connect(clamp_val, "value", clamp, "value");
+        bp.connect(clamp, "out", set_clamp, "value");
+        bp.connect(set_clamp, "exec_out", set_contains, "exec_in");
+        bp.connect(ammo_str, "value", arr_contains, "item");
+        bp.connect(arr_contains, "out", set_contains, "value");
+
+        // 5. DoN (max 2) + MultiGate (cycles out_0 -> out_1)
+        let ev_step = bp.add_node("Step", [0.0, 300.0], BlueprintNodeKind::EventCustom { event_name: "Step".into() });
+        let don = bp.add_node("DoN", [160.0, 300.0], BlueprintNodeKind::DoN { n: 2 });
+        let inc_don = bp.add_node("Inc DoN", [320.0, 300.0], BlueprintNodeKind::IncrementVar { name: "DoNHits".into(), delta: 1.0 });
+        let mg = bp.add_node("MultiGate", [480.0, 300.0], BlueprintNodeKind::MultiGate { start_index: 0, is_loop: true });
+        let inc_g0 = bp.add_node("Inc G0", [640.0, 260.0], BlueprintNodeKind::IncrementVar { name: "Gate0".into(), delta: 1.0 });
+        let inc_g1 = bp.add_node("Inc G1", [640.0, 340.0], BlueprintNodeKind::IncrementVar { name: "Gate1".into(), delta: 1.0 });
+        bp.connect(ev_step, "exec_out", don, "exec_in");
+        bp.connect(don, "exec_out", inc_don, "exec_in");
+        bp.connect(inc_don, "exec_out", mg, "exec_in");
+        bp.connect(mg, "out_0", inc_g0, "exec_in");
+        bp.connect(mg, "out_1", inc_g1, "exec_in");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        for _ in 0..4 {
+            bp.execute_event("Step", 0.016, &ctx);
+        }
+
+        assert_eq!(bp.variables.get("ValidHits").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(bp.variables.get("InvalidHits").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(bp.variables.get("LoopCount").and_then(|v| v.as_f64()), Some(3.0));
+        assert_eq!(bp.variables.get("DoorLocked").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(bp.variables.get("Clamped").and_then(|v| v.as_f64()), Some(100.0));
+        assert_eq!(bp.variables.get("HasAmmo").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(bp.variables.get("Items").and_then(|v| v.as_array()).map(|a| a.len()), Some(2));
+        assert_eq!(bp.variables.get("DoNHits").and_then(|v| v.as_f64()), Some(2.0));
+        assert_eq!(bp.variables.get("Gate0").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(bp.variables.get("Gate1").and_then(|v| v.as_f64()), Some(1.0));
     }
 }
