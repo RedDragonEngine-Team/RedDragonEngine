@@ -59,6 +59,11 @@ enum MenuAction {
     MaterialInstance,
     NiagaraSystem,
     MetaSoundSource,
+    MetaSoundPatch,
+    SoundCue,
+    SoundAttenuation,
+    SoundMix,
+    SoundSubmix,
     BehaviorTree,
     WidgetBlueprint,
     CreateDataAsset(&'static str, &'static str),
@@ -286,19 +291,19 @@ impl EditorApp {
                             chosen = Some(MenuAction::MetaSoundSource);
                         }
                         if draw_ue5_menu_row(ui, "MSP", Color32::from_rgb(122, 212, 178), "MetaSound Patch").clicked() {
-                            chosen = Some(MenuAction::MetaSoundSource);
+                            chosen = Some(MenuAction::MetaSoundPatch);
                         }
                         if draw_ue5_menu_row(ui, "CUE", Color32::from_rgb(76, 188, 214), "Sound Cue").clicked() {
-                            chosen = Some(MenuAction::MetaSoundSource);
+                            chosen = Some(MenuAction::SoundCue);
                         }
                         if draw_ue5_menu_row(ui, "ATT", Color32::from_rgb(96, 168, 206), "Sound Attenuation").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Audio", "ATT_Spatial"));
+                            chosen = Some(MenuAction::SoundAttenuation);
                         }
                         if draw_ue5_menu_row(ui, "MIX", Color32::from_rgb(86, 172, 162), "Sound Mix").clicked() {
-                            chosen = Some(MenuAction::MetaSoundSource);
+                            chosen = Some(MenuAction::SoundMix);
                         }
                         if draw_ue5_menu_row(ui, "SUB", Color32::from_rgb(72, 152, 198), "Sound Submix").clicked() {
-                            chosen = Some(MenuAction::MetaSoundSource);
+                            chosen = Some(MenuAction::SoundSubmix);
                         }
                     });
 
@@ -874,7 +879,134 @@ impl EditorApp {
                 self.open_editor_tab(EditorTab::NiagaraVfx);
             }
             MenuAction::MetaSoundSource => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("MS_Source_{}.metasound.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("MS_Source_{}", idx);
+                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.0);
+                patch.description = "UE5 MetaSound Source — mixa file audio WavePlayer, oscillatori e DSP FX.".into();
+                let first_sample = self.audio_samples.keys().next().cloned().unwrap_or_else(|| "default".into());
+                let wp = patch.add_node(
+                    "Wave Player",
+                    [30.0, 50.0],
+                    engine_audio::DspNodeKind::WavePlayer { sample_name: first_sample, pitch_ratio: 1.0, looping: false, gain: 0.9 },
+                );
+                let mix = patch.add_node(
+                    "4-Ch Audio Mixer",
+                    [260.0, 80.0],
+                    engine_audio::DspNodeKind::AudioMixer { gain_a: 1.0, gain_b: 0.5, gain_c: 0.5, gain_d: 0.5 },
+                );
+                let out = patch.add_node("Stereo Output", [500.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
+                patch.connect(wp, "out", mix, "in_a");
+                patch.connect(mix, "out", out, "in");
+                if let Ok(json) = serde_json::to_string_pretty(&patch) {
+                    let _ = std::fs::write(dir.join(format!("{}.metasound.json", name)), json);
+                }
+                self.metasound_state.graph.patches.push(patch);
+                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                self.content_folders = self.current_project.list_content_folders();
                 self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato MetaSound Source '{}' in Content/{}", name, folder));
+            }
+            MenuAction::MetaSoundPatch => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("MSP_Patch_{}.mspatch.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("MSP_Patch_{}", idx);
+                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 1.5);
+                patch.description = "Reusable UE5 MetaSound Patch (DSP FX subgraph).".into();
+                let lpf = patch.add_node("4-Pole Ladder LP", [60.0, 80.0], engine_audio::DspNodeKind::LadderLowPass { cutoff_hz: 2400.0, resonance: 0.8, drive: 1.2 });
+                let rev = patch.add_node("Schroeder Reverb", [300.0, 80.0], engine_audio::DspNodeKind::SchroederReverb { room_size: 0.65, damping: 0.4, wet: 0.35 });
+                let out = patch.add_node("Stereo Output", [540.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
+                patch.connect(lpf, "out", rev, "in");
+                patch.connect(rev, "out", out, "in");
+                if let Ok(json) = serde_json::to_string_pretty(&patch) {
+                    let _ = std::fs::write(dir.join(format!("{}.mspatch.json", name)), json);
+                }
+                self.metasound_state.graph.patches.push(patch);
+                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                self.content_folders = self.current_project.list_content_folders();
+                self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato MetaSound Patch '{}' in Content/{}", name, folder));
+            }
+            MenuAction::SoundCue => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("SC_Cue_{}.soundcue.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("SC_Cue_{}", idx);
+                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundCue\",\n  \"volume\": 1.0,\n  \"pitch_min\": 0.92,\n  \"pitch_max\": 1.08,\n  \"variations\": []\n}}\n", name);
+                let _ = std::fs::write(dir.join(format!("{}.soundcue.json", name)), payload);
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                self.content_folders = self.current_project.list_content_folders();
+                self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato Sound Cue '{}' in Content/{}", name, folder));
+            }
+            MenuAction::SoundAttenuation => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("ATT_Spatial_{}.attenuation.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("ATT_Spatial_{}", idx);
+                let asset = crate::metasound::sound_wave_editor::SoundAttenuationAsset { name: name.clone(), ..Default::default() };
+                let path = dir.join(format!("{}.attenuation.json", name));
+                if let Ok(json) = serde_json::to_string_pretty(&asset) {
+                    let _ = std::fs::write(&path, json);
+                }
+                self.metasound_state.attenuation.asset = asset;
+                self.metasound_state.attenuation.file_path = Some(path);
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
+                self.content_folders = self.current_project.list_content_folders();
+                self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato Sound Attenuation '{}' in Content/{}", name, folder));
+            }
+            MenuAction::SoundMix => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("SM_Mix_{}.soundmix.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("SM_Mix_{}", idx);
+                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundMix\",\n  \"fade_in_s\": 0.5,\n  \"fade_out_s\": 0.5,\n  \"bus_overrides\": {{ \"Music\": 0.5, \"Sfx\": 1.0 }}\n}}\n", name);
+                let _ = std::fs::write(dir.join(format!("{}.soundmix.json", name)), payload);
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                self.content_folders = self.current_project.list_content_folders();
+                self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato Sound Mix '{}' in Content/{}", name, folder));
+            }
+            MenuAction::SoundSubmix => {
+                let folder = if self.selected_folder == "All Content" { "Audio".to_string() } else { self.selected_folder.clone() };
+                let dir = self.current_project.content_dir().join(&folder);
+                let _ = std::fs::create_dir_all(&dir);
+                let mut idx = 1usize;
+                while dir.join(format!("SUB_Submix_{}.submix.json", idx)).exists() {
+                    idx += 1;
+                }
+                let name = format!("SUB_Submix_{}", idx);
+                let payload = format!("{{\n  \"name\": \"{}\",\n  \"type\": \"SoundSubmix\",\n  \"gain\": 1.0,\n  \"eq_low_db\": 0.0,\n  \"eq_mid_db\": 0.0,\n  \"eq_high_db\": 0.0\n}}\n", name);
+                let _ = std::fs::write(dir.join(format!("{}.submix.json", name)), payload);
+                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                self.content_folders = self.current_project.list_content_folders();
+                self.open_editor_tab(EditorTab::MetaSound);
+                self.show_toast(format!("✓ Creato Sound Submix '{}' in Content/{}", name, folder));
             }
             MenuAction::BehaviorTree => {
                 self.show_bt_window = true;
@@ -931,7 +1063,11 @@ fn build_searchable_catalog() -> Vec<MenuItem> {
         MenuItem { label: "Behavior Tree", category: "Artificial Intelligence", badge: "BT", color: Color32::from_rgb(168, 92, 224), action: MenuAction::BehaviorTree },
         MenuItem { label: "Blackboard", category: "Artificial Intelligence", badge: "BB", color: Color32::from_rgb(112, 118, 134), action: MenuAction::BehaviorTree },
         MenuItem { label: "MetaSound Source", category: "Audio", badge: "MS", color: theme::UE5_ASSET_AUDIO, action: MenuAction::MetaSoundSource },
-        MenuItem { label: "Sound Cue", category: "Audio", badge: "CUE", color: Color32::from_rgb(76, 188, 214), action: MenuAction::MetaSoundSource },
+        MenuItem { label: "MetaSound Patch", category: "Audio", badge: "MSP", color: Color32::from_rgb(122, 212, 178), action: MenuAction::MetaSoundPatch },
+        MenuItem { label: "Sound Cue", category: "Audio", badge: "CUE", color: Color32::from_rgb(76, 188, 214), action: MenuAction::SoundCue },
+        MenuItem { label: "Sound Attenuation", category: "Audio", badge: "ATT", color: Color32::from_rgb(96, 168, 206), action: MenuAction::SoundAttenuation },
+        MenuItem { label: "Sound Mix", category: "Audio", badge: "MIX", color: Color32::from_rgb(86, 172, 162), action: MenuAction::SoundMix },
+        MenuItem { label: "Sound Submix", category: "Audio", badge: "SUB", color: Color32::from_rgb(72, 152, 198), action: MenuAction::SoundSubmix },
         MenuItem { label: "Blueprint Class", category: "Blueprint", badge: "BP", color: theme::UE5_ASSET_BP, action: MenuAction::BlueprintClass("Actor") },
         MenuItem { label: "Blueprint Function Library", category: "Blueprint", badge: "BFL", color: Color32::from_rgb(72, 152, 185), action: MenuAction::BlueprintFunctionLibrary },
         MenuItem { label: "Blueprint Interface", category: "Blueprint", badge: "BPI", color: Color32::from_rgb(56, 198, 214), action: MenuAction::BlueprintInterface },
