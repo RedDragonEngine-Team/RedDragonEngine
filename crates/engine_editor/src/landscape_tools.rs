@@ -338,17 +338,6 @@ pub fn draw_landscape_controls(ui: &mut egui::Ui, state: &mut LandscapeToolState
             ui.add(egui::DragValue::new(&mut state.radius).speed(0.2).range(0.5..=14.0).prefix("R:"));
             ui.add(egui::DragValue::new(&mut state.foliage_density).range(1..=8).prefix("N:"));
             ui.add(egui::DragValue::new(&mut state.foliage_scale).speed(0.05).range(0.3..=3.0).prefix("S:"));
-            ui.separator();
         }
-
-        ui.menu_button("World Demos", |ui| {
-            for kind in engine_world::landscape_demos::LandscapeDemoKind::all() {
-                if ui.button(kind.display_name()).clicked() {
-                    let msg = engine_world::landscape_demos::spawn_landscape_demo_into_world(kind, ctx);
-                    ctx.logger.info("Landscape", msg);
-                    ui.close_menu();
-                }
-            }
-        });
     });
 }

@@ -113,13 +113,15 @@ impl EditorApp {
                                         ui.checkbox(&mut app.show_gizmo, "Transform Gizmos");
                                         ui.checkbox(&mut app.show_hud_overlay, "UMG HUD");
                                     });
-                                    ui.separator();
-                                    landscape_tools::draw_landscape_controls(
-                                        ui,
-                                        &mut app.landscape_state,
-                                        &mut app.terrain,
-                                        &app.ctx,
-                                    );
+                                    if app.landscape_state.mode != landscape_tools::LandscapeMode::Off {
+                                        ui.separator();
+                                        landscape_tools::draw_landscape_controls(
+                                            ui,
+                                            &mut app.landscape_state,
+                                            &mut app.terrain,
+                                            &app.ctx,
+                                        );
+                                    }
                                 });
                             });
                         };
