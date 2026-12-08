@@ -183,7 +183,9 @@ pub(super) fn draw_bp_canvas(
 
     let node_header_height = |kind: &BlueprintNodeKind| -> f32 {
         match kind {
-            BlueprintNodeKind::EventCustom { .. } | BlueprintNodeKind::EventOnInterfaceMessage { .. } => 34.0,
+            BlueprintNodeKind::EventCustom { .. }
+            | BlueprintNodeKind::EventOnInterfaceMessage { .. }
+            | BlueprintNodeKind::LevelActorRef { .. } => 34.0,
             _ => 25.0,
         }
     };
@@ -498,10 +500,11 @@ pub(super) fn draw_bp_canvas(
         );
         painter.rect_stroke(nrect, 7.0 * zoom, Stroke::new(if selected || executed { 2.2_f32 } else { 1.1_f32 }, border_col));
 
-        // Header title + optional UE5 italic subtitle (e.g. "Custom Event" / "Interface Event")
+        // Header title + optional UE5 italic subtitle (e.g. "Custom Event" / "Interface Event" / "from Persistent Level")
         let subtitle: Option<&str> = match &kind {
             BlueprintNodeKind::EventCustom { .. } => Some("Custom Event"),
             BlueprintNodeKind::EventOnInterfaceMessage { .. } => Some("Interface Event"),
+            BlueprintNodeKind::LevelActorRef { .. } => Some("from Persistent Level"),
             _ => None,
         };
         if let Some(sub) = subtitle {
@@ -855,6 +858,17 @@ pub(super) fn draw_bp_canvas(
         }
     }
 
+    // 5a-bis. Iconic UE5 `LEVEL BLUEPRINT` translucent canvas watermark (bottom-right)
+    if graph.parent_class == "LevelScriptActor" {
+        painter.text(
+            Pos2::new(canvas_rect.right() - 24.0, canvas_rect.bottom() - 20.0),
+            egui::Align2::RIGHT_BOTTOM,
+            "LEVEL BLUEPRINT",
+            egui::FontId::proportional(32.0),
+            Color32::from_rgba_unmultiplied(210, 216, 228, 34),
+        );
+    }
+
     // 5b. UE5 Graph Minimap (Bottom-Right Corner Overview)
     if state.show_minimap {
         crate::blueprint_minimap::draw_blueprint_minimap(
@@ -976,6 +990,144 @@ pub(super) fn draw_bp_canvas(
                     };
 
                     egui::ScrollArea::vertical().max_height(265.0).show(ui, |ui| {
+                        // UE5 Level Blueprint Selected Scene Actor Actions (Screenshot 2: Add Event / Call Function / Create Reference!)
+                        if menu.from_pin.is_none() {
+                            if let Some((ref sel_name, ref sel_class)) = state.selected_scene_actor.clone() {
+                                if q.is_empty()
+                                    || sel_name.to_lowercase().contains(&q)
+                                    || "reference".contains(&q)
+                                    || "event".contains(&q)
+                                    || "function".contains(&q)
+                                {
+                                    let cls_l = sel_class.to_lowercase();
+                                    egui::CollapsingHeader::new(format!("▶ Add Event for {}", sel_name))
+                                        .default_open(false)
+                                        .show(ui, |ui| {
+                                            if ui.selectable_label(false, format!("On Actor Begin Overlap ({})", sel_name)).clicked() {
+                                                spawn_and_wire(
+                                                    graph,
+                                                    state,
+                                                    &format!("On Overlap ({})", sel_name),
+                                                    BlueprintNodeKind::EventOnOverlap { tag_filter: sel_name.clone() },
+                                                    &menu,
+                                                );
+                                                close_menu = true;
+                                            }
+                                            if ui.selectable_label(false, format!("Custom Event ({}_Event)", sel_name)).clicked() {
+                                                spawn_and_wire(
+                                                    graph,
+                                                    state,
+                                                    &format!("{}_Event", sel_name),
+                                                    BlueprintNodeKind::EventCustom { event_name: format!("{}_Event", sel_name) },
+                                                    &menu,
+                                                );
+                                                close_menu = true;
+                                            }
+                                        });
+                                    egui::CollapsingHeader::new(format!("▶ Call Function on {}", sel_name))
+                                        .default_open(false)
+                                        .show(ui, |ui| {
+                                            if cls_l.contains("cutscene") {
+                                                if ui.selectable_label(false, format!("Play Cutscene ({})", sel_name)).clicked() {
+                                                    spawn_and_wire(
+                                                        graph,
+                                                        state,
+                                                        &format!("Play Cutscene ({})", sel_name),
+                                                        BlueprintNodeKind::PlayCutscene { cutscene_actor: sel_name.clone() },
+                                                        &menu,
+                                                    );
+                                                    close_menu = true;
+                                                }
+                                            }
+                                            if cls_l.contains("light") {
+                                                if ui.selectable_label(false, format!("Set Light Color ({})", sel_name)).clicked() {
+                                                    spawn_and_wire(
+                                                        graph,
+                                                        state,
+                                                        &format!("Set Light Color ({})", sel_name),
+                                                        BlueprintNodeKind::SetTargetProperty {
+                                                            target_name: sel_name.clone(),
+                                                            property_name: "LightColor".into(),
+                                                            value_type: PinType::Vec3,
+                                                            default_value: serde_json::json!([1.0, 0.85, 0.55]),
+                                                        },
+                                                        &menu,
+                                                    );
+                                                    close_menu = true;
+                                                }
+                                                if ui.selectable_label(false, format!("Set Intensity ({})", sel_name)).clicked() {
+                                                    spawn_and_wire(
+                                                        graph,
+                                                        state,
+                                                        &format!("Set Intensity ({})", sel_name),
+                                                        BlueprintNodeKind::SetTargetProperty {
+                                                            target_name: sel_name.clone(),
+                                                            property_name: "Intensity".into(),
+                                                            value_type: PinType::Float,
+                                                            default_value: serde_json::json!(3.0),
+                                                        },
+                                                        &menu,
+                                                    );
+                                                    close_menu = true;
+                                                }
+                                            }
+                                            if ui.selectable_label(false, format!("Get Actor Transform ({})", sel_name)).clicked() {
+                                                spawn_and_wire(
+                                                    graph,
+                                                    state,
+                                                    &format!("Get Actor Transform ({})", sel_name),
+                                                    BlueprintNodeKind::GetActorTransform { entity_name: sel_name.clone() },
+                                                    &menu,
+                                                );
+                                                close_menu = true;
+                                            }
+                                            if ui.selectable_label(false, format!("Set Actor Visibility ({})", sel_name)).clicked() {
+                                                spawn_and_wire(
+                                                    graph,
+                                                    state,
+                                                    &format!("Set Visibility ({})", sel_name),
+                                                    BlueprintNodeKind::SetEntityActive { entity_name: sel_name.clone(), active: true },
+                                                    &menu,
+                                                );
+                                                close_menu = true;
+                                            }
+                                            if ui.selectable_label(false, format!("Destroy Actor ({})", sel_name)).clicked() {
+                                                spawn_and_wire(
+                                                    graph,
+                                                    state,
+                                                    &format!("Destroy ({})", sel_name),
+                                                    BlueprintNodeKind::DestroyEntity { entity_name: sel_name.clone() },
+                                                    &menu,
+                                                );
+                                                close_menu = true;
+                                            }
+                                        });
+                                    if ui
+                                        .selectable_label(
+                                            false,
+                                            egui::RichText::new(format!("🔵 Create a Reference to {}", sel_name))
+                                                .strong()
+                                                .color(Color32::from_rgb(92, 198, 255)),
+                                        )
+                                        .clicked()
+                                    {
+                                        spawn_and_wire(
+                                            graph,
+                                            state,
+                                            sel_name,
+                                            BlueprintNodeKind::LevelActorRef {
+                                                actor_name: sel_name.clone(),
+                                                actor_class: sel_class.clone(),
+                                            },
+                                            &menu,
+                                        );
+                                        close_menu = true;
+                                    }
+                                    ui.separator();
+                                }
+                            }
+                        }
+
                         // Quick "Add Reroute Node" when dragging ANY pin (UE5 workflow!)
                         if let Some(ref fp) = menu.from_pin {
                             if q.is_empty() || "reroute".contains(&q) || "ponte".contains(&q) {
@@ -1046,6 +1198,34 @@ pub(super) fn draw_bp_canvas(
                                     };
 
                                     match src_kind {
+                                        Some(BlueprintNodeKind::LevelActorRef { actor_name, actor_class }) => {
+                                            let sub_l = actor_class.to_lowercase();
+                                            reflected_header = Some(format!("{} ({})", actor_name, actor_class));
+                                            if sub_l.contains("cutscene") {
+                                                reflected_actions.push(("Play Cutscene".into(), BlueprintNodeKind::PlayCutscene { cutscene_actor: actor_name.clone() }));
+                                                push_prop_pair(&actor_name, "AutoPlay", "AutoPlay", PinType::Bool, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "Duration", "Duration (s)", PinType::Float, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "DialogueLine", "Dialogue Line", PinType::String, &mut reflected_actions);
+                                            } else if sub_l.contains("light") {
+                                                push_prop_pair(&actor_name, "Intensity", "Intensity (Intensità Luce)", PinType::Float, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "LightColor", "Light Color (Colore RGB)", PinType::Vec3, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "AttenuationRadius", "Attenuation Radius", PinType::Float, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "OuterConeAngle", "Outer Cone Angle", PinType::Float, &mut reflected_actions);
+                                            } else if sub_l.contains("camera") {
+                                                push_prop_pair(&actor_name, "FOV", "Field of View (FOV°)", PinType::Float, &mut reflected_actions);
+                                                push_prop_pair(&actor_name, "TrackingSpeed", "Tracking Speed", PinType::Float, &mut reflected_actions);
+                                            }
+                                            push_prop_pair(&actor_name, "Visible", "Actor Visibility", PinType::Bool, &mut reflected_actions);
+                                            push_prop_pair(&actor_name, "Location", "Actor Location", PinType::Vec3, &mut reflected_actions);
+                                            push_prop_pair(&actor_name, "Rotation", "Actor Rotation", PinType::Rotator, &mut reflected_actions);
+                                            push_prop_pair(&actor_name, "Scale", "Actor Scale 3D", PinType::Vec3, &mut reflected_actions);
+                                            push_prop_pair(&actor_name, "Material", "Actor Material", PinType::String, &mut reflected_actions);
+                                            reflected_actions.push(("Get Actor Transform".into(), BlueprintNodeKind::GetActorTransform { entity_name: actor_name.clone() }));
+                                            reflected_actions.push(("Set Actor Transform".into(), BlueprintNodeKind::SetActorTransform { entity_name: actor_name.clone() }));
+                                            reflected_actions.push(("Add Actor World Offset".into(), BlueprintNodeKind::AddActorWorldOffset { entity_name: actor_name.clone(), delta: [0.0, 0.0, 0.0] }));
+                                            reflected_actions.push(("Add Actor World Rotation".into(), BlueprintNodeKind::AddActorWorldRotation { entity_name: actor_name.clone(), delta: [0.0, 0.0, 0.0] }));
+                                            reflected_actions.push(("Destroy Actor".into(), BlueprintNodeKind::DestroyEntity { entity_name: actor_name }));
+                                        }
                                         Some(BlueprintNodeKind::CreateWidget { widget_class }) => {
                                             reflected_header = Some(format!("Widget ({})", widget_class));
                                             reflected_actions.push(("Add to Viewport".into(), BlueprintNodeKind::AddToViewport { widget_class: widget_class.clone(), z_order: 0 }));

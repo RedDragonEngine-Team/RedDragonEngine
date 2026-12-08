@@ -1074,6 +1074,98 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::SetShowMouseCursor { show } => {
             ui.checkbox(show, "Show Mouse Cursor");
         }
+        BlueprintNodeKind::LevelActorRef { actor_name, actor_class } => {
+            draw_ue5_picker(ui, "bp_pk_lvl_ref", "Scene Actor:", actor_name, &pctx.actors, "Seleziona Actor nella scena...");
+            ui.horizontal(|ui| {
+                ui.small("Class:");
+                ui.text_edit_singleline(actor_class);
+            });
+        }
+        BlueprintNodeKind::DoN { n } => {
+            ui.horizontal(|ui| {
+                ui.small("Max Executions (N):");
+                ui.add(egui::DragValue::new(n).speed(1).range(1..=10000));
+            });
+        }
+        BlueprintNodeKind::MultiGate { start_index, is_loop } => {
+            ui.horizontal(|ui| {
+                ui.small("Start Index:");
+                ui.add(egui::DragValue::new(start_index).speed(1).range(0..=3));
+            });
+            ui.checkbox(is_loop, "Loop (riparte da Out 0)");
+        }
+        BlueprintNodeKind::RetriggerableDelay { seconds } => {
+            ui.horizontal(|ui| {
+                ui.small("Duration (s):");
+                ui.add(egui::DragValue::new(seconds).speed(0.05).range(0.01..=120.0).suffix(" s"));
+            });
+        }
+        BlueprintNodeKind::ForEachLoop { array_var }
+        | BlueprintNodeKind::ArrayContains { array_var }
+        | BlueprintNodeKind::ArrayFind { array_var }
+        | BlueprintNodeKind::ArrayRemoveIndex { array_var }
+        | BlueprintNodeKind::ArrayLastIndex { array_var } => {
+            draw_ue5_picker(ui, "bp_pk_arr_var", "Array Variable:", array_var, &pctx.bp_vars, "Nome variabile array...");
+        }
+        BlueprintNodeKind::GetAllActorsOfClass { actor_class, out_array_var } => {
+            draw_ue5_picker(ui, "bp_pk_gaoc_cls", "Actor Class:", actor_class, &pctx.classes, "Actor / BP_...");
+            ui.horizontal(|ui| {
+                ui.small("Out Array Var:");
+                ui.text_edit_singleline(out_array_var);
+            });
+        }
+        BlueprintNodeKind::GetAllActorsWithTag { tag, out_array_var } => {
+            draw_ue5_picker(ui, "bp_pk_gawt_tag", "Tag:", tag, &pctx.tags, "Enemy / Player...");
+            ui.horizontal(|ui| {
+                ui.small("Out Array Var:");
+                ui.text_edit_singleline(out_array_var);
+            });
+        }
+        BlueprintNodeKind::ActorHasTag { entity_name, tag }
+        | BlueprintNodeKind::AddActorTag { entity_name, tag }
+        | BlueprintNodeKind::RemoveActorTag { entity_name, tag } => {
+            draw_ue5_picker(ui, "bp_pk_atag_ent", "Target Actor:", entity_name, &pctx.actors, "Actor...");
+            draw_ue5_picker(ui, "bp_pk_atag_tag", "Tag:", tag, &pctx.tags, "Tag...");
+        }
+        BlueprintNodeKind::SetGamePaused { paused } => {
+            ui.checkbox(paused, "Paused");
+        }
+        BlueprintNodeKind::SetGlobalTimeDilation { dilation } => {
+            ui.add(egui::Slider::new(dilation, 0.05..=4.0).text("Time Dilation"));
+        }
+        BlueprintNodeKind::SetTimerByEvent { event_name, time, looping } => {
+            draw_ue5_picker(ui, "bp_pk_tmr_ev", "Event Name:", event_name, &pctx.custom_events, "CustomEvent...");
+            ui.horizontal(|ui| {
+                ui.small("Time (s):");
+                ui.add(egui::DragValue::new(time).speed(0.05).range(0.01..=300.0).suffix(" s"));
+            });
+            ui.checkbox(looping, "Looping");
+        }
+        BlueprintNodeKind::ClearTimer { event_name } => {
+            draw_ue5_picker(ui, "bp_pk_ctmr_ev", "Timer Event / Handle:", event_name, &pctx.custom_events, "CustomEvent...");
+        }
+        BlueprintNodeKind::RandomBoolWithWeight { weight } => {
+            ui.add(egui::Slider::new(weight, 0.0..=1.0).text("Weight (Prob.)"));
+        }
+        BlueprintNodeKind::NearlyEqualFloat { tolerance } => {
+            ui.horizontal(|ui| {
+                ui.small("Error Tolerance:");
+                ui.add(egui::DragValue::new(tolerance).speed(0.0001).range(0.0..=10.0));
+            });
+        }
+        BlueprintNodeKind::InRangeFloat { min, max, inclusive } => {
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(min).speed(0.1).prefix("Min:"));
+                ui.add(egui::DragValue::new(max).speed(0.1).prefix("Max:"));
+            });
+            ui.checkbox(inclusive, "Inclusive (<= / >=)");
+        }
+        BlueprintNodeKind::ClampInt { min, max } => {
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(min).speed(1).prefix("Min:"));
+                ui.add(egui::DragValue::new(max).speed(1).prefix("Max:"));
+            });
+        }
         BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
             draw_ue5_picker(ui, "bp_pk_prop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
             ui.horizontal(|ui| {
