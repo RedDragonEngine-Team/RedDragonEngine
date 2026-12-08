@@ -230,11 +230,13 @@ impl EditorApp {
                     let brk = (self.keys_held.contains(&KeyCode::KeyS) as i32) as f32;
                     let str_in = (self.keys_held.contains(&KeyCode::KeyA) as i32
                         - self.keys_held.contains(&KeyCode::KeyD) as i32) as f32;
+                    let engine_condition = self.action_rpg.active_vehicle_damage.engine_health.clamp(0.0, 1.0);
+                    let wheel_condition = self.action_rpg.active_vehicle_damage.average_wheel_health().clamp(0.0, 1.0);
                     let hbrk = self.keys_held.contains(&KeyCode::Space);
                     let v_input = engine_gameplay::vehicle::VehicleInput {
-                        throttle: gas,
+                        throttle: gas * (0.25 + 0.75 * engine_condition),
                         brake: brk,
-                        steer: str_in,
+                        steer: str_in * (0.55 + 0.45 * wheel_condition),
                         handbrake: hbrk,
                         horn: self.keys_held.contains(&KeyCode::KeyH),
                     };
@@ -245,6 +247,7 @@ impl EditorApp {
                         &v_input,
                         dt,
                     );
+                    let impact_speed_mps = self.action_rpg.active_vehicle_state.forward_speed.abs();
                     let mut next_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     let v_rot = Quat::from_euler(
@@ -255,7 +258,7 @@ impl EditorApp {
                     );
                     if self.physics.metrics().total_colliders > 0 {
                         let requested_motion = next_vpos - prev_vpos;
-                        (next_vpos, _) = engine_gameplay::vehicle::resolve_vehicle_motion(
+                        let (resolved_position, hit) = engine_gameplay::vehicle::resolve_vehicle_motion(
                             &mut self.physics,
                             vid,
                             &self.action_rpg.active_vehicle_spec,
@@ -264,6 +267,18 @@ impl EditorApp {
                             requested_motion,
                             v_rot,
                         );
+                        next_vpos = resolved_position;
+                        let contact = hit.and_then(|h| h.entity);
+                        if contact.is_some() && contact != self.action_rpg.previous_vehicle_contact {
+                            self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
+                            self.action_rpg.vehicle_hud.integrity_norm = self.action_rpg.active_vehicle_damage.body_health;
+                            if let Ok(value) = serde_json::to_value(&self.action_rpg.active_vehicle_damage) {
+                                if let Some(vehicle) = self.ctx.world.write().get_mut(vid) {
+                                    vehicle.components.insert("VehicleDamageState".into(), value);
+                                }
+                            }
+                        }
+                        self.action_rpg.previous_vehicle_contact = contact;
                         next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     }
                     self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
@@ -555,6 +570,16 @@ impl EditorApp {
                                         self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
                                         self.action_rpg.vehicle_hud.vehicle_name = prompt.entity_name.clone();
                                         self.action_rpg.vehicle_hud.integrity_norm = 1.0;
+                                        self.action_rpg.active_vehicle_damage = self.ctx.world.read()
+                                            .get(target_eid)
+                                            .and_then(|vehicle| vehicle.components.get("VehicleDamageState"))
+                                            .and_then(|value| serde_json::from_value(value.clone()).ok())
+                                            .unwrap_or_else(|| engine_gameplay::vehicle::VehicleDamageState::healthy(
+                                                self.action_rpg.active_vehicle_spec.wheel_count(),
+                                            ));
+                                        self.action_rpg.vehicle_hud.integrity_norm =
+                                            self.action_rpg.active_vehicle_damage.body_health;
+                                        self.action_rpg.previous_vehicle_contact = None;
                                         self.action_rpg.vehicle_hud.gear = 1;
                                         driving_active = true;
                                         self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);

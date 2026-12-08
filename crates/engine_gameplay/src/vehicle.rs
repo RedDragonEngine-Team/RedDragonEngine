@@ -142,6 +142,17 @@ pub struct VehicleSpec {
 }
 
 impl VehicleSpec {
+    pub fn wheel_count(&self) -> usize {
+        match self.kind {
+            VehicleKind::Motorcycle | VehicleKind::ElectricScooter => 2,
+            VehicleKind::ThreeWheeler => 3,
+            VehicleKind::Van | VehicleKind::UrbanBus => 6,
+            VehicleKind::Tram => 8,
+            VehicleKind::Boat => 0,
+            VehicleKind::CompactCar | VehicleKind::Sedan => 4,
+        }
+    }
+
     pub fn effective_mass_kg(&self) -> f32 {
         let fallback = match self.kind {
             VehicleKind::ThreeWheeler => 650.0,
@@ -559,6 +570,18 @@ impl VehicleDamageState {
         let dmg = ((impact_speed_mps - 4.0).max(0.0) * 0.04).clamp(0.0, 0.8);
         self.body_health = (self.body_health - dmg).max(0.0);
         self.engine_health = (self.engine_health - dmg * 0.5).max(0.0);
+        let wheel_damage = dmg * 0.25;
+        for health in &mut self.wheels_health {
+            *health = (*health - wheel_damage).max(0.0);
+        }
+    }
+
+    pub fn average_wheel_health(&self) -> f32 {
+        if self.wheels_health.is_empty() {
+            1.0
+        } else {
+            self.wheels_health.iter().copied().sum::<f32>() / self.wheels_health.len() as f32
+        }
     }
 }
 
@@ -1064,6 +1087,18 @@ mod tests {
         assert!((state.velocity[2] - state.forward_speed).abs() < 1e-5);
         let (_, crate_velocity) = physics.dynamic_body_mass_and_velocity(wall).unwrap();
         assert!(crate_velocity.z > 0.0 && crate_velocity.z < 10.0, "unexpected impact response: {crate_velocity:?}");
+    }
+
+    #[test]
+    fn vehicle_impact_damage_affects_body_engine_and_wheels() {
+        let mut damage = VehicleDamageState::healthy(4);
+        damage.apply_impact(3.0);
+        assert_eq!(damage.body_health, 1.0, "sub-threshold impacts should not damage the vehicle");
+
+        damage.apply_impact(20.0);
+        assert!((damage.body_health - 0.36).abs() < 1e-5);
+        assert!((damage.engine_health - 0.68).abs() < 1e-5);
+        assert!((damage.average_wheel_health() - 0.84).abs() < 1e-5);
     }
 
     #[test]

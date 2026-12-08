@@ -33,11 +33,14 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
   un catalogo di asset modificabile senza ricompilare.
 - L'analisi impatti e il danno veicolo non sono ancora connessi a tutte le
   collisioni runtime di Metallari vs Truzzi. La sweep continua ora trasferisce
-  un impulso basato su massa ridotta e velocità relativa agli ostacoli dinamici;
-  non applica ancora danno strutturale, VFX o audio automatico.
-- Le collisioni OBB continue dei veicoli sono state aggiunte al loop PIE; resta
-  da validare visualmente in guida e integrare con risposta a personaggi,
-  oggetti mobili e danno.
+  an impulse based on reduced mass and relative speed to dynamic obstacles;
+  new contacts damage body, engine and wheels, persist health on the entity
+  component, display body health in the HUD, and reduce throttle/steering.
+  Geometric deformation, localized component choice, VFX and automatic audio
+  remain unimplemented.
+- Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
+  integrate nel loop PIE; resta da validare visualmente in guida e aggiungere
+  reazioni fisiche per i personaggi.
 - Ragdoll fisico nel gameplay, deformazione visibile dei veicoli, distruzione
   runtime generalizzata, audio automatico per ogni impatto e benchmark completi
   CPU/GPU/memoria restano da integrare o misurare.
