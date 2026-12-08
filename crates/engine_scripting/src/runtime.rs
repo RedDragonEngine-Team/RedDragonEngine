@@ -251,6 +251,8 @@ impl BlueprintGraph {
                 let len = self.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 Some(json!(len as i64))
             }
+            BlueprintNodeKind::GetSelf => Some(json!(self.name)),
+            BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.name, component_name))),
             BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
             BlueprintNodeKind::EventCustom { event_name } => Some(json!(event_name)),
             BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } if from_pin == "delegate_out" => {
