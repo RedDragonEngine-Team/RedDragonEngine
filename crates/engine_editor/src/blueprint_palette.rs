@@ -25,6 +25,7 @@ pub fn pin_color(pt: PinType) -> Color32 {
         PinType::ClassRef => Color32::from_rgb(112, 36, 216),     // UE5 Class Reference Purple
         PinType::SoftObjectRef => Color32::from_rgb(122, 232, 245), // UE5 Soft Object Reference Cyan
         PinType::SoftClassRef => Color32::from_rgb(238, 122, 245),  // UE5 Soft Class Reference Pink
+        PinType::Delegate => Color32::from_rgb(255, 42, 54),        // UE5 Event Delegate Crimson Red
         PinType::Any => Color32::from_rgb(96, 165, 250),
     }
 }
@@ -50,6 +51,7 @@ pub fn pin_short_badge(pt: PinType) -> &'static str {
         PinType::SoftObjectRef => "SObj",
         PinType::SoftClassRef => "SCls",
         PinType::Exec => "E",
+        PinType::Delegate => "Dg",
         PinType::Any => "?",
     }
 }
@@ -57,6 +59,9 @@ pub fn pin_short_badge(pt: PinType) -> &'static str {
 pub fn pins_compatible(a: PinType, b: PinType) -> bool {
     if a == PinType::Exec || b == PinType::Exec {
         return a == PinType::Exec && b == PinType::Exec;
+    }
+    if a == PinType::Delegate || b == PinType::Delegate {
+        return a == PinType::Delegate && b == PinType::Delegate;
     }
     if a == b || a == PinType::Any || b == PinType::Any {
         return true;
@@ -718,6 +723,7 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         BindEventToDispatcher { .. } => "Collega dinamicamente un Custom Event locale a un Event Dispatcher di un altro Blueprint (disaccoppiamento UE5).",
         UnbindEventFromDispatcher { .. } => "Scollega un Custom Event locale da un Event Dispatcher.",
         UnbindAllFromDispatcher { .. } => "Scollega tutti gli ascoltatori registrati su questo Event Dispatcher.",
+        Reroute { .. } => "Ponte (Reroute Node) UE5 per ordinare i fili del grafico. Doppio clic su qualsiasi filo per crearne uno; Canc per eliminarlo mantenendo il collegamento.",
 
         // === FULL RUST LANGUAGE TOOLTIPS ===
         RustOptionSome => "Rust Option::Some(T) — Incapsula un valore presente in modo sicuro (zero null pointer).",

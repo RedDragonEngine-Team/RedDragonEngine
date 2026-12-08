@@ -31,6 +31,8 @@ pub enum PinType {
     SoftObjectRef,
     /// UE5 Soft Class Reference (`TSoftClassPtr<T>`, lazy class path without hard load).
     SoftClassRef,
+    /// UE5 Event Delegate pin (red rounded square in top-right of Event header & on Bind/Unbind nodes).
+    Delegate,
     Any,
 }
 
@@ -65,6 +67,7 @@ impl PinType {
             Self::ClassRef => "Class Reference",
             Self::SoftObjectRef => "Soft Object Reference",
             Self::SoftClassRef => "Soft Class Reference",
+            Self::Delegate => "Delegate",
             Self::Any => "Wildcard",
         }
     }
@@ -390,6 +393,8 @@ pub enum BlueprintNodeKind {
     BindEventToDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
     UnbindEventFromDispatcher { target_blueprint: String, dispatcher_name: String, bound_event: String },
     UnbindAllFromDispatcher { target_blueprint: String, dispatcher_name: String },
+    /// UE5 Reroute Node ("ponte sul filo") created by double-clicking any wire to organize graphs cleanly.
+    Reroute { pin_type: PinType },
 
     // Urban World Editor & Semantic City Queries
     GetNearbyBuildings { radius: f32 },
@@ -611,9 +616,22 @@ impl BlueprintNodeKind {
     pub fn pins(&self) -> (Vec<PinDef>, Vec<PinDef>) {
         use PinType::*;
         match self {
+            Self::EventCustom { .. } => (
+                vec![],
+                vec![
+                    PinDef::new("exec_out", "", Exec),
+                    PinDef::new("delegate_out", "", Delegate),
+                ],
+            ),
+            Self::Reroute { pin_type } => {
+                if *pin_type == Exec {
+                    (vec![PinDef::new("exec_in", "", Exec)], vec![PinDef::new("exec_out", "", Exec)])
+                } else {
+                    (vec![PinDef::new("in", "", *pin_type)], vec![PinDef::new("out", "", *pin_type)])
+                }
+            }
             Self::EventBeginPlay
             | Self::EventOnHook { .. }
-            | Self::EventCustom { .. }
             | Self::EventInputKey { .. }
             | Self::EventOnOverlap { .. }
             | Self::EventTimer { .. }
