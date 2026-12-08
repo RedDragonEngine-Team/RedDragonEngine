@@ -245,19 +245,17 @@ pub(super) fn draw_recursive_folder_tree_node(
                 });
             })
             .body(|ui| {
-                ui.indent(format!("cb_tree_indent_{}", folder_rel), |ui| {
-                    for child in children {
-                        draw_recursive_folder_tree_node(
-                            ui,
-                            project,
-                            &child,
-                            selected_folder,
-                            folder_colors,
-                            favs,
-                            out_action,
-                        );
-                    }
-                });
+                for child in children {
+                    draw_recursive_folder_tree_node(
+                        ui,
+                        project,
+                        &child,
+                        selected_folder,
+                        folder_colors,
+                        favs,
+                        out_action,
+                    );
+                }
             });
     }
 }
