@@ -176,6 +176,7 @@ impl EditorApp {
                     project_template: self.current_project.template.clone(),
                     project_content_dir: Some(self.current_project.content_dir()),
                     engine_settings: self.engine_settings.clone(),
+                    material_interactions: self.physics.material_interactions.clone(),
                     active_widget_name: self.active_widget_name.clone(),
                     remy_dir,
                     prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),

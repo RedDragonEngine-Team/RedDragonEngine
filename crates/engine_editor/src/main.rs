@@ -54,6 +54,7 @@ use gizmo::{GizmoHandle, GizmoTool};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_physics::destruction::DebrisBudgetManager;
 use engine_physics::impact::ImpactReport;
+use engine_physics::materials::MaterialKind;
 use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind};
@@ -177,6 +178,8 @@ pub(crate) struct EditorApp {
     audio_mixer: Arc<LiveAudioMixer>,
     plugins: PluginManager,
     physics: PhysicsWorld,
+    interaction_material_a: MaterialKind,
+    interaction_material_b: MaterialKind,
     fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
     debris_budget: DebrisBudgetManager,
     niagara: NiagaraSystem,
@@ -739,6 +742,8 @@ impl EditorApp {
             audio_mixer,
             plugins,
             physics,
+            interaction_material_a: MaterialKind::TireRubber,
+            interaction_material_b: MaterialKind::AsphaltWet,
             fracture_queue,
             debris_budget: DebrisBudgetManager::new(96, 10.0),
             niagara,

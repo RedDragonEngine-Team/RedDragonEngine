@@ -120,10 +120,10 @@ pub fn analyze_impact_with_core_materials_and_matrix(
                 + (mat_a.restitution * mat_b.restitution).sqrt() * 0.5
         },
         rolling_resistance: resolved.rolling_resistance,
-        // The pair rule can raise absorption for a specific interaction while the material
-        // profiles remain authoritative when either side is more energy absorbing.
-        impact_absorption: if has_authored_pair {
-            resolved.impact_absorption.max((mat_a.energy_absorption + mat_b.energy_absorption) * 0.5)
+        // Project-authored pair absorption is an exact interaction coefficient; calibrated
+        // engine defaults continue to defer to the two materials' structural profiles.
+        impact_absorption: if matrix.has_authored_override(kind_a, kind_b) {
+            resolved.impact_absorption
         } else {
             (mat_a.energy_absorption + mat_b.energy_absorption) * 0.5
         },

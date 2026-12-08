@@ -6,6 +6,7 @@
 //! - `game.scene.json` (World + Entities)
 //! - `game.meshes.json` (Cooked custom/imported 3D meshes, Sponza, sculpted terrain)
 //! - `game.materials.json` (Custom PBR Materials with portable relative texture paths)
+//! - `game.material_interactions.json` (Project-authored physical material pair overrides)
 //! - `game.blueprints.json` (Compiled Blueprints)
 //! - `game.ui.json` + optional `game.inventory_ui.json` (Template-aware HUD & Inventory)
 //! - `Content/` (User-imported project files) & `assets/` (Only scene-used character/texture assets)
@@ -17,6 +18,7 @@ use engine_core::mesh::MeshData;
 use engine_core::settings::{EngineSettings, GameplayCameraMode};
 use engine_core::world::World;
 use engine_core::EngineContext;
+use engine_physics::materials::MaterialInteractionMatrix;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
 use engine_ui::UiTree;
 use parking_lot::Mutex;
@@ -519,6 +521,7 @@ pub struct ExportProjectContext {
     pub project_template: String,
     pub project_content_dir: Option<PathBuf>,
     pub engine_settings: EngineSettings,
+    pub material_interactions: MaterialInteractionMatrix,
     pub active_widget_name: String,
     pub remy_dir: Option<PathBuf>,
     pub prerendered_bg: Option<plugin_prerendered_bg::PreRenderedBgPlugin>,
@@ -965,6 +968,14 @@ fn run_export_worker(
     progress
         .lock()
         .log(format!("✓ Materiali esportati ({})", materials.len()));
+
+    let interactions_json = proj
+        .material_interactions
+        .to_json()
+        .map_err(|e| format!("Errore serializzazione interazioni materiali: {}", e))?;
+    std::fs::write(export_dir.join("game.material_interactions.json"), interactions_json)
+        .map_err(|e| format!("Errore scrittura game.material_interactions.json: {}", e))?;
+    progress.lock().log("✓ Matrice interazioni materiali esportata");
 
     // Step 4: Compile Standalone Vulkan 1.3 Runtime Executable (`engine-runtime.exe`)
     let target_exe = workspace_root
