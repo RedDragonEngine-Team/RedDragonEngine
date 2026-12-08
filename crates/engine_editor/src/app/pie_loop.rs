@@ -10,6 +10,7 @@ use engine_animation::{blend_layered_pose, sample_clip_normalized, upper_body_bo
 use engine_gameplay::collision::CharacterCollider;
 use engine_gameplay::player_controller::PlayerInput;
 use glam::{Mat4, Quat, Vec3};
+use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
 /// Pre-classified anatomical bone role cached once per skeleton so the hot per-frame
@@ -256,18 +257,56 @@ impl EditorApp {
                         self.action_rpg.active_vehicle_state.pitch,
                         self.action_rpg.active_vehicle_state.roll,
                     );
+                    let requested_motion = next_vpos - prev_vpos;
+                    let requested_distance = requested_motion.length();
+                    let mut character_candidates = Vec::new();
+                    if requested_distance > 1e-4 {
+                        for (idx, enemy) in self.zombie_enemies.iter().enumerate() {
+                            if !enemy.alive { continue; }
+                            if let Some(distance) = engine_gameplay::vehicle::vehicle_capsule_sweep_toi(
+                                &self.action_rpg.active_vehicle_spec,
+                                prev_vpos,
+                                requested_motion,
+                                v_rot,
+                                enemy.loco.position,
+                                0.36,
+                                1.82,
+                            ) {
+                                character_candidates.push((distance, idx, enemy.entity_id, enemy.loco.position));
+                            }
+                        }
+                    }
+                    let nearest_character = character_candidates.iter().map(|c| c.0).fold(f32::INFINITY, f32::min);
+                    let character_limited_distance = if nearest_character.is_finite() {
+                        (nearest_character - 0.06).clamp(0.0, requested_distance)
+                    } else {
+                        requested_distance
+                    };
+                    let sweep_motion = if requested_distance > 1e-4 {
+                        requested_motion / requested_distance * character_limited_distance
+                    } else {
+                        Vec3::ZERO
+                    };
+                    let requested_forward_speed = self.action_rpg.active_vehicle_state.forward_speed;
+                    let requested_velocity = self.action_rpg.active_vehicle_state.velocity;
                     if self.physics.metrics().total_colliders > 0 {
-                        let requested_motion = next_vpos - prev_vpos;
-                        let (resolved_position, hit) = engine_gameplay::vehicle::resolve_vehicle_motion(
+                        let (resolved_position, hit) = engine_gameplay::vehicle::resolve_vehicle_motion_limited(
                             &mut self.physics,
                             vid,
                             &self.action_rpg.active_vehicle_spec,
                             &mut self.action_rpg.active_vehicle_state,
                             prev_vpos,
-                            requested_motion,
+                            sweep_motion,
                             v_rot,
+                            requested_distance,
                         );
                         next_vpos = resolved_position;
+                        self.action_rpg.active_vehicle_state.forward_speed = requested_forward_speed;
+                        self.action_rpg.active_vehicle_state.velocity = requested_velocity;
+                        self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
+                            requested_motion,
+                            next_vpos - prev_vpos,
+                        );
                         let contact = hit.and_then(|h| h.entity);
                         if contact.is_some() && contact != self.action_rpg.previous_vehicle_contact {
                             self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
@@ -280,7 +319,55 @@ impl EditorApp {
                         }
                         self.action_rpg.previous_vehicle_contact = contact;
                         next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
+                    } else {
+                        next_vpos = prev_vpos + sweep_motion;
+                        self.action_rpg.previous_vehicle_contact = None;
+                        self.action_rpg.active_vehicle_state.forward_speed = requested_forward_speed;
+                        self.action_rpg.active_vehicle_state.velocity = requested_velocity;
+                        self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
+                            requested_motion,
+                            next_vpos - prev_vpos,
+                        );
                     }
+                    let resolved_distance = (next_vpos - prev_vpos).length();
+                    let mut current_character_contacts = HashSet::new();
+                    for (distance, idx, character_id, character_pos) in character_candidates {
+                        if distance > resolved_distance + 0.08 { continue; }
+                        current_character_contacts.insert(character_id);
+                        if !self.action_rpg.vehicle_contacted_characters.contains(&character_id)
+                            && impact_speed_mps >= 2.5
+                        {
+                            let damage = (self.action_rpg.active_vehicle_spec.effective_mass_kg()
+                                * impact_speed_mps / 350.0).clamp(5.0, 120.0);
+                            let mut push = (character_pos - prev_vpos).with_y(0.0).normalize_or_zero();
+                            if push.length_squared() < 1e-6 {
+                                push = requested_motion.with_y(0.0).normalize_or_zero();
+                            }
+                            let attacker_pos = prev_vpos + push * distance;
+                            let _ = self.zombie_enemies[idx].take_damage(
+                                &self.ctx,
+                                damage,
+                                push * impact_speed_mps,
+                                attacker_pos,
+                                &mut self.combat_coordinator,
+                            );
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(
+                                (impact_speed_mps * 0.009).clamp(0.04, 0.18),
+                            );
+                            let sfx_key = if damage >= 40.0 { "melee.hit_heavy" } else { "melee.hit_light" };
+                            if let Some(sfx) = self.action_rpg.skill_sfx.get(sfx_key) {
+                                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.9, 0.9);
+                            }
+                            self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
+                            self.action_rpg.vehicle_hud.integrity_norm = self.action_rpg.active_vehicle_damage.body_health;
+                            if let Ok(value) = serde_json::to_value(&self.action_rpg.active_vehicle_damage) {
+                                if let Some(vehicle) = self.ctx.world.write().get_mut(vid) {
+                                    vehicle.components.insert("VehicleDamageState".into(), value);
+                                }
+                            }
+                        }
+                    }
+                    self.action_rpg.vehicle_contacted_characters = current_character_contacts;
                     self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
                     if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
                         self.action_rpg.active_vehicle_id = None;
@@ -580,6 +667,7 @@ impl EditorApp {
                                         self.action_rpg.vehicle_hud.integrity_norm =
                                             self.action_rpg.active_vehicle_damage.body_health;
                                         self.action_rpg.previous_vehicle_contact = None;
+                                        self.action_rpg.vehicle_contacted_characters.clear();
                                         self.action_rpg.vehicle_hud.gear = 1;
                                         driving_active = true;
                                         self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
