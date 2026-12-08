@@ -7,10 +7,44 @@ use plugin_survival_horror::{HealthStatus, RemakeItemKind};
 pub(super) fn sk(w: f32, c: Color32) -> Stroke {
     Stroke::new(w, c)
 }
+pub(super) fn draw_gothic_corner_ornaments(
+    painter: &egui::Painter,
+    rect: Rect,
+    arm: f32,
+    bronze: Color32,
+    accent: Color32,
+) {
+    let corners = [
+        (rect.left_top(), Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)),
+        (rect.right_top(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, 1.0)),
+        (rect.left_bottom(), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0)),
+        (rect.right_bottom(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)),
+    ];
+    for (pt, dx, dy) in corners {
+        let p_in = pt + (dx + dy) * 3.0;
+        painter.line_segment([p_in, p_in + dx * arm], sk(1.8, bronze));
+        painter.line_segment([p_in, p_in + dy * arm], sk(1.8, bronze));
+        let p_in2 = pt + (dx + dy) * 6.5;
+        painter.line_segment([p_in2, p_in2 + dx * (arm * 0.55)], sk(1.0, accent));
+        painter.line_segment([p_in2, p_in2 + dy * (arm * 0.55)], sk(1.0, accent));
+        // Embossed gothic diamond rivet
+        let dc = pt + (dx + dy) * 5.0;
+        let d = 2.6_f32;
+        let diamond = vec![
+            Pos2::new(dc.x, dc.y - d),
+            Pos2::new(dc.x + d, dc.y),
+            Pos2::new(dc.x, dc.y + d),
+            Pos2::new(dc.x - d, dc.y),
+        ];
+        painter.add(egui::Shape::convex_polygon(diamond, bronze, Stroke::NONE));
+    }
+}
+
 pub(super) fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, status: HealthStatus, phase: f32) {
-    // Metallic seismograph chassis
-    painter.rect_filled(rect, 3.0, Color32::from_rgb(46, 50, 52));
-    painter.rect_stroke(rect, 3.0, sk(1.8, Color32::from_rgb(142, 148, 150)));
+    // Aged tarnished-bronze & blackened-iron seismograph chassis
+    painter.rect_filled(rect, 3.0, Color32::from_rgb(26, 22, 21));
+    painter.rect_stroke(rect, 3.0, sk(1.9, Color32::from_rgb(154, 128, 86)));
+    painter.rect_stroke(rect.shrink(2.5), 2.0, sk(1.0, Color32::from_rgb(58, 48, 38)));
 
     // Left mechanical needle housing + vertical status bar
     let needle_w = 34.0;
@@ -77,29 +111,39 @@ pub(super) fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, statu
         );
     }
 
-    // Bottom status plate (`Fine` / `Caution` / `Danger` / `Poison`)
+    // Subtle diagonal glass specular reflection over the ECG strip
+    painter.line_segment(
+        [
+            Pos2::new(strip_rect.left() + 8.0, strip_rect.top() + 3.0),
+            Pos2::new(strip_rect.left() + 42.0, strip_rect.bottom() - 3.0),
+        ],
+        sk(8.0, Color32::from_rgba_unmultiplied(255, 250, 235, 16)),
+    );
+
+    // Bottom antique engraved status plate (`Fine` / `Caution` / `Danger` / `Poison`)
     let plate = Rect::from_min_max(
         Pos2::new(strip_rect.left(), strip_rect.bottom() + 3.0),
         Pos2::new(strip_rect.right(), rect.bottom() - 4.0),
     );
-    painter.rect_filled(plate, 1.5, Color32::from_rgb(198, 202, 196));
+    painter.rect_filled(plate, 1.5, Color32::from_rgb(186, 174, 150));
+    painter.rect_stroke(plate, 1.5, sk(1.0, Color32::from_rgb(92, 78, 56)));
     painter.text(
         plate.center(),
         Align2::CENTER_CENTER,
-        status.label(),
-        FontId::proportional(13.0),
-        Color32::from_rgb(24, 28, 26),
+        status.label().to_uppercase(),
+        FontId::proportional(12.5),
+        Color32::from_rgb(24, 18, 16),
     );
 }
 
 
 pub(super) fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
-    // 4-band brushed chrome cylinder gradient
+    // 4-band brushed tarnished-bronze & gunmetal cylinder gradient
     let bands = [
-        (0.00, 0.25, Color32::from_rgb(78, 82, 86)),
-        (0.25, 0.50, Color32::from_rgb(176, 180, 184)),
-        (0.50, 0.78, Color32::from_rgb(98, 102, 108)),
-        (0.78, 1.00, Color32::from_rgb(38, 40, 44)),
+        (0.00, 0.25, Color32::from_rgb(64, 52, 40)),
+        (0.25, 0.50, Color32::from_rgb(154, 128, 88)),
+        (0.50, 0.78, Color32::from_rgb(84, 68, 48)),
+        (0.78, 1.00, Color32::from_rgb(28, 22, 18)),
     ];
     for (a, b, col) in bands {
         let r = Rect::from_min_max(
@@ -108,11 +152,11 @@ pub(super) fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
         );
         painter.rect_filled(r, 0.0, col);
     }
-    // End-cap metallic brackets
+    // End-cap antique bronze brackets
     for x in [rect.left(), rect.right() - 10.0] {
         let cap = Rect::from_min_size(Pos2::new(x, rect.top() - 2.0), Vec2::new(10.0, rect.height() + 4.0));
-        painter.rect_filled(cap, 2.0, Color32::from_rgb(138, 142, 148));
-        painter.rect_stroke(cap, 2.0, sk(1.0, Color32::from_rgb(44, 48, 52)));
+        painter.rect_filled(cap, 2.0, Color32::from_rgb(138, 112, 74));
+        painter.rect_stroke(cap, 2.0, sk(1.0, Color32::from_rgb(44, 34, 24)));
     }
 }
 

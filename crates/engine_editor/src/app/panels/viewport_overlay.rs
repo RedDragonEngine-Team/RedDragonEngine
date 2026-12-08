@@ -469,7 +469,7 @@ impl EditorApp {
                                 }
                                 plugin_survival_horror::RemakeInventoryAction::None => {}
                             }
-                        } else {
+                        } else if self.current_project.template != "SurvivalHorror" && !self.horror_weapon_enabled {
                             let clicked_hook = if let Some(tree) = self.ui_widgets.get(&self.active_widget_name) {
                                 ui_designer::render_ui_tree_overlay(ui, vp_rect, tree, &self.ctx)
                             } else {
@@ -720,91 +720,49 @@ impl EditorApp {
                         }
                     }
 
-                    // 7b. GENERIC STYLIZED ANIME ACTION RPG HUD OVERLAY (Active when project ships Content/Data/abilities.json)
+                    // 7b. ACTION RPG HUD OVERLAY (Disabled in Survival Horror / Horror_Game for pure zero-HUD immersion!)
                     if self.action_rpg.enabled && !self.project_browser.open {
-                        let (p_pos, p_yaw) = {
-                            let w = self.ctx.world.read();
-                            w.find_by_name("Remy_Player")
-                                .map(|e| (e.transform.position, e.transform.rotation.to_euler(glam::EulerRot::YXZ).0))
-                                .unwrap_or((Vec3::ZERO, 0.0))
-                        };
-                        let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self
-                            .zombie_enemies
-                            .iter()
-                            .enumerate()
-                            .map(|(i, z)| (1000 + i as u64, z.display_name.clone(), z.loco.position, z.hp, z.max_hp, z.alive))
-                            .collect();
-                        let npc_hud: Vec<(String, Vec3)> = self
-                            .ctx
-                            .world
-                            .read()
-                            .entities
-                            .values()
-                            .filter(|e| e.tags.contains("NPC"))
-                            .map(|e| (e.name.clone(), e.transform.position))
-                            .collect();
-                        self.action_rpg.draw_hud(
-                            ui_ctx,
-                            self.viewport_rect_logical,
-                            &self.camera,
-                            p_pos,
-                            p_yaw,
-                            self.player_hp,
-                            &enemy_hud,
-                            &npc_hud,
-                        );
+                        let is_pure_horror =
+                            self.current_project.template == "SurvivalHorror" || self.horror_weapon_enabled;
+                        if !is_pure_horror {
+                            let (p_pos, p_yaw) = {
+                                let w = self.ctx.world.read();
+                                w.find_by_name("Remy_Player")
+                                    .map(|e| (e.transform.position, e.transform.rotation.to_euler(glam::EulerRot::YXZ).0))
+                                    .unwrap_or((Vec3::ZERO, 0.0))
+                            };
+                            let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self
+                                .zombie_enemies
+                                .iter()
+                                .enumerate()
+                                .map(|(i, z)| (1000 + i as u64, z.display_name.clone(), z.loco.position, z.hp, z.max_hp, z.alive))
+                                .collect();
+                            let npc_hud: Vec<(String, Vec3)> = self
+                                .ctx
+                                .world
+                                .read()
+                                .entities
+                                .values()
+                                .filter(|e| e.tags.contains("NPC"))
+                                .map(|e| (e.name.clone(), e.transform.position))
+                                .collect();
+                            self.action_rpg.draw_hud(
+                                ui_ctx,
+                                self.viewport_rect_logical,
+                                &self.camera,
+                                p_pos,
+                                p_yaw,
+                                self.player_hp,
+                                &enemy_hud,
+                                &npc_hud,
+                            );
+                        }
 
-                        // Survival Horror Tactical HUD Strip + Victory / Game Over Overlays
-                        if self.horror_weapon_enabled
+                        // Pure Survival Horror: ZERO on-screen HUD! Show ONLY Victory / Game Over modals when triggered.
+                        if is_pure_horror
                             && !self.horror_main_menu.is_open()
                             && !self.horror_intro_cutscene.active
                         {
-                            let has_key = self
-                                .remake_inventory
-                                .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
-                            let fl_on = ui_ctx
-                                .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_flashlight_on")).unwrap_or(true));
-                            let obj_text = if has_key {
-                                "Obiettivo: Usa la Sword Key sulla Porta Principale [E]"
-                            } else {
-                                "Obiettivo: Trova la Sword Key sul piedistallo in fondo al corridoio"
-                            };
-                            egui::Area::new(egui::Id::new("ue5_horror_hud_strip"))
-                                .fixed_pos(egui::pos2(vp_rect.left() + 14.0, vp_rect.bottom() - 48.0))
-                                .order(egui::Order::Foreground)
-                                .interactable(false)
-                                .show(ui_ctx, |ui| {
-                                    egui::Frame::none()
-                                        .fill(Color32::from_rgba_unmultiplied(12, 14, 18, 205))
-                                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(86, 48, 48)))
-                                        .rounding(egui::Rounding::same(4.0))
-                                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
-                                        .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
-                                                ui.label(
-                                                    egui::RichText::new(obj_text)
-                                                        .small()
-                                                        .strong()
-                                                        .color(if has_key {
-                                                            Color32::from_rgb(112, 232, 142)
-                                                        } else {
-                                                            Color32::from_rgb(248, 204, 88)
-                                                        }),
-                                                );
-                                                ui.separator();
-                                                ui.label(
-                                                    egui::RichText::new(format!(
-                                                        "🔫 {}/15  |  🔦 {}  |  [E] Interagisci · [F] Torcia · [TAB] Inventario · [F5] Salva · [M] Menu",
-                                                        self.horror_ammo,
-                                                        if fl_on { "ON" } else { "OFF" }
-                                                    ))
-                                                    .small()
-                                                    .color(Color32::from_rgb(206, 212, 224)),
-                                                );
-                                            });
-                                        });
-                                });
-
                             // Victory Overlay ("MANSION ESCAPED")
                             let escaped = ui_ctx
                                 .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_escaped")).unwrap_or(false));
