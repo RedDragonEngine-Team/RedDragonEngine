@@ -343,6 +343,11 @@ impl EditorApp {
                 {
                     let gi_name = self.create_global_game_instance_blueprint();
                     self.engine_settings.game_instance_class = gi_name.clone();
+                    self.sync_game_instance_defaults();
+                    let _ = self.ctx.game_instance.read().save_to_file(
+                        &self.current_project.saved_dir().join("global_game_instance.json"),
+                    );
+                    self.save_engine_settings();
                     dirty = true;
                     self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(gi_name.clone()));
                     self.show_toast(format!("✓ Creata e attivata Global GameInstance '{}'", gi_name));

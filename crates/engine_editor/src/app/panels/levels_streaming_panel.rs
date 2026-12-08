@@ -15,13 +15,18 @@ use glam::Vec3;
 use serde_json::json;
 
 impl EditorApp {
-    /// Seeds any declared variables from the active `GameInstance` Blueprint into `ctx.game_instance`
-    /// without overwriting existing persistent runtime values.
+    /// Seeds any declared variables from the active `GameInstance` Blueprint AND all registered
+    /// `GameInstanceSubsystem` Blueprints into `ctx.game_instance` without overwriting live runtime values.
     pub(crate) fn sync_game_instance_defaults(&self) {
         let gi_class = self.engine_settings.game_instance_class.clone();
-        let defaults: Vec<(String, serde_json::Value)> = {
+        let (defaults, sub_defaults): (
+            Vec<(String, serde_json::Value)>,
+            Vec<(String, Vec<(String, serde_json::Value)>)>,
+        ) = {
             let bps = self.blueprints.read();
-            bps.graphs
+            let reg = self.ctx.classes.read();
+            let gi_defs = bps
+                .graphs
                 .get(&gi_class)
                 .map(|bp| {
                     bp.var_defs
@@ -29,11 +34,34 @@ impl EditorApp {
                         .map(|v| (v.name.clone(), v.default_value.clone()))
                         .collect()
                 })
-                .unwrap_or_default()
+                .unwrap_or_default();
+
+            let mut subs = Vec::new();
+            for (cname, _) in &reg.classes {
+                if cname != "GameInstanceSubsystem"
+                    && reg.inheritance_chain(cname).iter().any(|p| p == "GameInstanceSubsystem")
+                {
+                    if let Some(sbp) = bps.graphs.get(cname) {
+                        let vars = sbp
+                            .var_defs
+                            .iter()
+                            .map(|v| (v.name.clone(), v.default_value.clone()))
+                            .collect();
+                        subs.push((cname.clone(), vars));
+                    }
+                }
+            }
+            (gi_defs, subs)
         };
         let cur_level = self.ctx.world.read().level_name.clone();
         let mut gi = self.ctx.game_instance.write();
         gi.seed_defaults_if_missing(&gi_class, defaults);
+        for (sname, vars) in sub_defaults {
+            let entry = gi.subsystems.entry(sname).or_default();
+            for (k, v) in vars {
+                entry.entry(k).or_insert(v);
+            }
+        }
         if gi.current_level.is_empty() {
             gi.current_level = cur_level;
         }
@@ -197,6 +225,16 @@ impl EditorApp {
                     self.show_toast("📂 Ricaricato Global GameInstance dal disco");
                 }
             }
+            if ui
+                .small_button("🔄 Reset ai Default BP")
+                .on_hover_text("Riallinea le variabili ai valori di default del Blueprint GameInstance attivo")
+                .clicked()
+            {
+                self.ctx.game_instance.write().variables.clear();
+                self.ctx.game_instance.write().subsystems.clear();
+                self.sync_game_instance_defaults();
+                self.show_toast("🔄 Variabili Global GameInstance riallineate ai default del Blueprint");
+            }
         });
         ui.ctx().data_mut(|d| {
             d.insert_temp(new_k_id, new_k);
@@ -219,6 +257,13 @@ impl EditorApp {
                             remove_gi_key = Some(k.clone());
                         }
                     });
+                }
+            }
+            if !gi_r.subsystems.is_empty() {
+                ui.add_space(4.0);
+                ui.small("Subsystems persistenti attivi:");
+                for (sname, svars) in &gi_r.subsystems {
+                    ui.small(format!("  🧩 {} ({} variabili)", sname, svars.len()));
                 }
             }
         }
