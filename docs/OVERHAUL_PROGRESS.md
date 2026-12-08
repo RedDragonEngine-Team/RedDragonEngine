@@ -88,6 +88,14 @@ These are source locations, not certification that each feature works end to end
   cross-frame failure and verifies that a new swing gets a fresh budget. The
   workspace suite passes (241 tests). Timing across skipped hit windows and
   authored hitbox/reaction tuning remain to be verified separately.
+- Buffered combo inputs previously expired before checking whether a long frame
+  had crossed the combo window, dropping valid inputs. The combat controller now
+  checks the overlap between the frame, the window and the remaining input buffer,
+  while retaining hit-confirm requirements and rejecting invalid time deltas.
+  Regression tests cover a crossed window, expiry before the window and a
+  hit-confirm transition; the workspace suite passes (245 tests). This does not
+  fix or validate hitbox windows skipped by long frames, sub-frame animation
+  sampling or all timing at different frame rates; those remain open.
 - The editor and standalone runtime previously latched player support on contact
   but did not clear it when a collision solver reported that support had been
   lost. Both now feed resolved position and support into the shared controller,
