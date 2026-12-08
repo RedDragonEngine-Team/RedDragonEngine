@@ -402,114 +402,129 @@ pub fn draw_project_browser(
                                     ui.set_min_size(Vec2::new(inner_w, inner_h));
                                     ui.set_max_size(Vec2::new(inner_w, inner_h));
 
-                                    let tpl = state.selected_template;
-
-                                    // Large HD Gameplay Preview
-                                    let (prev_rect, _) = ui.allocate_exact_size(
-                                        Vec2::new(inner_w, 124.0),
-                                        Sense::hover(),
-                                    );
-                                    paint_template_gameplay_thumbnail(&ui.painter_at(prev_rect), prev_rect, tpl, true);
-
-                                    ui.add_space(8.0);
-                                    ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new(tpl.title()).strong().size(14.5).color(Color32::WHITE));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            egui::Frame::none()
-                                                .fill(tpl.color().linear_multiply(0.28))
-                                                .stroke(Stroke::new(1.0_f32, tpl.color()))
-                                                .rounding(Rounding::same(4.0))
-                                                .inner_margin(egui::Margin::symmetric(5.0, 1.0))
-                                                .show(ui, |ui| {
-                                                    ui.label(
-                                                        egui::RichText::new(tpl.subtitle())
-                                                            .size(9.5)
-                                                            .color(Color32::WHITE),
-                                                    );
-                                                });
-                                        });
-                                    });
-
-                                    ui.add_space(4.0);
-                                    ui.label(
-                                        egui::RichText::new(tpl.description())
-                                            .size(11.0)
-                                            .color(Color32::from_rgb(186, 194, 208)),
-                                    );
-
-                                    ui.add_space(8.0);
-                                    ui.label(
-                                        egui::RichText::new("CONTENUTO INCLUSO")
-                                            .size(9.5)
-                                            .strong()
-                                            .color(Color32::from_rgb(132, 144, 164)),
-                                    );
-                                    ui.add_space(3.0);
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-                                        for feat in tpl.included_features() {
-                                            egui::Frame::none()
-                                                .fill(Color32::from_rgb(30, 35, 46))
-                                                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(54, 62, 78)))
-                                                .rounding(Rounding::same(4.0))
-                                                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                                                .show(ui, |ui| {
-                                                    ui.label(
-                                                        egui::RichText::new(*feat)
-                                                            .size(9.5)
-                                                            .color(Color32::from_rgb(206, 218, 236)),
-                                                    );
-                                                });
-                                        }
-                                    });
-
-                                    ui.add_space(8.0);
-                                    ui.separator();
-                                    ui.add_space(6.0);
-                                    ui.label(
-                                        egui::RichText::new("PROJECT DEFAULTS")
-                                            .size(9.5)
-                                            .strong()
-                                            .color(Color32::from_rgb(132, 144, 164)),
-                                    );
-                                    ui.add_space(4.0);
-
-                                    ui.small("Nome Progetto:");
-                                    ui.add_sized(
-                                        [inner_w, 24.0],
-                                        egui::TextEdit::singleline(&mut state.project_name)
-                                            .hint_text("MyGameProject"),
-                                    );
+                                    // Scrollable upper content (Preview + Info + Defaults) with guaranteed room above pinned button!
+                                    let top_h = (inner_h - 44.0).max(260.0);
                                     let preview_name = clean_project_name(&state.project_name);
-                                    ui.label(
-                                        egui::RichText::new(format!("Percorso: projects/{}/", preview_name))
-                                            .size(9.5)
-                                            .color(Color32::from_rgb(135, 145, 160)),
-                                    );
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("ue5_pb_right_preview_scroll")
+                                        .max_height(top_h)
+                                        .show(ui, |ui| {
+                                            ui.set_width(inner_w);
+                                            let tpl = state.selected_template;
+
+                                            // Large HD Gameplay Preview
+                                            let (prev_rect, _) = ui.allocate_exact_size(
+                                                Vec2::new(inner_w, 122.0),
+                                                Sense::hover(),
+                                            );
+                                            paint_template_gameplay_thumbnail(&ui.painter_at(prev_rect), prev_rect, tpl, true);
+
+                                            ui.add_space(8.0);
+                                            ui.horizontal(|ui| {
+                                                ui.label(egui::RichText::new(tpl.title()).strong().size(14.5).color(Color32::WHITE));
+                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                    egui::Frame::none()
+                                                        .fill(tpl.color().linear_multiply(0.28))
+                                                        .stroke(Stroke::new(1.0_f32, tpl.color()))
+                                                        .rounding(Rounding::same(4.0))
+                                                        .inner_margin(egui::Margin::symmetric(5.0, 1.0))
+                                                        .show(ui, |ui| {
+                                                            ui.add(
+                                                                egui::Label::new(
+                                                                    egui::RichText::new(tpl.subtitle())
+                                                                        .size(9.5)
+                                                                        .color(Color32::WHITE),
+                                                                )
+                                                                .extend(),
+                                                            );
+                                                        });
+                                                });
+                                            });
+
+                                            ui.add_space(4.0);
+                                            ui.label(
+                                                egui::RichText::new(tpl.description())
+                                                    .size(11.0)
+                                                    .color(Color32::from_rgb(186, 194, 208)),
+                                            );
+
+                                            ui.add_space(8.0);
+                                            ui.label(
+                                                egui::RichText::new("CONTENUTO INCLUSO")
+                                                    .size(9.5)
+                                                    .strong()
+                                                    .color(Color32::from_rgb(132, 144, 164)),
+                                            );
+                                            ui.add_space(4.0);
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
+                                                for feat in tpl.included_features() {
+                                                    egui::Frame::none()
+                                                        .fill(Color32::from_rgb(30, 35, 46))
+                                                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(54, 62, 78)))
+                                                        .rounding(Rounding::same(4.0))
+                                                        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                                                        .show(ui, |ui| {
+                                                            ui.add(
+                                                                egui::Label::new(
+                                                                    egui::RichText::new(*feat)
+                                                                        .size(9.5)
+                                                                        .color(Color32::from_rgb(206, 218, 236)),
+                                                                )
+                                                                .extend(),
+                                                            );
+                                                        });
+                                                }
+                                            });
+
+                                            ui.add_space(10.0);
+                                            ui.separator();
+                                            ui.add_space(6.0);
+                                            ui.label(
+                                                egui::RichText::new("PROJECT DEFAULTS")
+                                                    .size(9.5)
+                                                    .strong()
+                                                    .color(Color32::from_rgb(132, 144, 164)),
+                                            );
+                                            ui.add_space(4.0);
+
+                                            ui.small("Nome Progetto:");
+                                            ui.add_sized(
+                                                [inner_w, 24.0],
+                                                egui::TextEdit::singleline(&mut state.project_name)
+                                                    .hint_text("MyGameProject"),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(format!("Percorso: projects/{}/", preview_name))
+                                                    .size(9.5)
+                                                    .color(Color32::from_rgb(135, 145, 160)),
+                                            );
+
+                                            ui.add_space(8.0);
+                                            ui.small("Target Quality Preset:");
+                                            ui.add_space(2.0);
+                                            ui.horizontal(|ui| {
+                                                ui.selectable_value(&mut state.retro_ps1_quality, false, "🖥 Modern PS5 (PBR)");
+                                                ui.selectable_value(&mut state.retro_ps1_quality, true, "📼 Retro PS1");
+                                            });
+                                            ui.add_space(6.0);
+                                        });
 
                                     ui.add_space(6.0);
-                                    ui.small("Target Quality Preset:");
-                                    ui.horizontal(|ui| {
-                                        ui.selectable_value(&mut state.retro_ps1_quality, false, "🖥 Modern PS5 (PBR)");
-                                        ui.selectable_value(&mut state.retro_ps1_quality, true, "📼 Retro PS1");
-                                    });
-
-                                    ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                                        let create_btn = egui::Button::new(
-                                            egui::RichText::new("  🚀 Crea Progetto  ")
-                                                .color(Color32::WHITE)
-                                                .strong()
-                                                .size(13.0),
-                                        )
-                                        .fill(theme::UE5_ACCENT);
-                                        if ui.add_sized([inner_w, 34.0], create_btn).clicked() {
-                                            action = Some(ProjectLaunchAction::Create {
-                                                project_name: preview_name,
-                                                template: state.selected_template,
-                                                retro_ps1: state.retro_ps1_quality,
-                                            });
-                                        }
-                                    });
+                                    let create_btn = egui::Button::new(
+                                        egui::RichText::new("  🚀 Crea Progetto  ")
+                                            .color(Color32::WHITE)
+                                            .strong()
+                                            .size(13.0),
+                                    )
+                                    .fill(theme::UE5_ACCENT);
+                                    if ui.add_sized([inner_w, 34.0], create_btn).clicked() {
+                                        action = Some(ProjectLaunchAction::Create {
+                                            project_name: preview_name,
+                                            template: state.selected_template,
+                                            retro_ps1: state.retro_ps1_quality,
+                                        });
+                                    }
                                 });
                             });
                     }
