@@ -449,17 +449,34 @@ pub fn make_remake_inventory_widget_graph() -> BlueprintGraph {
         g.add_function(fname);
         if let Some(f) = g.functions.iter_mut().find(|f| f.name == fname) {
             f.category = cat.into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let l = f.graph.add_node(
                 "Print Log",
-                [140.0, 120.0],
+                [280.0, 120.0],
                 BlueprintNodeKind::PrintLog { message: format!("[WBP_Inventory::{}] {}", fname, log_msg) },
             );
             let h = f.graph.add_node(
                 "Fire Hook",
-                [420.0, 120.0],
+                [530.0, 120.0],
                 BlueprintNodeKind::FireHook { hook_name: format!("remake.{}", fname.to_lowercase()), payload: json!({}) },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", l, "exec_in");
+            }
             f.graph.connect(l, "exec_out", h, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(h, "exec_out", rid, "exec_in");
+            }
         }
     }
     g.add_dispatcher("OnItemEquipped");

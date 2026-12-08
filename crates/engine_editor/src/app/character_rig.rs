@@ -381,36 +381,70 @@ impl EditorApp {
         bp.connect(n_sub_hp, "exec_out", n_shake, "exec_in");
         bp.connect(n_shake, "exec_out", n_disp, "exec_in");
 
-        // Reusable Functions, Macro & Event Dispatcher
+        // Reusable Functions, Macro & Event Dispatcher (properly wired Fn Entry -> Body -> Return Node!)
         bp.add_function("InteractAction");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "InteractAction") {
             f.category = "Gameplay".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let log_n = f.graph.add_node(
                 "Print Log",
-                [180.0, 140.0],
-                BlueprintNodeKind::PrintLog { message: "BP_ThirdPersonCharacter: InteractAction triggered!".into() },
+                [280.0, 120.0],
+                BlueprintNodeKind::PrintLog { message: "InteractAction triggered!".into() },
             );
             let hook_n = f.graph.add_node(
                 "Fire Hook: player_interact",
-                [420.0, 140.0],
-                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Remy_Player" }) },
+                [530.0, 120.0],
+                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Player" }) },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", log_n, "exec_in");
+            }
             f.graph.connect(log_n, "exec_out", hook_n, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(hook_n, "exec_out", rid, "exec_in");
+            }
         }
         bp.add_function("HealPlayer");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "HealPlayer") {
             f.category = "Combat".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let inc_n = f.graph.add_node(
                 "Health += 20",
-                [180.0, 140.0],
+                [280.0, 120.0],
                 BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: 20.0 },
             );
             let sfx_n = f.graph.add_node(
                 "Play Heal SFX",
-                [420.0, 140.0],
+                [530.0, 120.0],
                 BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", inc_n, "exec_in");
+            }
             f.graph.connect(inc_n, "exec_out", sfx_n, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(sfx_n, "exec_out", rid, "exec_in");
+            }
         }
         bp.add_macro("CheckAlive");
         bp.add_dispatcher("OnPlayerDamaged");
