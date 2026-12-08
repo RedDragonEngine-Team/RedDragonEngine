@@ -309,9 +309,22 @@ impl EditorApp {
             }
         }
 
-        let remake_inv_paused = self.pie_active
+        let remake_inv_paused = (self.pie_active
             && self.horror_weapon_enabled
-            && self.active_widget_name == "WBP_Inventory";
+            && self.active_widget_name == "WBP_Inventory")
+            || self.horror_main_menu.is_open();
+
+        // Track Survival Horror session playtime + quick shortcuts: [F5] Typewriter Save, [M] Main Menu
+        if self.pie_active && self.current_project.template == "SurvivalHorror" && !remake_inv_paused {
+            self.horror_main_menu.session_playtime_secs += dt.clamp(0.0, 0.1);
+            if self.action_rpg.edge_trigger(14, self.keys_held.contains(&KeyCode::F5)) {
+                self.horror_main_menu.open_typewriter_save();
+                self.set_pie_mouse_capture(false);
+            } else if self.action_rpg.edge_trigger(15, self.keys_held.contains(&KeyCode::KeyM)) {
+                self.horror_main_menu.open_title();
+                self.set_pie_mouse_capture(false);
+            }
+        }
 
         // Dynamic City-Wide Tile Streaming (works in BOTH Edit Mode & Play Mode as you explore the entire city!)
         if self.city_streamer.enabled {
@@ -1249,23 +1262,9 @@ impl EditorApp {
                                     }
                                 }
                                 "SaveTypewriter" => {
-                                    let used_ribbon = self
-                                        .remake_inventory
-                                        .consume_one(plugin_survival_horror::RemakeItemKind::InkRibbon);
-                                    self.save_current_project();
                                     self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
-                                    self.action_rpg.notifications.push(
-                                        "horror_typewriter_save",
-                                        engine_ui::contextual_ui::NotificationKind::Info,
-                                        "💾 Progresso Salvato alla Macchina da Scrivere",
-                                        if used_ribbon {
-                                            "Consumato 1 Ink Ribbon — Spencer Mansion salvata su disco"
-                                        } else {
-                                            "Salvataggio rapido completato (raccogli Ink Ribbon sul tavolo)"
-                                        },
-                                        6,
-                                        3.2,
-                                    );
+                                    self.horror_main_menu.open_typewriter_save();
+                                    self.set_pie_mouse_capture(false);
                                 }
                                 "HorrorNote" => {
                                     self.remake_inventory.active_tab = plugin_survival_horror::RemakeTab::Files;

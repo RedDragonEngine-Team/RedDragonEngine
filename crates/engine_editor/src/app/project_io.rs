@@ -836,6 +836,17 @@ impl EditorApp {
                 self.bt_editor.install_zombie_behavior_tree();
                 self.install_zombie_enemy_blueprint();
                 self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                self.load_horror_saves_and_options();
+                if !self.ui_widgets.contains_key("WBP_MainMenu") {
+                    self.ui_widgets.insert(
+                        "WBP_MainMenu".into(),
+                        crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&manifest.name),
+                    );
+                    self.widget_graphs.insert(
+                        "WBP_MainMenu".into(),
+                        Self::make_default_widget_graph("WBP_MainMenu"),
+                    );
+                }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
                 // to the new Resident Evil Remake Widget Blueprint (`REmake_InventoryRoot`).
                 let needs_remake_upgrade = self

@@ -448,6 +448,7 @@ impl EditorApp {
         // 2. BP_HorrorGameMode
         let mut gm = BlueprintGraph::new("BP_HorrorGameMode");
         add_var(&mut gm, "DefaultPawnClass", PinType::String, json!("BP_HorrorSurvivor"), "Classes", "Classe personaggio giocabile (Character Blueprint)");
+        add_var(&mut gm, "StartLevelName", PinType::String, json!(""), "Maps", "Mappa di destinazione per 'Nuova Partita' (vuoto = mappa attiva del progetto)");
         add_var(&mut gm, "RequireInkRibbonToSave", PinType::Bool, json!(true), "Classic Rules", "Richiedi Ink Ribbon per salvare alla macchina da scrivere");
         add_var(&mut gm, "EscapeKeyName", PinType::String, json!("Sword Key"), "Progression", "Chiave necessaria per fuggire dalla villa");
         add_var(&mut gm, "FearHeartbeatThreshold", PinType::Float, json!(35.0), "Vitals", "Soglia HP sotto cui parte il battito cardiaco");
