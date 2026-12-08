@@ -31,6 +31,10 @@ entrambi gli hook durante una collisione reale. `physics.contact_force` e un
 flusso per passo sui contatti oltre soglia: `RigidBodyDesc` espone
 `contact_force_threshold_n` (predefinita a 100 N), e i consumer devono evitare
 di avviare un nuovo suono a ogni aggiornamento.
+L'editor PIE consuma `physics.impact`: sceglie la superficie del corpo dinamico
+e invia un MetaSound con gain/pitch scalati dalla velocita relativa. La
+verifica corrente copre collegamento a build e mappatura del mixer; una sessione
+PIE registrata e un controllo uditivo comparativo restano da fare.
 
 ## Verifica di questa tranche
 
