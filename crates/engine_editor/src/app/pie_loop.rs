@@ -18,6 +18,47 @@ use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
+fn step_vehicle_prefab_entities(world: &mut engine_core::world::World, dt: f32) {
+    let vehicle_ids = world.entities.values()
+        .filter(|entity| entity.components.contains_key("VehiclePrefabState"))
+        .map(|entity| entity.id)
+        .collect::<Vec<_>>();
+    for vehicle_id in vehicle_ids {
+        let Some(mut prefab) = world.get(vehicle_id)
+            .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
+            .and_then(|value| serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value).ok())
+        else { continue };
+        prefab.step_articulations(dt);
+        let mut poses = std::collections::BTreeMap::new();
+        for part in &prefab.parts {
+            let Some(articulation) = part.articulation.as_ref() else { continue };
+            let axis = Vec3::from_array(articulation.axis).normalize_or_zero();
+            if axis.length_squared() < 0.5 { continue; }
+            let rotation = Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
+            let pivot = Vec3::from_array(crate::vehicle_editor::articulation_pivot(part));
+            let center = Vec3::from_array(part.local_offset);
+            poses.insert(part.id.clone(), (center + pivot - rotation * pivot, rotation, part.attached));
+        }
+        if let (Some(vehicle), Ok(value)) = (world.get_mut(vehicle_id), serde_json::to_value(&prefab)) {
+            vehicle.components.insert("VehiclePrefabState".into(), value);
+        }
+        let children = world.entities.values()
+            .filter(|entity| entity.parent == Some(vehicle_id))
+            .filter_map(|entity| {
+                entity.components.get("VehiclePartId").and_then(serde_json::Value::as_str)
+                    .map(|part_id| (entity.id, part_id.to_owned()))
+            })
+            .collect::<Vec<_>>();
+        for (child_id, part_id) in children {
+            if let (Some(entity), Some((position, rotation, attached))) = (world.get_mut(child_id), poses.get(&part_id)) {
+                entity.transform.position = *position;
+                entity.transform.rotation = *rotation;
+                entity.active = *attached;
+            }
+        }
+    }
+}
+
 /// Pre-classified anatomical bone role cached once per skeleton so the hot per-frame
 /// skinning loop performs zero heap `String::to_lowercase()` allocations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,6 +370,7 @@ impl EditorApp {
         }
 
         if self.pie_active && !remake_inv_paused {
+            step_vehicle_prefab_entities(&mut self.ctx.world.write(), dt);
             let mut driving_active = false;
             if self.action_rpg.enabled {
                 // Dedicated Vehicle Driving Loop when Player is Seated inside a Vehicle (§2.6)
@@ -793,6 +835,16 @@ impl EditorApp {
                                 continue;
                             };
                             let available = matches!(cat, "WeaponPickup" | "Vehicle" | "NPC" | "Door");
+                            let secondary_actions = if cat == "Vehicle" && ent.components.contains_key("VehiclePrefabState") {
+                                vec![engine_ui::contextual_ui::ContextualActionItem {
+                                    action_id: "toggle_driver_door".into(),
+                                    label: "Apri / chiudi portiera".into(),
+                                    input_glyph: "T".into(),
+                                    availability: engine_ui::contextual_ui::PromptAvailability::Available,
+                                    failure_reason: None,
+                                    hold_duration_s: 0.0,
+                                }]
+                            } else { Vec::new() };
                             let d = ent.transform.position.distance(p_pos);
                             if d <= max_dist && best.as_ref().map_or(true, |(bd, _, _)| d < *bd) {
                                 best = Some((
@@ -815,7 +867,7 @@ impl EditorApp {
                                             failure_reason: (!available).then(|| "Interazione non ancora disponibile".into()),
                                             hold_duration_s: 0.0,
                                         },
-                                        secondary_actions: Vec::new(),
+                                        secondary_actions,
                                         hold_progress: 0.0,
                                     },
                                 ));
@@ -825,6 +877,46 @@ impl EditorApp {
                     };
                     self.action_rpg.active_prompt_entity = best_found.as_ref().map(|(_, eid, _)| *eid);
                     self.action_rpg.active_prompt = best_found.map(|(_, _, m)| m);
+
+                    if self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyT))
+                        && self.action_rpg.combat_ctrl.life_state.can_act()
+                    {
+                        if let (Some(prompt), Some(vehicle_id)) = (
+                            self.action_rpg.active_prompt.as_ref(),
+                            self.action_rpg.active_prompt_entity,
+                        ) {
+                            if prompt.category == "Vehicle" {
+                                let mut world = self.ctx.world.write();
+                                if let Some(vehicle) = world.get_mut(vehicle_id) {
+                                    if let Some(value) = vehicle.components.get("VehiclePrefabState").cloned() {
+                                        if let Ok(mut prefab) = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value) {
+                                            let door_id = prefab.parts.iter()
+                                                .find(|part| part.category == engine_gameplay::vehicle_hierarchy::VehiclePartCategory::Door
+                                                    && part.articulation.is_some())
+                                                .map(|part| part.id.clone());
+                                            if let Some(door_id) = door_id {
+                                                let open = prefab.parts.iter().find(|part| part.id == door_id)
+                                                    .and_then(|part| part.articulation.as_ref())
+                                                    .is_some_and(|art| art.target_deg <= art.min_deg + 1.0);
+                                                if prefab.set_part_open(&door_id, open) {
+                                                    if let Ok(value) = serde_json::to_value(prefab) {
+                                                        vehicle.components.insert("VehiclePrefabState".into(), value);
+                                                    }
+                                                    self.action_rpg.notifications.push(
+                                                        "vehicle_door_toggled",
+                                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                                        "Portiera",
+                                                        if open { "Apertura portiera avviata" } else { "Chiusura portiera avviata" },
+                                                        4, 1.8,
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     // Press [E] (dedicated slot 6!) to Pick Up Guitar/Weapon, Enter Vehicle, or Interact
                     if self.action_rpg.edge_trigger(6, self.keys_held.contains(&KeyCode::KeyE))
@@ -2344,5 +2436,37 @@ impl EditorApp {
                 self.action_rpg.quest_title, lvls
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod runtime_vehicle_articulation_tests {
+    use super::*;
+
+    #[test]
+    fn pie_steps_saved_door_state_into_child_transform() {
+        let mut world = engine_core::world::World::default();
+        let vehicle_id = world.spawn(Entity::new("RuntimeVehicle"));
+        let mut prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
+        assert!(prefab.set_part_open("door_front_left", true));
+        let door = prefab.parts.iter().find(|part| part.id == "door_front_left").unwrap();
+        let mut part_entity = Entity::new("RuntimeDoor");
+        part_entity.parent = Some(vehicle_id);
+        part_entity.components.insert("VehiclePartId".into(), serde_json::json!("door_front_left"));
+        let part_entity_id = world.spawn(part_entity);
+        world.get_mut(vehicle_id).unwrap().components.insert(
+            "VehiclePrefabState".into(), serde_json::to_value(&prefab).unwrap(),
+        );
+
+        step_vehicle_prefab_entities(&mut world, 0.25);
+
+        let updated = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(
+            world.get(vehicle_id).unwrap().components["VehiclePrefabState"].clone(),
+        ).unwrap();
+        let articulation = updated.parts.iter().find(|part| part.id == "door_front_left")
+            .unwrap().articulation.as_ref().unwrap();
+        assert!(articulation.current_deg > 0.0);
+        assert!(world.get(part_entity_id).unwrap().transform.rotation.dot(Quat::IDENTITY).abs() < 0.999);
+        assert!(door.articulation.as_ref().unwrap().current_deg == 0.0, "the serialized source prefab remains immutable");
     }
 }

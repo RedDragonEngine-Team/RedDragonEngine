@@ -280,6 +280,13 @@ These are source locations, not certification that each feature works end to end
 - `cargo check -p engine_editor` passes. Runtime visual acceptance remains to
   be captured in an interactive Palermo session.
 
+The high-fidelity demo Sedan now omits hinged parts from its static chassis
+mesh and hydrates them as transient child meshes around their authored pivots.
+The nearby vehicle prompt exposes `T` to toggle a driver door; PIE advances the
+hinge and writes the current articulation state back to the vehicle component.
+Focused tests verify hydration and transform animation. Door clearance and
+visible quality still require an interactive PIE review.
+
 PIE also batches vertical raycasts for the active vehicle's wheel anchors,
 ignores its own collider, and applies measured per-wheel compression to city
 car wheel-child offsets. The samples feed spring/damper forces into chassis

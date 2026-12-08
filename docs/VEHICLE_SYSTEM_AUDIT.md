@@ -69,9 +69,11 @@ preset were aligned to the measured 2.67 m span.
   renders its handrail as a thin multi-bar frame rather than a cabin-wide block.
 - PIE camera cycling now uses the selected vehicle's camera sockets, including
   socket position, look direction, FOV, exterior collision handling and a chase
-  fallback. The vehicle editor preview now advances articulated parts with the
-  real UI frame delta and rotates their generated submesh around a derived local
-  hinge pivot; this has not yet been connected to gameplay runtime rendering.
+  fallback. The editor preview and demo Sedan runtime now use separate meshes
+  for authored moving parts; the driver can toggle the door near the vehicle,
+  and PIE advances the articulated child transforms using their hinge pivots.
+  This still covers only the high-fidelity demo Sedan, and door clearance and
+  interaction require an in-engine visual acceptance pass.
 - PIE vehicle translation now uses a continuous oriented box cast with per-kind
   half extents (including legacy-safe defaults for saved `VehicleSpec` values),
   replacing the generic character capsule previously used for cars, buses,
@@ -164,7 +166,8 @@ geometry. Interactive visual acceptance on Palermo terrain remains open.
   cover class sizing, backwards-compatible serialization, wall contact distance
   and speed reconciliation.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
-  preview hinges are currently inferred from part dimensions/category and need
+  runtime articulation is currently wired only for the high-fidelity demo Sedan.
+  Preview/runtime hinges are inferred from part dimensions/category and need
   authored pivot metadata plus collision-clearance validation.
 - Capture frame time, draw-call, triangle, VRAM and physics metrics for near,
   medium and distant vehicle LODs.

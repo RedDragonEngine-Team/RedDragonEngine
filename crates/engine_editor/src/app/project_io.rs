@@ -42,6 +42,57 @@ pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh:
     }
 }
 
+fn hydrate_runtime_vehicle_parts(
+    ctx: &engine_core::EngineContext,
+    vehicle_id: engine_core::world::EntityId,
+    prefab: engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
+) {
+    let mesh_key = "SM_DemoCar_HighPoly";
+    let chassis = crate::vehicle_editor::build_prefab_chassis_mesh(&prefab);
+    ctx.meshes.write().insert(mesh_key.into(), chassis);
+    let prefab_value = serde_json::to_value(&prefab).ok();
+    {
+        let mut world = ctx.world.write();
+        if let Some(vehicle) = world.get_mut(vehicle_id) {
+            vehicle.mesh = Some(mesh_key.into());
+            if vehicle.material.is_none() {
+                vehicle.material = Some("MI_Paint_DemoCar".into());
+            }
+            if let Some(value) = prefab_value {
+                vehicle.components.insert("VehiclePrefabState".into(), value);
+            }
+        }
+    }
+
+    for part in prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()) {
+        let part_mesh = crate::vehicle_editor::build_articulated_vehicle_part_mesh(&prefab, part);
+        let part_mesh_key = part_mesh.name.clone();
+        ctx.meshes.write().insert(part_mesh_key.clone(), part_mesh);
+        let exists = ctx.world.read().entities.values().any(|entity| {
+            entity.parent == Some(vehicle_id)
+                && entity.components.get("VehiclePartId").and_then(serde_json::Value::as_str) == Some(part.id.as_str())
+        });
+        if exists { continue; }
+        let articulation = part.articulation.as_ref().expect("filtered articulated part");
+        let pivot = glam::Vec3::from_array(crate::vehicle_editor::articulation_pivot(part));
+        let axis = glam::Vec3::from_array(articulation.axis).normalize_or_zero();
+        if axis.length_squared() < 0.5 { continue; }
+        let rotation = Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
+        let center = glam::Vec3::from_array(part.local_offset);
+        let mut entity = Entity::new(format!("{}_{}", part.id, "RuntimePart"));
+        entity.class_name = "StaticMeshActor".into();
+        entity.parent = Some(vehicle_id);
+        entity.persistent = false;
+        entity.mesh = Some(part_mesh_key);
+        entity.material = Some("MI_Paint_DemoCar".into());
+        entity.transform.position = center + pivot - rotation * pivot;
+        entity.transform.rotation = rotation;
+        entity.tags.extend(["VehiclePart".into(), "NoCollision".into(), "NoSave".into()]);
+        entity.components.insert("VehiclePartId".into(), serde_json::json!(part.id));
+        ctx.world.write().spawn(entity);
+    }
+}
+
 impl EditorApp {
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
@@ -874,7 +925,7 @@ impl EditorApp {
             }
             if self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").is_none() {
                 let car_prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
-                let car_mesh = crate::vehicle_editor::build_prefab_mesh(&car_prefab, 0, false);
+                let car_mesh = crate::vehicle_editor::build_prefab_chassis_mesh(&car_prefab);
                 let car_pbr = car_prefab.paint.evaluate_pbr(0.8);
                 let mut car_mat = engine_core::material::Material::preset("MI_Paint_DemoCar", engine_core::material::PhysicalSurfaceType::Metal);
                 car_mat.base_color = car_pbr.base_color;
@@ -891,6 +942,13 @@ impl EditorApp {
                         .with_mesh("SM_DemoCar_HighPoly", "MI_Paint_DemoCar")
                         .with_tag("Vehicle"),
                 );
+            }
+            if let Some(car_id) = self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").map(|entity| entity.id) {
+                let prefab = self.ctx.world.read().get(car_id)
+                    .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
+                    .and_then(|value| serde_json::from_value(value).ok())
+                    .unwrap_or_else(engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile);
+                hydrate_runtime_vehicle_parts(&self.ctx, car_id, prefab);
             }
 
             // Apply generic data-driven protagonist material styling from `Content/Data/protagonist.json`
@@ -1404,5 +1462,27 @@ mod urban_layer_tests {
         let world = ctx.world.read();
         let entity = world.find_by_name("Urban_Tile_Props").expect("streamed layer entity");
         assert_eq!(entity.mesh.as_deref(), Some("urban_lidar_props"));
+    }
+
+    #[test]
+    fn runtime_vehicle_hydration_creates_transient_articulated_children() {
+        let ctx = engine_core::EngineContext::new();
+        let vehicle_id = ctx.world.write().spawn(
+            Entity::new("BP_vehicle_001_automobile")
+                .with_class("VehicleActor")
+                .with_tag("Vehicle"),
+        );
+        let prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
+        let expected = prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()).count();
+        hydrate_runtime_vehicle_parts(&ctx, vehicle_id, prefab);
+        let world = ctx.world.read();
+        let vehicle = world.get(vehicle_id).unwrap();
+        assert_eq!(vehicle.mesh.as_deref(), Some("SM_DemoCar_HighPoly"));
+        assert!(vehicle.components.contains_key("VehiclePrefabState"));
+        let children = world.entities.values()
+            .filter(|entity| entity.parent == Some(vehicle_id) && entity.tags.contains("VehiclePart"))
+            .collect::<Vec<_>>();
+        assert_eq!(children.len(), expected);
+        assert!(children.iter().all(|entity| !entity.persistent && entity.mesh.is_some()));
     }
 }

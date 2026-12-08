@@ -103,6 +103,21 @@ pub fn build_prefab_mesh(
     lod: u8,
     xray_hide_coachwork: bool,
 ) -> MeshData {
+    build_prefab_mesh_filtered(prefab, lod, xray_hide_coachwork, false)
+}
+
+/// Builds the static coachwork/interior mesh for a runtime vehicle actor;
+/// articulated components are emitted as separate child meshes.
+pub fn build_prefab_chassis_mesh(prefab: &HighFidelityVehiclePrefab) -> MeshData {
+    build_prefab_mesh_filtered(prefab, 0, false, true)
+}
+
+fn build_prefab_mesh_filtered(
+    prefab: &HighFidelityVehiclePrefab,
+    lod: u8,
+    xray_hide_coachwork: bool,
+    exclude_articulated: bool,
+) -> MeshData {
     let stations: Vec<LoftStation> = prefab
         .coachwork_profile
         .iter()
@@ -119,6 +134,7 @@ pub fn build_prefab_mesh(
     let visible = prefab.visible_parts_for_interior_lod();
     let mut subparts: Vec<SubPartMeshDesc> = visible
         .into_iter()
+        .filter(|part| !exclude_articulated || part.articulation.is_none())
         .map(|p| {
             let color = match p.category {
                 VehiclePartCategory::WheelTire => [0.11, 0.11, 0.12, 1.0],
@@ -180,7 +196,46 @@ pub fn build_prefab_mesh(
     )
 }
 
-fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
+/// Builds a centered mesh for one moving component so its entity can rotate
+/// around an authored hinge pivot at runtime.
+pub fn build_articulated_vehicle_part_mesh(
+    prefab: &HighFidelityVehiclePrefab,
+    part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode,
+) -> MeshData {
+    let pbr = prefab.paint.evaluate_pbr(0.8);
+    let color = match part.category {
+        VehiclePartCategory::WheelTire => [0.11, 0.11, 0.12, 1.0],
+        VehiclePartCategory::BrakeDisc | VehiclePartCategory::EngineBlock | VehiclePartCategory::ChainDrive => [0.68, 0.70, 0.73, 1.0],
+        VehiclePartCategory::WindowGlass => [prefab.glass.tint_rgb[0], prefab.glass.tint_rgb[1], prefab.glass.tint_rgb[2], 0.42],
+        VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => [0.98, 0.95, 0.80, 1.0],
+        VehiclePartCategory::Seat | VehiclePartCategory::Dashboard | VehiclePartCategory::SteeringWheel => [0.18, 0.17, 0.19, 1.0],
+        _ => pbr.base_color,
+    };
+    let desc = SubPartMeshDesc {
+        local_offset: [0.0; 3],
+        dimensions: part.dimensions,
+        color,
+        bevel: !matches!(part.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
+        is_wheel: part.category == VehiclePartCategory::WheelTire,
+        is_ring: matches!(part.category, VehiclePartCategory::SteeringWheel | VehiclePartCategory::BrakeDisc),
+        shape: match part.category {
+            VehiclePartCategory::Seat => SubPartShape::Seat,
+            VehiclePartCategory::Handrail => SubPartShape::HandrailFrame,
+            _ => SubPartShape::Box,
+        },
+        articulation: None,
+    };
+    synthesize_curved_assembly_mesh(
+        &format!("{}_{}", prefab.base.id, part.id),
+        &[],
+        pbr.base_color,
+        &[desc],
+        0,
+        false,
+    )
+}
+
+pub(crate) fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
     let axis = part
         .articulation
         .as_ref()
@@ -679,5 +734,23 @@ impl VehicleEditorState {
         });
 
         ui.label(&self.last_crash_summary);
+    }
+}
+
+#[cfg(test)]
+mod runtime_articulation_tests {
+    use super::*;
+
+    #[test]
+    fn runtime_chassis_mesh_separates_articulated_doors() {
+        let prefab = HighFidelityVehiclePrefab::build_reference_automobile();
+        let full = build_prefab_mesh(&prefab, 0, false);
+        let chassis = build_prefab_chassis_mesh(&prefab);
+        let door = prefab.parts.iter().find(|part| part.id == "door_front_left").unwrap();
+        let door_mesh = build_articulated_vehicle_part_mesh(&prefab, door);
+        assert!(full.indices.len() > chassis.indices.len(), "the static runtime mesh must omit moving part geometry");
+        assert!(!door_mesh.vertices.is_empty() && !door_mesh.indices.is_empty());
+        let max_x = door_mesh.vertices.iter().map(|vertex| vertex.position[0].abs()).fold(0.0_f32, f32::max);
+        assert!(max_x <= door.dimensions[0] * 0.6, "moving part mesh must be centered at its local pivot frame");
     }
 }
