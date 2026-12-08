@@ -452,6 +452,174 @@ fn paint_ui_draw_cmd(
         WidgetKind::Text { content, font_size, color } => {
             painter.text(r.left_center(), egui::Align2::LEFT_CENTER, content, egui::FontId::proportional((*font_size * scale).max(8.0)), to_color32(*color, cmd.opacity));
         }
+        WidgetKind::RichText { content, font_size, color, highlight_color } => {
+            let col = if content.contains('[') { to_color32(*highlight_color, cmd.opacity) } else { to_color32(*color, cmd.opacity) };
+            painter.text(r.left_center(), egui::Align2::LEFT_CENTER, content, egui::FontId::proportional((*font_size * scale).max(8.0)), col);
+        }
+        WidgetKind::SpinBox { value, .. } => {
+            painter.rect_filled(r, rad, bg);
+            painter.rect_stroke(r, rad, Stroke::new(bw, border));
+            painter.text(r.left_center() + Vec2::new(8.0 * scale, 0.0), egui::Align2::LEFT_CENTER, "-", egui::FontId::proportional((13.0 * scale).max(8.0)), Color32::LIGHT_GRAY);
+            painter.text(r.center(), egui::Align2::CENTER_CENTER, format!("{:.1}", value), egui::FontId::proportional((11.5 * scale).max(8.0)), Color32::WHITE);
+            painter.text(r.right_center() - Vec2::new(8.0 * scale, 0.0), egui::Align2::RIGHT_CENTER, "+", egui::FontId::proportional((13.0 * scale).max(8.0)), Color32::LIGHT_GRAY);
+        }
+        WidgetKind::ToggleSwitch { on, label, on_color, on_toggle_hook } => {
+            let pill_w = (36.0 * scale).max(20.0);
+            let pill_h = (18.0 * scale).max(12.0);
+            let pill = Rect::from_min_size(Pos2::new(r.left(), r.center().y - pill_h * 0.5), Vec2::new(pill_w, pill_h));
+            let fill = if *on { to_color32(*on_color, cmd.opacity) } else { bg };
+            painter.rect_filled(pill, pill_h * 0.5, fill);
+            painter.rect_stroke(pill, pill_h * 0.5, Stroke::new(bw, border));
+            let kx = if *on { pill.right() - pill_h * 0.5 } else { pill.left() + pill_h * 0.5 };
+            painter.circle_filled(Pos2::new(kx, pill.center().y), pill_h * 0.38, Color32::WHITE);
+            painter.text(Pos2::new(pill.right() + 8.0 * scale, r.center().y), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional((11.5 * scale).max(8.0)), Color32::WHITE);
+            if interactive && ui.interact(r, ui.id().with(("umg_tgl", cmd.widget_id)), Sense::click()).clicked() {
+                fired_hook = Some(on_toggle_hook.clone());
+            }
+        }
+        WidgetKind::KeybindButton { action_name, key_label, on_rebind_hook } => {
+            painter.rect_filled(r, rad, bg);
+            painter.rect_stroke(r, rad, Stroke::new(bw, border));
+            painter.text(r.left_center() + Vec2::new(8.0 * scale, 0.0), egui::Align2::LEFT_CENTER, action_name, egui::FontId::proportional((11.0 * scale).max(8.0)), Color32::LIGHT_GRAY);
+            let badge_r = Rect::from_min_max(Pos2::new(r.right() - 44.0 * scale, r.top() + 4.0 * scale), Pos2::new(r.right() - 4.0 * scale, r.bottom() - 4.0 * scale));
+            painter.rect_filled(badge_r, 3.0 * scale, Color32::from_rgb(52, 58, 68));
+            painter.rect_stroke(badge_r, 3.0 * scale, Stroke::new(1.0_f32, theme::UE5_ACCENT));
+            painter.text(badge_r.center(), egui::Align2::CENTER_CENTER, key_label, egui::FontId::monospace((11.0 * scale).max(8.0)), Color32::WHITE);
+            if interactive && ui.interact(r, ui.id().with(("umg_key", cmd.widget_id)), Sense::click()).clicked() {
+                fired_hook = Some(on_rebind_hook.clone());
+            }
+        }
+        WidgetKind::CircularThrobber { speed, radius, color, label } => {
+            let t = ui.input(|i| i.time) as f32 * *speed;
+            let rad_s = (*radius * scale).max(6.0);
+            let c = Pos2::new(r.center().x, r.top() + rad_s + 4.0 * scale);
+            let col = to_color32(*color, cmd.opacity);
+            for i in 0..8 {
+                let a = t + (i as f32 / 8.0) * std::f32::consts::TAU;
+                let alpha = (((i as f32) / 8.0) * 255.0) as u8;
+                let dc = Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), alpha);
+                painter.circle_filled(c + Vec2::new(a.cos() * rad_s, a.sin() * rad_s), (3.0 * scale).max(1.5), dc);
+            }
+            if !label.is_empty() {
+                painter.text(Pos2::new(r.center().x, r.bottom() - 8.0 * scale), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional((10.0 * scale).max(7.5)), Color32::LIGHT_GRAY);
+            }
+            ui.ctx().request_repaint();
+        }
+        WidgetKind::ListView { items, selected_index, on_select_hook } => {
+            painter.rect_filled(r, rad, bg);
+            painter.rect_stroke(r, rad, Stroke::new(bw, border));
+            let row_h = (24.0 * scale).max(12.0);
+            for (i, item) in items.iter().enumerate() {
+                let ry = r.top() + 4.0 * scale + i as f32 * row_h;
+                if ry + row_h > r.bottom() { break; }
+                let row_r = Rect::from_min_size(Pos2::new(r.left() + 4.0 * scale, ry), Vec2::new(r.width() - 8.0 * scale, row_h - 2.0 * scale));
+                if i == *selected_index {
+                    painter.rect_filled(row_r, 3.0 * scale, Color32::from_rgba_unmultiplied(36, 114, 212, 180));
+                }
+                painter.text(row_r.left_center() + Vec2::new(6.0 * scale, 0.0), egui::Align2::LEFT_CENTER, item, egui::FontId::proportional((10.5 * scale).max(7.5)), Color32::WHITE);
+                if interactive && ui.interact(row_r, ui.id().with(("umg_lv", cmd.widget_id, i)), Sense::click()).clicked() {
+                    fired_hook = Some(on_select_hook.clone());
+                }
+            }
+        }
+        WidgetKind::TabBar { tabs, active_tab, on_tab_hook } => {
+            painter.rect_filled(r, rad, bg);
+            let n = tabs.len().max(1);
+            let tw = r.width() / n as f32;
+            for (i, tab) in tabs.iter().enumerate() {
+                let tr = Rect::from_min_size(Pos2::new(r.left() + i as f32 * tw, r.top()), Vec2::new(tw, r.height()));
+                if i == *active_tab {
+                    painter.rect_filled(tr, rad, theme::UE5_ACCENT);
+                }
+                painter.rect_stroke(tr, 0.0, Stroke::new(1.0_f32, border));
+                painter.text(tr.center(), egui::Align2::CENTER_CENTER, tab, egui::FontId::proportional((10.5 * scale).max(7.5)), Color32::WHITE);
+                if interactive && ui.interact(tr, ui.id().with(("umg_tb", cmd.widget_id, i)), Sense::click()).clicked() {
+                    fired_hook = Some(on_tab_hook.clone());
+                }
+            }
+        }
+        WidgetKind::ActionHotbar { slot_count, active_slot } => {
+            let n = (*slot_count).max(1);
+            let gap = 4.0 * scale;
+            let sw = ((r.width() - gap * (n.saturating_sub(1) as f32)) / n as f32).max(12.0);
+            for i in 0..n {
+                let sr = Rect::from_min_size(Pos2::new(r.left() + i as f32 * (sw + gap), r.top()), Vec2::new(sw, r.height()));
+                painter.rect_filled(sr, 4.0 * scale, bg);
+                let active = i == *active_slot;
+                painter.rect_stroke(sr, 4.0 * scale, Stroke::new(if active { 2.2_f32 } else { 1.0_f32 }, if active { Color32::from_rgb(245, 198, 66) } else { border }));
+                painter.text(sr.left_top() + Vec2::new(5.0 * scale, 7.0 * scale), egui::Align2::LEFT_CENTER, format!("{}", i + 1), egui::FontId::monospace((9.5 * scale).max(7.0)), Color32::LIGHT_GRAY);
+            }
+        }
+        WidgetKind::Minimap { show_player_arrow, show_grid, radar_color, .. } => {
+            let rc = to_color32(*radar_color, cmd.opacity);
+            painter.rect_filled(r, rad, Color32::from_rgba_unmultiplied(12, 18, 22, (cmd.opacity * 225.0) as u8));
+            if *show_grid {
+                let c = r.center();
+                painter.line_segment([Pos2::new(r.left(), c.y), Pos2::new(r.right(), c.y)], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(rc.r(), rc.g(), rc.b(), 60)));
+                painter.line_segment([Pos2::new(c.x, r.top()), Pos2::new(c.x, r.bottom())], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(rc.r(), rc.g(), rc.b(), 60)));
+                painter.circle_stroke(c, r.width().min(r.height()) * 0.32, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(rc.r(), rc.g(), rc.b(), 85)));
+            }
+            if *show_player_arrow {
+                let c = r.center();
+                let s = (7.0 * scale).max(4.0);
+                painter.add(Shape::convex_polygon(vec![c + Vec2::new(0.0, -s), c + Vec2::new(s * 0.75, s), c + Vec2::new(-s * 0.75, s)], rc, Stroke::new(1.0_f32, Color32::WHITE)));
+            }
+            painter.rect_stroke(r, rad, Stroke::new(bw.max(1.5), rc));
+            painter.text(r.center_top() + Vec2::new(0.0, 8.0 * scale), egui::Align2::CENTER_CENTER, "N", egui::FontId::monospace((9.5 * scale).max(7.0)), rc);
+        }
+        WidgetKind::Crosshair { style, size, gap, thickness, color } => {
+            let c = r.center();
+            let col = to_color32(*color, cmd.opacity);
+            let s = *size * scale;
+            let g = *gap * scale;
+            let t = (*thickness * scale).max(1.0);
+            if style == "Cross" || style == "Cross+Dot" {
+                painter.line_segment([c - Vec2::new(g + s, 0.0), c - Vec2::new(g, 0.0)], Stroke::new(t, col));
+                painter.line_segment([c + Vec2::new(g, 0.0), c + Vec2::new(g + s, 0.0)], Stroke::new(t, col));
+                painter.line_segment([c - Vec2::new(0.0, g + s), c - Vec2::new(0.0, g)], Stroke::new(t, col));
+                painter.line_segment([c + Vec2::new(0.0, g), c + Vec2::new(0.0, g + s)], Stroke::new(t, col));
+            }
+            if style == "Dot" || style == "Cross+Dot" {
+                painter.circle_filled(c, (t * 1.2).max(2.0), col);
+            }
+            if style == "Circle" {
+                painter.circle_stroke(c, (s + g).max(4.0), Stroke::new(t, col));
+            }
+        }
+        WidgetKind::CompassBar { heading_deg, show_markers, accent_color } => {
+            let ac = to_color32(*accent_color, cmd.opacity);
+            painter.rect_filled(r, rad, Color32::from_rgba_unmultiplied(16, 18, 22, (cmd.opacity * 200.0) as u8));
+            painter.rect_stroke(r, rad, Stroke::new(1.0_f32, border));
+            let dirs = [(0.0, "N"), (45.0, "NE"), (90.0, "E"), (135.0, "SE"), (180.0, "S"), (225.0, "SW"), (270.0, "W"), (315.0, "NW")];
+            for (deg, lbl) in dirs {
+                let mut diff = deg - *heading_deg;
+                while diff > 180.0 { diff -= 360.0; }
+                while diff < -180.0 { diff += 360.0; }
+                if diff.abs() <= 90.0 {
+                    let x = r.center().x + (diff / 90.0) * (r.width() * 0.45);
+                    painter.text(Pos2::new(x, r.center().y), egui::Align2::CENTER_CENTER, lbl, egui::FontId::monospace((10.5 * scale).max(7.5)), if lbl == "N" { ac } else { Color32::WHITE });
+                }
+            }
+            if *show_markers {
+                painter.line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.top() + 6.0 * scale)], Stroke::new(2.0_f32, ac));
+            }
+        }
+        WidgetKind::NotificationToast { title, subtitle, accent_color } => {
+            let ac = to_color32(*accent_color, cmd.opacity);
+            painter.rect_filled(r, rad, bg);
+            painter.rect_filled(Rect::from_min_size(r.min, Vec2::new(4.0 * scale, r.height())), 0.0, ac);
+            painter.rect_stroke(r, rad, Stroke::new(bw, border));
+            painter.text(r.min + Vec2::new(12.0 * scale, r.height() * 0.34), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional((11.5 * scale).max(8.0)), ac);
+            painter.text(r.min + Vec2::new(12.0 * scale, r.height() * 0.70), egui::Align2::LEFT_CENTER, subtitle, egui::FontId::proportional((10.0 * scale).max(7.5)), Color32::WHITE);
+        }
+        WidgetKind::BackgroundBlur { tint, .. } => {
+            painter.rect_filled(r, rad, to_color32(*tint, cmd.opacity));
+            painter.rect_stroke(r, rad, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(180, 215, 245, 95)));
+        }
+        WidgetKind::ScrollBox { .. } | WidgetKind::Overlay | WidgetKind::Border { .. } | WidgetKind::ScaleBox { .. } | WidgetKind::SizeBox { .. } | WidgetKind::WrapBox { .. } | WidgetKind::WidgetSwitcher { .. } => {
+            painter.rect_filled(r, rad, Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), (bg.a() as f32 * 0.5) as u8));
+            painter.rect_stroke(r, rad, Stroke::new(bw, border));
+        }
         WidgetKind::Shape { kind, fill, stroke, stroke_width } => {
             let fcol = to_color32(*fill, cmd.opacity);
             let scol = to_color32(*stroke, cmd.opacity);
