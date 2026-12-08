@@ -145,6 +145,73 @@ impl MetaSoundPatch {
         p
     }
 
+    /// Gothic Cathedral Bell (AdditiveBell + PingPongDelay + Reverb + StereoWidener + Limiter).
+    pub fn preset_gothic_bell() -> Self {
+        let mut p = Self::new("MS_Gothic_Cathedral_Bell", AudioBus::Ambient, 3.2);
+        p.description = "Inharmonic additive gothic church bell with ping-pong delay, wide stereo field & brickwall limiter.".into();
+        p.params.push(MetaSoundParam::new("Fundamental", 196.0, 65.0, 660.0, "Hz"));
+        let n_p = p.add_node("Param: Fundamental", [20.0, 60.0], DspNodeKind::ParamInput { param_name: "Fundamental".into() });
+        let n_bell = p.add_node("Additive Bell", [230.0, 60.0], DspNodeKind::AdditiveBell { fundamental_hz: 196.0, inharmonicity: 0.42, decay_s: 2.2, gain: 0.85 });
+        let n_pp = p.add_node("Ping-Pong Delay", [460.0, 60.0], DspNodeKind::PingPongDelay { delay_ms: 210.0, feedback: 0.35, wet: 0.25 });
+        let n_rev = p.add_node("Cathedral Reverb", [690.0, 60.0], DspNodeKind::SchroederReverb { room_size: 0.9, damping: 0.28, wet: 0.52 });
+        let n_wide = p.add_node("Stereo Widener", [920.0, 60.0], DspNodeKind::StereoWidener { width: 1.45 });
+        let n_lim = p.add_node("Master Limiter", [1140.0, 60.0], DspNodeKind::Limiter { ceiling_db: -0.5, release_ms: 80.0 });
+        let n_out = p.add_node("Stereo Output", [1360.0, 60.0], DspNodeKind::AudioOutput { master_gain: 0.88 });
+        p.connect(n_p, "value", n_bell, "freq");
+        p.connect(n_bell, "out", n_pp, "in");
+        p.connect(n_pp, "out", n_rev, "in");
+        p.connect(n_rev, "out", n_wide, "in");
+        p.connect(n_wide, "out", n_lim, "in");
+        p.connect(n_lim, "out", n_out, "in");
+        p
+    }
+
+    /// Physical-Modeling Plucked String (MIDI -> Karplus-Strong -> Parametric EQ -> Chorus -> Reverb).
+    pub fn preset_plucked_string() -> Self {
+        let mut p = Self::new("MS_Plucked_Lute_String", AudioBus::Music, 2.0);
+        p.description = "Karplus-Strong physical string pluck driven by MIDI Note, shaped with Parametric EQ & Chorus.".into();
+        p.params.push(MetaSoundParam::new("MIDI Note", 57.0, 36.0, 84.0, "st"));
+        let n_midi_p = p.add_node("Param: MIDI Note", [20.0, 60.0], DspNodeKind::ParamInput { param_name: "MIDI Note".into() });
+        let n_m2f = p.add_node("MIDI To Freq", [220.0, 60.0], DspNodeKind::MidiToFreq { midi_note: 57.0 });
+        let n_ks = p.add_node("Karplus-Strong", [430.0, 60.0], DspNodeKind::KarplusStrong { freq_hz: 220.0, decay: 0.994, damping: 0.35, gain: 0.85 });
+        let n_eq = p.add_node("Body EQ Band", [650.0, 60.0], DspNodeKind::ParametricEqBand { freq_hz: 680.0, q: 1.2, gain_db: 4.5 });
+        let n_cho = p.add_node("Stereo Chorus", [870.0, 60.0], DspNodeKind::Chorus { rate_hz: 0.8, depth_ms: 3.0, wet: 0.32 });
+        let n_rev = p.add_node("Chamber Reverb", [1090.0, 60.0], DspNodeKind::SchroederReverb { room_size: 0.62, damping: 0.42, wet: 0.35 });
+        let n_out = p.add_node("Stereo Output", [1310.0, 60.0], DspNodeKind::AudioOutput { master_gain: 0.85 });
+        p.connect(n_midi_p, "value", n_m2f, "note");
+        p.connect(n_m2f, "value", n_ks, "freq");
+        p.connect(n_ks, "out", n_eq, "in");
+        p.connect(n_eq, "out", n_cho, "in");
+        p.connect(n_cho, "out", n_rev, "in");
+        p.connect(n_rev, "out", n_out, "in");
+        p
+    }
+
+    /// Analog Sub-Bass Synth (SubOsc + Saw + LFO-swept 4-Pole Moog Ladder Filter + WaveFolder + Limiter).
+    pub fn preset_analog_sub_bass() -> Self {
+        let mut p = Self::new("MS_Analog_Sub_Bass", AudioBus::Music, 1.8);
+        p.description = "Layered SubOscillator + Saw through LFO-modulated 4-pole Ladder LowPass, WaveFolder & Limiter.".into();
+        p.spatial_3d = false;
+        let n_sub = p.add_node("Sub Oscillator", [20.0, 40.0], DspNodeKind::SubOscillator { freq_hz: 110.0, octave_down: 1, gain: 0.72 });
+        let n_saw = p.add_node("Saw Lead", [20.0, 180.0], DspNodeKind::SawOsc { freq_hz: 110.0, gain: 0.42 });
+        let n_mix = p.add_node("Osc Mixer", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.85, gain_b: 0.65, gain_c: 0.0, gain_d: 0.0 });
+        let n_lfo = p.add_node("Filter LFO", [240.0, 260.0], DspNodeKind::Lfo { rate_hz: 1.5, depth: 520.0, center: 760.0 });
+        let n_lad = p.add_node("4-Pole Ladder LP", [470.0, 100.0], DspNodeKind::LadderLowPass { cutoff_hz: 760.0, resonance: 1.8, drive: 2.2 });
+        let n_fold = p.add_node("WaveFolder", [690.0, 100.0], DspNodeKind::WaveFolder { drive: 2.4, symmetry: 0.1, mix: 0.35 });
+        let n_adsr = p.add_node("Bass ADSR", [910.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.02, decay_s: 0.45, sustain: 0.65, release_s: 0.35 });
+        let n_lim = p.add_node("Master Limiter", [1130.0, 100.0], DspNodeKind::Limiter { ceiling_db: -0.5, release_ms: 60.0 });
+        let n_out = p.add_node("Stereo Output", [1350.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.88 });
+        p.connect(n_sub, "out", n_mix, "in_a");
+        p.connect(n_saw, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_lad, "in");
+        p.connect(n_lfo, "value", n_lad, "cutoff");
+        p.connect(n_lad, "out", n_fold, "in");
+        p.connect(n_fold, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_lim, "in");
+        p.connect(n_lim, "out", n_out, "in");
+        p
+    }
+
     /// Returns the full default library of ready-to-use MetaSound Patches.
     pub fn default_library() -> Vec<Self> {
         vec![
@@ -156,6 +223,9 @@ impl MetaSoundPatch {
             Self::preset_ambient_pad(),
             Self::preset_explosion(),
             Self::preset_horror_drone(),
+            Self::preset_gothic_bell(),
+            Self::preset_plucked_string(),
+            Self::preset_analog_sub_bass(),
             Self::preset_ui_click(),
         ]
     }
