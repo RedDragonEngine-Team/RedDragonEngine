@@ -204,6 +204,11 @@ impl EditorApp {
                         blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
                     }
                     drop(lib);
+                    if self.bp_state.save_requested {
+                        self.bp_state.save_requested = false;
+                        self.save_current_project();
+                        self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
+                    }
                     if let Some(next_bp) = switched_to {
                         self.open_editor_tab(EditorTab::Blueprint(next_bp));
                     }
