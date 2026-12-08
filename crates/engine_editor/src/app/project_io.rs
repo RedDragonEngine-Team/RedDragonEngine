@@ -898,8 +898,60 @@ impl EditorApp {
                     }
                 }
                 "SurvivalHorror" => {
+                    // Bind `Remy_Player` in the scene directly to `BP_HorrorSurvivor`
+                    {
+                        let mut w = self.ctx.world.write();
+                        if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                            if let Some(pe) = w.get_mut(pid) {
+                                if pe.class_name == "BP_ThirdPersonCharacter" || pe.class_name == "Character" {
+                                    pe.class_name = "BP_HorrorSurvivor".into();
+                                }
+                            }
+                        }
+                    }
+                    let needs_survivor_upgrade = {
+                        let bps = self.blueprints.read();
+                        match bps.graphs.get("BP_HorrorSurvivor") {
+                            None => true,
+                            Some(g) => g.functions.is_empty() || g.parent_class != "Character",
+                        }
+                    };
                     if !self.blueprints.read().graphs.contains_key("BP_HorrorSurvivor") {
                         self.install_survival_horror_full_blueprints();
+                    } else if needs_survivor_upgrade {
+                        // Preserve any user-edited default variable values while upgrading the old 4-node stub
+                        // to the full Character Blueprint with 3D Remy Viewport, Functions & Macro!
+                        let saved_vars: Vec<(String, serde_json::Value)> = self
+                            .blueprints
+                            .read()
+                            .graphs
+                            .get("BP_HorrorSurvivor")
+                            .map(|g| g.var_defs.iter().map(|v| (v.name.clone(), v.default_value.clone())).collect())
+                            .unwrap_or_default();
+                        self.install_horror_survivor_character_blueprint();
+                        if !saved_vars.is_empty() {
+                            if let Some(g) = self.blueprints.write().graphs.get_mut("BP_HorrorSurvivor") {
+                                for (k, val) in saved_vars {
+                                    g.variables.insert(k.clone(), val.clone());
+                                    if let Some(vd) = g.var_defs.iter_mut().find(|v| v.name == k) {
+                                        vd.default_value = val;
+                                    }
+                                }
+                            }
+                        }
+                    } else if self.ctx.classes.read().get("BP_HorrorSurvivor").is_none() {
+                        // Ensure ClassDef registration even when graph was loaded from Saved/blueprints.json
+                        let mut cls = engine_core::actor_class::ClassDef::new(
+                            "BP_HorrorSurvivor",
+                            Some("Character"),
+                            engine_core::actor_class::ClassCategory::Custom,
+                            "Personaggio Giocabile Survival Horror (Remy): Tank Controls, Pistola 9mm, Pugnale Difensivo [V], Torcia [F], Inventario REmake e Telecamere Fisse.",
+                        );
+                        cls.icon = "HS".into();
+                        cls.color = [56, 168, 250];
+                        cls.blueprint_name = Some("BP_HorrorSurvivor".into());
+                        cls.folder = "Blueprints".into();
+                        self.ctx.classes.write().classes.insert("BP_HorrorSurvivor".into(), cls);
                     }
                 }
                 "StarterBase" => {

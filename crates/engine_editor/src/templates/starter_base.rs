@@ -75,7 +75,10 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
         app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
-        EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
+        let hero = EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
+        if let Some(ent) = app.ctx.world.write().get_mut(hero) {
+            ent.class_name = "BP_StarterCharacter".into();
+        }
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }

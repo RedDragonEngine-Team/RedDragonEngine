@@ -529,6 +529,26 @@ impl EditorApp {
                                 self.selected_entity = Some(id);
                             }
                             if self.current_project.template == "SurvivalHorror"
+                                && matches(3, "BP_HorrorSurvivor", "Playable Survival Horror Character Blueprint (Remy)")
+                                && ue5_panels::draw_place_actor_card_v2(
+                                    ui,
+                                    ue5_panels::ActorIconKind::Character,
+                                    Color32::from_rgb(56, 168, 250),
+                                    "BP_HorrorSurvivor",
+                                    "Playable Survival Horror Character Blueprint",
+                                )
+                            {
+                                if let Some(pid) = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) {
+                                    self.selected_entity = Some(pid);
+                                }
+                                self.active_blueprint_name = "BP_HorrorSurvivor".into();
+                                let tab = crate::app::editor_tabs::EditorTab::Blueprint("BP_HorrorSurvivor".into());
+                                if !self.open_tabs.contains(&tab) {
+                                    self.open_tabs.push(tab.clone());
+                                }
+                                self.active_tab = tab;
+                            }
+                            if self.current_project.template == "SurvivalHorror"
                                 && matches(3, "BP_ZombieEnemy", "Reusable Animated Zombie AI Enemy")
                                 && ue5_panels::draw_place_actor_card_v2(
                                     ui,
@@ -704,7 +724,14 @@ impl EditorApp {
                         let w = self.ctx.world.read();
                         w.entities
                             .values()
-                            .filter(|e| !e.tags.contains("RemyPart") && !e.tags.contains("ZombiePart") && !e.tags.contains("ImportedPart"))
+                            .filter(|e| {
+                                !e.tags.contains("RemyPart")
+                                    && !e.tags.contains("PlayerPart")
+                                    && !e.tags.contains("ZombiePart")
+                                    && !e.tags.contains("ImportedPart")
+                                    && e.name != "Remy_Pistol"
+                                    && e.name != "Remy_DefenseDagger"
+                            })
                             .filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q) || e.class_name.to_lowercase().contains(&q))
                             .map(|e| {
                                 let (icon, col) = if let Some(ref lc) = e.light {
@@ -721,8 +748,8 @@ impl EditorApp {
                                     (ue5_panels::ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN)
                                 } else if e.class_name == "BP_ZombieEnemy" {
                                     (ue5_panels::ActorIconKind::Enemy, theme::UE5_BRAND_RED)
-                                } else if e.class_name.contains("Character") {
-                                    (ue5_panels::ActorIconKind::Character, theme::UE5_ACCENT)
+                                } else if e.class_name.contains("Character") || e.class_name == "BP_HorrorSurvivor" {
+                                    (ue5_panels::ActorIconKind::Character, Color32::from_rgb(56, 168, 250))
                                 } else if e.class_name.contains("Camera") {
                                     (ue5_panels::ActorIconKind::Camera, Color32::from_rgb(76, 174, 248))
                                 } else if e.class_name.contains("Volume") || e.class_name.contains("Trigger") {
@@ -972,6 +999,10 @@ impl EditorApp {
                 "CameraActor" => "Telecamera di Scena (Camera)".to_string(),
                 "TriggerVolume" => "Zona Trigger (Attivatore Eventi)".to_string(),
                 "NiagaraActor" => "Effetto Particellare (Niagara VFX)".to_string(),
+                "BP_HorrorSurvivor" => "Personaggio Giocabile Survival Horror (BP_HorrorSurvivor)".to_string(),
+                "BP_ThirdPersonCharacter" => "Personaggio Terza Persona (BP_ThirdPersonCharacter)".to_string(),
+                "BP_FirstPersonCharacter" => "Personaggio Prima Persona (BP_FirstPersonCharacter)".to_string(),
+                "BP_StarterCharacter" => "Personaggio Giocabile Starter (BP_StarterCharacter)".to_string(),
                 "BP_ZombieEnemy" => "Nemico AI (Zombie)".to_string(),
                 other => other.to_string(),
             };

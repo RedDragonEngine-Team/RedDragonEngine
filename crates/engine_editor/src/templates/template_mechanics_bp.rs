@@ -31,6 +31,8 @@ fn install_bp_with_class(
     components: &[&str],
 ) {
     let name = bp.name.clone();
+    bp.parent_class = parent.to_string();
+    bp.ensure_default_components();
     bp.compile();
     app.blueprints.write().insert(bp);
     let mut reg = app.ctx.classes.write();
@@ -174,50 +176,285 @@ impl EditorApp {
         install_bp_with_class(self, am, "Actor", "AM", [122, 184, 78], "Cassa munizioni First Person.", &["StaticMeshComponent", "BoxTrigger"]);
     }
 
-    /// SurvivalHorror Template: ONLY Survival Horror mechanics (no ThirdPerson/FirstPerson blueprints!).
-    pub(crate) fn install_survival_horror_full_blueprints(&mut self) {
-        // 1. BP_HorrorSurvivor (replaces BP_ThirdPersonCharacter inside SurvivalHorror!)
+    /// Builds the complete UE5-style `BP_HorrorSurvivor` Character Blueprint with all Survival Horror
+    /// variables (Tank Movement, 9mm Pistol, Defensive Dagger `[V]`, Flashlight `[F]`, Fixed Cameras, Vitals),
+    /// organized EventGraph, properly wired Functions, `CheckVitalCondition` Macro, and Event Dispatchers.
+    pub(crate) fn make_horror_survivor_blueprint() -> BlueprintGraph {
         let mut surv = BlueprintGraph::new("BP_HorrorSurvivor");
-        add_var(&mut surv, "WalkSpeed", PinType::Float, json!(2.4), "Tank Movement", "Velocità camminata tesa Survival Horror (m/s)");
-        add_var(&mut surv, "SprintMultiplier", PinType::Float, json!(1.75), "Tank Movement", "Moltiplicatore corsa panico (Shift)");
-        add_var(&mut surv, "TankTurnSpeedDeg", PinType::Float, json!(145.0), "Tank Movement", "Velocità rotazione Tank Controls (deg/s)");
-        add_var(&mut surv, "Gravity", PinType::Float, json!(-20.0), "Tank Movement", "Gravità verticale");
-        add_var(&mut surv, "MaxHealth", PinType::Float, json!(100.0), "Vitals", "Salute massima del sopravvissuto (Fine/Caution/Danger)");
-        add_var(&mut surv, "StartingAmmo", PinType::Int, json!(12), "Combat", "Proiettili iniziali nella pistola 9mm");
-        add_var(&mut surv, "FixedCameraMode", PinType::Bool, json!(true), "Camera", "Telecamere fisse in stile Resident Evil");
-        add_var(&mut surv, "FlashlightEnabled", PinType::Bool, json!(true), "Equipment", "Torcia attiva (tasto F)");
-        add_var(&mut surv, "InteractDistance", PinType::Float, json!(2.4), "Interaction", "Raggio interazione oggetti/porte/typewriter (m)");
+        surv.parent_class = "Character".into();
+        surv.ensure_default_components();
 
-        let ev_begin = surv.add_node("Event BeginPlay", [40.0, 60.0], BlueprintNodeKind::EventBeginPlay);
-        let log_begin = surv.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "BP_HorrorSurvivor Active (Tank Controls + Fixed Cameras + Inventory [Tab])".into() });
+        // Exposed instance-editable Variables (synced live to PlayerController & Survival Horror PIE!)
+        add_var(&mut surv, "WalkSpeed", PinType::Float, json!(2.4), "Tank Movement", "Velocità camminata tesa Survival Horror (m/s) — sincronizzata live in PIE");
+        add_var(&mut surv, "SprintMultiplier", PinType::Float, json!(1.75), "Tank Movement", "Moltiplicatore corsa panico tenendo premuto Shift");
+        add_var(&mut surv, "TankTurnSpeedDeg", PinType::Float, json!(145.0), "Tank Movement", "Velocità rotazione Tank Controls A/D (deg/s)");
+        add_var(&mut surv, "Gravity", PinType::Float, json!(-20.0), "Tank Movement", "Accelerazione di gravità verticale (m/s^2)");
+        add_var(&mut surv, "Health", PinType::Float, json!(100.0), "Vitals", "Salute attuale del sopravvissuto (Fine / Caution / Danger)");
+        add_var(&mut surv, "MaxHealth", PinType::Float, json!(100.0), "Vitals", "Salute massima del sopravvissuto");
+        add_var(&mut surv, "StartingAmmo", PinType::Int, json!(12), "Combat (9mm Pistol)", "Proiettili iniziali nella pistola 9mm");
+        add_var(&mut surv, "PistolDamage", PinType::Float, json!(34.0), "Combat (9mm Pistol)", "Danno inflitto per colpo di pistola 9mm");
+        add_var(&mut surv, "DefenseDaggerDamage", PinType::Float, json!(65.0), "Defensive Weapon", "Danno pugnalata difensiva anti-zombie [V]");
+        add_var(&mut surv, "AutoCounterOnGrab", PinType::Bool, json!(true), "Defensive Weapon", "Contrattacco automatico col pugnale quando afferrato da uno zombie");
+        add_var(&mut surv, "FixedCameraMode", PinType::Bool, json!(true), "Camera", "Telecamere fisse cinematografiche in stile Resident Evil");
+        add_var(&mut surv, "FlashlightEnabled", PinType::Bool, json!(true), "Equipment", "Torcia attiva all'avvio (tasto F)");
+        add_var(&mut surv, "InteractDistance", PinType::Float, json!(2.4), "Interaction", "Raggio interazione con porte, oggetti e macchina da scrivere [E] (m)");
+
+        // 1. Initialization (BeginPlay)
+        surv.add_comment("1. Inizializzazione Sopravvissuto (BeginPlay)", [20.0, 20.0], [740.0, 165.0], [136, 44, 56]);
+        let ev_begin = surv.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
+        let log_begin = surv.add_node(
+            "Print Log",
+            [260.0, 75.0],
+            BlueprintNodeKind::PrintLog {
+                message: "BP_HorrorSurvivor Ready (Tank WASD | RMB+LMB Shoot | V Defense Dagger | E Interact | Tab Inventory)".into(),
+            },
+        );
+        let hud_begin = surv.add_node(
+            "Set HUD Text",
+            [505.0, 75.0],
+            BlueprintNodeKind::SetHudText {
+                widget_name: "WBP_MainHUD".into(),
+                text: "FINE | 9mm: 12 | [V] Pugnale Difensivo | [Tab] Inventario | [E] Esamina".into(),
+            },
+        );
         surv.connect(ev_begin, "exec_out", log_begin, "exec_in");
+        surv.connect(log_begin, "exec_out", hud_begin, "exec_in");
 
-        let ev_tick = surv.add_node("Event Tick", [40.0, 210.0], BlueprintNodeKind::EventTick);
-        let get_spd = surv.add_node("Get WalkSpeed", [240.0, 210.0], BlueprintNodeKind::GetVariable { name: "WalkSpeed".into() });
-        surv.connect(ev_tick, "exec_out", get_spd, "exec_in");
+        // 2. Arma Difensiva [V], Ricarica [R] & Torcia [F]
+        surv.add_comment("2. Combattimento, Pugnale Difensivo [V], Ricarica [R] e Torcia [F]", [20.0, 215.0], [790.0, 320.0], [164, 72, 48]);
+        let n_stab_key = surv.add_node(
+            "Input: V (Defensive Dagger)",
+            [45.0, 265.0],
+            BlueprintNodeKind::EventInputKey { key: "V".into() },
+        );
+        let n_stab_anim = surv.add_node(
+            "Play Anim: RE_DefensiveStab",
+            [295.0, 265.0],
+            BlueprintNodeKind::PlayAnimation {
+                entity_name: "Remy_Player".into(),
+                state_name: "DefensiveStab".into(),
+            },
+        );
+        let n_call_stab = surv.add_node(
+            "Call TriggerDefensiveStab",
+            [555.0, 265.0],
+            BlueprintNodeKind::CallFunction { function_name: "TriggerDefensiveStab".into() },
+        );
+        surv.connect(n_stab_key, "exec_out", n_stab_anim, "exec_in");
+        surv.connect(n_stab_anim, "exec_out", n_call_stab, "exec_in");
 
-        surv.add_comment("BP_HorrorSurvivor — Tutte le meccaniche del protagonista esposte live in PIE", [20.0, 20.0], [640.0, 270.0], [152, 44, 54]);
+        let n_reload_key = surv.add_node(
+            "Input: R (Reload 9mm)",
+            [45.0, 360.0],
+            BlueprintNodeKind::EventInputKey { key: "R".into() },
+        );
+        let n_call_reload = surv.add_node(
+            "Call ReloadPistol",
+            [295.0, 360.0],
+            BlueprintNodeKind::CallFunction { function_name: "ReloadPistol".into() },
+        );
+        surv.connect(n_reload_key, "exec_out", n_call_reload, "exec_in");
+
+        let n_flash_key = surv.add_node(
+            "Input: F (Flashlight)",
+            [45.0, 450.0],
+            BlueprintNodeKind::EventInputKey { key: "F".into() },
+        );
+        let n_flash_sfx = surv.add_node(
+            "Play Switch Click SFX",
+            [295.0, 450.0],
+            BlueprintNodeKind::PlaySoundSurface { surface: "metal".into() },
+        );
+        surv.connect(n_flash_key, "exec_out", n_flash_sfx, "exec_in");
+
+        // 3. Interazione Villa Vittoriana [E] (Porte chiuse, Erbe, Chiavi, Macchina da scrivere)
+        surv.add_comment("3. Esplorazione Villa & Interazione [E] (Porte, Oggetti, Typewriter)", [20.0, 565.0], [790.0, 175.0], [44, 118, 86]);
+        let n_interact = surv.add_node(
+            "Input: E (Examine / Interact)",
+            [45.0, 620.0],
+            BlueprintNodeKind::EventInputKey { key: "E".into() },
+        );
+        let n_trace = surv.add_node(
+            "Line Trace By Channel",
+            [295.0, 620.0],
+            BlueprintNodeKind::LineTraceByChannel {
+                origin_entity: "Remy_Player".into(),
+                distance: 2.5,
+                out_hit_actor_var: "LastExaminedActor".into(),
+                out_hit_distance_var: "LastExaminedDist".into(),
+                log_hit: true,
+            },
+        );
+        let n_call_interact = surv.add_node(
+            "Call InteractAction",
+            [560.0, 620.0],
+            BlueprintNodeKind::CallFunction { function_name: "InteractAction".into() },
+        );
+        surv.connect(n_interact, "exec_out", n_trace, "exec_in");
+        surv.connect(n_trace, "hit", n_call_interact, "exec_in");
+
+        // 4. Danno Subito & Morso Zombie (TakeDamage)
+        surv.add_comment("4. Danno Subito & Presa Zombie (TakeDamage -> Caution / Danger)", [20.0, 770.0], [920.0, 175.0], [156, 48, 48]);
+        let n_dmg = surv.add_node(
+            "Custom Event: TakeDamage",
+            [45.0, 825.0],
+            BlueprintNodeKind::EventCustom { event_name: "TakeDamage".into() },
+        );
+        let n_sub_hp = surv.add_node(
+            "Health -= 20",
+            [285.0, 825.0],
+            BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: -20.0 },
+        );
+        let n_shake = surv.add_node(
+            "Camera Shake",
+            [485.0, 825.0],
+            BlueprintNodeKind::CameraShake { intensity: 0.30 },
+        );
+        let n_disp = surv.add_node(
+            "Call OnSurvivorDamaged",
+            [685.0, 825.0],
+            BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnSurvivorDamaged".into() },
+        );
+        surv.connect(n_dmg, "exec_out", n_sub_hp, "exec_in");
+        surv.connect(n_sub_hp, "exec_out", n_shake, "exec_in");
+        surv.connect(n_shake, "exec_out", n_disp, "exec_in");
+
+        // ─── FUNZIONI RIUTILIZZABILI (tutte cablate Fn Entry -> Body -> Return Node) ───
+        let wire_fn_2 = |bp: &mut BlueprintGraph, fname: &str, cat: &str, t1: (&str, BlueprintNodeKind), t2: (&str, BlueprintNodeKind)| {
+            bp.add_function(fname);
+            if let Some(f) = bp.functions.iter_mut().find(|f| f.name == fname) {
+                f.category = cat.into();
+                let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+                let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+                if let Some(eid) = entry_id {
+                    if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                }
+                if let Some(rid) = ret_id {
+                    if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [790.0, 120.0]; }
+                }
+                if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                    f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+                }
+                let n1 = f.graph.add_node(t1.0, [290.0, 120.0], t1.1);
+                let n2 = f.graph.add_node(t2.0, [545.0, 120.0], t2.1);
+                if let Some(eid) = entry_id {
+                    f.graph.connect(eid, "exec_out", n1, "exec_in");
+                }
+                f.graph.connect(n1, "exec_out", n2, "exec_in");
+                if let Some(rid) = ret_id {
+                    f.graph.connect(n2, "exec_out", rid, "exec_in");
+                }
+            }
+        };
+
+        wire_fn_2(
+            &mut surv,
+            "TriggerDefensiveStab",
+            "Defensive Weapon",
+            ("Play Flesh Stab SFX", BlueprintNodeKind::PlaySoundSurface { surface: "flesh".into() }),
+            ("Call OnDefensiveCounter", BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnDefensiveCounter".into() }),
+        );
+        wire_fn_2(
+            &mut surv,
+            "InteractAction",
+            "Interaction",
+            ("Print Examine", BlueprintNodeKind::PrintLog { message: "Esaminando oggetto/porta nella villa...".into() }),
+            ("Fire Hook: player_interact", BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "BP_HorrorSurvivor" }) }),
+        );
+        wire_fn_2(
+            &mut surv,
+            "ReloadPistol",
+            "Combat",
+            ("Play Slide Metal SFX", BlueprintNodeKind::PlaySoundSurface { surface: "metal".into() }),
+            ("Print Reload", BlueprintNodeKind::PrintLog { message: "Pistola 9mm ricaricata.".into() }),
+        );
+        wire_fn_2(
+            &mut surv,
+            "UseGreenHerb",
+            "Vitals",
+            ("Health += 35", BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: 35.0 }),
+            ("Play Herb Heal SFX", BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() }),
+        );
+
+        // ─── MACRO `CheckVitalCondition` (cablata MacroEntry -> Branch(Health > 0) -> MacroOutput) ───
+        surv.add_macro("CheckVitalCondition");
+        if let Some(m) = surv.macros.iter_mut().find(|m| m.name == "CheckVitalCondition") {
+            m.description = "Controlla lo stato vitale del sopravvissuto (Health > 0: Alive / <= 0: You Are Dead).".into();
+            let entry_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
+            let exit_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = m.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(xid) = exit_id {
+                if let Some(n) = m.graph.nodes.get_mut(&xid) { n.position = [840.0, 120.0]; }
+            }
+            if let (Some(eid), Some(xid)) = (entry_id, exit_id) {
+                m.graph.links.retain(|l| !(l.from_node == eid && l.to_node == xid));
+            }
+            let get_hp = m.graph.add_node("Get Health", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "Health".into() });
+            let zero = m.graph.add_node("0.0", [80.0, 340.0], BlueprintNodeKind::ConstFloat(0.0));
+            let cmp = m.graph.add_node("Health > 0", [300.0, 260.0], BlueprintNodeKind::CompareGreater);
+            let branch = m.graph.add_node("Branch (Is Alive?)", [360.0, 120.0], BlueprintNodeKind::Branch);
+            let dead_log = m.graph.add_node(
+                "Print You Are Dead",
+                [590.0, 220.0],
+                BlueprintNodeKind::PrintLog { message: "YOU ARE DEAD (Health <= 0)".into() },
+            );
+            m.graph.connect(get_hp, "value", cmp, "a");
+            m.graph.connect(zero, "value", cmp, "b");
+            m.graph.connect(cmp, "result", branch, "condition");
+            if let Some(eid) = entry_id {
+                m.graph.connect(eid, "exec_out", branch, "exec_in");
+            }
+            if let Some(xid) = exit_id {
+                m.graph.connect(branch, "true", xid, "exec_in");
+                m.graph.connect(branch, "false", dead_log, "exec_in");
+                m.graph.connect(dead_log, "exec_out", xid, "exec_in");
+            }
+        }
+
+        surv.add_dispatcher("OnSurvivorDamaged");
+        surv.add_dispatcher("OnDefensiveCounter");
+        surv.compile();
+        surv
+    }
+
+    /// Registers `BP_HorrorSurvivor` as a placeable/editable `Character` Blueprint class.
+    pub(crate) fn install_horror_survivor_character_blueprint(&mut self) {
+        let surv = Self::make_horror_survivor_blueprint();
         install_bp_with_class(
             self,
             surv,
             "Character",
             "HS",
-            [178, 52, 62],
-            "Protagonista Survival Horror: Tank Controls, Salute, Pistola, Torcia, Interazione e Telecamere Fisse.",
-            &["CapsuleComponent", "SkeletalMeshComponent", "FlashlightSpotComponent", "InventoryComponent"],
+            [56, 168, 250],
+            "Personaggio Giocabile Survival Horror (Remy): Tank Controls, Pistola 9mm, Pugnale Difensivo [V], Torcia [F], Inventario REmake e Telecamere Fisse.",
+            &[
+                "CapsuleComponent",
+                "SkeletalMeshComponent (Remy)",
+                "FlashlightSpotComponent",
+                "RightHandWeaponSocket (Pistol / Defense Dagger)",
+                "InventoryComponent",
+            ],
         );
         self.active_blueprint_name = "BP_HorrorSurvivor".into();
+    }
+
+    /// SurvivalHorror Template: ONLY Survival Horror mechanics (no ThirdPerson/FirstPerson blueprints!).
+    pub(crate) fn install_survival_horror_full_blueprints(&mut self) {
+        // 1. BP_HorrorSurvivor (complete playable Character Blueprint for Survival Horror!)
+        self.install_horror_survivor_character_blueprint();
 
         // 2. BP_HorrorGameMode
         let mut gm = BlueprintGraph::new("BP_HorrorGameMode");
-        add_var(&mut gm, "DefaultPawnClass", PinType::String, json!("BP_HorrorSurvivor"), "Classes", "Classe sopravvissuto");
+        add_var(&mut gm, "DefaultPawnClass", PinType::String, json!("BP_HorrorSurvivor"), "Classes", "Classe personaggio giocabile (Character Blueprint)");
         add_var(&mut gm, "RequireInkRibbonToSave", PinType::Bool, json!(true), "Classic Rules", "Richiedi Ink Ribbon per salvare alla macchina da scrivere");
         add_var(&mut gm, "EscapeKeyName", PinType::String, json!("Sword Key"), "Progression", "Chiave necessaria per fuggire dalla villa");
         add_var(&mut gm, "FearHeartbeatThreshold", PinType::Float, json!(35.0), "Vitals", "Soglia HP sotto cui parte il battito cardiaco");
         let ev = gm.add_node("Event BeginPlay", [40.0, 60.0], BlueprintNodeKind::EventBeginPlay);
         let log = gm.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Survival Horror GameMode — Escape the Victorian Mansion".into() });
         gm.connect(ev, "exec_out", log, "exec_in");
-        install_bp_with_class(self, gm, "GameModeBase", "GM", [148, 38, 48], "Regole globali Survival Horror (Ink Ribbon, Chiave di fuga, Difficoltà).", &["GameModeComponent"]);
+        install_bp_with_class(self, gm, "GameModeBase", "GM", [148, 38, 48], "Regole globali Survival Horror (DefaultPawnClass = BP_HorrorSurvivor, Ink Ribbon, Chiave di fuga).", &["GameModeComponent"]);
 
         // 3. BP_VictorianAtmosphereDirector
         let mut atm = BlueprintGraph::new("BP_VictorianAtmosphereDirector");
@@ -226,8 +463,8 @@ impl EditorApp {
         add_var(&mut atm, "CandleFlickerSpeed", PinType::Float, json!(8.5), "Lighting", "Velocità tremolio candelabri");
         add_var(&mut atm, "FireplaceGlowIntensity", PinType::Float, json!(4.8), "Lighting", "Intensità fuoco del camino");
         add_var(&mut atm, "FogDensity", PinType::Float, json!(0.045), "Atmosphere", "Densità nebbia gotica");
-        let tk = atm.add_node("Event Tick", [40.0, 60.0], BlueprintNodeKind::EventTick);
-        let log = atm.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Victorian Atmosphere Director Tick (Storm + Candles + Fog)".into() });
+        let tk = atm.add_node("Event BeginPlay", [40.0, 60.0], BlueprintNodeKind::EventBeginPlay);
+        let log = atm.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Victorian Atmosphere Director Ready (Storm + Candles + Fog)".into() });
         atm.connect(tk, "exec_out", log, "exec_in");
         install_bp_with_class(self, atm, "Actor", "AT", [112, 74, 152], "Regia atmosfera villa vittoriana: fulmini, camino, candele e nebbia.", &["AtmosphereComponent", "AudioAmbientComponent"]);
 
@@ -238,12 +475,13 @@ impl EditorApp {
         add_var(&mut fl, "BeamIntensity", PinType::Float, json!(6.5), "Light", "Intensità fascio torcia");
         add_var(&mut fl, "BeamConeAngleDeg", PinType::Float, json!(32.0), "Light", "Ampiezza cono di luce");
         add_var(&mut fl, "LowBatteryFlickerPct", PinType::Float, json!(18.0), "Battery", "Percentuale sotto cui la torcia sfarfalla");
-        let ev = fl.add_node("Event Tick", [40.0, 60.0], BlueprintNodeKind::EventTick);
-        let log = fl.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Flashlight Battery & Flicker Update".into() });
+        let ev = fl.add_node("Event BeginPlay", [40.0, 60.0], BlueprintNodeKind::EventBeginPlay);
+        let log = fl.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Flashlight System Ready (Battery & Flicker)".into() });
         fl.connect(ev, "exec_out", log, "exec_in");
         install_bp_with_class(self, fl, "Actor", "FL", [218, 178, 72], "Sistema torcia Survival Horror (batteria, cono luce, sfarfallio).", &["SpotLightComponent"]);
 
         // 5. Mansion interactive Blueprint Actors (PreRendered, LockedDoor, Lantern, Typewriter, Pickup)
         self.install_survival_horror_blueprint_actors();
+        self.active_blueprint_name = "BP_HorrorSurvivor".into();
     }
 }
