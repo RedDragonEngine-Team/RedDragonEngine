@@ -311,6 +311,30 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
+        CreateWidget { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("widget_class", "Class", String),
+            ],
+            vec![
+                PinDef::new("exec_out", "", Exec),
+                PinDef::new("widget", "Return Value", ObjectRef),
+            ],
+        ),
+        AddToViewport { .. } | RemoveFromParent { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("target", "Target", ObjectRef),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        SetShowMouseCursor { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("show", "Show Mouse Cursor", Bool),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
         CallDispatcher { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),

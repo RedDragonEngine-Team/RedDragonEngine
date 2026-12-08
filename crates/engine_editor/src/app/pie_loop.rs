@@ -275,6 +275,11 @@ impl EditorApp {
             || self.horror_main_menu.is_open()
             || self.horror_intro_cutscene.active;
 
+        // Drain UE5 UMG Blueprint commands (`AddToViewport`, `RemoveFromParent`, `SetShowMouseCursor`)
+        if self.pie_active {
+            self.process_pending_ui_bp_commands();
+        }
+
         // Drain Level Blueprint `PlayCutscene` requests (only plays if the CutsceneActor exists in the scene!)
         if self.pie_active && !self.horror_intro_cutscene.active {
             let queued_cs: Vec<String> = {

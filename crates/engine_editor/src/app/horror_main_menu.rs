@@ -471,6 +471,69 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     g
 }
 
+/// Builds the UE5 Actor Blueprint `BP_MainMenu` placed inside `MainMenu.scene.json`:
+/// `Event BeginPlay -> CreateWidget(WBP_MainMenu) -> AddToViewport(0) -> SetShowMouseCursor(true)`.
+pub fn make_bp_main_menu_actor() -> engine_scripting::BlueprintGraph {
+    use engine_scripting::{BlueprintGraph, BlueprintNodeKind};
+    let mut g = BlueprintGraph::new("BP_MainMenu");
+    g.parent_class = "Actor".into();
+    g.add_comment(
+        "BP_MainMenu — Avvia il Menu Principale UMG solo quando questo Actor è presente nella scena",
+        [16.0, 16.0],
+        [960.0, 224.0],
+        [136, 36, 48],
+    );
+    let n_beg = g.add_node("Event BeginPlay", [48.0, 80.0], BlueprintNodeKind::EventBeginPlay);
+    let n_cw = g.add_node(
+        "Create Widget (WBP_MainMenu)",
+        [272.0, 80.0],
+        BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() },
+    );
+    let n_add = g.add_node(
+        "Add to Viewport",
+        [528.0, 80.0],
+        BlueprintNodeKind::AddToViewport { widget_class: "WBP_MainMenu".into(), z_order: 0 },
+    );
+    let n_cur = g.add_node(
+        "Set Show Mouse Cursor (true)",
+        [752.0, 80.0],
+        BlueprintNodeKind::SetShowMouseCursor { show: true },
+    );
+    g.connect(n_beg, "exec_out", n_cw, "exec_in");
+    g.connect(n_cw, "exec_out", n_add, "exec_in");
+    g.connect(n_cw, "widget", n_add, "target");
+    g.connect(n_add, "exec_out", n_cur, "exec_in");
+    g.compile();
+    g
+}
+
+/// Builds the dedicated UE5 `MainMenu.scene.json` level containing `BP_MainMenu` and an atmospheric dark camera.
+pub fn build_main_menu_level_world() -> engine_core::world::World {
+    use engine_core::world::{CameraComponent, Entity, Transform, World};
+
+    let mut w = World::default();
+    w.level_name = "MainMenu".into();
+
+    let mut cam_c = CameraComponent::default();
+    cam_c.fov_degrees = 46.0;
+    cam_c.is_initial_camera = true;
+    w.spawn(
+        Entity::new("MainMenu_Camera")
+            .with_class("CameraActor")
+            .with_camera(cam_c)
+            .with_transform(Transform::from_xyz(0.0, 1.6, 4.0))
+            .with_tag("MainMenuCamera"),
+    );
+
+    w.spawn(
+        Entity::new("BP_MainMenu")
+            .with_class("BP_MainMenu")
+            .with_transform(Transform::from_xyz(0.0, 1.0, 0.0))
+            .with_tag("MainMenuActor"),
+    );
+    w
+}
+
 /// WYSIWYG Resident Evil Zero renderer inside the UMG Widget Blueprint Designer Canvas
 /// so opening `WBP_MainMenu` shows the exact dark organic bio-horror backdrop, distressed dripping
 /// title, slashed emblem, and minimalist centered menu!

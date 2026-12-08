@@ -275,6 +275,11 @@ pub enum BlueprintNodeKind {
     PlayAnimation { entity_name: String, state_name: String },
     /// Plays a placed `CutsceneActor` (Level Sequence) in the active level (UE5 Level Blueprint workflow).
     PlayCutscene { cutscene_actor: String },
+    // UE5 UMG User Interface Blueprint Nodes
+    CreateWidget { widget_class: String },
+    AddToViewport { widget_class: String, z_order: i32 },
+    RemoveFromParent { widget_class: String },
+    SetShowMouseCursor { show: bool },
     MoveNpcTo { entity_name: String, destination: [f32; 3] },
     LineTraceByChannel {
         origin_entity: String,

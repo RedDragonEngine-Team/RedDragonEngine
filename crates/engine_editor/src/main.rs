@@ -311,6 +311,8 @@ pub(crate) struct EditorApp {
     pub(crate) screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>>,
     /// Queued `CutsceneActor` names triggered by Level Blueprint `PlayCutscene` nodes during PIE.
     pub(crate) pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>>,
+    /// Queued UE5 UMG Blueprint commands (`AddToViewport`, `RemoveFromParent`, `SetShowMouseCursor`).
+    pub(crate) pending_ui_bp_commands: Arc<parking_lot::Mutex<Vec<(String, String, bool)>>>,
     scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
@@ -659,6 +661,27 @@ impl EditorApp {
                 cs_hook_q.lock().push(actor);
             }
         });
+        let pending_ui_bp_commands: Arc<parking_lot::Mutex<Vec<(String, String, bool)>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let ui_add_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.add_to_viewport", 10, "ue5_umg_bp", move |_, payload| {
+            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !wc.is_empty() {
+                ui_add_q.lock().push(("add".into(), wc, true));
+            }
+        });
+        let ui_rem_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.remove_from_parent", 10, "ue5_umg_bp", move |_, payload| {
+            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !wc.is_empty() {
+                ui_rem_q.lock().push(("remove".into(), wc, false));
+            }
+        });
+        let ui_cur_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.set_show_mouse_cursor", 10, "ue5_umg_bp", move |_, payload| {
+            let show = payload.get("show").and_then(|v| v.as_bool()).unwrap_or(true);
+            ui_cur_q.lock().push(("cursor".into(), String::new(), show));
+        });
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
@@ -928,6 +951,7 @@ impl EditorApp {
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
             screen_debug_logs,
             pending_cutscene_triggers,
+            pending_ui_bp_commands,
             scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),

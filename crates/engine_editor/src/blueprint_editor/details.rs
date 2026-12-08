@@ -1058,6 +1058,22 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
             draw_ue5_picker(ui, "bp_pk_play_cs", "Cutscene Actor:", cutscene_actor, &pctx.actors, "Cutscene_HotelWakeUp");
         }
+        BlueprintNodeKind::CreateWidget { widget_class }
+        | BlueprintNodeKind::RemoveFromParent { widget_class } => {
+            let widgets = vec!["WBP_MainMenu".to_string(), "WBP_Inventory".to_string(), "WBP_MainHUD".to_string()];
+            draw_ue5_picker(ui, "bp_pk_umg_cls", "Widget Class:", widget_class, &widgets, "WBP_MainMenu");
+        }
+        BlueprintNodeKind::AddToViewport { widget_class, z_order } => {
+            let widgets = vec!["WBP_MainMenu".to_string(), "WBP_Inventory".to_string(), "WBP_MainHUD".to_string()];
+            draw_ue5_picker(ui, "bp_pk_umg_add", "Widget Class:", widget_class, &widgets, "WBP_MainMenu");
+            ui.horizontal(|ui| {
+                ui.small("Z-Order:");
+                ui.add(egui::DragValue::new(z_order).speed(1).range(-100..=100));
+            });
+        }
+        BlueprintNodeKind::SetShowMouseCursor { show } => {
+            ui.checkbox(show, "Show Mouse Cursor");
+        }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
             draw_ue5_picker(ui, "bp_pk_call_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "Seleziona Dispatcher...");
         }
