@@ -274,7 +274,7 @@ pub fn draw_blueprint_editor(
             asset_editors::draw_struct_editor(ui, graph, state, ctx);
             return;
         }
-        "Interface" => {
+        "Interface" | "BlueprintInterface" => {
             asset_editors::draw_interface_editor(ui, graph, state, ctx);
             return;
         }
