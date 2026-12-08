@@ -241,27 +241,10 @@ pub(crate) fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::Vehi
             return pivot;
         }
     }
-    let axis = part
-        .articulation
-        .as_ref()
-        .map(|art| glam::Vec3::from_array(art.axis).normalize_or_zero())
-        .unwrap_or(glam::Vec3::ZERO);
-    let dimensions = glam::Vec3::from_array(part.dimensions);
-    let hinge_axis = (0..3)
-        .filter(|&i| axis[i].abs() < 0.5)
-        .max_by(|&a, &b| dimensions[a].total_cmp(&dimensions[b]));
-    let Some(hinge_axis) = hinge_axis else {
-        return [0.0; 3];
-    };
-    let sign = match part.category {
-        VehiclePartCategory::Hood => -1.0,
-        VehiclePartCategory::Mirror => part.local_offset[0].signum(),
-        VehiclePartCategory::FoldingStem => -1.0,
-        _ => 1.0,
-    };
-    let mut pivot = [0.0; 3];
-    pivot[hinge_axis] = dimensions[hinge_axis].max(0.0) * 0.5 * sign;
-    pivot
+    let axis = part.articulation.as_ref().map(|art| art.axis).unwrap_or([0.0; 3]);
+    engine_gameplay::vehicle_hierarchy::infer_vehicle_part_pivot(
+        part.category, part.local_offset, part.dimensions, axis,
+    )
 }
 
 /// Writes the 4 deliverable `.json` prefabs and pre-cooked multi-LOD `.rpak` packages into `assets_dir`.

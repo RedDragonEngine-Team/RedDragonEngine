@@ -362,6 +362,7 @@
           0.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, -0.625],
         "min_deg": 0.0,
         "max_deg": 68.0,
         "current_deg": 0.0,
@@ -532,6 +533,7 @@
           0.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, 0.44],
         "min_deg": 0.0,
         "max_deg": 72.0,
         "current_deg": 0.0,
@@ -616,6 +618,7 @@
           1.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, 0.53],
         "min_deg": 0.0,
         "max_deg": 70.0,
         "current_deg": 0.0,
@@ -700,6 +703,7 @@
           -1.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, 0.53],
         "min_deg": 0.0,
         "max_deg": 70.0,
         "current_deg": 0.0,
@@ -784,6 +788,7 @@
           1.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, 0.48],
         "min_deg": 0.0,
         "max_deg": 68.0,
         "current_deg": 0.0,
@@ -868,6 +873,7 @@
           -1.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.0, 0.48],
         "min_deg": 0.0,
         "max_deg": 68.0,
         "current_deg": 0.0,
@@ -1032,6 +1038,7 @@
           1.0,
           0.0
         ],
+        "pivot_local": [-0.09, 0.0, 0.0],
         "min_deg": 0.0,
         "max_deg": 85.0,
         "current_deg": 0.0,
@@ -1088,6 +1095,7 @@
           -1.0,
           0.0
         ],
+        "pivot_local": [0.09, 0.0, 0.0],
         "min_deg": 0.0,
         "max_deg": 85.0,
         "current_deg": 0.0,
