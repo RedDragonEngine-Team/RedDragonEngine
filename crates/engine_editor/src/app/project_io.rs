@@ -94,6 +94,31 @@ pub(super) fn hydrate_runtime_vehicle_parts(
     }
 }
 
+fn restore_saved_vehicle_prefabs(ctx: &engine_core::EngineContext) {
+    let saved = ctx.world.read().entities.values().filter_map(|entity| {
+        let prefab = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(
+            entity.components.get("VehiclePrefabState")?.clone(),
+        ).ok()?;
+        Some((entity.id, entity.mesh.clone(), entity.material.clone(), prefab))
+    }).collect::<Vec<_>>();
+    for (id, mesh, material, prefab) in saved {
+        let mesh_key = mesh.unwrap_or_else(|| format!("SM_{}_Runtime_LOD0", prefab.base.id));
+        let material_key = material.unwrap_or_else(|| format!("MI_Paint_{}", prefab.base.id));
+        if ctx.materials.read().get(&material_key).is_none() {
+            let pbr = prefab.paint.evaluate_pbr(0.8);
+            let mut mat = engine_core::material::Material::preset(&material_key, engine_core::material::PhysicalSurfaceType::Metal);
+            mat.base_color = pbr.base_color;
+            mat.metallic = pbr.metallic;
+            mat.roughness = pbr.roughness;
+            if pbr.clear_coat > 0.1 {
+                mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
+            }
+            ctx.materials.write().insert(mat);
+        }
+        hydrate_runtime_vehicle_parts(ctx, id, prefab, &mesh_key, &material_key);
+    }
+}
+
 impl EditorApp {
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
@@ -873,6 +898,9 @@ impl EditorApp {
             }
         }
 
+        // Transient vehicle children and procedural meshes are not stored in the scene.
+        restore_saved_vehicle_prefabs(&self.ctx);
+
         // Register all static world geometry (including batched urban building TriMeshes, terrain, roads,
         // balconies, vehicles & props) into Rapier3D PhysicsWorld on load!
         self.physics = engine_physics::PhysicsWorld::default();
@@ -1500,5 +1528,21 @@ mod urban_layer_tests {
             total_parts += children.len();
         }
         assert_eq!(total_parts, 15, "all four prefab categories should hydrate their moving parts");
+    }
+
+    #[test]
+    fn saved_vehicle_state_restores_mesh_material_and_children() {
+        let ctx = engine_core::EngineContext::new();
+        let prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_urban_bus();
+        let mut entity = Entity::new("saved bus").with_class("VehicleActor")
+            .with_mesh("saved_bus_mesh", "saved_bus_paint");
+        entity.components.insert("VehiclePrefabState".into(), serde_json::to_value(&prefab).unwrap());
+        let id = ctx.world.write().spawn(entity);
+        restore_saved_vehicle_prefabs(&ctx);
+        restore_saved_vehicle_prefabs(&ctx);
+        assert!(ctx.meshes.read().contains_key("saved_bus_mesh"));
+        assert!(ctx.materials.read().get("saved_bus_paint").is_some());
+        let world = ctx.world.read();
+        assert_eq!(world.entities.values().filter(|e| e.parent == Some(id) && e.tags.contains("VehiclePart")).count(), 4);
     }
 }
