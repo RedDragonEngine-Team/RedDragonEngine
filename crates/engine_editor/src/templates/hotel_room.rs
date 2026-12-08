@@ -489,10 +489,156 @@ pub fn build_hotel_room_204_into_world(app: &mut EditorApp) -> String {
     let ps_id = app.spawn_player_start(wake_pos, wake_rot);
     app.selected_entity = Some(ps_id);
 
+    // 10. Install 4 atmospheric Resident Evil / Silent Hill 2-style Cameras + linked TriggerVolumes
+    //     (automatically activate ONLY after the opening wake-up cutscene concludes!)
+    spawn_hotel_room_204_cameras_and_triggers(&mut app.ctx.world.write());
+
     // Frame the dark 3D hotel room cleanly in Editor viewport
     app.camera.position = Vec3::new(2.6, 2.15, 3.2);
     app.camera.target = Vec3::new(-0.8, 1.05, -0.9);
     app.camera.fov_degrees = 48.0;
 
     serde_json::to_string_pretty(&*app.ctx.world.read()).unwrap_or_default()
+}
+
+/// Spawns 4 linked `CameraActor` + `TriggerVolume` zones covering the entire 3D Hotel Room 204:
+/// 1. `Cam_Hotel_Bedside`   (Initial, Semi-Movente ±32° — frames the bed, lamp & wake-up rug)
+/// 2. `Cam_Hotel_Window`    (Fixed — frames the rain-streaked night window, curtains & armchair)
+/// 3. `Cam_Hotel_DeskTV`    (Semi-Movente ±40° — frames the vintage desk, CRT TV, phone & mirror)
+/// 4. `Cam_Hotel_EntryDoor` (Fixed — frames Room 204 entry door, wardrobe, suitcase & bathroom door)
+/// Because `SceneCameraDirector` is paused while `horror_intro_cutscene.active` is true, these
+/// cameras engage seamlessly right after the opening wake-up cutscene fades to black!
+pub fn spawn_hotel_room_204_cameras_and_triggers(world: &mut engine_core::world::World) {
+    use engine_core::world::{CameraComponent, SceneCameraMode, TriggerComponent};
+
+    let look_rot = |from: Vec3, to: Vec3| -> Quat {
+        let fwd = (to - from).normalize_or_zero();
+        if fwd.length_squared() < 1e-4 {
+            return Quat::IDENTITY;
+        }
+        let yaw = (-fwd.x).atan2(-fwd.z);
+        let pitch = fwd.y.clamp(-0.999, 0.999).asin();
+        Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0)
+    };
+
+    struct CamZoneDef {
+        cam_name: &'static str,
+        trig_name: &'static str,
+        cam_pos: Vec3,
+        cam_look: Vec3,
+        mode: SceneCameraMode,
+        fov: f32,
+        blend: f32,
+        is_initial: bool,
+        max_yaw: f32,
+        max_pitch: f32,
+        trig_pos: Vec3,
+        trig_scale: Vec3,
+        priority: i32,
+    }
+
+    let zones = [
+        CamZoneDef {
+            cam_name: "Cam_Hotel_Bedside",
+            trig_name: "Trigger_Hotel_Bedside",
+            cam_pos: Vec3::new(2.55, 2.38, 2.35),
+            cam_look: Vec3::new(-1.35, 0.85, -0.45),
+            mode: SceneCameraMode::LookAtPlayer,
+            fov: 48.0,
+            blend: 0.0,
+            is_initial: true,
+            max_yaw: 32.0,
+            max_pitch: 22.0,
+            trig_pos: Vec3::new(-0.95, 1.10, 0.25),
+            trig_scale: Vec3::new(3.40, 2.40, 3.30),
+            priority: 1,
+        },
+        CamZoneDef {
+            cam_name: "Cam_Hotel_Window",
+            trig_name: "Trigger_Hotel_Window",
+            cam_pos: Vec3::new(-2.80, 2.22, -2.55),
+            cam_look: Vec3::new(1.15, 1.05, -3.15),
+            mode: SceneCameraMode::Fixed,
+            fov: 46.0,
+            blend: 0.0,
+            is_initial: false,
+            max_yaw: 25.0,
+            max_pitch: 20.0,
+            trig_pos: Vec3::new(0.20, 1.10, -2.95),
+            trig_scale: Vec3::new(5.80, 2.40, 2.50),
+            priority: 2,
+        },
+        CamZoneDef {
+            cam_name: "Cam_Hotel_DeskTV",
+            trig_name: "Trigger_Hotel_DeskTV",
+            cam_pos: Vec3::new(-0.65, 2.08, -2.70),
+            cam_look: Vec3::new(2.95, 1.02, -0.55),
+            mode: SceneCameraMode::LookAtPlayer,
+            fov: 46.0,
+            blend: 0.0,
+            is_initial: false,
+            max_yaw: 40.0,
+            max_pitch: 25.0,
+            trig_pos: Vec3::new(2.05, 1.10, -0.45),
+            trig_scale: Vec3::new(2.70, 2.40, 3.10),
+            priority: 2,
+        },
+        CamZoneDef {
+            cam_name: "Cam_Hotel_EntryDoor",
+            trig_name: "Trigger_Hotel_EntryDoor",
+            cam_pos: Vec3::new(2.85, 2.46, 0.15),
+            cam_look: Vec3::new(-0.55, 1.05, 3.65),
+            mode: SceneCameraMode::Fixed,
+            fov: 50.0,
+            blend: 0.0,
+            is_initial: false,
+            max_yaw: 25.0,
+            max_pitch: 20.0,
+            trig_pos: Vec3::new(0.25, 1.10, 2.85),
+            trig_scale: Vec3::new(5.80, 2.40, 2.40),
+            priority: 2,
+        },
+    ];
+
+    for z in zones {
+        if world.find_by_name(z.cam_name).is_none() {
+            let mut cam_c = CameraComponent::default();
+            cam_c.mode = z.mode;
+            cam_c.fov_degrees = z.fov;
+            cam_c.blend_time_sec = z.blend;
+            cam_c.is_initial_camera = z.is_initial;
+            cam_c.priority = z.priority;
+            cam_c.tracking_speed = 3.8;
+            cam_c.target_offset_y = 1.22;
+            cam_c.max_yaw_deg = z.max_yaw;
+            cam_c.max_pitch_deg = z.max_pitch;
+
+            let cam_ent = Entity::new(z.cam_name)
+                .with_camera(cam_c)
+                .with_transform(Transform {
+                    position: z.cam_pos,
+                    rotation: look_rot(z.cam_pos, z.cam_look),
+                    scale: Vec3::ONE,
+                })
+                .with_tag("HotelCamera");
+            world.spawn(cam_ent);
+        }
+
+        if world.find_by_name(z.trig_name).is_none() {
+            let mut trig_c = TriggerComponent::default();
+            trig_c.linked_camera = Some(z.cam_name.into());
+            trig_c.priority = z.priority;
+            trig_c.hysteresis_margin = 0.22;
+
+            let trig_ent = Entity::new(z.trig_name)
+                .with_trigger(trig_c)
+                .with_transform(Transform {
+                    position: z.trig_pos,
+                    rotation: Quat::IDENTITY,
+                    scale: z.trig_scale,
+                })
+                .with_tag("HotelCameraTrigger");
+            world.spawn(trig_ent);
+        }
+    }
 }
