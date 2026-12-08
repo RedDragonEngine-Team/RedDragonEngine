@@ -237,6 +237,17 @@ These are source locations, not certification that each feature works end to end
   -p engine_editor` passes. CRS metadata and georeferenced placement remain open;
   this path rasterizes the file's horizontal extent like the existing XYZ path.
 
+### Explicit GeoJSON coordinate reference
+
+- The editor's GeoJSON import now lets the user select WGS84/EPSG:4326 or ETRS89
+  UTM 33N/EPSG:25833. Both are normalized against the Palermo origin, invalid
+  ranges are rejected instead of being interpreted as degrees, and created
+  actors retain a `source_crs` component.
+- A Palermo control-point test confirms both coordinate systems land within 2 cm
+  of one another and checks that UTM values are rejected when WGS84 is selected.
+- Other CRS zones/datums and world-position preservation for LAS/LAZ terrain
+  imports remain open.
+
 ### Packaged-level physics registration
 
 - The standalone runtime now synchronizes loaded scene meshes into Rapier using

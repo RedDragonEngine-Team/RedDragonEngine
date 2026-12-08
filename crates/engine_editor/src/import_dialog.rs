@@ -17,6 +17,7 @@ pub struct ImportDialogState {
     pub manual_path: String,
     pub target_folder: String,
     pub options: ImportOptions,
+    pub geo_crs: engine_world::geo_lidar::GeoCoordinateReferenceSystem,
     pub history: Vec<String>,
 }
 
@@ -28,6 +29,7 @@ impl Default for ImportDialogState {
             manual_path: String::new(),
             target_folder: "Meshes".into(),
             options: ImportOptions::default(),
+            geo_crs: engine_world::geo_lidar::GeoCoordinateReferenceSystem::Wgs84Epsg4326,
             history: Vec::new(),
         }
     }
@@ -89,6 +91,7 @@ pub struct ImportExecuteRequest {
     pub files: Vec<PathBuf>,
     pub target_folder: String,
     pub options: ImportOptions,
+    pub geo_crs: engine_world::geo_lidar::GeoCoordinateReferenceSystem,
 }
 
 fn kind_badge(kind: ImportedAssetKind) -> (&'static str, Color32) {
@@ -144,7 +147,7 @@ pub fn draw_import_dialog(
                     }
                 });
             });
-            ui.small("Formati supportati: .glb, .gltf, .fbx (auto-Blender), .obj, .stl, .png/.jpg/.hdr, .wav/.ogg/.mp3, .geojson/.xyz (righe testuali XYZ o valori separati da virgola). LAS/LAZ non ancora supportati.");
+            ui.small("Formati supportati: .glb, .gltf, .fbx (auto-Blender), .obj, .stl, .png/.jpg/.hdr, .wav/.ogg/.mp3, .geojson, .xyz, .las e .laz.");
             ui.separator();
 
             // Manual Path Add Bar
@@ -232,6 +235,27 @@ pub fn draw_import_dialog(
             ui.add_space(6.0);
 
             // UE5 Import Options
+            if state.queued_files.iter().any(|path| {
+                path.extension()
+                    .and_then(|extension| extension.to_str())
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("geojson"))
+            }) {
+                ui.horizontal(|ui| {
+                    ui.label("CRS GeoJSON:");
+                    egui::ComboBox::from_id_salt("import_geojson_crs")
+                        .selected_text(state.geo_crs.label())
+                        .show_ui(ui, |ui| {
+                            for crs in [
+                                engine_world::geo_lidar::GeoCoordinateReferenceSystem::Wgs84Epsg4326,
+                                engine_world::geo_lidar::GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833,
+                            ] {
+                                ui.selectable_value(&mut state.geo_crs, crs, crs.label());
+                            }
+                        });
+                    ui.small("Coordinate [X,Y] dell'origine devono usare il CRS selezionato.");
+                });
+            }
+
             egui::CollapsingHeader::new("Opzioni Importazione (3D / PBR / Fisica)")
                 .default_open(true)
                 .show(ui, |ui| {
@@ -294,6 +318,7 @@ pub fn draw_import_dialog(
                             files: std::mem::take(&mut state.queued_files),
                             target_folder: state.target_folder.clone(),
                             options: state.options.clone(),
+                            geo_crs: state.geo_crs,
                         });
                     }
                     if ui.button("Chiudi").clicked() {

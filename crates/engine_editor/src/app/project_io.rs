@@ -11,7 +11,7 @@ use engine_render::view_mode::RenderSettings;
 use engine_scripting::BlueprintGraph;
 use engine_ui::UiTree;
 use engine_world::geo_lidar::{
-    import_geojson_city, import_las_laz_to_terrain, import_lidar_xyz_to_terrain, GeoOrigin,
+    import_geojson_city_with_crs, import_las_laz_to_terrain, import_lidar_xyz_to_terrain, GeoOrigin,
 };
 use engine_core::mesh::MeshData;
 use glam::{Quat, Vec3};
@@ -1275,7 +1275,13 @@ impl EditorApp {
                     }
                     match std::fs::read_to_string(&effective_path) {
                         Ok(text) if ext == "geojson" => {
-                            match import_geojson_city(&text, GeoOrigin::palermo(), 0.35, &self.ctx) {
+                            match import_geojson_city_with_crs(
+                                &text,
+                                GeoOrigin::palermo(),
+                                0.35,
+                                req.geo_crs,
+                                &self.ctx,
+                            ) {
                                 Ok(_) => {
                                     ok_count += 1;
                                     let msg = format!("GeoJSON '{}' importato in scena", fname);
