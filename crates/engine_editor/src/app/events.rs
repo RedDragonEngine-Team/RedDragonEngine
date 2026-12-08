@@ -42,6 +42,22 @@ impl EditorApp {
         self.perform_universal_redo();
     }
 
+    fn current_egui_modifiers(&self) -> egui::Modifiers {
+        let ctrl = self.keys_held.contains(&KeyCode::ControlLeft)
+            || self.keys_held.contains(&KeyCode::ControlRight);
+        let shift = self.keys_held.contains(&KeyCode::ShiftLeft)
+            || self.keys_held.contains(&KeyCode::ShiftRight);
+        let alt = self.keys_held.contains(&KeyCode::AltLeft)
+            || self.keys_held.contains(&KeyCode::AltRight);
+        egui::Modifiers {
+            alt,
+            ctrl,
+            shift,
+            mac_cmd: false,
+            command: ctrl,
+        }
+    }
+
     fn build_editor_ui(&mut self, screen_w: f32, screen_h: f32, pixels_per_point: f32) -> egui::FullOutput {
         let logical_w = screen_w / pixels_per_point;
         let logical_h = screen_h / pixels_per_point;
@@ -50,6 +66,7 @@ impl EditorApp {
                 egui::Pos2::ZERO,
                 egui::vec2(logical_w, logical_h),
             )),
+            modifiers: self.current_egui_modifiers(),
             events: std::mem::take(&mut self.egui_events),
             ..Default::default()
         };
@@ -114,11 +131,13 @@ impl EditorApp {
             let ppp = ext.window.scale_factor() as f32;
             let logical_w = size.width as f32 / ppp;
             let logical_h = size.height as f32 / ppp;
+            let cur_mods = self.current_egui_modifiers();
             let raw_input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(logical_w, logical_h),
                 )),
+                modifiers: cur_mods,
                 events: std::mem::take(&mut ext.egui_events),
                 ..Default::default()
             };
@@ -1021,11 +1040,12 @@ impl ApplicationHandler for EditorApp {
                     _ => None,
                 };
                 if let Some(btn) = egui_btn {
+                    let cur_mods = self.current_egui_modifiers();
                     self.egui_events.push(egui::Event::PointerButton {
                         pos: self.mouse_pos,
                         button: btn,
                         pressed: state == ElementState::Pressed,
-                        modifiers: egui::Modifiers::NONE,
+                        modifiers: cur_mods,
                     });
                 }
             }

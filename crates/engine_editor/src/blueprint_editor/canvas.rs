@@ -37,10 +37,12 @@ pub(super) fn draw_bp_canvas(
         }
     }
 
-    // Pan Canvas with Middle Mouse, Right-Drag, or Primary Drag on empty background
+    // Pan Canvas with Middle Mouse, Right-Drag, or Primary Drag on empty background (when NOT Shift-selecting!)
+    let shift_down = ui.input(|i| i.modifiers.shift);
     if state.dragging_pin.is_none()
+        && state.marquee_start.is_none()
         && (canvas_resp.dragged_by(egui::PointerButton::Middle)
-            || canvas_resp.dragged_by(egui::PointerButton::Primary)
+            || (canvas_resp.dragged_by(egui::PointerButton::Primary) && !shift_down)
             || canvas_resp.dragged_by(egui::PointerButton::Secondary))
     {
         state.pan_offset += canvas_resp.drag_delta();
