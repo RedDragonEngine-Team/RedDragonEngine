@@ -350,6 +350,7 @@ impl EditorApp {
                                             ("Materials", "Materials", Color32::from_rgb(56, 168, 92)),
                                             ("Meshes", "Meshes", Color32::from_rgb(42, 168, 198)),
                                             ("Textures", "Textures", Color32::from_rgb(206, 72, 82)),
+                                            ("Audio", "Audio", theme::UE5_ASSET_AUDIO),
                                             ("UI", "UI", Color32::from_rgb(208, 164, 48)),
                                         ] {
                                             let active = self.selected_folder == folder;
@@ -585,7 +586,9 @@ impl EditorApp {
                                                 ui.small("Click any PBR/Physical Material sphere to apply it to the selected Actor.");
                                             }
                                             "Audio" => {
+                                                let mut open_ms_patch: Option<(String, Option<PhysicalSurfaceType>)> = None;
                                                 ui.horizontal_wrapped(|ui| {
+                                                    // 1. Built-in MetaSound Surface Impact assets
                                                     for (aname, st) in [
                                                         ("MS_Impact_Wood", PhysicalSurfaceType::Wood),
                                                         ("MS_Impact_Metal", PhysicalSurfaceType::Metal),
@@ -609,9 +612,123 @@ impl EditorApp {
                                                             self.selected_asset_name = Some(aname.into());
                                                             self.audio_mixer.play_surface_impact(st);
                                                         }
+                                                        if resp.double_clicked() {
+                                                            open_ms_patch = Some((aname.into(), Some(st)));
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("🎵 Open in MetaSound Editor").clicked() {
+                                                                open_ms_patch = Some((aname.into(), Some(st)));
+                                                                ui.close_menu();
+                                                            }
+                                                            if ui.button("▶ Play Preview").clicked() {
+                                                                self.audio_mixer.play_surface_impact(st);
+                                                                ui.close_menu();
+                                                            }
+                                                        });
+                                                    }
+
+                                                    // 2. Custom MetaSound patches in `metasound_state.graph.patches`
+                                                    let patch_names: Vec<String> = self
+                                                        .metasound_state
+                                                        .graph
+                                                        .patches
+                                                        .iter()
+                                                        .map(|p| p.name.clone())
+                                                        .filter(|n| !n.starts_with("MS_Impact_"))
+                                                        .collect();
+                                                    for pname in patch_names {
+                                                        if !q.is_empty() && !pname.to_lowercase().contains(&q) { continue; }
+                                                        let selected = self.selected_asset_name.as_deref() == Some(pname.as_str());
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &pname,
+                                                            "MetaSound Patch",
+                                                            "♪",
+                                                            theme::UE5_ASSET_AUDIO,
+                                                            None,
+                                                            selected,
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(pname.clone());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            open_ms_patch = Some((pname.clone(), None));
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("🎵 Open in MetaSound Editor").clicked() {
+                                                                open_ms_patch = Some((pname.clone(), None));
+                                                                ui.close_menu();
+                                                            }
+                                                        });
+                                                    }
+
+                                                    // 3. Imported audio files inside `Content/Audio/` (.wav, .ogg, .mp3, .flac)
+                                                    let audio_dir = self.current_project.content_dir().join("Audio");
+                                                    if let Ok(entries) = std::fs::read_dir(&audio_dir) {
+                                                        for entry in entries.flatten() {
+                                                            let path = entry.path();
+                                                            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                                                            if !matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac") {
+                                                                continue;
+                                                            }
+                                                            let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
+                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                                            let selected = self.selected_asset_name.as_deref() == Some(fname.as_str());
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &fname,
+                                                                &format!("SoundWave (.{})", ext),
+                                                                "♪",
+                                                                theme::UE5_ASSET_AUDIO,
+                                                                None,
+                                                                selected,
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(fname.clone());
+                                                            }
+                                                            if resp.double_clicked() {
+                                                                open_ms_patch = Some((fname.clone(), None));
+                                                            }
+                                                            resp.context_menu(|ui| {
+                                                                if ui.button("🎵 Open in MetaSound Editor").clicked() {
+                                                                    open_ms_patch = Some((fname.clone(), None));
+                                                                    ui.close_menu();
+                                                                }
+                                                            });
+                                                        }
                                                     }
                                                 });
-                                                ui.small("Click any MetaSound Audio asset to synthesize & preview live via Windows WASAPI.");
+
+                                                if let Some((pname, surf_opt)) = open_ms_patch {
+                                                    if let Some(idx) = self
+                                                        .metasound_state
+                                                        .graph
+                                                        .patches
+                                                        .iter()
+                                                        .position(|p| p.name == pname)
+                                                    {
+                                                        self.metasound_state.graph.active_idx = idx;
+                                                    } else {
+                                                        let mut new_patch = engine_audio::MetaSoundPatch::preset_surface_impact(
+                                                            surf_opt.unwrap_or(PhysicalSurfaceType::Wood),
+                                                        );
+                                                        new_patch.name = pname.clone();
+                                                        self.metasound_state.graph.patches.push(new_patch);
+                                                        self.metasound_state.graph.active_idx =
+                                                            self.metasound_state.graph.patches.len() - 1;
+                                                    }
+                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                    self.status_toast = Some((
+                                                        format!("🎵 Aperto '{}' in MetaSound Editor", pname),
+                                                        std::time::Instant::now(),
+                                                    ));
+                                                }
+                                                ui.small("Click: anteprima live WASAPI  |  Doppio click: apri nel MetaSound Editor.");
                                             }
                                             "Particles" => {
                                                 ui.horizontal_wrapped(|ui| {
@@ -652,30 +769,7 @@ impl EditorApp {
                                             "Maps" | "Levels" => {
                                                 let mut load_level_id: Option<&'static str> = None;
                                                 ui.horizontal_wrapped(|ui| {
-                                                    // 1. Current Active Level Map
-                                                    if q.is_empty() || level_name.to_lowercase().contains(&q) {
-                                                        let resp = ue5_panels::draw_ue5_asset_tile(
-                                                            ui,
-                                                            level_name,
-                                                            "Active Level",
-                                                            "MAP",
-                                                            theme::UE5_ASSET_MAP,
-                                                            None,
-                                                            self.selected_asset_name.as_deref() == Some(level_name),
-                                                        );
-                                                        if resp.clicked() {
-                                                            self.selected_asset_name = Some(level_name.to_string());
-                                                        }
-                                                        if resp.double_clicked() {
-                                                            let p = self.current_project.scene_path();
-                                                            if let Ok(loaded) = World::load_from_file(&p) {
-                                                                *self.ctx.world.write() = loaded;
-                                                                self.show_toast(format!("Ricaricato livello {}", level_name));
-                                                            }
-                                                        }
-                                                    }
-
-                                                    // 2. Template-specific Levels ONLY for the active project's template!
+                                                    // Template-specific Levels ONLY for the active project's template (no duplicate "Active Level" tile!)
                                                     let template_maps: &[(&'static str, &'static str, &'static str)] =
                                                         match self.current_project.template.as_str() {
                                                             "SurvivalHorror" => &[
@@ -696,6 +790,27 @@ impl EditorApp {
                                                             ],
                                                             _ => &[],
                                                         };
+                                                    if template_maps.is_empty() && (q.is_empty() || level_name.to_lowercase().contains(&q)) {
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            level_name,
+                                                            "Level Map",
+                                                            "MAP",
+                                                            theme::UE5_ASSET_MAP,
+                                                            None,
+                                                            self.selected_asset_name.as_deref() == Some(level_name),
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(level_name.to_string());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            let p = self.current_project.scene_path();
+                                                            if let Ok(loaded) = World::load_from_file(&p) {
+                                                                *self.ctx.world.write() = loaded;
+                                                                self.show_toast(format!("Ricaricato livello {}", level_name));
+                                                            }
+                                                        }
+                                                    }
                                                     for (mname, msub, mid) in template_maps {
                                                         if !q.is_empty()
                                                             && !mname.to_lowercase().contains(&q)
@@ -1015,7 +1130,11 @@ impl EditorApp {
                                             ui.close_menu();
                                         }
                                         if ui.button("MetaSound Source (Audio)").clicked() {
-                                            self.show_metasound_window = true;
+                                            let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                            if !self.open_tabs.contains(&tab) {
+                                                self.open_tabs.push(tab.clone());
+                                            }
+                                            self.active_tab = tab;
                                             ui.close_menu();
                                         }
                                         if ui.button("Widget Blueprint (UMG)").clicked() {
