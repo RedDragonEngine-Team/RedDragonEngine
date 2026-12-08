@@ -77,6 +77,20 @@ impl Skeleton {
         self.bones.iter().position(|b| b.name == name)
     }
 
+    /// Resolve a socket name against exact bone names first, then names with a
+    /// rig-specific prefix (for example `mixamorig:RightHand`).
+    pub fn find_socket_bone(&self, name: &str) -> Option<usize> {
+        if name.is_empty() {
+            return None;
+        }
+        self.bones.iter().position(|b| b.name.eq_ignore_ascii_case(name)).or_else(|| {
+            self.bones.iter().position(|b| {
+                b.name.get(b.name.len().saturating_sub(name.len())..)
+                    .is_some_and(|suffix| suffix.eq_ignore_ascii_case(name))
+            })
+        })
+    }
+
     /// Compute global model-space bone matrices (`global_pose`) for all bones in any parent ordering.
     /// Ideal for attaching weapons/props to skeletal sockets (e.g. `RightHand` pistol attachment).
     pub fn compute_global_bone_matrices(&self, local_poses: &[BoneTransform]) -> Vec<Mat4> {
@@ -633,6 +647,25 @@ mod tests {
         let blended = blend_layered_pose(&base, &overlay, &mask, 1.0);
         assert_eq!(blended[2].translation, Vec3::ZERO);
         assert_eq!(blended[7].translation, Vec3::X);
+    }
+
+    #[test]
+    fn socket_lookup_prefers_exact_bones_and_handles_rig_prefixes() {
+        let bone = |name: &str| Bone {
+            name: name.into(), parent: None,
+            local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY,
+        };
+        let skeleton = Skeleton { name: "sockets".into(), root_transform: Mat4::IDENTITY, bones: vec![
+            bone("mixamorig:RightHandIndex1"), bone("mixamorig:RightHand"),
+            bone("RightHand"), bone("mixamorigLeftFoot"),
+            bone("mixamorig:RightFoot"), bone("mixamorig:LeftHand"),
+        ] };
+        assert_eq!(skeleton.find_socket_bone("righthand"), Some(2));
+        assert_eq!(skeleton.find_socket_bone("LeftFoot"), Some(3));
+        assert_eq!(skeleton.find_socket_bone("RightFoot"), Some(4));
+        assert_eq!(skeleton.find_socket_bone("LeftHand"), Some(5));
+        assert_eq!(skeleton.find_socket_bone("LeftElbow"), None);
+        assert_eq!(skeleton.find_socket_bone(""), None);
     }
 
     #[test]

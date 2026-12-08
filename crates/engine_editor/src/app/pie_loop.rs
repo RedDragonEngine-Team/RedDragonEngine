@@ -22,6 +22,7 @@ impl EditorApp {
     pub(crate) fn set_mannequin_skeleton(&mut self, skeleton: engine_animation::Skeleton) {
         (self.mannequin_upper_body_mask, self.mannequin_full_body_mask) = Self::build_mannequin_masks(&skeleton);
         self.mannequin_skel = skeleton;
+        self.action_rpg.socket_bone_globals.clear();
     }
 
     /// Forces `cached_obstacles` to rebuild on the next tick (call after any transform/rotation/scale edit!).
@@ -1078,26 +1079,7 @@ impl EditorApp {
             }
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
-                let global_bones = self.mannequin_skel.compute_global_bone_matrices(&poses);
-                let find_bone = |needle: &str| -> Option<Mat4> {
-                    self.mannequin_skel
-                        .bones
-                        .iter()
-                        .position(|b| {
-                            let n = b.name.to_lowercase();
-                            n.contains(needle)
-                                && !n.contains("thumb")
-                                && !n.contains("index")
-                                && !n.contains("middle")
-                                && !n.contains("ring")
-                                && !n.contains("pinky")
-                                && !n.contains("toe")
-                        })
-                        .and_then(|i| global_bones.get(i).copied())
-                };
-                self.action_rpg.right_hand_bone_mat = find_bone("righthand");
-                self.action_rpg.left_hand_bone_mat = find_bone("lefthand");
-                self.action_rpg.right_foot_bone_mat = find_bone("rightfoot");
+                self.action_rpg.socket_bone_globals = self.mannequin_skel.compute_global_bone_matrices(&poses);
             }
             let mut min_skinned_y = f32::INFINITY;
             if let Some(r) = self.renderer.as_mut() {
@@ -1390,6 +1372,17 @@ impl EditorApp {
                         format!("Attack '{}' requires unloaded animation clip '{}'", started_id, node.animation_clip),
                     );
                 }
+                let socket_name = if is_armed {
+                    self.action_rpg.combat_ctrl.weapon_in_inventory.as_ref()
+                        .map(|w| w.socket_bone_hint.as_str()).unwrap_or(&node.socket_bone)
+                } else {
+                    &node.socket_bone
+                };
+                if self.mannequin_skel.find_socket_bone(socket_name).is_none() {
+                    self.ctx.logger.warn("CombatAnimation", format!(
+                        "Attack '{}' requires missing socket bone '{}'", started_id, socket_name,
+                    ));
+                }
             }
             self.action_rpg.melee.prev_weapon_tip = None;
             if let Some(sfx) = self.action_rpg.skill_sfx.get("melee.whoosh") {
@@ -1439,12 +1432,13 @@ impl EditorApp {
         if let Some(ref carried_wpn) = self.action_rpg.combat_ctrl.weapon_in_inventory {
             if let Some(gid) = self.action_rpg.guitar_entity_id {
                 let (target_w_pos, target_w_rot) = if self.action_rpg.combat_ctrl.weapon_drawn_in_hand {
-                    // Attached directly to Remy's animated `RightHand` skeletal bone socket!
+                    let socket = self.mannequin_skel.find_socket_bone(&carried_wpn.socket_bone_hint)
+                        .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
                     engine_gameplay::advanced_combat::compute_bone_socket_transform(
                         player_pos,
                         player_rot,
                         player_scale,
-                        self.action_rpg.right_hand_bone_mat,
+                        socket,
                         carried_wpn.grip_local_offset,
                         carried_wpn.grip_local_euler_rad,
                     )
@@ -1468,33 +1462,33 @@ impl EditorApp {
                     self.action_rpg.melee.current_weapon_pos = self.action_rpg.melee.current_weapon_pos.lerp(target_w_pos, blend);
                     self.action_rpg.melee.current_weapon_rot = self.action_rpg.melee.current_weapon_rot.slerp(target_w_rot, blend);
                 }
-                curr_weapon_base = self.action_rpg.melee.current_weapon_pos;
-                curr_weapon_tip = curr_weapon_base + (self.action_rpg.melee.current_weapon_rot * Vec3::Y) * carried_wpn.length_m;
+                if is_armed {
+                    curr_weapon_base = self.action_rpg.melee.current_weapon_pos;
+                    curr_weapon_tip = curr_weapon_base + (self.action_rpg.melee.current_weapon_rot * Vec3::Y) * carried_wpn.length_m;
+                }
 
                 if let Some(ge) = self.ctx.world.write().get_mut(gid) {
                     ge.transform.position = self.action_rpg.melee.current_weapon_pos;
                     ge.transform.rotation = self.action_rpg.melee.current_weapon_rot;
                 }
             }
-        } else if let Some(node) = active_node {
-            // Unarmed Fist / Kick trajectory directly from animated LeftHand, RightHand, or RightFoot bone!
-            let limb_mat = if node.socket_bone.contains("Left") {
-                self.action_rpg.left_hand_bone_mat
-            } else if node.socket_bone.contains("Foot") {
-                self.action_rpg.right_foot_bone_mat
-            } else {
-                self.action_rpg.right_hand_bone_mat
-            };
-            let (limb_pos, _) = engine_gameplay::advanced_combat::compute_bone_socket_transform(
-                player_pos,
-                player_rot,
-                player_scale,
-                limb_mat,
-                [0.0, 0.0, 0.0],
-                [0.0, 0.0, 0.0],
-            );
-            curr_weapon_base = player_pos + Vec3::Y * 1.05;
-            curr_weapon_tip = limb_pos + player_fwd * 0.55;
+        }
+        if !is_armed {
+            if let Some(node) = active_node {
+                // Use the attack's actual named socket, including either hand or foot.
+                let limb_mat = self.mannequin_skel.find_socket_bone(&node.socket_bone)
+                    .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
+                let (limb_pos, _) = engine_gameplay::advanced_combat::compute_bone_socket_transform(
+                    player_pos,
+                    player_rot,
+                    player_scale,
+                    limb_mat,
+                    [0.0, 0.0, 0.0],
+                    [0.0, 0.0, 0.0],
+                );
+                curr_weapon_base = player_pos + Vec3::Y * 1.05;
+                curr_weapon_tip = limb_pos + player_fwd * 0.55;
+            }
         }
 
         // Active-Frame Swept Capsule Hitbox vs Humanoid Hurtboxes (zero phantom hits, zero tunneling, zero double-hits!)

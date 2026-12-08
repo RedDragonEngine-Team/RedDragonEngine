@@ -60,6 +60,15 @@ These are source locations, not certification that each feature works end to end
   regression test and active-graph selection test pass; workspace suite: 238 tests.
   This does not establish visual quality, correct authored clips for punches and
   kicks, persistent graph edits, or standalone combat integration. Those remain open.
+- PIE previously used the carried weapon's position for hit detection even while
+  it was sheathed and the unarmed combo was active. Sheathed weapons still update
+  visually, but unarmed strikes now use the attack node's socket. Weapon grips use
+  the weapon's configured socket instead of a fixed hand. Bone lookup prefers an
+  exact name and supports rig prefixes; its tests include both feet/hands and
+  avoid confusing a hand with a finger. Missing sockets are logged. Pose data is
+  cleared when the skeleton changes. The workspace suite passes (240 tests);
+  actual pickup, sheathing and hit detection still need interactive verification,
+  and absent pose/socket data still uses the existing positional fallback.
 - The editor and standalone runtime previously latched player support on contact
   but did not clear it when a collision solver reported that support had been
   lost. Both now feed resolved position and support into the shared controller,
