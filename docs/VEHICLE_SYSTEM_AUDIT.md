@@ -72,6 +72,13 @@ preset were aligned to the measured 2.67 m span.
   fallback. The vehicle editor preview now advances articulated parts with the
   real UI frame delta and rotates their generated submesh around a derived local
   hinge pivot; this has not yet been connected to gameplay runtime rendering.
+- PIE vehicle translation now uses a continuous oriented box cast with per-kind
+  half extents (including legacy-safe defaults for saved `VehicleSpec` values),
+  replacing the generic character capsule previously used for cars, buses,
+  motorcycles and scooters. Blocked movement is reconciled with vehicle speed
+  and heading before the kinematic target is submitted. The extents are currently
+  preset/data fields rather than measured from each rendered asset, and runtime
+  impact damage/character knockdown are still separate integration gaps.
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 
@@ -130,6 +137,9 @@ an unobserved visual result.
   rotation in the runtime; the reusable update API is now available.
 - Verify vehicle collision,
   entry/exit placement and camera collision in an interactive scene.
+- Compare the configured vehicle box extents against authored mesh bounds and
+  verify contact behavior in an interactive PIE drive; the current automated
+  checks cover class sizing and backwards-compatible serialization only.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
   preview hinges are currently inferred from part dimensions/category and need
   authored pivot metadata plus collision-clearance validation.

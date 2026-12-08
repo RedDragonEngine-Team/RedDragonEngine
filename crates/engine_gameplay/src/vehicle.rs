@@ -92,9 +92,33 @@ pub struct VehicleSpec {
     pub lean_factor: f32,
     pub drag: f32,
     pub wheel_base: f32,
+    /// Vehicle collision half-extents in local space. Zero values in legacy
+    /// serialized specs select the kind-specific default in `collision_half_extents`.
+    #[serde(default)]
+    pub collision_half_extents_m: [f32; 3],
 }
 
 impl VehicleSpec {
+    pub fn collision_half_extents(&self) -> Vec3 {
+        let fallback = match self.kind {
+            VehicleKind::ThreeWheeler => Vec3::new(0.75, 0.90, 1.15),
+            VehicleKind::Motorcycle => Vec3::new(0.50, 0.95, 1.10),
+            VehicleKind::ElectricScooter => Vec3::new(0.38, 0.78, 0.68),
+            VehicleKind::CompactCar => Vec3::new(0.92, 0.78, 2.10),
+            VehicleKind::Sedan => Vec3::new(0.98, 0.82, 2.50),
+            VehicleKind::Van => Vec3::new(1.05, 1.35, 3.00),
+            VehicleKind::UrbanBus => Vec3::new(1.24, 1.45, 6.60),
+            VehicleKind::Tram => Vec3::new(1.50, 1.75, 8.00),
+            VehicleKind::Boat => Vec3::new(1.50, 1.00, 4.00),
+        };
+        let configured = Vec3::from_array(self.collision_half_extents_m);
+        if configured.is_finite() && configured.min_element() > 0.0 {
+            configured.clamp(Vec3::splat(0.15), Vec3::splat(20.0))
+        } else {
+            fallback
+        }
+    }
+
     pub fn preset(kind: VehicleKind) -> Self {
         match kind {
             VehicleKind::ThreeWheeler => Self {
@@ -107,6 +131,7 @@ impl VehicleSpec {
                 lean_factor: 0.35,
                 drag: 0.45,
                 wheel_base: 1.9,
+                collision_half_extents_m: [0.75, 0.90, 1.15],
             },
             VehicleKind::Motorcycle => Self {
                 kind,
@@ -118,6 +143,7 @@ impl VehicleSpec {
                 lean_factor: 0.68,
                 drag: 0.34,
                 wheel_base: 1.44,
+                collision_half_extents_m: [0.50, 0.95, 1.10],
             },
             VehicleKind::ElectricScooter => Self {
                 kind,
@@ -129,6 +155,7 @@ impl VehicleSpec {
                 lean_factor: 0.42,
                 drag: 0.55,
                 wheel_base: 0.86,
+                collision_half_extents_m: [0.38, 0.78, 0.68],
             },
             VehicleKind::CompactCar => Self {
                 kind,
@@ -140,6 +167,7 @@ impl VehicleSpec {
                 lean_factor: 0.12,
                 drag: 0.38,
                 wheel_base: 2.45,
+                collision_half_extents_m: [0.92, 0.78, 2.10],
             },
             VehicleKind::Sedan => Self {
                 kind,
@@ -151,6 +179,7 @@ impl VehicleSpec {
                 lean_factor: 0.10,
                 drag: 0.32,
                 wheel_base: 2.67,
+                collision_half_extents_m: [0.98, 0.82, 2.50],
             },
             VehicleKind::Van => Self {
                 kind,
@@ -162,6 +191,7 @@ impl VehicleSpec {
                 lean_factor: 0.15,
                 drag: 0.50,
                 wheel_base: 3.1,
+                collision_half_extents_m: [1.05, 1.35, 3.00],
             },
             VehicleKind::UrbanBus => Self {
                 kind,
@@ -173,6 +203,7 @@ impl VehicleSpec {
                 lean_factor: 0.14,
                 drag: 0.62,
                 wheel_base: 5.85,
+                collision_half_extents_m: [1.24, 1.45, 6.60],
             },
             VehicleKind::Tram => Self {
                 kind,
@@ -184,6 +215,7 @@ impl VehicleSpec {
                 lean_factor: 0.0,
                 drag: 0.25,
                 wheel_base: 6.0,
+                collision_half_extents_m: [1.50, 1.75, 8.00],
             },
             VehicleKind::Boat => Self {
                 kind,
@@ -195,6 +227,7 @@ impl VehicleSpec {
                 lean_factor: 0.25,
                 drag: 0.85,
                 wheel_base: 3.5,
+                collision_half_extents_m: [1.50, 1.00, 4.00],
             },
         }
     }
@@ -902,6 +935,22 @@ mod tests {
             try_exit(&mut physics, 0.0),
             Err(VehicleExitError::Obstructed)
         );
+    }
+
+    #[test]
+    fn vehicle_collision_extents_are_class_specific_and_legacy_safe() {
+        let sedan = VehicleSpec::preset(VehicleKind::Sedan);
+        let bus = VehicleSpec::preset(VehicleKind::UrbanBus);
+        let motorcycle = VehicleSpec::preset(VehicleKind::Motorcycle);
+        let sedan_extents = sedan.collision_half_extents();
+        assert!(sedan_extents.is_finite() && sedan_extents.min_element() > 0.0);
+        assert!(bus.collision_half_extents().z > sedan_extents.z * 2.0);
+        assert!(motorcycle.collision_half_extents().x < sedan_extents.x);
+
+        let mut legacy = serde_json::to_value(&sedan).unwrap();
+        legacy.as_object_mut().unwrap().remove("collision_half_extents_m");
+        let loaded: VehicleSpec = serde_json::from_value(legacy).unwrap();
+        assert_eq!(loaded.collision_half_extents(), sedan_extents);
     }
 
     #[test]

@@ -247,32 +247,44 @@ impl EditorApp {
                     );
                     let mut next_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
-                    if self.physics.metrics().total_colliders > 0 {
-                        let requested_motion = next_vpos - prev_vpos;
-                        let v_res = self.physics.move_character_capsule(
-                            prev_vpos,
-                            requested_motion,
-                            0.85,
-                            1.85,
-                            0.38,
-                            38.0,
-                            dt,
-                            Some(vid),
-                        );
-                        if v_res.hit_wall {
-                            self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
-                                requested_motion, v_res.position - prev_vpos,
-                            );
-                        }
-                        next_vpos = v_res.position;
-                    }
-                    self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
                     let v_rot = Quat::from_euler(
                         glam::EulerRot::YXZ,
                         self.action_rpg.active_vehicle_state.yaw,
                         self.action_rpg.active_vehicle_state.pitch,
                         self.action_rpg.active_vehicle_state.roll,
                     );
+                    if self.physics.metrics().total_colliders > 0 {
+                        let requested_motion = next_vpos - prev_vpos;
+                        let requested_distance = requested_motion.length();
+                        let resolved_motion = if requested_distance > 1e-4 {
+                            let half_extents = self.action_rpg.active_vehicle_spec.collision_half_extents();
+                            let cast_origin = prev_vpos + Vec3::Y * (half_extents.y + 0.05);
+                            self.physics
+                                .box_cast(
+                                    cast_origin,
+                                    v_rot,
+                                    half_extents,
+                                    requested_motion / requested_distance,
+                                    requested_distance,
+                                    Some(vid),
+                                )
+                                .map(|hit| {
+                                    let safe_distance = (hit.distance - 0.06).clamp(0.0, requested_distance);
+                                    requested_motion / requested_distance * safe_distance
+                                })
+                                .unwrap_or(requested_motion)
+                        } else {
+                            requested_motion
+                        };
+                        if (resolved_motion - requested_motion).length_squared() > 1e-6 {
+                            self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
+                                requested_motion, resolved_motion,
+                            );
+                        }
+                        next_vpos = prev_vpos + resolved_motion;
+                        next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
+                    }
+                    self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
                     if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
                         self.action_rpg.active_vehicle_id = None;
                         self.action_rpg.active_vehicle_cameras.clear();
