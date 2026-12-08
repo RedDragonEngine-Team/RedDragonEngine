@@ -52,6 +52,8 @@ use engine_gameplay::quest::{Quest, QuestManager, QuestObjective, QuestStatus};
 use engine_ui::{UiRect, UiTree, Widget, WidgetKind};
 use gizmo::{GizmoHandle, GizmoTool};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+use engine_physics::destruction::DebrisBudgetManager;
+use engine_physics::impact::ImpactReport;
 use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind};
@@ -66,7 +68,7 @@ use plugin_survival_horror::SurvivalHorrorPlugin;
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::keyboard::KeyCode;
@@ -175,6 +177,8 @@ pub(crate) struct EditorApp {
     audio_mixer: Arc<LiveAudioMixer>,
     plugins: PluginManager,
     physics: PhysicsWorld,
+    fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
+    debris_budget: DebrisBudgetManager,
     niagara: NiagaraSystem,
     camera: Camera,
     sequencer: CutsceneTimeline,
@@ -329,6 +333,15 @@ impl EditorApp {
         ctx.logger.info("Engine", "Initializing AI-Native Rust + Vulkan 1.3 Engine (UE5 Interface)");
 
         let audio_mixer = LiveAudioMixer::start();
+        let fracture_queue = Arc::new(Mutex::new(Vec::new()));
+        let fracture_queue_hook = Arc::clone(&fracture_queue);
+        ctx.hooks.add_action("physics.fracture", 20, "runtime_fracture_queue", move |_, payload| {
+            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                if let Ok(mut queue) = fracture_queue_hook.lock() {
+                    queue.push(report);
+                }
+            }
+        });
         let mixer_hook = Arc::clone(&audio_mixer);
         ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "metasound_impact", move |_, payload| {
             let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
@@ -726,6 +739,8 @@ impl EditorApp {
             audio_mixer,
             plugins,
             physics,
+            fracture_queue,
+            debris_budget: DebrisBudgetManager::new(96, 10.0),
             niagara,
             camera: Camera::default(),
             sequencer,
