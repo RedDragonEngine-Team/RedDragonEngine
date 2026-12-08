@@ -57,6 +57,7 @@ impl PhysicsPrefab {
             mass: self.resolved_mass_kg(),
             friction: pm.dynamic_friction,
             restitution: pm.restitution,
+            contact_force_threshold_n: 100.0,
             linear_damping: pm.damping,
             angular_damping: pm.damping,
             gravity_scale: 1.0,
