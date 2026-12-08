@@ -382,7 +382,7 @@ impl EditorApp {
                     // Optional Live UMG HUD Preview inside viewport (executes Widget Blueprint Graph on Button clicks!)
                     // Strictly hidden during Cutscenes and Main Menu / Loading Screen!
                     if self.show_hud_overlay && !self.horror_intro_cutscene.active && !self.horror_main_menu.is_open() {
-                        if self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
+                        if self.pie_active && self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
                             // Sync editable Blueprint Variables (`GreenHerbHeal`, `AutoDefense`) live into REmake Inventory!
                             if let Some(wg) = self.widget_graphs.get("WBP_Inventory") {
                                 crate::app::remake_inventory_ui::sync_blueprint_vars_to_remake_inventory(
@@ -460,8 +460,9 @@ impl EditorApp {
                                     if let Some(wg) = self.widget_graphs.get_mut("WBP_Inventory") {
                                         wg.execute_event("ui.remake_exit", 0.016, &self.ctx);
                                     }
-                                    if self.ui_widgets.contains_key("WBP_MainHUD") {
-                                        self.active_widget_name = "WBP_MainHUD".into();
+                                    self.active_widget_name = "WBP_MainHUD".into();
+                                    if self.horror_weapon_enabled {
+                                        self.show_hud_overlay = false;
                                     }
                                     if self.pie_active {
                                         self.set_pie_mouse_capture(true);

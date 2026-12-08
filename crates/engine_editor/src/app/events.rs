@@ -684,21 +684,27 @@ impl ApplicationHandler for EditorApp {
                         && self.ui_widgets.contains_key("WBP_Inventory")
                     {
                         if self.active_widget_name == "WBP_Inventory" {
-                            if self.ui_widgets.contains_key("WBP_MainHUD") {
-                                self.active_widget_name = "WBP_MainHUD".into();
+                            self.active_widget_name = "WBP_MainHUD".into();
+                            if self.horror_weapon_enabled {
+                                self.show_hud_overlay = false;
                             }
                             self.set_pie_mouse_capture(true);
                         } else {
                             self.active_widget_name = "WBP_Inventory".into();
+                            self.show_hud_overlay = true;
                             self.set_pie_mouse_capture(false);
                         }
                     } else if code == KeyCode::Escape && self.pie_active && !self.horror_main_menu.is_open() {
-                        if self.active_widget_name == "WBP_Inventory" && self.ui_widgets.contains_key("WBP_MainHUD") {
+                        if self.active_widget_name == "WBP_Inventory" {
                             self.active_widget_name = "WBP_MainHUD".into();
+                            if self.horror_weapon_enabled {
+                                self.show_hud_overlay = false;
+                            }
                             self.set_pie_mouse_capture(true);
                         } else {
                             self.pie_active = false;
                             self.show_hud_overlay = false;
+                            self.active_widget_name = "WBP_MainHUD".into();
                             self.set_pie_mouse_capture(false);
                             self.exit_pie_restore_player_start();
                             self.ctx.logger.info("PIE", "Exited Play-In-Editor");
