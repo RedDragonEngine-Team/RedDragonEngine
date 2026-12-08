@@ -258,6 +258,38 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "Out", Exec)],
         ),
+        OpenLevelTravel { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("level_name", "LevelName", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        LoadStreamLevel { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("level_name", "SubLevel", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        UnloadStreamLevel { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("level_name", "SubLevel", String),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        GetGameInstanceVar { .. } => (
+            vec![],
+            vec![PinDef::new("value", "Value", Any)],
+        ),
+        SetGameInstanceVar { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("value", "Value", Any),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
         // Blueprint Interfaces (BPI) & Class Hierarchy
         EventOnInterfaceMessage { .. } => (
             vec![],

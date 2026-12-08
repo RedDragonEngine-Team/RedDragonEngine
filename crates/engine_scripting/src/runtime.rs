@@ -713,6 +713,7 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::OpenLevel { level_name } => {
+                ctx.level_streaming.write().request_open_level(level_name.clone(), "Default", 0.35);
                 ctx.hooks.do_action(
                     "blueprint.open_level",
                     &format!("blueprint:{}", self.name),

@@ -384,6 +384,7 @@ impl EditorApp {
                 });
             }
         }
+        self.draw_levels_and_game_instance_ui(ui);
         dirty
     }
 

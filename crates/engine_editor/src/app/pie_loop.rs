@@ -1521,6 +1521,8 @@ impl EditorApp {
             }
         }
 
+        self.tick_level_travel_and_streaming(dt);
+
         if self.prerendered_bg.enabled && self.pie_active {
             let _fade_alpha = self.prerendered_bg.transition_state.tick(dt);
             if let Some((zone, switched)) =
