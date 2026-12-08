@@ -238,6 +238,7 @@ pub(crate) struct EditorApp {
     export_dialog: export_dialog::ExportDialogState,
     pub(crate) prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin,
     current_project: ProjectManifest,
+    active_level_path: Option<std::path::PathBuf>,
     project_name: String,
     content_folders: Vec<String>,
     new_folder_name: String,
@@ -739,6 +740,7 @@ impl EditorApp {
             export_dialog: export_dialog::ExportDialogState::default(),
             prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin::new(),
             current_project: ProjectManifest::new("EngineProject", "StarterBase", false),
+            active_level_path: None,
             project_name: "EngineProject".into(),
             content_folders: vec![
                 "Blueprints".into(),
