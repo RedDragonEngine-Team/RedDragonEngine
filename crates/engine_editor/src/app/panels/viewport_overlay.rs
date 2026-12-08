@@ -601,6 +601,139 @@ impl EditorApp {
                             &enemy_hud,
                             &npc_hud,
                         );
+
+                        // Survival Horror Tactical HUD Strip + Victory / Game Over Overlays
+                        if self.horror_weapon_enabled {
+                            let has_key = self
+                                .remake_inventory
+                                .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
+                            let fl_on = ui_ctx
+                                .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_flashlight_on")).unwrap_or(true));
+                            let obj_text = if has_key {
+                                "Obiettivo: Usa la Sword Key sulla Porta Principale [E]"
+                            } else {
+                                "Obiettivo: Trova la Sword Key sul piedistallo in fondo al corridoio"
+                            };
+                            egui::Area::new(egui::Id::new("ue5_horror_hud_strip"))
+                                .fixed_pos(egui::pos2(vp_rect.left() + 14.0, vp_rect.bottom() - 48.0))
+                                .order(egui::Order::Foreground)
+                                .interactable(false)
+                                .show(ui_ctx, |ui| {
+                                    egui::Frame::none()
+                                        .fill(Color32::from_rgba_unmultiplied(12, 14, 18, 205))
+                                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(86, 48, 48)))
+                                        .rounding(egui::Rounding::same(4.0))
+                                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new(obj_text)
+                                                        .small()
+                                                        .strong()
+                                                        .color(if has_key {
+                                                            Color32::from_rgb(112, 232, 142)
+                                                        } else {
+                                                            Color32::from_rgb(248, 204, 88)
+                                                        }),
+                                                );
+                                                ui.separator();
+                                                ui.label(
+                                                    egui::RichText::new(format!(
+                                                        "🔫 {}/15  |  🔦 {}  |  [E] Interagisci · [F] Torcia · [TAB] Inventario",
+                                                        self.horror_ammo,
+                                                        if fl_on { "ON" } else { "OFF" }
+                                                    ))
+                                                    .small()
+                                                    .color(Color32::from_rgb(206, 212, 224)),
+                                                );
+                                            });
+                                        });
+                                });
+
+                            // Victory Overlay ("MANSION ESCAPED")
+                            let escaped = ui_ctx
+                                .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_escaped")).unwrap_or(false));
+                            if escaped {
+                                egui::Area::new(egui::Id::new("ue5_horror_victory_overlay"))
+                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(Color32::from_rgba_unmultiplied(14, 24, 18, 238))
+                                            .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(92, 214, 128)))
+                                            .rounding(egui::Rounding::same(8.0))
+                                            .inner_margin(egui::Margin::same(20.0))
+                                            .show(ui, |ui| {
+                                                ui.vertical_centered(|ui| {
+                                                    ui.label(
+                                                        egui::RichText::new("FUGA DALLA MAGIONE RIUSCITA")
+                                                            .size(20.0)
+                                                            .strong()
+                                                            .color(Color32::from_rgb(122, 236, 148)),
+                                                    );
+                                                    ui.add_space(6.0);
+                                                    ui.label("Hai recuperato la Sword Key e sbloccato l'uscita della Spencer Mansion.");
+                                                    ui.add_space(12.0);
+                                                    ui.horizontal(|ui| {
+                                                        if ui.button("Continua Esplorazione").clicked() {
+                                                            ui_ctx.data_mut(|d| {
+                                                                d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
+                                                            });
+                                                        }
+                                                        if ui.button("Torna all'Editor").clicked() {
+                                                            ui_ctx.data_mut(|d| {
+                                                                d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
+                                                            });
+                                                            self.pie_active = false;
+                                                            self.show_hud_overlay = false;
+                                                            self.set_pie_mouse_capture(false);
+                                                            self.exit_pie_restore_player_start();
+                                                        }
+                                                    });
+                                                });
+                                            });
+                                    });
+                            }
+
+                            // Game Over Overlay ("YOU DIED")
+                            if self.player_hp <= 0.0 {
+                                egui::Area::new(egui::Id::new("ue5_horror_gameover_overlay"))
+                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
+                                    .order(egui::Order::Foreground)
+                                    .show(ui_ctx, |ui| {
+                                        egui::Frame::none()
+                                            .fill(Color32::from_rgba_unmultiplied(28, 10, 10, 240))
+                                            .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(208, 46, 46)))
+                                            .rounding(egui::Rounding::same(8.0))
+                                            .inner_margin(egui::Margin::same(22.0))
+                                            .show(ui, |ui| {
+                                                ui.vertical_centered(|ui| {
+                                                    ui.label(
+                                                        egui::RichText::new("YOU DIED")
+                                                            .size(26.0)
+                                                            .strong()
+                                                            .color(Color32::from_rgb(232, 54, 54)),
+                                                    );
+                                                    ui.add_space(8.0);
+                                                    if ui
+                                                        .add(
+                                                            egui::Button::new(
+                                                                egui::RichText::new("Riprova dal PlayerStart")
+                                                                    .strong()
+                                                                    .color(Color32::WHITE),
+                                                            )
+                                                            .fill(Color32::from_rgb(168, 42, 42)),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        self.player_hp = 100.0;
+                                                        self.enter_pie_at_player_start();
+                                                    }
+                                                });
+                                            });
+                                    });
+                            }
+                        }
                     }
 
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)
@@ -612,12 +745,11 @@ impl EditorApp {
                             project_browser::ProjectLaunchAction::OpenProject(manifest) => {
                                 self.load_project(manifest);
                             }
+                            project_browser::ProjectLaunchAction::ExitEngine => {
+                                self.project_dirty = false;
+                                self.confirmed_exit = true;
+                            }
                         }
-                    }
-
-                    // Ctrl+S shortcut to save active project immediately
-                    if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) && !self.project_browser.open {
-                        self.save_current_project();
                     }
 
                     // 9. FLOATING SAVE / LOAD STATUS TOAST BANNER

@@ -239,8 +239,10 @@ pub(super) fn draw_bp_canvas(
         };
         let (in_pins, out_pins) = kind.pins();
         let rows = in_pins.len().max(out_pins.len()).max(1);
-        let node_w = 186.0 * zoom;
-        let node_h = (28.0 + rows as f32 * 21.0 + 6.0) * zoom;
+        let inline_badge = node_inline_summary(&kind);
+        let extra_h = if inline_badge.is_some() { 20.0 } else { 0.0 };
+        let node_w = 192.0 * zoom;
+        let node_h = (28.0 + rows as f32 * 21.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(pos), Vec2::new(node_w, node_h));
 
         let selected = state.selection == BpSelection::Node(nid);
@@ -269,6 +271,23 @@ pub(super) fn draw_bp_canvas(
             egui::FontId::proportional((11.5 * zoom).clamp(8.5, 16.0)),
             Color32::WHITE,
         );
+
+        // UE5-style inline value pill at bottom of node (shows selected Level, Key, Actor, Delay, Var, etc.!)
+        if let Some(ref badge) = inline_badge {
+            let pill_rect = Rect::from_min_max(
+                Pos2::new(nrect.left() + 7.0 * zoom, nrect.bottom() - 21.0 * zoom),
+                Pos2::new(nrect.right() - 7.0 * zoom, nrect.bottom() - 5.0 * zoom),
+            );
+            painter.rect_filled(pill_rect, 3.0 * zoom, Color32::from_rgba_unmultiplied(14, 17, 24, 220));
+            painter.rect_stroke(pill_rect, 3.0 * zoom, Stroke::new(1.0_f32, Color32::from_rgb(56, 66, 86)));
+            painter.text(
+                pill_rect.left_center() + Vec2::new(5.0 * zoom, 0.0),
+                egui::Align2::LEFT_CENTER,
+                badge,
+                egui::FontId::proportional((9.5 * zoom).clamp(7.5, 13.0)),
+                Color32::from_rgb(185, 220, 255),
+            );
+        }
 
         // Pin interactions FIRST (so dragging a pin takes priority over dragging the node body!)
         let mut pin_captured = false;
@@ -711,5 +730,78 @@ pub(super) fn draw_bp_canvas(
         } else {
             state.node_menu = Some(menu);
         }
+    }
+}
+
+/// Compact UE5-style inline value preview shown directly at the bottom of a Blueprint node card.
+fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
+    let trunc = |s: &str, max: usize| -> String {
+        if s.chars().count() > max {
+            format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>())
+        } else {
+            s.to_string()
+        }
+    };
+    match kind {
+        BlueprintNodeKind::OpenLevel { level_name } => Some(format!("🗺 {}", trunc(level_name, 20))),
+        BlueprintNodeKind::OpenLevelTravel { level_name, fade_s, .. } => {
+            Some(format!("🗺 {} ({:.1}s)", trunc(level_name, 14), fade_s))
+        }
+        BlueprintNodeKind::LoadStreamLevel { level_name, .. } => Some(format!("⬇ {}", trunc(level_name, 20))),
+        BlueprintNodeKind::UnloadStreamLevel { level_name } => Some(format!("⬆ {}", trunc(level_name, 20))),
+        BlueprintNodeKind::GetGameInstanceVar { key } => Some(format!("🌐 {}", trunc(key, 20))),
+        BlueprintNodeKind::SetGameInstanceVar { key, value } => {
+            Some(format!("🌐 {} = {}", trunc(key, 10), trunc(value, 8)))
+        }
+        BlueprintNodeKind::EventInputKey { key } => Some(format!("⌨ [{}]", trunc(key, 16))),
+        BlueprintNodeKind::EventOnOverlap { tag_filter } => {
+            let lbl = if tag_filter.trim().is_empty() { "Any Actor" } else { tag_filter.as_str() };
+            Some(format!("🎯 {}", trunc(lbl, 18)))
+        }
+        BlueprintNodeKind::EventTimer { timer_name, interval } => {
+            Some(format!("⏱ {} ({:.1}s)", trunc(timer_name, 10), interval))
+        }
+        BlueprintNodeKind::Delay { seconds } => Some(format!("⏱ {:.2}s", seconds)),
+        BlueprintNodeKind::PrintLog { message } => Some(format!("💬 \"{}\"", trunc(message, 18))),
+        BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name } => {
+            Some(format!("📌 {}", trunc(name, 20)))
+        }
+        BlueprintNodeKind::IncrementVar { name, delta } => {
+            Some(format!("📌 {} {:+.1}", trunc(name, 12), delta))
+        }
+        BlueprintNodeKind::ConstFloat(v) => Some(format!("{:.2}", v)),
+        BlueprintNodeKind::ConstInt(v) => Some(format!("{}", v)),
+        BlueprintNodeKind::ConstBool(b) => Some(if *b { "✓ true".into() } else { "✕ false".into() }),
+        BlueprintNodeKind::ConstString(s) => Some(format!("\"{}\"", trunc(s, 20))),
+        BlueprintNodeKind::SpawnEntity { name, mesh, .. } => {
+            Some(format!("✨ {} ({})", trunc(name, 10), trunc(mesh, 8)))
+        }
+        BlueprintNodeKind::DestroyEntity { entity_name }
+        | BlueprintNodeKind::GetActorLocation { entity_name }
+        | BlueprintNodeKind::MoveEntity { entity_name, .. }
+        | BlueprintNodeKind::SetEntityPosition { entity_name, .. }
+        | BlueprintNodeKind::RotateEntityYaw { entity_name, .. }
+        | BlueprintNodeKind::SetActorScale { entity_name, .. }
+        | BlueprintNodeKind::SetEntityActive { entity_name, .. }
+        | BlueprintNodeKind::AddPhysicsImpulse { entity_name, .. }
+        | BlueprintNodeKind::MoveNpcTo { entity_name, .. } => Some(format!("🎭 {}", trunc(entity_name, 20))),
+        BlueprintNodeKind::SetEntityMaterial { entity_name, material } => {
+            Some(format!("🎨 {} -> {}", trunc(entity_name, 9), trunc(material, 9)))
+        }
+        BlueprintNodeKind::ApplyDamage { target_name, amount } => {
+            Some(format!("💥 {} (-{:.0})", trunc(target_name, 11), amount))
+        }
+        BlueprintNodeKind::PlayAnimation { entity_name, state_name } => {
+            Some(format!("🦴 {}: {}", trunc(entity_name, 9), trunc(state_name, 9)))
+        }
+        BlueprintNodeKind::PlaySoundSurface { surface } => Some(format!("🔊 {}", trunc(surface, 18))),
+        BlueprintNodeKind::CastToClass { target_class, .. } => Some(format!("🔷 As {}", trunc(target_class, 16))),
+        BlueprintNodeKind::SaveGameSlot { slot_name } | BlueprintNodeKind::LoadGameSlot { slot_name } => {
+            Some(format!("💾 {}", trunc(slot_name, 18)))
+        }
+        BlueprintNodeKind::SetHudText { widget_name, text } => {
+            Some(format!("🖼 {}: {}", trunc(widget_name, 8), trunc(text, 10)))
+        }
+        _ => None,
     }
 }

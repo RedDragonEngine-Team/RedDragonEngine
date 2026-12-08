@@ -297,7 +297,7 @@ impl ClassRegistry {
         );
         player_ctrl.icon = "PC".into();
         player_ctrl.color = [215, 148, 52];
-        player_ctrl.placeable = true;
+        player_ctrl.placeable = false;
         player_ctrl.default_mesh = None;
         player_ctrl.properties = vec![
             PropertyDef::new("bShowMouseCursor", "Input", json!(false), "Display hardware cursor during PIE."),
@@ -314,7 +314,7 @@ impl ClassRegistry {
         );
         ai_ctrl.icon = "AI".into();
         ai_ctrl.color = [195, 95, 210];
-        ai_ctrl.placeable = true;
+        ai_ctrl.placeable = false;
         ai_ctrl.properties = vec![
             PropertyDef::new("SightRadius", "Perception", json!(18.0), "AI detection radius in meters."),
             PropertyDef::new("PatrolSpeed", "Navigation", json!(3.0), "Movement speed while patrolling."),
@@ -330,13 +330,64 @@ impl ClassRegistry {
         );
         game_mode.icon = "GM".into();
         game_mode.color = [210, 78, 78];
-        game_mode.placeable = true;
+        game_mode.placeable = false;
         game_mode.properties = vec![
             PropertyDef::new("DefaultPawnClass", "Classes", json!("Character"), "Default Pawn class spawned for players."),
             PropertyDef::new("PlayerControllerClass", "Classes", json!("PlayerController"), "Default PlayerController class."),
             PropertyDef::new("HUDClass", "Classes", json!("UserWidget"), "Default HUD widget class."),
+            PropertyDef::new("GameStateClass", "Classes", json!("Actor"), "Default GameState class."),
         ];
         reg.register(game_mode);
+
+        // 6b. APlayerStart (first-class UE5 PlayerStart actor class)
+        let mut player_start = ClassDef::new(
+            "PlayerStart",
+            Some("Actor"),
+            ClassCategory::Common,
+            "Indicates a world location and rotation where the player spawns when the level starts.",
+        );
+        player_start.icon = "PS".into();
+        player_start.color = [68, 178, 232];
+        player_start.placeable = true;
+        player_start.default_components = vec!["CapsuleComponent".into(), "ArrowComponent".into()];
+        player_start.properties = vec![
+            PropertyDef::new("PlayerStartTag", "PlayerStart", json!("Default"), "Optional tag to match specific spawn points."),
+            PropertyDef::new("bAutoSpawnPlayer", "PlayerStart", json!(true), "Automatically spawn the DefaultPawnClass here on BeginPlay."),
+        ];
+        reg.register(player_start);
+
+        // 6c. UGameInstance (Global Singleton persisting across all level transitions)
+        let mut game_instance = ClassDef::new(
+            "GameInstance",
+            Some("Object"),
+            ClassCategory::Common,
+            "Global Singleton persisting across all scenes/levels. Stores global variables of any type (Bool, Int, Float, String, Vec3, Struct, ObjectRef).",
+        );
+        game_instance.icon = "GI".into();
+        game_instance.color = [46, 184, 168];
+        game_instance.placeable = false;
+        game_instance.folder = "Blueprints".into();
+        game_instance.properties = vec![
+            PropertyDef::new("bPersistAcrossLevels", "Singleton", json!(true), "Keep all stored variables alive across OpenLevel transitions."),
+            PropertyDef::new("ActiveSaveSlot", "Persistence", json!("Slot_01"), "Active global save slot identifier."),
+        ];
+        reg.register(game_instance);
+
+        // 6d. UGameInstanceSubsystem (Modular Singleton Subsystems attached to Global GameInstance)
+        let mut gi_sub = ClassDef::new(
+            "GameInstanceSubsystem",
+            Some("Object"),
+            ClassCategory::Common,
+            "Modular singleton subsystem automatically created with the Global GameInstance (e.g., SaveSubsystem, QuestSubsystem, AudioSubsystem).",
+        );
+        gi_sub.icon = "GIS".into();
+        gi_sub.color = [72, 162, 224];
+        gi_sub.placeable = false;
+        gi_sub.folder = "Blueprints".into();
+        gi_sub.properties = vec![
+            PropertyDef::new("bAutoInitialize", "Subsystem", json!(true), "Initialize automatically when the Global GameInstance starts."),
+        ];
+        reg.register(gi_sub);
 
         // 7. Additional Placeable Actor Subclasses
         let mut sm_actor = ClassDef::new(
@@ -526,6 +577,9 @@ impl ClassRegistry {
             "Character",
             "PlayerController",
             "GameModeBase",
+            "PlayerStart",
+            "GameInstance",
+            "GameInstanceSubsystem",
             "ActorComponent",
             "SceneComponent",
         ];

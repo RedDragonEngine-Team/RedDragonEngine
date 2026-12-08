@@ -406,6 +406,13 @@ pub enum BlueprintNodeKind {
     SetZoneLightFlicker { light_name: String, speed: f32, amount: f32 },
     TriggerCameraCut { zone_id: String, fade_s: f32 },
 
+    // UE5 Level Travel (`OpenLevel`), Level Streaming & Global `GameInstance` Singleton Persistence
+    OpenLevelTravel { level_name: String, player_start_tag: String, fade_s: f32 },
+    LoadStreamLevel { level_name: String, make_visible: bool },
+    UnloadStreamLevel { level_name: String },
+    GetGameInstanceVar { key: String },
+    SetGameInstanceVar { key: String, value: String },
+
     // Decoupled Blueprint Interfaces (UE5 BPI) & Class Hierarchy Casting
     EventOnInterfaceMessage { interface_name: String, function_name: String },
     SendInterfaceMessage { interface_name: String, function_name: String, target_entity: String },

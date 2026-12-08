@@ -258,6 +258,7 @@ impl EditorApp {
                                     });
                             });
                             ui.separator();
+                            self.bp_state.project_content_dir = self.current_project.content_dir();
                             let mut lib = self.blueprints.write();
                             if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
                                 blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
@@ -309,6 +310,7 @@ impl EditorApp {
                                         .entry(wname.clone())
                                         .or_insert_with(|| Self::make_default_widget_graph(&wname));
                                     self.widget_bp_state.allow_viewport = false;
+                                    self.widget_bp_state.project_content_dir = self.current_project.content_dir();
                                     blueprint_editor::draw_blueprint_editor(
                                         ui,
                                         wgraph,
@@ -327,6 +329,14 @@ impl EditorApp {
                             );
                         }
                         DetachablePanel::Outliner => {
+                            let rename_id = egui::Id::new("ext_outliner_renaming_actor");
+                            let mut renaming: Option<(EntityId, String, bool)> = ui
+                                .ctx()
+                                .data_mut(|d| d.get_temp::<Option<(EntityId, String, bool)>>(rename_id))
+                                .flatten();
+                            let mut commit_rename: Option<(EntityId, String)> = None;
+                            let mut delete_id: Option<EntityId> = None;
+
                             let entities: Vec<(EntityId, String, bool, String)> = self
                                 .ctx
                                 .world
@@ -351,8 +361,43 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                        if ui.selectable_label(self.selected_entity == Some(id), &name).clicked() {
-                                            self.selected_entity = Some(id);
+                                        let is_renaming = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
+                                        if is_renaming {
+                                            if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
+                                                let ed = ui.text_edit_singleline(draft);
+                                                if *needs_focus {
+                                                    ed.request_focus();
+                                                    *needs_focus = false;
+                                                }
+                                                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                if esc {
+                                                    renaming = None;
+                                                } else if enter || ed.lost_focus() {
+                                                    let new_n = draft.trim().to_string();
+                                                    if !new_n.is_empty() && new_n != name {
+                                                        commit_rename = Some((id, new_n));
+                                                    }
+                                                    renaming = None;
+                                                }
+                                            }
+                                        } else {
+                                            let resp = ui.selectable_label(self.selected_entity == Some(id), &name);
+                                            if resp.clicked() {
+                                                self.selected_entity = Some(id);
+                                            }
+                                            resp.context_menu(|ui| {
+                                                self.selected_entity = Some(id);
+                                                if ui.button("✏ Rename (F2)").clicked() {
+                                                    renaming = Some((id, name.clone(), true));
+                                                    ui.close_menu();
+                                                }
+                                                ui.separator();
+                                                if ui.button("🗑 Delete").clicked() {
+                                                    delete_id = Some(id);
+                                                    ui.close_menu();
+                                                }
+                                            });
                                         }
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             ui.small(typ);
@@ -360,6 +405,20 @@ impl EditorApp {
                                     });
                                 }
                             });
+                            if let Some((rid, new_name)) = commit_rename {
+                                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                if let Some(ent) = self.ctx.world.write().get_mut(rid) {
+                                    ent.name = new_name;
+                                }
+                            }
+                            if let Some(del_id) = delete_id {
+                                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                self.ctx.world.write().despawn(del_id);
+                                if self.selected_entity == Some(del_id) {
+                                    self.selected_entity = None;
+                                }
+                            }
+                            ui.ctx().data_mut(|d| d.insert_temp(rename_id, renaming));
                         }
                         DetachablePanel::Details => {
                             if let Some(sel_id) = self.selected_entity {
@@ -624,8 +683,13 @@ impl ApplicationHandler for EditorApp {
 
         match event {
             WindowEvent::CloseRequested => {
-                self.plugins.unload_all(&self.ctx);
-                event_loop.exit();
+                self.refresh_project_dirty();
+                if self.project_dirty && !self.confirmed_exit {
+                    self.show_exit_save_dialog = true;
+                } else {
+                    self.plugins.unload_all(&self.ctx);
+                    event_loop.exit();
+                }
             }
             WindowEvent::Resized(size) => {
                 if let Some(r) = self.renderer.as_mut() {
@@ -1055,6 +1119,11 @@ impl ApplicationHandler for EditorApp {
                 };
 
                 let full_out = self.build_editor_ui(w, h, ppp);
+                if self.confirmed_exit {
+                    self.plugins.unload_all(&self.ctx);
+                    event_loop.exit();
+                    return;
+                }
                 let prims = self.egui_ctx.tessellate(full_out.shapes, ppp);
 
                 let vp = self.viewport_rect_logical;

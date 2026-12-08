@@ -80,7 +80,7 @@ impl MetaSoundParam {
     }
 }
 
-/// All 26 Modular MetaSound DSP Nodes.
+/// All 44 Modular MetaSound DSP Nodes (UE5-Grade Audio Synthesis & Middleware).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DspNodeKind {
     // --- Generators ---
@@ -89,31 +89,49 @@ pub enum DspNodeKind {
     SquareOsc { freq_hz: f32, duty: f32, gain: f32 },
     TriangleOsc { freq_hz: f32, gain: f32 },
     SuperSaw { freq_hz: f32, detune_cents: f32, voices: u8, gain: f32 },
+    SubOscillator { freq_hz: f32, octave_down: u8, gain: f32 },
     WhiteNoise { gain: f32, seed: u32 },
     PinkNoise { gain: f32, seed: u32 },
+    BrownNoise { gain: f32, seed: u32 },
     FmSynth { carrier_hz: f32, mod_hz: f32, mod_index: f32, gain: f32 },
+    KarplusStrong { freq_hz: f32, decay: f32, damping: f32, gain: f32 },
+    AdditiveBell { fundamental_hz: f32, inharmonicity: f32, decay_s: f32, gain: f32 },
     WavePlayer { sample_name: String, pitch_ratio: f32, looping: bool, gain: f32 },
 
-    // --- Envelopes & Modulation ---
+    // --- Triggers, Math & Modulation ---
     AdsrEnvelope { attack_s: f32, decay_s: f32, sustain: f32, release_s: f32 },
     Lfo { rate_hz: f32, depth: f32, center: f32 },
     PitchEnvelope { start_hz: f32, end_hz: f32, decay_s: f32, gain: f32 },
+    TriggerRepeat { rate_hz: f32, jitter: f32 },
+    RandomFloat { min: f32, max: f32, seed: u32 },
+    MidiToFreq { midi_note: f32 },
+    MapRange { in_min: f32, in_max: f32, out_min: f32, out_max: f32 },
 
-    // --- Filters (True 2-Pole Biquad) ---
+    // --- Filters & EQ ---
     BiquadLowPass { cutoff_hz: f32, q: f32 },
     BiquadHighPass { cutoff_hz: f32, q: f32 },
     BiquadBandPass { center_hz: f32, q: f32 },
+    LadderLowPass { cutoff_hz: f32, resonance: f32, drive: f32 },
+    ParametricEqBand { freq_hz: f32, q: f32, gain_db: f32 },
+    StateVariableFilter { cutoff_hz: f32, resonance: f32, mode: u8 },
     CombFilter { delay_ms: f32, feedback: f32, wet: f32 },
 
     // --- Time & Space FX ---
     StereoDelay { delay_l_ms: f32, delay_r_ms: f32, feedback: f32, wet: f32 },
+    PingPongDelay { delay_ms: f32, feedback: f32, wet: f32 },
     SchroederReverb { room_size: f32, damping: f32, wet: f32 },
     Chorus { rate_hz: f32, depth_ms: f32, wet: f32 },
+    Flanger { rate_hz: f32, depth_ms: f32, feedback: f32, wet: f32 },
+    Phaser { rate_hz: f32, depth: f32, wet: f32 },
+    StereoWidener { width: f32 },
 
     // --- Dynamics & Shaping ---
     SoftClipper { drive: f32, mix: f32 },
+    WaveFolder { drive: f32, symmetry: f32, mix: f32 },
     BitCrusher { bits: u8, downsample: u8 },
     Compressor { threshold_db: f32, ratio: f32, makeup_db: f32 },
+    Limiter { ceiling_db: f32, release_ms: f32 },
+    NoiseGate { threshold_db: f32, attenuation_db: f32 },
     RingModulator { freq_hz: f32, mix: f32 },
 
     // --- Routing & I/O ---
@@ -132,20 +150,41 @@ impl DspNodeKind {
             | Self::SquareOsc { .. }
             | Self::TriangleOsc { .. }
             | Self::SuperSaw { .. }
+            | Self::SubOscillator { .. }
             | Self::WhiteNoise { .. }
             | Self::PinkNoise { .. }
+            | Self::BrownNoise { .. }
             | Self::FmSynth { .. }
+            | Self::KarplusStrong { .. }
+            | Self::AdditiveBell { .. }
             | Self::WavePlayer { .. }
             | Self::PitchEnvelope { .. } => "Generator",
-            Self::AdsrEnvelope { .. } | Self::Lfo { .. } => "Envelope / Mod",
+            Self::AdsrEnvelope { .. }
+            | Self::Lfo { .. }
+            | Self::TriggerRepeat { .. }
+            | Self::RandomFloat { .. }
+            | Self::MidiToFreq { .. }
+            | Self::MapRange { .. } => "Envelope / Mod",
             Self::BiquadLowPass { .. }
             | Self::BiquadHighPass { .. }
             | Self::BiquadBandPass { .. }
+            | Self::LadderLowPass { .. }
+            | Self::ParametricEqBand { .. }
+            | Self::StateVariableFilter { .. }
             | Self::CombFilter { .. } => "Filter",
-            Self::StereoDelay { .. } | Self::SchroederReverb { .. } | Self::Chorus { .. } => "Time / Space FX",
+            Self::StereoDelay { .. }
+            | Self::PingPongDelay { .. }
+            | Self::SchroederReverb { .. }
+            | Self::Chorus { .. }
+            | Self::Flanger { .. }
+            | Self::Phaser { .. }
+            | Self::StereoWidener { .. } => "Time / Space FX",
             Self::SoftClipper { .. }
+            | Self::WaveFolder { .. }
             | Self::BitCrusher { .. }
             | Self::Compressor { .. }
+            | Self::Limiter { .. }
+            | Self::NoiseGate { .. }
             | Self::RingModulator { .. } => "Dynamics / FX",
             Self::AudioMixer { .. }
             | Self::StereoPanner { .. }
@@ -162,12 +201,16 @@ impl DspNodeKind {
             | Self::SawOsc { .. }
             | Self::SquareOsc { .. }
             | Self::TriangleOsc { .. }
-            | Self::SuperSaw { .. } => (
+            | Self::SuperSaw { .. }
+            | Self::SubOscillator { .. }
+            | Self::KarplusStrong { .. }
+            | Self::AdditiveBell { .. } => (
                 vec![SoundPinDef::new("freq", "Freq", Float)],
                 vec![SoundPinDef::new("out", "Audio", Audio)],
             ),
             Self::WhiteNoise { .. }
             | Self::PinkNoise { .. }
+            | Self::BrownNoise { .. }
             | Self::WavePlayer { .. }
             | Self::PitchEnvelope { .. } => (vec![], vec![SoundPinDef::new("out", "Audio", Audio)]),
             Self::FmSynth { .. } => (
@@ -177,22 +220,43 @@ impl DspNodeKind {
                 ],
                 vec![SoundPinDef::new("out", "Audio", Audio)],
             ),
-            Self::Lfo { .. } => (vec![], vec![SoundPinDef::new("value", "Mod", Float)]),
+            Self::Lfo { .. } | Self::RandomFloat { .. } => (vec![], vec![SoundPinDef::new("value", "Value", Float)]),
+            Self::TriggerRepeat { .. } => (vec![], vec![SoundPinDef::new("value", "Pulse", Trigger)]),
+            Self::MidiToFreq { .. } => (
+                vec![SoundPinDef::new("note", "MIDI Note", Float)],
+                vec![SoundPinDef::new("value", "Freq Hz", Float)],
+            ),
+            Self::MapRange { .. } => (
+                vec![SoundPinDef::new("in", "Value", Float)],
+                vec![SoundPinDef::new("value", "Mapped", Float)],
+            ),
             Self::ParamInput { .. } => (vec![], vec![SoundPinDef::new("value", "Value", Float)]),
             Self::AdsrEnvelope { .. }
             | Self::CombFilter { .. }
             | Self::StereoDelay { .. }
+            | Self::PingPongDelay { .. }
             | Self::SchroederReverb { .. }
             | Self::Chorus { .. }
+            | Self::Flanger { .. }
+            | Self::Phaser { .. }
+            | Self::StereoWidener { .. }
             | Self::SoftClipper { .. }
+            | Self::WaveFolder { .. }
             | Self::BitCrusher { .. }
             | Self::Compressor { .. }
+            | Self::Limiter { .. }
+            | Self::NoiseGate { .. }
             | Self::RingModulator { .. }
             | Self::StereoPanner { .. } => (
                 vec![SoundPinDef::new("in", "Audio In", Audio)],
                 vec![SoundPinDef::new("out", "Audio Out", Audio)],
             ),
-            Self::BiquadLowPass { .. } | Self::BiquadHighPass { .. } | Self::BiquadBandPass { .. } => (
+            Self::BiquadLowPass { .. }
+            | Self::BiquadHighPass { .. }
+            | Self::BiquadBandPass { .. }
+            | Self::LadderLowPass { .. }
+            | Self::ParametricEqBand { .. }
+            | Self::StateVariableFilter { .. } => (
                 vec![
                     SoundPinDef::new("in", "Audio In", Audio),
                     SoundPinDef::new("cutoff", "Cutoff", Float),

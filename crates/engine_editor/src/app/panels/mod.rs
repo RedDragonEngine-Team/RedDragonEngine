@@ -4,10 +4,14 @@
 //! - `side_panels`     : Place Actors, World Outliner & Details Inspector
 //! - `viewport_overlay`: 3D Viewport Pills, Gizmos, Corner Axes, Project Browser & Toast Banner
 
-mod abp_editor;
 pub(crate) mod ai_agents_hub;
+pub(crate) mod animation;
+pub(crate) mod asset_creation_dialog;
 mod bottom_drawer;
+mod cb_windows;
+mod content_context_menu;
 pub(crate) mod engine_settings_window;
+pub(crate) mod levels_streaming_panel;
 pub(crate) mod niagara;
 mod plugins_window;
 mod prerendered_inspector;

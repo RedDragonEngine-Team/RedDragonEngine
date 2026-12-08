@@ -442,6 +442,343 @@ impl MetaSoundPatch {
                     }
                     audio_out.insert(nid, (l, r));
                 }
+                DspNodeKind::SubOscillator { freq_hz, octave_down, gain } => {
+                    let f_mod = self.incoming_float(nid, "freq", &float_out);
+                    let div = (1u32 << (*octave_down).clamp(1, 3)) as f32;
+                    let mut out = vec![0.0; total];
+                    let mut phase = 0.0_f32;
+                    for (i, s) in out.iter_mut().enumerate() {
+                        let f = f_mod.as_ref().map(|m| m[i].max(1.0)).unwrap_or(*freq_hz) / div;
+                        phase = (phase + f / sr) % 1.0;
+                        let sine = (phase * TAU).sin();
+                        let tri = 1.0 - 4.0 * (phase - 0.5).abs();
+                        *s = (sine * 0.72 + tri * 0.28) * *gain;
+                    }
+                    audio_out.insert(nid, (out.clone(), out));
+                }
+                DspNodeKind::BrownNoise { gain, seed } => {
+                    let mut state = (*seed).max(1);
+                    let mut last = 0.0_f32;
+                    let mut out = vec![0.0; total];
+                    for s in out.iter_mut() {
+                        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                        let w = (state as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                        last = (last + 0.02 * w) / 1.02;
+                        *s = (last * 3.5 * *gain).clamp(-1.0, 1.0);
+                    }
+                    audio_out.insert(nid, (out.clone(), out));
+                }
+                DspNodeKind::KarplusStrong { freq_hz, decay, damping, gain } => {
+                    let f_init = self
+                        .incoming_float(nid, "freq", &float_out)
+                        .and_then(|v| v.first().copied())
+                        .unwrap_or(*freq_hz)
+                        .clamp(25.0, sr * 0.25);
+                    let n = ((sr / f_init).round() as usize).clamp(8, (sr as usize / 20).max(16));
+                    let mut delay = vec![0.0_f32; n];
+                    let mut state = 0x5EED_1337u32;
+                    for d in delay.iter_mut() {
+                        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                        *d = (state as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                    }
+                    let dec = decay.clamp(0.85, 0.9995);
+                    let damp = damping.clamp(0.0, 0.95);
+                    let mut out = vec![0.0; total];
+                    let mut idx = 0usize;
+                    for s in out.iter_mut() {
+                        let cur = delay[idx];
+                        let next = delay[(idx + 1) % n];
+                        *s = cur * *gain;
+                        delay[idx] = dec * ((1.0 - damp) * cur + damp * next);
+                        idx = (idx + 1) % n;
+                    }
+                    audio_out.insert(nid, (out.clone(), out));
+                }
+                DspNodeKind::AdditiveBell { fundamental_hz, inharmonicity, decay_s, gain } => {
+                    let f_mod = self.incoming_float(nid, "freq", &float_out);
+                    let base_ratios: [f32; 7] = [1.0, 2.0, 2.4, 3.0, 4.2, 5.4, 6.8];
+                    let amps: [f32; 7] = [1.0, 0.65, 0.55, 0.40, 0.28, 0.18, 0.12];
+                    let dec = decay_s.max(0.05);
+                    let inh = inharmonicity.clamp(0.0, 1.5);
+                    let mut phases = [0.0_f32; 7];
+                    let mut out = vec![0.0; total];
+                    for (i, s) in out.iter_mut().enumerate() {
+                        let t = i as f32 / sr;
+                        let f0 = f_mod.as_ref().map(|m| m[i].max(20.0)).unwrap_or(*fundamental_hz);
+                        let mut acc = 0.0_f32;
+                        for k in 0..7 {
+                            let ratio = base_ratios[k] * (1.0 + inh * (k as f32) * 0.06);
+                            let fk = (f0 * ratio).min(sr * 0.45);
+                            phases[k] = (phases[k] + fk * TAU / sr) % TAU;
+                            let env = (-t * (1.0 + k as f32 * 0.55) / dec).exp();
+                            acc += phases[k].sin() * amps[k] * env;
+                        }
+                        *s = (acc * 0.35 * *gain).clamp(-1.0, 1.0);
+                    }
+                    audio_out.insert(nid, (out.clone(), out));
+                }
+                DspNodeKind::TriggerRepeat { rate_hz, jitter } => {
+                    let rate = rate_hz.clamp(0.1, 64.0);
+                    let base_period = (sr / rate).max(1.0);
+                    let jit = jitter.clamp(0.0, 0.9);
+                    let mut out = vec![0.0; total];
+                    let mut state = 0xA5A5_1234u32;
+                    let mut next_trig = 0.0_f32;
+                    for (i, s) in out.iter_mut().enumerate() {
+                        if i as f32 >= next_trig {
+                            *s = 1.0;
+                            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                            let rnd = (state as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                            next_trig += (base_period * (1.0 + rnd * jit)).max(1.0);
+                        }
+                    }
+                    float_out.insert(nid, out);
+                }
+                DspNodeKind::RandomFloat { min, max, seed } => {
+                    let state = (*seed).wrapping_mul(1664525).wrapping_add(1013904223);
+                    let t = state as f32 / u32::MAX as f32;
+                    let val = *min + (*max - *min) * t;
+                    float_out.insert(nid, vec![val; total]);
+                }
+                DspNodeKind::MidiToFreq { midi_note } => {
+                    let n_in = self.incoming_float(nid, "note", &float_out);
+                    let out: Vec<f32> = (0..total)
+                        .map(|i| {
+                            let n = n_in.as_ref().map(|v| v[i]).unwrap_or(*midi_note);
+                            440.0 * 2.0_f32.powf((n - 69.0) / 12.0)
+                        })
+                        .collect();
+                    float_out.insert(nid, out);
+                }
+                DspNodeKind::MapRange { in_min, in_max, out_min, out_max } => {
+                    let src = self.incoming_float(nid, "in", &float_out);
+                    let span = in_max - in_min;
+                    let out: Vec<f32> = (0..total)
+                        .map(|i| {
+                            let x = src.as_ref().map(|v| v[i]).unwrap_or(*in_min);
+                            let t = if span.abs() < 1e-6 { 0.0 } else { ((x - in_min) / span).clamp(0.0, 1.0) };
+                            out_min + (out_max - out_min) * t
+                        })
+                        .collect();
+                    float_out.insert(nid, out);
+                }
+                DspNodeKind::LadderLowPass { cutoff_hz, resonance, drive } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let c_mod = self.incoming_float(nid, "cutoff", &float_out);
+                    let res = resonance.clamp(0.0, 3.8);
+                    let drv = drive.clamp(0.5, 8.0);
+                    let (mut sl, mut sr_st) = ([0.0_f32; 4], [0.0_f32; 4]);
+                    for i in 0..total {
+                        let fc = c_mod.as_ref().map(|v| v[i]).unwrap_or(*cutoff_hz).clamp(25.0, sr * 0.42);
+                        let g = (PI * fc / sr).tan().clamp(0.001, 0.99);
+                        let g_norm = g / (1.0 + g);
+                        // Left channel 4-pole ladder
+                        let xl = (l[i] * drv - res * sl[3]).tanh();
+                        sl[0] += g_norm * (xl - sl[0]);
+                        sl[1] += g_norm * (sl[0] - sl[1]);
+                        sl[2] += g_norm * (sl[1] - sl[2]);
+                        sl[3] += g_norm * (sl[2] - sl[3]);
+                        l[i] = sl[3].clamp(-1.0, 1.0);
+                        // Right channel 4-pole ladder
+                        let xr = (r[i] * drv - res * sr_st[3]).tanh();
+                        sr_st[0] += g_norm * (xr - sr_st[0]);
+                        sr_st[1] += g_norm * (sr_st[0] - sr_st[1]);
+                        sr_st[2] += g_norm * (sr_st[1] - sr_st[2]);
+                        sr_st[3] += g_norm * (sr_st[2] - sr_st[3]);
+                        r[i] = sr_st[3].clamp(-1.0, 1.0);
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
+                DspNodeKind::ParametricEqBand { freq_hz, q, gain_db } => {
+                    let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let fc = self
+                        .incoming_float(nid, "cutoff", &float_out)
+                        .and_then(|v| v.first().copied())
+                        .unwrap_or(*freq_hz)
+                        .clamp(25.0, sr * 0.45);
+                    let qv = q.clamp(0.2, 18.0);
+                    let a = 10.0_f32.powf(gain_db.clamp(-24.0, 24.0) / 40.0);
+                    let w0 = TAU * fc / sr;
+                    let alpha = w0.sin() / (2.0 * qv);
+                    let cos_w0 = w0.cos();
+                    let b0 = 1.0 + alpha * a;
+                    let b1 = -2.0 * cos_w0;
+                    let b2 = 1.0 - alpha * a;
+                    let a0 = 1.0 + alpha / a;
+                    let a1 = -2.0 * cos_w0;
+                    let a2 = 1.0 - alpha / a;
+                    let run_peq = |input: &[f32]| -> Vec<f32> {
+                        let mut out = vec![0.0; input.len()];
+                        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+                        for (i, &x0) in input.iter().enumerate() {
+                            let y0 = (b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+                            x2 = x1;
+                            x1 = x0;
+                            y2 = y1;
+                            y1 = y0;
+                            out[i] = y0.clamp(-1.5, 1.5);
+                        }
+                        out
+                    };
+                    audio_out.insert(nid, (run_peq(&l), run_peq(&r)));
+                }
+                DspNodeKind::StateVariableFilter { cutoff_hz, resonance, mode } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let c_mod = self.incoming_float(nid, "cutoff", &float_out);
+                    let damp = (1.0 - resonance.clamp(0.0, 0.96)).max(0.04) * 2.0;
+                    let (mut lp_l, mut bp_l) = (0.0_f32, 0.0_f32);
+                    let (mut lp_r, mut bp_r) = (0.0_f32, 0.0_f32);
+                    for i in 0..total {
+                        let fc = c_mod.as_ref().map(|v| v[i]).unwrap_or(*cutoff_hz).clamp(25.0, sr * 0.24);
+                        let f = (2.0 * (PI * fc / sr).sin()).clamp(0.001, 0.95);
+                        let hp_l = l[i] - lp_l - damp * bp_l;
+                        bp_l = (bp_l + f * hp_l).clamp(-4.0, 4.0);
+                        lp_l = (lp_l + f * bp_l).clamp(-4.0, 4.0);
+                        let hp_r = r[i] - lp_r - damp * bp_r;
+                        bp_r = (bp_r + f * hp_r).clamp(-4.0, 4.0);
+                        lp_r = (lp_r + f * bp_r).clamp(-4.0, 4.0);
+                        l[i] = match mode % 4 {
+                            0 => lp_l,
+                            1 => hp_l,
+                            2 => bp_l,
+                            _ => lp_l + hp_l,
+                        }
+                        .clamp(-1.0, 1.0);
+                        r[i] = match mode % 4 {
+                            0 => lp_r,
+                            1 => hp_r,
+                            2 => bp_r,
+                            _ => lp_r + hp_r,
+                        }
+                        .clamp(-1.0, 1.0);
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
+                DspNodeKind::PingPongDelay { delay_ms, feedback, wet } => {
+                    let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let d = ((delay_ms * 0.001 * sr) as usize).clamp(1, sample_rate as usize * 2);
+                    let fb = feedback.clamp(0.0, 0.92);
+                    let w = wet.clamp(0.0, 1.0);
+                    let (mut buf_l, mut buf_r) = (vec![0.0_f32; d], vec![0.0_f32; d]);
+                    let (mut ol, mut or) = (vec![0.0; total], vec![0.0; total]);
+                    let mut idx = 0usize;
+                    for i in 0..total {
+                        let dl = buf_l[idx];
+                        let dr = buf_r[idx];
+                        let mono_in = 0.5 * (l[i] + r[i]);
+                        buf_l[idx] = (mono_in + dr * fb).clamp(-2.0, 2.0);
+                        buf_r[idx] = (dl * fb).clamp(-2.0, 2.0);
+                        ol[i] = l[i] * (1.0 - w) + dl * w;
+                        or[i] = r[i] * (1.0 - w) + dr * w;
+                        idx = (idx + 1) % d;
+                    }
+                    audio_out.insert(nid, (ol, or));
+                }
+                DspNodeKind::Flanger { rate_hz, depth_ms, feedback, wet } => {
+                    let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let fb = feedback.clamp(-0.85, 0.85);
+                    let w = wet.clamp(0.0, 1.0);
+                    let max_d = ((depth_ms.clamp(0.2, 12.0) * 0.001 * sr) as usize + 64).max(64);
+                    let run_flanger = |input: &[f32], phase_off: f32| -> Vec<f32> {
+                        let mut ring = vec![0.0_f32; max_d];
+                        let mut out = vec![0.0; input.len()];
+                        let mut write = 0usize;
+                        for (i, &x) in input.iter().enumerate() {
+                            let lfo = 0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
+                            let d_samps = (0.5 + lfo * depth_ms.clamp(0.2, 12.0)) * 0.001 * sr;
+                            let read_f = (write as f32 - d_samps).rem_euclid(max_d as f32);
+                            let r0 = read_f as usize % max_d;
+                            let r1 = (r0 + 1) % max_d;
+                            let frac = read_f - r0 as f32;
+                            let delayed = ring[r0] * (1.0 - frac) + ring[r1] * frac;
+                            ring[write] = (x + delayed * fb).clamp(-2.0, 2.0);
+                            out[i] = (x * (1.0 - w) + (x + delayed) * 0.5 * w).clamp(-1.0, 1.0);
+                            write = (write + 1) % max_d;
+                        }
+                        out
+                    };
+                    audio_out.insert(nid, (run_flanger(&l, 0.0), run_flanger(&r, PI * 0.5)));
+                }
+                DspNodeKind::Phaser { rate_hz, depth, wet } => {
+                    let (l, r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let dep = depth.clamp(0.05, 1.0);
+                    let w = wet.clamp(0.0, 1.0);
+                    let run_phaser = |input: &[f32], phase_off: f32| -> Vec<f32> {
+                        let mut out = vec![0.0; input.len()];
+                        let mut ap = [0.0_f32; 4];
+                        let mut prev = [0.0_f32; 4];
+                        for (i, &x) in input.iter().enumerate() {
+                            let lfo = 0.5 + 0.5 * (*rate_hz * TAU * i as f32 / sr + phase_off).sin();
+                            let freq = 220.0 + lfo * dep * 3400.0;
+                            let t = (PI * freq / sr).tan();
+                            let a1 = (1.0 - t) / (1.0 + t);
+                            let mut y = x;
+                            for s in 0..4 {
+                                let yn = a1 * (y - ap[s]) + prev[s];
+                                prev[s] = y;
+                                ap[s] = yn;
+                                y = yn;
+                            }
+                            out[i] = (x * (1.0 - w) + (x + y) * 0.5 * w).clamp(-1.0, 1.0);
+                        }
+                        out
+                    };
+                    audio_out.insert(nid, (run_phaser(&l, 0.0), run_phaser(&r, PI * 0.5)));
+                }
+                DspNodeKind::StereoWidener { width } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let w = width.clamp(0.0, 2.5);
+                    for i in 0..total {
+                        let mid = 0.5 * (l[i] + r[i]);
+                        let side = 0.5 * (l[i] - r[i]) * w;
+                        l[i] = (mid + side).clamp(-1.0, 1.0);
+                        r[i] = (mid - side).clamp(-1.0, 1.0);
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
+                DspNodeKind::WaveFolder { drive, symmetry, mix } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let drv = drive.clamp(0.5, 16.0);
+                    let sym = symmetry.clamp(-0.5, 0.5);
+                    let m = mix.clamp(0.0, 1.0);
+                    for i in 0..total {
+                        let fl = ((l[i] * drv + sym) * PI * 0.5).sin();
+                        let fr = ((r[i] * drv + sym) * PI * 0.5).sin();
+                        l[i] = l[i] * (1.0 - m) + fl * m;
+                        r[i] = r[i] * (1.0 - m) + fr * m;
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
+                DspNodeKind::Limiter { ceiling_db, release_ms } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let ceil = 10.0_f32.powf(ceiling_db.clamp(-24.0, 0.0) / 20.0);
+                    let rel_coeff = (-1.0 / ((release_ms.clamp(5.0, 500.0) * 0.001) * sr)).exp();
+                    let mut gain = 1.0_f32;
+                    for i in 0..total {
+                        let peak = l[i].abs().max(r[i].abs());
+                        let target = if peak > ceil { ceil / peak } else { 1.0 };
+                        gain = if target < gain { target } else { rel_coeff * gain + (1.0 - rel_coeff) * target };
+                        l[i] = (l[i] * gain).clamp(-ceil, ceil);
+                        r[i] = (r[i] * gain).clamp(-ceil, ceil);
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
+                DspNodeKind::NoiseGate { threshold_db, attenuation_db } => {
+                    let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
+                    let thresh = 10.0_f32.powf(threshold_db.clamp(-80.0, 0.0) / 20.0);
+                    let floor_g = 10.0_f32.powf(attenuation_db.clamp(-80.0, 0.0) / 20.0);
+                    let mut env = 0.0_f32;
+                    let mut gate_g = 1.0_f32;
+                    for i in 0..total {
+                        let level = l[i].abs().max(r[i].abs());
+                        env = if level > env { env * 0.85 + level * 0.15 } else { env * 0.996 + level * 0.004 };
+                        let target = if env >= thresh { 1.0 } else { floor_g };
+                        gate_g = gate_g * 0.98 + target * 0.02;
+                        l[i] *= gate_g;
+                        r[i] *= gate_g;
+                    }
+                    audio_out.insert(nid, (l, r));
+                }
                 DspNodeKind::AudioOutput { master_gain } => {
                     let (mut l, mut r) = self.incoming_audio(nid, "in", total, &audio_out);
                     for i in 0..total {

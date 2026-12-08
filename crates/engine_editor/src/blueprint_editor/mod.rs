@@ -90,6 +90,8 @@ pub struct BlueprintEditorState {
     pub find_query: String,
     /// When `false` (e.g. UMG Widget Blueprints), the 3D Viewport tab is hidden and disabled.
     pub allow_viewport: bool,
+    /// Active project's `Content/` directory so Blueprint Details pickers list only this project's maps & assets.
+    pub project_content_dir: std::path::PathBuf,
     /// Per-Blueprint Editor Undo/Redo history (`Ctrl+Z` / `Ctrl+Y`).
     pub undo_stack: Vec<BlueprintGraph>,
     pub redo_stack: Vec<BlueprintGraph>,
@@ -120,6 +122,7 @@ impl Default for BlueprintEditorState {
             show_minimap: true,
             find_query: String::new(),
             allow_viewport: true,
+            project_content_dir: std::path::PathBuf::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
         }

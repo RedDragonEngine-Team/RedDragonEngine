@@ -3,8 +3,7 @@
 use crate::{import_dialog, project_browser, EditorApp};
 use engine_core::material::PhysicalSurfaceType;
 use engine_core::project::ProjectManifest;
-use engine_core::world::{Entity, LightComponent, Transform, World};
-use engine_gameplay::camera::{CameraKeyframe, CutsceneTimeline};
+use engine_core::world::{Entity, Transform, World};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::particles::NiagaraSystem;
 use engine_render::view_mode::RenderSettings;
@@ -17,6 +16,48 @@ use engine_world::geo_lidar::{
 use engine_core::mesh::MeshData;
 use glam::{Quat, Vec3};
 use std::time::Instant;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedEditorState {
+    camera_pos: [f32; 3],
+    camera_target: [f32; 3],
+    selected_folder: String,
+    #[serde(default)]
+    niagara_emitters: Vec<engine_render::particles::ParticleEmitterConfig>,
+}
+
+/// Crash-safe atomic file write (writes to `<path>.tmp` then atomically renames over `<path>`).
+fn write_atomic_str(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, content)?;
+    if std::fs::rename(&tmp, path).is_err() {
+        // Windows fallback if destination is briefly locked
+        std::fs::copy(&tmp, path)?;
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    if !src.exists() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let p = entry.path();
+        let target = dst.join(entry.file_name());
+        if p.is_dir() {
+            copy_dir_recursive(&p, &target)?;
+        } else if p.is_file() {
+            std::fs::copy(&p, &target)?;
+        }
+    }
+    Ok(())
+}
 
 pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh: MeshData, entity_name: &str) {
     let mesh_name = mesh.name.clone();
@@ -197,6 +238,7 @@ impl EditorApp {
             bp_lib.enabled.clear();
         }
         self.active_blueprint_name.clear();
+        self.active_level_path = None;
         self.ui_widgets.clear();
         self.widget_graphs.clear();
         self.active_widget_name.clear();
@@ -224,34 +266,178 @@ impl EditorApp {
         self.apply_engine_settings_live();
         self.content_folders.clear();
         self.selected_folder = "All Content".into();
+        *self.ctx.game_instance.write() = engine_core::game_instance::GlobalGameInstance::default();
+        *self.ctx.level_streaming.write() = engine_core::level_streaming::LevelStreamingManager::default();
     }
 
-    /// Saves the ENTIRE active project to `projects/<Name>/` (Manifest, Scene, Classes, Blueprints, UI Widgets, Materials).
+    /// Computes a lightweight deterministic fingerprint of all project assets & world state
+    /// so any created/edited/deleted actor, Blueprint, Material, Widget, Folder, MetaSound, or VFX
+    /// automatically marks the project as unsaved (`project_dirty = true`).
+    pub(crate) fn compute_project_fingerprint(&self) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let mut h = DefaultHasher::new();
+        {
+            let world = self.ctx.world.read();
+            world.level_name.hash(&mut h);
+            world.entities.len().hash(&mut h);
+            for (id, e) in &world.entities {
+                id.hash(&mut h);
+                e.name.hash(&mut h);
+                ((e.transform.position.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.position.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.position.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.scale.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.x * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.y * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.z * 1000.0) as i64).hash(&mut h);
+                ((e.transform.rotation.w * 1000.0) as i64).hash(&mut h);
+                e.material.hash(&mut h);
+                e.mesh.hash(&mut h);
+                e.tags.len().hash(&mut h);
+                e.class_name.hash(&mut h);
+                e.active.hash(&mut h);
+            }
+        }
+        {
+            let cls = self.ctx.classes.read();
+            cls.classes.len().hash(&mut h);
+            cls.interfaces.len().hash(&mut h);
+        }
+        {
+            let bp = self.blueprints.read();
+            bp.graphs.len().hash(&mut h);
+            let mut bp_names: Vec<&String> = bp.graphs.keys().collect();
+            bp_names.sort();
+            for name in bp_names {
+                if let Some(g) = bp.graphs.get(name) {
+                    name.hash(&mut h);
+                    g.nodes.len().hash(&mut h);
+                    g.links.len().hash(&mut h);
+                    g.variables.len().hash(&mut h);
+                    g.functions.len().hash(&mut h);
+                    g.macros.len().hash(&mut h);
+                }
+            }
+        }
+        self.ctx.materials.read().list().len().hash(&mut h);
+        self.ui_widgets.len().hash(&mut h);
+        for (name, tree) in &self.ui_widgets {
+            name.hash(&mut h);
+            tree.widgets.len().hash(&mut h);
+        }
+        self.content_folders.len().hash(&mut h);
+        for f in &self.content_folders {
+            f.hash(&mut h);
+        }
+        self.metasound_state.graph.patches.len().hash(&mut h);
+        for p in &self.metasound_state.graph.patches {
+            p.name.hash(&mut h);
+            p.nodes.len().hash(&mut h);
+            p.links.len().hash(&mut h);
+            p.params.len().hash(&mut h);
+        }
+        self.niagara.emitters.len().hash(&mut h);
+        self.bt_editor.trees.len().hash(&mut h);
+        h.finish().max(1)
+    }
+
+    pub(crate) fn mark_project_clean(&mut self) {
+        self.saved_fingerprint = self.compute_project_fingerprint();
+        self.project_dirty = false;
+    }
+
+    pub(crate) fn refresh_project_dirty(&mut self) {
+        if self.pie_active {
+            return;
+        }
+        let cur = self.compute_project_fingerprint();
+        if self.saved_fingerprint == 0 {
+            self.saved_fingerprint = cur;
+            self.project_dirty = false;
+        } else if cur != self.saved_fingerprint {
+            self.project_dirty = true;
+        }
+    }
+
+    /// Saves the ENTIRE active project to `projects/<Name>/` atomically with rolling backups,
+    /// full editor state (camera, folder, Niagara VFX), Blueprints, UI Widgets, Materials, MetaSound & Settings.
     pub(crate) fn save_current_project(&mut self) {
+        let t0 = std::time::Instant::now();
         self.current_project.level_name = self.ctx.world.read().level_name.clone();
         if let Err(e) = self.current_project.init_on_disk() {
             self.show_toast(format!("Errore salvataggio: {}", e));
             return;
         }
         let saved = self.current_project.saved_dir();
-        let save_res = self.ctx.world.read().save_to_file(&self.current_project.scene_path());
-        if let Err(e) = save_res {
-            self.show_toast(format!("Errore salvataggio scena: {}", e));
-            return;
-        }
-        if let Ok(cls_json) = serde_json::to_string_pretty(&*self.ctx.classes.read()) {
-            let _ = std::fs::write(self.current_project.classes_path(), cls_json);
+        let scene_path = self.current_project.scene_path();
+
+        // 1. Rolling Backup (keep last 5 snapshots in Saved/Backups/ before overwriting)
+        if scene_path.exists() {
+            let backup_dir = saved.join("Backups");
+            let _ = std::fs::create_dir_all(&backup_dir);
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let bk_path = backup_dir.join(format!("main_{}.scene.json", ts));
+            let _ = std::fs::copy(&scene_path, &bk_path);
+            if let Ok(entries) = std::fs::read_dir(&backup_dir) {
+                let mut bks: Vec<std::path::PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file())
+                    .collect();
+                bks.sort();
+                while bks.len() > 5 {
+                    if let Some(oldest) = bks.first().cloned() {
+                        let _ = std::fs::remove_file(oldest);
+                        bks.remove(0);
+                    }
+                }
+            }
         }
 
-        // Cleanly rewrite Saved/blueprints, Saved/ui, Saved/materials so deleted assets don't linger
+        // 2. Crash-safe atomic save of active World scene
+        let (scene_json_res, entity_count) = {
+            let world = self.ctx.world.read();
+            (serde_json::to_string_pretty(&*world), world.entities.len())
+        };
+        match scene_json_res {
+            Ok(json) => {
+                if let Err(e) = write_atomic_str(&scene_path, &json) {
+                    self.show_toast(format!("Errore salvataggio scena: {}", e));
+                    return;
+                }
+                // Also persist directly into the active `.scene.json` inside `Content/` so map edits NEVER vanish!
+                self.persist_active_level_json(&json);
+            }
+            Err(e) => {
+                self.show_toast(format!("Errore serializzazione scena: {}", e));
+                return;
+            }
+        }
+
+        if let Ok(cls_json) = serde_json::to_string_pretty(&*self.ctx.classes.read()) {
+            let _ = write_atomic_str(&self.current_project.classes_path(), &cls_json);
+        }
+
+        // 3. Cleanly rewrite Saved/blueprints, Saved/ui, Saved/materials atomically
         let bp_dir = saved.join("blueprints");
         let _ = std::fs::remove_dir_all(&bp_dir);
         let _ = std::fs::create_dir_all(&bp_dir);
-        for (name, g) in &self.blueprints.read().graphs {
-            if let Ok(txt) = serde_json::to_string_pretty(g) {
-                let _ = std::fs::write(bp_dir.join(format!("{}.bp.json", name)), txt);
+        let bp_count = {
+            let bp = self.blueprints.read();
+            for (name, g) in &bp.graphs {
+                if let Ok(txt) = serde_json::to_string_pretty(g) {
+                    let _ = write_atomic_str(&bp_dir.join(format!("{}.bp.json", name)), &txt);
+                }
             }
-        }
+            bp.graphs.len()
+        };
 
         let ui_dir = saved.join("ui");
         let _ = std::fs::remove_dir_all(&ui_dir);
@@ -261,52 +447,133 @@ impl EditorApp {
         }
         for (name, wg) in &self.widget_graphs {
             if let Ok(txt) = serde_json::to_string_pretty(wg) {
-                let _ = std::fs::write(ui_dir.join(format!("{}.wbp.bp.json", name)), txt);
+                let _ = write_atomic_str(&ui_dir.join(format!("{}.wbp.bp.json", name)), &txt);
             }
         }
 
         let mat_dir = saved.join("materials");
         let _ = std::fs::remove_dir_all(&mat_dir);
         let _ = std::fs::create_dir_all(&mat_dir);
-        for m in self.ctx.materials.read().list() {
-            if let Ok(txt) = serde_json::to_string_pretty(m) {
-                let _ = std::fs::write(mat_dir.join(format!("{}.mat.json", m.name)), txt);
+        let mat_count = {
+            let mats = self.ctx.materials.read();
+            let list = mats.list();
+            for m in &list {
+                if let Ok(txt) = serde_json::to_string_pretty(m) {
+                    let _ = write_atomic_str(&mat_dir.join(format!("{}.mat.json", m.name)), &txt);
+                }
             }
-        }
+            list.len()
+        };
 
         // Physics material interactions are project data and live in Content, where users can edit them.
         let physics_assets = self.current_project.content_dir().join("Physics");
         if std::fs::create_dir_all(&physics_assets).is_ok() {
             if let Ok(txt) = self.physics.material_interactions.to_json() {
-                let _ = std::fs::write(physics_assets.join("MaterialInteractions.json"), txt);
+                let _ = write_atomic_str(&physics_assets.join("MaterialInteractions.json"), &txt);
             }
         }
 
-        // Persist MetaSound Audio Middleware patches
+        // 4. Persist MetaSound Audio Middleware patches
         if let Ok(txt) = serde_json::to_string_pretty(&self.metasound_state.graph.patches) {
-            let _ = std::fs::write(saved.join("metasound_patches.json"), txt);
+            let _ = write_atomic_str(&saved.join("metasound_patches.json"), &txt);
         }
 
-        // Persist Behavior Tree Assets (`Saved/behavior_trees/*.bt.json`)
+        // 5. Persist Behavior Tree Assets (`Saved/behavior_trees/*.bt.json`)
         let bt_dir = saved.join("behavior_trees");
         let _ = std::fs::create_dir_all(&bt_dir);
         for (name, tree) in &self.bt_editor.trees {
             if let Ok(txt) = serde_json::to_string_pretty(tree) {
-                let _ = std::fs::write(bt_dir.join(format!("{}.bt.json", name)), txt);
+                let _ = write_atomic_str(&bt_dir.join(format!("{}.bt.json", name)), &txt);
             }
         }
 
-        // Persist Engine & Project Settings (`Saved/engine_settings.json`)
+        // 6. Persist Engine & Project Settings (`Saved/engine_settings.json`)
         let _ = self.engine_settings.save_to_file(&saved.join("engine_settings.json"));
+        // 6b. Persist Global GameInstance Singleton & Level Streaming configuration
+        let _ = self.ctx.game_instance.read().save_to_file(&saved.join("global_game_instance.json"));
+        let _ = self.ctx.level_streaming.read().save_to_file(&saved.join("level_streaming.json"));
+
+        // 7. Persist Editor Workspace State (Camera, Active Folder, Niagara VFX Emitters)
+        let ed_state = PersistedEditorState {
+            camera_pos: self.camera.position.to_array(),
+            camera_target: self.camera.target.to_array(),
+            selected_folder: self.selected_folder.clone(),
+            niagara_emitters: self.niagara.emitters.iter().map(|(cfg, _, _)| cfg.clone()).collect(),
+        };
+        if let Ok(txt) = serde_json::to_string_pretty(&ed_state) {
+            let _ = write_atomic_str(&saved.join("editor_state.json"), &txt);
+        }
 
         if let Err(e) = self.current_project.save_manifest() {
             self.show_toast(format!("Errore manifest: {}", e));
             return;
         }
         self.project_browser.refresh_existing();
-        let abs = std::fs::canonicalize(self.current_project.project_dir())
-            .unwrap_or_else(|_| self.current_project.project_dir());
-        self.show_toast(format!("✓ Progetto '{}' salvato in {}", self.current_project.name, abs.display()));
+        self.mark_project_clean();
+        let ms = t0.elapsed().as_millis();
+        self.show_toast(format!(
+            "✓ Salvato '{}' in {} ms ({} attori · {} BP · {} mat · backup OK)",
+            self.current_project.name, ms, entity_count, bp_count, mat_count
+        ));
+    }
+
+    /// Saves a lightweight crash-recovery autosave snapshot into `Saved/Autosave/autosave.scene.json`.
+    pub(crate) fn run_background_autosave(&mut self) {
+        let autosave_path = self.current_project.saved_dir().join("Autosave").join("autosave.scene.json");
+        let json_res = serde_json::to_string_pretty(&*self.ctx.world.read());
+        if let Ok(json) = json_res {
+            if write_atomic_str(&autosave_path, &json).is_ok() {
+                self.ctx.logger.info("AutoSave", format!("Autosaved snapshot -> {}", autosave_path.display()));
+                self.show_toast("⟳ Auto-Save completato (Saved/Autosave/autosave.scene.json)");
+            }
+        }
+    }
+
+    /// Restores the most recent rolling backup from `Saved/Backups/` into the active World (undoable).
+    pub(crate) fn restore_latest_backup(&mut self) {
+        let backup_dir = self.current_project.saved_dir().join("Backups");
+        let Ok(entries) = std::fs::read_dir(&backup_dir) else {
+            self.show_toast("Nessun backup trovato in Saved/Backups/");
+            return;
+        };
+        let mut bks: Vec<std::path::PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        bks.sort();
+        let Some(latest) = bks.last() else {
+            self.show_toast("Nessun backup trovato in Saved/Backups/");
+            return;
+        };
+        match engine_core::world::World::load_from_file(latest) {
+            Ok(world) => {
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                *self.ctx.world.write() = world;
+                self.selected_entity = None;
+                let fname = latest.file_name().and_then(|s| s.to_str()).unwrap_or("backup");
+                self.show_toast(format!("✓ Ripristinato backup '{}'", fname));
+            }
+            Err(e) => self.show_toast(format!("✗ Errore ripristino backup: {}", e)),
+        }
+    }
+
+    /// Clones and saves the entire active project (Content/ + Saved/ + live state) under a new name.
+    pub(crate) fn save_project_as(&mut self, new_name: &str) {
+        let clean_name = engine_core::project::sanitize_name(new_name);
+        if clean_name.is_empty() {
+            return;
+        }
+        let old_content = self.current_project.content_dir();
+        let mut next_manifest = self.current_project.clone();
+        next_manifest.name = clean_name.clone();
+        next_manifest.custom_root_dir = None;
+        let _ = next_manifest.init_on_disk();
+        let _ = copy_dir_recursive(&old_content, &next_manifest.content_dir());
+        self.project_name = clean_name;
+        self.current_project = next_manifest;
+        self.content_folders = self.current_project.list_content_folders();
+        self.save_current_project();
     }
 
     /// Reloads a saved project completely from `projects/<Name>/` with full isolation.
@@ -358,6 +625,13 @@ impl EditorApp {
                 }
             }
         }
+        // Track the active `.scene.json` file inside this project's `Content/` (if present)
+        let active_lvl_name = self.ctx.world.read().level_name.clone();
+        self.active_level_path = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+            &manifest.content_dir(),
+            &active_lvl_name,
+        )
+        .filter(|p| p.starts_with(manifest.content_dir()));
         let floor_id = self.ctx.world.read().entities.values()
             .find(|e| e.name.contains("Floor"))
             .map(|e| e.id);
@@ -452,95 +726,7 @@ impl EditorApp {
         }
 
         // 5b. Re-hydrate Procedural / External Asset Meshes referenced by the loaded Scene
-        let (has_sponza, has_remy, sponza_root_id) = {
-            let w = self.ctx.world.read();
-            let sponza_root = w.find_by_name("Sponza_Atrium").map(|e| e.id);
-            let sponza_any = manifest.template == "BenchmarkSponza"
-                || sponza_root.is_some()
-                || w.entities.values().any(|e| e.mesh.as_deref().map(|m| m.starts_with("Sponza_")).unwrap_or(false));
-            let remy_any = w.find_by_name("Remy_Player").is_some();
-            (sponza_any, remy_any, sponza_root)
-        };
-
-        if has_sponza {
-            let sponza_obj = Self::resolve_sponza_dir().join("sponza.obj");
-            if let Ok((merged, sponza_mats)) = crate::templates::benchmark_sponza::load_sponza_cached(&sponza_obj) {
-                {
-                    let mut mats = self.ctx.materials.write();
-                    for m in &sponza_mats {
-                        if mats.get(&m.name).is_none() {
-                            mats.insert(m.clone());
-                        }
-                    }
-                }
-                {
-                    let mut meshes = self.ctx.meshes.write();
-                    let mut reg = self.ctx.asset_registry.write();
-                    for md in merged {
-                        reg.register_mesh(md.name.clone(), md.clone(), false);
-                        meshes.insert(md.name.clone(), md);
-                    }
-                }
-                if let Some(sid) = sponza_root_id {
-                    self.physics.add_body(
-                        sid,
-                        Vec3::new(0.0, -0.5, 0.0),
-                        Quat::IDENTITY,
-                        &RigidBodyDesc {
-                            kind: BodyKind::Static,
-                            shape: ColliderShapeDesc::Box { half_extents: [25.0, 0.5, 16.0] },
-                            ..Default::default()
-                        },
-                    );
-                }
-                if let Some(r) = self.renderer.as_mut() {
-                    r.settings.sun_direction = Vec3::new(0.48, 0.74, 0.46).normalize();
-                    r.settings.sun_intensity = 2.8;
-                    r.settings.gi_intensity = 0.82;
-                    r.settings.gi_ao_strength = 0.85;
-                    r.settings.bloom_intensity = 0.22;
-                    r.gi.point_lights = vec![
-                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, -1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(-4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                        engine_render::gi::PointLight { position: Vec3::new(4.8, 2.2, 1.6), color: [1.0, 0.80, 0.58], intensity: 2.0, radius: 7.0 },
-                    ];
-                }
-                // Ensure Sponza Light Actors exist in Outliner (also upgrades older saved Sponza projects!)
-                let has_lights = self.ctx.world.read().entities.values().any(|e| e.light.is_some());
-                if !has_lights {
-                    let sun_rot = Quat::from_euler(glam::EulerRot::YXZ, 0.62, -0.84, 0.0);
-                    self.spawn_light_actor("DirectionalLight_Sun", Vec3::new(0.0, 14.0, 0.0), sun_rot, LightComponent::directional());
-                    self.spawn_light_actor("SkyLight_Atmosphere", Vec3::new(0.0, 16.0, 0.0), Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.82));
-                    for (i, pos) in [
-                        Vec3::new(-4.8, 2.2, -1.6),
-                        Vec3::new(4.8, 2.2, -1.6),
-                        Vec3::new(-4.8, 2.2, 1.6),
-                        Vec3::new(4.8, 2.2, 1.6),
-                    ]
-                    .iter()
-                    .enumerate()
-                    {
-                        self.spawn_light_actor(
-                            &format!("PointLight_Torch_{}", i + 1),
-                            *pos,
-                            Quat::IDENTITY,
-                            LightComponent::point([1.0, 0.80, 0.58], 2.0, 7.0),
-                        );
-                    }
-                }
-                self.camera.position = Vec3::new(-9.5, 2.8, 0.2);
-                self.camera.target = Vec3::new(2.0, 3.2, 0.0);
-                self.sequencer = CutsceneTimeline::new("Sponza_Benchmark_Flythrough", 12.0);
-                self.sequencer.looping = true;
-                self.sequencer.camera_track = vec![
-                    CameraKeyframe { time: 0.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 4.0, position: Vec3::new(0.0, 2.2, 2.6), target: Vec3::new(6.0, 4.2, -1.5), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 8.0, position: Vec3::new(9.5, 6.2, -1.8), target: Vec3::new(-4.0, 2.8, 0.5), fov_degrees: 62.0 },
-                    CameraKeyframe { time: 12.0, position: Vec3::new(-10.5, 2.4, 0.0), target: Vec3::new(4.0, 3.0, 0.0), fov_degrees: 62.0 },
-                ];
-            }
-        }
+        let has_remy = self.ctx.world.read().find_by_name("Remy_Player").is_some();
 
         if has_remy {
             let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig(&self.ctx);
@@ -699,10 +885,28 @@ impl EditorApp {
                     }
                 }
             }
-            if manifest.template != "FirstPerson"
-                && !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter")
-            {
-                self.install_third_person_character_blueprint();
+            match manifest.template.as_str() {
+                "ThirdPerson" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter") {
+                        self.install_third_person_full_blueprints();
+                    }
+                }
+                "FirstPerson" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_FirstPersonCharacter") {
+                        self.install_first_person_full_blueprints();
+                    }
+                }
+                "SurvivalHorror" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_HorrorSurvivor") {
+                        self.install_survival_horror_full_blueprints();
+                    }
+                }
+                "StarterBase" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_StarterCharacter") {
+                        self.install_starter_base_blueprints();
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -1265,6 +1469,16 @@ impl EditorApp {
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present
+        if let Some(gi) = engine_core::game_instance::GlobalGameInstance::load_from_file(
+            &manifest.saved_dir().join("global_game_instance.json"),
+        ) {
+            *self.ctx.game_instance.write() = gi;
+        }
+        if let Some(ls) = engine_core::level_streaming::LevelStreamingManager::load_from_file(
+            &manifest.saved_dir().join("level_streaming.json"),
+        ) {
+            *self.ctx.level_streaming.write() = ls;
+        }
         let ms_path = manifest.saved_dir().join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
@@ -1322,9 +1536,28 @@ impl EditorApp {
         }
         self.apply_engine_settings_live();
 
-        // 6. Load real dynamic Content/ folders from disk
+        // 6. Load real dynamic Content/ folders from disk & restore persisted Editor Workspace State
         self.content_folders = manifest.list_content_folders();
         self.selected_folder = "All Content".into();
+        let ed_state_path = manifest.saved_dir().join("editor_state.json");
+        if let Ok(txt) = std::fs::read_to_string(&ed_state_path) {
+            if let Ok(st) = serde_json::from_str::<PersistedEditorState>(&txt) {
+                self.camera.position = glam::Vec3::from_array(st.camera_pos);
+                self.camera.target = glam::Vec3::from_array(st.camera_target);
+                if st.selected_folder == "All Content"
+                    || self.content_folders.iter().any(|f| f == &st.selected_folder)
+                {
+                    self.selected_folder = st.selected_folder;
+                }
+                if !st.niagara_emitters.is_empty() {
+                    self.niagara.emitters.clear();
+                    for cfg in st.niagara_emitters {
+                        self.niagara.add_emitter(cfg);
+                    }
+                }
+            }
+        }
+        self.mark_project_clean();
         self.show_toast(format!("✓ Progetto '{}' caricato!", manifest.name));
     }
 
@@ -1354,9 +1587,125 @@ impl EditorApp {
             };
         }
         crate::templates::apply_modular_template(self, template);
+        // Persist the initial template map as a real `.scene.json` inside this project's `Content/<Template>/Maps/`
+        {
+            let maps_sub = match template {
+                project_browser::ProjectTemplate::FirstPerson => "FirstPerson/Maps",
+                project_browser::ProjectTemplate::ThirdPerson => "ThirdPerson/Maps",
+                project_browser::ProjectTemplate::SurvivalHorror => "SurvivalHorror/Maps",
+                project_browser::ProjectTemplate::StarterBase => "StarterBase/Maps",
+                project_browser::ProjectTemplate::Blank => "Blank/Maps",
+            };
+            let maps_dir = self.current_project.content_dir().join(maps_sub);
+            let _ = std::fs::create_dir_all(&maps_dir);
+            let lvl_name = self.ctx.world.read().level_name.clone();
+            let safe_lvl: String = lvl_name
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                .collect();
+            let init_map_path = maps_dir.join(format!("{}.scene.json", if safe_lvl.is_empty() { "MainLevel" } else { &safe_lvl }));
+            if let Ok(json) = serde_json::to_string_pretty(&*self.ctx.world.read()) {
+                let _ = write_atomic_str(&init_map_path, &json);
+                self.active_level_path = Some(init_map_path);
+            }
+        }
         self.content_folders = self.current_project.list_content_folders();
         self.selected_folder = "All Content".into();
         self.save_current_project();
+    }
+
+    /// Writes the serialized active World JSON into `self.active_level_path` (strictly inside `Content/`).
+    pub(crate) fn persist_active_level_json(&mut self, json: &str) {
+        let content_dir = self.current_project.content_dir();
+        if self.active_level_path.is_none() {
+            let lvl_name = self.ctx.world.read().level_name.clone();
+            self.active_level_path = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+                &content_dir,
+                &lvl_name,
+            )
+            .filter(|p| p.starts_with(&content_dir));
+        }
+        if let Some(ref lp) = self.active_level_path {
+            if lp.starts_with(&content_dir) {
+                if let Some(parent) = lp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = write_atomic_str(lp, json);
+            }
+        }
+    }
+
+    /// Saves the currently open level into its `.scene.json` file (if tracked in `Content/`) before switching maps.
+    pub(crate) fn save_active_level_file(&mut self) {
+        let json_opt = {
+            let world = self.ctx.world.read();
+            serde_json::to_string_pretty(&*world).ok()
+        };
+        if let Some(json) = json_opt {
+            self.persist_active_level_json(&json);
+        }
+    }
+
+    /// Safely opens a `.scene.json` level that belongs STRICTLY to the active project's `Content/`.
+    /// Auto-saves the previously open level first so user edits NEVER disappear when switching maps.
+    pub(crate) fn open_project_level(&mut self, level_path: &std::path::Path) {
+        let content_dir = self.current_project.content_dir();
+        let in_project = match (std::fs::canonicalize(&content_dir), std::fs::canonicalize(level_path)) {
+            (Ok(c_root), Ok(c_lvl)) => c_lvl.starts_with(&c_root),
+            _ => level_path.starts_with(&content_dir),
+        };
+        if !in_project {
+            self.show_toast("✗ Bloccato: impossibile aprire un livello di un altro progetto/template.");
+            return;
+        }
+        // Auto-save current level edits before switching to another map
+        if self.active_level_path.as_deref() != Some(level_path) {
+            self.save_active_level_file();
+        }
+        match World::load_from_file(level_path) {
+            Ok(loaded) => {
+                let display_name = loaded.level_name.clone();
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                *self.ctx.world.write() = loaded;
+                self.active_level_path = Some(level_path.to_path_buf());
+                self.current_project.level_name = display_name.clone();
+                self.selected_entity = None;
+                self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+
+                // Ensure static floor collider exists in the newly opened map
+                let floor_info = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .find(|e| e.name.to_ascii_lowercase().contains("floor"))
+                    .map(|e| (e.id, e.transform.position, e.transform.scale));
+                if let Some((fid, fpos, fscale)) = floor_info {
+                    self.physics.add_body(
+                        fid,
+                        fpos,
+                        Quat::IDENTITY,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Static,
+                            shape: ColliderShapeDesc::Box {
+                                half_extents: [
+                                    (fscale.x * 0.5).max(20.0),
+                                    (fscale.y * 0.5).max(0.25),
+                                    (fscale.z * 0.5).max(20.0),
+                                ],
+                            },
+                            ..Default::default()
+                        },
+                    );
+                }
+
+                self.show_toast(format!("✓ Caricato livello '{}'", display_name));
+            }
+            Err(e) => {
+                self.show_toast(format!("✗ Errore caricamento livello: {}", e));
+            }
+        }
     }
 
 

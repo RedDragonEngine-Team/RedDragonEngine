@@ -450,6 +450,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Pre-Rendered & Fixed Camera", "Set Shadow-Catcher Opacity", BlueprintNodeKind::SetShadowCatcherOpacity { opacity: 0.80 }),
         ("Pre-Rendered & Fixed Camera", "Set Zone Light Flicker (Lantern/Fire)", BlueprintNodeKind::SetZoneLightFlicker { light_name: "PointLight_Lantern".into(), speed: 6.5, amount: 0.16 }),
         ("Pre-Rendered & Fixed Camera", "Trigger Fixed Camera Cut", BlueprintNodeKind::TriggerCameraCut { zone_id: "cam02_fireplace".into(), fade_s: 0.0 }),
+        ("Level & Streaming", "Open Level (Map Travel)", BlueprintNodeKind::OpenLevelTravel { level_name: "L_Floor2".into(), player_start_tag: "Default".into(), fade_s: 0.6 }),
+        ("Level & Streaming", "Load Stream Level", BlueprintNodeKind::LoadStreamLevel { level_name: "SL_Courtyard".into(), make_visible: true }),
+        ("Level & Streaming", "Unload Stream Level", BlueprintNodeKind::UnloadStreamLevel { level_name: "SL_Courtyard".into() }),
+        ("Game Instance (Global)", "Get GameInstance Variable", BlueprintNodeKind::GetGameInstanceVar { key: "PlayerScore".into() }),
+        ("Game Instance (Global)", "Set GameInstance Variable", BlueprintNodeKind::SetGameInstanceVar { key: "PlayerScore".into(), value: "100".into() }),
         // === BLUEPRINT INTERFACES (UE5 BPI) & CLASS HIERARCHY ===
         ("Interfaces & Class Casting", "Event On Interface Message (BPI)", BlueprintNodeKind::EventOnInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into() }),
         ("Interfaces & Class Casting", "Send Interface Message (Decoupled)", BlueprintNodeKind::SendInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into(), target_entity: "Locked_Mansion_Door".into() }),
@@ -680,6 +685,11 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetShadowCatcherOpacity { .. } => "Regola l'intensità (0.0–1.0) delle ombre dinamiche 3D proiettate sul pavimento 2D prerenderizzato.",
         SetZoneLightFlicker { .. } => "Imposta velocità e intensità del tremolio dinamico di una luce della zona (lanterna a olio, camino, candele).",
         TriggerCameraCut { .. } => "Forza uno stacco di telecamera immediato (o con dissolvenza) verso una specifica zona/inquadratura fissa.",
+        OpenLevelTravel { .. } => "Esegue il cambio mappa verso un altro livello .scene.json mantenendo intatte tutte le variabili del Global GameInstance.",
+        LoadStreamLevel { .. } => "Carica dinamicamente un Sub-Level in streaming senza interrompere il livello persistente.",
+        UnloadStreamLevel { .. } => "Scarica un Sub-Level in streaming rimuovendo solo le sue entità dal mondo.",
+        GetGameInstanceVar { .. } => "Legge una variabile persistente globale dal Singleton GameInstance (valida in tutte le scene).",
+        SetGameInstanceVar { .. } => "Scrive una variabile persistente globale nel Singleton GameInstance (sopravvive ai cambi mappa).",
         // Blueprint Interfaces (BPI) & Class Hierarchy
         EventOnInterfaceMessage { .. } => "Evento interfaccia UE5 (BPI): si attiva quando qualsiasi altro Blueprint invia questo messaggio senza dipendenze dirette.",
         SendInterfaceMessage { .. } => "Invia un messaggio Blueprint Interface (es. BPI_Interactable::OnInteract) a un Actor target senza fare Cast né creare dipendenze.",

@@ -57,12 +57,14 @@ impl EditorApp {
     }
 
     /// Installs reusable First-Person template Blueprint Actors (`BP_TargetPillar`, `BP_PickupItem`).
+    #[allow(dead_code)]
     pub(crate) fn install_first_person_blueprint_actors(&mut self) {
         self.install_bp_target_pillar();
         self.install_bp_pickup_item();
     }
 
     /// Installs reusable Third-Person / StarterBase Blueprint Actors (`BP_JumpPad`, `BP_PickupItem`).
+    #[allow(dead_code)]
     pub(crate) fn install_third_person_blueprint_actors(&mut self) {
         self.install_bp_jump_pad();
         self.install_bp_pickup_item();

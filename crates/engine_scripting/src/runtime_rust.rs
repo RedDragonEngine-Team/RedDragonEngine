@@ -274,6 +274,7 @@ impl BlueprintGraph {
                     .cloned()
                     .unwrap_or_else(|| json!("cam01_entry")),
             ),
+            GetGameInstanceVar { key } => ctx.game_instance.read().get_var(key).cloned().or(Some(json!(null))),
             IsPlayerInCameraZone { zone_id } => {
                 let target = self.eval_string_input(src_id, "zone_id", ctx);
                 let expected = if target.is_empty() { zone_id.as_str() } else { target.as_str() };
@@ -658,6 +659,47 @@ impl BlueprintGraph {
                     &self.name,
                     &json!({ "zone_id": zid, "fade_s": fade_s }),
                 );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            OpenLevelTravel { level_name, player_start_tag, fade_s } => {
+                let l_in = self.eval_string_input(id, "level_name", ctx);
+                let mut target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                if target.trim().is_empty() || target.trim() == "L_Floor2" {
+                    if let Some(title) = self.nodes.get(&id).map(|n| n.title.trim().to_string()) {
+                        let low = title.to_ascii_lowercase();
+                        if !title.is_empty()
+                            && !low.starts_with("open level")
+                            && low != "openlevel"
+                            && low != "openleveltravel"
+                        {
+                            target = title;
+                        }
+                    }
+                }
+                ctx.logger.info(
+                    "Blueprint",
+                    format!("[{}] OpenLevelTravel -> '{}' (PlayerStart='{}', fade={:.2}s)", self.name, target, player_start_tag, fade_s),
+                );
+                ctx.level_streaming.write().request_open_level(target, player_start_tag.clone(), *fade_s);
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            LoadStreamLevel { level_name, make_visible } => {
+                let l_in = self.eval_string_input(id, "level_name", ctx);
+                let target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                ctx.level_streaming.write().request_load_stream(target, *make_visible);
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            UnloadStreamLevel { level_name } => {
+                let l_in = self.eval_string_input(id, "level_name", ctx);
+                let target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                ctx.level_streaming.write().request_unload_stream(target);
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetGameInstanceVar { key, value } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .unwrap_or_else(|| serde_json::from_str(value).unwrap_or_else(|_| json!(value)));
+                ctx.game_instance.write().set_var(key.clone(), v);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             // Decoupled UE5 Blueprint Interface Message Dispatch!
