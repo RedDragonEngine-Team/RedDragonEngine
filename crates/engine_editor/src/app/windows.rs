@@ -26,8 +26,9 @@ impl EditorApp {
                 let prefab = self.vehicle_editor.prefab.clone();
                 let mesh = crate::vehicle_editor::build_prefab_chassis_mesh(&prefab);
                 let pbr = self.vehicle_editor.prefab.paint.evaluate_pbr(0.8);
-                let mesh_key = format!("SM_{}_Runtime_LOD0", prefab.base.id);
-                let mat_key = format!("MI_Paint_{}", self.vehicle_editor.prefab.base.id);
+                let entity = Entity::new(format!("BP_{}", prefab.base.id));
+                let mesh_key = format!("SM_VehicleRuntime_{}", entity.id);
+                let mat_key = format!("MI_VehiclePaint_{}", entity.id);
                 let mut mat = engine_core::material::Material::preset(&mat_key, PhysicalSurfaceType::Metal);
                 mat.base_color = pbr.base_color;
                 mat.metallic = pbr.metallic;
@@ -41,7 +42,7 @@ impl EditorApp {
                 let spawn_pos = self.camera.position + cam_fwd * 6.5;
                 let ground_pos = Vec3::new(spawn_pos.x, 0.0, spawn_pos.z);
                 let eid = self.ctx.world.write().spawn(
-                    Entity::new(format!("BP_{}", self.vehicle_editor.prefab.base.id))
+                    entity
                         .with_class("VehicleActor")
                         .with_transform(Transform::from_xyz(ground_pos.x, ground_pos.y, ground_pos.z))
                         .with_mesh(&mesh_key, &mat_key)
