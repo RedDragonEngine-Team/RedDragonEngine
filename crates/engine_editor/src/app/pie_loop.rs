@@ -324,6 +324,14 @@ impl EditorApp {
                         if contact.is_some() && contact != self.action_rpg.previous_vehicle_contact {
                             self.action_rpg.active_vehicle_damage.apply_impact(impact_speed_mps);
                             self.action_rpg.vehicle_hud.integrity_norm = self.action_rpg.active_vehicle_damage.body_health;
+                            let surface = contact
+                                .and_then(|id| self.ctx.world.read().get(id).and_then(|e| e.material.clone()))
+                                .and_then(|name| self.ctx.materials.read().get(&name).map(|m| m.physical.surface_type))
+                                .unwrap_or(engine_core::material::PhysicalSurfaceType::Metal);
+                            self.audio_mixer.play_surface_impact_scaled(surface, impact_speed_mps / 22.0);
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(
+                                (impact_speed_mps * 0.006).clamp(0.025, 0.16),
+                            );
                             if let Ok(value) = serde_json::to_value(&self.action_rpg.active_vehicle_damage) {
                                 if let Some(vehicle) = self.ctx.world.write().get_mut(vid) {
                                     vehicle.components.insert("VehicleDamageState".into(), value);
