@@ -4,10 +4,11 @@
 
 mod canvas;
 mod gallery;
+mod palette;
 pub use canvas::render_ui_tree_overlay;
 use canvas::draw_wysiwyg_canvas;
 mod widgets;
-use widgets::{draw_anchor_picker_grid, draw_hierarchy_node, palette_item};
+use widgets::{draw_anchor_picker_grid, draw_hierarchy_node};
 
 use crate::theme;
 use egui::{Color32, Pos2, Rect, Rounding, Vec2};
@@ -120,18 +121,38 @@ pub(super) fn widget_badge(kind: &WidgetKind) -> (&'static str, Color32) {
         WidgetKind::HorizontalBox { .. } => ("HBox", theme::UE5_ASSET_PROP),
         WidgetKind::VerticalBox { .. } => ("VBox", theme::UE5_ASSET_PROP),
         WidgetKind::GridPanel { .. } => ("Grid", theme::UE5_ASSET_PROP),
+        WidgetKind::ScrollBox { .. } => ("Scr", Color32::from_rgb(102, 186, 224)),
+        WidgetKind::Overlay => ("Ovl", Color32::from_rgb(162, 132, 224)),
+        WidgetKind::Border { .. } => ("Brd", Color32::from_rgb(142, 168, 204)),
+        WidgetKind::ScaleBox { .. } => ("Scl", Color32::from_rgb(138, 178, 132)),
+        WidgetKind::SizeBox { .. } => ("Siz", Color32::from_rgb(138, 178, 132)),
+        WidgetKind::WrapBox { .. } => ("Wrp", theme::UE5_ASSET_PROP),
+        WidgetKind::WidgetSwitcher { .. } => ("Swi", Color32::from_rgb(218, 146, 78)),
+        WidgetKind::BackgroundBlur { .. } => ("Blr", Color32::from_rgb(142, 206, 238)),
         WidgetKind::Panel { .. } => ("Pnl", Color32::from_rgb(130, 150, 180)),
         WidgetKind::Window { .. } => ("Win", theme::UE5_ASSET_BP),
         WidgetKind::Modal { .. } => ("Mdl", theme::UE5_ASSET_UI),
         WidgetKind::Button { .. } => ("Btn", theme::UE5_PLAY_GREEN),
         WidgetKind::Text { .. } => ("Txt", Color32::from_rgb(220, 220, 225)),
+        WidgetKind::RichText { .. } => ("RTx", Color32::from_rgb(242, 212, 132)),
         WidgetKind::TextInput { .. } => ("Inp", theme::UE5_ASSET_MESH),
+        WidgetKind::SpinBox { .. } => ("Num", Color32::from_rgb(138, 198, 245)),
         WidgetKind::ComboBox { .. } => ("Cmb", theme::UE5_ASSET_MESH),
         WidgetKind::ProgressBar { .. } => ("Bar", theme::UE5_ASSET_MAT),
         WidgetKind::RadialGauge { .. } => ("Rad", theme::UE5_ASSET_MAT),
         WidgetKind::Slider { .. } => ("Sld", theme::UE5_ASSET_MESH),
         WidgetKind::Checkbox { .. } => ("Chk", theme::UE5_ASSET_MESH),
+        WidgetKind::ToggleSwitch { .. } => ("Swt", Color32::from_rgb(76, 214, 148)),
+        WidgetKind::KeybindButton { .. } => ("Key", Color32::from_rgb(235, 168, 72)),
+        WidgetKind::CircularThrobber { .. } => ("Spn", Color32::from_rgb(122, 198, 248)),
+        WidgetKind::ListView { .. } => ("Lst", Color32::from_rgb(112, 188, 224)),
+        WidgetKind::TabBar { .. } => ("Tab", Color32::from_rgb(218, 162, 72)),
         WidgetKind::Slot { .. } => ("Slt", theme::UE5_ASSET_MAP),
+        WidgetKind::ActionHotbar { .. } => ("Hot", Color32::from_rgb(235, 148, 56)),
+        WidgetKind::Minimap { .. } => ("Map", Color32::from_rgb(82, 206, 152)),
+        WidgetKind::Crosshair { .. } => ("Aim", Color32::from_rgb(235, 92, 92)),
+        WidgetKind::CompassBar { .. } => ("Cmp", Color32::from_rgb(238, 198, 72)),
+        WidgetKind::NotificationToast { .. } => ("Tst", Color32::from_rgb(138, 192, 245)),
         WidgetKind::Image { .. } => ("Img", theme::UE5_ASSET_AUDIO),
         WidgetKind::Divider { .. } => ("Div", Color32::from_rgb(150, 155, 165)),
         WidgetKind::Spacer => ("Spc", Color32::from_rgb(110, 115, 125)),
@@ -148,6 +169,14 @@ pub(super) fn is_container(kind: &WidgetKind) -> bool {
             | WidgetKind::HorizontalBox { .. }
             | WidgetKind::VerticalBox { .. }
             | WidgetKind::GridPanel { .. }
+            | WidgetKind::ScrollBox { .. }
+            | WidgetKind::Overlay
+            | WidgetKind::Border { .. }
+            | WidgetKind::ScaleBox { .. }
+            | WidgetKind::SizeBox { .. }
+            | WidgetKind::WrapBox { .. }
+            | WidgetKind::WidgetSwitcher { .. }
+            | WidgetKind::BackgroundBlur { .. }
             | WidgetKind::Panel { .. }
             | WidgetKind::Window { .. }
             | WidgetKind::Modal { .. }
@@ -497,111 +526,27 @@ pub fn draw_ui_designer_window(
                     [left_w - 4.0, 20.0],
                     egui::TextEdit::singleline(&mut state.palette_search).hint_text("Search Palette..."),
                 );
-                let q = state.palette_search.trim().to_lowercase();
-                let palette_h = body_h * 0.45;
-
-                let mut spawn_widget: Option<Widget> = None;
-                let mut spawn_inv_modal = false;
-
-                egui::ScrollArea::vertical()
-                    .id_salt("umg_palette_scroll")
-                    .max_height(palette_h)
-                    .show(ui, |ui| {
-                        let show_cat = |name: &str| q.is_empty() || name.to_lowercase().contains(&q);
-
-                        egui::CollapsingHeader::new("Common").default_open(true).show(ui, |ui| {
-                            if show_cat("Button") && palette_item(ui, "Btn", theme::UE5_PLAY_GREEN, "Button") {
-                                spawn_widget = Some(Widget::new("Button", WidgetKind::Button { label: "Action".into(), on_click_hook: "ui.custom_click".into() }, UiRect { x: 40.0, y: 120.0, width: 150.0, height: 34.0 }).with_z(20));
-                            }
-                            if show_cat("Text") && palette_item(ui, "Txt", Color32::LIGHT_GRAY, "Text Block") {
-                                spawn_widget = Some(Widget::new("TextBlock", WidgetKind::Text { content: "OBJECTIVE: Explore".into(), font_size: 16.0, color: UiColor::WHITE }, UiRect { x: 40.0, y: 168.0, width: 210.0, height: 24.0 }).with_z(20));
-                            }
-                            if show_cat("TextInput") && palette_item(ui, "Inp", theme::UE5_ASSET_MESH, "Text Input") {
-                                spawn_widget = Some(Widget::new("TextInput", WidgetKind::TextInput { text: String::new(), placeholder: "Type here...".into(), on_submit_hook: "ui.input_submit".into() }, UiRect { x: 40.0, y: 200.0, width: 200.0, height: 30.0 }).with_z(20));
-                            }
-                            if show_cat("ComboBox") && palette_item(ui, "Cmb", theme::UE5_ASSET_MESH, "Combo Box") {
-                                spawn_widget = Some(Widget::new("ComboBox", WidgetKind::ComboBox { options: vec!["Ultra".into(), "High".into(), "Retro PS1".into()], selected_index: 0, on_change_hook: "ui.combo_change".into() }, UiRect { x: 40.0, y: 240.0, width: 180.0, height: 30.0 }).with_z(20));
-                            }
-                            if show_cat("ProgressBar") && palette_item(ui, "Bar", theme::UE5_ASSET_MAT, "Progress Bar") {
-                                spawn_widget = Some(Widget::new("ProgressBar", WidgetKind::ProgressBar { value: 75.0, min: 0.0, max: 100.0, fill_color: UiColor::ACCENT, show_label: true }, UiRect { x: 40.0, y: 86.0, width: 200.0, height: 20.0 }).with_z(20));
-                            }
-                            if show_cat("Radial") && palette_item(ui, "Rad", theme::UE5_ASSET_MAT, "Radial Gauge") {
-                                spawn_widget = Some(Widget::new("RadialGauge", WidgetKind::RadialGauge { value: 80.0, min: 0.0, max: 100.0, fill_color: UiColor::rgba(0.2, 0.85, 0.45, 1.0), thickness: 9.0, label: "HP".into() }, UiRect { x: 260.0, y: 80.0, width: 88.0, height: 88.0 }).with_binding("player.hp").with_z(20));
-                            }
-                            if show_cat("Slider") && palette_item(ui, "Sld", theme::UE5_ASSET_MESH, "Slider") {
-                                spawn_widget = Some(Widget::new("Slider", WidgetKind::Slider { value: 0.65, min: 0.0, max: 1.0, on_change_hook: "ui.slider_changed".into() }, UiRect { x: 40.0, y: 280.0, width: 170.0, height: 22.0 }).with_z(20));
-                            }
-                            if show_cat("Checkbox") && palette_item(ui, "Chk", theme::UE5_ASSET_MESH, "Check Box") {
-                                spawn_widget = Some(Widget::new("CheckBox", WidgetKind::Checkbox { checked: true, label: "Enable Option".into(), on_toggle_hook: "ui.checkbox_toggled".into() }, UiRect { x: 40.0, y: 312.0, width: 150.0, height: 22.0 }).with_z(20));
-                            }
-                            if show_cat("Image") && palette_item(ui, "Img", theme::UE5_ASSET_AUDIO, "Image") {
-                                spawn_widget = Some(Widget::new("Image", WidgetKind::Image { asset_path: "UI/Icon_Default".into(), tint: UiColor::rgba(0.22, 0.48, 0.88, 0.85) }, UiRect { x: 260.0, y: 180.0, width: 64.0, height: 64.0 }).with_z(15));
-                            }
-                            if show_cat("Divider") && palette_item(ui, "Div", Color32::GRAY, "Divider Line") {
-                                spawn_widget = Some(Widget::new("Divider", WidgetKind::Divider { horizontal: true, thickness: 2.0 }, UiRect { x: 40.0, y: 344.0, width: 220.0, height: 4.0 }).with_z(15));
-                            }
-                            if show_cat("Spacer") && palette_item(ui, "Spc", Color32::DARK_GRAY, "Spacer") {
-                                spawn_widget = Some(Widget::new("Spacer", WidgetKind::Spacer, UiRect { x: 0.0, y: 0.0, width: 24.0, height: 24.0 }).with_z(5));
-                            }
-                        });
-
-                        egui::CollapsingHeader::new("Panel & Layout").default_open(false).show(ui, |ui| {
-                            if show_cat("HorizontalBox") && palette_item(ui, "HBox", theme::UE5_ASSET_PROP, "Horizontal Box") {
-                                spawn_widget = Some(Widget::new("HorizontalBox", WidgetKind::HorizontalBox { spacing: 8.0 }, UiRect { x: 40.0, y: 280.0, width: 260.0, height: 56.0 }).with_z(10));
-                            }
-                            if show_cat("VerticalBox") && palette_item(ui, "VBox", theme::UE5_ASSET_PROP, "Vertical Box") {
-                                spawn_widget = Some(Widget::new("VerticalBox", WidgetKind::VerticalBox { spacing: 6.0 }, UiRect { x: 320.0, y: 40.0, width: 180.0, height: 180.0 }).with_z(10));
-                            }
-                            if show_cat("GridPanel") && palette_item(ui, "Grid", theme::UE5_ASSET_PROP, "Grid Panel") {
-                                spawn_widget = Some(Widget::new("GridPanel", WidgetKind::GridPanel { columns: 3, spacing: 6.0 }, UiRect { x: 320.0, y: 240.0, width: 210.0, height: 140.0 }).with_z(10));
-                            }
-                            if show_cat("Panel") && palette_item(ui, "Pnl", Color32::from_rgb(130, 150, 180), "Panel / Border") {
-                                spawn_widget = Some(Widget::new("StatusPanel", WidgetKind::Panel { title: Some("Status".into()) }, UiRect { x: 260.0, y: 40.0, width: 210.0, height: 120.0 }).with_z(12));
-                            }
-                            if show_cat("Window") && palette_item(ui, "Win", theme::UE5_ASSET_BP, "Window") {
-                                spawn_widget = Some(Widget::new("CharacterWindow", WidgetKind::Window { title: "Character Sheet".into(), draggable: true, closable: true }, UiRect { x: 280.0, y: 70.0, width: 260.0, height: 170.0 }).with_z(25));
-                            }
-                            if show_cat("Modal") && palette_item(ui, "Mdl", theme::UE5_ASSET_UI, "Modal Dialog") {
-                                spawn_widget = Some(Widget::new("ConfirmModal", WidgetKind::Modal { title: "Confirm Action".into(), backdrop_opacity: 0.45 }, UiRect { x: 0.0, y: 0.0, width: 300.0, height: 150.0 }).with_anchor(Anchor::Center).with_z(60));
-                            }
-                        });
-
-                        egui::CollapsingHeader::new("Game HUD").default_open(false).show(ui, |ui| {
-                            if show_cat("Slot") && palette_item(ui, "Slt", theme::UE5_ASSET_MAP, "Inventory Slot") {
-                                spawn_widget = Some(Widget::new("ItemSlot", WidgetKind::Slot { slot_index: 5, item_id: Some("Medkit".into()), count: 2, icon: None }, UiRect { x: 280.0, y: 210.0, width: 54.0, height: 54.0 }).with_z(20));
-                            }
-                            if show_cat("Inventory") && palette_item(ui, "Inv", theme::UE5_ASSET_UI, "Inventory Modal") {
-                                spawn_inv_modal = true;
-                            }
-                        });
-
-                        egui::CollapsingHeader::new("Vector Shapes").default_open(false).show(ui, |ui| {
-                            if show_cat("Circle") && palette_item(ui, "Shp", theme::UE5_ASSET_VFX, "Circle") {
-                                spawn_widget = Some(Widget::new("CircleShape", WidgetKind::Shape { kind: ShapeKind::Circle { radius: 28.0 }, fill: UiColor::rgba(0.1, 0.6, 0.95, 0.45), stroke: UiColor::WHITE, stroke_width: 2.0 }, UiRect { x: 60.0, y: 200.0, width: 60.0, height: 60.0 }).with_z(20));
-                            }
-                            if show_cat("Rounded") && palette_item(ui, "Shp", theme::UE5_ASSET_VFX, "Rounded Rect") {
-                                spawn_widget = Some(Widget::new("RoundedRect", WidgetKind::Shape { kind: ShapeKind::RoundedRect { radius: 10.0 }, fill: UiColor::rgba(0.95, 0.45, 0.15, 0.5), stroke: UiColor::WHITE, stroke_width: 2.0 }, UiRect { x: 130.0, y: 200.0, width: 96.0, height: 52.0 }).with_z(20));
-                            }
-                            if show_cat("Line") && palette_item(ui, "Shp", theme::UE5_ASSET_VFX, "Line") {
-                                spawn_widget = Some(Widget::new("LineShape", WidgetKind::Shape { kind: ShapeKind::Line { end_offset: [120.0, 20.0], thickness: 3.0 }, fill: UiColor::TRANSPARENT, stroke: UiColor::rgba(0.2, 0.95, 0.5, 1.0), stroke_width: 3.0 }, UiRect { x: 60.0, y: 270.0, width: 120.0, height: 24.0 }).with_z(20));
-                            }
-                            if show_cat("Polygon") && palette_item(ui, "Shp", theme::UE5_ASSET_VFX, "Polygon") {
-                                spawn_widget = Some(Widget::new("DiamondShape", WidgetKind::Shape { kind: ShapeKind::Polygon { points: vec![[30.0, 0.0], [60.0, 30.0], [30.0, 60.0], [0.0, 30.0]] }, fill: UiColor::rgba(0.95, 0.80, 0.15, 0.55), stroke: UiColor::WHITE, stroke_width: 2.0 }, UiRect { x: 240.0, y: 200.0, width: 60.0, height: 60.0 }).with_z(20));
-                            }
-                        });
-                    });
-
-                if let Some(w) = spawn_widget {
-                    state.push_undo(tree);
-                    let id = tree.add_child(target_parent, w);
-                    state.selected_widget = Some(id);
-                    *show_overlay = true;
-                }
-                if spawn_inv_modal {
-                    state.push_undo(tree);
-                    let id = tree.create_inventory_modal();
-                    state.selected_widget = Some(id);
-                    *show_overlay = true;
+                let palette_h = body_h * 0.48;
+                match palette::draw_umg_palette(ui, &state.palette_search, palette_h) {
+                    palette::PaletteAction::SpawnWidget(w) => {
+                        state.push_undo(tree);
+                        let id = tree.add_child(target_parent, w);
+                        state.selected_widget = Some(id);
+                        *show_overlay = true;
+                    }
+                    palette::PaletteAction::SpawnInventoryModal => {
+                        state.push_undo(tree);
+                        let id = tree.create_inventory_modal();
+                        state.selected_widget = Some(id);
+                        *show_overlay = true;
+                    }
+                    palette::PaletteAction::SpawnPreset(p) => {
+                        state.push_undo(tree);
+                        let id = palette::spawn_composite_preset(tree, target_parent, p);
+                        state.selected_widget = Some(id);
+                        *show_overlay = true;
+                    }
+                    palette::PaletteAction::None => {}
                 }
 
                 ui.separator();
@@ -903,6 +848,112 @@ pub fn draw_ui_designer_window(
                                     }
                                     WidgetKind::Window { title, .. } | WidgetKind::Modal { title, .. } => {
                                         ui.text_edit_singleline(title);
+                                    }
+                                    WidgetKind::RichText { content, font_size, color, highlight_color } => {
+                                        ui.text_edit_singleline(content);
+                                        ui.add(egui::Slider::new(font_size, 8.0..=48.0).text("Font"));
+                                        edit_ui_color(ui, "Text Color", color);
+                                        edit_ui_color(ui, "Highlight", highlight_color);
+                                    }
+                                    WidgetKind::SpinBox { value, min, max, step, on_change_hook } => {
+                                        ui.add(egui::Slider::new(value, *min..=*max).text("Value"));
+                                        ui.add(egui::DragValue::new(step).speed(0.5).prefix("Step: "));
+                                        ui.horizontal(|ui| { ui.small("Hook:"); ui.text_edit_singleline(on_change_hook); });
+                                        if ui.add(egui::Button::new("+ OnValueChanged (Graph)").fill(theme::UE5_ADD_GREEN)).clicked() {
+                                            state.pending_graph_event = Some((format!("OnSpinChanged ({})", w.name), on_change_hook.clone()));
+                                        }
+                                    }
+                                    WidgetKind::ToggleSwitch { on, label, on_color, on_toggle_hook } => {
+                                        ui.checkbox(on, "On");
+                                        ui.horizontal(|ui| { ui.small("Label:"); ui.text_edit_singleline(label); });
+                                        edit_ui_color(ui, "On Color", on_color);
+                                        ui.horizontal(|ui| { ui.small("Hook:"); ui.text_edit_singleline(on_toggle_hook); });
+                                        if ui.add(egui::Button::new("+ OnToggled (Graph)").fill(theme::UE5_ADD_GREEN)).clicked() {
+                                            state.pending_graph_event = Some((format!("OnToggled ({})", w.name), on_toggle_hook.clone()));
+                                        }
+                                    }
+                                    WidgetKind::KeybindButton { action_name, key_label, on_rebind_hook } => {
+                                        ui.horizontal(|ui| { ui.small("Action:"); ui.text_edit_singleline(action_name); });
+                                        ui.horizontal(|ui| { ui.small("Key:"); ui.text_edit_singleline(key_label); });
+                                        ui.horizontal(|ui| { ui.small("Hook:"); ui.text_edit_singleline(on_rebind_hook); });
+                                    }
+                                    WidgetKind::CircularThrobber { speed, radius, color, label } => {
+                                        ui.add(egui::Slider::new(speed, 0.5..=12.0).text("Speed"));
+                                        ui.add(egui::Slider::new(radius, 8.0..=64.0).text("Radius"));
+                                        ui.horizontal(|ui| { ui.small("Label:"); ui.text_edit_singleline(label); });
+                                        edit_ui_color(ui, "Color", color);
+                                    }
+                                    WidgetKind::ListView { items, selected_index, on_select_hook } => {
+                                        let mut joined = items.join(", ");
+                                        ui.small("Items (comma-separated):");
+                                        if ui.text_edit_singleline(&mut joined).changed() {
+                                            *items = joined.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                                        }
+                                        if !items.is_empty() {
+                                            ui.add(egui::DragValue::new(selected_index).prefix("Sel:").range(0..=items.len().saturating_sub(1)));
+                                        }
+                                        ui.horizontal(|ui| { ui.small("Hook:"); ui.text_edit_singleline(on_select_hook); });
+                                    }
+                                    WidgetKind::TabBar { tabs, active_tab, on_tab_hook } => {
+                                        let mut joined = tabs.join(", ");
+                                        ui.small("Tabs (comma-separated):");
+                                        if ui.text_edit_singleline(&mut joined).changed() {
+                                            *tabs = joined.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                                        }
+                                        if !tabs.is_empty() {
+                                            ui.add(egui::DragValue::new(active_tab).prefix("Active:").range(0..=tabs.len().saturating_sub(1)));
+                                        }
+                                        ui.horizontal(|ui| { ui.small("Hook:"); ui.text_edit_singleline(on_tab_hook); });
+                                    }
+                                    WidgetKind::ActionHotbar { slot_count, active_slot } => {
+                                        ui.add(egui::Slider::new(slot_count, 1..=10).text("Slots"));
+                                        ui.add(egui::DragValue::new(active_slot).prefix("Active:").range(0..=(*slot_count).saturating_sub(1)));
+                                    }
+                                    WidgetKind::Minimap { zoom, show_player_arrow, show_grid, radar_color } => {
+                                        ui.add(egui::Slider::new(zoom, 0.25..=4.0).text("Zoom"));
+                                        ui.checkbox(show_player_arrow, "Player Arrow");
+                                        ui.checkbox(show_grid, "Radar Grid");
+                                        edit_ui_color(ui, "Radar", radar_color);
+                                    }
+                                    WidgetKind::Crosshair { style, size, gap, thickness, color } => {
+                                        egui::ComboBox::from_id_salt("umg_crosshair_style")
+                                            .selected_text(style.as_str())
+                                            .show_ui(ui, |ui| {
+                                                for s in ["Cross", "Dot", "Circle", "Cross+Dot"] {
+                                                    ui.selectable_value(style, s.into(), s);
+                                                }
+                                            });
+                                        ui.add(egui::Slider::new(size, 4.0..=36.0).text("Size"));
+                                        ui.add(egui::Slider::new(gap, 0.0..=18.0).text("Gap"));
+                                        ui.add(egui::Slider::new(thickness, 1.0..=6.0).text("Thick"));
+                                        edit_ui_color(ui, "Color", color);
+                                    }
+                                    WidgetKind::CompassBar { heading_deg, show_markers, accent_color } => {
+                                        ui.add(egui::Slider::new(heading_deg, 0.0..=360.0).text("Heading°"));
+                                        ui.checkbox(show_markers, "Show Markers");
+                                        edit_ui_color(ui, "Accent", accent_color);
+                                    }
+                                    WidgetKind::NotificationToast { title, subtitle, accent_color } => {
+                                        ui.horizontal(|ui| { ui.small("Title:"); ui.text_edit_singleline(title); });
+                                        ui.horizontal(|ui| { ui.small("Sub:"); ui.text_edit_singleline(subtitle); });
+                                        edit_ui_color(ui, "Accent", accent_color);
+                                    }
+                                    WidgetKind::ScrollBox { horizontal, spacing } => {
+                                        ui.checkbox(horizontal, "Horizontal");
+                                        ui.add(egui::Slider::new(spacing, 0.0..=32.0).text("Spacing"));
+                                    }
+                                    WidgetKind::WrapBox { spacing } => {
+                                        ui.add(egui::Slider::new(spacing, 0.0..=32.0).text("Spacing"));
+                                    }
+                                    WidgetKind::WidgetSwitcher { active_index } => {
+                                        ui.add(egui::DragValue::new(active_index).prefix("Active Child: "));
+                                    }
+                                    WidgetKind::BackgroundBlur { blur_strength, tint } => {
+                                        ui.add(egui::Slider::new(blur_strength, 0.0..=24.0).text("Blur"));
+                                        edit_ui_color(ui, "Tint", tint);
+                                    }
+                                    WidgetKind::Border { padding } => {
+                                        ui.add(egui::Slider::new(padding, 0.0..=32.0).text("Padding"));
                                     }
                                     _ => {}
                                 }
