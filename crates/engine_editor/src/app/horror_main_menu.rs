@@ -147,41 +147,82 @@ impl HorrorMainMenuState {
     }
 }
 
-/// Builds an editable `WBP_MainMenu` Widget Blueprint tree for `Content/SurvivalHorror/UI/`
-/// so users can also inspect or customize the Main Menu inside the UMG Designer.
+/// Builds the complete Resident Evil Zero–style editable `WBP_MainMenu` Widget Blueprint tree
+/// for `Content/SurvivalHorror/UI/` so EVERY visual element (backdrop, organic horror cluster,
+/// distressed title, slashed emblem, subtitle, menu items & footer) is exposed and WYSIWYG-editable!
 pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
     let mut tree = UiTree::new();
+    let title_str = if project_title.trim().is_empty() {
+        "HORROR GAME".to_string()
+    } else {
+        project_title.replace('_', " ").to_lowercase()
+    };
 
     let mut bg = Widget::new(
-        "RE_MainMenu_Backdrop",
+        "RE0_RootBackdrop",
         WidgetKind::Panel { title: None },
         UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
     )
     .with_anchor(Anchor::Center)
     .with_z(70);
-    bg.style.background = UiColor::rgba(0.03, 0.02, 0.03, 0.94);
-    bg.style.border_color = UiColor::rgba(0.42, 0.08, 0.10, 0.85);
-    bg.style.border_width = 1.5;
+    bg.style.background = UiColor::rgba(0.0, 0.0, 0.0, 1.0);
+    bg.style.border_color = UiColor::rgba(0.08, 0.06, 0.06, 0.8);
+    bg.style.border_width = 1.0;
     let bg_id = tree.add_root(bg);
 
-    let title = Widget::new(
-        "RE_TitleText",
-        WidgetKind::Text {
-            content: project_title.replace('_', " ").to_uppercase(),
-            font_size: 46.0,
-            color: UiColor::rgba(0.92, 0.88, 0.86, 1.0),
-        },
-        UiRect { x: 72.0, y: 96.0, width: 620.0, height: 64.0 },
+    let mut organic = Widget::new(
+        "RE0_OrganicBackdrop",
+        WidgetKind::Panel { title: None },
+        UiRect { x: 160.0, y: 12.0, width: 960.0, height: 540.0 },
     )
     .with_anchor(Anchor::TopLeft)
-    .with_z(72);
+    .with_z(71);
+    organic.style.background = UiColor::rgba(0.06, 0.05, 0.04, 0.95);
+    organic.style.border_width = 0.0;
+    tree.add_child(bg_id, organic);
+
+    let title = Widget::new(
+        "RE0_TitleText",
+        WidgetKind::Text {
+            content: title_str.clone(),
+            font_size: 56.0,
+            color: UiColor::rgba(0.94, 0.93, 0.90, 1.0),
+        },
+        UiRect { x: 260.0, y: 278.0, width: 640.0, height: 74.0 },
+    )
+    .with_anchor(Anchor::TopLeft)
+    .with_z(73);
     tree.add_child(bg_id, title);
 
+    let mut emblem = Widget::new(
+        "RE0_SlashedEmblem",
+        WidgetKind::Panel { title: None },
+        UiRect { x: 860.0, y: 215.0, width: 135.0, height: 195.0 },
+    )
+    .with_anchor(Anchor::TopLeft)
+    .with_z(73);
+    emblem.style.background = UiColor::rgba(0.0, 0.0, 0.0, 0.0);
+    emblem.style.border_width = 0.0;
+    tree.add_child(bg_id, emblem);
+
+    let subtitle = Widget::new(
+        "RE0_SubtitleText",
+        WidgetKind::Text {
+            content: "z e r o   ·   s u r v i v a l   h o r r o r".into(),
+            font_size: 16.0,
+            color: UiColor::rgba(0.84, 0.82, 0.78, 0.92),
+        },
+        UiRect { x: 380.0, y: 364.0, width: 520.0, height: 28.0 },
+    )
+    .with_anchor(Anchor::TopLeft)
+    .with_z(73);
+    tree.add_child(bg_id, subtitle);
+
     let buttons = [
-        ("Btn_NewGame", "NUOVA PARTITA", "menu.new_game", 260.0),
-        ("Btn_LoadGame", "CARICA PARTITA", "menu.load_game", 322.0),
-        ("Btn_Options", "OPZIONI", "menu.options", 384.0),
-        ("Btn_Exit", "ESCI", "menu.exit", 446.0),
+        ("Btn_NewGame", "Nuova Partita", "menu.new_game", 472.0),
+        ("Btn_LoadGame", "Carica Partita", "menu.load_game", 514.0),
+        ("Btn_Options", "Opzioni", "menu.options", 556.0),
+        ("Btn_Exit", "Esci", "menu.exit", 598.0),
     ];
     for (name, label, hook, y) in buttons {
         let mut b = Widget::new(
@@ -190,26 +231,190 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
                 label: label.into(),
                 on_click_hook: hook.into(),
             },
-            UiRect { x: 72.0, y, width: 290.0, height: 44.0 },
+            UiRect { x: 490.0, y, width: 300.0, height: 36.0 },
         )
         .with_anchor(Anchor::TopLeft)
-        .with_z(72);
-        b.style.background = UiColor::rgba(0.10, 0.04, 0.05, 0.88);
-        b.style.border_color = UiColor::rgba(0.58, 0.12, 0.14, 0.95);
-        b.style.border_width = 1.2;
-        b.style.corner_radius = 3.0;
+        .with_z(74);
+        b.style.background = UiColor::rgba(0.0, 0.0, 0.0, 0.0);
+        b.style.border_color = UiColor::rgba(0.0, 0.0, 0.0, 0.0);
+        b.style.border_width = 0.0;
         tree.add_child(bg_id, b);
     }
+
+    let footer = Widget::new(
+        "RE0_FooterText",
+        WidgetKind::Text {
+            content: format!("© {} — ALL RIGHTS RESERVED.", title_str.to_uppercase()),
+            font_size: 11.5,
+            color: UiColor::rgba(0.66, 0.65, 0.62, 0.85),
+        },
+        UiRect { x: 340.0, y: 668.0, width: 600.0, height: 24.0 },
+    )
+    .with_anchor(Anchor::TopLeft)
+    .with_z(74);
+    tree.add_child(bg_id, footer);
 
     tree
 }
 
-/// Renders the full-viewport Resident Evil–style Main Menu, Loading Screen, Typewriter Save/Load,
-/// and Options Panel directly inside `vp_rect`.
+/// Builds the complete editable `WBP_MainMenu` Widget Blueprint Graph (Variables, EventGraph & Functions).
+pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph {
+    use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
+    use serde_json::json;
+
+    let mut g = BlueprintGraph::new("WBP_MainMenu");
+    g.parent_class = "UserWidget".into();
+
+    let mut add_var = |name: &str, pt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
+        let mut v = BlueprintVariable::new(name, pt);
+        v.default_value = val;
+        v.category = cat.into();
+        v.tooltip = tip.into();
+        v.instance_editable = true;
+        g.add_variable(v);
+    };
+    add_var("TitleText", PinType::String, json!("horror game"), "Main Menu", "Titolo centrale in stile Resident Evil Zero");
+    add_var("SubtitleText", PinType::String, json!("s u r v i v a l   h o r r o r"), "Main Menu", "Sottotitolo sotto il logo");
+    add_var("FooterText", PinType::String, json!("© HORROR GAME — SURVIVAL HORROR"), "Main Menu", "Testo copyright in basso");
+    add_var("StartMapName", PinType::String, json!("HotelRoom_204"), "Navigation", "Mappa di destinazione per Nuova Partita");
+    add_var("ShowTitleDrips", PinType::Bool, json!(true), "Visuals", "Mostra colature organiche sotto le lettere del titolo");
+    add_var("OrganicIntensity", PinType::Float, json!(1.0), "Visuals", "Intensità dello sfondo organico bio-horror centrale");
+
+    g.add_comment("Eventi Pulsanti WBP_MainMenu (Nuova Partita | Carica | Opzioni | Esci)", [20.0, 20.0], [640.0, 360.0], [116, 36, 40]);
+    for (idx, (ev_name, fn_name)) in [
+        ("menu.new_game", "StartNewGame"),
+        ("menu.load_game", "OpenLoadSlots"),
+        ("menu.options", "OpenOptionsPanel"),
+        ("menu.exit", "ExitToEditor"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 70.0 + idx as f32 * 76.0;
+        let ev = g.add_node(format!("OnClicked: {}", ev_name), [45.0, y], BlueprintNodeKind::EventCustom { event_name: (*ev_name).into() });
+        let call = g.add_node(format!("Call {}", fn_name), [325.0, y], BlueprintNodeKind::CallFunction { function_name: (*fn_name).into() });
+        g.connect(ev, "exec_out", call, "exec_in");
+    }
+
+    for (fname, log_msg) in [
+        ("StartNewGame", "Avvio schermata di caricamento e teletrasporto alla mappa iniziale..."),
+        ("OpenLoadSlots", "Apertura archivio salvataggi Macchina da Scrivere (8 slot)..."),
+        ("OpenOptionsPanel", "Apertura pannello Opzioni (Audio, Video/Risoluzione, Controlli)..."),
+        ("ExitToEditor", "Uscita dal Menu Principale verso l'Editor..."),
+    ] {
+        g.add_function(fname);
+        if let Some(f) = g.functions.iter_mut().find(|f| f.name == fname) {
+            f.category = "Main Menu".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [600.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
+            let log_n = f.graph.add_node("Print Log", [295.0, 120.0], BlueprintNodeKind::PrintLog { message: log_msg.into() });
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", log_n, "exec_in");
+            }
+            if let Some(rid) = ret_id {
+                f.graph.connect(log_n, "exec_out", rid, "exec_in");
+            }
+        }
+    }
+
+    g.compile();
+    g
+}
+
+/// WYSIWYG Resident Evil Zero renderer inside the UMG Widget Blueprint Designer Canvas
+/// so opening `WBP_MainMenu` shows the exact dark organic bio-horror backdrop, distressed dripping
+/// title, slashed emblem, and minimalist centered menu!
+pub fn try_draw_horror_main_menu_designer_widget(
+    painter: &egui::Painter,
+    cmd: &engine_ui::UiDrawCommand,
+    r: Rect,
+    scale: f32,
+    t: f32,
+) -> bool {
+    match cmd.name.as_str() {
+        "RE0_RootBackdrop" => {
+            painter.rect_filled(r, Rounding::ZERO, Color32::BLACK);
+            true
+        }
+        "RE0_OrganicBackdrop" => {
+            paint_re0_organic_horror_backdrop(painter, r, t, false);
+            true
+        }
+        "RE0_TitleText" => {
+            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
+                paint_re0_distressed_title(painter, r.center(), content, (*font_size * scale).clamp(14.0, 72.0), t, true);
+            }
+            true
+        }
+        "RE0_SlashedEmblem" => {
+            paint_re0_slashed_emblem(painter, r);
+            true
+        }
+        "RE0_SubtitleText" => {
+            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    content,
+                    FontId::proportional((*font_size * scale).clamp(8.0, 26.0)),
+                    Color32::from_rgb(214, 210, 202),
+                );
+            }
+            true
+        }
+        "Btn_NewGame" | "Btn_LoadGame" | "Btn_Options" | "Btn_Exit" => {
+            if let WidgetKind::Button { label, .. } = &cmd.kind {
+                let is_first = cmd.name == "Btn_NewGame";
+                if is_first {
+                    painter.rect_filled(
+                        r.shrink2(Vec2::new(16.0 * scale, 4.0 * scale)),
+                        Rounding::same(8.0 * scale),
+                        Color32::from_rgba_unmultiplied(128, 22, 26, 46),
+                    );
+                }
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::proportional((20.0 * scale).clamp(9.0, 28.0)),
+                    if is_first { Color32::from_rgb(245, 240, 232) } else { Color32::from_rgb(148, 144, 140) },
+                );
+            }
+            true
+        }
+        "RE0_FooterText" => {
+            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    content,
+                    FontId::proportional((*font_size * scale).clamp(7.0, 16.0)),
+                    Color32::from_rgb(174, 170, 164),
+                );
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Renders the full-viewport Resident Evil Zero–style Main Menu, Loading Screen, Typewriter Save/Load,
+/// and Options Panel directly inside `vp_rect` (live-synced with edits made in `WBP_MainMenu`!).
+#[allow(clippy::too_many_arguments)]
 pub fn draw_horror_main_menu(
     ui_ctx: &egui::Context,
     vp_rect: Rect,
     state: &mut HorrorMainMenuState,
+    wbp_tree: Option<&UiTree>,
     project_name: &str,
     start_map_name: &str,
     ink_ribbon_count: u32,
@@ -229,7 +434,7 @@ pub fn draw_horror_main_menu(
 
     let mut action = HorrorMenuAction::None;
 
-    // Request continuous repaint for smooth drifting fog, pulsing ember glow & loading spinner
+    // Request continuous repaint for smooth organic horror breathing & loading spinner
     ui_ctx.request_repaint();
 
     egui::Area::new(egui::Id::new("re_horror_main_menu_fullscreen"))
@@ -239,14 +444,14 @@ pub fn draw_horror_main_menu(
             let (rect, _) = ui.allocate_exact_size(vp_rect.size(), Sense::click());
             let p = ui.painter_at(rect);
 
-            // 1. EVOCATIVE GOTHIC HORROR BACKDROP (Procedural Fog, Crimson Glow, Pillars, Dust & Lightning)
-            paint_evocative_horror_backdrop(&p, rect, state.anim_time, state.screen == HorrorMenuScreen::Loading);
+            // 1. RESIDENT EVIL ZERO ORGANIC BIO-HORROR BACKDROP (Pure black edges + glistening dark visceral core)
+            paint_re0_organic_horror_backdrop(&p, rect, state.anim_time, state.screen == HorrorMenuScreen::Loading);
 
             // 2. SCREEN CONTENT
             match state.screen {
                 HorrorMenuScreen::Hidden => {}
                 HorrorMenuScreen::Title => {
-                    action = draw_title_screen(ui, &p, rect, state, project_name, start_map_name);
+                    action = draw_title_screen(ui, &p, rect, state, wbp_tree, project_name, start_map_name);
                 }
                 HorrorMenuScreen::LoadGame => {
                     action = draw_typewriter_slots_screen(ui, rect, state, false, ink_ribbon_count);
@@ -262,20 +467,20 @@ pub fn draw_horror_main_menu(
                 }
             }
 
-            // 3. SUBTLE STATUS BANNER (e.g. "Partita salvata su File 01", "Opzioni salvate")
+            // 3. SUBTLE STATUS BANNER
             if let Some((ref msg, _)) = state.status_banner {
                 let banner_rect = Rect::from_center_size(
                     Pos2::new(rect.center().x, rect.bottom() - 42.0),
                     Vec2::new((msg.len() as f32 * 7.2 + 36.0).clamp(220.0, 520.0), 30.0),
                 );
-                p.rect_filled(banner_rect, Rounding::same(3.0), Color32::from_rgba_unmultiplied(28, 12, 14, 238));
-                p.rect_stroke(banner_rect, Rounding::same(3.0), Stroke::new(1.2_f32, Color32::from_rgb(196, 52, 58)));
+                p.rect_filled(banner_rect, Rounding::same(2.0), Color32::from_rgba_unmultiplied(18, 12, 12, 240));
+                p.rect_stroke(banner_rect, Rounding::same(2.0), Stroke::new(1.1_f32, Color32::from_rgb(154, 128, 92)));
                 p.text(
                     banner_rect.center(),
                     Align2::CENTER_CENTER,
                     msg,
                     FontId::proportional(12.5),
-                    Color32::from_rgb(242, 232, 224),
+                    Color32::from_rgb(242, 236, 226),
                 );
             }
         });
@@ -283,164 +488,191 @@ pub fn draw_horror_main_menu(
     action
 }
 
-fn paint_evocative_horror_backdrop(p: &egui::Painter, rect: Rect, t: f32, is_loading: bool) {
-    // Deep obsidian base
-    p.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(7, 6, 8));
+/// Paints the signature Resident Evil Zero pitch-black vignette framing a glistening,
+/// slowly writhing dark organic bio-horror core in the center of the screen.
+fn paint_re0_organic_horror_backdrop(p: &egui::Painter, rect: Rect, t: f32, is_loading: bool) {
+    // Pure pitch-black outer canvas (RE0 iconic deep void)
+    p.rect_filled(rect, Rounding::ZERO, Color32::BLACK);
 
-    // Subtle vertical dark crimson-to-black atmospheric bands
-    let steps = 18;
-    for i in 0..steps {
-        let f0 = i as f32 / steps as f32;
-        let f1 = (i + 1) as f32 / steps as f32;
-        let r = Rect::from_min_max(
-            Pos2::new(rect.left(), rect.top() + rect.height() * f0),
-            Pos2::new(rect.right(), rect.top() + rect.height() * f1 + 1.0),
-        );
-        let red_glow = if is_loading {
-            (1.0 - (f0 - 0.5).abs() * 2.0).max(0.0) * 14.0
-        } else {
-            (1.0 - f0) * 18.0 + (f0 * std::f32::consts::PI).sin() * 12.0
-        };
-        let col = Color32::from_rgb((7.0 + red_glow) as u8, (5.0 + red_glow * 0.28) as u8, (8.0 + red_glow * 0.35) as u8);
-        p.rect_filled(r, Rounding::ZERO, col);
-    }
+    let c = Pos2::new(rect.center().x, rect.top() + rect.height() * 0.42);
+    let rx = rect.width() * 0.36;
+    let ry = rect.height() * 0.42;
 
-    // Slow pulsing crimson moon + Gothic pointed-arch cathedral windows on the right side
     if !is_loading {
-        let pulse = 0.86 + 0.14 * (t * 0.85).sin();
-        let moon_c = Pos2::new(rect.right() - rect.width() * 0.25, rect.top() + rect.height() * 0.34);
-        let max_r = rect.height() * 0.44;
-        for (mul, alpha) in [(1.0_f32, 16u8), (0.68, 26), (0.42, 40), (0.20, 62)] {
+        // 1. Deep murky brown/olive/crimson organic under-glow in center
+        for (mul, col) in [
+            (1.15_f32, Color32::from_rgba_unmultiplied(36, 28, 22, 34)),
+            (0.86, Color32::from_rgba_unmultiplied(52, 38, 28, 42)),
+            (0.58, Color32::from_rgba_unmultiplied(64, 42, 32, 36)),
+        ] {
+            p.circle_filled(c, rx.min(ry) * mul * (0.96 + 0.04 * (t * 0.7).sin()), col);
+        }
+
+        // 2. Layered writhing glossy dark bio-organic lobes / leech-like wet clusters
+        let lobes: [(f32, f32, f32, f32, [u8; 3]); 18] = [
+            (-0.55, -0.45, 0.24, 0.7, [38, 32, 24]),
+            (-0.22, -0.58, 0.28, 0.9, [48, 38, 28]),
+            (0.18, -0.55, 0.26, 1.1, [44, 32, 26]),
+            (0.52, -0.40, 0.23, 0.8, [56, 36, 30]),
+            (-0.62, -0.10, 0.22, 1.0, [34, 28, 24]),
+            (-0.34, -0.22, 0.25, 1.3, [58, 48, 32]),
+            (0.02, -0.28, 0.27, 0.6, [42, 36, 30]),
+            (0.36, -0.18, 0.24, 1.2, [52, 38, 32]),
+            (0.60, 0.05, 0.20, 0.9, [36, 26, 24]),
+            (-0.48, 0.22, 0.23, 1.1, [46, 38, 26]),
+            (-0.14, 0.14, 0.26, 0.8, [34, 30, 28]),
+            (0.24, 0.20, 0.25, 1.4, [48, 36, 30]),
+            (0.50, 0.36, 0.21, 0.7, [58, 44, 32]),
+            (-0.32, 0.44, 0.19, 1.0, [44, 40, 28]),
+            (0.06, 0.42, 0.20, 0.9, [32, 26, 24]),
+            (0.42, 0.56, 0.18, 1.2, [54, 48, 32]),
+            (-0.08, -0.02, 0.22, 0.5, [22, 20, 20]),
+            (0.30, -0.02, 0.19, 1.1, [26, 22, 22]),
+        ];
+        for (i, &(ox, oy, sz, spd, rgb)) in lobes.iter().enumerate() {
+            let phase = t * spd * 0.55 + i as f32 * 1.37;
+            let lx = c.x + (ox + 0.025 * phase.sin()) * rx;
+            let ly = c.y + (oy + 0.022 * phase.cos()) * ry;
+            let r_lobe = (rx.min(ry) * sz).max(18.0);
+
+            // Outer dark fleshy hull
             p.circle_filled(
-                moon_c,
-                max_r * mul * pulse,
-                Color32::from_rgba_unmultiplied(154, 24, 30, alpha),
+                Pos2::new(lx, ly),
+                r_lobe,
+                Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], 145),
             );
+            // Deep obsidian inner shadow fold
+            p.circle_filled(
+                Pos2::new(lx + r_lobe * 0.14, ly + r_lobe * 0.16),
+                r_lobe * 0.72,
+                Color32::from_rgba_unmultiplied(8, 7, 9, 195),
+            );
+            // Wet glossy ochre/bone specular highlight on upper rim (iconic RE0 wet sheen!)
+            if i % 2 == 0 {
+                let hi_pos = Pos2::new(lx - r_lobe * 0.24, ly - r_lobe * 0.26);
+                p.circle_filled(
+                    hi_pos,
+                    r_lobe * 0.28,
+                    Color32::from_rgba_unmultiplied(156, 144, 108, 52),
+                );
+                p.circle_filled(
+                    hi_pos - Vec2::new(r_lobe * 0.06, r_lobe * 0.06),
+                    r_lobe * 0.11,
+                    Color32::from_rgba_unmultiplied(228, 220, 192, 68),
+                );
+            }
         }
 
-        // Diagonal pale moonlight shafts streaming from the gothic windows
-        for shaft in 0..2 {
-            let sx = rect.right() - rect.width() * (0.16 + shaft as f32 * 0.16);
-            let shaft_poly = vec![
-                Pos2::new(sx - 28.0, rect.top() + rect.height() * 0.14),
-                Pos2::new(sx + 34.0, rect.top() + rect.height() * 0.14),
-                Pos2::new(sx - 135.0, rect.bottom()),
-                Pos2::new(sx - 215.0, rect.bottom()),
-            ];
-            p.add(egui::Shape::convex_polygon(
-                shaft_poly,
-                Color32::from_rgba_unmultiplied(158, 174, 206, 9),
-                Stroke::NONE,
-            ));
-        }
-
-        // Gothic pointed-arch window tracery & stone pillars on the right
-        let stone_col = Color32::from_rgba_unmultiplied(9, 8, 11, 220);
-        let mullion_col = Color32::from_rgba_unmultiplied(54, 42, 34, 150);
-        for k in 0..3 {
-            let wx = rect.right() - rect.width() * (0.12 + k as f32 * 0.14);
-            let ww = rect.width() * 0.085;
-            let wy0 = rect.top() + rect.height() * 0.16;
-            let wy1 = rect.bottom() - rect.height() * 0.12;
-            // Stone pillar between windows
+        // 3. Soft pure-black radial vignette curtains fading left, right, top & bottom into total darkness
+        let side_w = rect.width() * 0.22;
+        for step in 0..6 {
+            let f = step as f32 / 6.0;
+            let w_strip = side_w * (1.0 - f * 0.78);
+            let alpha = (235.0 * (1.0 - f * 0.72)) as u8;
             p.rect_filled(
-                Rect::from_min_max(
-                    Pos2::new(wx - ww * 0.72, rect.top()),
-                    Pos2::new(wx - ww * 0.44, rect.bottom()),
-                ),
+                Rect::from_min_max(rect.min, Pos2::new(rect.left() + w_strip, rect.bottom())),
                 Rounding::ZERO,
-                stone_col,
+                Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
             );
-            // Gothic pointed arch outline + vertical/horizontal mullions
-            let arch_top = Pos2::new(wx, wy0 - ww * 0.55);
-            p.line_segment([Pos2::new(wx - ww * 0.42, wy0), arch_top], Stroke::new(1.5_f32, mullion_col));
-            p.line_segment([Pos2::new(wx + ww * 0.42, wy0), arch_top], Stroke::new(1.5_f32, mullion_col));
-            p.line_segment([Pos2::new(wx, wy0 - ww * 0.48), Pos2::new(wx, wy1)], Stroke::new(1.1_f32, mullion_col));
-            p.line_segment([Pos2::new(wx - ww * 0.42, (wy0 + wy1) * 0.5), Pos2::new(wx + ww * 0.42, (wy0 + wy1) * 0.5)], Stroke::new(1.1_f32, mullion_col));
-            p.circle_stroke(Pos2::new(wx, wy0 - ww * 0.16), ww * 0.14, Stroke::new(1.1_f32, mullion_col));
+            p.rect_filled(
+                Rect::from_min_max(Pos2::new(rect.right() - w_strip, rect.top()), rect.max),
+                Rounding::ZERO,
+                Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+            );
         }
+        // Deep black bottom band where the minimalist menu text floats
+        let bot_h = rect.height() * 0.34;
+        for step in 0..6 {
+            let f = step as f32 / 6.0;
+            let h_strip = bot_h * (1.0 - f * 0.72);
+            let alpha = (242.0 * (1.0 - f * 0.65)) as u8;
+            p.rect_filled(
+                Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - h_strip), rect.max),
+                Rounding::ZERO,
+                Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+            );
+        }
+    }
+}
 
-        // Warm flickering antique candle glow in lower-right corner
-        let flicker = 0.88 + 0.12 * (t * 6.7).sin() * (t * 11.3).cos();
-        let candle_c = Pos2::new(rect.right() - 78.0, rect.bottom() - 88.0);
-        p.circle_filled(candle_c, 96.0 * flicker, Color32::from_rgba_unmultiplied(212, 118, 42, 18));
-        p.circle_filled(candle_c, 34.0 * flicker, Color32::from_rgba_unmultiplied(245, 164, 68, 28));
+/// Paints the iconic Resident Evil Zero weathered bone-white title with subtle wet drips below.
+fn paint_re0_distressed_title(
+    p: &egui::Painter,
+    center: Pos2,
+    title: &str,
+    font_size: f32,
+    t: f32,
+    show_drips: bool,
+) {
+    let tracked: String = title
+        .chars()
+        .map(|c| if c == ' ' { "   ".to_string() } else { format!("{} ", c) })
+        .collect();
+
+    // Vertical wet translucent drips hanging beneath the letters (RE0 title screen detail!)
+    if show_drips {
+        let drip_offsets = [-0.42_f32, -0.26, -0.10, 0.08, 0.24, 0.36];
+        let span = (title.len() as f32 * font_size * 0.62).clamp(180.0, 520.0);
+        for (i, &ox) in drip_offsets.iter().enumerate() {
+            let x = center.x + ox * span;
+            let len = font_size * (1.15 + (i % 3) as f32 * 0.55) + (t * 0.4 + i as f32).sin() * 4.0;
+            let y0 = center.y + font_size * 0.30;
+            p.line_segment(
+                [Pos2::new(x, y0), Pos2::new(x, y0 + len)],
+                Stroke::new(2.2_f32, Color32::from_rgba_unmultiplied(212, 204, 190, 44)),
+            );
+            p.line_segment(
+                [Pos2::new(x, y0), Pos2::new(x, y0 + len * 0.52)],
+                Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(238, 232, 220, 74)),
+            );
+        }
     }
 
-    // Layered slowly drifting fog ribbons
-    for layer in 0..4 {
-        let speed = 14.0 + layer as f32 * 8.0;
-        let phase = (t * speed + layer as f32 * 180.0) % (rect.width() + 420.0);
-        let fx = rect.left() - 210.0 + phase;
-        let fy = rect.bottom() - rect.height() * (0.14 + layer as f32 * 0.16) + (t * 0.4 + layer as f32).sin() * 14.0;
-        let rad = 160.0 + layer as f32 * 45.0;
-        p.circle_filled(
-            Pos2::new(fx, fy),
-            rad,
-            Color32::from_rgba_unmultiplied(92, 86, 98, 12),
+    // Heavy ink-black drop shadow for razor readability over the organic texture
+    for (dx, dy) in [(-2.0, 2.0), (2.0, 2.0), (0.0, 3.0)] {
+        p.text(
+            center + Vec2::new(dx, dy),
+            Align2::CENTER_CENTER,
+            &tracked,
+            FontId::proportional(font_size),
+            Color32::from_rgba_unmultiplied(0, 0, 0, 225),
         );
     }
-
-    // Subtle floating ash / dust motes
-    for i in 0..28 {
-        let seed = i as f32 * 37.13;
-        let x = rect.left() + ((seed * 19.7 + t * (8.0 + (i % 5) as f32 * 3.0)) % rect.width().max(1.0));
-        let y = rect.top() + ((seed * 41.3 + t * (12.0 + (i % 4) as f32 * 4.5)) % rect.height().max(1.0));
-        let alpha = (28.0 + 38.0 * ((t * 1.4 + seed).sin() * 0.5 + 0.5)) as u8;
-        let col = if i % 5 == 0 {
-            Color32::from_rgba_unmultiplied(215, 76, 56, alpha)
-        } else {
-            Color32::from_rgba_unmultiplied(195, 190, 185, alpha)
-        };
-        p.circle_filled(Pos2::new(x, y), if i % 3 == 0 { 1.8 } else { 1.1 }, col);
-    }
-
-    // Occasional distant storm lightning flash (brief & atmospheric every ~15s)
-    let storm_cycle = t % 15.0;
-    if !is_loading && (storm_cycle > 14.55 && storm_cycle < 14.72 || storm_cycle > 14.80 && storm_cycle < 14.88) {
-        p.rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(195, 210, 235, 22));
-    }
-
-    // Subtle cinema scanlines + dark border vignette
-    let vig_h = (rect.height() * 0.12).clamp(24.0, 90.0);
-    p.rect_filled(
-        Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + vig_h)),
-        Rounding::ZERO,
-        Color32::from_rgba_unmultiplied(0, 0, 0, 120),
+    // Weathered bone-white main lettering
+    p.text(
+        center,
+        Align2::CENTER_CENTER,
+        &tracked,
+        FontId::proportional(font_size),
+        Color32::from_rgb(242, 238, 230),
     );
-    p.rect_filled(
-        Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - vig_h), rect.max),
-        Rounding::ZERO,
-        Color32::from_rgba_unmultiplied(0, 0, 0, 145),
-    );
-    // Ornate Gothic Bronze & Crimson Viewport Border Frame with 4 Filigree Corners
-    let frame_r = rect.shrink(10.0);
-    let bronze = Color32::from_rgba_unmultiplied(154, 124, 78, 165);
-    let crimson_line = Color32::from_rgba_unmultiplied(142, 34, 40, 130);
-    p.rect_stroke(frame_r, Rounding::ZERO, Stroke::new(1.3_f32, bronze));
-    p.rect_stroke(frame_r.shrink(4.0), Rounding::ZERO, Stroke::new(0.8_f32, crimson_line));
-    for (pt, dx, dy) in [
-        (frame_r.left_top(), Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)),
-        (frame_r.right_top(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, 1.0)),
-        (frame_r.left_bottom(), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0)),
-        (frame_r.right_bottom(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)),
-    ] {
-        let p0 = pt + (dx + dy) * 2.0;
-        p.line_segment([p0, p0 + dx * 26.0], Stroke::new(2.0_f32, bronze));
-        p.line_segment([p0, p0 + dy * 26.0], Stroke::new(2.0_f32, bronze));
-        let dc = pt + (dx + dy) * 6.0;
-        let d = 3.2_f32;
-        p.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(dc.x, dc.y - d),
-                Pos2::new(dc.x + d, dc.y),
-                Pos2::new(dc.x, dc.y + d),
-                Pos2::new(dc.x - d, dc.y),
-            ],
-            Color32::from_rgb(176, 142, 90),
-            Stroke::NONE,
-        ));
+}
+
+/// Paints the distressed diagonally slashed Resident Evil Zero–inspired emblem mark.
+fn paint_re0_slashed_emblem(p: &egui::Painter, r: Rect) {
+    let c = r.center();
+    let rx = r.width() * 0.30;
+    let ry = r.height() * 0.34;
+    let bone = Color32::from_rgb(232, 228, 220);
+    let dark = Color32::from_rgba_unmultiplied(12, 10, 10, 220);
+
+    // Tall weathered oval ring
+    let segs = 28;
+    let mut prev: Option<Pos2> = None;
+    for i in 0..=segs {
+        let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        let pt = Pos2::new(c.x + a.cos() * rx, c.y + a.sin() * ry);
+        if let Some(p0) = prev {
+            p.line_segment([p0 + Vec2::new(2.0, 2.0), pt + Vec2::new(2.0, 2.0)], Stroke::new(5.5_f32, dark));
+            p.line_segment([p0, pt], Stroke::new(3.6_f32, bone));
+        }
+        prev = Some(pt);
     }
+    // Dramatic diagonal distressed slash cutting right through the oval
+    let s0 = Pos2::new(r.left() + r.width() * 0.10, r.bottom() - r.height() * 0.06);
+    let s1 = Pos2::new(r.right() - r.width() * 0.08, r.top() + r.height() * 0.06);
+    p.line_segment([s0 + Vec2::new(2.5, 2.5), s1 + Vec2::new(2.5, 2.5)], Stroke::new(6.0_f32, dark));
+    p.line_segment([s0, s1], Stroke::new(3.8_f32, bone));
 }
 
 fn draw_title_screen(
@@ -448,6 +680,7 @@ fn draw_title_screen(
     p: &egui::Painter,
     rect: Rect,
     state: &mut HorrorMainMenuState,
+    wbp_tree: Option<&UiTree>,
     project_name: &str,
     start_map_name: &str,
 ) -> HorrorMenuAction {
@@ -468,89 +701,63 @@ fn draw_title_screen(
         state.selected_idx = (state.selected_idx + 1) % 4;
     }
 
-    let left_x = rect.left() + (rect.width() * 0.085).clamp(38.0, 110.0);
-    let title_y = rect.top() + (rect.height() * 0.16).clamp(48.0, 125.0);
-
-    // Tracked Gothic Game Title (e.g. "H O R R O R   G A M E")
-    let clean_title = if project_name.trim().is_empty() {
-        "SURVIVAL HORROR".to_string()
-    } else {
-        project_name.replace('_', " ").to_uppercase()
+    // Read live customizable strings directly from `WBP_MainMenu` if present!
+    let wbp_text = |widget_name: &str| -> Option<String> {
+        let tree = wbp_tree?;
+        tree.widgets.values().find(|w| w.name == widget_name).and_then(|w| match &w.kind {
+            WidgetKind::Text { content, .. } => Some(content.clone()),
+            WidgetKind::Button { label, .. } => Some(label.clone()),
+            _ => None,
+        })
     };
-    let tracked: String = clean_title
-        .chars()
-        .map(|c| if c == ' ' { "   ".to_string() } else { format!("{} ", c) })
-        .collect();
 
-    // Soft crimson drop shadow behind title
-    p.text(
-        Pos2::new(left_x + 2.0, title_y + 2.0),
-        Align2::LEFT_TOP,
-        &tracked,
-        FontId::proportional(38.0),
-        Color32::from_rgba_unmultiplied(150, 18, 24, 175),
-    );
-    p.text(
-        Pos2::new(left_x, title_y),
-        Align2::LEFT_TOP,
-        &tracked,
-        FontId::proportional(38.0),
-        Color32::from_rgb(236, 228, 222),
-    );
-
-    // Antique bronze & crimson gothic divider rule with central diamond crest
-    let rule_y = title_y + 52.0;
-    let rule_w = (rect.width() * 0.35).clamp(250.0, 440.0);
-    p.line_segment(
-        [Pos2::new(left_x, rule_y), Pos2::new(left_x + rule_w, rule_y)],
-        Stroke::new(1.5_f32, Color32::from_rgb(154, 122, 76)),
-    );
-    p.line_segment(
-        [Pos2::new(left_x, rule_y + 3.0), Pos2::new(left_x + rule_w * 0.72, rule_y + 3.0)],
-        Stroke::new(0.9_f32, Color32::from_rgb(148, 34, 40)),
-    );
-    let crest_c = Pos2::new(left_x + rule_w * 0.5, rule_y);
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            Pos2::new(crest_c.x, crest_c.y - 4.5),
-            Pos2::new(crest_c.x + 5.5, crest_c.y),
-            Pos2::new(crest_c.x, crest_c.y + 4.5),
-            Pos2::new(crest_c.x - 5.5, crest_c.y),
-        ],
-        Color32::from_rgb(188, 152, 96),
-        Stroke::NONE,
-    ));
-    p.text(
-        Pos2::new(left_x, rule_y + 11.0),
-        Align2::LEFT_TOP,
-        "S U R V I V A L   H O R R O R   E X P E R I E N C E",
-        FontId::proportional(11.0),
-        Color32::from_rgb(190, 168, 138),
-    );
-
-    // Classic Resident Evil vertical menu entries
-    let saved_count = state.save_bank.slots.iter().filter(|s| s.is_some()).count();
-    let load_hint = if saved_count == 0 {
-        "Nessun salvataggio".to_string()
-    } else if saved_count == 1 {
-        "1 File salvato".to_string()
+    let default_title = if project_name.trim().is_empty() {
+        "horror game".to_string()
     } else {
-        format!("{} File salvati", saved_count)
+        project_name.replace('_', " ").to_lowercase()
     };
-    let items: [(&str, String); 4] = [
-        ("NUOVA PARTITA", format!("Avvia nella mappa '{}'", start_map_name)),
-        ("CARICA PARTITA", load_hint),
-        ("OPZIONI", "Audio, Risoluzione, Grafica e Controlli".into()),
-        ("ESCI", "Torna all'Editor".into()),
-    ];
+    let title_str = wbp_text("RE0_TitleText").unwrap_or(default_title);
+    let subtitle_str = wbp_text("RE0_SubtitleText").unwrap_or_else(|| "s u r v i v a l   h o r r o r".into());
+    let footer_str = wbp_text("RE0_FooterText")
+        .unwrap_or_else(|| format!("© {} — ALL RIGHTS RESERVED.", title_str.to_uppercase()));
 
-    let menu_y = rule_y + (rect.height() * 0.11).clamp(44.0, 96.0);
-    let item_w = (rect.width() * 0.30).clamp(260.0, 360.0);
-    let item_h = 46.0;
+    // Centered Resident Evil Zero Title + Slashed Emblem + Subtitle
+    let title_font = (rect.width() * 0.044).clamp(30.0, 56.0);
+    let title_center = Pos2::new(rect.center().x - title_font * 0.75, rect.top() + rect.height() * 0.44);
+    paint_re0_distressed_title(p, title_center, &title_str, title_font, state.anim_time, true);
+
+    let emblem_x = title_center.x + (title_str.len() as f32 * title_font * 0.34).clamp(135.0, 310.0);
+    let emblem_rect = Rect::from_center_size(
+        Pos2::new(emblem_x, title_center.y - 6.0),
+        Vec2::new(title_font * 1.9, title_font * 2.7),
+    );
+    paint_re0_slashed_emblem(p, emblem_rect);
+
+    p.text(
+        Pos2::new(rect.center().x, title_center.y + title_font * 0.88),
+        Align2::CENTER_CENTER,
+        &subtitle_str,
+        FontId::proportional((title_font * 0.30).clamp(12.0, 18.0)),
+        Color32::from_rgb(214, 210, 202),
+    );
+
+    // Minimalist Centered Vertical Menu (ZERO boxes — pure RE0 elegance!)
+    let lbl_new = wbp_text("Btn_NewGame").unwrap_or_else(|| "Nuova Partita".into());
+    let lbl_load = wbp_text("Btn_LoadGame").unwrap_or_else(|| "Carica Partita".into());
+    let lbl_opt = wbp_text("Btn_Options").unwrap_or_else(|| "Opzioni".into());
+    let lbl_exit = wbp_text("Btn_Exit").unwrap_or_else(|| "Esci".into());
+    let items = [lbl_new, lbl_load, lbl_opt, lbl_exit];
+
+    let menu_top = rect.top() + rect.height() * 0.65;
+    let item_h = 34.0;
+    let item_w = 280.0;
     let mut activated: Option<usize> = if confirm { Some(state.selected_idx) } else { None };
 
-    for (idx, (label, subtitle)) in items.iter().enumerate() {
-        let r = Rect::from_min_size(Pos2::new(left_x, menu_y + idx as f32 * (item_h + 10.0)), Vec2::new(item_w, item_h));
+    for (idx, label) in items.iter().enumerate() {
+        let r = Rect::from_center_size(
+            Pos2::new(rect.center().x, menu_top + idx as f32 * (item_h + 6.0)),
+            Vec2::new(item_w, item_h),
+        );
         let resp = ui.interact(r, ui.id().with(("re_menu_item", idx)), Sense::click());
         if resp.hovered() {
             state.selected_idx = idx;
@@ -558,47 +765,36 @@ fn draw_title_screen(
         let is_sel = state.selected_idx == idx;
 
         if is_sel {
-            // Gothic velvet & tarnished bronze embossed highlight plaque
-            p.rect_filled(r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(64, 14, 18, 165));
-            p.rect_stroke(r, Rounding::same(2.0), Stroke::new(1.4_f32, Color32::from_rgb(174, 140, 88)));
-            p.rect_stroke(r.shrink(2.5), Rounding::same(1.5), Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(198, 48, 54, 160)));
+            // Subtle diffused blood-mist halo behind active text + thin flanking silver wisps
+            let pulse = 0.85 + 0.15 * (state.anim_time * 3.0).sin();
             p.rect_filled(
-                Rect::from_min_max(r.min, Pos2::new(r.left() + 4.0, r.bottom())),
-                Rounding::same(1.0),
-                Color32::from_rgb(206, 44, 52),
+                r.shrink2(Vec2::new(26.0, 4.0)),
+                Rounding::same(12.0),
+                Color32::from_rgba_unmultiplied(138, 22, 26, (56.0 * pulse) as u8),
             );
-        } else {
-            p.rect_filled(r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(14, 11, 14, 155));
-            p.rect_stroke(r, Rounding::same(2.0), Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(92, 74, 52, 130)));
+            p.line_segment(
+                [Pos2::new(r.left() + 18.0, r.center().y), Pos2::new(r.left() + 50.0, r.center().y)],
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(212, 198, 184, 150)),
+            );
+            p.line_segment(
+                [Pos2::new(r.right() - 50.0, r.center().y), Pos2::new(r.right() - 18.0, r.center().y)],
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(212, 198, 184, 150)),
+            );
         }
 
-        let text_x = r.left() + if is_sel { 24.0 } else { 14.0 };
-        if is_sel {
-            let dc = Pos2::new(r.left() + 13.0, r.center().y - 5.0);
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    Pos2::new(dc.x, dc.y - 4.0),
-                    Pos2::new(dc.x + 4.5, dc.y),
-                    Pos2::new(dc.x, dc.y + 4.0),
-                    Pos2::new(dc.x - 4.5, dc.y),
-                ],
-                Color32::from_rgb(212, 174, 108),
-                Stroke::NONE,
-            ));
-        }
         p.text(
-            Pos2::new(text_x, r.top() + 15.0),
-            Align2::LEFT_CENTER,
-            *label,
-            FontId::proportional(if is_sel { 16.5 } else { 15.0 }),
-            if is_sel { Color32::from_rgb(252, 244, 240) } else { Color32::from_rgb(186, 178, 176) },
+            r.center() + Vec2::new(1.0, 1.5),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(if is_sel { 21.0 } else { 18.5 }),
+            Color32::from_rgba_unmultiplied(0, 0, 0, 210),
         );
         p.text(
-            Pos2::new(text_x, r.bottom() - 11.0),
-            Align2::LEFT_CENTER,
-            subtitle,
-            FontId::proportional(10.0),
-            if is_sel { Color32::from_rgb(220, 165, 162) } else { Color32::from_rgb(122, 116, 120) },
+            r.center(),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(if is_sel { 21.0 } else { 18.5 }),
+            if is_sel { Color32::from_rgb(248, 244, 236) } else { Color32::from_rgb(138, 134, 130) },
         );
 
         if resp.clicked() {
@@ -606,13 +802,13 @@ fn draw_title_screen(
         }
     }
 
-    // Bottom classic RE footer strip
+    // Minimalist Centered Copyright Footer
     p.text(
-        Pos2::new(left_x, rect.bottom() - 22.0),
-        Align2::LEFT_CENTER,
-        format!("Mappa iniziale: {}   |   ↑↓ / Mouse Seleziona   ·   INVIO Conferma", start_map_name),
-        FontId::proportional(10.5),
-        Color32::from_rgb(138, 130, 132),
+        Pos2::new(rect.center().x, rect.bottom() - 22.0),
+        Align2::CENTER_CENTER,
+        &footer_str,
+        FontId::proportional(11.0),
+        Color32::from_rgb(168, 164, 158),
     );
 
     if let Some(idx) = activated {
