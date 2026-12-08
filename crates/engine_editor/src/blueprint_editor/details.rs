@@ -1,12 +1,11 @@
 //! Blueprint Editor Right Details Inspector (Node Properties, Variables, Functions, Macros & Defaults).
 //! Component Details & Class Settings (Hierarchy + BPI Interfaces) live in `class_settings.rs`.
 
-use super::{active_graph_mut, class_settings, BlueprintEditorState, BpSelection};
+use super::{active_graph_mut, class_settings, type_picker, BlueprintEditorState, BpSelection};
 use crate::blueprint_palette::{pin_color, pin_short_badge};
 use egui::Color32;
 use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
-use serde_json::json;
 
 pub(super) fn draw_bp_details_panel(
     ui: &mut egui::Ui,
@@ -32,7 +31,7 @@ pub(super) fn draw_bp_details_panel(
                 ui.horizontal(|ui| {
                     ui.colored_label(pin_color(vd.var_type), format!("[{}]", pin_short_badge(vd.var_type)));
                     ui.add_sized([76.0, 18.0], egui::Label::new(egui::RichText::new(&vd.name).small()));
-                    edit_var_default_value(ui, vd.var_type, &mut vd.default_value);
+                    type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                 });
             }
         }
@@ -86,18 +85,21 @@ pub(super) fn draw_bp_details_panel(
                     ui.small("Name:");
                     ui.text_edit_singleline(&mut vd.name);
                 });
-                egui::ComboBox::from_label("Variable Type")
-                    .selected_text(format!("{:?}", vd.var_type))
-                    .show_ui(ui, |ui| {
-                        for pt in [PinType::Bool, PinType::Int, PinType::Float, PinType::String, PinType::Vec3] {
-                            if ui.selectable_value(&mut vd.var_type, pt, format!("{:?}", pt)).changed() {
-                                vd.default_value = BlueprintVariable::new("", pt).default_value;
-                            }
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    ui.small("Variable Type:");
+                    if type_picker::draw_ue5_type_picker(
+                        ui,
+                        format!("var_type_picker_{}", vname),
+                        &mut vd.var_type,
+                        &mut vd.subtype,
+                        ctx,
+                    ) {
+                        vd.default_value = BlueprintVariable::default_value_for(vd.var_type);
+                    }
+                });
                 ui.horizontal(|ui| {
                     ui.small("Default:");
-                    edit_var_default_value(ui, vd.var_type, &mut vd.default_value);
+                    type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                 });
                 ui.horizontal(|ui| {
                     ui.small("Category:");
@@ -139,10 +141,10 @@ pub(super) fn draw_bp_details_panel(
                     ui.add_sized([82.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
                     egui::ComboBox::from_id_salt("fn_param_type")
                         .selected_text(pin_short_badge(state.new_param_type))
-                        .width(34.0)
+                        .width(46.0)
                         .show_ui(ui, |ui| {
-                            for pt in [PinType::Bool, PinType::Int, PinType::Float, PinType::String, PinType::Vec3] {
-                                ui.selectable_value(&mut state.new_param_type, pt, format!("{:?}", pt));
+                            for &pt in PinType::core_types().iter().chain(PinType::reference_types()) {
+                                ui.selectable_value(&mut state.new_param_type, pt, pt.ue5_name());
                             }
                         });
                     if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
@@ -475,36 +477,4 @@ fn edit_vec3_inline(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3]) {
         ui.add(egui::DragValue::new(&mut v[1]).speed(0.1).prefix("Y:"));
         ui.add(egui::DragValue::new(&mut v[2]).speed(0.1).prefix("Z:"));
     });
-}
-
-fn edit_var_default_value(ui: &mut egui::Ui, pt: PinType, val: &mut serde_json::Value) {
-    match pt {
-        PinType::Bool => {
-            let mut b = val.as_bool().unwrap_or(false);
-            if ui.checkbox(&mut b, "").changed() {
-                *val = json!(b);
-            }
-        }
-        PinType::Int => {
-            let mut i = val.as_i64().unwrap_or(0);
-            if ui.add(egui::DragValue::new(&mut i)).changed() {
-                *val = json!(i);
-            }
-        }
-        PinType::Float => {
-            let mut f = val.as_f64().unwrap_or(0.0) as f32;
-            if ui.add(egui::DragValue::new(&mut f).speed(0.1)).changed() {
-                *val = json!(f);
-            }
-        }
-        PinType::String => {
-            let mut s = val.as_str().unwrap_or("").to_string();
-            if ui.add_sized([90.0, 18.0], egui::TextEdit::singleline(&mut s)).changed() {
-                *val = json!(s);
-            }
-        }
-        _ => {
-            ui.small(val.to_string());
-        }
-    }
 }

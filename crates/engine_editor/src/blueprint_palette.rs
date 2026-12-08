@@ -7,11 +7,24 @@ use serde_json::json;
 pub fn pin_color(pt: PinType) -> Color32 {
     match pt {
         PinType::Exec => Color32::WHITE,
-        PinType::Bool => Color32::from_rgb(220, 48, 48),
-        PinType::Float => Color32::from_rgb(48, 205, 96),
-        PinType::Int => Color32::from_rgb(38, 198, 218),
-        PinType::String => Color32::from_rgb(232, 118, 240),
-        PinType::Vec3 => Color32::from_rgb(250, 204, 24),
+        PinType::Bool => Color32::from_rgb(168, 12, 12),          // UE5 Red
+        PinType::Byte => Color32::from_rgb(0, 114, 98),           // UE5 Dark Teal
+        PinType::Int => Color32::from_rgb(30, 212, 165),          // UE5 Cyan-Green
+        PinType::Int64 => Color32::from_rgb(154, 218, 152),       // UE5 Pale Green
+        PinType::Float => Color32::from_rgb(56, 210, 42),         // UE5 Bright Green
+        PinType::Name => Color32::from_rgb(196, 128, 252),        // UE5 Lilac
+        PinType::String => Color32::from_rgb(245, 0, 208),        // UE5 Magenta
+        PinType::Text => Color32::from_rgb(232, 118, 156),        // UE5 Coral Pink
+        PinType::Vec3 => Color32::from_rgb(248, 198, 28),         // UE5 Gold
+        PinType::Rotator => Color32::from_rgb(142, 168, 252),     // UE5 Periwinkle Blue
+        PinType::Transform => Color32::from_rgb(245, 118, 20),    // UE5 Orange
+        PinType::Struct => Color32::from_rgb(24, 96, 210),        // UE5 Struct Blue
+        PinType::Enum => Color32::from_rgb(0, 142, 110),          // UE5 Enum Teal
+        PinType::Interface => Color32::from_rgb(56, 206, 224),    // UE5 Interface Cyan
+        PinType::ObjectRef => Color32::from_rgb(0, 168, 245),     // UE5 Object Reference Blue
+        PinType::ClassRef => Color32::from_rgb(112, 36, 216),     // UE5 Class Reference Purple
+        PinType::SoftObjectRef => Color32::from_rgb(122, 232, 245), // UE5 Soft Object Reference Cyan
+        PinType::SoftClassRef => Color32::from_rgb(238, 122, 245),  // UE5 Soft Class Reference Pink
         PinType::Any => Color32::from_rgb(96, 165, 250),
     }
 }
@@ -19,10 +32,23 @@ pub fn pin_color(pt: PinType) -> Color32 {
 pub fn pin_short_badge(pt: PinType) -> &'static str {
     match pt {
         PinType::Bool => "B",
+        PinType::Byte => "u8",
         PinType::Int => "I",
+        PinType::Int64 => "I64",
         PinType::Float => "F",
+        PinType::Name => "Nm",
         PinType::String => "S",
+        PinType::Text => "Tx",
         PinType::Vec3 => "V",
+        PinType::Rotator => "Rot",
+        PinType::Transform => "Tf",
+        PinType::Struct => "St",
+        PinType::Enum => "En",
+        PinType::Interface => "If",
+        PinType::ObjectRef => "Obj",
+        PinType::ClassRef => "Cls",
+        PinType::SoftObjectRef => "SObj",
+        PinType::SoftClassRef => "SCls",
         PinType::Exec => "E",
         PinType::Any => "?",
     }
@@ -35,7 +61,13 @@ pub fn pins_compatible(a: PinType, b: PinType) -> bool {
     if a == b || a == PinType::Any || b == PinType::Any {
         return true;
     }
-    matches!((a, b), (PinType::Int, PinType::Float) | (PinType::Float, PinType::Int))
+    matches!(
+        (a, b),
+        (PinType::Byte | PinType::Int | PinType::Int64 | PinType::Float, PinType::Byte | PinType::Int | PinType::Int64 | PinType::Float)
+            | (PinType::Name | PinType::String | PinType::Text, PinType::Name | PinType::String | PinType::Text)
+            | (PinType::ObjectRef | PinType::SoftObjectRef | PinType::String, PinType::ObjectRef | PinType::SoftObjectRef | PinType::String)
+            | (PinType::ClassRef | PinType::SoftClassRef | PinType::String, PinType::ClassRef | PinType::SoftClassRef | PinType::String)
+    )
 }
 
 pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
