@@ -193,6 +193,19 @@ impl EditorApp {
                                         }
                                     }
                                 }
+                                // UE5 Content Browser View Mode Switcher: Griglia (Grid) | Lista (List) | Colonne (Columns)
+                                ui.separator();
+                                let vm_id = egui::Id::new(ue5_panels::CB_VIEW_MODE_ID);
+                                let mut cur_vm = ui
+                                    .ctx()
+                                    .data(|d| d.get_temp::<ue5_panels::ContentViewMode>(vm_id).unwrap_or_default());
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Grid, "⊞ Griglia")
+                                    .on_hover_text("Visualizzazione a Griglia (Tiles)");
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::List, "☰ Lista")
+                                    .on_hover_text("Visualizzazione a Lista compatta");
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Columns, "▥ Colonne")
+                                    .on_hover_text("Visualizzazione tabellare a Colonne (Badge | Nome | Tipo)");
+                                ui.ctx().data_mut(|d| d.insert_temp(vm_id, cur_vm));
                             });
                             if self.show_new_folder_input {
                                 let parent_label = if self.selected_folder == "All Content" {
@@ -509,6 +522,19 @@ impl EditorApp {
                                                 }
                                                 ui.separator();
                                             }
+                                        }
+                                        if ui.ctx().data(|d| {
+                                            d.get_temp::<ue5_panels::ContentViewMode>(egui::Id::new(ue5_panels::CB_VIEW_MODE_ID))
+                                                .unwrap_or_default()
+                                        }) == ue5_panels::ContentViewMode::Columns
+                                        {
+                                            let hw = ui.available_width().max(420.0);
+                                            let (hrect, _) = ui.allocate_exact_size(egui::vec2(hw, 20.0), egui::Sense::hover());
+                                            let hp = ui.painter();
+                                            hp.rect_filled(hrect, egui::Rounding::same(2.0), Color32::from_rgb(34, 38, 46));
+                                            hp.text(egui::pos2(hrect.left() + 8.0, hrect.center().y), egui::Align2::LEFT_CENTER, "BADGE", egui::FontId::monospace(9.5), Color32::from_gray(175));
+                                            hp.text(egui::pos2(hrect.left() + 60.0, hrect.center().y), egui::Align2::LEFT_CENTER, "NOME ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
+                                            hp.text(egui::pos2(hrect.left() + (hw * 0.56).max(240.0), hrect.center().y), egui::Align2::LEFT_CENTER, "TIPO ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
                                         }
                                         match self.selected_folder.as_str() {
                                             "Blueprints" => {

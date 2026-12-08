@@ -31,8 +31,11 @@ pub fn apply_modular_template(app: &mut EditorApp, template: ProjectTemplate) {
     let builder: Option<Box<dyn ProjectTemplateBuilder>> = match template {
         ProjectTemplate::Blank => {
             app.ctx.world.write().level_name = format!("{}_Blank", app.project_name);
-            let _ = app.current_project.create_content_folder("Blueprints");
+            for f in ["Blank/Maps", "Blank/Blueprints"] {
+                let _ = app.current_project.create_content_folder(f);
+            }
             app.install_blank_template_blueprints();
+            app.engine_settings.default_game_mode = "BP_BlankGameMode".into();
             None
         }
         ProjectTemplate::StarterBase => Some(Box::new(starter_base::StarterBaseTemplate)),
