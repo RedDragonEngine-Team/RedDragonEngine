@@ -131,6 +131,9 @@ impl EditorApp {
                     {
                             ui.horizontal(|ui| {
                                 let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
+                                let add_pos_id = egui::Id::new("ue5_cb_add_menu_x");
+                                let add_frame_id = egui::Id::new("ue5_cb_add_menu_opened_frame");
+                                let cur_pass = ui_ctx.cumulative_pass_nr();
                                 let mut add_open = ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
                                 let add_btn_resp = ui
                                     .add(
@@ -143,13 +146,18 @@ impl EditorApp {
                                     );
                                 if add_btn_resp.clicked() {
                                     add_open = !add_open;
-                                    ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, add_open));
+                                    ui_ctx.data_mut(|d| {
+                                        d.insert_temp(add_popup_id, add_open);
+                                        d.insert_temp(add_pos_id, add_btn_resp.rect.left());
+                                        d.insert_temp(add_frame_id, cur_pass);
+                                    });
                                 }
                                 if add_open {
                                     let screen = ui_ctx.screen_rect();
-                                    let menu_h = (screen.height() - 96.0).clamp(420.0, 760.0);
-                                    let anchor_x = add_btn_resp.rect.left().min(screen.right() - 290.0).max(screen.left() + 8.0);
-                                    let anchor_y = (add_btn_resp.rect.top() - menu_h - 6.0).max(screen.top() + 42.0);
+                                    let menu_h = (screen.height() - 104.0).clamp(420.0, 740.0);
+                                    let req_x = ui_ctx.data(|d| d.get_temp::<f32>(add_pos_id).unwrap_or(add_btn_resp.rect.left()));
+                                    let anchor_x = req_x.clamp(screen.left() + 8.0, (screen.right() - 290.0).max(screen.left() + 8.0));
+                                    let anchor_y = (screen.top() + 58.0).min((add_btn_resp.rect.top() - 460.0).max(screen.top() + 48.0));
                                     let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
                                         .order(egui::Order::Foreground)
                                         .fixed_pos(egui::pos2(anchor_x, anchor_y))
@@ -164,15 +172,24 @@ impl EditorApp {
                                                     self.draw_ue5_content_context_menu(ui);
                                                 });
                                         });
-                                    // Close when clicking outside (and not on the + Add button or open submenus) or pressing Escape
-                                    let clicked_outside = ui_ctx.input(|i| {
-                                        i.pointer.primary_pressed()
-                                            && i.pointer.interact_pos().map(|p| {
-                                                !area_resp.response.rect.contains(p)
-                                                    && !add_btn_resp.rect.contains(p)
-                                                    && p.x < area_resp.response.rect.right()
-                                            }).unwrap_or(false)
-                                    });
+                                    // Close immediately when clicking anywhere outside the menu/submenus or pressing Escape
+                                    let opened_pass = ui_ctx.data(|d| d.get_temp::<u64>(add_frame_id).unwrap_or(0));
+                                    let just_opened = cur_pass <= opened_pass.saturating_add(1);
+                                    let clicked_outside = !just_opened
+                                        && ui_ctx.input(|i| {
+                                            (i.pointer.primary_pressed() || i.pointer.secondary_pressed())
+                                                && i.pointer
+                                                    .interact_pos()
+                                                    .map(|p| {
+                                                        let in_main = area_resp.response.rect.contains(p);
+                                                        let in_btn = add_btn_resp.rect.contains(p);
+                                                        let in_submenu = ui_ctx
+                                                            .layer_id_at(p)
+                                                            .is_some_and(|l| l.order == egui::Order::Foreground);
+                                                        !in_main && !in_btn && !in_submenu
+                                                    })
+                                                    .unwrap_or(false)
+                                        });
                                     if clicked_outside || ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                                         ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
                                     }
@@ -458,9 +475,15 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                        tree_bg_resp.context_menu(|ui| {
-                                            self.draw_ue5_content_context_menu(ui);
-                                        });
+                                        if tree_bg_resp.secondary_clicked() {
+                                            let click_x = tree_bg_resp.interact_pointer_pos().map(|p| p.x).unwrap_or(200.0);
+                                            let pass = ui_ctx.cumulative_pass_nr();
+                                            ui_ctx.data_mut(|d| {
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_open"), true);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_x"), click_x);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_opened_frame"), pass);
+                                            });
+                                        }
                                     });
                                 });
                                 ui.separator();
@@ -2048,9 +2071,15 @@ impl EditorApp {
                                         if rem.y > 2.0 {
                                             ui.allocate_space(egui::vec2(rem.x.max(1.0), rem.y));
                                         }
-                                        cb_bg_resp.context_menu(|ui| {
-                                            self.draw_ue5_content_context_menu(ui);
-                                        });
+                                        if cb_bg_resp.secondary_clicked() {
+                                            let click_x = cb_bg_resp.interact_pointer_pos().map(|p| p.x).unwrap_or(420.0);
+                                            let pass = ui_ctx.cumulative_pass_nr();
+                                            ui_ctx.data_mut(|d| {
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_open"), true);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_x"), click_x);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_opened_frame"), pass);
+                                            });
+                                        }
                                     });
                                 });
                             });
