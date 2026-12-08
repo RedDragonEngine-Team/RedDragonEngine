@@ -14,8 +14,7 @@ use std::path::Path;
 #[derive(Clone, Copy)]
 enum MenuAction {
     ImportToCurrentFolder,
-    AddFeatureOrPack,
-    OpenFab,
+    OpenPlugins,
     NewFolder,
     AnimationBlueprint,
     BlueprintClass(&'static str),
@@ -70,29 +69,46 @@ fn draw_ue5_menu_row(
     accent: Color32,
     label: &str,
 ) -> egui::Response {
-    ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 18.0), egui::Sense::hover());
-        let p = ui.painter();
-        p.rect_filled(r, Rounding::same(2.0), Color32::from_rgb(20, 22, 27));
-        let bar = egui::Rect::from_min_max(
-            egui::pos2(r.left(), r.bottom() - 3.0),
-            r.right_bottom(),
-        );
-        p.rect_filled(bar, Rounding::ZERO, accent);
-        p.text(
-            r.center() - Vec2::new(0.0, 1.0),
-            egui::Align2::CENTER_CENTER,
-            badge,
-            egui::FontId::proportional(8.5),
-            Color32::from_rgb(232, 236, 244),
-        );
-        ui.add(
-            egui::Button::new(RichText::new(label).size(12.0).color(Color32::from_rgb(228, 232, 238)))
-                .frame(false)
-                .min_size(Vec2::new(185.0, 20.0)),
-        )
-    })
-    .inner
+    let w = ui.available_width().max(210.0);
+    let (row_rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), egui::Sense::click());
+    let hovered = resp.hovered();
+    let p = ui.painter();
+
+    if hovered {
+        p.rect_filled(row_rect, Rounding::same(3.0), Color32::from_rgb(0, 112, 224));
+    }
+
+    let icon_rect = egui::Rect::from_min_size(
+        egui::pos2(row_rect.left() + 4.0, row_rect.center().y - 9.0),
+        Vec2::new(22.0, 18.0),
+    );
+    p.rect_filled(icon_rect, Rounding::same(2.0), Color32::from_rgb(20, 22, 27));
+    let bar = egui::Rect::from_min_max(
+        egui::pos2(icon_rect.left(), icon_rect.bottom() - 3.0),
+        icon_rect.right_bottom(),
+    );
+    p.rect_filled(bar, Rounding::ZERO, accent);
+    p.text(
+        icon_rect.center() - Vec2::new(0.0, 1.0),
+        egui::Align2::CENTER_CENTER,
+        badge,
+        egui::FontId::proportional(8.5),
+        Color32::from_rgb(232, 236, 244),
+    );
+
+    p.text(
+        egui::pos2(icon_rect.right() + 8.0, row_rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(12.0),
+        if hovered {
+            Color32::WHITE
+        } else {
+            Color32::from_rgb(224, 228, 236)
+        },
+    );
+
+    resp
 }
 
 impl EditorApp {
@@ -100,6 +116,14 @@ impl EditorApp {
     pub(crate) fn draw_ue5_content_context_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(248.0);
         ui.set_max_width(270.0);
+        // UE5 Blue hover/open highlight for all category submenus (`Animation >`, `Blueprint >`, etc.)
+        let ue5_blue = Color32::from_rgb(0, 112, 224);
+        ui.visuals_mut().widgets.hovered.weak_bg_fill = ue5_blue;
+        ui.visuals_mut().widgets.hovered.bg_fill = ue5_blue;
+        ui.visuals_mut().widgets.hovered.fg_stroke.color = Color32::WHITE;
+        ui.visuals_mut().widgets.open.weak_bg_fill = ue5_blue;
+        ui.visuals_mut().widgets.open.bg_fill = ue5_blue;
+        ui.visuals_mut().widgets.open.fg_stroke.color = Color32::WHITE;
 
         let search_id = egui::Id::new("ue5_cb_ctx_menu_search");
         let mut search: String = ui.ctx().data(|d| d.get_temp::<String>(search_id).unwrap_or_default());
@@ -153,11 +177,8 @@ impl EditorApp {
             if draw_ue5_menu_row(ui, "IMP", Color32::from_rgb(76, 156, 232), "Import to Current Folder").clicked() {
                 chosen = Some(MenuAction::ImportToCurrentFolder);
             }
-            if draw_ue5_menu_row(ui, "PKG", Color32::from_rgb(138, 146, 162), "Add Feature or Content Pack...").clicked() {
-                chosen = Some(MenuAction::AddFeatureOrPack);
-            }
-            if draw_ue5_menu_row(ui, "FAB", Color32::from_rgb(172, 178, 190), "Fab").clicked() {
-                chosen = Some(MenuAction::OpenFab);
+            if draw_ue5_menu_row(ui, "PLG", Color32::from_rgb(138, 146, 162), "Plugins").clicked() {
+                chosen = Some(MenuAction::OpenPlugins);
             }
 
             ui.add_space(3.0);
@@ -524,7 +545,7 @@ impl EditorApp {
             MenuAction::ImportToCurrentFolder => {
                 self.import_dialog.open = true;
             }
-            MenuAction::AddFeatureOrPack | MenuAction::OpenFab => {
+            MenuAction::OpenPlugins => {
                 self.show_plugins_window = true;
             }
             MenuAction::NewFolder => {
@@ -676,8 +697,7 @@ impl EditorApp {
 fn build_searchable_catalog() -> Vec<MenuItem> {
     vec![
         MenuItem { label: "Import to Current Folder", category: "GET", badge: "IMP", color: Color32::from_rgb(76, 156, 232), action: MenuAction::ImportToCurrentFolder },
-        MenuItem { label: "Add Feature or Content Pack...", category: "GET", badge: "PKG", color: Color32::from_rgb(138, 146, 162), action: MenuAction::AddFeatureOrPack },
-        MenuItem { label: "Fab", category: "GET", badge: "FAB", color: Color32::from_rgb(172, 178, 190), action: MenuAction::OpenFab },
+        MenuItem { label: "Plugins", category: "GET", badge: "PLG", color: Color32::from_rgb(138, 146, 162), action: MenuAction::OpenPlugins },
         MenuItem { label: "New Folder", category: "CREATE", badge: "DIR", color: theme::UE5_FOLDER_GOLD, action: MenuAction::NewFolder },
         MenuItem { label: "Animation Blueprint", category: "Animation", badge: "ABP", color: Color32::from_rgb(232, 142, 42), action: MenuAction::AnimationBlueprint },
         MenuItem { label: "Anim Montage", category: "Animation", badge: "AM", color: Color32::from_rgb(216, 128, 48), action: MenuAction::CreateDataAsset("Animations", "AM_Montage") },
