@@ -7,6 +7,7 @@
 //! scenes, lights, materials, Blueprints, hooks, and render modes in real time.
 
 pub mod agent_tools;
+pub mod animation_tools;
 pub mod coordinator;
 pub mod http_bridge;
 pub mod integrations;
@@ -1618,6 +1619,8 @@ impl McpServer {
             }
             other => {
                 if let Some(res) = self.try_call_agent_tool(agent_id, other, args) {
+                    res
+                } else if let Some(res) = self.try_call_animation_tool(agent_id, other, args) {
                     res
                 } else if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res

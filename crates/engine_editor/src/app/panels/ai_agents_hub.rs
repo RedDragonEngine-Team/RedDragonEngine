@@ -180,6 +180,7 @@ impl EditorApp {
                 ("Materials", "engine://world/materials"),
                 ("Blueprints", "engine://world/blueprints"),
                 ("Folders", "engine://world/folders"),
+                ("Animation", "engine://animation/assets"),
                 ("Hooks", "engine://world/hooks"),
             ] {
                 if ui.small_button(lbl).on_hover_text(uri).clicked() {
@@ -419,6 +420,32 @@ fn run_embedded_cli_command(raw: &str, mcp: &engine_ai::McpServer) -> String {
             .call_tool("engine.create_content_folder", &json!({ "path": format!("{} {}", arg1, arg2).trim() }))
             .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
             .unwrap_or_else(|e| format!("ERR: {}", e)),
+        "skmeshes" => mcp
+            .call_tool("engine.list_skeletal_meshes", &json!({}))
+            .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+            .unwrap_or_else(|e| format!("ERR: {}", e)),
+        "anims" => mcp
+            .call_tool("engine.list_animation_assets", &json!({}))
+            .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+            .unwrap_or_else(|e| format!("ERR: {}", e)),
+        "mkabp" => {
+            let name = if arg1.is_empty() { "ABP_Character" } else { arg1 };
+            let sk = if arg2.is_empty() { "SK_Mannequin_UE5" } else { arg2 };
+            mcp.call_tool("engine.create_anim_blueprint", &json!({ "name": name, "target_skeletal_mesh": sk }))
+                .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+                .unwrap_or_else(|e| format!("ERR: {}", e))
+        }
+        "mkmontage" => {
+            let name = if arg1.is_empty() { "AM_Montage" } else { arg1 };
+            let args = if arg2.is_empty() {
+                json!({ "name": name })
+            } else {
+                json!({ "name": name, "source_animation": arg2 })
+            };
+            mcp.call_tool("engine.create_anim_montage", &args)
+                .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+                .unwrap_or_else(|e| format!("ERR: {}", e))
+        }
         "undo" => mcp
             .call_tool("engine.undo", &json!({}))
             .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())

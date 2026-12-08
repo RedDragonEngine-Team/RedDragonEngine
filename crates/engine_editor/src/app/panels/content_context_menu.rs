@@ -45,6 +45,7 @@ enum MenuAction {
     AnimationBlueprint,
     AnimMontage,
     BlendSpace,
+    SkeletalMesh,
     BlueprintClass(&'static str),
     BlueprintFunctionLibrary,
     BlueprintInterface,
@@ -264,6 +265,9 @@ impl EditorApp {
                         }
                         if draw_ue5_menu_row(ui, "BS", Color32::from_rgb(198, 148, 52), "Blend Space").clicked() {
                             chosen = Some(MenuAction::BlendSpace);
+                        }
+                        if draw_ue5_menu_row(ui, "SKM", Color32::from_rgb(226, 98, 168), "Skeletal Mesh").clicked() {
+                            chosen = Some(MenuAction::SkeletalMesh);
                         }
                     });
 
@@ -751,6 +755,14 @@ impl EditorApp {
                 };
                 self.create_and_open_blend_space(ui_ctx, &folder);
             }
+            MenuAction::SkeletalMesh => {
+                let folder = if self.selected_folder == "All Content" {
+                    "Characters".to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                self.create_and_open_skeletal_mesh(ui_ctx, &folder);
+            }
             MenuAction::BlueprintClass(parent) => {
                 let count = self.ctx.classes.read().classes.len();
                 self.class_picker.open_with_parent(parent, count);
@@ -1060,6 +1072,7 @@ fn build_searchable_catalog() -> Vec<MenuItem> {
         MenuItem { label: "Animation Blueprint", category: "Animation", badge: "ABP", color: Color32::from_rgb(232, 142, 42), action: MenuAction::AnimationBlueprint },
         MenuItem { label: "Anim Montage", category: "Animation", badge: "AM", color: Color32::from_rgb(216, 128, 48), action: MenuAction::AnimMontage },
         MenuItem { label: "Blend Space", category: "Animation", badge: "BS", color: Color32::from_rgb(198, 148, 52), action: MenuAction::BlendSpace },
+        MenuItem { label: "Skeletal Mesh", category: "Animation", badge: "SKM", color: Color32::from_rgb(226, 98, 168), action: MenuAction::SkeletalMesh },
         MenuItem { label: "Behavior Tree", category: "Artificial Intelligence", badge: "BT", color: Color32::from_rgb(168, 92, 224), action: MenuAction::BehaviorTree },
         MenuItem { label: "Blackboard", category: "Artificial Intelligence", badge: "BB", color: Color32::from_rgb(112, 118, 134), action: MenuAction::BehaviorTree },
         MenuItem { label: "MetaSound Source", category: "Audio", badge: "MS", color: theme::UE5_ASSET_AUDIO, action: MenuAction::MetaSoundSource },

@@ -1513,7 +1513,8 @@ impl EditorApp {
                                                             let is_abp = fname.ends_with(".abp.json");
                                                             let is_montage = fname.ends_with(".montage.json");
                                                             let is_bs = fname.ends_with(".blendspace.json");
-                                                            let is_anim = is_abp || is_montage || is_bs;
+                                                            let is_skm = fname.ends_with(".skmesh.json");
+                                                            let is_anim = is_abp || is_montage || is_bs || is_skm;
                                                             let lower_name = fname.to_lowercase();
                                                             let is_wav = lower_name.ends_with(".wav")
                                                                 || lower_name.ends_with(".ogg")
@@ -1534,6 +1535,8 @@ impl EditorApp {
                                                                 fname.trim_end_matches(".montage.json").to_string()
                                                             } else if is_bs {
                                                                 fname.trim_end_matches(".blendspace.json").to_string()
+                                                            } else if is_skm {
+                                                                fname.trim_end_matches(".skmesh.json").to_string()
                                                             } else if is_ms {
                                                                 fname.trim_end_matches(".metasound.json").to_string()
                                                             } else if is_msp {
@@ -1559,6 +1562,8 @@ impl EditorApp {
                                                                 ("Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
                                                             } else if is_bs {
                                                                 ("Blend Space", "BS", Color32::from_rgb(198, 148, 52))
+                                                            } else if is_skm {
+                                                                ("Skeletal Mesh", "SKM", Color32::from_rgb(226, 98, 168))
                                                             } else if is_wav {
                                                                 ("Sound Wave", "WAV", Color32::from_rgb(76, 178, 224))
                                                             } else if is_ms {
@@ -1887,5 +1892,6 @@ impl EditorApp {
 
             self.draw_cb_tool_windows(ui_ctx, latest_metrics);
             self.draw_new_level_dialog(ui_ctx);
+            self.draw_anim_creation_modals(ui_ctx);
     }
 }

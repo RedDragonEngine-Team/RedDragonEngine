@@ -365,4 +365,7 @@ pub fn agent_tools_manifest() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {} }
         }),
     ]
+    .into_iter()
+    .chain(crate::animation_tools::animation_tool_schemas())
+    .collect()
 }

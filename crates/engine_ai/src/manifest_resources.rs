@@ -41,7 +41,8 @@ impl McpServer {
             { "uri": "engine://world/hooks", "name": "Engine Hooks", "description": "Standard core hooks, registered listeners, and recent hook activity", "mimeType": "application/json" },
             { "uri": "engine://world/profiler", "name": "Live Profiler", "description": "Latest CPU/GPU frame metrics", "mimeType": "application/json" },
             { "uri": "engine://world/diagnostics", "name": "Engine Diagnostics", "description": "Real-time counts of entities, lights, materials, meshes, blueprints, hooks, and agents", "mimeType": "application/json" },
-            { "uri": "engine://world/folders", "name": "Content Folders", "description": "Recursive list of Content/ folders & subfolders for the active project", "mimeType": "application/json" }
+            { "uri": "engine://world/folders", "name": "Content Folders", "description": "Recursive list of Content/ folders & subfolders for the active project", "mimeType": "application/json" },
+            { "uri": "engine://animation/assets", "name": "Animation & Skeletal Mesh Assets", "description": "All Skeletal Meshes, Animation Blueprints, Anim Montages, and Blend Spaces", "mimeType": "application/json" }
         ])
     }
 
@@ -78,6 +79,7 @@ impl McpServer {
             "engine://world/profiler" => self.call_tool("engine.get_profiler", &json!({}))?,
             "engine://world/diagnostics" => self.call_tool("engine.engine_diagnostics", &json!({}))?,
             "engine://world/folders" => self.call_tool("engine.list_content_folders", &json!({}))?,
+            "engine://animation/assets" => self.call_tool("engine.list_animation_assets", &json!({}))?,
             _ => anyhow::bail!("Unknown MCP resource URI '{}'", uri),
         };
         Ok(json!({
@@ -116,6 +118,11 @@ impl McpServer {
                 "name": "audit_and_optimize_scene",
                 "description": "Inspect live engine diagnostics, entity counts, lights, and materials to recommend optimizations.",
                 "arguments": []
+            },
+            {
+                "name": "setup_character_animation_suite",
+                "description": "Create a character Skeletal Mesh, bind an Animation Blueprint, build a 2D Blend Space, and create combat Anim Montages.",
+                "arguments": [{ "name": "character", "description": "Character name (e.g. Hero, VictorianSurvivor, Stalker)", "required": true }]
             }
         ])
     }
