@@ -104,6 +104,58 @@ pub(super) fn draw_bp_left_sidebar(
                                         ui.close_menu();
                                     }
                                 }
+                                ui.separator();
+                                ui.small(
+                                    egui::RichText::new("CUSTOM BLUEPRINT COMPONENTS")
+                                        .strong()
+                                        .color(Color32::from_rgb(234, 152, 68)),
+                                );
+                                let custom_comp_bps: Vec<String> = {
+                                    let reg = ctx.classes.read();
+                                    let mut list: Vec<String> = reg
+                                        .classes
+                                        .iter()
+                                        .filter(|(cname, _)| {
+                                            let s = cname.as_str();
+                                            s != graph.name.as_str()
+                                                && !matches!(
+                                                    s,
+                                                    "ActorComponent"
+                                                        | "SceneComponent"
+                                                        | "StaticMeshComponent"
+                                                        | "SkeletalMeshComponent"
+                                                        | "CameraComponent"
+                                                        | "LightComponent"
+                                                        | "PointLightComponent"
+                                                        | "SpotLightComponent"
+                                                        | "AudioComponent"
+                                                        | "BoxComponent"
+                                                        | "SphereComponent"
+                                                        | "CapsuleComponent"
+                                                        | "SpringArmComponent"
+                                                )
+                                                && (reg.is_a(s, "ActorComponent") || reg.is_a(s, "SceneComponent"))
+                                        })
+                                        .map(|(cname, _)| cname.clone())
+                                        .collect();
+                                    list.sort();
+                                    list
+                                };
+                                if custom_comp_bps.is_empty() {
+                                    ui.small(
+                                        egui::RichText::new("  (Crea un ActorComponent nel Content Browser)")
+                                            .color(Color32::from_rgb(130, 138, 150)),
+                                    );
+                                } else {
+                                    for bp_cname in custom_comp_bps {
+                                        if ui.button(format!("🧩  {}", bp_cname)).clicked() {
+                                            state.push_undo(graph);
+                                            let new_id = graph.add_custom_blueprint_component(&bp_cname, parent_id);
+                                            state.selection = BpSelection::Component(new_id);
+                                            ui.close_menu();
+                                        }
+                                    }
+                                }
                             },
                         );
                     });

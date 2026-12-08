@@ -331,11 +331,25 @@ impl EditorApp {
         {
             let mut bps = self.blueprints.write();
             let enabled = bps.enabled.clone();
+            // Collect attached CustomBlueprintComponent classes from all placed Actor Blueprints!
+            let mut active_bp_targets: std::collections::HashSet<String> = placed_bp_names.clone();
+            for (bp_name, graph) in &bps.graphs {
+                if placed_bp_names.contains(bp_name) {
+                    for comp in &graph.components {
+                        if comp.kind == engine_scripting::BlueprintComponentKind::CustomBlueprintComponent
+                            && comp.visible
+                            && !comp.asset_path.is_empty()
+                        {
+                            active_bp_targets.insert(comp.asset_path.clone());
+                        }
+                    }
+                }
+            }
             for (bp_name, graph) in &mut bps.graphs {
                 if !*enabled.get(bp_name).unwrap_or(&true) {
                     continue;
                 }
-                if placed_bp_names.contains(bp_name) {
+                if active_bp_targets.contains(bp_name) {
                     graph.execute_event("BeginPlay", 0.016, &self.ctx);
                 }
             }
