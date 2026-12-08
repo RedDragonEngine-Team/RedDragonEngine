@@ -690,6 +690,7 @@ pub enum VehicleSimLod {
 /// Selects Simulation LOD with hysteresis to prevent oscillation.
 pub fn select_vehicle_sim_lod(distance_m: f32, current: VehicleSimLod) -> VehicleSimLod {
     let h = 5.0; // 5m hysteresis band
+    let distance_m = if distance_m.is_finite() { distance_m.max(0.0) } else { f32::INFINITY };
     match current {
         VehicleSimLod::Full if distance_m < 60.0 + h => VehicleSimLod::Full,
         VehicleSimLod::Simplified if distance_m >= 60.0 - h && distance_m < 160.0 + h => {
@@ -701,6 +702,7 @@ pub fn select_vehicle_sim_lod(distance_m: f32, current: VehicleSimLod) -> Vehicl
         VehicleSimLod::Logical if distance_m >= 400.0 - h && distance_m < 900.0 + h => {
             VehicleSimLod::Logical
         }
+        VehicleSimLod::Dormant if distance_m > 900.0 - h => VehicleSimLod::Dormant,
         _ => {
             if distance_m < 60.0 {
                 VehicleSimLod::Full
@@ -725,6 +727,31 @@ pub enum TrafficBehaviorProfile {
     Emergency,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TrafficSignalState {
+    #[default]
+    Green,
+    Yellow,
+    Red,
+    Disabled,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct TrafficObservation {
+    pub lead_distance_m: Option<f32>,
+    pub lead_speed_mps: f32,
+    pub speed_limit_mps: Option<f32>,
+    pub stop_line_distance_m: Option<f32>,
+    pub signal: TrafficSignalState,
+    pub has_right_of_way: bool,
+}
+
+impl Default for TrafficObservation {
+    fn default() -> Self {
+        Self { lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: None, stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrafficAgent {
     pub id: u64,
@@ -736,30 +763,81 @@ pub struct TrafficAgent {
 }
 
 impl TrafficAgent {
-    /// IDM-inspired car-following and traffic-light compliance step.
+    /// Backward-compatible observation adapter for simple lead-gap and red-light callers.
     pub fn step_ai(&mut self, lead_distance_m: Option<f32>, red_light_ahead: bool, dt: f32) {
-        let mut target_speed = self.desired_speed_mps;
-        if red_light_ahead {
-            target_speed = 0.0;
-        } else if let Some(d) = lead_distance_m {
-            if d < self.safe_distance_m {
-                target_speed *= (d / self.safe_distance_m).clamp(0.0, 1.0);
+        let current_speed = self.state.forward_speed.max(0.0);
+        let signal = if red_light_ahead { TrafficSignalState::Red } else { TrafficSignalState::Green };
+        self.step_ai_with_observation(TrafficObservation {
+            lead_distance_m,
+            lead_speed_mps: 0.0,
+            speed_limit_mps: None,
+            stop_line_distance_m: red_light_ahead.then_some(self.safe_distance_m.max(1.0) + current_speed * 0.6),
+            signal,
+            has_right_of_way: true,
+        }, dt);
+    }
+
+    /// IDM car following with profile-based reaction time, posted speed limits,
+    /// traffic signals, stop controls and explicit junction right-of-way.
+    pub fn step_ai_with_observation(&mut self, observation: TrafficObservation, dt_s: f32) {
+        let dt = dt_s.clamp(0.0, 0.1);
+        if dt <= 0.0 { return; }
+        let (reaction_s, accel_max, comfortable_brake, desired_speed_mult): (f32, f32, f32, f32) = match self.profile {
+            TrafficBehaviorProfile::Cautious => (1.55, 1.6, 4.5, 0.78),
+            TrafficBehaviorProfile::Normal => (1.05, 2.0, 6.0, 1.0),
+            TrafficBehaviorProfile::Aggressive => (0.65, 3.2, 8.5, 1.08),
+            TrafficBehaviorProfile::Emergency => (0.45, 4.0, 9.5, 1.15),
+        };
+        let speed = self.state.forward_speed.max(0.0);
+        let stop_required = matches!(observation.signal, TrafficSignalState::Red)
+            || !observation.has_right_of_way;
+        let yellow_requires_stop = if observation.signal == TrafficSignalState::Yellow {
+            observation.stop_line_distance_m.unwrap_or(f32::INFINITY)
+                > speed * speed / (2.0_f32 * comfortable_brake).max(0.1_f32) + self.safe_distance_m.max(0.0_f32)
+        } else { false };
+        let stop_for_signal = stop_required || yellow_requires_stop;
+        // A stop control is a zero-speed target. The legacy adapter does not
+        // receive changing stop-line distance, so retain braking until stopped.
+        let desired = if stop_for_signal { 0.0 } else {
+            (self.desired_speed_mps.max(0.0) * desired_speed_mult)
+                .min(observation.speed_limit_mps.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(f32::INFINITY))
+        };
+
+        let mut gap = f32::INFINITY;
+        let mut lead_speed = speed;
+        if let Some(d) = observation.lead_distance_m.filter(|d| d.is_finite() && *d >= 0.0) {
+            gap = d.max(0.1);
+            lead_speed = observation.lead_speed_mps.max(0.0);
+        }
+        if stop_for_signal {
+            if let Some(d) = observation.stop_line_distance_m.filter(|d| d.is_finite() && *d >= 0.0) {
+                if d < gap { gap = d.max(0.1); lead_speed = 0.0; }
+            } else {
+                // Conservative compatibility fallback if a caller reports a stop
+                // signal without a stop-line distance.
+                gap = gap.min(self.safe_distance_m.max(1.0));
+                lead_speed = 0.0;
             }
         }
-        let diff = target_speed - self.state.forward_speed;
-        let accel = if diff < -0.1 {
-            -8.5 // firm braking when above target speed
-        } else if diff > 0.1 {
-            (diff * 2.0).min(4.0)
-        } else {
-            0.0
+
+        let accel = if desired <= 0.01 { -comfortable_brake * 1.5 }
+        else {
+            let free_road = 1.0 - (speed / desired.max(0.1)).powi(4);
+            let interaction = if gap.is_finite() {
+                let delta_v = speed - lead_speed;
+                let s0 = self.safe_distance_m.max(0.5);
+                let desired_gap = s0 + speed * reaction_s
+                    + (speed * delta_v / (2.0_f32 * (accel_max * comfortable_brake).sqrt().max(0.1_f32))).max(0.0_f32);
+                (desired_gap / gap).powi(2)
+            } else { 0.0 };
+            (accel_max * (free_road - interaction)).clamp(-comfortable_brake * 1.6, accel_max)
         };
-        self.state.forward_speed = (self.state.forward_speed + accel * dt).max(0.0);
-        if target_speed == 0.0 && self.state.forward_speed < 0.05 {
-            self.state.forward_speed = 0.0;
-        }
-        self.state.position[0] += self.state.yaw.sin() * self.state.forward_speed * dt;
-        self.state.position[2] += self.state.yaw.cos() * self.state.forward_speed * dt;
+        let old_speed = speed;
+        self.state.forward_speed = (speed + accel * dt).clamp(0.0, desired.max(speed));
+        if stop_for_signal && gap < 0.4 { self.state.forward_speed = 0.0; }
+        let travel_speed = (old_speed + self.state.forward_speed) * 0.5;
+        self.state.position[0] += self.state.yaw.sin() * travel_speed * dt;
+        self.state.position[2] += self.state.yaw.cos() * travel_speed * dt;
     }
 }
 
@@ -1532,7 +1610,7 @@ mod tests {
         }
         assert!(
             agent.state.forward_speed < 3.0,
-            "Agent must brake for red light"
+            "Agent must brake for red light: speed={}", agent.state.forward_speed
         );
     }
 
@@ -1561,6 +1639,77 @@ mod tests {
             "1000-vehicle SimLOD step took {:?}",
             elapsed
         );
+    }
+
+    #[test]
+    fn reproducible_progressive_traffic_stress_reports_lod_and_step_counts() {
+        // Deterministic synthetic distance distribution. Elapsed time is printed
+        // as a measurement only; this test does not claim machine capacity.
+        for population in [100usize, 1_000, 5_000] {
+            let mut agents: Vec<TrafficAgent> = (0..population)
+                .map(|i| {
+                    let distance = (i % 1_200) as f32;
+                    let lod = select_vehicle_sim_lod(distance, VehicleSimLod::Dormant);
+                    TrafficAgent { id: i as u64, desired_speed_mps: 13.8, safe_distance_m: 8.0,
+                        profile: TrafficBehaviorProfile::Normal, sim_lod: lod, state: VehicleState::default() }
+                }).collect();
+            let mut lod_counts = [0usize; 5];
+            let start = std::time::Instant::now();
+            let mut updated = 0usize;
+            for agent in &mut agents {
+                let slot = match agent.sim_lod { VehicleSimLod::Full => 0, VehicleSimLod::Simplified => 1,
+                    VehicleSimLod::Kinematic => 2, VehicleSimLod::Logical => 3, VehicleSimLod::Dormant => 4 };
+                lod_counts[slot] += 1;
+                if agent.sim_lod != VehicleSimLod::Dormant {
+                    agent.step_ai_with_observation(TrafficObservation::default(), 1.0 / 60.0);
+                    updated += 1;
+                }
+            }
+            let elapsed = start.elapsed();
+            assert_eq!(lod_counts.iter().sum::<usize>(), population);
+            assert_eq!(updated, population - lod_counts[4]);
+            eprintln!("traffic-stress population={population} updated={updated} lod(full/simplified/kinematic/logical/dormant)={}/{}/{}/{}/{} elapsed={elapsed:?}",
+                lod_counts[0], lod_counts[1], lod_counts[2], lod_counts[3], lod_counts[4]);
+        }
+    }
+
+    #[test]
+    fn traffic_idm_respects_speed_limit_lead_vehicle_signal_and_profile() {
+        let mut cautious = TrafficAgent {
+            id: 21, desired_speed_mps: 20.0, safe_distance_m: 7.0,
+            profile: TrafficBehaviorProfile::Cautious, sim_lod: VehicleSimLod::Full,
+            state: VehicleState::default(),
+        };
+        for _ in 0..120 {
+            cautious.step_ai_with_observation(TrafficObservation {
+                lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
+                stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true,
+            }, 1.0 / 60.0);
+        }
+        assert!(cautious.state.forward_speed <= 5.2, "speed limit should constrain cruise speed");
+        let before = cautious.state.forward_speed;
+        for _ in 0..45 {
+            cautious.step_ai_with_observation(TrafficObservation {
+                lead_distance_m: Some(4.0), lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
+                stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true,
+            }, 1.0 / 60.0);
+        }
+        assert!(cautious.state.forward_speed < before, "IDM should brake behind a stopped lead vehicle");
+        for _ in 0..120 {
+            cautious.step_ai_with_observation(TrafficObservation {
+                lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
+                stop_line_distance_m: Some(4.0), signal: TrafficSignalState::Red, has_right_of_way: false,
+            }, 1.0 / 60.0);
+        }
+        assert!(cautious.state.forward_speed < 0.1, "red signal/right-of-way must stop vehicle");
+    }
+
+    #[test]
+    fn simulation_lod_hysteresis_stabilizes_dormant_boundary() {
+        assert_eq!(select_vehicle_sim_lod(900.0, VehicleSimLod::Logical), VehicleSimLod::Logical);
+        assert_eq!(select_vehicle_sim_lod(906.0, VehicleSimLod::Logical), VehicleSimLod::Dormant);
+        assert_eq!(select_vehicle_sim_lod(897.0, VehicleSimLod::Dormant), VehicleSimLod::Dormant);
+        assert_eq!(select_vehicle_sim_lod(890.0, VehicleSimLod::Dormant), VehicleSimLod::Logical);
     }
 
     #[test]

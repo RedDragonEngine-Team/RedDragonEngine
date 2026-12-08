@@ -6,7 +6,7 @@ use engine_core::logging::LogLevel;
 use engine_core::profiler::FrameMetrics;
 
 impl EditorApp {
-    pub(super) fn draw_cb_tool_windows(&mut self, ui_ctx: &egui::Context, latest_metrics: Option<&FrameMetrics>) {
+    pub(super) fn draw_cb_tool_windows(&mut self, ui_ctx: &egui::Context, _latest_metrics: Option<&FrameMetrics>) {
             // Dedicated Window-Menu Panels: Output Log, Profiler & AI Agents MCP
             let mut show_outlog = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
             if show_outlog {
@@ -89,30 +89,29 @@ impl EditorApp {
                 ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
             }
 
+            self.profiler_panel.record_frame(&self.ctx);
             let mut show_prof = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_profiler")).unwrap_or(false));
             if show_prof {
                 let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_profiler_anim", true);
-                egui::Window::new("Profiler / Performance")
+                let pb_count = self.physics.metrics().total_colliders;
+                let part_count = self.niagara.total_particles();
+                let npc_count = self.zombie_enemies.len();
+                let bp_count = self.blueprints.read().graphs.len();
+                egui::Window::new("Unified Profiler & Multi-Subsystem Diagnostics")
                     .open(&mut show_prof)
                     .frame(frame)
-                    .default_size([640.0, 300.0])
+                    .default_size([720.0, 390.0])
                     .resizable(true)
                     .show(ui_ctx, |ui| {
                         ui.multiply_opacity(t);
-                        if let Some(m) = &latest_metrics {
-                            ui.label(format!(
-                                "Frame: {:.2} ms ({:.1} FPS) | Draw Calls: {} | Triangles: {} | Actors: {} | Physics: {} | Niagara: {}",
-                                m.total_frame_ms, m.fps, m.draw_calls, m.triangles, m.entity_count, m.physics_bodies, m.active_particles
-                            ));
-                            ui.separator();
-                            egui::ScrollArea::vertical().show(ui, |ui| {
-                                for s in &m.scopes {
-                                    ui.monospace(format!("  {:<28} [{:<10}] {:6.3} ms ({} calls)", s.name, s.category, s.duration_ms, s.calls));
-                                }
-                            });
-                        } else {
-                            ui.small("Waiting for frame telemetry...");
-                        }
+                        self.profiler_panel.draw_contents(
+                            ui,
+                            &self.ctx,
+                            pb_count,
+                            part_count,
+                            npc_count,
+                            bp_count,
+                        );
                     });
                 ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
             }

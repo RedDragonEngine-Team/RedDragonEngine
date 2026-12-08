@@ -650,6 +650,19 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
 
     let report = json!({
         "status": "ALL_LOCOMOTION_VALIDATIONS_PASSED",
+        "run_metadata": {
+            "build_profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "os": std::env::consts::OS,
+            "architecture": std::env::consts::ARCH,
+            "logical_processors_available": std::thread::available_parallelism().map(|n| n.get()).ok(),
+            "processor_identifier_env": std::env::var("PROCESSOR_IDENTIFIER").ok(),
+            "unix_time_seconds": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).ok(),
+        },
+        "validation_scope": {
+            "character_assets": ["assets/characters/remy/Remy.glb", "assets/characters/zombie/Zombie.glb"],
+            "dynamic_project_data": "read-only discovery of existing project Content/Data/items.json catalogs",
+            "writes": "only the optional --out report path"
+        },
         "validated_character_skeletons_and_profiles": [
             {
                 "id": "humanoid_remy_athletic",

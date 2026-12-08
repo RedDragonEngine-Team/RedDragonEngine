@@ -844,6 +844,7 @@ dependencies = [
  "engine_world",
  "glam",
  "parking_lot",
+ "ron",
  "serde",
  "serde_json",
  "uuid",
@@ -918,6 +919,7 @@ dependencies = [
  "plugin_prerendered_bg",
  "plugin_survival_horror",
  "rayon",
+ "ron",
  "serde_json",
  "uuid",
 ]
@@ -973,6 +975,7 @@ version = "0.1.0"
 dependencies = [
  "engine_core",
  "engine_physics",
+ "engine_world",
  "glam",
  "ron",
  "serde",
@@ -1048,9 +1051,11 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "engine_core",
+ "engine_gameplay",
  "glam",
  "parking_lot",
  "rand",
+ "ron",
  "serde",
  "serde_json",
  "uuid",

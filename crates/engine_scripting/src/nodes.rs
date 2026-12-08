@@ -422,6 +422,8 @@ pub enum BlueprintNodeKind {
     // Game-Dev Optimized Rust Nodes (AI, Combat, Movement, Cooldowns, Loot, Gameplay Tags)
     GameFindNearestActorByTag { tag: String },
     GameCheckLineOfSight { from_entity: String, to_entity: String, max_dist: f32 },
+    /// Loads a shared decision asset and evaluates its conditions against Blueprint Bool variables.
+    GameEvaluateDecisionAsset { asset_path: String },
     GameSmoothDampVec3 { speed: f32 },
     GameCooldownGate { cooldown_s: f32 },
     GameWeightedRandom,

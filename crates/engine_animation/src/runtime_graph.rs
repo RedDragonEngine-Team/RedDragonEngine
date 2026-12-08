@@ -171,6 +171,25 @@ impl UnifiedAnimGraph {
         weight: f32,
         force_leg_bones: bool,
     ) {
+        self.play_montage_with_root_motion(
+            clip_name, slot, duration_s, blend_in_s, blend_out_s, weight, force_leg_bones,
+            RootMotionMode::InPlace,
+        );
+    }
+
+    /// Starts a montage with an explicit root-motion extraction mode. Existing callers retain
+    /// the safe in-place behavior through `play_montage`.
+    pub fn play_montage_with_root_motion(
+        &mut self,
+        clip_name: impl Into<String>,
+        slot: MontageLayerSlot,
+        duration_s: f32,
+        blend_in_s: f32,
+        blend_out_s: f32,
+        weight: f32,
+        force_leg_bones: bool,
+        root_motion_mode: RootMotionMode,
+    ) {
         self.active_montage = Some(ActiveRuntimeMontage {
             clip_name: clip_name.into(),
             slot,
@@ -180,7 +199,7 @@ impl UnifiedAnimGraph {
             blend_out_s,
             weight: weight.clamp(0.0, 1.0),
             play_rate: 1.0,
-            root_motion_mode: RootMotionMode::InPlace,
+            root_motion_mode,
             force_leg_bones,
         });
     }

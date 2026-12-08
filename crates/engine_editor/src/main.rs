@@ -26,12 +26,15 @@ mod landscape_tools;
 mod material_editor;
 mod metasound;
 mod packager;
+mod pro_editor_tools;
+mod profiler_panel;
 mod ui_design_system;
 mod project_browser;
 mod templates;
 mod theme;
 mod ue5_panels;
 mod ui_designer;
+mod unified_graph;
 mod urban_world_editor;
 mod vehicle_editor;
 mod viewport_helpers;
@@ -63,6 +66,7 @@ use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind};
 use engine_world::blockout::blockout_stairs;
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
 use engine_world::navmesh::{NavAgent, NavGrid};
+use engine_world::tiled_navmesh::{NavTileCoord, TiledNavMesh, TiledNavMeshConfig};
 use engine_world::optimization::ChunkStreamer;
 use engine_world::terrain::{Terrain, TerrainBrush};
 use glam::{Quat, Vec3};
@@ -341,6 +345,9 @@ pub(crate) struct EditorApp {
     pie_snapshot: Option<PieSceneSnapshot>,
     player_ctrl: PlayerController,
     nav_grid: NavGrid,
+    tiled_nav_mesh: TiledNavMesh,
+    tiled_nav_selected: Option<NavTileCoord>,
+    tiled_nav_message: String,
     npc_agent: NavAgent,
     chunk_streamer: ChunkStreamer,
     show_navmesh_window: bool,
@@ -450,6 +457,9 @@ pub(crate) struct EditorApp {
     import_dialog: import_dialog::ImportDialogState,
     pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
     pub(crate) character_debug: character_debug::CharacterDebugState,
+    pub(crate) pro_editor: pro_editor_tools::ProEditorToolsState,
+    pub(crate) unified_graph: unified_graph::UnifiedGraphStudioState,
+    pub(crate) profiler_panel: profiler_panel::ProfilerPanelState,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
     pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     last_frame: Instant,
@@ -835,6 +845,19 @@ impl EditorApp {
 
         let mut nav_grid = NavGrid::new(-16.0, -16.0, 64, 64, 0.5);
         nav_grid.bake_from_world(&ctx.world.read(), 0.45);
+        // Small starter region for the tiled inspector. It rasterizes indexed static meshes and
+        // tagged obstacle boxes from the same world data used by the editor.
+        let mut tiled_nav_mesh = TiledNavMesh::new(TiledNavMeshConfig::default());
+        let tiled_region_min = Vec3::new(-16.0, 0.0, -16.0);
+        let tiled_region_max = Vec3::new(16.0, 0.0, 16.0);
+        {
+            let world = ctx.world.read();
+            let meshes = ctx.meshes.read();
+            tiled_nav_mesh.rebuild_region_from_geometry(
+                &world, &meshes, tiled_region_min, tiled_region_max, 0, 45.0,
+            );
+        }
+        let tiled_nav_selected = tiled_nav_mesh.tiles.keys().next().copied();
         let npc_agent = NavAgent::new("NPC_Guard_01", 2.8);
         let chunk_streamer = ChunkStreamer::new(16.0, 2);
 
@@ -914,6 +937,9 @@ impl EditorApp {
             pie_snapshot: None,
             player_ctrl: PlayerController::default(),
             nav_grid,
+            tiled_nav_mesh,
+            tiled_nav_selected,
+            tiled_nav_message: String::new(),
             npc_agent,
             chunk_streamer,
             show_navmesh_window: false,
@@ -1036,6 +1062,9 @@ impl EditorApp {
             import_dialog: import_dialog::ImportDialogState::default(),
             action_rpg: action_rpg_pie::ActionRpgPieState::default(),
             character_debug,
+            pro_editor: pro_editor_tools::ProEditorToolsState::default(),
+            unified_graph: unified_graph::UnifiedGraphStudioState::default(),
+            profiler_panel: profiler_panel::ProfilerPanelState::default(),
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             last_frame: Instant::now(),

@@ -14,12 +14,14 @@
 use egui::{Color32, FontId, Pos2, Rect, Stroke};
 use engine_animation::lod_scheduler::AnimLodTier;
 use engine_animation::procedural_ik::{compute_world_bone_matrices, FootPlacementIkSolver};
+use engine_animation::root_motion::{RootMotionDelta, RootMotionMode};
 use engine_animation::runtime_graph::{MontageLayerSlot, UnifiedAnimGraph};
 use engine_animation::{AnimStateMachine, AnimationClip, BoneTransform, Skeleton};
 use engine_core::camera::Camera;
 use engine_core::world::EntityId;
 use engine_gameplay::character_locomotion::{
     CharacterMovementProfile, JumpPhase7, MotionAuthorityMode, MovementDomain, MovingPlatformTracker,
+    UniversalCharacterMotor,
 };
 use engine_gameplay::equipment_attach::{EquipmentAttachmentController, EquipmentStance};
 use engine_gameplay::player_controller::PlayerController;
@@ -27,6 +29,7 @@ use engine_gameplay::vehicle_interaction::ContextualVehicleController;
 use engine_physics::ragdoll::{ArticulatedRagdoll, RagdollNodeId, RagdollState};
 use glam::{Mat4, Quat, Vec3};
 use std::collections::{HashMap, VecDeque};
+use std::path::{Component, Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CharDebugTab {
@@ -52,6 +55,8 @@ pub struct CharacterDebugState {
 
     // --- Authoritative Character Locomotion & Animation Subsystems (§1–§8) ---
     pub profile: CharacterMovementProfile,
+    /// Persistent PIE movement authority. PlayerController is synchronized as a compatibility view.
+    pub motor: UniversalCharacterMotor,
     pub profile_preset_idx: usize,
     pub authority_mode: MotionAuthorityMode,
     pub domain: MovementDomain,
@@ -72,10 +77,12 @@ pub struct CharacterDebugState {
     pub current_capsule_height_m: f32,
     pub last_ground_normal: Vec3,
     pub last_slope_deg: f32,
-    pub last_stepped_up_m: f32,
     pub last_hit_ceiling: bool,
     pub last_landing_impact_speed: f32,
     pub last_root_motion_delta: Vec3,
+    /// Full-body montage delta queued by last frame's graph evaluation for the next motor tick.
+    pub pending_root_motion_delta: RootMotionDelta,
+    pub pending_root_motion_mode: RootMotionMode,
 
     // --- Feature Toggles & Overrides ---
     pub foot_ik_enabled: bool,
@@ -89,6 +96,7 @@ pub struct CharacterDebugState {
     pub preview_clip_name: String,
     pub preview_time_s: f32,
     pub preview_speed: f32,
+    pub preview_root_motion_mode: RootMotionMode,
 
     // --- Captured Per-Frame 3D World Debug Geometry ---
     pub last_actor_pos: Vec3,
@@ -122,6 +130,7 @@ impl CharacterDebugState {
         let foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
         let profile = CharacterMovementProfile::preset_humanoid_athletic();
         let h = profile.standing_height_m;
+        let motor = UniversalCharacterMotor::new(profile.clone(), Vec3::ZERO, 0.0);
         Self {
             show_window: false,
             active_tab: CharDebugTab::MovementProfiles,
@@ -134,6 +143,7 @@ impl CharacterDebugState {
             draw_ragdoll: true,
             draw_state_badge: true,
             profile,
+            motor,
             profile_preset_idx: 0,
             authority_mode: MotionAuthorityMode::PhysicsDrivenInPlace,
             domain: MovementDomain::Grounded,
@@ -152,10 +162,11 @@ impl CharacterDebugState {
             current_capsule_height_m: h,
             last_ground_normal: Vec3::Y,
             last_slope_deg: 0.0,
-            last_stepped_up_m: 0.0,
             last_hit_ceiling: false,
             last_landing_impact_speed: 0.0,
             last_root_motion_delta: Vec3::ZERO,
+            pending_root_motion_delta: RootMotionDelta::default(),
+            pending_root_motion_mode: RootMotionMode::InPlace,
             foot_ik_enabled: true,
             hand_ik_enabled: true,
             aim_look_at_enabled: true,
@@ -165,6 +176,7 @@ impl CharacterDebugState {
             preview_clip_name: "Idle".into(),
             preview_time_s: 0.0,
             preview_speed: 1.0,
+            preview_root_motion_mode: RootMotionMode::InPlace,
             last_actor_pos: Vec3::ZERO,
             last_actor_rot: Quat::IDENTITY,
             posed_bone_segments: Vec::with_capacity(68),
@@ -208,6 +220,63 @@ impl CharacterDebugState {
         ctrl.max_turn_rate_deg_s = self.profile.max_turn_rate_deg_s;
     }
 
+    /// Copies the authoritative motor state into the legacy controller view used by combat,
+    /// camera, animation and Blueprint integrations. This is deliberately one-way.
+    pub fn sync_controller_from_motor(&self, ctrl: &mut PlayerController) {
+        ctrl.position = self.motor.position;
+        ctrl.yaw = self.motor.yaw_rad;
+        ctrl.velocity_y = self.motor.velocity.y;
+        ctrl.velocity_xz = Vec3::new(self.motor.velocity.x, 0.0, self.motor.velocity.z);
+        ctrl.grounded = self.motor.grounded;
+        ctrl.last_fall_damage = self.motor.last_fall_damage;
+        ctrl.jump_state = match self.motor.jump_phase {
+            JumpPhase7::Grounded => engine_gameplay::player_controller::JumpLifecycleState::Grounded,
+            JumpPhase7::Anticipation => engine_gameplay::player_controller::JumpLifecycleState::JumpStart,
+            JumpPhase7::Ascending => engine_gameplay::player_controller::JumpLifecycleState::Ascending,
+            JumpPhase7::Apex => engine_gameplay::player_controller::JumpLifecycleState::Apex,
+            JumpPhase7::Descending => engine_gameplay::player_controller::JumpLifecycleState::Falling,
+            JumpPhase7::LightLanding => engine_gameplay::player_controller::JumpLifecycleState::Landing,
+            JumpPhase7::HeavyLanding => engine_gameplay::player_controller::JumpLifecycleState::HardLanding,
+        };
+    }
+
+    /// Loads a project-local profile through `Content/Data/protagonist.json`'s
+    /// `movement_profile` relative asset reference. Missing references keep the editor preset.
+    pub fn load_project_movement_profile(&mut self, project_dir: &Path) -> Result<bool, String> {
+        // Never leak one project's profile into another project or keep stale data after a bad ref.
+        self.profile = CharacterMovementProfile::preset_humanoid_athletic();
+        self.motor.profile = self.profile.clone();
+        self.current_capsule_height_m = self.profile.standing_height_m;
+        let protagonist_path = project_dir.join("Content/Data/protagonist.json");
+        if !protagonist_path.is_file() { return Ok(false); }
+        let protagonist: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(&protagonist_path).map_err(|e| format!("{}: {e}", protagonist_path.display()))?
+        ).map_err(|e| format!("{}: {e}", protagonist_path.display()))?;
+        let Some(profile_ref) = protagonist.get("movement_profile").and_then(serde_json::Value::as_str) else {
+            return Ok(false);
+        };
+        let relative = Path::new(profile_ref);
+        if relative.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+            return Err(format!("movement_profile must be a project-relative path: {profile_ref}"));
+        }
+        let profile_path = project_dir.join(relative);
+        let profile: CharacterMovementProfile = serde_json::from_slice(
+            &std::fs::read(&profile_path).map_err(|e| format!("{}: {e}", profile_path.display()))?
+        ).map_err(|e| format!("{}: {e}", profile_path.display()))?;
+        if !profile.capsule_radius_m.is_finite() || profile.capsule_radius_m <= 0.0
+            || !profile.standing_height_m.is_finite() || profile.standing_height_m <= profile.capsule_radius_m * 2.0
+            || !profile.crouched_height_m.is_finite() || profile.crouched_height_m < profile.capsule_radius_m * 2.0
+            || !profile.run_speed_m_s.is_finite() || profile.run_speed_m_s <= 0.0
+            || !profile.jump_velocity_m_s.is_finite() || profile.jump_velocity_m_s < 0.0
+            || !profile.gravity_up_m_s2.is_finite() || profile.gravity_up_m_s2 <= 0.0 {
+            return Err(format!("{} contains invalid capsule or locomotion values", profile_path.display()));
+        }
+        self.profile = profile;
+        self.motor.profile = self.profile.clone();
+        self.current_capsule_height_m = self.profile.standing_height_m;
+        Ok(true)
+    }
+
     pub fn reset_runtime_for_pie(&mut self, spawn_pos: Vec3) {
         self.domain = MovementDomain::Grounded;
         self.jump_phase = JumpPhase7::Grounded;
@@ -215,8 +284,11 @@ impl CharacterDebugState {
         self.crouched = false;
         self.slide_timer_s = 0.0;
         self.current_capsule_height_m = self.profile.standing_height_m;
+        self.motor = UniversalCharacterMotor::new(self.profile.clone(), spawn_pos, 0.0);
         self.smoothed_foot_align_y = 0.0;
         self.platform_tracker = MovingPlatformTracker::default();
+        self.pending_root_motion_delta = RootMotionDelta::default();
+        self.pending_root_motion_mode = RootMotionMode::InPlace;
         self.vehicle_ctrl.force_reset();
         self.last_vehicle_pose_targets = None;
         self.ragdoll = ArticulatedRagdoll::new_humanoid(spawn_pos, self.profile.standing_height_m);
@@ -802,6 +874,13 @@ impl CharacterDebugState {
                             ui.checkbox(&mut self.preview_active, "Override with Clip Preview");
                             ui.add(egui::Slider::new(&mut self.preview_speed, 0.1..=2.0).text("Rate"));
                         });
+                        egui::ComboBox::from_label("Full-Body Root Motion")
+                            .selected_text(format!("{:?}", self.preview_root_motion_mode))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.preview_root_motion_mode, RootMotionMode::InPlace, "In Place (Physics)");
+                                ui.selectable_value(&mut self.preview_root_motion_mode, RootMotionMode::ExtractHorizontal, "Extract Horizontal (Physics Y)");
+                                ui.selectable_value(&mut self.preview_root_motion_mode, RootMotionMode::ExtractFull3D, "Extract Full 3D");
+                            });
                         let mut clip_names: Vec<String> = clips.keys().cloned().collect();
                         clip_names.sort();
                         egui::ComboBox::from_label("Select Clip")
@@ -826,6 +905,18 @@ impl CharacterDebugState {
                                         0.12,
                                         1.0,
                                         false,
+                                    );
+                                }
+                                if ui.button("Trigger FullBody Root Motion").clicked() {
+                                    self.anim_graph.play_montage_with_root_motion(
+                                        self.preview_clip_name.clone(),
+                                        MontageLayerSlot::FullBody,
+                                        c.duration,
+                                        0.08,
+                                        0.12,
+                                        1.0,
+                                        true,
+                                        self.preview_root_motion_mode,
                                     );
                                 }
                                 if ui.button("Transition StateMachine").clicked() {
@@ -986,4 +1077,54 @@ pub fn compute_moving_platform_carry(
     tracker.last_pos = plat_pos;
     tracker.last_yaw = plat_yaw;
     (total_delta, yaw_delta)
+}
+
+#[cfg(test)]
+mod locomotion_bridge_tests {
+    use super::*;
+
+    #[test]
+    fn persistent_motor_is_the_source_for_legacy_controller_state() {
+        let skeleton = Skeleton { name: "bridge_test".into(), bones: Vec::new(), root_transform: Mat4::IDENTITY };
+        let mut debug = CharacterDebugState::new(&skeleton);
+        debug.motor.position = Vec3::new(3.0, 4.0, 5.0);
+        debug.motor.yaw_rad = 0.75;
+        debug.motor.velocity = Vec3::new(1.0, -2.0, 3.0);
+        debug.motor.grounded = false;
+        debug.motor.last_fall_damage = 12.0;
+        debug.motor.jump_phase = JumpPhase7::Descending;
+        let mut controller = PlayerController::default();
+
+        debug.sync_controller_from_motor(&mut controller);
+
+        assert_eq!(controller.position, debug.motor.position);
+        assert_eq!(controller.yaw, debug.motor.yaw_rad);
+        assert_eq!(controller.velocity_xz, Vec3::new(1.0, 0.0, 3.0));
+        assert_eq!(controller.velocity_y, -2.0);
+        assert!(!controller.grounded);
+        assert_eq!(controller.last_fall_damage, 12.0);
+        assert_eq!(controller.jump_state, engine_gameplay::player_controller::JumpLifecycleState::Falling);
+    }
+
+    #[test]
+    fn project_profile_loads_by_relative_asset_reference_and_missing_reference_resets_preset() {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let project_dir = std::env::temp_dir().join(format!("rd-locomotion-{nonce}"));
+        let data_dir = project_dir.join("Content/Data");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(data_dir.join("protagonist.json"), r#"{"movement_profile":"Content/Data/movement.json"}"#).unwrap();
+        std::fs::write(data_dir.join("movement.json"), r#"{"profile_id":"project_test","run_speed_m_s":3.25}"#).unwrap();
+
+        let skeleton = Skeleton { name: "loader_test".into(), bones: Vec::new(), root_transform: Mat4::IDENTITY };
+        let mut debug = CharacterDebugState::new(&skeleton);
+        assert!(debug.load_project_movement_profile(&project_dir).unwrap());
+        assert_eq!(debug.profile.profile_id, "project_test");
+        assert_eq!(debug.profile.run_speed_m_s, 3.25);
+
+        std::fs::write(data_dir.join("protagonist.json"), "{}").unwrap();
+        debug.profile.profile_id = "stale_project_profile".into();
+        assert!(!debug.load_project_movement_profile(&project_dir).unwrap());
+        assert_eq!(debug.profile.profile_id, "humanoid_athletic");
+        let _ = std::fs::remove_dir_all(project_dir);
+    }
 }

@@ -66,6 +66,21 @@ impl NavGrid {
         )
     }
 
+    /// Bounds-checked conversion for path queries. `world_to_cell` remains available for
+    /// callers that intentionally need edge clamping; navigation must not route an
+    /// out-of-grid goal to an unrelated boundary cell.
+    pub fn try_world_to_cell(&self, p: Vec3) -> Option<(usize, usize)> {
+        if !p.x.is_finite() || !p.z.is_finite() {
+            return None;
+        }
+        let cx = ((p.x - self.origin_x) / self.cell_size).floor();
+        let cz = ((p.z - self.origin_z) / self.cell_size).floor();
+        if cx < 0.0 || cz < 0.0 || cx >= self.width as f32 || cz >= self.depth as f32 {
+            return None;
+        }
+        Some((cx as usize, cz as usize))
+    }
+
     pub fn cell_to_world(&self, x: usize, z: usize) -> Vec3 {
         Vec3::new(
             self.origin_x + (x as f32 + 0.5) * self.cell_size,
@@ -76,8 +91,15 @@ impl NavGrid {
 
     /// Compute an 8-directional A* shortest path in world coordinates from `start` to `goal`.
     pub fn find_path(&self, start: Vec3, goal: Vec3) -> Vec<Vec3> {
-        let s = self.world_to_cell(start);
-        let g = self.world_to_cell(goal);
+        let Some(s) = self.try_world_to_cell(start) else {
+            return Vec::new();
+        };
+        let Some(g) = self.try_world_to_cell(goal) else {
+            return Vec::new();
+        };
+        if !self.walkable[s.1 * self.width + s.0] || !self.walkable[g.1 * self.width + g.0] {
+            return Vec::new();
+        }
         if s == g {
             return vec![goal];
         }
@@ -108,11 +130,20 @@ impl NavGrid {
         let mut came_from: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
         let mut g_score: HashMap<(usize, usize), i32> = HashMap::new();
         g_score.insert(s, 0);
-        open.push(OpenNode { f: heur(s, g), pos: s });
+        open.push(OpenNode {
+            f: heur(s, g),
+            pos: s,
+        });
 
         let dirs: [(isize, isize, i32); 8] = [
-            (1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10),
-            (1, 1, 14), (1, -1, 14), (-1, 1, 14), (-1, -1, 14),
+            (1, 0, 10),
+            (-1, 0, 10),
+            (0, 1, 10),
+            (0, -1, 10),
+            (1, 1, 14),
+            (1, -1, 14),
+            (-1, 1, 14),
+            (-1, -1, 14),
         ];
 
         while let Some(OpenNode { pos: curr, .. }) = open.pop() {
@@ -137,6 +168,16 @@ impl NavGrid {
                 let next = (nx as usize, nz as usize);
                 if next != g && !self.walkable[next.1 * self.width + next.0] {
                     continue;
+                }
+                // Disallow diagonal corner cutting through two blocked orthogonal cells.
+                if dx != 0 && dz != 0 {
+                    let side_a = (curr.0 as isize + dx, curr.1 as isize);
+                    let side_b = (curr.0 as isize, curr.1 as isize + dz);
+                    let a_idx = side_a.1 as usize * self.width + side_a.0 as usize;
+                    let b_idx = side_b.1 as usize * self.width + side_b.0 as usize;
+                    if !self.walkable[a_idx] || !self.walkable[b_idx] {
+                        continue;
+                    }
                 }
                 let tentative = curr_g + step_cost;
                 if tentative < *g_score.get(&next).unwrap_or(&i32::MAX) {
@@ -182,7 +223,11 @@ impl NavAgent {
         if self.current_wp >= self.path.len() {
             return (current_pos, 0.0, false);
         }
-        let target = Vec3::new(self.path[self.current_wp].x, current_pos.y, self.path[self.current_wp].z);
+        let target = Vec3::new(
+            self.path[self.current_wp].x,
+            current_pos.y,
+            self.path[self.current_wp].z,
+        );
         let to_wp = target - current_pos;
         let dist = to_wp.length();
         if dist < 0.25 {
@@ -221,5 +266,8 @@ mod tests {
         for p in &path {
             assert!(p.length() > 0.8, "Waypoint {:?} collided with obstacle", p);
         }
+        assert!(grid
+            .find_path(Vec3::new(-100.0, 0.0, 0.0), Vec3::ZERO)
+            .is_empty());
     }
 }

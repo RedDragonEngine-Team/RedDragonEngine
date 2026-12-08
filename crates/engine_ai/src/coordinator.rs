@@ -93,4 +93,20 @@ impl MultiAgentCoordinator {
     pub fn recent_activity(&self, limit: usize) -> Vec<AgentActivity> {
         self.activity_feed.read().iter().rev().take(limit).cloned().collect()
     }
+
+    pub fn can_agent_mutate(&self, agent_id: &str, target_entity: Option<&str>) -> Result<(), String> {
+        if let Some(agent) = self.agents.read().get(agent_id) {
+            if matches!(agent.role.to_ascii_lowercase().as_str(), "reviewer" | "observer") {
+                return Err(format!("Agent '{}' with role '{}' is read-only", agent_id, agent.role));
+            }
+        }
+        if let Some(entity) = target_entity {
+            if let Some(owner) = self.entity_locks.read().get(entity) {
+                if owner != agent_id {
+                    return Err(format!("Entity '{}' is locked by agent '{}'", entity, owner));
+                }
+            }
+        }
+        Ok(())
+    }
 }

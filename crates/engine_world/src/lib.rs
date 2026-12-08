@@ -25,6 +25,7 @@ pub mod recipe_builder;
 pub mod spline;
 pub mod streaming;
 pub mod terrain;
+pub mod tiled_navmesh;
 pub mod time_climate;
 pub mod traffic_signage;
 pub mod urban_model;

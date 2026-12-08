@@ -33,7 +33,7 @@ Three architectural defects causing floaty jumps, mid-ascent mesh drops, and gro
 ## 3. Consolidated Animation Runtime & Compression (`§4`, `§10`)
 
 - **Single Authoritative Graph (`UnifiedAnimGraph` in `crates/engine_animation/src/runtime_graph.rs`)**: Consolidates State Machine cross-fading (preserving `blend_from_time`), Sync-Grouped 1D/2D Locomotion Blend Trees (`SyncGroup` leader/follower phase matching), Layered & Additive Montages (`UpperBody`, `FullBody`, `Additive`), Float Curves (`AnimCurveRegistry`), loop-safe `AnimNotify` events, Root Motion / Root Lock, and Motion Warping — removing parallel/discarded animation evaluators.
-- **`O(log K)` Binary-Search Sampling & Quantized Compression (`compression.rs`)**: `AnimationClip::sample_bone` uses `partition_point` binary search; `CompressedAnimationClip` combines error-bounded keyframe decimation with 48-bit Smallest-Three quaternions, 48-bit range-quantized translations, and `u16` timestamps (`> 3.5x` RAM savings, `< 0.25°` max angular error).
+- **`O(log K)` Binary-Search Sampling & Quantized Compression (`compression.rs`)**: `AnimationClip::sample_bone` uses `partition_point` binary search; `CompressedAnimationClip` combines error-bounded keyframe decimation with 48-bit Smallest-Three quaternions, 48-bit range-quantized translations, per-axis `u16` scale, and `u16` timestamps. The recorded `FastRun` run retained 5.91x heap compression with `< 0.25°` maximum angular error. Scale now uses 6 bytes per key (`[u16; 3]`), four bytes more than the earlier scalar-scale encoding; the older 6.90x report predates that format change.
 - **Cross-Skeleton Namespace Normalization (`crates/engine_assets/src/lib.rs`)**: `normalize_bone_name` strips arbitrary `:` and `|` armature prefixes (`mixamorig5:Hips` -> `"hips"`, `Bip01_Pelvis` -> `"pelvis"`), enabling seamless retargeting across heterogeneous character rigs.
 - **4-Tier Crowd Animation LOD & Update Rate Optimization (`lod_scheduler.rs`)**:
   - `Lod0Full60Hz` (`<= 14 m` or hero): 60 Hz full skeleton + full IK + LBS.
@@ -76,7 +76,7 @@ Three architectural defects causing floaty jumps, mid-ascent mesh drops, and gro
 
 ## 7. CLI Validation, Benchmarks & Asset Attribution (`§10`, `§11`)
 
-- Run repeatable Release benchmarks:
+- Run Release benchmarks. Crowd-size timing is summarized over 15 steady-state samples per size; the 600-frame stability section reports percentiles across its full run. Results depend on the machine and current asset availability, both of which are included in the JSON report:
   ```powershell
   cargo run --release -p engine_cli -- bench-locomotion --out docs/benchmarks/locomotion_after.json
   ```

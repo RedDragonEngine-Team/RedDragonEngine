@@ -361,6 +361,63 @@ impl UrbanWorldModel {
         self.regenerate_building(id)
     }
 
+    /// Selectively regenerates a road segment while preserving manual `UrbanOverrideStore` edits (`§7`).
+    pub fn regenerate_road_preserving_overrides(&mut self, id: UrbanId) -> bool {
+        let Some(r) = self.roads.iter_mut().find(|r| r.id == id) else {
+            return false;
+        };
+        if r.locked {
+            return false;
+        }
+        r.width = 9.0;
+        r.lanes = 2;
+        r.one_way = false;
+        self.overrides.apply_to_road(r);
+        true
+    }
+
+    /// Selectively regenerates all unlocked buildings/roads in a tile/district without wiping manual overrides (`§7`).
+    pub fn regenerate_district_preserving_overrides(&mut self, district_id: UrbanId) -> usize {
+        let b_ids: Vec<UrbanId> = self
+            .buildings
+            .iter()
+            .filter(|b| b.district_id == district_id && !b.locked)
+            .map(|b| b.id)
+            .collect();
+        let r_ids: Vec<UrbanId> = self
+            .roads
+            .iter()
+            .filter(|r| !r.locked)
+            .map(|r| r.id)
+            .collect();
+        let mut count = 0usize;
+        for id in b_ids {
+            if self.regenerate_building(id) {
+                count += 1;
+            }
+        }
+        for id in r_ids {
+            if self.regenerate_road_preserving_overrides(id) {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    pub fn save_to_file(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        std::fs::write(path, serde_json::to_string_pretty(self)?)?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+    }
+
     pub fn set_traffic_light_phase(&mut self, id: UrbanId, phase: TrafficLightPhase) -> bool {
         if let Some(tl) = self.traffic_lights.iter_mut().find(|t| t.id == id) {
             tl.current_phase = phase;

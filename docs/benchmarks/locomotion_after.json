@@ -1,29 +1,38 @@
 {
   "animation_compression_67_bone_mixamo": {
     "clip_name": "FastRun",
-    "compressed_heap_bytes": 11496,
+    "compressed_heap_bytes": 13432,
+    "compressed_key_layout_bytes": {
+      "rotation_smallest_three_xyz_u16": 6,
+      "scale_format": "three independent u16 values over [-4, 4]",
+      "scale_xyz_u16": 6,
+      "timestamp_u16": 2,
+      "total_key_struct_bytes_including_alignment": 20,
+      "translation_xyz_u16": 6
+    },
     "compressed_keyframes": 484,
     "core_structural_bones_lod2": 21,
     "max_pos_error_mm": 0.09695373475551605,
     "max_rot_error_deg": 0.03956468030810356,
-    "ram_compression_ratio_x": 6.900486946105957,
+    "ram_compression_ratio_x": 5.905896186828613,
     "raw_heap_bytes": 79328,
     "raw_keyframes": 1206,
     "skeleton_bones": 67
   },
   "baseline_comparison_1000_chars_24_bones": {
-    "after_adaptive_sequential_cpu_lbs_ms": 3.6146,
-    "after_binary_search_pose_eval_ms": 2.1723,
+    "after_adaptive_sequential_cpu_lbs_ms": 3.2816,
+    "after_binary_search_pose_eval_ms": 2.4602999999999997,
     "before_naive_rayon_cpu_lbs_ms": 18.615,
     "before_pose_eval_ms": 2.22,
-    "cpu_lbs_speedup_x": 5.149947435400874
+    "comparison_note": "Baseline commit 6951827 used Rayon par_iter for this small mesh; current adaptive routine takes its sequential path below 1024 vertices. The metric compares the same synthetic mesh and call count, not a full gameplay frame.",
+    "cpu_lbs_speedup_x": 5.672537786445636
   },
   "benchmark_suite": "advanced_character_controller_and_locomotion_after",
   "frame_time_stability_600_frames_250_chars_67_bones": {
-    "max_ms": 0.5202,
-    "p50_ms": 0.159,
-    "p95_ms": 0.2239,
-    "p99_ms": 0.3236
+    "max_ms": 0.5134,
+    "p50_ms": 0.1545,
+    "p95_ms": 0.2496,
+    "p99_ms": 0.3546
   },
   "parallel_crowd_lod_uro_scaling_67_bones": [
     {
@@ -33,8 +42,10 @@
       "lod1_medium_30hz": 0,
       "lod2_reduced_15hz": 0,
       "lod3_culled": 0,
-      "parallel_eval_and_skin_ms": 0.021500000000000002,
+      "p95_parallel_eval_and_skin_ms": 0.0255,
+      "parallel_eval_and_skin_ms": 0.007500000000000001,
       "poses_evaluated_this_frame": 1,
+      "sample_count": 15,
       "skeleton_bones": 67
     },
     {
@@ -44,8 +55,10 @@
       "lod1_medium_30hz": 5,
       "lod2_reduced_15hz": 3,
       "lod3_culled": 0,
-      "parallel_eval_and_skin_ms": 0.0813,
-      "poses_evaluated_this_frame": 5,
+      "p95_parallel_eval_and_skin_ms": 0.1239,
+      "parallel_eval_and_skin_ms": 0.054799999999999995,
+      "poses_evaluated_this_frame": 6,
+      "sample_count": 15,
       "skeleton_bones": 67
     },
     {
@@ -55,8 +68,10 @@
       "lod1_medium_30hz": 15,
       "lod2_reduced_15hz": 17,
       "lod3_culled": 12,
-      "parallel_eval_and_skin_ms": 0.07629999999999999,
-      "poses_evaluated_this_frame": 17,
+      "p95_parallel_eval_and_skin_ms": 0.11510000000000001,
+      "parallel_eval_and_skin_ms": 0.0487,
+      "poses_evaluated_this_frame": 20,
+      "sample_count": 15,
       "skeleton_bones": 67
     },
     {
@@ -66,8 +81,10 @@
       "lod1_medium_30hz": 25,
       "lod2_reduced_15hz": 35,
       "lod3_culled": 30,
-      "parallel_eval_and_skin_ms": 0.11120000000000001,
-      "poses_evaluated_this_frame": 30,
+      "p95_parallel_eval_and_skin_ms": 0.0881,
+      "parallel_eval_and_skin_ms": 0.0742,
+      "poses_evaluated_this_frame": 35,
+      "sample_count": 15,
       "skeleton_bones": 67
     },
     {
@@ -77,8 +94,10 @@
       "lod1_medium_30hz": 125,
       "lod2_reduced_15hz": 175,
       "lod3_culled": 150,
-      "parallel_eval_and_skin_ms": 0.4188,
-      "poses_evaluated_this_frame": 150,
+      "p95_parallel_eval_and_skin_ms": 0.2706,
+      "parallel_eval_and_skin_ms": 0.2299,
+      "poses_evaluated_this_frame": 175,
+      "sample_count": 15,
       "skeleton_bones": 67
     },
     {
@@ -88,15 +107,37 @@
       "lod1_medium_30hz": 250,
       "lod2_reduced_15hz": 350,
       "lod3_culled": 300,
-      "parallel_eval_and_skin_ms": 0.587,
-      "poses_evaluated_this_frame": 300,
+      "p95_parallel_eval_and_skin_ms": 0.5789000000000001,
+      "parallel_eval_and_skin_ms": 0.4452,
+      "poses_evaluated_this_frame": 350,
+      "sample_count": 15,
       "skeleton_bones": 67
     }
   ],
   "procedural_ik_and_ragdoll_throughput": {
-    "avg_foot_plus_hand_ik_us": 31.430899999999998,
-    "avg_ragdoll_step_us": 2.5831999999999997,
-    "full_foot_plus_hand_ik_1000_solves_ms": 31.430899999999998,
-    "xpbd_15_node_ragdoll_1000_steps_ms": 2.5831999999999997
+    "avg_foot_plus_hand_ik_us": 31.974000000000004,
+    "avg_ragdoll_step_us": 2.5505,
+    "full_foot_plus_hand_ik_1000_solves_ms": 31.974000000000004,
+    "xpbd_15_node_ragdoll_1000_steps_ms": 2.5505
+  },
+  "run_metadata": {
+    "architecture": "x86_64",
+    "build_profile": "release",
+    "logical_processors_available": 12,
+    "os": "windows",
+    "processor_identifier_env": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel",
+    "rayon_num_threads_override": null,
+    "unix_time_seconds": 1796771182
+  },
+  "workload_definition": {
+    "baseline_mesh": "synthetic 24-bone humanoid + 12x16 sphere mesh, ~190 vertices, same skin matrices reused for each of 1000 calls",
+    "crowd_lod_distribution": "fixed deterministic 20-agent repeating distance/frustum pattern; 10/25/35/30 percent LOD0/1/2/3",
+    "crowd_meshes": "12x16, 8x12 and 6x8 sphere LOD meshes",
+    "crowd_scaling_samples_per_size": 15,
+    "crowd_scaling_summary": "median and p95 of 15 consecutive steady-state frames after one warm-up frame",
+    "crowd_skeleton_source": "Remy.glb + FastRun.glb assets",
+    "explicit_thread_affinity": false,
+    "stability_agents": 250,
+    "stability_frames": 600
   }
 }

@@ -2,7 +2,7 @@
 //!
 //! Benchmarks:
 //! 1. 24-bone synthetic & real 67-bone Mixamo (`Remy.glb` + `FastRun.glb`) character scaling (`1, 10, 50, 100, 500, 1_000` characters)
-//! 2. Quantized `CompressedAnimationClip` RAM ratio (`>3.5x`) and reconstruction accuracy (`<0.25°` max angular error)
+//! 2. Quantized `CompressedAnimationClip` RAM ratio and reconstruction accuracy (`<0.25°` max angular error)
 //! 3. 4-Tier Animation LOD + Update Rate Optimization (URO) + Core-Bone Reduction + Parallel Crowd Batch Skinning (`evaluate_and_skin_crowd_parallel`)
 //! 4. Procedural IK (`FootPlacementIkSolver` + `apply_hand_ik`) & 15-node XPBD `ArticulatedRagdoll` step throughput
 //! 5. 600-frame crowd stability simulation (`p50`, `p95`, `p99` frame times in milliseconds)
@@ -24,6 +24,18 @@ use glam::{Mat4, Quat, Vec3};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Instant;
+
+fn run_metadata() -> Value {
+    json!({
+        "build_profile": if cfg!(debug_assertions) { "debug" } else { "release" },
+        "os": std::env::consts::OS,
+        "architecture": std::env::consts::ARCH,
+        "logical_processors_available": std::thread::available_parallelism().map(|n| n.get()).ok(),
+        "processor_identifier_env": std::env::var("PROCESSOR_IDENTIFIER").ok(),
+        "rayon_num_threads_override": std::env::var("RAYON_NUM_THREADS").ok(),
+        "unix_time_seconds": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).ok(),
+    })
+}
 
 fn synthetic_24_bone_skeleton() -> Skeleton {
     let mut bones = Vec::with_capacity(24);
@@ -50,7 +62,7 @@ fn synthetic_24_bone_skeleton() -> Skeleton {
     }
 }
 
-fn load_real_67_bone_or_fallback() -> (Skeleton, AnimationClip) {
+fn load_real_67_bone_or_fallback() -> (Skeleton, AnimationClip, &'static str) {
     let remy_dir = Path::new("assets/characters/remy");
     let glb = remy_dir.join("Remy.glb");
     if glb.exists() {
@@ -62,18 +74,18 @@ fn load_real_67_bone_or_fallback() -> (Skeleton, AnimationClip) {
                         engine_assets::import_gltf_animations_for_skeleton(&run_p, &skel)
                     {
                         if let Some(c) = clips.into_iter().next() {
-                            return (skel, c);
+                            return (skel, c, "Remy.glb + FastRun.glb assets");
                         }
                     }
                 }
                 let fallback_clip = generate_clip_from_prompt(&skel, "run forward", 1.2, 30.0);
-                return (skel, fallback_clip);
+                return (skel, fallback_clip, "Remy.glb asset + procedural run clip fallback");
             }
         }
     }
     let skel = synthetic_24_bone_skeleton();
     let clip = generate_clip_from_prompt(&skel, "run forward", 1.5, 30.0);
-    (skel, clip)
+    (skel, clip, "synthetic 24-bone fallback; Remy assets unavailable")
 }
 
 fn percentile(sorted: &[f64], p: f64) -> f64 {
@@ -114,7 +126,7 @@ pub fn run_locomotion_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let adaptive_lbs_1000_ms = t_lbs24.elapsed().as_secs_f64() * 1000.0;
 
     // 2. Real 67-bone Mixamo Skeleton (`Remy.glb`) Compression, Core-Bone Mask & 1,000-Crowd Parallel LOD/URO
-    let (skel67, clip67) = load_real_67_bone_or_fallback();
+    let (skel67, clip67, skel67_source) = load_real_67_bone_or_fallback();
     let compressed67 = CompressedAnimationClip::from_clip(&clip67, 0.0008, 0.12);
     let comp_stats = compressed67.measure_stats(&clip67);
     let core_mask = build_core_bone_lod_mask(&skel67);
@@ -184,24 +196,35 @@ pub fn run_locomotion_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             1.0 / 60.0,
         );
 
-        let t_crowd = Instant::now();
-        let stats = evaluate_and_skin_crowd_parallel(
-            &skel67,
-            &compressed67,
-            &core_mask,
-            &lod_cfg,
-            &lod_meshes,
-            &inputs,
-            &mut caches,
-            &mut out_verts,
-            1.0 / 60.0,
-        );
-        let total_ms = t_crowd.elapsed().as_secs_f64() * 1000.0;
+        // Measure a small steady-state window rather than allowing one scheduler/OS
+        // interruption to dominate each crowd-size result.
+        let mut crowd_frame_times_ms = Vec::with_capacity(15);
+        let mut stats = None;
+        for _ in 0..15 {
+            let t_crowd = Instant::now();
+            stats = Some(evaluate_and_skin_crowd_parallel(
+                &skel67,
+                &compressed67,
+                &core_mask,
+                &lod_cfg,
+                &lod_meshes,
+                &inputs,
+                &mut caches,
+                &mut out_verts,
+                1.0 / 60.0,
+            ));
+            crowd_frame_times_ms.push(t_crowd.elapsed().as_secs_f64() * 1000.0);
+        }
+        crowd_frame_times_ms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let stats = stats.expect("at least one crowd sample");
+        let total_ms = percentile(&crowd_frame_times_ms, 0.50);
         crowd_scaling.push(json!({
             "characters": crowd_n,
             "skeleton_bones": skel67.bones.len(),
             "core_lod2_bones": core_bone_count,
             "parallel_eval_and_skin_ms": total_ms,
+            "sample_count": crowd_frame_times_ms.len(),
+            "p95_parallel_eval_and_skin_ms": percentile(&crowd_frame_times_ms, 0.95),
             "lod0_full_60hz": stats.lod0_full,
             "lod1_medium_30hz": stats.lod1_medium,
             "lod2_reduced_15hz": stats.lod2_reduced,
@@ -319,12 +342,25 @@ pub fn run_locomotion_benchmarks(out_path: Option<&Path>) -> Result<Value> {
 
     let report = json!({
         "benchmark_suite": "advanced_character_controller_and_locomotion_after",
+        "run_metadata": run_metadata(),
+        "workload_definition": {
+            "baseline_mesh": "synthetic 24-bone humanoid + 12x16 sphere mesh, ~190 vertices, same skin matrices reused for each of 1000 calls",
+            "crowd_meshes": "12x16, 8x12 and 6x8 sphere LOD meshes",
+            "crowd_skeleton_source": skel67_source,
+            "crowd_lod_distribution": "fixed deterministic 20-agent repeating distance/frustum pattern; 10/25/35/30 percent LOD0/1/2/3",
+            "stability_frames": 600,
+            "crowd_scaling_samples_per_size": 15,
+            "crowd_scaling_summary": "median and p95 of 15 consecutive steady-state frames after one warm-up frame",
+            "stability_agents": 250,
+            "explicit_thread_affinity": false
+        },
         "baseline_comparison_1000_chars_24_bones": {
             "before_pose_eval_ms": 2.220,
             "after_binary_search_pose_eval_ms": pose_eval_1000_24bone_ms,
             "before_naive_rayon_cpu_lbs_ms": 18.615,
             "after_adaptive_sequential_cpu_lbs_ms": adaptive_lbs_1000_ms,
             "cpu_lbs_speedup_x": 18.615 / adaptive_lbs_1000_ms.max(0.001),
+            "comparison_note": "Baseline commit 6951827 used Rayon par_iter for this small mesh; current adaptive routine takes its sequential path below 1024 vertices. The metric compares the same synthetic mesh and call count, not a full gameplay frame.",
         },
         "animation_compression_67_bone_mixamo": {
             "clip_name": clip67.name,
@@ -335,6 +371,14 @@ pub fn run_locomotion_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             "raw_heap_bytes": comp_stats.raw_heap_bytes,
             "compressed_heap_bytes": comp_stats.compressed_heap_bytes,
             "ram_compression_ratio_x": comp_stats.compression_ratio,
+            "compressed_key_layout_bytes": {
+                "timestamp_u16": 2,
+                "translation_xyz_u16": 6,
+                "rotation_smallest_three_xyz_u16": 6,
+                "scale_xyz_u16": 6,
+                "total_key_struct_bytes_including_alignment": std::mem::size_of::<engine_animation::compression::CompressedKey>(),
+                "scale_format": "three independent u16 values over [-4, 4]"
+            },
             "max_rot_error_deg": comp_stats.max_rot_error_deg,
             "max_pos_error_mm": comp_stats.max_pos_error_mm,
         },

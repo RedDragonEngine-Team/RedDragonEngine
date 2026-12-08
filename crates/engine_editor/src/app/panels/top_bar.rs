@@ -1078,6 +1078,22 @@ impl EditorApp {
                                         }
                                         ui.close_menu();
                                     }
+                                    if draw_menu_row(ui, MenuIcon::Blueprint, Color32::from_rgb(112, 184, 246), "Unified Multi-Domain Graph Studio", None, "Dialogue, Quest, PCG, Terrain, GAS, VFX, Audio, AnimGraph") {
+                                        self.unified_graph.show_window = !self.unified_graph.show_window;
+                                        ui.close_menu();
+                                    }
+                                    if draw_menu_row(ui, MenuIcon::Settings, Color32::from_rgb(138, 212, 152), "Asset Registry, Redirectors & Audit", None, "Dipendenze persistenti, duplicati, file mancanti e batch move") {
+                                        self.pro_editor.show_asset_governance = !self.pro_editor.show_asset_governance;
+                                        ui.close_menu();
+                                    }
+                                    if draw_menu_row(ui, MenuIcon::Gauge, Color32::from_rgb(246, 198, 72), "Command Palette & Ricerca Globale", Some("Ctrl+P"), "Cerca entità, asset e comandi dell'editor") {
+                                        self.pro_editor.show_command_palette = true;
+                                        ui.close_menu();
+                                    }
+                                    if draw_menu_row(ui, MenuIcon::Settings, Color32::from_rgb(176, 188, 210), "Scorciatoie & Keymap Editor", None, "Personalizza le scorciatoie da tastiera dell'editor") {
+                                        self.pro_editor.show_keymap_window = !self.pro_editor.show_keymap_window;
+                                        ui.close_menu();
+                                    }
                                     if draw_menu_row(ui, MenuIcon::Vehicle, Color32::from_rgb(86, 174, 238), "Veicoli & Banco di Prova", None, "Sospensioni, ruote e telemetria veicoli") {
                                         self.vehicle_editor.open = !self.vehicle_editor.open;
                                         ui.close_menu();

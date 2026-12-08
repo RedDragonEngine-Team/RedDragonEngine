@@ -12,6 +12,7 @@
 //!   Power-Slide, Directional Dodge & Roll, Crouch (with ceiling check), Climbing, Parkour (Step/Vault/Mantle/Ledge),
 //!   Swimming (buoyancy + 3D water locomotion), Moving Platforms (linear + yaw carry), 1st & 3rd Person.
 
+use crate::collision::{CharacterCollider, ObstacleBox};
 use crate::traversal::{evaluate_traversal, TraversalAction, TraversalConfig, TraversalPlan, TraversalProbe};
 use engine_core::world::EntityId;
 use engine_physics::{CharacterMoveResult, PhysicsWorld};
@@ -83,6 +84,7 @@ pub enum JumpPhase7 {
 
 /// Configurable data-driven locomotion profile usable across distinct characters, creatures, and genres (§1).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CharacterMovementProfile {
     pub profile_id: String,
     pub display_name: String,
@@ -297,6 +299,9 @@ pub struct CharacterMoveIntent {
     pub swim_vertical: f32,
     pub root_motion_delta: Vec3,
     pub root_yaw_delta_rad: f32,
+    /// Transient horizontal velocity supplied by reactions/abilities; swept by the motor but
+    /// removed from persistent locomotion velocity after each substep.
+    pub external_knockback_velocity: Vec3,
     pub traversal_probe: Option<TraversalProbe>,
 }
 
@@ -481,9 +486,35 @@ impl UniversalCharacterMotor {
     pub fn step(
         &mut self,
         intent: CharacterMoveIntent,
+        physics: Option<&mut PhysicsWorld>,
+        fallback_floor_y: Option<f32>,
+        ignore_entity: Option<EntityId>,
+        dt: f32,
+    ) {
+        self.step_internal(intent, physics, fallback_floor_y, ignore_entity, &[], dt);
+    }
+
+    /// Steps against Rapier when it has colliders, otherwise resolves against editor/world AABBs
+    /// and the fallback floor through the same authoritative motor path.
+    pub fn step_with_obstacles(
+        &mut self,
+        intent: CharacterMoveIntent,
+        physics: Option<&mut PhysicsWorld>,
+        fallback_floor_y: Option<f32>,
+        ignore_entity: Option<EntityId>,
+        obstacles: &[ObstacleBox],
+        dt: f32,
+    ) {
+        self.step_internal(intent, physics, fallback_floor_y, ignore_entity, obstacles, dt);
+    }
+
+    fn step_internal(
+        &mut self,
+        intent: CharacterMoveIntent,
         mut physics: Option<&mut PhysicsWorld>,
         fallback_floor_y: Option<f32>,
         ignore_entity: Option<EntityId>,
+        obstacles: &[ObstacleBox],
         dt: f32,
     ) {
         if !dt.is_finite() || dt <= 0.0 {
@@ -520,12 +551,18 @@ impl UniversalCharacterMotor {
                 self.prev_fixed_yaw = self.yaw_rad;
             }
             let first_sub = s == 0;
+            let mut sub_intent = intent;
+            // Root-motion values are frame deltas; distribute them over motor substeps so the
+            // swept total remains exactly one frame's displacement and yaw.
+            sub_intent.root_motion_delta /= substeps as f32;
+            sub_intent.root_yaw_delta_rad /= substeps as f32;
             self.step_single(
-                intent,
+                sub_intent,
                 first_sub,
                 physics.as_deref_mut(),
                 fallback_floor_y,
                 ignore_entity,
+                obstacles,
                 sub_dt,
             );
         }
@@ -540,6 +577,7 @@ impl UniversalCharacterMotor {
         mut physics: Option<&mut PhysicsWorld>,
         fallback_floor_y: Option<f32>,
         ignore_entity: Option<EntityId>,
+        obstacles: &[ObstacleBox],
         dt: f32,
     ) {
         // 1. Parkour Traversal (StepUp, Vault, Mantle, LedgeGrab) — MotionWarpedAction
@@ -609,7 +647,7 @@ impl UniversalCharacterMotor {
                         self.profile.max_turn_rate_deg_s.to_radians() * 0.65 * dt,
                     );
                 }
-                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, false, dt);
+                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, false, dt);
                 self.domain = MovementDomain::Swimming;
                 return;
             } else if self.domain == MovementDomain::Swimming {
@@ -632,7 +670,7 @@ impl UniversalCharacterMotor {
                 self.velocity = back * 3.8 + Vec3::Y * (self.profile.jump_velocity_m_s * 0.82);
                 self.jump_phase = JumpPhase7::Ascending;
             } else {
-                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, false, dt);
+                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, false, dt);
                 if let Some(top_y) = intent.climb_zone_top_y {
                     if self.position.y >= top_y {
                         self.position.y = top_y;
@@ -950,7 +988,10 @@ impl UniversalCharacterMotor {
         // 7. Authoritative Capsule Sweep & Collision Resolution
         let was_grounded = self.grounded && self.velocity.y <= 0.05;
         let pre_sweep_vy = self.velocity.y;
-        self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, was_grounded, dt);
+        let knockback = intent.external_knockback_velocity.with_y(0.0);
+        self.velocity += knockback;
+        self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, was_grounded, dt);
+        self.velocity -= knockback;
 
         if self.hit_ceiling && self.velocity.y > 0.0 {
             self.velocity.y = 0.0;
@@ -1017,6 +1058,7 @@ impl UniversalCharacterMotor {
         physics: Option<&mut PhysicsWorld>,
         fallback_floor_y: Option<f32>,
         ignore_entity: Option<EntityId>,
+        obstacles: &[ObstacleBox],
         was_grounded: bool,
         dt: f32,
     ) {
@@ -1050,9 +1092,24 @@ impl UniversalCharacterMotor {
             }
         }
 
-        // Headless / zero-collider fallback plane
+        // Headless / zero-collider fallback: preserve the legacy AABB wall-slide + stair solver
+        // inside this motor so the editor never performs a second position write.
         self.position += desired_delta;
-        self.hit_wall = false;
+        let floor_y = fallback_floor_y.unwrap_or(f32::NEG_INFINITY);
+        let col = CharacterCollider {
+            radius: self.profile.capsule_radius_m,
+            height: self.current_capsule_height_m,
+            step_height: self.profile.max_step_height_m,
+        }.resolve_with_ground(self.position, obstacles, floor_y);
+        self.position = col.position;
+        let supported_by_obstacle_top = obstacles.iter().any(|b| {
+            let dx = self.position.x - self.position.x.clamp(b.min.x, b.max.x);
+            let dz = self.position.z - self.position.z.clamp(b.min.z, b.max.z);
+            (self.position.y - b.max.y).abs() <= 0.03
+                && dx * dx + dz * dz <= self.profile.capsule_radius_m.powi(2)
+        });
+        self.grounded = col.grounded || supported_by_obstacle_top;
+        self.hit_wall = col.hit_wall;
         self.hit_ceiling = false;
         self.ground_normal = Vec3::Y;
         self.slope_angle_deg = 0.0;
@@ -1060,9 +1117,12 @@ impl UniversalCharacterMotor {
             if self.position.y <= fy && self.velocity.y <= 0.05 {
                 self.position.y = fy;
                 self.grounded = true;
-            } else {
+            } else if !self.grounded {
                 self.grounded = false;
             }
+        }
+        if self.grounded && self.velocity.y < 0.0 {
+            self.velocity.y = 0.0;
         }
     }
 
@@ -1272,5 +1332,62 @@ mod tests {
         );
         assert_eq!(motor.domain, MovementDomain::ParkourTraversal);
         assert_eq!(motor.authority, MotionAuthorityMode::MotionWarpedAction);
+    }
+
+    #[test]
+    fn external_reaction_displacement_uses_the_motor_capsule_sweep_without_persisting_velocity() {
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(
+            EntityId::from_u128(42), Vec3::new(0.0, -0.5, 0.0), Quat::IDENTITY,
+            &RigidBodyDesc { kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.5, 10.0] },
+                ..Default::default() },
+        );
+        let mut motor = UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
+        motor.step(CharacterMoveIntent { external_knockback_velocity: Vec3::X * 5.0, ..Default::default() },
+            Some(&mut physics), None, None, 0.1);
+        assert!(motor.position.x > 0.35, "reaction must be resolved by the motor sweep, x={}", motor.position.x);
+        assert!(motor.velocity.x.abs() < 0.1, "transient reaction must not remain as locomotion velocity");
+    }
+
+    #[test]
+    fn extracted_root_motion_delta_is_swept_once_across_fixed_substeps() {
+        let mut motor = UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
+        motor.authority = MotionAuthorityMode::RootMotionFull;
+        motor.step(CharacterMoveIntent {
+            root_motion_delta: Vec3::new(0.6, 0.0, 0.0),
+            root_yaw_delta_rad: 0.4,
+            ..Default::default()
+        }, None, Some(0.0), None, 1.0 / 30.0);
+        assert!((motor.position.x - 0.6).abs() < 1e-4, "root delta applied more or less than once: {}", motor.position.x);
+        assert!((motor.yaw_rad - 0.4).abs() < 1e-4, "root yaw applied more or less than once: {}", motor.yaw_rad);
+    }
+
+    #[test]
+    fn no_rapier_fallback_resolves_cached_walls_and_steps_inside_the_motor() {
+        let profile = CharacterMovementProfile::preset_humanoid_athletic();
+        let wall = ObstacleBox { min: Vec3::new(1.0, 0.0, -2.0), max: Vec3::new(2.0, 3.0, 2.0) };
+        let mut against_wall = UniversalCharacterMotor::new(profile.clone(), Vec3::ZERO, 0.0);
+        for _ in 0..90 {
+            against_wall.step_with_obstacles(
+                CharacterMoveIntent { wish_dir_world: Vec3::X, ..Default::default() },
+                None, Some(0.0), None, &[wall], 1.0 / 60.0,
+            );
+        }
+        assert!(against_wall.hit_wall);
+        assert!(against_wall.position.x <= 1.0 - profile.capsule_radius_m + 0.02,
+            "fallback motor penetrated wall: x={}", against_wall.position.x);
+
+        let step = ObstacleBox { min: Vec3::new(0.4, 0.0, -0.5), max: Vec3::new(1.4, 0.28, 0.5) };
+        let mut onto_step = UniversalCharacterMotor::new(profile, Vec3::ZERO, 0.0);
+        for _ in 0..24 {
+            onto_step.step_with_obstacles(
+                CharacterMoveIntent { wish_dir_world: Vec3::X, ..Default::default() },
+                None, Some(0.0), None, &[step], 1.0 / 60.0,
+            );
+            if onto_step.position.y >= 0.27 { break; }
+        }
+        assert!(onto_step.position.y >= 0.27, "fallback motor failed to step onto low obstacle: y={}", onto_step.position.y);
+        assert!(onto_step.grounded, "motor should be grounded on step top at x={:.6}, y={:.6}, z={:.6}, radius={}, dx={}, dz={}, dy={}", onto_step.position.x, onto_step.position.y, onto_step.position.z, onto_step.profile.capsule_radius_m, onto_step.position.x - onto_step.position.x.clamp(step.min.x, step.max.x), onto_step.position.z - onto_step.position.z.clamp(step.min.z, step.max.z), onto_step.position.y-step.max.y);
     }
 }

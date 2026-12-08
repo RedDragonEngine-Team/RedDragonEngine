@@ -10,8 +10,15 @@ pub mod tactical;
 
 pub use behavior_tree::{BTStatus, EnemyAICommand, EnemyBehaviorTree, ObserverAborts};
 pub use blackboard::{bb_keys, Blackboard, BlackboardValue, EnemyAIState};
-pub use config::{EnemyAIConfig, EnemyArchetype};
-pub use perception::{AIPerceptionComponent, PerceptionStimulus, PerceptionUpdate, StimulusKind};
+pub use config::{
+    AcousticPerceptionConfig, EnemyAIConfig, EnemyArchetype, NpcCommunicationConfig,
+    PerceptionMemoryConfig, RecognitionConfig,
+};
+pub use perception::{
+    recognized_as_hostile, AIPerceptionComponent, NpcCommunicationEndpoint, NpcPerceptionBus,
+    NpcPerceptionMessage, PerceptionMemory, PerceptionStimulus, PerceptionTarget, PerceptionUpdate,
+    RecognitionMetadata, SenseStimulus, StimulusKind,
+};
 pub use tactical::{CombatCoordinator, EqsQuery};
 
 use engine_core::world::EntityId;
@@ -51,39 +58,93 @@ impl EnemyAIController {
         stimuli: &[PerceptionStimulus],
         coordinator: &mut CombatCoordinator,
     ) -> EnemyAICommand {
-        let p = self
-            .perception
-            .update(dt, self_pos, self_fwd, target_pos, stimuli, &self.config);
+        let legacy_target = target_pos.map(|position| {
+            let id = target_id.unwrap_or_else(|| EntityId::from_u128(0));
+            PerceptionTarget::new(id, position)
+        });
+        let targets = legacy_target.into_iter().collect::<Vec<_>>();
+        let rich_stimuli = stimuli.iter().copied().map(SenseStimulus::from).collect::<Vec<_>>();
+        self.tick_with_queries(dt, enemy_id, self_pos, self_fwd, hp_ratio, &targets, &rich_stimuli,
+            ally_positions, coordinator, |_, _, _| true, |_, _| 1.0)
+    }
+
+    /// Full AI tick with caller-provided physics visibility and material/audio transmission
+    /// queries. This keeps engine-specific query ownership outside the generic AI controller.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_with_queries<LOS, Acoustic>(
+        &mut self,
+        dt: f32,
+        enemy_id: EntityId,
+        self_pos: Vec3,
+        self_fwd: Vec3,
+        hp_ratio: f32,
+        targets: &[PerceptionTarget],
+        stimuli: &[SenseStimulus],
+        ally_positions: &[Vec3],
+        coordinator: &mut CombatCoordinator,
+        line_of_sight: LOS,
+        acoustic_transmission: Acoustic,
+    ) -> EnemyAICommand
+    where
+        LOS: FnMut(EntityId, Vec3, Vec3) -> bool,
+        Acoustic: FnMut(Vec3, Vec3) -> f32,
+    {
+        let p = self.perception.update_with_entity_queries(dt, self_pos, self_fwd, targets,
+            stimuli, &self.config, line_of_sight, acoustic_transmission);
 
         self.blackboard.set_bool(bb_keys::HAS_LINE_OF_SIGHT, p.sees_target);
         self.blackboard.set_float(bb_keys::THREAT_SCORE, p.threat_score);
 
-        if p.sees_target {
-            self.blackboard.set_entity(bb_keys::TARGET_ACTOR, target_id);
-            if let Some(tp) = target_pos {
-                self.blackboard.set_vec3(bb_keys::TARGET_LOCATION, tp);
-                self.blackboard.set_vec3(bb_keys::LAST_KNOWN_LOCATION, tp);
+        if let Some(target) = p.target {
+            self.blackboard.set_entity(bb_keys::TARGET_ACTOR, Some(target));
+            if let Some(memory) = self.perception.memory(target) {
+                self.blackboard.set_vec3(bb_keys::TARGET_LOCATION, memory.last_known_location);
+                self.blackboard.set_vec3(bb_keys::LAST_KNOWN_LOCATION, memory.last_known_location);
             }
-            self.blackboard
-                .set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
-        } else if p.heard_noise || p.took_damage {
+        }
+        if p.sees_target {
+            self.blackboard.set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
+        } else if p.heard_noise || p.perceived_impact || p.took_damage {
             if let Some(loc) = p.last_known_location {
                 self.blackboard.set_vec3(bb_keys::LAST_KNOWN_LOCATION, loc);
             }
-            self.blackboard
-                .set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
+            self.blackboard.set_float(bb_keys::INVESTIGATE_TIMER, self.config.investigate_duration);
         }
 
-        self.behavior_tree.tick(
-            dt,
-            enemy_id,
-            self_pos,
-            hp_ratio,
-            ally_positions,
-            &self.config,
-            &mut self.blackboard,
-            coordinator,
-        )
+        self.behavior_tree.tick(dt, enemy_id, self_pos, hp_ratio, ally_positions, &self.config,
+            &mut self.blackboard, coordinator)
+    }
+
+    /// Convenience integration with the engine's Rapier physics world. The ray ends at the
+    /// target and ignores its own collider; all intervening non-sensor colliders block sight.
+    /// Acoustic/material transmission is still supplied by the owning audio/environment system.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_with_physics<Acoustic>(
+        &mut self,
+        dt: f32,
+        enemy_id: EntityId,
+        self_pos: Vec3,
+        self_fwd: Vec3,
+        hp_ratio: f32,
+        targets: &[PerceptionTarget],
+        stimuli: &[SenseStimulus],
+        ally_positions: &[Vec3],
+        coordinator: &mut CombatCoordinator,
+        physics: &mut engine_physics::PhysicsWorld,
+        acoustic_transmission: Acoustic,
+    ) -> EnemyAICommand
+    where
+        Acoustic: FnMut(Vec3, Vec3) -> f32,
+    {
+        self.tick_with_queries(dt, enemy_id, self_pos, self_fwd, hp_ratio, targets, stimuli,
+            ally_positions, coordinator,
+            |target_id, from, to| {
+                let delta = to - from;
+                let distance = delta.length();
+                if distance <= 1e-3 { return true; }
+                physics.raycast_closest(from, delta / distance, distance, Some(enemy_id))
+                    .is_none_or(|hit| hit.entity == Some(target_id))
+            }, acoustic_transmission)
     }
 
     pub fn on_death(&mut self, enemy_id: EntityId, coordinator: &mut CombatCoordinator) {
@@ -95,6 +156,8 @@ impl EnemyAIController {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+    use glam::Quat;
 
     #[test]
     fn test_ai_perception_hearing_damage_tokens_eqs_and_aborts() {
@@ -179,4 +242,38 @@ mod tests {
         );
         assert_eq!(cmd2_retreat.state, EnemyAIState::Retreat);
     }
+
+    #[test]
+    fn physics_query_tick_blocks_sight_behind_world_collider() {
+        let enemy_id = EntityId::from_u128(500);
+        let target_id = EntityId::from_u128(501);
+        let wall_id = EntityId::from_u128(502);
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(wall_id, Vec3::new(0.0, 1.2, 2.5), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [1.5, 0.8, 0.15] },
+            ..Default::default()
+        });
+        let mut controller = EnemyAIController::new(EnemyAIConfig::melee_zombie());
+        let target = PerceptionTarget::new(target_id, Vec3::new(0.0, 0.0, 5.0));
+        let mut coordinator = CombatCoordinator::default();
+        controller.tick_with_physics(0.1, enemy_id, Vec3::ZERO, Vec3::Z, 1.0, &[target], &[], &[],
+            &mut coordinator, &mut physics, |_, _| 1.0);
+        assert!(!controller.blackboard.get_bool(bb_keys::HAS_LINE_OF_SIGHT));
+        assert!(controller.perception.memory(target_id).is_none(), "occluded target must not be remembered as visually observed");
+
+        let mut clear_physics = PhysicsWorld::default();
+        clear_physics.add_body(target_id, Vec3::new(0.0, 0.9, 5.0), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
+            ..Default::default()
+        });
+        let mut visible_controller = EnemyAIController::new(EnemyAIConfig::melee_zombie());
+        let target = PerceptionTarget::new(target_id, Vec3::new(0.0, 0.0, 5.0));
+        visible_controller.tick_with_physics(0.1, enemy_id, Vec3::ZERO, Vec3::Z, 1.0, &[target], &[], &[],
+            &mut coordinator, &mut clear_physics, |_, _| 1.0);
+        assert!(visible_controller.blackboard.get_bool(bb_keys::HAS_LINE_OF_SIGHT), "the target's own collider must not count as an occluder");
+        assert!(visible_controller.perception.memory(target_id).is_some());
+    }
 }
+

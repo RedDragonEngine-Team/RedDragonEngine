@@ -28,6 +28,84 @@ impl EditorApp {
                 &self.mannequin_clips,
                 &mut self.mannequin_sm,
             );
+            self.unified_graph.draw_window(ui_ctx);
+            self.pro_editor.draw_keymap_window(ui_ctx);
+            {
+                let mut cat = self.ctx.asset_catalog.write();
+                let mut w = self.ctx.world.write();
+                let mut mats = self.ctx.materials.write();
+                self.pro_editor.draw_asset_governance_window(
+                    ui_ctx,
+                    &mut cat,
+                    &mut w,
+                    &mut mats,
+                    &self.current_project.project_dir(),
+                );
+            }
+            if let Some(action) = {
+                let w = self.ctx.world.read();
+                let cat = self.ctx.asset_catalog.read();
+                self.pro_editor.draw_command_palette(ui_ctx, &w, &cat)
+            } {
+                match action {
+                    crate::pro_editor_tools::PaletteAction::SelectEntity(eid) => {
+                        self.selected_entity = Some(eid);
+                        self.pro_editor.sync_single_selection(Some(eid));
+                        let w = self.ctx.world.read();
+                        let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, eid);
+                    }
+                    crate::pro_editor_tools::PaletteAction::ToggleUnifiedGraph => {
+                        self.unified_graph.show_window = !self.unified_graph.show_window;
+                    }
+                    crate::pro_editor_tools::PaletteAction::ToggleProfiler => {
+                        ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), true));
+                    }
+                    crate::pro_editor_tools::PaletteAction::ToggleCharacterDebugger => {
+                        self.character_debug.show_window = !self.character_debug.show_window;
+                        self.character_debug.overlay_enabled = self.character_debug.show_window;
+                    }
+                    crate::pro_editor_tools::PaletteAction::ToggleSimulateInEditor => {
+                        self.pro_editor.simulate_in_editor = !self.pro_editor.simulate_in_editor;
+                        self.playing = self.pro_editor.simulate_in_editor;
+                        self.show_toast(if self.pro_editor.simulate_in_editor {
+                            "▶ Simulate In Editor (SIE): ATTIVO (camera libera + fisica/AI)"
+                        } else {
+                            "■ Simulate In Editor (SIE): DISATTIVO"
+                        });
+                    }
+                    crate::pro_editor_tools::PaletteAction::SaveProject => {
+                        self.save_current_project();
+                    }
+                    crate::pro_editor_tools::PaletteAction::RunAssetAudit => {
+                        self.pro_editor.show_asset_governance = true;
+                    }
+                }
+            }
+            if let Some(autosave_p) = self.pro_editor.pending_autosave_recovery.clone() {
+                egui::Window::new("Crash Recovery — Autosave Più Recente Rilevato")
+                    .collapsible(false)
+                    .resizable(false)
+                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                    .show(ui_ctx, |ui| {
+                        ui.label(format!(
+                            "Trovato autosave più recente del salvataggio principale:\n{}",
+                            autosave_p.display()
+                        ));
+                        ui.horizontal(|ui| {
+                            if ui.button("✓ Ripristina Autosave").clicked() {
+                                if let Ok(w) = engine_core::world::World::load_from_file(&autosave_p) {
+                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                    *self.ctx.world.write() = w;
+                                    self.show_toast("✓ Scena ripristinata da Crash Recovery Autosave");
+                                }
+                                self.pro_editor.pending_autosave_recovery = None;
+                            }
+                            if ui.button("Ignora").clicked() {
+                                self.pro_editor.pending_autosave_recovery = None;
+                            }
+                        });
+                    });
+            }
             if self.vehicle_editor.pending_viewport_spawn {
                 self.vehicle_editor.pending_viewport_spawn = false;
                 let prefab = self.vehicle_editor.prefab.clone();
@@ -311,6 +389,140 @@ impl EditorApp {
                     });
                 self.show_navmesh_window = open;
             }
+
+            // Tiled navigation inspector kept separate from the legacy NavGrid controls above.
+            egui::Window::new("Tiled NavMesh Inspector")
+                .default_size([390.0, 330.0])
+                .resizable(true)
+                .show(ui_ctx, |ui| {
+                    let mesh = &self.tiled_nav_mesh;
+                    let mut layers: Vec<i16> = mesh.tiles.keys().map(|coord| coord.layer).collect();
+                    layers.sort_unstable();
+                    layers.dedup();
+                    let tile_coords: Vec<_> = mesh.tiles.keys().copied().collect();
+                    let selected = self.tiled_nav_selected;
+                    let selected_label = selected.map_or_else(
+                        || "No tile selected".to_owned(),
+                        |c| format!("Tile ({}, {}) · layer {}", c.x, c.z, c.layer),
+                    );
+                    ui.strong("Incremental tiled runtime");
+                    ui.small(format!(
+                        "{} tiles · {} dirty · {} layers · revision {}",
+                        mesh.tiles.len(), mesh.dirty_tile_count(), layers.len(), mesh.revision()
+                    ));
+                    ui.small(format!(
+                        "Cell {:.2} m · tile {:.1} m · {} area costs · {} off-mesh links",
+                        mesh.config.cell_size_m, mesh.config.tile_size_m(),
+                        mesh.area_costs.len(), mesh.links.len()
+                    ));
+                    ui.horizontal(|ui| {
+                        ui.label("Tile");
+                        egui::ComboBox::from_id_salt("tiled_nav_selected_tile")
+                            .selected_text(selected_label)
+                            .show_ui(ui, |ui| {
+                                for coord in &tile_coords {
+                                    ui.selectable_value(
+                                        &mut self.tiled_nav_selected,
+                                        Some(*coord),
+                                        format!("({}, {}) · L{}", coord.x, coord.z, coord.layer),
+                                    );
+                                }
+                            });
+                    });
+                    if let Some(coord) = self.tiled_nav_selected {
+                        let tile_size = self.tiled_nav_mesh.config.tile_size_m();
+                        let tile_loaded = self.tiled_nav_mesh.tiles.contains_key(&coord);
+                        let tile_dirty = self.tiled_nav_mesh.is_tile_dirty(coord);
+                        let tile_path = std::path::PathBuf::from("Content/NavMesh/Tiles").join(
+                            format!("tile_{}_{}_{}.rnav.json", coord.layer, coord.x, coord.z),
+                        );
+                        ui.small(format!(
+                            "Selected tile: {}; dirty: {}; dirty tiles in mesh: {}",
+                            if tile_loaded { "loaded" } else { "missing" },
+                            tile_dirty,
+                            self.tiled_nav_mesh.dirty_tile_count()
+                        ));
+                        ui.small(format!("Asset: {}", tile_path.display()));
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(tile_loaded && !tile_dirty, egui::Button::new("Save tile asset")).clicked() {
+                                let result = self.tiled_nav_mesh.serialize_tile(coord)
+                                    .map_err(|error| error.to_string())
+                                    .and_then(|json| std::fs::create_dir_all(tile_path.parent().unwrap_or(std::path::Path::new("Content/NavMesh/Tiles")))
+                                        .and_then(|_| std::fs::write(&tile_path, json))
+                                        .map_err(|error| error.to_string()));
+                                self.tiled_nav_message = match result {
+                                    Ok(()) => format!("Saved {}", tile_path.display()),
+                                    Err(error) => format!("Tile save failed: {error}"),
+                                };
+                            }
+                            if ui.button("Load tile asset").clicked() {
+                                self.tiled_nav_message = match std::fs::read_to_string(&tile_path)
+                                    .map_err(|error| error.to_string())
+                                    .and_then(|json| self.tiled_nav_mesh.load_tile_asset(&json).map_err(|error| error.to_string())) {
+                                        Ok(loaded) => format!("Loaded tile ({}, {}, layer {})", loaded.x, loaded.z, loaded.layer),
+                                        Err(error) => format!("Tile load failed: {error}"),
+                                    };
+                            }
+                            if ui.add_enabled(tile_loaded, egui::Button::new("Unload from memory")).clicked() {
+                                self.tiled_nav_mesh.unload_tile(coord);
+                                self.tiled_nav_message = format!("Unloaded tile ({}, {}, layer {}); asset stays on disk", coord.x, coord.z, coord.layer);
+                            }
+                        });
+                        if !self.tiled_nav_message.is_empty() { ui.small(&self.tiled_nav_message); }
+                        ui.horizontal(|ui| {
+                            if ui.button("Mark tile dirty").clicked() {
+                                self.tiled_nav_mesh.mark_tile_dirty(coord);
+                            }
+                            if ui.button("Rebuild selected tile").clicked() {
+                                let min = Vec3::new(
+                                    self.tiled_nav_mesh.config.origin_x + coord.x as f32 * tile_size,
+                                    f32::from(coord.layer) * self.tiled_nav_mesh.config.layer_height_m,
+                                    self.tiled_nav_mesh.config.origin_z + coord.z as f32 * tile_size,
+                                );
+                                // Keep the upper bound inside this tile so floor-based region
+                                // mapping does not include its positive-edge neighbour.
+                                let max = min + Vec3::new(tile_size - 0.001, 0.0, tile_size - 0.001);
+                                let world = self.ctx.world.read();
+                                let meshes = self.ctx.meshes.read();
+                                self.tiled_nav_mesh.rebuild_region_from_geometry(&world, &meshes, min, max, coord.layer, 45.0);
+                            }
+                        });
+                    }
+                    ui.separator();
+                    ui.collapsing("Layers and tile status", |ui| {
+                        if layers.is_empty() {
+                            ui.label("No tiles loaded; queries outside loaded tiles report a missing-tile failure.");
+                        }
+                        for layer in &layers {
+                            let count = self.tiled_nav_mesh.tiles.keys().filter(|c| c.layer == *layer).count();
+                            ui.label(format!("Layer {layer}: {count} loaded tiles"));
+                        }
+                    });
+                    ui.collapsing("Area costs", |ui| {
+                        for (area, cost) in &self.tiled_nav_mesh.area_costs {
+                            ui.label(format!("Area {area}: traversal multiplier {cost:.2}"));
+                        }
+                    });
+                    ui.collapsing("Off-mesh links", |ui| {
+                        if self.tiled_nav_mesh.links.is_empty() {
+                            ui.label("No traversal links authored.");
+                        }
+                        for link in &self.tiled_nav_mesh.links {
+                            ui.label(format!(
+                                "#{} {:?} · {} · cost {:.2} · {:?} → {:?}{}",
+                                link.id,
+                                link.kind,
+                                if link.enabled { "enabled" } else { "disabled" },
+                                link.cost,
+                                self.tiled_nav_mesh.config.world_to_cell(link.start).layer,
+                                self.tiled_nav_mesh.config.world_to_cell(link.end).layer,
+                                if link.bidirectional { " · bidirectional" } else { "" }
+                            ));
+                        }
+                    });
+                    ui.separator();
+                    ui.small("Tile assets are versioned and can be saved, unloaded and streamed back. Bake rasterizes indexed mesh triangles and carves tagged obstacle AABBs; automatic World Partition streaming is not connected.");
+                });
 
             self.draw_global_modals(ui_ctx);
 

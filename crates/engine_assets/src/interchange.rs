@@ -191,6 +191,9 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
     if extent.max_element() > 500.0 {
         warnings.push(format!("Mesh extent {:.1}m is unusually large — verify cm/mm unit scaling", extent.max_element()));
     }
+    if uv_oob > 0 {
+        warnings.push(format!("{} vertices have UV coordinates outside [0, 1] (verify tiling/lightmap UVs)", uv_oob));
+    }
 
     let recommended_lod_levels = if tri_count >= 50_000 {
         4
@@ -479,6 +482,86 @@ pub fn safe_read_bounded_file(path: &Path, policy: &AssetSecurityPolicy) -> Resu
         );
     }
     Ok(std::fs::read(path)?)
+}
+
+/// Validates a skeletal rig hierarchy (root presence, cycle detection, bone limits) (`§2`).
+pub fn validate_skeleton(skel: &engine_animation::Skeleton, max_bones: usize) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if skel.bones.is_empty() {
+        warnings.push(format!("Skeleton '{}' has 0 bones", skel.name));
+        return warnings;
+    }
+    if skel.bones.len() > max_bones {
+        warnings.push(format!(
+            "Skeleton '{}' has {} bones (exceeds recommended limit of {})",
+            skel.name,
+            skel.bones.len(),
+            max_bones
+        ));
+    }
+    let root_count = skel.bones.iter().filter(|b| b.parent.is_none()).count();
+    if root_count == 0 {
+        warnings.push(format!("Skeleton '{}' has no root bone (cyclic or detached hierarchy)", skel.name));
+    }
+    for (idx, b) in skel.bones.iter().enumerate() {
+        if let Some(p) = b.parent {
+            if p >= skel.bones.len() || p == idx {
+                warnings.push(format!("Skeleton '{}' bone '{}' has invalid parent index {}", skel.name, b.name, p));
+            }
+        }
+    }
+    warnings
+}
+
+/// Reusable Import Preset (`§2`) saved/loaded per project or pipeline profile.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportPreset {
+    pub name: String,
+    pub coordinate_system: CoordinateSystem,
+    pub linear_unit: LinearUnit,
+    pub auto_repair_mesh: bool,
+    pub generate_lods: bool,
+    pub compress_textures: bool,
+}
+
+impl Default for ImportPreset {
+    fn default() -> Self {
+        Self {
+            name: "Standard_glTF_Meters_YUp".into(),
+            coordinate_system: CoordinateSystem::RightHandedYUp,
+            linear_unit: LinearUnit::Meters,
+            auto_repair_mesh: true,
+            generate_lods: true,
+            compress_textures: true,
+        }
+    }
+}
+
+impl ImportPreset {
+    pub fn blender_zup_cm() -> Self {
+        Self {
+            name: "Blender_ZUp_Centimeters".into(),
+            coordinate_system: CoordinateSystem::RightHandedZUp,
+            linear_unit: LinearUnit::Centimeters,
+            auto_repair_mesh: true,
+            generate_lods: true,
+            compress_textures: true,
+        }
+    }
+
+    pub fn save_to_file(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        std::fs::write(path, serde_json::to_string_pretty(self)?)?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &Path) -> Result<Self> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+    }
 }
 
 #[cfg(test)]
