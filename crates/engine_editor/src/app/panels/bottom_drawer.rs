@@ -632,7 +632,8 @@ impl EditorApp {
                                                     for cdef in reg.classes.values() {
                                                         if cdef.category == engine_core::actor_class::ClassCategory::Custom {
                                                             let parent = cdef.parent.clone().unwrap_or_else(|| "Actor".into());
-                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), "BP", theme::UE5_ASSET_BP, cdef.placeable));
+                                                            let accent = ue5_panels::blueprint_class_accent(&parent);
+                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), "BP", accent, cdef.placeable));
                                                         }
                                                     }
                                                 }
