@@ -358,6 +358,21 @@ impl EditorApp {
                     let impact_speed_mps = self.action_rpg.active_vehicle_state.forward_speed.abs();
                     let mut next_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
+                    if let Some((target_pitch, target_roll)) =
+                        engine_gameplay::vehicle::sample_vehicle_ground_attitude(
+                            &self.action_rpg.active_vehicle_asset,
+                            self.action_rpg.active_vehicle_state.yaw,
+                            |local_x, local_z| {
+                                self.sample_scene_floor_y(next_vpos.x + local_x, next_vpos.z + local_z)
+                            },
+                        )
+                    {
+                        let response = (dt.max(0.0) * 7.5).clamp(0.0, 1.0);
+                        self.action_rpg.active_vehicle_state.pitch +=
+                            (target_pitch - self.action_rpg.active_vehicle_state.pitch) * response;
+                        self.action_rpg.active_vehicle_state.roll +=
+                            (target_roll - self.action_rpg.active_vehicle_state.roll) * response;
+                    }
                     let v_rot = Quat::from_euler(
                         glam::EulerRot::YXZ,
                         self.action_rpg.active_vehicle_state.yaw,
@@ -843,12 +858,18 @@ impl EditorApp {
                                             engine_gameplay::vehicle::VehicleKind::UrbanBus
                                         } else if vname_low.contains("scooter") {
                                             engine_gameplay::vehicle::VehicleKind::ElectricScooter
-                                        } else if vname_low.contains("moto") || vname_low.contains("vespa") {
+                                        } else if vname_low.contains("vespa") {
+                                            engine_gameplay::vehicle::VehicleKind::ElectricScooter
+                                        } else if vname_low.contains("moto") {
                                             engine_gameplay::vehicle::VehicleKind::Motorcycle
                                         } else {
                                             engine_gameplay::vehicle::VehicleKind::Sedan
                                         };
                                         self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
+                                        self.action_rpg.active_vehicle_asset = engine_gameplay::vehicle::VehicleAsset::from_preset(
+                                            format!("pie_{vname_low}"),
+                                            vkind,
+                                        );
                                         self.action_rpg.set_active_vehicle_camera_preset(vkind);
                                         self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
                                             position: vpos.to_array(),

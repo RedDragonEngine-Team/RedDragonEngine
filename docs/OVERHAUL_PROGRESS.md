@@ -203,6 +203,23 @@ These are source locations, not certification that each feature works end to end
 - The README contains historic benchmark numbers from different hardware and
   cannot serve as this revision's measured baseline.
 
+### Vehicle terrain response follow-up
+
+- PIE now samples terrain at the active vehicle asset's wheel positions and
+  smoothly applies a bounded chassis pitch and roll. The wheel asset is cached
+  when entering a vehicle; the per-frame sampler does not allocate. The current
+  presets require four distinct contact groups, so two-wheel vehicles continue
+  to use their existing lean behavior until a dedicated motorcycle balance
+  model is integrated.
+- Entities named `Vespa` now use the electric-scooter profile. The generic terrain
+  attitude helper has a regression test for slope response and yaw rotation.
+- `cargo test -p engine_gameplay terrain_attitude_uses_vehicle_wheel_layout_and_yaw`
+  passed; `cargo check -p engine_editor` passed. Workspace `cargo fmt --check`
+  reports extensive pre-existing formatting differences across unrelated files;
+  formatting was not applied repository-wide.
+- Visual verification on uneven project terrain and proper 2-wheel / bus axle
+  suspension remain open. No private project scene or asset was committed.
+
 ## Open gates
 
 1. Complete repository-wide audit and record source-backed findings; distinguish
