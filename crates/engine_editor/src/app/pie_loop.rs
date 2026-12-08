@@ -275,6 +275,30 @@ impl EditorApp {
             || self.horror_main_menu.is_open()
             || self.horror_intro_cutscene.active;
 
+        // Drain Level Blueprint `PlayCutscene` requests (only plays if the CutsceneActor exists in the scene!)
+        if self.pie_active && !self.horror_intro_cutscene.active {
+            let queued_cs: Vec<String> = {
+                let mut q = self.pending_cutscene_triggers.lock();
+                if q.is_empty() { Vec::new() } else { std::mem::take(&mut *q) }
+            };
+            if let Some(actor_name) = queued_cs.into_iter().next() {
+                let cs_opt = self
+                    .ctx
+                    .world
+                    .read()
+                    .find_by_name(&actor_name)
+                    .filter(|e| e.active)
+                    .and_then(|e| e.cutscene.clone());
+                if let Some(cs) = cs_opt {
+                    self.re_fixed_camera_mode = false;
+                    self.scene_cam_director.reset();
+                    self.horror_intro_cutscene
+                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
+                    self.set_pie_mouse_capture(false);
+                }
+            }
+        }
+
         // Step Opening Survival Horror Wake-Up Cutscene (`RE_WakeUpFromFloor` + Cinematic Camera + Fade)
         if self.pie_active && (self.horror_intro_cutscene.active || self.horror_intro_cutscene.post_fade_alpha > 0.0) {
             if self.horror_intro_cutscene.active {

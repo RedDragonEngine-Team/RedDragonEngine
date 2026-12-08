@@ -1310,6 +1310,16 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
+            BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
+                let a_in = self.eval_string_input(id, "actor", ctx);
+                let target = if a_in.is_empty() { cutscene_actor } else { a_in };
+                ctx.hooks.do_action(
+                    "cutscene.play",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "cutscene_actor": target }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
             BlueprintNodeKind::Reroute { .. } => {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }

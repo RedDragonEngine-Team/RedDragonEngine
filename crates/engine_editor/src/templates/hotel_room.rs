@@ -641,4 +641,44 @@ pub fn spawn_hotel_room_204_cameras_and_triggers(world: &mut engine_core::world:
             world.spawn(trig_ent);
         }
     }
+
+    // Place the UE5 Level Sequence Cutscene Actor (`Cutscene_HotelWakeUp`) directly in the scene
+    // so the user can toggle `AutoPlay`, edit dialogue/duration in Details, or trigger it from the Level Blueprint!
+    if world.find_by_name("Cutscene_HotelWakeUp").is_none() {
+        let cs_ent = Entity::new("Cutscene_HotelWakeUp")
+            .with_class("CutsceneActor")
+            .with_cutscene(engine_core::world::CutsceneComponent::default())
+            .with_transform(Transform::from_xyz(-0.8, 1.4, -0.4))
+            .with_tag("CutsceneActor");
+        world.spawn(cs_ent);
+    }
+}
+
+/// Builds the UE5 Level Blueprint (`BP_Level_HotelRoom204`) exposing the Cutscene Actor playback graph.
+pub fn make_hotel_room_level_blueprint() -> engine_scripting::BlueprintGraph {
+    use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
+    use serde_json::json;
+
+    let mut g = BlueprintGraph::new("BP_Level_HotelRoom204");
+    g.parent_class = "LevelScriptActor".into();
+    let mut v_auto = BlueprintVariable::new("AutoPlayIntroCutscene", PinType::Bool);
+    v_auto.default_value = json!(true);
+    v_auto.category = "Cutscene".into();
+    v_auto.instance_editable = true;
+    g.add_variable(v_auto);
+
+    g.add_comment("Level Blueprint — Gestione Cutscene Iniziale (Cutscene_HotelWakeUp)", [20.0, 20.0], [780.0, 220.0], [168, 112, 34]);
+    let n_beg = g.add_node("Event BeginPlay", [48.0, 80.0], BlueprintNodeKind::EventBeginPlay);
+    let n_get = g.add_node("Get AutoPlayIntroCutscene", [48.0, 160.0], BlueprintNodeKind::GetVariable { name: "AutoPlayIntroCutscene".into() });
+    let n_br = g.add_node("Branch", [272.0, 80.0], BlueprintNodeKind::Branch);
+    let n_play = g.add_node(
+        "Play Cutscene (Cutscene_HotelWakeUp)",
+        [512.0, 80.0],
+        BlueprintNodeKind::PlayCutscene { cutscene_actor: "Cutscene_HotelWakeUp".into() },
+    );
+    g.connect(n_beg, "exec_out", n_br, "exec_in");
+    g.connect(n_get, "value", n_br, "condition");
+    g.connect(n_br, "true", n_play, "exec_in");
+    g.compile();
+    g
 }

@@ -105,6 +105,10 @@ pub struct BlueprintEditorState {
     pub dispatcher_inline_rename: Option<String>,
     /// Sub-grid drag accumulator for live 16px UE5 grid snapping while dragging nodes.
     pub drag_accum: Vec2,
+    /// Multi-selection set populated by UE5 Marquee box drag or Shift+Click.
+    pub selected_nodes: std::collections::HashSet<NodeId>,
+    /// Start position (screen-space) of active LMB Marquee selection rectangle on empty canvas.
+    pub marquee_start: Option<Pos2>,
 }
 
 impl Default for BlueprintEditorState {
@@ -139,6 +143,8 @@ impl Default for BlueprintEditorState {
             dispatcher_rename_buf: String::new(),
             dispatcher_inline_rename: None,
             drag_accum: Vec2::ZERO,
+            selected_nodes: std::collections::HashSet::new(),
+            marquee_start: None,
         }
     }
 }
@@ -298,33 +304,111 @@ pub fn draw_blueprint_editor(
     // Keyboard shortcuts (when not typing in a text field)
     if !ui.ctx().wants_keyboard_input() {
         if ui.input(|i| i.key_pressed(egui::Key::Delete)) {
-            match state.selection {
-                BpSelection::Node(nid) => {
-                    let active = active_graph_mut(graph, &state.active_tab);
-                    state.push_undo(active);
+            if !state.selected_nodes.is_empty() {
+                let active = active_graph_mut(graph, &state.active_tab);
+                state.push_undo(active);
+                let to_del: Vec<NodeId> = state.selected_nodes.drain().collect();
+                for nid in to_del {
                     if !active.remove_reroute_and_reconnect(nid) {
                         active.nodes.remove(&nid);
                         active.links.retain(|l| l.from_node != nid && l.to_node != nid);
                     }
-                    graph.compile_report.status = CompileStatus::Dirty;
-                    state.selection = BpSelection::ClassDefaults;
                 }
-                BpSelection::Comment(cid) => {
-                    let active = active_graph_mut(graph, &state.active_tab);
-                    state.push_undo(active);
-                    active.comments.retain(|c| c.id != cid);
-                    state.selection = BpSelection::ClassDefaults;
-                }
-                BpSelection::Component(cid) => {
-                    state.push_undo(graph);
-                    if graph.remove_component(cid) {
+                graph.compile_report.status = CompileStatus::Dirty;
+                state.selection = BpSelection::ClassDefaults;
+            } else {
+                match state.selection {
+                    BpSelection::Node(nid) => {
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        state.push_undo(active);
+                        if !active.remove_reroute_and_reconnect(nid) {
+                            active.nodes.remove(&nid);
+                            active.links.retain(|l| l.from_node != nid && l.to_node != nid);
+                        }
+                        graph.compile_report.status = CompileStatus::Dirty;
                         state.selection = BpSelection::ClassDefaults;
                     }
+                    BpSelection::Comment(cid) => {
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        state.push_undo(active);
+                        active.comments.retain(|c| c.id != cid);
+                        state.selection = BpSelection::ClassDefaults;
+                    }
+                    BpSelection::Component(cid) => {
+                        state.push_undo(graph);
+                        if graph.remove_component(cid) {
+                            state.selection = BpSelection::ClassDefaults;
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
-        // UE5 Arrow-Key Grid Nudge (`↑ ↓ ← →` moves selected Node / Reroute / Comment by 16px, or 64px with Shift!)
+        // UE5 Signature Shortcut: `Q` — Straighten Connections (aligns selected nodes horizontally into straight wires!)
+        if state.node_menu.is_none()
+            && ui.input(|i| i.key_pressed(egui::Key::Q) && !i.modifiers.ctrl && !i.modifiers.alt)
+        {
+            let mut targets: Vec<NodeId> = state.selected_nodes.iter().copied().collect();
+            if targets.is_empty() {
+                if let BpSelection::Node(nid) = state.selection {
+                    targets.push(nid);
+                }
+            }
+            if targets.len() >= 2 {
+                let active = active_graph_mut(graph, &state.active_tab);
+                state.push_undo(active);
+                let target_set: std::collections::HashSet<NodeId> = targets.iter().copied().collect();
+                // Sort left-to-right so anchor is the leftmost node
+                targets.sort_by(|a, b| {
+                    let xa = active.nodes.get(a).map(|n| n.position[0]).unwrap_or(0.0);
+                    let xb = active.nodes.get(b).map(|n| n.position[0]).unwrap_or(0.0);
+                    xa.partial_cmp(&xb).unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let anchor_y = active.nodes.get(&targets[0]).map(|n| n.position[1]).unwrap_or(0.0);
+                let snapped_anchor = (anchor_y / 16.0).round() * 16.0;
+
+                // First align connected pairs along exec/data wires, then align any remaining selected nodes to anchor_y
+                let mut aligned: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+                if let Some(first) = active.nodes.get_mut(&targets[0]) {
+                    first.position[1] = snapped_anchor;
+                    aligned.insert(targets[0]);
+                }
+                let links_snap = active.links.clone();
+                for _ in 0..targets.len() {
+                    let mut changed = false;
+                    for l in &links_snap {
+                        if target_set.contains(&l.from_node) && target_set.contains(&l.to_node) {
+                            if aligned.contains(&l.from_node) && !aligned.contains(&l.to_node) {
+                                let src_y = active.nodes.get(&l.from_node).map(|n| n.position[1]).unwrap_or(snapped_anchor);
+                                if let Some(dst) = active.nodes.get_mut(&l.to_node) {
+                                    dst.position[1] = (src_y / 16.0).round() * 16.0;
+                                    aligned.insert(l.to_node);
+                                    changed = true;
+                                }
+                            } else if aligned.contains(&l.to_node) && !aligned.contains(&l.from_node) {
+                                let dst_y = active.nodes.get(&l.to_node).map(|n| n.position[1]).unwrap_or(snapped_anchor);
+                                if let Some(src) = active.nodes.get_mut(&l.from_node) {
+                                    src.position[1] = (dst_y / 16.0).round() * 16.0;
+                                    aligned.insert(l.from_node);
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                    if !changed {
+                        break;
+                    }
+                }
+                for tid in &targets {
+                    if !aligned.contains(tid) {
+                        if let Some(n) = active.nodes.get_mut(tid) {
+                            n.position[1] = snapped_anchor;
+                        }
+                    }
+                }
+            }
+        }
+        // UE5 Arrow-Key Grid Nudge (`↑ ↓ ← →` moves selected Node(s) / Reroute / Comment by 16px, or 64px with Shift!)
         if state.node_menu.is_none() {
             let (dx, dy) = ui.input(|i| {
                 let step = if i.modifiers.shift { 64.0_f32 } else { 16.0_f32 };
@@ -337,24 +421,35 @@ pub fn draw_blueprint_editor(
                 (x, y)
             });
             if dx != 0.0 || dy != 0.0 {
-                match state.selection {
-                    BpSelection::Node(nid) => {
-                        let active = active_graph_mut(graph, &state.active_tab);
-                        state.push_undo(active);
+                if !state.selected_nodes.is_empty() {
+                    let active = active_graph_mut(graph, &state.active_tab);
+                    state.push_undo(active);
+                    for &nid in &state.selected_nodes {
                         if let Some(n) = active.nodes.get_mut(&nid) {
                             n.position[0] = ((n.position[0] + dx) / 16.0).round() * 16.0;
                             n.position[1] = ((n.position[1] + dy) / 16.0).round() * 16.0;
                         }
                     }
-                    BpSelection::Comment(cid) => {
-                        let active = active_graph_mut(graph, &state.active_tab);
-                        state.push_undo(active);
-                        if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
-                            c.position[0] = ((c.position[0] + dx) / 16.0).round() * 16.0;
-                            c.position[1] = ((c.position[1] + dy) / 16.0).round() * 16.0;
+                } else {
+                    match state.selection {
+                        BpSelection::Node(nid) => {
+                            let active = active_graph_mut(graph, &state.active_tab);
+                            state.push_undo(active);
+                            if let Some(n) = active.nodes.get_mut(&nid) {
+                                n.position[0] = ((n.position[0] + dx) / 16.0).round() * 16.0;
+                                n.position[1] = ((n.position[1] + dy) / 16.0).round() * 16.0;
+                            }
                         }
+                        BpSelection::Comment(cid) => {
+                            let active = active_graph_mut(graph, &state.active_tab);
+                            state.push_undo(active);
+                            if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
+                                c.position[0] = ((c.position[0] + dx) / 16.0).round() * 16.0;
+                                c.position[1] = ((c.position[1] + dy) / 16.0).round() * 16.0;
+                            }
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
         }

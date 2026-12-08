@@ -273,6 +273,8 @@ pub enum BlueprintNodeKind {
     ApplyDamage { target_name: String, amount: f64 },
     AddPhysicsImpulse { entity_name: String, impulse: [f32; 3] },
     PlayAnimation { entity_name: String, state_name: String },
+    /// Plays a placed `CutsceneActor` (Level Sequence) in the active level (UE5 Level Blueprint workflow).
+    PlayCutscene { cutscene_actor: String },
     MoveNpcTo { entity_name: String, destination: [f32; 3] },
     LineTraceByChannel {
         origin_entity: String,

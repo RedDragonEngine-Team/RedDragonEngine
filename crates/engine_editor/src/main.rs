@@ -124,6 +124,7 @@ impl SceneCameraDirectorState {
 pub(crate) enum PlaceActorKind {
     CameraActor,
     TriggerVolume,
+    CutsceneActor,
     PlayerStart,
     HorrorSurvivor,
     ZombieEnemy,
@@ -146,6 +147,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor => "Camera Actor",
             Self::TriggerVolume => "Trigger Volume",
+            Self::CutsceneActor => "Cutscene Actor (Sequencer)",
             Self::PlayerStart => "Player Start",
             Self::HorrorSurvivor => "BP_HorrorSurvivor",
             Self::ZombieEnemy => "BP_ZombieEnemy",
@@ -170,6 +172,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor => (ActorIconKind::Camera, Color32::from_rgb(76, 174, 248)),
             Self::TriggerVolume => (ActorIconKind::Volume, Color32::from_rgb(168, 120, 246)),
+            Self::CutsceneActor => (ActorIconKind::Camera, Color32::from_rgb(245, 168, 48)),
             Self::PlayerStart => (ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN),
             Self::HorrorSurvivor => (ActorIconKind::Character, Color32::from_rgb(56, 168, 250)),
             Self::ZombieEnemy => (ActorIconKind::Enemy, theme::UE5_BRAND_RED),
@@ -192,7 +195,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor | Self::PointLight | Self::SpotLight | Self::RectLight | Self::AmbientSound => 1.8,
             Self::DirectionalLight | Self::SkyLight => 5.5,
-            Self::TriggerVolume | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
+            Self::TriggerVolume | Self::CutsceneActor | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
             Self::Cube | Self::Sphere => 0.5,
             Self::PlayerStart | Self::HorrorSurvivor | Self::ZombieEnemy | Self::Stairs | Self::PalermoGeoJson => 0.0,
         }
@@ -306,6 +309,8 @@ pub(crate) struct EditorApp {
     horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
     /// UE5-style On-Screen Debug Log messages pushed by Blueprint `Print String` (`PrintLog`) nodes during PIE.
     pub(crate) screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>>,
+    /// Queued `CutsceneActor` names triggered by Level Blueprint `PlayCutscene` nodes during PIE.
+    pub(crate) pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>>,
     scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
@@ -640,6 +645,20 @@ impl EditorApp {
                 logs.truncate(24);
             }
         });
+        let pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let cs_hook_q = Arc::clone(&pending_cutscene_triggers);
+        ctx.hooks.add_action("cutscene.play", 10, "ue5_level_bp_cutscene", move |_, payload| {
+            let actor = payload
+                .get("cutscene_actor")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !actor.is_empty() {
+                cs_hook_q.lock().push(actor);
+            }
+        });
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
@@ -908,6 +927,7 @@ impl EditorApp {
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
             screen_debug_logs,
+            pending_cutscene_triggers,
             scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),

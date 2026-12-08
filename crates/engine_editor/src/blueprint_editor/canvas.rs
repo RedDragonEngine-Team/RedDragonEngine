@@ -93,9 +93,18 @@ pub(super) fn draw_bp_canvas(
             });
         }
     }
-    // Left-Click on empty canvas closes menu & clears selection
+    // Left-Click on empty canvas closes menu & clears multi-selection
     if canvas_resp.clicked() && state.dragging_pin.is_none() {
         state.node_menu = None;
+        state.selected_nodes.clear();
+    }
+    // UE5 Marquee Box Selection (LMB Drag on empty canvas selects all enclosed nodes!)
+    if canvas_resp.drag_started_by(egui::PointerButton::Primary) && state.dragging_pin.is_none() {
+        state.node_menu = None;
+        state.marquee_start = ui.input(|i| i.pointer.interact_pos());
+        if !ui.input(|i| i.modifiers.shift) {
+            state.selected_nodes.clear();
+        }
     }
 
     // 1. DRAW & INTERACT WITH COMMENT BOXES (behind nodes; dragging a comment moves enclosed nodes!)
@@ -378,7 +387,7 @@ pub(super) fn draw_bp_canvas(
         if let BlueprintNodeKind::Reroute { pin_type } = kind {
             let center = to_screen(pos);
             let pill = Rect::from_center_size(center, Vec2::new(28.0 * zoom, 19.0 * zoom));
-            let selected = state.selection == BpSelection::Node(nid);
+            let selected = state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
             let (in_name, out_name) = if pin_type == PinType::Exec { ("exec_in", "exec_out") } else { ("in", "out") };
             let is_conn = connected_in.contains(&(nid, in_name.to_string())) || connected_out.contains(&(nid, out_name.to_string()));
             let r_resp = ui.interact(pill.expand(4.0 * zoom), ui.id().with(("bp_reroute", nid)), Sense::click_and_drag());
@@ -458,7 +467,7 @@ pub(super) fn draw_bp_canvas(
         let node_h = (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(pos), Vec2::new(node_w, node_h));
 
-        let selected = state.selection == BpSelection::Node(nid);
+        let selected = state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
         let border_col = if executed {
             Color32::from_rgb(255, 165, 38)
         } else if selected {
@@ -621,35 +630,68 @@ pub(super) fn draw_bp_canvas(
             if body_resp.drag_started() {
                 state.push_undo(graph);
                 state.drag_accum = Vec2::ZERO;
+                if !state.selected_nodes.contains(&nid) {
+                    state.selected_nodes.clear();
+                    state.selected_nodes.insert(nid);
+                }
             }
-            if body_resp.clicked() || body_resp.drag_started() {
+            if body_resp.clicked() {
+                if ui.input(|i| i.modifiers.shift) {
+                    if !state.selected_nodes.remove(&nid) {
+                        state.selected_nodes.insert(nid);
+                    }
+                } else {
+                    state.selected_nodes.clear();
+                    state.selected_nodes.insert(nid);
+                }
+                state.selection = BpSelection::Node(nid);
+                state.node_menu = None;
+            } else if body_resp.drag_started() {
                 state.selection = BpSelection::Node(nid);
                 state.node_menu = None;
             }
             if body_resp.dragged_by(egui::PointerButton::Primary) {
-                if let Some(n) = graph.nodes.get_mut(&nid) {
-                    let delta = body_resp.drag_delta() / zoom;
-                    if state.snap_to_grid {
-                        state.drag_accum += delta;
-                        let sx = (state.drag_accum.x / 16.0).trunc() * 16.0;
-                        let sy = (state.drag_accum.y / 16.0).trunc() * 16.0;
-                        if sx != 0.0 || sy != 0.0 {
-                            state.drag_accum.x -= sx;
-                            state.drag_accum.y -= sy;
-                            n.position[0] = ((n.position[0] + sx) / 16.0).round() * 16.0;
-                            n.position[1] = ((n.position[1] + sy) / 16.0).round() * 16.0;
+                let delta = body_resp.drag_delta() / zoom;
+                let move_ids: Vec<NodeId> = if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
+                    state.selected_nodes.iter().copied().collect()
+                } else {
+                    vec![nid]
+                };
+                if state.snap_to_grid {
+                    state.drag_accum += delta;
+                    let sx = (state.drag_accum.x / 16.0).trunc() * 16.0;
+                    let sy = (state.drag_accum.y / 16.0).trunc() * 16.0;
+                    if sx != 0.0 || sy != 0.0 {
+                        state.drag_accum.x -= sx;
+                        state.drag_accum.y -= sy;
+                        for mid in move_ids {
+                            if let Some(n) = graph.nodes.get_mut(&mid) {
+                                n.position[0] = ((n.position[0] + sx) / 16.0).round() * 16.0;
+                                n.position[1] = ((n.position[1] + sy) / 16.0).round() * 16.0;
+                            }
                         }
-                    } else {
-                        n.position[0] += delta.x;
-                        n.position[1] += delta.y;
+                    }
+                } else {
+                    for mid in move_ids {
+                        if let Some(n) = graph.nodes.get_mut(&mid) {
+                            n.position[0] += delta.x;
+                            n.position[1] += delta.y;
+                        }
                     }
                 }
             }
             if body_resp.drag_stopped() && state.snap_to_grid {
                 state.drag_accum = Vec2::ZERO;
-                if let Some(n) = graph.nodes.get_mut(&nid) {
-                    n.position[0] = (n.position[0] / 16.0).round() * 16.0;
-                    n.position[1] = (n.position[1] / 16.0).round() * 16.0;
+                let snap_ids: Vec<NodeId> = if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
+                    state.selected_nodes.iter().copied().collect()
+                } else {
+                    vec![nid]
+                };
+                for mid in snap_ids {
+                    if let Some(n) = graph.nodes.get_mut(&mid) {
+                        n.position[0] = (n.position[0] / 16.0).round() * 16.0;
+                        n.position[1] = (n.position[1] / 16.0).round() * 16.0;
+                    }
                 }
             }
             // UE5-style Node Explanation Balloon on Hover
@@ -756,6 +798,44 @@ pub(super) fn draw_bp_canvas(
             state.push_undo(graph);
             graph.links.remove(li);
             graph.compile_report.status = CompileStatus::Dirty;
+        }
+    }
+
+    // 5a. DRAW & FINALIZE UE5 MARQUEE SELECTION RECTANGLE
+    if let Some(m_start) = state.marquee_start {
+        if let Some(m_cur) = pointer_pos {
+            let mrect = Rect::from_two_pos(m_start, m_cur);
+            painter.rect_filled(mrect, Rounding::same(2.0), Color32::from_rgba_unmultiplied(46, 134, 240, 42));
+            painter.rect_stroke(mrect, Rounding::same(2.0), Stroke::new(1.4_f32, Color32::from_rgb(76, 168, 255)));
+
+            if !ui.input(|i| i.modifiers.shift) {
+                state.selected_nodes.clear();
+            }
+            for &nid in &node_ids {
+                if let Some(node) = graph.nodes.get(&nid) {
+                    let nrect = if matches!(node.kind, BlueprintNodeKind::Reroute { .. }) {
+                        Rect::from_center_size(to_screen(node.position), Vec2::new(28.0 * zoom, 19.0 * zoom))
+                    } else {
+                        let (in_p, out_p) = node.kind.pins();
+                        let hdr_h = node_header_height(&node.kind);
+                        let rows = in_p.len().max(out_p.len()).max(1);
+                        let extra_h = if node_inline_summary(&node.kind).is_some() { 20.0 } else { 0.0 };
+                        Rect::from_min_size(
+                            to_screen(node.position),
+                            Vec2::new(192.0 * zoom, (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom),
+                        )
+                    };
+                    if mrect.intersects(nrect) {
+                        state.selected_nodes.insert(nid);
+                    }
+                }
+            }
+        }
+        if ui.input(|i| !i.pointer.primary_down()) {
+            state.marquee_start = None;
+            if let Some(&first_id) = state.selected_nodes.iter().next() {
+                state.selection = BpSelection::Node(first_id);
+            }
         }
     }
 

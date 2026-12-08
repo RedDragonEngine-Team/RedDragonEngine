@@ -1055,6 +1055,9 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
                 ui.add(egui::DragValue::new(&mut delta[2]).speed(1.0).prefix("Y:"));
             });
         }
+        BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
+            draw_ue5_picker(ui, "bp_pk_play_cs", "Cutscene Actor:", cutscene_actor, &pctx.actors, "Cutscene_HotelWakeUp");
+        }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
             draw_ue5_picker(ui, "bp_pk_call_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "Seleziona Dispatcher...");
         }

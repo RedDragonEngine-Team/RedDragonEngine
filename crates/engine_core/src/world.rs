@@ -295,6 +295,52 @@ impl Default for TriggerComponent {
     }
 }
 
+/// UE5 Level Sequence / Cutscene Actor Component (`CutsceneActor`).
+/// Place this Actor in a level to enable a cutscene; toggle `auto_play` to start it automatically
+/// on level load / New Game, or trigger it explicitly from a Level Blueprint via `PlayCutscene`!
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CutsceneComponent {
+    #[serde(default = "default_cutscene_id")]
+    pub cutscene_id: String,
+    #[serde(default = "default_true_flag")]
+    pub auto_play: bool,
+    #[serde(default = "default_true_flag")]
+    pub play_once: bool,
+    #[serde(default = "default_cutscene_dur")]
+    pub duration: f32,
+    #[serde(default = "default_cutscene_speaker")]
+    pub speaker: String,
+    #[serde(default = "default_cutscene_line")]
+    pub dialogue_line: String,
+    #[serde(default = "default_cutscene_dstart")]
+    pub dialogue_start: f32,
+    #[serde(default = "default_cutscene_dend")]
+    pub dialogue_end: f32,
+}
+
+fn default_cutscene_id() -> String { "HotelRoom_WakeUp".into() }
+fn default_true_flag() -> bool { true }
+fn default_cutscene_dur() -> f32 { 8.2 }
+fn default_cutscene_speaker() -> String { "PROTAGONISTA".into() }
+fn default_cutscene_line() -> String { "Dove mi trovo?".into() }
+fn default_cutscene_dstart() -> f32 { 4.1 }
+fn default_cutscene_dend() -> f32 { 6.5 }
+
+impl Default for CutsceneComponent {
+    fn default() -> Self {
+        Self {
+            cutscene_id: default_cutscene_id(),
+            auto_play: true,
+            play_once: true,
+            duration: default_cutscene_dur(),
+            speaker: default_cutscene_speaker(),
+            dialogue_line: default_cutscene_line(),
+            dialogue_start: default_cutscene_dstart(),
+            dialogue_end: default_cutscene_dend(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entity {
     pub id: EntityId,
@@ -320,6 +366,9 @@ pub struct Entity {
     /// Optional UE5 Trigger Volume Component (Camera Trigger Link, Priority & Hysteresis).
     #[serde(default)]
     pub trigger: Option<TriggerComponent>,
+    /// Optional UE5 Level Sequence / Cutscene Component (AutoPlay, Dialogue, Duration).
+    #[serde(default)]
+    pub cutscene: Option<CutsceneComponent>,
     /// Extensible decoupled component bag (Physics, Light, Audio, Script, Dialogue, Plugin data...).
     pub components: BTreeMap<String, Value>,
 }
@@ -340,6 +389,7 @@ impl Entity {
             light: None,
             camera: None,
             trigger: None,
+            cutscene: None,
             components: BTreeMap::new(),
         }
     }
@@ -388,6 +438,11 @@ impl Entity {
 
     pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
         self.tags.insert(tag.into());
+        self
+    }
+
+    pub fn with_cutscene(mut self, cutscene: CutsceneComponent) -> Self {
+        self.cutscene = Some(cutscene);
         self
     }
 }

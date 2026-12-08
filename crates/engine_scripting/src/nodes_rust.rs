@@ -304,6 +304,13 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         ),
         GetSelf => (vec![], vec![PinDef::new("self_ref", "Self", ObjectRef)]),
         GetComponentRef { .. } => (vec![], vec![PinDef::new("component", "Target", ObjectRef)]),
+        PlayCutscene { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("actor", "Cutscene Actor", String),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
         CallDispatcher { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
