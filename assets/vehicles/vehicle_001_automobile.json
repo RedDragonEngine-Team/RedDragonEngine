@@ -13,7 +13,7 @@
       "steer_rate_rad": 1.9,
       "lean_factor": 0.1,
       "drag": 0.32,
-      "wheel_base": 2.75
+      "wheel_base": 2.67
     },
     "profile": "Arcade",
     "powertrain": {

@@ -39,10 +39,9 @@ vehicle axle geometry, this meant:
 This changes yaw response substantially: the bus turned too sharply and the
 scooter too slowly for the configured geometry.
 
-The automobile JSON also has a declared 2.75 m wheelbase while its front and
-rear wheel anchors are at +1.35 m and -1.32 m (2.67 m span). That asset-level
-spec/anchor mismatch predates this physics correction and remains to be
-reconciled when gameplay assets are wired directly into `VehicleConfig`.
+The automobile JSON initially declared 2.75 m while its front and rear wheel
+anchors were at +1.35 m and -1.32 m (2.67 m span). The declared value and Sedan
+preset were aligned to the measured 2.67 m span.
 
 ## Changes implemented
 
@@ -50,6 +49,9 @@ reconciled when gameplay assets are wired directly into `VehicleConfig`.
   axle, so vehicles with different wheel layouts use their configured geometry.
 - Configurations without a valid axle span safely retain a 2.65 m fallback.
 - Added validation coverage for automobile, bus, scooter and empty wheel layouts.
+- All nine gameplay vehicle presets now place their wheel anchors to match the
+  configured wheelbase; the three-wheeler's rear axle and the Sedan's declared
+  wheelbase were corrected as part of this alignment.
 - The shared procedural mesh builder now adds alloy rim rings, five spokes and
   capped hubs to wheel meshes at LOD 0–2; it omits that detail at LOD 3–4. This
   applies to all vehicle prefabs using the builder. The LOD test verifies the
