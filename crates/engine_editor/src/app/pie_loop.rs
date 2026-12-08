@@ -165,8 +165,12 @@ impl EditorApp {
                         district.terrain_mesh.name.clone(),
                         district.roofs_mesh.name.clone(),
                         district.roads_mesh.name.clone(),
+                        district.props_mesh.name.clone(),
+                        district.fences_mesh.name.clone(),
                         district.arch_components_mesh.name.clone(),
                     ];
+                    let props_mesh = district.props_mesh;
+                    let fences_mesh = district.fences_mesh;
                     {
                         let mut meshes = self.ctx.meshes.write();
                         meshes.insert(district.terrain_mesh.name.clone(), district.terrain_mesh);
@@ -178,6 +182,8 @@ impl EditorApp {
                             meshes.insert(bm.name.clone(), bm);
                         }
                     }
+                    super::project_io::register_urban_detail_mesh(&self.ctx, props_mesh, "Urban_Tile_Props");
+                    super::project_io::register_urban_detail_mesh(&self.ctx, fences_mesh, "Urban_Tile_Fences");
                     if let Some(r) = self.renderer.as_mut() {
                         for n in &invalid_names {
                             r.invalidate_mesh(n);

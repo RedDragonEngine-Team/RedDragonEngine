@@ -11,8 +11,33 @@ use engine_render::view_mode::RenderSettings;
 use engine_scripting::BlueprintGraph;
 use engine_ui::UiTree;
 use engine_world::geo_lidar::{import_geojson_city, import_lidar_xyz_to_terrain, GeoOrigin};
+use engine_core::mesh::MeshData;
 use glam::{Quat, Vec3};
 use std::time::Instant;
+
+pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh: MeshData, entity_name: &str) {
+    let mesh_name = mesh.name.clone();
+    let visible = !mesh.vertices.is_empty() && !mesh.indices.is_empty();
+    ctx.meshes.write().insert(mesh_name.clone(), mesh);
+    if !visible {
+        return;
+    }
+    let mut material = engine_core::material::Material::preset(
+        "mat_urban_city_vertex",
+        PhysicalSurfaceType::Rock,
+    );
+    material.base_color = [1.0; 4];
+    material.roughness = 0.82;
+    ctx.materials.write().insert(material);
+    let mut world = ctx.world.write();
+    if world.find_by_name(entity_name).is_none() {
+        world.spawn(
+            Entity::new(entity_name)
+                .with_mesh(mesh_name, "mat_urban_city_vertex")
+                .with_tag("CityLayer"),
+        );
+    }
+}
 
 impl EditorApp {
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
@@ -602,6 +627,8 @@ impl EditorApp {
                                 meshes.insert(bm.name.clone(), bm);
                             }
                             drop(meshes);
+                            register_urban_detail_mesh(&self.ctx, district.props_mesh, "Urban_Tile_Props");
+                            register_urban_detail_mesh(&self.ctx, district.fences_mesh, "Urban_Tile_Fences");
                             if has_arch_mesh {
                                 // Ensure a neutral white vertex-colored material & active scene entity exist for 3D architectural details!
                                 let mut m = engine_core::material::Material::preset(
@@ -677,6 +704,8 @@ impl EditorApp {
                                 meshes.insert(bm.name.clone(), bm);
                             }
                             drop(meshes);
+                            register_urban_detail_mesh(&self.ctx, district.props_mesh, "Urban_Tile_Props");
+                            register_urban_detail_mesh(&self.ctx, district.fences_mesh, "Urban_Tile_Fences");
                             if has_arch_mesh {
                                 // Ensure a neutral white vertex-colored material & active scene entity exist for 3D architectural details!
                                 let mut m = engine_core::material::Material::preset(
@@ -1195,28 +1224,53 @@ impl EditorApp {
                 ImportedAssetKind::GeoLidar => {
                     let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
                     if import_dialog::is_unsupported_lidar_extension(&ext) {
-                        let msg = format!("âœ• LiDAR '{}': formato .{} non supportato; sono supportati solo .geojson e .xyz ASCII/CSV", fname, ext);
+                        let msg = format!("LiDAR '{}': formato .{} non supportato; sono supportati solo GeoJSON e XYZ testuale", fname, ext);
                         self.ctx.logger.error("Import", &msg);
                         self.import_dialog.history.push(msg.clone());
                         last_summary = msg;
                         continue;
                     }
-                    if let Ok(text) = std::fs::read_to_string(&effective_path) {
-                        if ext == "geojson" {
-                            if import_geojson_city(&text, GeoOrigin::palermo(), 0.35, &self.ctx).is_ok() {
+                    match std::fs::read_to_string(&effective_path) {
+                        Ok(text) if ext == "geojson" => {
+                            match import_geojson_city(&text, GeoOrigin::palermo(), 0.35, &self.ctx) {
+                                Ok(_) => {
+                                    ok_count += 1;
+                                    let msg = format!("GeoJSON '{}' importato in scena", fname);
+                                    self.ctx.logger.info("Import", &msg);
+                                    self.import_dialog.history.push(msg.clone());
+                                    last_summary = msg;
+                                }
+                                Err(e) => {
+                                    let msg = format!("GeoJSON '{}': import fallito: {}", fname, e);
+                                    self.ctx.logger.error("Import", &msg);
+                                    self.import_dialog.history.push(msg.clone());
+                                    last_summary = msg;
+                                }
+                            }
+                        }
+                        Ok(text) => match import_lidar_xyz_to_terrain(&stem, &text, 24) {
+                            Ok((t, lmesh)) => {
+                                self.terrain = t;
+                                self.ctx.meshes.write().insert("terrain".into(), lmesh);
+                                if let Some(r) = self.renderer.as_mut() {
+                                    r.invalidate_mesh("terrain");
+                                }
                                 ok_count += 1;
-                                let msg = format!("✓ GeoJSON '{}' importato in scena", fname);
+                                let msg = format!("LiDAR '{}' applicato al Terreno", fname);
+                                self.ctx.logger.info("Import", &msg);
                                 self.import_dialog.history.push(msg.clone());
                                 last_summary = msg;
                             }
-                        } else if let Ok((t, lmesh)) = import_lidar_xyz_to_terrain(&stem, &text, 24) {
-                            self.terrain = t;
-                            self.ctx.meshes.write().insert("terrain".into(), lmesh);
-                            if let Some(r) = self.renderer.as_mut() {
-                                r.invalidate_mesh("terrain");
+                            Err(e) => {
+                                let msg = format!("LiDAR '{}': import XYZ fallito: {}", fname, e);
+                                self.ctx.logger.error("Import", &msg);
+                                self.import_dialog.history.push(msg.clone());
+                                last_summary = msg;
                             }
-                            ok_count += 1;
-                            let msg = format!("✓ LiDAR '{}' applicato al Terreno", fname);
+                        },
+                        Err(e) => {
+                            let msg = format!("GIS '{}': lettura file fallita: {}", fname, e);
+                            self.ctx.logger.error("Import", &msg);
                             self.import_dialog.history.push(msg.clone());
                             last_summary = msg;
                         }
@@ -1237,4 +1291,27 @@ impl EditorApp {
         }
     }
 
+}
+
+#[cfg(test)]
+mod urban_layer_tests {
+    use super::*;
+
+    #[test]
+    fn streamed_layer_entity_is_created_when_geometry_arrives_late() {
+        let ctx = engine_core::EngineContext::new();
+        register_urban_detail_mesh(
+            &ctx,
+            MeshData::new("urban_lidar_props", Vec::new(), Vec::new()),
+            "Urban_Tile_Props",
+        );
+        assert!(ctx.world.read().find_by_name("Urban_Tile_Props").is_none());
+
+        let mut mesh = MeshData::cube(1.0);
+        mesh.name = "urban_lidar_props".into();
+        register_urban_detail_mesh(&ctx, mesh, "Urban_Tile_Props");
+        let world = ctx.world.read();
+        let entity = world.find_by_name("Urban_Tile_Props").expect("streamed layer entity");
+        assert_eq!(entity.mesh.as_deref(), Some("urban_lidar_props"));
+    }
 }
