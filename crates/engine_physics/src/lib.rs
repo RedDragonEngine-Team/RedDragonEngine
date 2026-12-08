@@ -357,6 +357,15 @@ impl PhysicsWorld {
         ))
     }
 
+    /// Records the actor pose corresponding to an already-created body. This
+    /// preserves an off-center collider during physics-to-world synchronization.
+    pub fn bind_body_to_entity_pose(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
+        let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return false };
+        let Some(body) = self.entity_to_body.get(&entity).and_then(|handle| self.rigid_body_set.get(*handle)) else { return false };
+        self.body_from_entity_offsets.insert(entity, entity_pose.inverse() * *body.position());
+        true
+    }
+
     /// Temporarily hand motion authority to a kinematic controller while
     /// preserving the body's local offset and original type.
     pub fn begin_kinematic_control(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
@@ -1838,7 +1847,11 @@ mod tests {
                 shape: ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
                 ..Default::default()
             });
-            assert!(physics.begin_kinematic_control(entity, Vec3::ZERO, Quat::IDENTITY));
+            assert!(physics.bind_body_to_entity_pose(entity, Vec3::ZERO, Quat::IDENTITY));
+            physics.step(&ctx, 1.0 / 60.0);
+            let before_control = ctx.world.read().get(entity).unwrap().transform.position;
+            assert!(before_control.x.abs() < 1e-4 && before_control.y.abs() < 0.01, "{kind:?}: {before_control:?}");
+            assert!(physics.begin_kinematic_control(entity, before_control, Quat::IDENTITY));
             assert!(!physics.begin_kinematic_control(entity, Vec3::ZERO, Quat::IDENTITY));
             let rotated = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
             assert!(physics.set_kinematic_target(entity, Vec3::new(3.0, 0.0, 0.0), rotated));
