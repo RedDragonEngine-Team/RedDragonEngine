@@ -349,6 +349,24 @@ impl ApplicationHandler for EditorApp {
             let mut renderer = VulkanRenderer::new(win.as_ref(), size.width, size.height)
                 .expect("Failed to initialize Vulkan 1.3 Renderer");
             Self::load_remy_gpu_textures(&self.ctx, &mut renderer);
+            // Upload any material PBR textures already loaded via CLI `--project` or `.eproj` double-click!
+            let pbr_batch = engine_render::vulkan_renderer::material_pbr_batch(
+                self.ctx.materials.read().list(),
+            );
+            if !pbr_batch.is_empty() {
+                let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
+            }
+            // Apply night atmosphere automatically if the opened scene has a NightAtmosphere marker/light
+            let is_night = self.ctx.world.read().entities.values().any(|e| e.tags.contains("NightAtmosphere") || e.name.contains("Night"));
+            if is_night {
+                renderer.settings.sun_direction = glam::Vec3::new(-0.35, 0.45, -0.55).normalize();
+                renderer.settings.sun_intensity = 0.26;
+                renderer.settings.sky_color = [0.02, 0.025, 0.08];
+                renderer.settings.gi_intensity = 0.16;
+                renderer.settings.fog_density = 0.0;
+                renderer.settings.bloom_intensity = 0.36;
+                renderer.settings.exposure = 0.92;
+            }
             self.ctx
                 .logger
                 .info("Vulkan", format!("Initialized Vulkan 1.3 on {}", renderer.gpu_name));

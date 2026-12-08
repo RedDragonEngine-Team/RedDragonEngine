@@ -10,6 +10,7 @@ mod bench_env;
 mod bench_physics;
 mod bench_ui;
 mod bench_vfx;
+mod project_scaffold;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -221,6 +222,31 @@ enum Commands {
     BenchEnv,
     /// Run repeatable Release benchmarks for the Full Rust-to-Node UE5 Blueprint System (Borrow Checker, Codegen, IR VM).
     BenchBp,
+    /// Build a native RedDragonEngine project on disk from a data-driven ProjectBuildSpec JSON.
+    BuildProject {
+        #[arg(long)]
+        spec: PathBuf,
+    },
+    /// Load and verify an on-disk project end-to-end (Scene, Materials, Blueprints, UI, Combat, Crowd, Save/Reload).
+    VerifyProject {
+        #[arg(long)]
+        project: String,
+    },
+    /// Generic Multi-Source GIS Fusion (OSM + GTFS + LiDAR/Volumetric + Manual Overrides -> Persistent World + Reports).
+    GisFuse {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Generic Universal POI & Procedural Business Generator (Anonymized signs, facade snapping, batched GPU meshes, report).
+    PoiGenerate {
+        #[arg(long)]
+        config: PathBuf,
+    },
+    /// Generic Architectural Building Audit, Floating-Object Detection, Auto-Repair & 10..10k Stress Benchmark.
+    BuildingAudit {
+        #[arg(long)]
+        project: String,
+    },
 }
 
 fn send_live_rpc(addr: &str, req: &Value) -> anyhow::Result<Value> {
@@ -640,6 +666,21 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BenchBp => {
             bench_bp::run_rust_blueprint_benchmark();
+        }
+        Commands::BuildProject { spec } => {
+            project_scaffold::build_project_from_spec(&spec)?;
+        }
+        Commands::VerifyProject { project } => {
+            project_scaffold::verify_project_vertical_slice(&project)?;
+        }
+        Commands::GisFuse { config } => {
+            project_scaffold::fuse_project_gis(&config)?;
+        }
+        Commands::PoiGenerate { config } => {
+            project_scaffold::generate_project_poi_businesses(&config)?;
+        }
+        Commands::BuildingAudit { project } => {
+            project_scaffold::audit_project_buildings(&project)?;
         }
     }
     Ok(())

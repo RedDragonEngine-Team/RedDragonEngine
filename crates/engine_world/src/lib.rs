@@ -3,11 +3,13 @@
 
 pub mod biomes_vegetation;
 pub mod blockout;
+pub mod building_arch;
 pub mod environment;
 pub mod geo_lidar;
 pub mod geometry_core;
 pub mod geometry_kernel;
 pub mod geospatial_lidar;
+pub mod gis_fusion;
 pub mod lab_scenes;
 pub mod landscape;
 pub mod landscape_demos;
@@ -15,12 +17,14 @@ pub mod navmesh;
 pub mod optimization;
 pub mod parametric;
 pub mod pcg;
+pub mod poi_business;
 pub mod procedural_graph;
 pub mod recipe_builder;
 pub mod spline;
 pub mod streaming;
 pub mod terrain;
 pub mod time_climate;
+pub mod urban_tile_importer;
 pub mod visual_labs;
 pub mod volumes;
 pub mod water;

@@ -102,14 +102,48 @@ pub struct ProjectBrowserState {
 impl Default for ProjectBrowserState {
     fn default() -> Self {
         let existing = ProjectManifest::list_existing_projects();
+        let tab = if existing.is_empty() {
+            BrowserTab::NewProject
+        } else {
+            BrowserTab::RecentProjects
+        };
         Self {
             open: true,
-            tab: BrowserTab::NewProject,
+            tab,
             project_name: "MyGameProject".into(),
             selected_template: ProjectTemplate::StarterBase,
             retro_ps1_quality: false,
             existing_projects: existing,
         }
+    }
+}
+
+/// Opens a native Windows File Dialog to browse and select any `.eproj.json` project on disk.
+pub fn browse_project_file_dialog() -> Option<std::path::PathBuf> {
+    let initial = std::env::current_dir()
+        .ok()
+        .map(|d| d.join(engine_core::project::PROJECTS_ROOT))
+        .filter(|p| p.exists())
+        .map(|p| p.to_string_lossy().replace('\'', "''"))
+        .unwrap_or_default();
+    let ps = format!(
+        "Add-Type -AssemblyName System.Windows.Forms; \
+         $d = New-Object System.Windows.Forms.OpenFileDialog; \
+         $d.Title = 'Apri Progetto Engine (.eproj / .eproj.json)'; \
+         $d.Filter = 'Engine Project (*.eproj;*.eproj.json)|*.eproj;*.eproj.json|All Files (*.*)|*.*'; \
+         if ('{}' -ne '') {{ $d.InitialDirectory = '{}' }}; \
+         if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ [Console]::WriteLine($d.FileName) }}",
+        initial, initial
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps])
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if line.is_empty() {
+        None
+    } else {
+        Some(std::path::PathBuf::from(line))
     }
 }
 
@@ -174,6 +208,17 @@ pub fn draw_project_browser(
                     state.refresh_existing();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(egui::Button::new(egui::RichText::new(" Sfoglia... ").color(Color32::WHITE)).fill(theme::UE5_ACCENT))
+                        .on_hover_text("Sfoglia sul disco e apri qualsiasi file .eproj.json")
+                        .clicked()
+                    {
+                        if let Some(path) = browse_project_file_dialog() {
+                            if let Ok(manifest) = ProjectManifest::load_from_manifest_file(&path) {
+                                action = Some(ProjectLaunchAction::OpenProject(manifest));
+                            }
+                        }
+                    }
                     ui.small("projects/<Nome>");
                 });
             });

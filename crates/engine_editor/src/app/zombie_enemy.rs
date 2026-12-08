@@ -224,7 +224,8 @@ impl ZombieEnemyRig {
         });
 
         let root_id = if let Some(eid) = existing_root {
-            // Re-bind child mesh keys to this instance's skinned meshes
+            // Re-bind child mesh keys to this instance's skinned meshes, or spawn them if
+            // this entity was created from a lightweight data-driven project spec.
             let mut w = ctx.world.write();
             let children: Vec<EntityId> = w
                 .entities
@@ -232,10 +233,30 @@ impl ZombieEnemyRig {
                 .filter(|e| e.parent == Some(eid) && e.tags.iter().any(|t| t == "ZombiePart"))
                 .map(|e| e.id)
                 .collect();
-            for (cid, (mkey, _, mname)) in children.into_iter().zip(parts.iter()) {
-                if let Some(ch) = w.get_mut(cid) {
-                    ch.mesh = Some(mkey.clone());
-                    ch.material = Some(mname.clone());
+            if children.is_empty() {
+                if let Some(root) = w.get_mut(eid) {
+                    root.mesh = None;
+                    root.material = None;
+                    // Apply Mixamo rig scale (e.g. ~0.01 for cm->m) preserving any boss scale multiplier.
+                    if root.transform.scale.y > 0.25 {
+                        root.transform.scale *= cached.rig_scale;
+                    }
+                }
+                for (mesh_key, _, mat_name) in &parts {
+                    let mut child = Entity::new(mesh_key.clone())
+                        .with_class("StaticMeshActor")
+                        .with_mesh(mesh_key.clone(), mat_name.clone())
+                        .with_tag("Enemy")
+                        .with_tag("ZombiePart");
+                    child.parent = Some(eid);
+                    w.spawn(child);
+                }
+            } else {
+                for (cid, (mkey, _, mname)) in children.into_iter().zip(parts.iter()) {
+                    if let Some(ch) = w.get_mut(cid) {
+                        ch.mesh = Some(mkey.clone());
+                        ch.material = Some(mname.clone());
+                    }
                 }
             }
             eid

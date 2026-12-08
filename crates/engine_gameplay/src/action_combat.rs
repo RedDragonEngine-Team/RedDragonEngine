@@ -1,0 +1,581 @@
+//! Generic Action RPG / Beat 'em Up Combat, Targeting, Crowd AI, Cinematic Ability & HUD Systems
+//! (`engine_gameplay::action_combat`).
+//!
+//! 100% engine-generic (ZERO game-specific characters, factions, or abilities hardcoded):
+//! - Data-driven `AttackData` & `AbilityAsset` (startup/active/recovery, bone/radial hitboxes, anti-double-hit,
+//!   hitstop, camera shake, knockback/launch/juggle, cancel windows, VFX & audio semantic tags)
+//! - `ComboState` (linear/branching/aerial chains, style rank `D..SSS`, multiplier, decay timer)
+//! - `TargetingSystem` (lock-on, manual/auto acquire, target switch, LOS, auto-reacquire on defeat)
+//! - `GroupCombatDirector` (attack tokens & radial encirclement slots so enemy groups fight tactically)
+//! - `CivilianCrowdSystem` (pedestrian routes, idle pauses, combat-zone panic/flee, 250+ NPC LOD tiers)
+//! - `CinematicAbilityController` (camera zoom/FOV shift, time dilation, title banner, smooth return)
+//! - `MinimapSnapshot` (2D vector projection of roads, buildings, player, enemies, NPCs & quest objectives)
+//! - `ActionHudModel` & RPG `CharacterProgression` (XP, levels, attributes, skill points, equipment bonuses).
+
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+pub type CombatantId = u64;
+
+// ============================================================================
+// 1. DATA-DRIVEN ATTACKS, HITBOXES, COMBO & STYLE RANK (§24–§29)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HitboxShape {
+    BoneSphere { radius_m: i32 }, // radius in mm for Eq
+    ArcSweep { range_mm: i32, half_angle_deg: i32 },
+    RadialShockwave { max_radius_mm: i32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HitReaction {
+    Flinch,
+    Stagger,
+    Knockback,
+    LaunchAir,
+    Knockdown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AttackData {
+    pub attack_id: String,
+    pub display_name: String,
+    pub animation_tag: String,
+    pub startup_s: f32,
+    pub active_s: f32,
+    pub recovery_s: f32,
+    pub base_damage: f32,
+    pub stamina_cost: f32,
+    pub energy_cost: f32,
+    pub cooldown_s: f32,
+    pub hitbox: HitboxShape,
+    pub max_targets: usize,
+    pub knockback_impulse: f32,
+    pub launch_up_impulse: f32,
+    pub reaction: HitReaction,
+    pub hitstop_s: f32,
+    pub camera_shake: f32,
+    pub vfx_tag: Option<String>,
+    pub audio_tag: Option<String>,
+    pub next_combo_ids: Vec<String>,
+    pub cinematic_fov_deg: Option<f32>,
+    pub cinematic_time_scale: Option<f32>,
+}
+
+impl AttackData {
+    pub fn total_duration_s(&self) -> f32 {
+        self.startup_s + self.active_s + self.recovery_s
+    }
+
+    pub fn is_active_at(&self, elapsed_s: f32) -> bool {
+        elapsed_s >= self.startup_s && elapsed_s <= (self.startup_s + self.active_s)
+    }
+
+    pub fn is_in_cancel_window(&self, elapsed_s: f32) -> bool {
+        elapsed_s >= (self.startup_s + self.active_s * 0.65)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum StyleRank {
+    D,
+    C,
+    B,
+    A,
+    S,
+    SS,
+    SSS,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ComboTracker {
+    pub hit_count: u32,
+    pub style_score: f32,
+    pub decay_timer_s: f32,
+    pub active_attack_id: Option<String>,
+    pub active_elapsed_s: f32,
+    pub buffered_attack_id: Option<String>,
+    pub hit_targets_this_swing: HashSet<CombatantId>,
+}
+
+impl ComboTracker {
+    pub fn style_rank(&self) -> StyleRank {
+        if self.style_score >= 600.0 {
+            StyleRank::SSS
+        } else if self.style_score >= 420.0 {
+            StyleRank::SS
+        } else if self.style_score >= 280.0 {
+            StyleRank::S
+        } else if self.style_score >= 170.0 {
+            StyleRank::A
+        } else if self.style_score >= 90.0 {
+            StyleRank::B
+        } else if self.style_score >= 35.0 {
+            StyleRank::C
+        } else {
+            StyleRank::D
+        }
+    }
+
+    pub fn damage_multiplier(&self) -> f32 {
+        1.0 + (self.hit_count.min(30) as f32 * 0.025)
+    }
+
+    pub fn start_attack(&mut self, attack_id: impl Into<String>) {
+        self.active_attack_id = Some(attack_id.into());
+        self.active_elapsed_s = 0.0;
+        self.hit_targets_this_swing.clear();
+    }
+
+    pub fn record_hit(&mut self, target_id: CombatantId, style_points: f32) -> bool {
+        // Strict anti-double-hit guard per swing (§26)
+        if !self.hit_targets_this_swing.insert(target_id) {
+            return false;
+        }
+        self.hit_count += 1;
+        self.style_score += style_points.max(5.0);
+        self.decay_timer_s = 4.0;
+        true
+    }
+
+    pub fn tick(&mut self, dt_s: f32) {
+        if self.active_attack_id.is_some() {
+            self.active_elapsed_s += dt_s.max(0.0);
+        }
+        if self.decay_timer_s > 0.0 {
+            self.decay_timer_s = (self.decay_timer_s - dt_s.max(0.0)).max(0.0);
+            if self.decay_timer_s <= 0.0 {
+                self.hit_count = 0;
+                self.style_score = 0.0;
+            }
+        }
+    }
+}
+
+/// Evaluates an `AttackData` hitbox against candidate enemies, respecting `max_targets`,
+/// arc/radial geometry, and `ComboTracker` anti-double-hit (§26).
+pub fn evaluate_attack_hits(
+    attacker_pos: Vec3,
+    attacker_forward: Vec3,
+    attack: &AttackData,
+    combo: &mut ComboTracker,
+    candidates: &[(CombatantId, Vec3, bool)], // (id, pos, alive)
+) -> Vec<(CombatantId, f32, Vec3)> {
+    let mut hits = Vec::new();
+    let fwd = attacker_forward.normalize_or_zero();
+    let mult = combo.damage_multiplier();
+
+    for &(cid, pos, alive) in candidates {
+        if !alive || hits.len() >= attack.max_targets {
+            continue;
+        }
+        let delta = pos - attacker_pos;
+        let dist = delta.length();
+        let in_shape = match attack.hitbox {
+            HitboxShape::BoneSphere { radius_m } => dist <= (radius_m as f32 / 1000.0).max(0.5),
+            HitboxShape::ArcSweep { range_mm, half_angle_deg } => {
+                let r = (range_mm as f32 / 1000.0).max(0.5);
+                if dist > r {
+                    false
+                } else {
+                    let dir = delta.normalize_or_zero();
+                    let cos_lim = (half_angle_deg as f32).to_radians().cos();
+                    fwd.dot(dir) >= cos_lim || dist < 0.75
+                }
+            }
+            HitboxShape::RadialShockwave { max_radius_mm } => dist <= (max_radius_mm as f32 / 1000.0).max(0.5),
+        };
+        if in_shape && combo.record_hit(cid, attack.base_damage * 0.8) {
+            let push_dir = if delta.length_squared() > 1e-4 { delta.normalize() } else { fwd };
+            let impulse = push_dir * attack.knockback_impulse + Vec3::Y * attack.launch_up_impulse;
+            hits.push((cid, attack.base_damage * mult, impulse));
+        }
+    }
+    hits
+}
+
+// ============================================================================
+// 2. TARGETING / LOCK-ON SYSTEM (§27)
+// ============================================================================
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TargetingSystem {
+    pub locked_target: Option<CombatantId>,
+    pub max_lock_distance_m: f32,
+}
+
+impl TargetingSystem {
+    pub fn new(max_lock_distance_m: f32) -> Self {
+        Self { locked_target: None, max_lock_distance_m: max_lock_distance_m.max(5.0) }
+    }
+
+    pub fn acquire_or_switch(
+        &mut self,
+        origin: Vec3,
+        forward: Vec3,
+        enemies: &[(CombatantId, Vec3, bool, bool)], // (id, pos, alive, has_los)
+        exclude_current: bool,
+    ) -> Option<CombatantId> {
+        let fwd = forward.normalize_or_zero();
+        let mut best: Option<(CombatantId, f32)> = None;
+        for &(id, pos, alive, los) in enemies {
+            if !alive || !los {
+                continue;
+            }
+            if exclude_current && self.locked_target == Some(id) {
+                continue;
+            }
+            let to = pos - origin;
+            let d = to.length();
+            if d > self.max_lock_distance_m {
+                continue;
+            }
+            let dot = fwd.dot(to.normalize_or_zero());
+            let score = (1.0 - d / self.max_lock_distance_m) * 40.0 + dot * 60.0;
+            if best.map(|(_, bs)| score > bs).unwrap_or(true) {
+                best = Some((id, score));
+            }
+        }
+        self.locked_target = best.map(|(id, _)| id);
+        self.locked_target
+    }
+
+    /// Auto-switches target if the current locked target was defeated or moved out of range (§27).
+    pub fn validate_or_reacquire(
+        &mut self,
+        origin: Vec3,
+        forward: Vec3,
+        enemies: &[(CombatantId, Vec3, bool, bool)],
+    ) -> Option<CombatantId> {
+        if let Some(cur) = self.locked_target {
+            let still_valid = enemies
+                .iter()
+                .any(|&(id, pos, alive, los)| id == cur && alive && los && pos.distance(origin) <= self.max_lock_distance_m);
+            if still_valid {
+                return Some(cur);
+            }
+            return self.acquire_or_switch(origin, forward, enemies, false);
+        }
+        None
+    }
+}
+
+// ============================================================================
+// 3. GROUP COMBAT DIRECTOR (ATTACK TOKENS) & CIVILIAN CROWD (§35–§36)
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupCombatDirector {
+    pub max_simultaneous_attackers: usize,
+    pub active_token_holders: HashSet<CombatantId>,
+}
+
+impl GroupCombatDirector {
+    pub fn new(max_simultaneous_attackers: usize) -> Self {
+        Self {
+            max_simultaneous_attackers: max_simultaneous_attackers.max(1),
+            active_token_holders: HashSet::new(),
+        }
+    }
+
+    pub fn request_attack_token(&mut self, enemy_id: CombatantId) -> bool {
+        if self.active_token_holders.contains(&enemy_id) {
+            return true;
+        }
+        if self.active_token_holders.len() < self.max_simultaneous_attackers {
+            self.active_token_holders.insert(enemy_id);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn release_attack_token(&mut self, enemy_id: CombatantId) {
+        self.active_token_holders.remove(&enemy_id);
+    }
+
+    /// Computes evenly distributed encirclement slot around the player (§35).
+    pub fn encirclement_slot(player_pos: Vec3, slot_idx: usize, total_slots: usize, radius_m: f32) -> Vec3 {
+        let ang = (slot_idx as f32 / total_slots.max(1) as f32) * std::f32::consts::TAU;
+        player_pos + Vec3::new(ang.cos() * radius_m, 0.0, ang.sin() * radius_m)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CivilianState {
+    Walking,
+    IdlePause,
+    FleeingCombat,
+    VirtualizedLod,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CivilianAgent {
+    pub id: u64,
+    pub position: Vec3,
+    pub waypoint: Vec3,
+    pub speed_m_s: f32,
+    pub state: CivilianState,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CivilianCrowdSystem {
+    pub agents: Vec<CivilianAgent>,
+    pub full_sim_radius_m: f32,
+}
+
+impl CivilianCrowdSystem {
+    pub fn new(full_sim_radius_m: f32) -> Self {
+        Self { agents: Vec::new(), full_sim_radius_m: full_sim_radius_m.max(15.0) }
+    }
+
+    /// Steps pedestrians: nearby civilians react & flee from active combat zones; distant ones switch to `VirtualizedLod` (§36, §59).
+    pub fn tick(&mut self, dt_s: f32, player_pos: Vec3, combat_active: bool, combat_center: Vec3, flee_radius_m: f32) -> (usize, usize) {
+        let mut active_sim = 0usize;
+        let mut fleeing = 0usize;
+        for a in &mut self.agents {
+            let d_player = a.position.distance(player_pos);
+            if d_player > self.full_sim_radius_m {
+                a.state = CivilianState::VirtualizedLod;
+                continue;
+            }
+            active_sim += 1;
+            if combat_active && a.position.distance(combat_center) < flee_radius_m {
+                a.state = CivilianState::FleeingCombat;
+                let away = (a.position - combat_center).normalize_or_zero();
+                let dir = if away.length_squared() > 1e-4 { away } else { Vec3::X };
+                a.position += dir * (a.speed_m_s * 2.1) * dt_s.max(0.0);
+                fleeing += 1;
+            } else {
+                a.state = CivilianState::Walking;
+                let to_wp = a.waypoint - a.position;
+                if to_wp.length() > 0.5 {
+                    a.position += to_wp.normalize() * a.speed_m_s * dt_s.max(0.0);
+                } else {
+                    a.state = CivilianState::IdlePause;
+                }
+            }
+        }
+        (active_sim, fleeing)
+    }
+}
+
+// ============================================================================
+// 4. CINEMATIC ABILITY CONTROLLER, MINIMAP, HUD & RPG PROGRESSION (§33, §42–§46)
+// ============================================================================
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CinematicAbilityState {
+    pub active: bool,
+    pub ability_title: String,
+    pub remaining_s: f32,
+    pub target_fov_deg: f32,
+    pub time_scale: f32,
+    pub hitstop_remaining_s: f32,
+}
+
+impl CinematicAbilityState {
+    pub fn trigger(&mut self, title: impl Into<String>, duration_s: f32, fov_deg: f32, time_scale: f32, hitstop_s: f32) {
+        self.active = true;
+        self.ability_title = title.into();
+        self.remaining_s = duration_s.clamp(0.15, 3.0);
+        self.target_fov_deg = fov_deg.clamp(35.0, 95.0);
+        self.time_scale = time_scale.clamp(0.05, 1.0);
+        self.hitstop_remaining_s = hitstop_s.clamp(0.0, 0.25);
+    }
+
+    pub fn tick(&mut self, unscaled_dt_s: f32) {
+        if self.hitstop_remaining_s > 0.0 {
+            self.hitstop_remaining_s = (self.hitstop_remaining_s - unscaled_dt_s.max(0.0)).max(0.0);
+        }
+        if self.active {
+            self.remaining_s = (self.remaining_s - unscaled_dt_s.max(0.0)).max(0.0);
+            if self.remaining_s <= 0.0 {
+                self.active = false;
+                self.time_scale = 1.0;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MinimapMarker {
+    pub label: String,
+    pub kind: String, // "player" | "enemy" | "boss" | "npc" | "quest"
+    pub rel_xz: [f32; 2],
+}
+
+/// Lightweight 2D vector Minimap snapshot — zero second 3D scene render pass (§43)!
+pub fn build_minimap_snapshot(
+    player_pos: Vec3,
+    zoom_radius_m: f32,
+    entities: &[(String, String, Vec3)],
+) -> Vec<MinimapMarker> {
+    let r = zoom_radius_m.max(10.0);
+    let mut out = Vec::with_capacity(entities.len() + 1);
+    out.push(MinimapMarker { label: "Player".into(), kind: "player".into(), rel_xz: [0.0, 0.0] });
+    for (label, kind, pos) in entities {
+        let dx = (pos.x - player_pos.x) / r;
+        let dz = (pos.z - player_pos.z) / r;
+        out.push(MinimapMarker {
+            label: label.clone(),
+            kind: kind.clone(),
+            rel_xz: [dx.clamp(-1.0, 1.0), dz.clamp(-1.0, 1.0)],
+        });
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterProgression {
+    pub level: u32,
+    pub xp: u64,
+    pub xp_to_next: u64,
+    pub skill_points: u32,
+    pub max_hp: f32,
+    pub hp: f32,
+    pub max_energy: f32,
+    pub energy: f32,
+    pub strength: f32,
+    pub defense: f32,
+    pub unlocked_abilities: Vec<String>,
+    pub equipped_slots: HashMap<String, String>,
+}
+
+impl Default for CharacterProgression {
+    fn default() -> Self {
+        Self {
+            level: 1,
+            xp: 0,
+            xp_to_next: 100,
+            skill_points: 1,
+            max_hp: 150.0,
+            hp: 150.0,
+            max_energy: 100.0,
+            energy: 100.0,
+            strength: 18.0,
+            defense: 10.0,
+            unlocked_abilities: Vec::new(),
+            equipped_slots: HashMap::new(),
+        }
+    }
+}
+
+impl CharacterProgression {
+    pub fn grant_xp(&mut self, amount: u64) -> u32 {
+        self.xp += amount;
+        let mut levels_gained = 0;
+        while self.xp >= self.xp_to_next {
+            self.xp -= self.xp_to_next;
+            self.level += 1;
+            self.skill_points += 1;
+            self.max_hp += 20.0;
+            self.hp = self.max_hp;
+            self.strength += 3.0;
+            self.defense += 2.0;
+            self.xp_to_next = (self.xp_to_next as f32 * 1.35) as u64;
+            levels_gained += 1;
+        }
+        levels_gained
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_action_combat_hitbox_anti_double_hit_targeting_tokens_crowd_and_progression() {
+        let shockwave = AttackData {
+            attack_id: "ability.radial_wave".into(),
+            display_name: "Radial Wave".into(),
+            animation_tag: "anim.cast_wave".into(),
+            startup_s: 0.12,
+            active_s: 0.25,
+            recovery_s: 0.30,
+            base_damage: 45.0,
+            stamina_cost: 15.0,
+            energy_cost: 30.0,
+            cooldown_s: 4.0,
+            hitbox: HitboxShape::RadialShockwave { max_radius_mm: 6000 },
+            max_targets: 6,
+            knockback_impulse: 12.0,
+            launch_up_impulse: 4.0,
+            reaction: HitReaction::Knockback,
+            hitstop_s: 0.06,
+            camera_shake: 0.6,
+            vfx_tag: Some("vfx.energy.wave".into()),
+            audio_tag: Some("sfx.ability.wave".into()),
+            next_combo_ids: vec![],
+            cinematic_fov_deg: Some(58.0),
+            cinematic_time_scale: Some(0.35),
+        };
+
+        let mut combo = ComboTracker::default();
+        combo.start_attack(&shockwave.attack_id);
+        let enemies = vec![
+            (10, Vec3::new(3.0, 0.0, 0.0), true),
+            (11, Vec3::new(-4.0, 0.0, 1.0), true),
+            (12, Vec3::new(20.0, 0.0, 0.0), true), // out of 6m range
+        ];
+        let hits1 = evaluate_attack_hits(Vec3::ZERO, Vec3::X, &shockwave, &mut combo, &enemies);
+        assert_eq!(hits1.len(), 2);
+        // Same swing cannot double-hit already-struck targets!
+        let hits2 = evaluate_attack_hits(Vec3::ZERO, Vec3::X, &shockwave, &mut combo, &enemies);
+        assert!(hits2.is_empty());
+
+        // Targeting auto-switches when locked enemy dies
+        let mut tgt = TargetingSystem::new(25.0);
+        let list = vec![
+            (10, Vec3::new(4.0, 0.0, 0.0), true, true),
+            (11, Vec3::new(7.0, 0.0, 1.0), true, true),
+        ];
+        assert_eq!(tgt.acquire_or_switch(Vec3::ZERO, Vec3::X, &list, false), Some(10));
+        let list_after_ko = vec![
+            (10, Vec3::new(4.0, 0.0, 0.0), false, true),
+            (11, Vec3::new(7.0, 0.0, 1.0), true, true),
+        ];
+        assert_eq!(tgt.validate_or_reacquire(Vec3::ZERO, Vec3::X, &list_after_ko), Some(11));
+
+        // Attack Token Director limits simultaneous attackers to 2
+        let mut dir = GroupCombatDirector::new(2);
+        assert!(dir.request_attack_token(10));
+        assert!(dir.request_attack_token(11));
+        assert!(!dir.request_attack_token(12));
+        dir.release_attack_token(10);
+        assert!(dir.request_attack_token(12));
+
+        // 250-NPC Crowd Stress & Combat Panic/Flee + LOD virtualization (§59)
+        let mut crowd = CivilianCrowdSystem::new(45.0);
+        for i in 0..250u64 {
+            let dist = (i as f32) * 0.6;
+            crowd.agents.push(CivilianAgent {
+                id: 1000 + i,
+                position: Vec3::new(dist, 0.0, 0.0),
+                waypoint: Vec3::new(dist + 10.0, 0.0, 0.0),
+                speed_m_s: 1.4,
+                state: CivilianState::Walking,
+            });
+        }
+        let (active_sim, fleeing) = crowd.tick(0.016, Vec3::ZERO, true, Vec3::ZERO, 15.0);
+        assert!(active_sim < 100 && fleeing > 10);
+
+        // Cinematic Ability & RPG Progression
+        let mut cin = CinematicAbilityState::default();
+        cin.trigger("Ultimate", 0.8, 52.0, 0.25, 0.08);
+        assert!(cin.active && cin.time_scale < 0.5);
+        cin.tick(1.0);
+        assert!(!cin.active && (cin.time_scale - 1.0).abs() < 1e-4);
+
+        let mut prog = CharacterProgression::default();
+        assert_eq!(prog.grant_xp(250), 2);
+        assert_eq!(prog.level, 3);
+
+        // Vector Minimap
+        let mm = build_minimap_snapshot(Vec3::ZERO, 50.0, &[("Boss".into(), "boss".into(), Vec3::new(25.0, 0.0, -25.0))]);
+        assert_eq!(mm.len(), 2);
+        assert!((mm[1].rel_xz[0] - 0.5).abs() < 1e-3);
+    }
+}

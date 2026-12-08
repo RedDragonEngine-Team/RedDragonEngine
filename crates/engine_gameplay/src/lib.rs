@@ -1,5 +1,6 @@
 //! Universal Gameplay Foundation, Modular Gameplay Plugins & Frameworks (`engine_gameplay`).
 
+pub mod action_combat;
 pub mod camera;
 pub mod cinematic;
 pub mod collision;

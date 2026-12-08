@@ -187,6 +187,8 @@ impl VulkanRenderer {
                                     engine_core::material::MaterialShadingModel::ClearCoat => 2.0,
                                     engine_core::material::MaterialShadingModel::Subsurface
                                     | engine_core::material::MaterialShadingModel::TwoSidedFoliage => 3.0,
+                                    engine_core::material::MaterialShadingModel::StylizedAnime => 4.0,
+                                    engine_core::material::MaterialShadingModel::SkyDome => 5.0,
                                 };
                                 let col = [m.base_color[0], m.base_color[1], m.base_color[2], m.opacity];
                                 let trans = m.opacity < 0.98
@@ -573,6 +575,10 @@ impl VulkanRenderer {
                     );
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &draw_list {
+                        // SkyDome (shading_model == 5) never casts shadows over the world
+                        if item.emissive_flags[3] >= 4.5 {
+                            continue;
+                        }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                             let light_mvp = (*tile_vp * item.model).to_cols_array_2d();
                             self.device.cmd_push_constants(

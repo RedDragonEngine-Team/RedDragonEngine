@@ -3,9 +3,13 @@
 **/*.rs.bk
 *.pdb
 
+# Private game projects (NEVER tracked in the generic engine repository)
+/projects/
+/Projects/
+
 # Engine Derived Data Cache, local backups & logs
-/Saved/DDC/
-/Saved/backups/
+**/Saved/DDC/
+**/Saved/backups/
 /screenshots/
 *.log
 

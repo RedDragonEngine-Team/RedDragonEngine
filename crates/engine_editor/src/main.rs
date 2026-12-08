@@ -8,6 +8,7 @@
 //! - Bottom: Content Browser (Favorites/Tree + Golden Folders) + Blueprint Graph + Output Log + Profiler + AI MCP
 //! - Very Bottom: UE5 Status Bar with live `Cmd` Console
 
+mod action_rpg_pie;
 mod app;
 mod behavior_tree_editor;
 mod blueprint_editor;
@@ -304,6 +305,8 @@ pub(crate) struct EditorApp {
     brush_strength: f32,
     landscape_state: landscape_tools::LandscapeToolState,
     import_dialog: import_dialog::ImportDialogState,
+    pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
+    pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
     last_frame: Instant,
 }
 
@@ -635,7 +638,7 @@ impl EditorApp {
         let egui_ctx = egui::Context::default();
         theme::apply_ue5_theme(&egui_ctx);
 
-        Self {
+        let mut app = Self {
             window: None,
             renderer: None,
             egui_ctx,
@@ -801,8 +804,42 @@ impl EditorApp {
             brush_strength: 0.85,
             landscape_state: landscape_tools::LandscapeToolState::default(),
             import_dialog: import_dialog::ImportDialogState::default(),
+            action_rpg: action_rpg_pie::ActionRpgPieState::default(),
+            city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             last_frame: Instant::now(),
+        };
+        let args: Vec<String> = std::env::args().collect();
+        let mut loaded_from_cli = false;
+        if let Some(pos) = args.iter().position(|a| a == "--project") {
+            if let Some(proj_name) = args.get(pos + 1) {
+                let direct = std::path::Path::new(proj_name);
+                let res = if direct.is_file() {
+                    ProjectManifest::load_from_manifest_file(direct)
+                } else {
+                    let dir = std::path::Path::new(engine_core::project::PROJECTS_ROOT).join(proj_name);
+                    ProjectManifest::load_from_dir(&dir)
+                };
+                if let Ok(manifest) = res {
+                    app.load_project(manifest);
+                    app.project_browser.open = false;
+                    loaded_from_cli = true;
+                }
+            }
         }
+        // Support OS double-click file association (`engine-editor.exe "C:\...\MyGame.eproj"`).
+        if !loaded_from_cli {
+            for arg in args.iter().skip(1) {
+                let p = std::path::Path::new(arg);
+                if p.is_file() && (arg.ends_with(".eproj") || arg.ends_with(".eproj.json")) {
+                    if let Ok(manifest) = ProjectManifest::load_from_manifest_file(p) {
+                        app.load_project(manifest);
+                        app.project_browser.open = false;
+                        break;
+                    }
+                }
+            }
+        }
+        app
     }
 
     fn apply_layout_preset(&mut self, preset: &str) {
