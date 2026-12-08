@@ -249,7 +249,7 @@ impl EditorApp {
 
             ui.separator();
 
-            // All 20 UE5 Category Submenus — dynamic height so all categories fit comfortably on screen!
+            // Implemented Engine Categories ONLY (zero unimplemented placeholder entries!)
             let cats_max_h = (ui.ctx().screen_rect().height() - 360.0).clamp(240.0, 460.0);
             egui::ScrollArea::vertical()
                 .id_salt("ue5_cb_ctx_cats_scroll")
@@ -281,11 +281,8 @@ impl EditorApp {
                         if draw_ue5_menu_row(ui, "BB", Color32::from_rgb(112, 118, 134), "Blackboard").clicked() {
                             chosen = Some(MenuAction::BehaviorTree);
                         }
-                        if draw_ue5_menu_row(ui, "EQS", Color32::from_rgb(138, 108, 214), "Environment Query (EQS)").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("AI", "EQS_Query"));
-                        }
                         if draw_ue5_menu_row(ui, "AIC", theme::UE5_ASSET_BP, "AI Controller").clicked() {
-                            chosen = Some(MenuAction::BlueprintClass("Actor"));
+                            chosen = Some(MenuAction::BlueprintClass("AIController"));
                         }
                     });
 
@@ -351,40 +348,6 @@ impl EditorApp {
                         if draw_ue5_menu_row(ui, "SEQ", Color32::from_rgb(212, 68, 86), "Level Sequence").clicked() {
                             chosen = Some(MenuAction::LevelSequence);
                         }
-                        if draw_ue5_menu_row(ui, "MST", Color32::from_rgb(192, 58, 76), "Master Sequence").clicked() {
-                            chosen = Some(MenuAction::LevelSequence);
-                        }
-                        if draw_ue5_menu_row(ui, "CAM", Color32::from_rgb(168, 98, 118), "Camera Rig Rail").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Cinematics", "CR_CameraRail"));
-                        }
-                    });
-
-                    ui.menu_button("Data", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "DATA");
-                        if draw_ue5_menu_row(ui, "DT", Color32::from_rgb(86, 168, 214), "Data Table").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "DT_DataTable"));
-                        }
-                        if draw_ue5_menu_row(ui, "DA", Color32::from_rgb(96, 148, 206), "Data Asset").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "DA_DataAsset"));
-                        }
-                        if draw_ue5_menu_row(ui, "CRV", Color32::from_rgb(186, 168, 62), "Curve Float").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "C_CurveFloat"));
-                        }
-                        if draw_ue5_menu_row(ui, "VEC", Color32::from_rgb(214, 174, 52), "Curve Vector").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "C_CurveVector"));
-                        }
-                    });
-
-                    ui.menu_button("Foliage", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "FOLIAGE");
-                        if draw_ue5_menu_row(ui, "FOL", Color32::from_rgb(76, 176, 86), "Foliage Type").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Foliage", "FT_FoliageType"));
-                        }
-                        if draw_ue5_menu_row(ui, "GRS", Color32::from_rgb(92, 192, 92), "Landscape Grass Type").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Foliage", "LGT_Grass"));
-                        }
                     });
 
                     ui.menu_button("FX", |ui| {
@@ -393,19 +356,22 @@ impl EditorApp {
                         if draw_ue5_menu_row(ui, "NS", theme::UE5_ASSET_VFX, "Niagara System").clicked() {
                             chosen = Some(MenuAction::NiagaraSystem);
                         }
-                        if draw_ue5_menu_row(ui, "NE", Color32::from_rgb(66, 198, 218), "Niagara Emitter").clicked() {
-                            chosen = Some(MenuAction::NiagaraSystem);
-                        }
-                        if draw_ue5_menu_row(ui, "PS", Color32::from_rgb(112, 186, 212), "Particle System").clicked() {
-                            chosen = Some(MenuAction::NiagaraSystem);
-                        }
                     });
 
                     ui.menu_button("Gameplay", |ui| {
-                        ui.set_min_width(210.0);
+                        ui.set_min_width(220.0);
                         draw_section_header(ui, "GAMEPLAY CLASSES");
-                        if draw_ue5_menu_row(ui, "GM", theme::UE5_ASSET_BP, "Game Mode Base").clicked() {
-                            chosen = Some(MenuAction::BlueprintClass("Actor"));
+                        if draw_ue5_menu_row(ui, "GM", Color32::from_rgb(210, 78, 78), "Game Mode Base").clicked() {
+                            chosen = Some(MenuAction::BlueprintClass("GameModeBase"));
+                        }
+                        if draw_ue5_menu_row(ui, "GI", Color32::from_rgb(46, 184, 168), "Game Instance (Global)").clicked() {
+                            chosen = Some(MenuAction::BlueprintClass("GameInstance"));
+                        }
+                        if draw_ue5_menu_row(ui, "GIS", Color32::from_rgb(72, 162, 224), "Game Instance Subsystem").clicked() {
+                            chosen = Some(MenuAction::BlueprintClass("GameInstanceSubsystem"));
+                        }
+                        if draw_ue5_menu_row(ui, "PC", theme::UE5_ASSET_BP, "Player Controller").clicked() {
+                            chosen = Some(MenuAction::BlueprintClass("PlayerController"));
                         }
                         if draw_ue5_menu_row(ui, "CHR", theme::UE5_ASSET_BP, "Character Class").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("Character"));
@@ -413,139 +379,16 @@ impl EditorApp {
                         if draw_ue5_menu_row(ui, "CMP", Color32::from_rgb(72, 168, 214), "Actor Component").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("ActorComponent"));
                         }
-                        if draw_ue5_menu_row(ui, "CMB", Color32::from_rgb(206, 78, 78), "Combat Style").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Gameplay", "CS_CombatStyle"));
-                        }
-                    });
-
-                    ui.menu_button("Input", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "ENHANCED INPUT");
-                        if draw_ue5_menu_row(ui, "IA", Color32::from_rgb(82, 168, 232), "Input Action").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Input", "IA_Action"));
-                        }
-                        if draw_ue5_menu_row(ui, "IMC", Color32::from_rgb(66, 148, 218), "Input Mapping Context").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Input", "IMC_Default"));
-                        }
-                    });
-
-                    ui.menu_button("Interchange", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "INTERCHANGE");
-                        if draw_ue5_menu_row(ui, "IMP", Color32::from_rgb(76, 156, 232), "Import FBX / GLB / OBJ...").clicked() {
-                            chosen = Some(MenuAction::ImportToCurrentFolder);
-                        }
-                        if draw_ue5_menu_row(ui, "PIP", Color32::from_rgb(138, 152, 174), "Interchange Pipeline").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Interchange", "IP_Pipeline"));
-                        }
                     });
 
                     ui.menu_button("Material", |ui| {
-                        ui.set_min_width(220.0);
+                        ui.set_min_width(210.0);
                         draw_section_header(ui, "MATERIALS");
                         if draw_ue5_menu_row(ui, "MAT", Color32::from_rgb(56, 186, 86), "Material").clicked() {
                             chosen = Some(MenuAction::Material);
                         }
                         if draw_ue5_menu_row(ui, "MI", Color32::from_rgb(42, 206, 118), "Material Instance").clicked() {
                             chosen = Some(MenuAction::MaterialInstance);
-                        }
-                        if draw_ue5_menu_row(ui, "MF", Color32::from_rgb(62, 168, 138), "Material Function").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Materials", "MF_Function"));
-                        }
-                        if draw_ue5_menu_row(ui, "MPC", Color32::from_rgb(86, 176, 98), "Material Parameter Collection").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Materials", "MPC_Global"));
-                        }
-                    });
-
-                    ui.menu_button("Media", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "MEDIA");
-                        if draw_ue5_menu_row(ui, "MP", Color32::from_rgb(186, 96, 198), "Media Player").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Media", "MP_Player"));
-                        }
-                        if draw_ue5_menu_row(ui, "MT", Color32::from_rgb(168, 86, 186), "Media Texture").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Media", "MT_MediaTex"));
-                        }
-                        if draw_ue5_menu_row(ui, "FMS", Color32::from_rgb(148, 108, 178), "File Media Source").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Media", "FMS_Video"));
-                        }
-                    });
-
-                    ui.menu_button("Miscellaneous", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "MISCELLANEOUS");
-                        if draw_ue5_menu_row(ui, "DLG", Color32::from_rgb(196, 152, 68), "Dialogue Graph").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "DLG_Dialogue"));
-                        }
-                        if draw_ue5_menu_row(ui, "STR", Color32::from_rgb(142, 162, 188), "String Table").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "ST_Localization"));
-                        }
-                        if draw_ue5_menu_row(ui, "CRV", Color32::from_rgb(186, 168, 62), "Curve").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Data", "C_Curve"));
-                        }
-                    });
-
-                    ui.menu_button("Mutable", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "MUTABLE");
-                        if draw_ue5_menu_row(ui, "CO", Color32::from_rgb(168, 128, 212), "Customizable Object").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Mutable", "CO_Character"));
-                        }
-                        if draw_ue5_menu_row(ui, "COI", Color32::from_rgb(148, 108, 196), "Customizable Object Instance").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Mutable", "COI_Variant"));
-                        }
-                    });
-
-                    ui.menu_button("Paper2D", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "PAPER 2D");
-                        if draw_ue5_menu_row(ui, "SPR", Color32::from_rgb(82, 182, 214), "Paper Sprite").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Paper2D", "SPR_Sprite"));
-                        }
-                        if draw_ue5_menu_row(ui, "FLB", Color32::from_rgb(96, 168, 214), "Paper Flipbook").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Paper2D", "PFB_Flipbook"));
-                        }
-                        if draw_ue5_menu_row(ui, "TLS", Color32::from_rgb(76, 158, 198), "Tile Set").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Paper2D", "TS_TileSet"));
-                        }
-                        if draw_ue5_menu_row(ui, "TLM", Color32::from_rgb(66, 148, 188), "Tile Map").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Paper2D", "TM_TileMap"));
-                        }
-                    });
-
-                    ui.menu_button("Physics", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "PHYSICS");
-                        if draw_ue5_menu_row(ui, "PM", Color32::from_rgb(206, 152, 68), "Physical Material").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Physics", "PM_Surface"));
-                        }
-                        if draw_ue5_menu_row(ui, "PHA", Color32::from_rgb(218, 128, 56), "Physics Asset").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Physics", "PA_Ragdoll"));
-                        }
-                    });
-
-                    ui.menu_button("Procedural", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "PROCEDURAL");
-                        if draw_ue5_menu_row(ui, "PCG", Color32::from_rgb(86, 196, 152), "PCG Graph").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Procedural", "PCG_Scatter"));
-                        }
-                        if draw_ue5_menu_row(ui, "LND", Color32::from_rgb(96, 176, 118), "Landscape Brush").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Procedural", "LB_Terrain"));
-                        }
-                    });
-
-                    ui.menu_button("Texture", |ui| {
-                        ui.set_min_width(210.0);
-                        draw_section_header(ui, "TEXTURES");
-                        if draw_ue5_menu_row(ui, "RT", Color32::from_rgb(206, 72, 82), "Render Target").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Textures", "RT_RenderTarget"));
-                        }
-                        if draw_ue5_menu_row(ui, "CUB", Color32::from_rgb(196, 86, 98), "Texture Cube").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Textures", "TC_Cubemap"));
-                        }
-                        if draw_ue5_menu_row(ui, "CRT", Color32::from_rgb(186, 68, 86), "Canvas Render Target").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Textures", "CRT_Canvas"));
                         }
                     });
 
@@ -554,12 +397,6 @@ impl EditorApp {
                         draw_section_header(ui, "USER INTERFACE (UMG)");
                         if draw_ue5_menu_row(ui, "WBP", Color32::from_rgb(208, 164, 48), "Widget Blueprint").clicked() {
                             chosen = Some(MenuAction::WidgetBlueprint);
-                        }
-                        if draw_ue5_menu_row(ui, "FNT", Color32::from_rgb(176, 182, 192), "Font").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("UI", "FNT_Typography"));
-                        }
-                        if draw_ue5_menu_row(ui, "SLT", Color32::from_rgb(156, 168, 188), "Slate Brush").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("UI", "SB_Brush"));
                         }
                     });
                 });
@@ -1062,22 +899,14 @@ fn build_searchable_catalog() -> Vec<MenuItem> {
         MenuItem { label: "Editor Utility Widget", category: "Blueprint", badge: "EUW", color: Color32::from_rgb(176, 148, 72), action: MenuAction::EditorUtilityWidget },
         MenuItem { label: "Level", category: "CREATE", badge: "MAP", color: theme::UE5_ASSET_MAP, action: MenuAction::Level },
         MenuItem { label: "Level Sequence", category: "Cinematics", badge: "SEQ", color: Color32::from_rgb(212, 68, 86), action: MenuAction::LevelSequence },
-        MenuItem { label: "Data Table", category: "Data", badge: "DT", color: Color32::from_rgb(86, 168, 214), action: MenuAction::CreateDataAsset("Data", "DT_DataTable") },
-        MenuItem { label: "Data Asset", category: "Data", badge: "DA", color: Color32::from_rgb(96, 148, 206), action: MenuAction::CreateDataAsset("Data", "DA_DataAsset") },
-        MenuItem { label: "Foliage Type", category: "Foliage", badge: "FOL", color: Color32::from_rgb(76, 176, 86), action: MenuAction::CreateDataAsset("Foliage", "FT_FoliageType") },
         MenuItem { label: "Niagara System", category: "FX", badge: "NS", color: theme::UE5_ASSET_VFX, action: MenuAction::NiagaraSystem },
-        MenuItem { label: "Input Action", category: "Input", badge: "IA", color: Color32::from_rgb(82, 168, 232), action: MenuAction::CreateDataAsset("Input", "IA_Action") },
-        MenuItem { label: "Input Mapping Context", category: "Input", badge: "IMC", color: Color32::from_rgb(66, 148, 218), action: MenuAction::CreateDataAsset("Input", "IMC_Default") },
+        MenuItem { label: "Game Mode Base", category: "Gameplay", badge: "GM", color: Color32::from_rgb(210, 78, 78), action: MenuAction::BlueprintClass("GameModeBase") },
+        MenuItem { label: "Game Instance (Global)", category: "Gameplay", badge: "GI", color: Color32::from_rgb(46, 184, 168), action: MenuAction::BlueprintClass("GameInstance") },
+        MenuItem { label: "Game Instance Subsystem", category: "Gameplay", badge: "GIS", color: Color32::from_rgb(72, 162, 224), action: MenuAction::BlueprintClass("GameInstanceSubsystem") },
+        MenuItem { label: "Player Controller", category: "Gameplay", badge: "PC", color: theme::UE5_ASSET_BP, action: MenuAction::BlueprintClass("PlayerController") },
+        MenuItem { label: "AI Controller", category: "Artificial Intelligence", badge: "AIC", color: theme::UE5_ASSET_BP, action: MenuAction::BlueprintClass("AIController") },
         MenuItem { label: "Material", category: "Material", badge: "MAT", color: Color32::from_rgb(56, 186, 86), action: MenuAction::Material },
         MenuItem { label: "Material Instance", category: "Material", badge: "MI", color: Color32::from_rgb(42, 206, 118), action: MenuAction::MaterialInstance },
-        MenuItem { label: "Material Function", category: "Material", badge: "MF", color: Color32::from_rgb(62, 168, 138), action: MenuAction::CreateDataAsset("Materials", "MF_Function") },
-        MenuItem { label: "Media Player", category: "Media", badge: "MP", color: Color32::from_rgb(186, 96, 198), action: MenuAction::CreateDataAsset("Media", "MP_Player") },
-        MenuItem { label: "Dialogue Graph", category: "Miscellaneous", badge: "DLG", color: Color32::from_rgb(196, 152, 68), action: MenuAction::CreateDataAsset("Data", "DLG_Dialogue") },
-        MenuItem { label: "Customizable Object", category: "Mutable", badge: "CO", color: Color32::from_rgb(168, 128, 212), action: MenuAction::CreateDataAsset("Mutable", "CO_Character") },
-        MenuItem { label: "Paper Sprite", category: "Paper2D", badge: "SPR", color: Color32::from_rgb(82, 182, 214), action: MenuAction::CreateDataAsset("Paper2D", "SPR_Sprite") },
-        MenuItem { label: "Physical Material", category: "Physics", badge: "PM", color: Color32::from_rgb(206, 152, 68), action: MenuAction::CreateDataAsset("Physics", "PM_Surface") },
-        MenuItem { label: "PCG Graph", category: "Procedural", badge: "PCG", color: Color32::from_rgb(86, 196, 152), action: MenuAction::CreateDataAsset("Procedural", "PCG_Scatter") },
-        MenuItem { label: "Render Target", category: "Texture", badge: "RT", color: Color32::from_rgb(206, 72, 82), action: MenuAction::CreateDataAsset("Textures", "RT_RenderTarget") },
         MenuItem { label: "Widget Blueprint", category: "User Interface", badge: "WBP", color: Color32::from_rgb(208, 164, 48), action: MenuAction::WidgetBlueprint },
     ]
 }
