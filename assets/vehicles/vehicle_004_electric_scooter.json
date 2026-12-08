@@ -277,6 +277,7 @@
           0.0,
           0.0
         ],
+        "pivot_local": [0.0, -0.48, 0.0],
         "min_deg": 0.0,
         "max_deg": 78.0,
         "current_deg": 0.0,
@@ -419,6 +420,7 @@
           0.0,
           0.0
         ],
+        "pivot_local": [0.0, 0.065, 0.0],
         "min_deg": 0.0,
         "max_deg": 75.0,
         "current_deg": 0.0,

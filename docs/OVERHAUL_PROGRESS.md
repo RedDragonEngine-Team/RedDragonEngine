@@ -287,11 +287,12 @@ hinge and writes the current articulation state back to the vehicle component.
 Focused tests verify hydration and transform animation. Door clearance and
 visible quality still require an interactive PIE review.
 
-Reference automobile hinge pivots are now stored as local articulation data for
-the hood, trunk, four doors and two mirrors. The editor uses authored pivots and
-retains shape-based inference for legacy assets without the optional field. A
-backward-compatibility test and exact door/hood pivot assertions cover both
-paths; visual clearance remains unverified.
+The four checked-in vehicle prefabs now store local articulation pivots for all
+15 articulated parts. Sedan hood, trunk, doors and mirrors use explicit authored
+values; the other reference pivots are generated once during prefab creation.
+The editor uses saved pivots and retains shape-based inference for legacy assets
+without the optional field. Tests cover asset loading, backward compatibility
+and exact sedan door/hood values; visual clearance remains unverified.
 
 PIE also batches vertical raycasts for the active vehicle's wheel anchors,
 ignores its own collider, and applies measured per-wheel compression to city

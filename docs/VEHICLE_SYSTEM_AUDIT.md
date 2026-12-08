@@ -167,10 +167,11 @@ geometry. Interactive visual acceptance on Palermo terrain remains open.
   and speed reconciliation.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
   runtime articulation is currently wired only for the high-fidelity demo Sedan.
-  The reference automobile now authors local hinge pivots for its hood, trunk,
-  four doors and two mirrors; older serialized articulation data remains valid
-  and falls back to shape-based inference. Clearance against rendered meshes
-  still needs an interactive visual pass.
+  The four checked-in vehicle prefabs now persist finite local hinge pivots for
+  all 15 articulated parts. Sedan hood, trunk, doors and mirrors have explicit
+  values; remaining reference pivots are generated once from part geometry.
+  Older serialized data remains valid and receives a fallback pivot in tools.
+  Clearance against rendered meshes still needs an interactive visual pass.
 - Capture frame time, draw-call, triangle, VRAM and physics metrics for near,
   medium and distant vehicle LODs.
 - Extend the JSON asset workflow and presets when additional vehicle categories

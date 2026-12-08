@@ -133,6 +133,41 @@ impl PartArticulation {
     }
 }
 
+/// Gives legacy or procedurally authored parts a deterministic local hinge
+/// edge. Reference prefab builders persist this result into the articulation
+/// data; custom assets can instead author `pivot_local` directly.
+pub fn infer_vehicle_part_pivot(
+    category: VehiclePartCategory,
+    local_offset: [f32; 3],
+    dimensions: [f32; 3],
+    axis: [f32; 3],
+) -> [f32; 3] {
+    let axis_len = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
+    if !axis_len.is_finite() || axis_len <= f32::EPSILON {
+        return [0.0; 3];
+    }
+    let normalized = [axis[0] / axis_len, axis[1] / axis_len, axis[2] / axis_len];
+    let mut hinge_axis = None;
+    for i in 0..3 {
+        if normalized[i].abs() < 0.5
+            && hinge_axis.is_none_or(|current| dimensions[i] > dimensions[current])
+        {
+            hinge_axis = Some(i);
+        }
+    }
+    let Some(hinge_axis) = hinge_axis else {
+        return [0.0; 3];
+    };
+    let sign = match category {
+        VehiclePartCategory::Hood | VehiclePartCategory::FoldingStem => -1.0,
+        VehiclePartCategory::Mirror => local_offset[0].signum(),
+        _ => 1.0,
+    };
+    let mut pivot = [0.0; 3];
+    pivot[hinge_axis] = dimensions[hinge_axis].max(0.0) * 0.5 * sign;
+    pivot
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VehiclePartNode {
     pub id: String,
@@ -550,6 +585,12 @@ impl HighFidelityVehiclePrefab {
         detach_j: Option<f32>,
         int_lod: u8,
     ) -> VehiclePartNode {
+        let articulation = art.map(|mut articulation| {
+            if articulation.pivot_local.is_none() {
+                articulation.pivot_local = Some(infer_vehicle_part_pivot(cat, pos, dim, articulation.axis));
+            }
+            articulation
+        });
         VehiclePartNode {
             id: id.into(),
             parent_id: parent.map(Into::into),
@@ -561,7 +602,7 @@ impl HighFidelityVehiclePrefab {
             layered_composite: stack,
             damage: ProgressiveDamageState::new(mat, thick_m, MaterialSimLod::Destructible),
             collider_role: role,
-            articulation: art,
+            articulation,
             detach_energy_j: detach_j,
             attached: true,
             interior_lod_max: int_lod,
@@ -877,6 +918,25 @@ mod tests {
         let car = HighFidelityVehiclePrefab::build_reference_automobile();
         assert_eq!(car.parts.iter().find(|part| part.id == "door_front_left")
             .unwrap().articulation.as_ref().unwrap().pivot_local, Some([0.0, 0.0, 0.53]));
+    }
+
+    #[test]
+    fn checked_in_vehicle_assets_have_persisted_articulation_pivots() {
+        let assets_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/vehicles");
+        for file in [
+            "vehicle_001_automobile.json",
+            "vehicle_002_urban_bus.json",
+            "vehicle_003_motorcycle.json",
+            "vehicle_004_electric_scooter.json",
+        ] {
+            let prefab = HighFidelityVehiclePrefab::load_from_json(&assets_dir.join(file))
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
+            for part in prefab.parts.iter().filter(|part| part.articulation.is_some()) {
+                let pivot = part.articulation.as_ref().unwrap().pivot_local;
+                assert!(pivot.is_some_and(|pivot| pivot.iter().all(|coordinate| coordinate.is_finite())),
+                    "{file}: {} needs a finite, saved hinge pivot", part.id);
+            }
+        }
     }
 
     #[test]
