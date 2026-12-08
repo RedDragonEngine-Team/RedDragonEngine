@@ -19,6 +19,7 @@ mod class_settings;
 mod details;
 mod left_panels;
 mod toolbar;
+mod type_picker;
 
 use canvas::draw_bp_canvas;
 use details::draw_bp_details_panel;

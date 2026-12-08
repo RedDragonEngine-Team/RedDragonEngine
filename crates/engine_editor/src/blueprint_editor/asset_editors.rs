@@ -6,7 +6,7 @@
 //! 4. **Blueprint Function Library Editor** (`parent_class == "BlueprintFunctionLibrary"`): Clean 3-column UE5 layout
 //!    with Left `My Blueprint (Functions + Local Variables)`, Center Graph Canvas + `BLUEPRINT` watermark, Right `Details`.
 
-use super::{active_graph_mut, canvas::draw_bp_canvas, toolbar::draw_bp_toolbar, ActiveGraphTab, BlueprintEditorState, BpSelection};
+use super::{active_graph_mut, canvas::draw_bp_canvas, toolbar::draw_bp_toolbar, type_picker, ActiveGraphTab, BlueprintEditorState, BpSelection};
 use crate::blueprint_palette::{pin_color, pin_short_badge};
 use crate::theme;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
@@ -22,18 +22,6 @@ fn save_bp_to_disk(graph: &BlueprintGraph, ctx: &EngineContext) {
         let path = format!("blueprints/{}.bp.json", graph.name);
         let _ = std::fs::write(Path::new(&path), text);
         ctx.logger.info("Blueprint", format!("Saved {}", path));
-    }
-}
-
-fn pin_type_ue5_label(pt: PinType) -> &'static str {
-    match pt {
-        PinType::Bool => "Boolean",
-        PinType::Int => "Integer",
-        PinType::Float => "Float",
-        PinType::String => "String",
-        PinType::Vec3 => "Vector",
-        PinType::Exec => "Exec",
-        PinType::Any => "Wildcard",
     }
 }
 
@@ -75,11 +63,11 @@ fn draw_io_param_editor(
                     ui.colored_label(pin_color(*pt), "▬");
                     ui.add_sized([82.0, 18.0], egui::TextEdit::singleline(pname));
                     egui::ComboBox::from_id_salt(format!("{}_{}", id_salt, idx))
-                        .selected_text(pin_type_ue5_label(*pt))
-                        .width(68.0)
+                        .selected_text(pt.ue5_name())
+                        .width(92.0)
                         .show_ui(ui, |ui| {
-                            for cand in [PinType::Bool, PinType::Int, PinType::Float, PinType::String, PinType::Vec3] {
-                                ui.selectable_value(pt, cand, pin_type_ue5_label(cand));
+                            for &cand in PinType::core_types().iter().chain(PinType::reference_types()) {
+                                ui.selectable_value(pt, cand, cand.ue5_name());
                             }
                         });
                     if ui.small_button("🗑").clicked() {
@@ -321,26 +309,15 @@ pub(super) fn draw_struct_editor(
                                 ui.horizontal(|ui| {
                                     ui.add_sized([180.0, 20.0], egui::TextEdit::singleline(&mut vd.name));
                                     ui.add_space(12.0);
-                                    ui.colored_label(pin_color(vd.var_type), "▬");
-                                    egui::ComboBox::from_id_salt(format!("struct_var_type_{}", idx))
-                                        .selected_text(pin_type_ue5_label(vd.var_type))
-                                        .width(105.0)
-                                        .show_ui(ui, |ui| {
-                                            for pt in [
-                                                PinType::Bool,
-                                                PinType::Int,
-                                                PinType::Float,
-                                                PinType::String,
-                                                PinType::Vec3,
-                                            ] {
-                                                if ui
-                                                    .selectable_value(&mut vd.var_type, pt, pin_type_ue5_label(pt))
-                                                    .changed()
-                                                {
-                                                    vd.default_value = BlueprintVariable::new("", pt).default_value;
-                                                }
-                                            }
-                                        });
+                                    if type_picker::draw_ue5_type_picker(
+                                        ui,
+                                        format!("struct_var_type_{}", idx),
+                                        &mut vd.var_type,
+                                        &mut vd.subtype,
+                                        ctx,
+                                    ) {
+                                        vd.default_value = BlueprintVariable::default_value_for(vd.var_type);
+                                    }
                                     ui.add_space(10.0);
                                     if ui.small_button("🗑").on_hover_text("Elimina variabile").clicked() {
                                         remove_idx = Some(idx);
@@ -361,51 +338,7 @@ pub(super) fn draw_struct_editor(
                         ui.horizontal(|ui| {
                             ui.colored_label(pin_color(vd.var_type), format!("[{}]", pin_short_badge(vd.var_type)));
                             ui.add_sized([140.0, 20.0], egui::Label::new(&vd.name));
-                            match vd.var_type {
-                                PinType::Bool => {
-                                    let mut b = vd.default_value.as_bool().unwrap_or(false);
-                                    if ui.checkbox(&mut b, "").changed() {
-                                        vd.default_value = json!(b);
-                                    }
-                                }
-                                PinType::Int => {
-                                    let mut n = vd.default_value.as_i64().unwrap_or(0);
-                                    if ui.add(egui::DragValue::new(&mut n)).changed() {
-                                        vd.default_value = json!(n);
-                                    }
-                                }
-                                PinType::Float => {
-                                    let mut f = vd.default_value.as_f64().unwrap_or(0.0) as f32;
-                                    if ui.add(egui::DragValue::new(&mut f).speed(0.1)).changed() {
-                                        vd.default_value = json!(f);
-                                    }
-                                }
-                                PinType::String => {
-                                    let mut s = vd.default_value.as_str().unwrap_or("").to_string();
-                                    if ui.text_edit_singleline(&mut s).changed() {
-                                        vd.default_value = json!(s);
-                                    }
-                                }
-                                PinType::Vec3 => {
-                                    let mut arr = vd
-                                        .default_value
-                                        .as_array()
-                                        .map(|a| [
-                                            a.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-                                            a.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-                                            a.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
-                                        ])
-                                        .unwrap_or([0.0; 3]);
-                                    let mut changed = false;
-                                    changed |= ui.add(egui::DragValue::new(&mut arr[0]).speed(0.1).prefix("X:")).changed();
-                                    changed |= ui.add(egui::DragValue::new(&mut arr[1]).speed(0.1).prefix("Y:")).changed();
-                                    changed |= ui.add(egui::DragValue::new(&mut arr[2]).speed(0.1).prefix("Z:")).changed();
-                                    if changed {
-                                        vd.default_value = json!(arr);
-                                    }
-                                }
-                                _ => {}
-                            }
+                            type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                         });
                     }
                 });

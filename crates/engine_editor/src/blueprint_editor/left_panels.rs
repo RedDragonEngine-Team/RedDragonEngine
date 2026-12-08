@@ -469,21 +469,22 @@ pub(super) fn draw_bp_left_sidebar(
                         state.selection = BpSelection::Variable(name);
                     }
                     let mut toggle_eye: Option<String> = None;
-                    let vars_snap: Vec<(String, PinType, bool)> = graph
+                    let vars_snap: Vec<(String, PinType, String, bool)> = graph
                         .var_defs
                         .iter()
-                        .map(|v| (v.name.clone(), v.var_type, v.instance_editable))
+                        .map(|v| (v.name.clone(), v.var_type, v.display_type_label(), v.instance_editable))
                         .collect();
-                    for (vname, vtype, editable) in vars_snap {
+                    for (vname, vtype, vlabel, editable) in vars_snap {
                         if !q.is_empty() && !vname.to_lowercase().contains(&q) {
                             continue;
                         }
                         ui.horizontal(|ui| {
                             // UE5 colored type pill
                             let pc = pin_color(vtype);
-                            ui.colored_label(pc, egui::RichText::new(format!("▬ {}", pin_short_badge(vtype))).small().strong());
+                            ui.colored_label(pc, egui::RichText::new(format!("▬ {}", pin_short_badge(vtype))).small().strong())
+                                .on_hover_text(&vlabel);
                             let sel = state.selection == BpSelection::Variable(vname.clone());
-                            if ui.selectable_label(sel, &vname).clicked() {
+                            if ui.selectable_label(sel, &vname).on_hover_text(&vlabel).clicked() {
                                 state.selection = BpSelection::Variable(vname.clone());
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
