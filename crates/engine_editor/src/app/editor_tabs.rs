@@ -177,6 +177,7 @@ impl EditorApp {
                         });
                     });
                     ui.separator();
+                    self.bp_state.project_content_dir = self.current_project.content_dir();
                     let mut lib = self.blueprints.write();
                     if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
                         blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
@@ -251,6 +252,7 @@ impl EditorApp {
                                 .entry(wname.clone())
                                 .or_insert_with(|| Self::make_default_widget_graph(&wname));
                             self.widget_bp_state.allow_viewport = false;
+                            self.widget_bp_state.project_content_dir = self.current_project.content_dir();
                             blueprint_editor::draw_blueprint_editor(
                                 ui,
                                 wgraph,
