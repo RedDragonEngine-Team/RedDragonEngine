@@ -42,6 +42,8 @@ impl McpServer {
             "engine.assign_montage_animation" => Some(self.tool_assign_montage_animation(agent_id, args)),
             "engine.create_blend_space" => Some(self.tool_create_blend_space(agent_id, args)),
             "engine.list_animation_assets" => Some(self.tool_list_animation_assets(args)),
+            "engine.prerendered_list_zones" => Some(self.tool_prerendered_list_zones(args)),
+            "engine.prerendered_create_zone" => Some(self.tool_prerendered_create_zone(agent_id, args)),
             _ => None,
         }
     }
@@ -274,6 +276,57 @@ impl McpServer {
             "blend_spaces": blend_spaces
         }))
     }
+
+    fn tool_prerendered_list_zones(&self, args: &Value) -> anyhow::Result<Value> {
+        let dir = resolve_content_dir(args).parent().map(|p| p.join("Saved")).unwrap_or_else(|| PathBuf::from("Saved"));
+        let path = dir.join("prerendered_zones.json");
+        if let Ok(txt) = std::fs::read_to_string(&path) {
+            if let Ok(doc) = serde_json::from_str::<Value>(&txt) {
+                return Ok(json!({ "source": path.to_string_lossy(), "config": doc }));
+            }
+        }
+        Ok(json!({ "source": "default_preset", "zones_count": 3, "note": "No saved prerendered_zones.json yet; Victorian Library 3-camera preset active." }))
+    }
+
+    fn tool_prerendered_create_zone(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("cam_ai_01");
+        let title = args.get("display_title").and_then(|v| v.as_str()).unwrap_or("AI Fixed Camera Zone");
+        let plate = args.get("background_plate_path").and_then(|v| v.as_str()).unwrap_or("assets/prerendered/victorian_library/cam01_entry.png");
+        let fov = args.get("fov_degrees").and_then(|v| v.as_f64()).unwrap_or(44.0);
+        let dir = resolve_content_dir(args).parent().map(|p| p.join("Saved")).unwrap_or_else(|| PathBuf::from("Saved"));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("prerendered_zones.json");
+        let mut doc: Value = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| json!({ "enabled": true, "hysteresis_margin_m": 0.25, "preload_adjacent_plates": true, "zones": [] }));
+        let zone = json!({
+            "id": id,
+            "room_name": args.get("room_name").and_then(|v| v.as_str()).unwrap_or("Room"),
+            "display_title": title,
+            "priority": args.get("priority").and_then(|v| v.as_i64()).unwrap_or(10),
+            "trigger_min": args.get("trigger_min").cloned().unwrap_or_else(|| json!([-5.0, -1.0, -5.0])),
+            "trigger_max": args.get("trigger_max").cloned().unwrap_or_else(|| json!([5.0, 5.0, 5.0])),
+            "camera_pos": args.get("camera_pos").cloned().unwrap_or_else(|| json!([4.0, 3.0, 5.5])),
+            "camera_target": args.get("camera_target").cloned().unwrap_or_else(|| json!([0.0, 1.15, 0.0])),
+            "fov_degrees": fov,
+            "background_plate_path": plate,
+            "depth_mask_path": args.get("depth_mask_path").and_then(|v| v.as_str()),
+            "shadow_catcher_opacity": args.get("shadow_catcher_opacity").and_then(|v| v.as_f64()).unwrap_or(0.80),
+            "ambient_tint": [1.0, 0.94, 0.86],
+            "transition": "InstantCut",
+            "pan_mode": "StaticFixed",
+            "foreground_layers": [],
+            "dynamic_lights": []
+        });
+        if let Some(arr) = doc.get_mut("zones").and_then(|v| v.as_array_mut()) {
+            arr.push(zone.clone());
+        }
+        std::fs::write(&path, serde_json::to_string_pretty(&doc)?)?;
+        self.ctx.hooks.do_action("prerendered.zone_created", agent_id, &zone);
+        self.coordinator.record_activity(agent_id, "engine.prerendered_create_zone", format!("Created PreRendered Zone '{}'", id), &self.ctx);
+        Ok(json!({ "ok": true, "zone_id": id, "path": path.to_string_lossy(), "hook_fired": "prerendered.zone_created" }))
+    }
 }
 
 /// JSON Schema descriptors appended to the MCP tool manifest.
@@ -367,6 +420,34 @@ pub fn animation_tool_schemas() -> Vec<Value> {
             "name": "engine.list_animation_assets",
             "description": "List all Skeletal Meshes, Animation Blueprints, Anim Montages, and Blend Spaces in the active project.",
             "inputSchema": { "type": "object", "properties": { "project": { "type": "string" } } }
+        }),
+        json!({
+            "name": "engine.prerendered_list_zones",
+            "description": "List all configured Pre-Rendered Background fixed camera zones and settings for the active project.",
+            "inputSchema": { "type": "object", "properties": { "project": { "type": "string" } } }
+        }),
+        json!({
+            "name": "engine.prerendered_create_zone",
+            "description": "Create a new Pre-Rendered Background fixed camera zone (trigger AABB, camera pose, 2D plate, depth mask, shadow opacity) and fire prerendered.zone_created hook.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string" },
+                    "display_title": { "type": "string" },
+                    "room_name": { "type": "string" },
+                    "priority": { "type": "integer" },
+                    "trigger_min": { "type": "array", "items": { "type": "number" } },
+                    "trigger_max": { "type": "array", "items": { "type": "number" } },
+                    "camera_pos": { "type": "array", "items": { "type": "number" } },
+                    "camera_target": { "type": "array", "items": { "type": "number" } },
+                    "fov_degrees": { "type": "number" },
+                    "background_plate_path": { "type": "string" },
+                    "depth_mask_path": { "type": "string" },
+                    "shadow_catcher_opacity": { "type": "number" },
+                    "project": { "type": "string" }
+                },
+                "required": ["id"]
+            }
         }),
     ]
 }
