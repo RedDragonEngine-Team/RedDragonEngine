@@ -365,8 +365,29 @@ pub struct ActionRpgPieState {
     pub weapon_trail: Vec<WeaponTrailSample>,
     pub last_vfx_flash_s: f32,
     pub last_vfx_color: [f32; 3],
-    pub guitar_entity_id: Option<engine_core::world::EntityId>,
-    pub bat_entity_id: Option<engine_core::world::EntityId>,
+    pub equipped_item_entity_id: Option<engine_core::world::EntityId>,
+    pub equipped_item_def_id: Option<String>,
+    pub world_item_bindings: HashMap<engine_core::world::EntityId, String>,
+    pub cinematic_pose_clip: String,
+    pub tag_registry: engine_gameplay::foundation::GameplayTagRegistry,
+    pub attribute_schema: engine_gameplay::gas::AttributeSchemaAsset,
+    pub universal_abilities: Vec<engine_gameplay::universal_gas::UniversalAbilityAsset>,
+    pub item_catalog: engine_gameplay::items_inventory::ProjectItemCatalog,
+    pub item_defs: HashMap<String, engine_gameplay::items_inventory::ItemDefinition>,
+    pub player_combatant: engine_gameplay::unified_combat::UniversalCombatant,
+    pub player_inventory: engine_gameplay::items_inventory::InventoryContainer,
+    pub player_equipment: engine_gameplay::items_inventory::EquipmentComponent,
+    pub player_skill_tree: engine_gameplay::items_inventory::SkillTree,
+    pub player_progression: engine_gameplay::factions_progression::ProgressionTracker,
+    pub projectile_pool: engine_gameplay::unified_combat::ProjectilePool,
+    pub interaction_system: engine_gameplay::interaction::InteractionSystem,
+    pub factions: engine_gameplay::factions_progression::FactionRegistry,
+    pub mission_director: engine_gameplay::factions_progression::MissionAndMatchDirector,
+    pub event_tracer: engine_gameplay::validator_refs::GameplayEventTracer,
+    pub npc_archetype_specs: Vec<(String, f32, f32, f32, Vec<String>)>,
+    pub debug_draw_hitboxes: bool,
+    pub debug_draw_actor_states: bool,
+    pub active_swept_capsule_viz: Option<(Vec3, Vec3, f32)>,
     pub combat_ctrl: engine_gameplay::advanced_combat::CombatController,
     pub unarmed_combo: engine_gameplay::advanced_combat::ComboGraphAsset,
     pub weapon_combo: engine_gameplay::advanced_combat::ComboGraphAsset,
@@ -406,6 +427,15 @@ struct PendingAbility {
 
 impl Default for ActionRpgPieState {
     fn default() -> Self {
+        let mut tag_registry = engine_gameplay::foundation::GameplayTagRegistry::preset_common_gameplay_tags();
+        let attribute_schema = engine_gameplay::gas::AttributeSchemaAsset::standard_universal_template();
+        let player_combatant = engine_gameplay::unified_combat::UniversalCombatant::new(
+            1,
+            "Player",
+            "PlayerFaction",
+            1,
+            &mut tag_registry,
+        );
         Self {
             enabled: false,
             // Resolve the controlled actor through its generic Player tag in PIE.
@@ -464,8 +494,42 @@ impl Default for ActionRpgPieState {
             weapon_trail: Vec::with_capacity(64),
             last_vfx_flash_s: 0.0,
             last_vfx_color: [0.65, 0.16, 1.0],
-            guitar_entity_id: None,
-            bat_entity_id: None,
+            equipped_item_entity_id: None,
+            equipped_item_def_id: None,
+            world_item_bindings: HashMap::new(),
+            cinematic_pose_clip: String::new(),
+            tag_registry,
+            attribute_schema,
+            universal_abilities: Vec::new(),
+            item_catalog: engine_gameplay::items_inventory::ProjectItemCatalog {
+                schema_version: 1,
+                equipment_slots: engine_gameplay::items_inventory::ProjectItemCatalog::default_slots(),
+                items: Vec::new(),
+                world_placements: Vec::new(),
+            },
+            item_defs: HashMap::new(),
+            player_combatant,
+            player_inventory: engine_gameplay::items_inventory::InventoryContainer::new(
+                "player_inventory",
+                engine_gameplay::items_inventory::InventoryPolicy::Combined {
+                    max_slots: 32,
+                    max_weight_kg: 120.0,
+                },
+            ),
+            player_equipment: engine_gameplay::items_inventory::EquipmentComponent::with_slots(
+                engine_gameplay::items_inventory::ProjectItemCatalog::default_slots(),
+            ),
+            player_skill_tree: engine_gameplay::items_inventory::SkillTree::default(),
+            player_progression: engine_gameplay::factions_progression::ProgressionTracker::default(),
+            projectile_pool: engine_gameplay::unified_combat::ProjectilePool::with_capacity(256),
+            interaction_system: engine_gameplay::interaction::InteractionSystem::new(8.0),
+            factions: engine_gameplay::factions_progression::FactionRegistry::default(),
+            mission_director: engine_gameplay::factions_progression::MissionAndMatchDirector::default(),
+            event_tracer: engine_gameplay::validator_refs::GameplayEventTracer::with_capacity(256),
+            npc_archetype_specs: Vec::new(),
+            debug_draw_hitboxes: false,
+            debug_draw_actor_states: false,
+            active_swept_capsule_viz: None,
             combat_ctrl: engine_gameplay::advanced_combat::CombatController::new(1),
             unarmed_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler(),
             weapon_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_heavy_weapon(),
@@ -638,10 +702,12 @@ impl ActionRpgPieState {
     pub fn reset_pickup_session(&mut self) {
         let entity_uid = self.combat_ctrl.entity_uid;
         self.combat_ctrl = engine_gameplay::advanced_combat::CombatController::new(entity_uid);
-        self.guitar_entity_id = None;
+        self.equipped_item_entity_id = None;
+        self.equipped_item_def_id = None;
         self.weapon_equipped = false;
         self.melee = MeleeComboState::default();
         self.weapon_trail.clear();
+        self.active_swept_capsule_viz = None;
         self.active_prompt = None;
         self.active_prompt_entity = None;
         self.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
@@ -732,11 +798,54 @@ impl ActionRpgPieState {
         if let Ok(txt) = std::fs::read_to_string(&ab_path) {
             if let Ok(list) = serde_json::from_str::<Vec<AttackData>>(&txt) {
                 if !list.is_empty() {
+                    for atk in &list {
+                        let uab = engine_gameplay::universal_gas::UniversalAbilityAsset::from_legacy_attack_data(atk);
+                        self.universal_abilities.push(uab);
+                    }
                     self.abilities = list;
                     self.enabled = true;
                     self.project_title = project_name.to_string();
                 }
             }
+        }
+        let uab_path = data_dir.join("abilities_universal.json");
+        if let Ok(txt) = std::fs::read_to_string(&uab_path) {
+            if let Ok(list) = serde_json::from_str::<Vec<engine_gameplay::universal_gas::UniversalAbilityAsset>>(&txt) {
+                for uab in list {
+                    self.universal_abilities.retain(|a| a.id != uab.id);
+                    self.universal_abilities.push(uab);
+                }
+                if !self.universal_abilities.is_empty() {
+                    self.enabled = true;
+                    self.project_title = project_name.to_string();
+                }
+            }
+        }
+        let attr_path = data_dir.join("attributes.json");
+        if let Ok(txt) = std::fs::read_to_string(&attr_path) {
+            if let Ok(schema) = serde_json::from_str::<engine_gameplay::gas::AttributeSchemaAsset>(&txt) {
+                if let Ok(built) = schema.build_attribute_set() {
+                    self.player_combatant.attributes = built;
+                }
+                self.attribute_schema = schema;
+            }
+        }
+        for uab in self.universal_abilities.clone() {
+            self.player_combatant.grant_ability(uab, &mut self.tag_registry);
+        }
+        let items_path = data_dir.join("items.json");
+        if let Ok(catalog) = engine_gameplay::items_inventory::ProjectItemCatalog::load_from_file(&items_path) {
+            if !catalog.equipment_slots.is_empty() {
+                self.player_equipment = engine_gameplay::items_inventory::EquipmentComponent::with_slots(
+                    catalog.equipment_slots.clone(),
+                );
+            }
+            self.item_defs = catalog.into_definition_map();
+            self.item_catalog = catalog;
+        }
+        let factions_path = data_dir.join("factions.json");
+        if let Ok(freg) = engine_gameplay::factions_progression::FactionRegistry::load_from_file(&factions_path) {
+            self.factions = freg;
         }
         let vfx_bind_path = data_dir.join("vfx_bindings.json");
         if let Ok(txt) = std::fs::read_to_string(&vfx_bind_path) {
@@ -747,7 +856,16 @@ impl ActionRpgPieState {
         let protag_path = data_dir.join("protagonist.json");
         if let Ok(txt) = std::fs::read_to_string(&protag_path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
-                if let Some(n) = v["name"].as_str() { self.protagonist_name = n.into(); }
+                if let Some(n) = v["name"].as_str() {
+                    self.protagonist_name = n.into();
+                    self.player_combatant.display_name = n.into();
+                }
+                if let Some(fac) = v["faction"].as_str() {
+                    self.player_combatant.faction_id = fac.into();
+                }
+                if let Some(cc) = v["cinematic_clip"].as_str() {
+                    self.cinematic_pose_clip = cc.into();
+                }
                 if let Some(sub) = v["subtitle"].as_str() { self.protagonist_subtitle = sub.into(); }
                 if let Some(mt) = v["minimap_title"].as_str() { self.minimap_title = mt.into(); }
                 if let Some(ms) = v["minimap_subtitle"].as_str() { self.minimap_subtitle = ms.into(); }
@@ -775,14 +893,39 @@ impl ActionRpgPieState {
                 }
                 if let Some(max_hp) = v["starting_progression"]["max_hp"].as_f64() {
                     self.progression.max_hp = max_hp as f32;
+                    self.player_combatant.attributes.set_base("MaxHealth", max_hp as f32);
+                    self.player_combatant.attributes.set_base("Health", max_hp as f32);
                 }
             }
         }
         if let Ok(entries) = std::fs::read_dir(&data_dir) {
             for e in entries.flatten() {
                 let fname = e.file_name().to_string_lossy().to_string();
-                if fname.starts_with("quest_") && fname.ends_with(".json") {
+                if fname.starts_with("enemies_") && fname.ends_with(".json") {
                     if let Ok(txt) = std::fs::read_to_string(e.path()) {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
+                            if let Some(arr) = v["archetypes"].as_array() {
+                                for arch in arr {
+                                    let aname = arch["name"].as_str().unwrap_or("Enemy").to_string();
+                                    let ahp = arch["hp"].as_f64().unwrap_or(85.0) as f32;
+                                    let aspd = arch["speed"].as_f64().unwrap_or(4.2) as f32;
+                                    let admg = arch["damage"].as_f64().unwrap_or(12.0) as f32;
+                                    let gabs: Vec<String> = arch["granted_abilities"]
+                                        .as_array()
+                                        .map(|a| {
+                                            a.iter()
+                                                .filter_map(|s| s.as_str().map(String::from))
+                                                .collect()
+                                        })
+                                        .unwrap_or_default();
+                                    self.npc_archetype_specs.push((aname, ahp, aspd, admg, gabs));
+                                }
+                            }
+                        }
+                    }
+                } else if fname.starts_with("quest_") && fname.ends_with(".json") {
+                    if let Ok(txt) = std::fs::read_to_string(e.path()) {
+                        let _ = self.mission_director.load_legacy_quest_json(&txt);
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
                             self.quest_title = v["title"].as_str().unwrap_or("Missione Attiva").into();
                             self.quest_objective = v["objectives"][0]["desc"]
@@ -791,7 +934,6 @@ impl ActionRpgPieState {
                                 .into();
                         }
                     }
-                    break;
                 }
             }
         }
@@ -1940,6 +2082,90 @@ impl ActionRpgPieState {
                 .unwrap_or(&self.radial_menu.title);
             painter.text(rc, egui::Align2::CENTER_CENTER, center_lbl, egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
         }
+
+        // 12. 3D VIEWPORT HITBOX / HURTBOX / PROJECTILE & LIVE STATE/TAG DEBUG VISUALIZER (§8)
+        if self.debug_draw_hitboxes {
+            let draw_wire_sphere = |center: Vec3, radius_m: f32, color: egui::Color32, lbl: Option<&str>| {
+                if let Some(sp) = project_world_to_viewport(center, camera, vp) {
+                    let edge = project_world_to_viewport(center + Vec3::Y * radius_m, camera, vp)
+                        .map(|ep| (ep - sp).length().clamp(4.0, 140.0))
+                        .unwrap_or(14.0);
+                    painter.circle_stroke(sp, edge, egui::Stroke::new(1.6_f32, color));
+                    if let Some(txt) = lbl {
+                        painter.text(sp - egui::vec2(0.0, edge + 6.0), egui::Align2::CENTER_BOTTOM, txt, egui::FontId::monospace(8.5), color);
+                    }
+                }
+            };
+            // Player humanoid hurtboxes
+            for hb in engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(1, player_pos) {
+                let col = match hb.zone {
+                    engine_gameplay::advanced_combat::HurtboxZone::Head => MetalAnimePalette::GOLD,
+                    engine_gameplay::advanced_combat::HurtboxZone::Torso => egui::Color32::from_rgb(70, 235, 130),
+                    engine_gameplay::advanced_combat::HurtboxZone::Legs => MetalAnimePalette::CYAN,
+                };
+                draw_wire_sphere(hb.center, hb.radius, col, None);
+            }
+            // Enemy humanoid hurtboxes
+            for (eid, _, epos, _, _, alive) in enemies {
+                if !*alive { continue; }
+                for hb in engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(*eid, *epos) {
+                    let col = match hb.zone {
+                        engine_gameplay::advanced_combat::HurtboxZone::Head => MetalAnimePalette::GOLD,
+                        engine_gameplay::advanced_combat::HurtboxZone::Torso => egui::Color32::from_rgb(80, 220, 120),
+                        engine_gameplay::advanced_combat::HurtboxZone::Legs => MetalAnimePalette::CYAN,
+                    };
+                    draw_wire_sphere(hb.center, hb.radius, col, None);
+                }
+            }
+            // Active swept melee capsule
+            if let Some((b, t, rad)) = self.active_swept_capsule_viz {
+                draw_wire_sphere(b, rad, MetalAnimePalette::CRIMSON, Some("HITBOX"));
+                draw_wire_sphere(t, rad, MetalAnimePalette::CRIMSON, None);
+                if let (Some(sb), Some(st)) = (project_world_to_viewport(b, camera, vp), project_world_to_viewport(t, camera, vp)) {
+                    painter.line_segment([sb, st], egui::Stroke::new(2.4_f32, MetalAnimePalette::CRIMSON));
+                }
+            }
+            // Active pooled projectiles
+            for p in &self.projectile_pool.slots {
+                if p.active {
+                    draw_wire_sphere(p.position, p.radius_m.max(0.18), egui::Color32::from_rgb(255, 155, 40), Some("PROJ"));
+                }
+            }
+        }
+        if self.debug_draw_actor_states {
+            if let Some(sp) = project_world_to_viewport(player_pos + Vec3::Y * 2.15, camera, vp) {
+                let active_ab = self
+                    .player_combatant
+                    .abilities
+                    .active_instances
+                    .first()
+                    .map(|a| format!("{} ({:?})", a.ability_id, a.state))
+                    .or_else(|| self.combat_ctrl.active_node_id.clone())
+                    .unwrap_or_else(|| "Idle".into());
+                let badge = format!(
+                    "[{:?}] {} | HP {:.0}/{:.0} | ST {:.0} | EN {:.0}",
+                    self.combat_ctrl.life_state,
+                    active_ab,
+                    player_hp,
+                    self.player_combatant.max_health(),
+                    self.combat_ctrl.stamina,
+                    self.progression.energy
+                );
+                painter.text(sp, egui::Align2::CENTER_BOTTOM, badge, egui::FontId::monospace(9.5), MetalAnimePalette::CYAN);
+            }
+            for (_, ename, epos, ehp, emax, alive) in enemies {
+                if !*alive { continue; }
+                if let Some(sp) = project_world_to_viewport(*epos + Vec3::Y * 2.05, camera, vp) {
+                    painter.text(
+                        sp,
+                        egui::Align2::CENTER_BOTTOM,
+                        format!("{} [{:.0}/{:.0}]", ename, ehp, emax),
+                        egui::FontId::monospace(9.0),
+                        MetalAnimePalette::GOLD,
+                    );
+                }
+            }
+        }
     }
 
     fn draw_full_world_map(
@@ -2295,13 +2521,13 @@ mod combo_project_tests {
         let mut state = ActionRpgPieState::default();
         let entry = state.unarmed_combo.entry_light.clone();
         state.unarmed_combo.nodes.get_mut(&entry).unwrap().animation_clip = "AuthoredClip".into();
-        state.guitar_entity_id = Some(engine_core::world::EntityId::new_v4());
+        state.equipped_item_entity_id = Some(engine_core::world::EntityId::new_v4());
         state.weapon_equipped = true;
         state.combat_ctrl.weapon_in_inventory = Some(engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat());
         state.combat_ctrl.weapon_drawn_in_hand = true;
         assert!(state.edge_trigger(6, true));
         state.reset_pickup_session();
-        assert!(state.guitar_entity_id.is_none());
+        assert!(state.equipped_item_entity_id.is_none());
         assert!(state.combat_ctrl.weapon_in_inventory.is_none());
         assert!(!state.weapon_equipped);
         assert!(state.edge_trigger(6, true));

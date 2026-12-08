@@ -238,7 +238,16 @@ impl EditorApp {
                 player_cam_distance: self.player_ctrl.cam_distance,
                 remake_inventory: self.remake_inventory.clone(),
             });
-            self.player_hp = 100.0;
+            let initial_max_hp = if self.action_rpg.enabled {
+                self.action_rpg.player_combatant.max_health()
+            } else {
+                100.0
+            };
+            self.player_hp = initial_max_hp;
+            self.action_rpg
+                .player_combatant
+                .attributes
+                .set_base("Health", initial_max_hp);
             self.horror_ammo = 12;
             self.shoot_anim_timer = 0.0;
             self.muzzle_flash_timer = 0.0;
@@ -314,7 +323,7 @@ impl EditorApp {
             *self.ctx.world.write() = snap.world;
             {
                 let w = self.ctx.world.read();
-                if let Some(held) = self.action_rpg.guitar_entity_id {
+                if let Some(held) = self.action_rpg.equipped_item_entity_id {
                     if w.get(held).is_none() {
                         self.physics.remove_body(held);
                     }
@@ -351,7 +360,16 @@ impl EditorApp {
             z.reset_for_editor(&self.ctx, self.renderer.as_mut());
         }
 
-        self.player_hp = 100.0;
+        let restored_max_hp = if self.action_rpg.enabled {
+            self.action_rpg.player_combatant.max_health()
+        } else {
+            100.0
+        };
+        self.player_hp = restored_max_hp;
+        self.action_rpg
+            .player_combatant
+            .attributes
+            .set_base("Health", restored_max_hp);
         self.horror_ammo = 12;
         self.shoot_anim_timer = 0.0;
         self.muzzle_flash_timer = 0.0;

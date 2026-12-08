@@ -456,6 +456,46 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("particles", "Particles", Int),
             ],
         ),
+        GasGetAttribute { .. } => (
+            vec![PinDef::new("entity", "Actor", String)],
+            vec![PinDef::new("value", "Value", Float)],
+        ),
+        GasSetAttributeBase { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("value", "Value", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        GasActivateAbility { .. } => (
+            vec![PinDef::new("exec_in", "In", Exec)],
+            vec![
+                PinDef::new("exec_out", "Out", Exec),
+                PinDef::new("activated", "Activated", Bool),
+            ],
+        ),
+        GasApplyEffect { .. } => (
+            vec![
+                PinDef::new("exec_in", "In", Exec),
+                PinDef::new("magnitude", "Magnitude", Float),
+            ],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        GasAddGameplayTag { .. }
+        | GasRemoveGameplayTag { .. }
+        | InventoryGiveItem { .. }
+        | InventoryEquipItem { .. }
+        | InteractionTrigger { .. } => (
+            vec![PinDef::new("exec_in", "In", Exec)],
+            vec![PinDef::new("exec_out", "Out", Exec)],
+        ),
+        FactionGetAttitude { .. } => (
+            vec![],
+            vec![
+                PinDef::new("attitude", "Attitude", String),
+                PinDef::new("is_hostile", "Is Hostile", Bool),
+            ],
+        ),
         _ => (
             vec![PinDef::new("exec_in", "In", Exec)],
             vec![PinDef::new("exec_out", "Out", Exec)],

@@ -8,10 +8,12 @@ mod bench_bp;
 mod bench_camera;
 mod bench_collision;
 mod bench_env;
+mod bench_gameplay;
 mod bench_physics;
 mod bench_ui;
 mod bench_vfx;
 mod project_scaffold;
+mod validate_gameplay;
 mod validate_projects;
 
 use clap::{Parser, Subcommand};
@@ -229,6 +231,11 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Run repeatable Release Universal Gameplay Framework benchmarks (Attributes, Tags/Effects, GAS+Combat, Spatial Interactions, Inventory).
+    BenchGameplay {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Build a native RedDragonEngine project on disk from a data-driven ProjectBuildSpec JSON.
     BuildProject {
         #[arg(long)]
@@ -256,6 +263,11 @@ enum Commands {
     },
     /// Create, simulate, reload, and export-verify all 7 independent genre validation projects + on-disk user projects (§9).
     ValidateProjects {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run full Universal Gameplay Framework validation across user projects (all 11 §10 scenarios) + independent SciFiTacticalArena showcase.
+    ValidateGameplay {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -682,6 +694,9 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchArch { out } => {
             bench_arch::run_architecture_benchmarks(out.as_deref())?;
         }
+        Commands::BenchGameplay { out } => {
+            bench_gameplay::run_gameplay_benchmarks(out.as_deref())?;
+        }
         Commands::BuildProject { spec } => {
             project_scaffold::build_project_from_spec(&spec)?;
         }
@@ -699,6 +714,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidateProjects { out } => {
             validate_projects::run_independent_projects_validation(out.as_deref())?;
+        }
+        Commands::ValidateGameplay { out } => {
+            validate_gameplay::run_gameplay_validation(out.as_deref())?;
         }
     }
     Ok(())

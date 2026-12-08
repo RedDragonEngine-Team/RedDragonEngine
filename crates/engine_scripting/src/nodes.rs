@@ -454,6 +454,18 @@ pub enum BlueprintNodeKind {
     EventOnVfxFinished { tag_filter: String },
     EventOnVfxCollision { tag_filter: String },
     EventOnVfxEvent { event_name: String },
+
+    // Universal Gameplay Framework Blueprint API (§1–§8)
+    GasGetAttribute { entity_name: String, attribute_id: String },
+    GasSetAttributeBase { entity_name: String, attribute_id: String, value: f32 },
+    GasActivateAbility { entity_name: String, ability_id: String },
+    GasApplyEffect { entity_name: String, effect_id: String, magnitude: f32, duration_s: f32 },
+    GasAddGameplayTag { entity_name: String, tag: String },
+    GasRemoveGameplayTag { entity_name: String, tag: String },
+    InventoryGiveItem { entity_name: String, item_id: String, quantity: u32 },
+    InventoryEquipItem { entity_name: String, item_id: String, slot: String },
+    InteractionTrigger { actor_name: String, target_name: String, action_id: String },
+    FactionGetAttitude { faction_a: String, faction_b: String },
 }
 
 impl BlueprintNodeKind {

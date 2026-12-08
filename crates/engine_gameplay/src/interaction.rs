@@ -325,10 +325,32 @@ pub struct InteractionPersistenceDelta {
 // 4. SPATIAL HASH GRID & UNIVERSAL INTERACTION SYSTEM (§4–§7, §26–§30)
 // ============================================================================
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct InteractionAccessibilityConfig {
+    /// Converts timed `Hold` interactions into instant single-press actions.
+    pub auto_complete_holds: bool,
+    /// Converts `RepeatedPress` interactions into single-press actions.
+    pub single_press_replaces_mash: bool,
+    pub high_contrast_prompts: bool,
+    pub prompt_ui_scale: f32,
+}
+
+impl Default for InteractionAccessibilityConfig {
+    fn default() -> Self {
+        Self {
+            auto_complete_holds: false,
+            single_press_replaces_mash: false,
+            high_contrast_prompts: false,
+            prompt_ui_scale: 1.0,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct InteractionSystem {
     pub cell_size_m: f32,
     pub authority: AuthorityMode,
+    pub accessibility: InteractionAccessibilityConfig,
     pub targets: HashMap<ActorId, InteractableComponent>,
     spatial_cells: HashMap<IVec3, Vec<ActorId>>,
     pub active: HashMap<InteractionNetId, ActiveInteraction>,
@@ -346,6 +368,7 @@ impl Default for InteractionSystem {
         Self {
             cell_size_m: 8.0,
             authority: AuthorityMode::LocalSinglePlayer,
+            accessibility: InteractionAccessibilityConfig::default(),
             targets: HashMap::new(),
             spatial_cells: HashMap::new(),
             active: HashMap::new(),
@@ -644,16 +667,35 @@ impl InteractionSystem {
 
         let net_id = self.next_net_id;
         self.next_net_id += 1;
+        let effective_duration = match def.input_mode {
+            InteractionInputMode::Hold { duration_ms } => {
+                if self.accessibility.auto_complete_holds {
+                    0.0
+                } else if def.duration_s > 0.0 {
+                    def.duration_s
+                } else {
+                    duration_ms as f32 / 1000.0
+                }
+            }
+            InteractionInputMode::RepeatedPress { .. } if self.accessibility.single_press_replaces_mash => 0.0,
+            _ => def.duration_s.max(0.0),
+        };
+        let initial_state = match def.input_mode {
+            InteractionInputMode::Cooperative { min_participants } if min_participants > 1 => {
+                InteractionState::Waiting
+            }
+            _ => InteractionState::Executing,
+        };
         let act = ActiveInteraction {
             net_id,
             source_id: ctx.source_id,
             target_id,
             action_id: def.action_id.clone(),
             slot_id,
-            state: InteractionState::Executing,
+            state: initial_state,
             elapsed_s: 0.0,
-            duration_s: def.duration_s.max(0.0),
-            timeout_s: (def.duration_s + 5.0).max(5.0),
+            duration_s: effective_duration,
+            timeout_s: (effective_duration + 8.0).max(8.0),
             participants: vec![ctx.source_id],
         };
         self.active.insert(net_id, act);
@@ -681,6 +723,94 @@ impl InteractionSystem {
         true
     }
 
+    /// Allows a second (or Nth) cooperative participant (Player or NPC ally) to join a `Waiting` cooperative interaction (`§6`).
+    pub fn join_cooperative_interaction(
+        &mut self,
+        target_id: ActorId,
+        helper_actor_id: ActorId,
+    ) -> Result<InteractionNetId, String> {
+        let min_req = self
+            .targets
+            .get(&target_id)
+            .and_then(|t| {
+                t.actions.iter().find_map(|a| match a.input_mode {
+                    InteractionInputMode::Cooperative { min_participants } => {
+                        Some(min_participants.max(1) as usize)
+                    }
+                    _ => None,
+                })
+            })
+            .unwrap_or(2);
+
+        for (&nid, act) in &mut self.active {
+            if act.target_id == target_id {
+                if !act.participants.contains(&helper_actor_id) {
+                    act.participants.push(helper_actor_id);
+                }
+                if act.participants.len() >= min_req && act.state == InteractionState::Waiting {
+                    act.state = InteractionState::Executing;
+                    act.elapsed_s = 0.0;
+                }
+                return Ok(nid);
+            }
+        }
+        Err(format!(
+            "No active cooperative interaction waiting on target {}",
+            target_id
+        ))
+    }
+
+    /// Interrupts all active interactions initiated by `actor_id` (e.g. on taking damage, movement, or releasing Hold input).
+    pub fn interrupt_actor_interactions(
+        &mut self,
+        actor_id: ActorId,
+        reason: impl Into<String>,
+    ) -> usize {
+        let reason_str = reason.into();
+        let ids: Vec<InteractionNetId> = self
+            .active
+            .values()
+            .filter(|a| a.source_id == actor_id || a.participants.contains(&actor_id))
+            .map(|a| a.net_id)
+            .collect();
+        let count = ids.len();
+        for nid in ids {
+            if let Some(act) = self.active.remove(&nid) {
+                if let Some(sid) = act.slot_id {
+                    self.release_slot(act.target_id, sid, act.source_id);
+                }
+                self.events.push(InteractionEvent::Interrupted {
+                    net_id: nid,
+                    source_id: act.source_id,
+                    target_id: act.target_id,
+                    reason: reason_str.clone(),
+                });
+            }
+        }
+        self.diagnostics.active_interactions = self.active.len();
+        count
+    }
+
+    /// Returns normalized progress `[0.0, 1.0]` of an actor's currently executing timed interaction for UI prompts (`§6`).
+    pub fn active_progress_for_actor(
+        &self,
+        actor_id: ActorId,
+    ) -> Option<(InteractionNetId, ActorId, String, f32)> {
+        self.active
+            .values()
+            .find(|a| a.source_id == actor_id)
+            .map(|a| {
+                let prog = if a.state == InteractionState::Waiting {
+                    0.0
+                } else if a.duration_s <= 1e-4 {
+                    1.0
+                } else {
+                    (a.elapsed_s / a.duration_s).clamp(0.0, 1.0)
+                };
+                (a.net_id, a.target_id, a.action_id.clone(), prog)
+            })
+    }
+
     /// Ticks ONLY active interactions (O(active), NEVER O(registered_targets)! §29).
     pub fn tick_active(&mut self, dt_s: f32) -> usize {
         self.sim_time_s += dt_s.max(0.0) as f64;
@@ -689,7 +819,11 @@ impl InteractionSystem {
 
         for (&nid, act) in &mut self.active {
             act.elapsed_s += dt_s.max(0.0);
-            if act.elapsed_s >= act.duration_s {
+            if act.state == InteractionState::Waiting {
+                if act.elapsed_s >= act.timeout_s {
+                    timed_out.push(nid);
+                }
+            } else if act.elapsed_s >= act.duration_s {
                 completed.push(nid);
             } else if act.elapsed_s >= act.timeout_s {
                 timed_out.push(nid);
@@ -870,5 +1004,61 @@ mod spatial_tests {
         assert_eq!(system.detect_best_candidate(&ctx, f32::MAX, 0.0).unwrap().target_id, 3);
         assert!(system.detect_best_candidate(&ctx, f32::INFINITY, 0.0).is_none());
         assert!(matches!(system.events.last(), Some(InteractionEvent::FocusChanged { source_id: 1, target_id: None })));
+    }
+
+    #[test]
+    fn cooperative_timed_hold_interruption_and_accessibility_auto_complete() {
+        let mut system = InteractionSystem::new(4.0);
+        let mut heavy_gate = InteractableComponent::new(50, "CoopGate", Vec3::new(1.0, 0.0, 0.0), 3.0);
+        heavy_gate.actions.push(InteractionDefinition {
+            action_id: "lift_gate".into(),
+            display_label: "Lift Heavy Gate".into(),
+            input_mode: InteractionInputMode::Cooperative { min_participants: 2 },
+            priority: 10,
+            visibility_condition: InteractionCondition::Always,
+            availability_condition: InteractionCondition::Always,
+            duration_s: 1.0,
+            cooldown_s: 0.0,
+            audio_event: None,
+            vfx_event: None,
+            animation_tag: None,
+        });
+        heavy_gate.actions.push(InteractionDefinition {
+            action_id: "pry_panel".into(),
+            display_label: "Hold to Pry".into(),
+            input_mode: InteractionInputMode::Hold { duration_ms: 1200 },
+            priority: 5,
+            visibility_condition: InteractionCondition::Always,
+            availability_condition: InteractionCondition::Always,
+            duration_s: 1.2,
+            cooldown_s: 0.0,
+            audio_event: None,
+            vfx_event: None,
+            animation_tag: None,
+        });
+        system.register_target(heavy_gate);
+
+        let p1 = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        let nid = system.start_interaction(&p1, 50, "lift_gate", None).unwrap();
+        assert_eq!(system.active[&nid].state, InteractionState::Waiting);
+        assert_eq!(system.tick_active(0.6), 0, "Cooperative gate must wait for 2nd participant");
+
+        // Ally NPC (id=2) joins -> transitions to Executing and completes after 1.0s!
+        system.join_cooperative_interaction(50, 2).unwrap();
+        assert_eq!(system.active[&nid].state, InteractionState::Executing);
+        assert_eq!(system.tick_active(1.05), 1);
+
+        // Timed hold interrupted mid-progress by damage
+        let _hold_id = system.start_interaction(&p1, 50, "pry_panel", None).unwrap();
+        system.tick_active(0.4);
+        let (_, _, _, prog) = system.active_progress_for_actor(1).unwrap();
+        assert!(prog > 0.25 && prog < 0.5);
+        assert_eq!(system.interrupt_actor_interactions(1, "Damaged"), 1);
+        assert!(system.active_progress_for_actor(1).is_none());
+
+        // Accessibility auto-complete turns Hold into immediate completion
+        system.accessibility.auto_complete_holds = true;
+        let _acc_id = system.start_interaction(&p1, 50, "pry_panel", None).unwrap();
+        assert_eq!(system.tick_active(0.01), 1);
     }
 }
