@@ -590,13 +590,23 @@ impl EditorApp {
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
                             // Load unified full-city 2D vector cartography + sync active 3D streamed buildings!
-                            let origin_wgs84 = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
+                            let gis_cfg_val = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
                                 .ok()
-                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+                            let origin_wgs84 = gis_cfg_val
+                                .as_ref()
                                 .and_then(|v| Some([v["origin_wgs84"][0].as_f64()?, v["origin_wgs84"][1].as_f64()?]))
-                                .unwrap_or([38.12195, 13.34245]);
+                                .unwrap_or([0.0, 0.0]);
+                            let city_name = gis_cfg_val
+                                .as_ref()
+                                .and_then(|v| {
+                                    v["city_name"]
+                                        .as_str()
+                                        .or_else(|| v["area_name"].as_str().and_then(|a| a.split_whitespace().next()))
+                                })
+                                .unwrap_or("World");
                             let mut carto = engine_world::cartography::CartographicMapData::load_from_project_gis(
-                                "Palermo",
+                                city_name,
                                 origin_wgs84,
                                 &manifest.content_dir().join("Data"),
                                 rad,
@@ -655,13 +665,23 @@ impl EditorApp {
                             self.action_rpg.minimap_roads = district.road_segments_2d;
                             self.action_rpg.minimap_buildings = district.building_footprints_2d;
                             // Load unified full-city 2D vector cartography + sync active 3D streamed buildings!
-                            let origin_wgs84 = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
+                            let gis_cfg_val = std::fs::read_to_string(manifest.content_dir().join("Data").join("gis_fusion_config.json"))
                                 .ok()
-                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+                            let origin_wgs84 = gis_cfg_val
+                                .as_ref()
                                 .and_then(|v| Some([v["origin_wgs84"][0].as_f64()?, v["origin_wgs84"][1].as_f64()?]))
-                                .unwrap_or([38.12195, 13.34245]);
+                                .unwrap_or([0.0, 0.0]);
+                            let city_name = gis_cfg_val
+                                .as_ref()
+                                .and_then(|v| {
+                                    v["city_name"]
+                                        .as_str()
+                                        .or_else(|| v["area_name"].as_str().and_then(|a| a.split_whitespace().next()))
+                                })
+                                .unwrap_or("World");
                             let mut carto = engine_world::cartography::CartographicMapData::load_from_project_gis(
-                                "Palermo",
+                                city_name,
                                 origin_wgs84,
                                 &manifest.content_dir().join("Data"),
                                 rad,

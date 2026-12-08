@@ -977,7 +977,7 @@ impl ActionRpgPieState {
             MetalAnimePalette::WHITE,
         );
 
-        // Segmented Cyan/Purple Energy Bar ("FURIA METAL") + Ultimate indicator
+        // Segmented Cyan/Purple Energy Bar + Ultimate indicator
         let en_frac = (self.progression.energy / self.progression.max_energy.max(1.0)).clamp(0.0, 1.0);
         let en_bg = egui::Rect::from_min_size(tl + egui::vec2(94.0 * s, 54.0 * s), egui::vec2(242.0 * s, 12.0 * s));
         draw_segmented_energy_bar(&painter, en_bg, 5.0, en_frac, 8, ult_ready, t_now);
@@ -985,7 +985,7 @@ impl ActionRpgPieState {
         let furia_lbl = if ult_ready {
             format!("⚡ ULTIMATE PRONTA!  ({:.0}%)", en_frac * 100.0)
         } else {
-            format!("FURIA METAL  {:.0}%", en_frac * 100.0)
+            format!("ENERGIA  {:.0}%", en_frac * 100.0)
         };
         painter.text(
             tl + egui::vec2(94.0 * s, 70.0 * s),
@@ -997,7 +997,7 @@ impl ActionRpgPieState {
         painter.text(
             tl + egui::vec2(94.0 * s, 84.0 * s),
             egui::Align2::LEFT_TOP,
-            "LMB Chitarra • 1-4 Skill • M Mappa Palermo • F Aggancia",
+            "LMB Attacco • 1-4 Skill • M Mappa • F Aggancia",
             egui::FontId::proportional(8.0 * s),
             MetalAnimePalette::SILVER,
         );
@@ -1053,7 +1053,7 @@ impl ActionRpgPieState {
             egui::FontId::proportional(8.6 * s),
             MetalAnimePalette::GOLD,
         );
-        let q_title = if self.quest_title.is_empty() { "LA BATTAGLIA DELLA NOCE" } else { &self.quest_title };
+        let q_title = if self.quest_title.is_empty() { "MISSIONE ATTIVA" } else { &self.quest_title };
         painter.text(
             tr + egui::vec2(14.0, 20.0 * s),
             egui::Align2::LEFT_TOP,
@@ -1064,11 +1064,14 @@ impl ActionRpgPieState {
         let wp = self.quest_waypoint_xz.unwrap_or([0.0, 0.0]);
         let wp_dist = (player_pos.x - wp[0]).hypot(player_pos.z - wp[1]);
         let total = self.enemies_total.max(1);
-        let obj1 = format!("• Raggiungi Piazza Noce — {:.0} m", wp_dist);
+        let wp_lbl = if self.minimap_title.is_empty() { "Obiettivo" } else { &self.minimap_title };
+        let obj1 = format!("• {} — {:.0} m", wp_lbl, wp_dist);
         let obj2 = if self.quest_completed {
-            "✓ Truzzi sconfitti! (+250 ESP • Tracolla Borchiata)".to_string()
+            "✓ Obiettivo completato!".to_string()
+        } else if !self.quest_objective.is_empty() {
+            format!("• {} ({}/{})", self.quest_objective, self.enemies_defeated, total)
         } else {
-            format!("• Sconfiggi i Truzzi — {} / {}", self.enemies_defeated, total)
+            format!("• Nemici sconfitti — {} / {}", self.enemies_defeated, total)
         };
         painter.text(
             tr + egui::vec2(14.0, 39.0 * s),
@@ -1132,8 +1135,10 @@ impl ActionRpgPieState {
             let s0 = egui::Rect::from_min_size(bar_rect.min + egui::vec2(9.0, 7.0), egui::vec2(icon_px, icon_px));
             let s0_hov = pointer_pos.map(|p| s0.contains(p)).unwrap_or(false);
             painter.rect_filled(s0, egui::Rounding::same(4.0), egui::Color32::from_rgb(20, 14, 34));
-            if let Some(tex) = self.skill_tex.get("mvt.guitar_strike") {
-                painter.image(tex.id(), s0.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::from_rgb(215, 210, 235));
+            if let Some(primary_ab) = self.abilities.first() {
+                if let Some(tex) = self.skill_tex.get(&primary_ab.attack_id) {
+                    painter.image(tex.id(), s0.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::from_rgb(215, 210, 235));
+                }
             }
             painter.rect_stroke(s0, egui::Rounding::same(4.0), egui::Stroke::new(if s0_hov { 2.0_f32 } else { 1.3_f32 }, MetalAnimePalette::SILVER));
             painter.text(s0.min + egui::vec2(3.0, 2.0), egui::Align2::LEFT_TOP, "LMB", egui::FontId::proportional(8.2), MetalAnimePalette::GOLD);
@@ -1141,7 +1146,8 @@ impl ActionRpgPieState {
                 painter.text(s0.max - egui::vec2(3.0, 2.0), egui::Align2::RIGHT_BOTTOM, format!("{}/4", self.melee.step), egui::FontId::proportional(9.0), MetalAnimePalette::CYAN);
             }
             if s0_hov {
-                hovered_tooltip = Some((s0.center_top(), "Combo Chitarra Explorer (4 Colpi)".into(), "Fendente Destro -> Rovescio -> Verticale -> Vortice Metal".into(), 24.0, 0.0, 0.0, "Click Sinistro / J".into()));
+                let melee_name = self.abilities.first().map(|a| a.display_name.clone()).unwrap_or_else(|| "Combo Corpo a Corpo (4 Colpi)".into());
+                hovered_tooltip = Some((s0.center_top(), melee_name, "Combo 4 colpi con finisher critico".into(), 24.0, 0.0, 0.0, "Click Sinistro / J".into()));
             }
 
             for (vis_idx, (ab_idx, ab)) in skill_slots.iter().enumerate() {
@@ -1242,8 +1248,8 @@ impl ActionRpgPieState {
             egui::vec2(mm_w, loc_h),
         );
         draw_angled_panel(&painter, loc_rect, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::CYAN, 1.3);
-        let city_lbl = if self.current_location.city.is_empty() { "PALERMO" } else { &self.current_location.city };
-        let dist_lbl = if self.current_location.district.is_empty() { "NOCE" } else { &self.current_location.district };
+        let city_lbl = if self.current_location.city.is_empty() { "AREA DI GIOCO" } else { &self.current_location.city };
+        let dist_lbl = if self.current_location.district.is_empty() { "ZONA ATTIVA" } else { &self.current_location.district };
         let circ_lbl = if self.current_location.circoscrizione.is_empty() {
             String::new()
         } else {
@@ -1257,7 +1263,7 @@ impl ActionRpgPieState {
             MetalAnimePalette::GOLD,
         );
         let st_lbl = if self.current_location.street.is_empty() {
-            "Piazza Noce".to_string()
+            if self.minimap_title.is_empty() { "Settore Principale".to_string() } else { self.minimap_title.clone() }
         } else if let Some(ref hn) = self.current_location.nearest_house_number {
             format!("{} ({})", self.current_location.street, hn)
         } else {
@@ -1506,17 +1512,17 @@ impl ActionRpgPieState {
             let a = (rem.min(0.8) / 0.8 * 235.0) as u8;
             let ban = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.top() + vp.height() * 0.18), egui::vec2(340.0, 54.0));
             draw_angled_panel(&painter, ban, 14.0, 14.0, egui::Color32::from_rgba_unmultiplied(12, 10, 22, a), MetalAnimePalette::GOLD, 1.8);
-            painter.text(ban.center() - egui::vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, "PALERMO", egui::FontId::proportional(10.0), MetalAnimePalette::GOLD);
+            painter.text(ban.center() - egui::vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, city_lbl.to_uppercase(), egui::FontId::proportional(10.0), MetalAnimePalette::GOLD);
             painter.text(ban.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, dname.to_uppercase(), egui::FontId::proportional(19.0), MetalAnimePalette::WHITE);
         }
 
-        // 7. FULL-SCREEN INTERACTIVE PALERMO MAP (`M` Key)
+        // 7. FULL-SCREEN INTERACTIVE WORLD MAP (`M` Key)
         if self.full_map.open {
-            self.draw_full_palermo_map(ui_ctx, vp, player_pos, player_yaw, enemies);
+            self.draw_full_world_map(ui_ctx, vp, player_pos, player_yaw, enemies);
         }
     }
 
-    fn draw_full_palermo_map(
+    fn draw_full_world_map(
         &mut self,
         ui_ctx: &egui::Context,
         vp: egui::Rect,
@@ -1527,7 +1533,7 @@ impl ActionRpgPieState {
         let map_rect = vp.shrink(28.0);
         let painter = ui_ctx.layer_painter(egui::LayerId::new(
             egui::Order::Tooltip,
-            egui::Id::new("full_palermo_map_overlay"),
+            egui::Id::new("full_world_map_overlay"),
         ));
         draw_angled_panel(&painter, map_rect, 20.0, 20.0, egui::Color32::from_rgba_unmultiplied(12, 12, 22, 248), MetalAnimePalette::ELECTRIC_PURPLE, 2.2);
 
@@ -1563,7 +1569,8 @@ impl ActionRpgPieState {
         }
 
         // Header bar
-        painter.text(map_rect.min + egui::vec2(22.0, 14.0), egui::Align2::LEFT_TOP, "MAPPA DI PALERMO  —  RETE CARTOGRAFICA UNIFICATA", egui::FontId::proportional(15.0), MetalAnimePalette::WHITE);
+        let map_city = if self.cartography.city_name.is_empty() { "MONDO DI GIOCO" } else { &self.cartography.city_name };
+        painter.text(map_rect.min + egui::vec2(22.0, 14.0), egui::Align2::LEFT_TOP, format!("MAPPA {}  —  RETE CARTOGRAFICA UNIFICATA", map_city.to_uppercase()), egui::FontId::proportional(15.0), MetalAnimePalette::WHITE);
         painter.text(egui::pos2(canvas.right(), map_rect.top() + 17.0), egui::Align2::RIGHT_TOP, "Trascina: Pan • Rotella: Zoom • Click Destro: Waypoint • [M] Chiudi", egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
 
         // Clip map rendering inside canvas
@@ -1647,7 +1654,7 @@ impl ActionRpgPieState {
         let play_c = to_scr(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
         let play_r = self.cartography.playable_radius_m * z;
         mp.circle_stroke(play_c, play_r, egui::Stroke::new(2.0, MetalAnimePalette::CYAN));
-        mp.text(play_c + egui::vec2(0.0, -play_r - 12.0), egui::Align2::CENTER_BOTTOM, "AREA 3D GIOCABILE (NOCE)", egui::FontId::proportional(10.5), MetalAnimePalette::CYAN);
+        mp.text(play_c + egui::vec2(0.0, -play_r - 12.0), egui::Align2::CENTER_BOTTOM, "AREA 3D GIOCABILE", egui::FontId::proportional(10.5), MetalAnimePalette::CYAN);
 
         // District Labels
         for a in self.cartography.areas.iter().filter(|a| a.kind == AreaKind::District) {

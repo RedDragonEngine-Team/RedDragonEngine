@@ -66,4 +66,33 @@ mod tests {
         assert_eq!(ctx.world.read().entities.len(), 0);
         assert!(ctx.materials.read().list().len() >= 1);
     }
+
+    #[test]
+    fn test_engine_core_and_pie_are_game_agnostic() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        let checked_files = [
+            "crates/engine_editor/src/action_rpg_pie.rs",
+            "crates/engine_world/src/cartography.rs",
+            "crates/engine_physics/src/lib.rs",
+            "crates/engine_animation/src/combat_reactions.rs",
+        ];
+        let forbidden = [
+            "MetallariVsTruzzi",
+            "Truzzi",
+            "mvt.guitar_strike",
+            "La Battaglia della Noce",
+            "osm_palermo_2026",
+        ];
+        for rel in checked_files {
+            let txt = std::fs::read_to_string(root.join(rel)).expect("Failed to read engine source file");
+            for term in forbidden {
+                assert!(
+                    !txt.contains(term),
+                    "ARCHITECTURAL VIOLATION: generic engine file '{}' must NOT hardcode game-specific term '{}'",
+                    rel,
+                    term
+                );
+            }
+        }
+    }
 }
