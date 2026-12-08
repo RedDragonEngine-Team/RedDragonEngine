@@ -646,6 +646,19 @@ impl VehicleState {
     pub fn speed_kmh(&self) -> f32 {
         self.forward_speed.abs() * 3.6
     }
+
+    /// Reduce arcade forward velocity when collision resolution blocks travel.
+    pub fn reconcile_blocked_motion(&mut self, attempted: Vec3, resolved: Vec3) {
+        let attempted = Vec3::new(attempted.x, 0.0, attempted.z);
+        let resolved = Vec3::new(resolved.x, 0.0, resolved.z);
+        if !attempted.is_finite() || !resolved.is_finite() { return; }
+        let length_sq = attempted.length_squared();
+        if length_sq <= 1e-10 { return; }
+        let fraction = (resolved.dot(attempted) / length_sq).clamp(0.0, 1.0);
+        self.forward_speed *= fraction;
+        self.velocity[0] *= fraction;
+        self.velocity[2] *= fraction;
+    }
 }
 
 /// Advances vehicle physics by `dt` seconds.
@@ -707,6 +720,16 @@ pub fn step_vehicle_physics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocked_motion_reduces_vehicle_speed_without_reversing_it() {
+        let mut state = VehicleState { forward_speed: 10.0, velocity: [0.0, 0.0, 10.0], ..Default::default() };
+        state.reconcile_blocked_motion(Vec3::Z, Vec3::new(0.5, 0.0, 0.25));
+        assert!((state.forward_speed - 2.5).abs() < 1e-5);
+        state.reconcile_blocked_motion(Vec3::Z, Vec3::ZERO);
+        assert_eq!(state.forward_speed, 0.0);
+        assert_eq!(state.velocity[2], 0.0);
+    }
 
     #[test]
     fn vehicle_exit_checks_speed_both_sides_and_clearance() {

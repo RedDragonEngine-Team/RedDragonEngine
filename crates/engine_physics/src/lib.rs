@@ -178,6 +178,12 @@ pub struct DebugColliderAabb {
     pub is_sensor: bool,
 }
 
+struct KinematicControl {
+    original_type: RigidBodyType,
+    body_from_entity: Isometry<Real>,
+    target_body: Isometry<Real>,
+}
+
 pub struct PhysicsWorld {
     pub gravity: Vec3,
     /// Global physics time scale (1.0 = normal, 0.25 = bullet-time slow-mo, 2.0 = fast-forward).
@@ -199,6 +205,8 @@ pub struct PhysicsWorld {
     entity_to_body: HashMap<EntityId, RigidBodyHandle>,
     collider_to_entity: HashMap<ColliderHandle, EntityId>,
     sensor_colliders: HashSet<ColliderHandle>,
+    kinematic_controls: HashMap<EntityId, KinematicControl>,
+    body_from_entity_offsets: HashMap<EntityId, Isometry<Real>>,
 }
 
 impl Default for PhysicsWorld {
@@ -228,6 +236,8 @@ impl PhysicsWorld {
             entity_to_body: HashMap::new(),
             collider_to_entity: HashMap::new(),
             sensor_colliders: HashSet::new(),
+            kinematic_controls: HashMap::new(),
+            body_from_entity_offsets: HashMap::new(),
         }
     }
 
@@ -243,6 +253,73 @@ impl PhysicsWorld {
         self.entity_to_body.contains_key(&entity)
     }
 
+    fn entity_isometry(position: Vec3, rotation: Quat) -> Option<Isometry<Real>> {
+        if !position.is_finite() || !rotation.is_finite() || rotation.length_squared() < 1e-8 {
+            return None;
+        }
+        let q = rotation.normalize();
+        Some(Isometry::from_parts(
+            Translation::new(position.x, position.y, position.z),
+            rapier3d::na::UnitQuaternion::from_quaternion(rapier3d::na::Quaternion::new(q.w, q.x, q.y, q.z)),
+        ))
+    }
+
+    /// Temporarily hand motion authority to a kinematic controller while
+    /// preserving the body's local offset and original type.
+    pub fn begin_kinematic_control(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
+        if self.kinematic_controls.contains_key(&entity) { return false; }
+        let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
+        let body_pose = *body.position();
+        let control = KinematicControl {
+            original_type: body.body_type(),
+            body_from_entity: entity_pose.inverse() * body_pose,
+            target_body: body_pose,
+        };
+        body.set_body_type(RigidBodyType::KinematicPositionBased, true);
+        body.set_next_kinematic_position(body_pose);
+        self.body_from_entity_offsets.insert(entity, control.body_from_entity);
+        self.kinematic_controls.insert(entity, control);
+        true
+    }
+
+    /// Queue the controlled entity's target pose for the next physics step.
+    pub fn set_kinematic_target(&mut self, entity: EntityId, position: Vec3, rotation: Quat) -> bool {
+        let Some(entity_pose) = Self::entity_isometry(position, rotation) else { return false };
+        let Some(control) = self.kinematic_controls.get_mut(&entity) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
+        control.target_body = entity_pose * control.body_from_entity;
+        body.set_next_kinematic_position(control.target_body);
+        true
+    }
+
+    /// Make the queued pose visible to immediate spatial queries (e.g. exit checks).
+    pub fn flush_kinematic_target(&mut self, entity: EntityId) -> bool {
+        let Some(control) = self.kinematic_controls.get(&entity) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
+        body.set_position(control.target_body, true);
+        body.set_next_kinematic_position(control.target_body);
+        self.query_dirty = true;
+        true
+    }
+
+    /// Release motion authority and restore the body's original type.
+    pub fn end_kinematic_control(&mut self, entity: EntityId, release_velocity: Vec3) -> bool {
+        let release_velocity = if release_velocity.is_finite() { release_velocity } else { Vec3::ZERO };
+        let Some(control) = self.kinematic_controls.remove(&entity) else { return false };
+        let Some(&handle) = self.entity_to_body.get(&entity) else { return false };
+        let Some(body) = self.rigid_body_set.get_mut(handle) else { return false };
+        body.set_position(control.target_body, true);
+        body.set_body_type(control.original_type, true);
+        body.set_linvel(vector![release_velocity.x, release_velocity.y, release_velocity.z], true);
+        body.set_angvel(vector![0.0, 0.0, 0.0], true);
+        self.query_dirty = true;
+        true
+    }
+
     /// Lazily synchronizes the spatial `QueryPipeline` BVH only when colliders were added/removed/stepped.
     pub fn refresh_queries(&mut self) {
         if self.query_dirty {
@@ -256,6 +333,8 @@ impl PhysicsWorld {
 
     /// Removes a rigid body, its colliders, and any attached joints.
     pub fn remove_body(&mut self, entity: EntityId) -> bool {
+        self.kinematic_controls.remove(&entity);
+        self.body_from_entity_offsets.remove(&entity);
         if let Some(handle) = self.entity_to_body.remove(&entity) {
             self.collider_to_entity.retain(|ch, &mut eid| {
                 if eid == entity {
@@ -292,7 +371,7 @@ impl PhysicsWorld {
         let ext = (aabb.extents() * scale.abs()).max(Vec3::splat(0.15));
         self.add_body(
             entity,
-            position + aabb.center() * scale,
+            position + rotation * (aabb.center() * scale),
             rotation,
             &RigidBodyDesc {
                 kind,
@@ -563,17 +642,17 @@ impl PhysicsWorld {
 
     /// Teleport a physics body to match an Editor Gizmo transform drag (zeroes velocity).
     pub fn set_body_transform(&mut self, entity: EntityId, position: Vec3, rotation: Quat) {
-        if !position.is_finite() || !rotation.is_finite() {
-            return;
+        let Some(mut pose) = Self::entity_isometry(position, rotation) else { return };
+        if let Some(offset) = self.body_from_entity_offsets.get(&entity) {
+            pose *= *offset;
         }
         if let Some(&h) = self.entity_to_body.get(&entity) {
             if let Some(body) = self.rigid_body_set.get_mut(h) {
-                body.set_translation(vector![position.x, position.y, position.z], true);
-                let q = rotation.normalize();
-                let rot = rapier3d::na::UnitQuaternion::from_quaternion(
-                    rapier3d::na::Quaternion::new(q.w, q.x, q.y, q.z),
-                );
-                body.set_rotation(rot, true);
+                body.set_position(pose, true);
+                if let Some(control) = self.kinematic_controls.get_mut(&entity) {
+                    control.target_body = pose;
+                    body.set_next_kinematic_position(pose);
+                }
                 body.set_linvel(vector![0.0, 0.0, 0.0], true);
                 body.set_angvel(vector![0.0, 0.0, 0.0], true);
                 self.query_dirty = true;
@@ -945,8 +1024,13 @@ impl PhysicsWorld {
                 if let (Some(entity), Some(body)) =
                     (world.get_mut(entity_id), self.rigid_body_set.get(body_handle))
                 {
-                    let t = body.translation();
-                    let r = body.rotation();
+                    let pose = if let Some(offset) = self.body_from_entity_offsets.get(&entity_id) {
+                        body.position() * offset.inverse()
+                    } else {
+                        *body.position()
+                    };
+                    let t = pose.translation.vector;
+                    let r = pose.rotation;
                     entity.transform.position = Vec3::new(t.x, t.y, t.z);
                     entity.transform.rotation = Quat::from_xyzw(r.i, r.j, r.k, r.w);
                 }
@@ -994,6 +1078,57 @@ impl PhysicsWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mesh_aabb_center_follows_entity_rotation() {
+        use super::*;
+        use engine_core::{mesh::Aabb, world::Entity};
+        let ctx = EngineContext::new();
+        let entity = ctx.world.write().spawn(Entity::new("OffsetMesh"));
+        let mut physics = PhysicsWorld::default();
+        physics.add_mesh_aabb_collider(entity, Vec3::ZERO, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            Vec3::ONE, Aabb { min: Vec3::new(1.5, -0.5, -0.5), max: Vec3::new(2.5, 0.5, 0.5) }, BodyKind::Static);
+        assert_eq!(physics.raycast(Vec3::new(0.0, 3.0, -2.0), Vec3::NEG_Y, 5.0).unwrap().entity, Some(entity));
+        assert!(physics.raycast(Vec3::new(2.0, 3.0, 0.0), Vec3::NEG_Y, 5.0).is_none());
+    }
+    #[test]
+    fn kinematic_control_moves_collider_and_preserves_entity_offset_and_body_type() {
+        use super::*;
+        use engine_core::world::Entity;
+
+        for kind in [BodyKind::Static, BodyKind::Dynamic] {
+            let ctx = EngineContext::new();
+            let mut physics = PhysicsWorld::default();
+            let entity = ctx.world.write().spawn(Entity::new("ControlledBody"));
+            physics.add_body(entity, Vec3::new(0.35, 0.75, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+                kind,
+                shape: ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
+                ..Default::default()
+            });
+            assert!(physics.begin_kinematic_control(entity, Vec3::ZERO, Quat::IDENTITY));
+            assert!(!physics.begin_kinematic_control(entity, Vec3::ZERO, Quat::IDENTITY));
+            let rotated = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+            assert!(physics.set_kinematic_target(entity, Vec3::new(3.0, 0.0, 0.0), rotated));
+            physics.step(&ctx, 1.0 / 60.0);
+            let pos = ctx.world.read().get(entity).unwrap().transform.position;
+            assert!((pos - Vec3::new(3.0, 0.0, 0.0)).length() < 1e-3, "{kind:?}: {pos:?}");
+            assert!(physics.raycast(Vec3::new(3.0, 4.0, -0.35), Vec3::NEG_Y, 5.0).is_some());
+            assert!(physics.raycast(Vec3::new(0.0, 4.0, 0.0), Vec3::NEG_Y, 5.0).is_none());
+
+            assert!(physics.set_kinematic_target(entity, Vec3::new(5.0, 0.0, 0.0), rotated));
+            assert!(physics.flush_kinematic_target(entity));
+            assert!(physics.raycast(Vec3::new(5.0, 4.0, -0.35), Vec3::NEG_Y, 5.0).is_some());
+            assert!(physics.end_kinematic_control(entity, Vec3::ZERO));
+            let body = physics.rigid_body_set.get(physics.entity_to_body[&entity]).unwrap();
+            assert_eq!(body.body_type(), if kind == BodyKind::Static { RigidBodyType::Fixed } else { RigidBodyType::Dynamic });
+            physics.step(&ctx, 1.0 / 60.0);
+            let released = ctx.world.read().get(entity).unwrap().transform.position;
+            assert!((released.x - 5.0).abs() < 0.01 && released.y.abs() < 0.01, "{kind:?}: {released:?}");
+            physics.set_body_transform(entity, Vec3::new(8.0, 0.0, 0.0), rotated);
+            assert!(physics.raycast(Vec3::new(8.0, 4.0, -0.35), Vec3::NEG_Y, 5.0).is_some());
+            assert!(physics.remove_body(entity));
+            assert!(!physics.body_from_entity_offsets.contains_key(&entity));
+        }
+    }
     #[test]
     fn raycast_tracks_colliders_without_a_simulation_step() {
         use super::*;

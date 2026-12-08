@@ -25,6 +25,24 @@ impl EditorApp {
         self.action_rpg.socket_bone_globals.clear();
     }
 
+    fn ensure_vehicle_collider(&mut self, entity: engine_core::world::EntityId) -> bool {
+        if self.physics.has_body(entity) { return true; }
+        let collider = {
+            let world = self.ctx.world.read();
+            let Some(actor) = world.get(entity) else { return false };
+            if !actor.active || actor.tags.contains("NoCollision") { return false; }
+            let Some(mesh_name) = actor.mesh.as_deref() else { return false };
+            let meshes = self.ctx.meshes.read();
+            let Some(mesh) = meshes.get(mesh_name).filter(|m| !m.vertices.is_empty()) else { return false };
+            (actor.transform, mesh.aabb())
+        };
+        self.physics.add_mesh_aabb_collider(
+            entity, collider.0.position, collider.0.rotation, collider.0.scale, collider.1,
+            engine_physics::BodyKind::Static,
+        );
+        self.physics.has_body(entity)
+    }
+
     /// Forces `cached_obstacles` to rebuild on the next tick (call after any transform/rotation/scale edit!).
     pub(crate) fn invalidate_collision_cache(&mut self) {
         self.cached_obstacles.clear();
@@ -157,9 +175,10 @@ impl EditorApp {
                     let mut next_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     if self.physics.metrics().total_colliders > 0 {
+                        let requested_motion = next_vpos - prev_vpos;
                         let v_res = self.physics.move_character_capsule(
                             prev_vpos,
-                            next_vpos - prev_vpos,
+                            requested_motion,
                             0.85,
                             1.85,
                             0.38,
@@ -167,6 +186,11 @@ impl EditorApp {
                             dt,
                             Some(vid),
                         );
+                        if v_res.hit_wall {
+                            self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
+                                requested_motion, v_res.position - prev_vpos,
+                            );
+                        }
                         next_vpos = v_res.position;
                     }
                     self.action_rpg.active_vehicle_state.position = next_vpos.to_array();
@@ -176,6 +200,12 @@ impl EditorApp {
                         self.action_rpg.active_vehicle_state.pitch,
                         self.action_rpg.active_vehicle_state.roll,
                     );
+                    if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
+                        self.action_rpg.active_vehicle_id = None;
+                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                        driving_active = false;
+                        self.ctx.logger.warn("Vehicle", "Controlled vehicle body disappeared; returning control to the player");
+                    }
                     {
                         let mut w = self.ctx.world.write();
                         if let Some(ve) = w.get_mut(vid) {
@@ -238,11 +268,15 @@ impl EditorApp {
                         let candidates = [left_exit, right_exit].map(|p| {
                             Vec3::new(p.x, self.sample_scene_floor_y(p.x, p.z), p.z)
                         });
+                        if self.action_rpg.active_vehicle_state.forward_speed.abs() <= 0.5 {
+                            self.physics.flush_kinematic_target(vid);
+                        }
                         match engine_gameplay::vehicle::find_vehicle_exit(
                             &mut self.physics, vid, next_vpos,
                             self.action_rpg.active_vehicle_state.forward_speed, &candidates, dt,
                         ) {
                             Ok(exit_pos) => {
+                                self.physics.end_kinematic_control(vid, Vec3::from_array(self.action_rpg.active_vehicle_state.velocity));
                                 self.player_ctrl.position = exit_pos;
                                 self.action_rpg.active_vehicle_id = None;
                                 self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
@@ -371,46 +405,58 @@ impl EditorApp {
                                     );
                                 }
                                 "Vehicle" => {
-                                    let (vpos, vyaw, vname_low) = {
+                                    let (vpos, vrot, vyaw, vname_low) = {
                                         let w = self.ctx.world.read();
                                         w.get(target_eid)
                                             .map(|e| {
                                                 let fwd = e.transform.rotation * Vec3::Z;
-                                                (e.transform.position, fwd.x.atan2(fwd.z), e.name.to_lowercase())
+                                                (e.transform.position, e.transform.rotation, fwd.x.atan2(fwd.z), e.name.to_lowercase())
                                             })
-                                            .unwrap_or((p_pos, 0.0, String::new()))
+                                            .unwrap_or((p_pos, Quat::IDENTITY, 0.0, String::new()))
                                     };
-                                    let vkind = if vname_low.contains("bus") {
-                                        engine_gameplay::vehicle::VehicleKind::UrbanBus
-                                    } else if vname_low.contains("scooter") {
-                                        engine_gameplay::vehicle::VehicleKind::ElectricScooter
-                                    } else if vname_low.contains("moto") {
-                                        engine_gameplay::vehicle::VehicleKind::Motorcycle
+                                    if !self.ensure_vehicle_collider(target_eid)
+                                        || !self.physics.begin_kinematic_control(target_eid, vpos, vrot)
+                                    {
+                                        self.action_rpg.notifications.push(
+                                            "vehicle_unavailable",
+                                            engine_ui::contextual_ui::NotificationKind::Info,
+                                            "Veicolo non disponibile",
+                                            "Il corpo fisico del veicolo non è disponibile",
+                                            5, 2.4,
+                                        );
                                     } else {
-                                        engine_gameplay::vehicle::VehicleKind::Sedan
-                                    };
-                                    self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
-                                    self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
-                                        position: vpos.to_array(),
-                                        yaw: vyaw,
-                                        occupied: true,
-                                        ..Default::default()
-                                    };
-                                    self.action_rpg.active_vehicle_id = Some(target_eid);
-                                    self.action_rpg.vehicle_cam_idx = 0;
-                                    self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
-                                    self.action_rpg.vehicle_hud.vehicle_name = prompt.entity_name.clone();
-                                    self.action_rpg.vehicle_hud.integrity_norm = 1.0;
-                                    self.action_rpg.vehicle_hud.gear = 1;
-                                    driving_active = true;
-                                    self.action_rpg.notifications.push(
-                                        "vehicle_enter",
-                                        engine_ui::contextual_ui::NotificationKind::Success,
-                                        format!("Alla guida: {}", prompt.entity_name),
-                                        "WASD: Guida • Spazio: Freno • [V]: Visuale • [E]: Scendi",
-                                        6,
-                                        3.2,
-                                    );
+                                        let vkind = if vname_low.contains("bus") {
+                                            engine_gameplay::vehicle::VehicleKind::UrbanBus
+                                        } else if vname_low.contains("scooter") {
+                                            engine_gameplay::vehicle::VehicleKind::ElectricScooter
+                                        } else if vname_low.contains("moto") {
+                                            engine_gameplay::vehicle::VehicleKind::Motorcycle
+                                        } else {
+                                            engine_gameplay::vehicle::VehicleKind::Sedan
+                                        };
+                                        self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
+                                        self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
+                                            position: vpos.to_array(),
+                                            yaw: vyaw,
+                                            occupied: true,
+                                            ..Default::default()
+                                        };
+                                        self.action_rpg.active_vehicle_id = Some(target_eid);
+                                        self.action_rpg.vehicle_cam_idx = 0;
+                                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
+                                        self.action_rpg.vehicle_hud.vehicle_name = prompt.entity_name.clone();
+                                        self.action_rpg.vehicle_hud.integrity_norm = 1.0;
+                                        self.action_rpg.vehicle_hud.gear = 1;
+                                        driving_active = true;
+                                        self.action_rpg.notifications.push(
+                                            "vehicle_enter",
+                                            engine_ui::contextual_ui::NotificationKind::Success,
+                                            format!("Alla guida: {}", prompt.entity_name),
+                                            "WASD: Guida • Spazio: Freno • [V]: Visuale • [E]: Scendi",
+                                            6,
+                                            3.2,
+                                        );
+                                    }
                                 }
                                 _ => {
                                     self.action_rpg.notifications.push(

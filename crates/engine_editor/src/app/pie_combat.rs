@@ -307,6 +307,9 @@ impl EditorApp {
     /// Called when exiting Play-In-Editor (PIE): fully restores the pre-PIE World snapshot,
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
+        if let Some(vehicle) = self.action_rpg.active_vehicle_id.take() {
+            self.physics.end_kinematic_control(vehicle, Vec3::ZERO);
+        }
         if let Some(snap) = self.pie_snapshot.take() {
             *self.ctx.world.write() = snap.world;
             {
