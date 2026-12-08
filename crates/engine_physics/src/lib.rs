@@ -38,6 +38,7 @@ use engine_core::world::EntityId;
 use engine_core::EngineContext;
 use glam::{Quat, Vec3};
 use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
+use rapier3d::pipeline::{ContactModificationContext, PhysicsHooks};
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -207,6 +208,48 @@ struct SuspendedBody {
     colliders: Vec<(ColliderHandle, bool)>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ContactMaterial {
+    kind: crate::materials::MaterialKind,
+    dynamic_friction: f32,
+    restitution: f32,
+}
+
+struct MaterialContactHooks<'a> {
+    collider_materials: &'a HashMap<ColliderHandle, ContactMaterial>,
+    interactions: &'a crate::materials::MaterialInteractionMatrix,
+}
+
+impl PhysicsHooks for MaterialContactHooks<'_> {
+    fn modify_solver_contacts(&self, context: &mut ContactModificationContext<'_>) {
+        let (Some(a), Some(b)) = (
+            self.collider_materials.get(&context.collider1),
+            self.collider_materials.get(&context.collider2),
+        ) else {
+            return;
+        };
+
+        let pair = self.interactions.resolve(a.kind, b.kind);
+        let explicit_pair = self.interactions.has_override(a.kind, b.kind);
+        // Rapier exposes one Coulomb coefficient per solver contact. Use the authored pair
+        // coefficient when present; otherwise combine the live per-material coefficients.
+        let friction = if explicit_pair {
+            pair.dynamic_friction
+        } else {
+            (a.dynamic_friction * b.dynamic_friction).sqrt()
+        };
+        let restitution = if explicit_pair {
+            pair.restitution
+        } else {
+            a.restitution.max(b.restitution) * 0.5 + (a.restitution * b.restitution).sqrt() * 0.5
+        };
+        for contact in context.solver_contacts.iter_mut() {
+            contact.friction = if friction.is_finite() { friction.clamp(0.0, 2.0) } else { 0.6 };
+            contact.restitution = if restitution.is_finite() { restitution.clamp(0.0, 1.0) } else { 0.0 };
+        }
+    }
+}
+
 pub struct PhysicsWorld {
     pub gravity: Vec3,
     /// Project/world-authored interaction rules shared by contact analysis.
@@ -229,6 +272,7 @@ pub struct PhysicsWorld {
     query_dirty: bool,
     entity_to_body: HashMap<EntityId, RigidBodyHandle>,
     collider_to_entity: HashMap<ColliderHandle, EntityId>,
+    collider_materials: HashMap<ColliderHandle, ContactMaterial>,
     sensor_colliders: HashSet<ColliderHandle>,
     kinematic_controls: HashMap<EntityId, KinematicControl>,
     body_from_entity_offsets: HashMap<EntityId, Isometry<Real>>,
@@ -262,6 +306,7 @@ impl PhysicsWorld {
             query_dirty: false,
             entity_to_body: HashMap::new(),
             collider_to_entity: HashMap::new(),
+            collider_materials: HashMap::new(),
             sensor_colliders: HashSet::new(),
             kinematic_controls: HashMap::new(),
             body_from_entity_offsets: HashMap::new(),
@@ -413,6 +458,7 @@ impl PhysicsWorld {
             self.collider_to_entity.retain(|ch, &mut eid| {
                 if eid == entity {
                     self.sensor_colliders.remove(ch);
+                    self.collider_materials.remove(ch);
                     false
                 } else {
                     true
@@ -610,6 +656,7 @@ impl PhysicsWorld {
             .mass(desc.mass.max(0.001))
             .sensor(desc.is_sensor)
             .collision_groups(groups)
+            .active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS)
             .active_events(ActiveEvents::COLLISION_EVENTS | ActiveEvents::CONTACT_FORCE_EVENTS)
             .contact_force_event_threshold(if desc.contact_force_threshold_n.is_finite() {
                 desc.contact_force_threshold_n.max(0.0)
@@ -1155,6 +1202,39 @@ impl PhysicsWorld {
         }
         self.integration_parameters.dt = scaled_dt;
 
+        // Refresh surface tags from the live project material library so material edits apply
+        // to the very next solver step without rebuilding bodies or colliders.
+        self.collider_materials.clear();
+        {
+            let world = ctx.world.read();
+            let materials = ctx.materials.read();
+            for (&collider, &entity_id) in &self.collider_to_entity {
+                let Some(material_name) = world.get(entity_id).and_then(|entity| entity.material.as_deref()) else {
+                    continue;
+                };
+                let Some(material) = materials.get(material_name) else { continue };
+                let Some(kind) = crate::materials::MaterialKind::from_surface_type(material.physical.surface_type) else {
+                    continue;
+                };
+                self.collider_materials.insert(
+                    collider,
+                    ContactMaterial {
+                        kind,
+                        dynamic_friction: if material.physical.friction.is_finite() {
+                            material.effective_friction().clamp(0.0, 2.0)
+                        } else {
+                            0.6
+                        },
+                        restitution: if material.physical.restitution.is_finite() {
+                            material.physical.restitution.clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        },
+                    },
+                );
+            }
+        }
+
         // Apply realistic Water Buoyancy & Fluid Drag if water_level is enabled
         if let Some(water_y) = self.water_level {
             for (_, body) in self.rigid_body_set.iter_mut() {
@@ -1177,6 +1257,10 @@ impl PhysicsWorld {
         let (collision_send, collision_recv) = rapier3d::crossbeam::channel::unbounded();
         let (contact_force_send, contact_force_recv) = rapier3d::crossbeam::channel::unbounded();
         let event_handler = ChannelEventCollector::new(collision_send, contact_force_send);
+        let contact_hooks = MaterialContactHooks {
+            collider_materials: &self.collider_materials,
+            interactions: &self.material_interactions,
+        };
 
         self.pipeline.step(
             &g,
@@ -1190,7 +1274,7 @@ impl PhysicsWorld {
             &mut self.multibody_joint_set,
             &mut self.ccd_solver,
             Some(&mut self.query_pipeline),
-            &(),
+            &contact_hooks,
             &event_handler,
         );
 
@@ -1462,6 +1546,72 @@ mod tests {
             ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
         );
         assert!((desc.mass - 8960.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn authored_pair_friction_changes_rapier_solver_motion() {
+        use super::*;
+        use crate::materials::{ImpactEffectProfile, MaterialInteraction, MaterialKind};
+        use engine_core::material::{Material, PhysicalSurfaceType};
+        use engine_core::world::Entity;
+
+        let slide_speed = |pair_friction: f32| {
+            let ctx = EngineContext::new();
+            let steel = Material::preset("test_steel", PhysicalSurfaceType::Metal);
+            let stone = Material::preset("test_stone", PhysicalSurfaceType::Rock);
+            ctx.materials.write().insert(steel.clone());
+            ctx.materials.write().insert(stone.clone());
+
+            let floor = ctx.world.write().spawn(
+                Entity::new("SteelFloor")
+                    .with_mesh("cube", "test_steel")
+                    .with_transform(engine_core::world::Transform::from_xyz(0.0, -0.5, 0.0)),
+            );
+            let body = ctx.world.write().spawn(
+                Entity::new("StoneBlock")
+                    .with_mesh("cube", "test_stone")
+                    .with_transform(engine_core::world::Transform::from_xyz(0.0, 0.49, 0.0)),
+            );
+
+            let mut physics = PhysicsWorld::default();
+            let shape = ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] };
+            physics.add_body(
+                floor,
+                Vec3::new(0.0, -0.5, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc::from_material(&steel, BodyKind::Static, shape.clone()),
+            );
+            physics.add_body(
+                body,
+                Vec3::new(0.0, 0.49, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc::from_material(&stone, BodyKind::Dynamic, shape),
+            );
+            physics.set_velocity(body, Vec3::new(4.0, 0.0, 0.0));
+            physics.material_interactions.set_override(
+                MaterialKind::Steel,
+                MaterialKind::Stone,
+                MaterialInteraction {
+                    static_friction: pair_friction,
+                    dynamic_friction: pair_friction,
+                    restitution: 0.0,
+                    rolling_resistance: 0.0,
+                    impact_absorption: 0.0,
+                    effect: ImpactEffectProfile::StoneDust,
+                },
+            );
+            for _ in 0..120 {
+                physics.step(&ctx, 1.0 / 60.0);
+            }
+            physics.velocity(body).unwrap().x.abs()
+        };
+
+        let low_friction_speed = slide_speed(0.02);
+        let high_friction_speed = slide_speed(1.8);
+        assert!(
+            low_friction_speed > high_friction_speed + 0.5,
+            "pair friction did not reach Rapier solver: low={low_friction_speed:.3}, high={high_friction_speed:.3}"
+        );
     }
 
     #[test]
