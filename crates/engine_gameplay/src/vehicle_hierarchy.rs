@@ -99,11 +99,16 @@ impl PartArticulation {
     }
 
     pub fn step(&mut self, dt: f32) {
-        if self.jammed {
+        if self.jammed || !dt.is_finite() || dt <= 0.0
+            || !self.speed_deg_per_sec.is_finite()
+            || !self.current_deg.is_finite() || !self.target_deg.is_finite()
+            || !self.min_deg.is_finite() || !self.max_deg.is_finite()
+        {
             return;
         }
+        self.target_deg = self.target_deg.clamp(self.min_deg, self.max_deg);
         let diff = self.target_deg - self.current_deg;
-        let max_step = self.speed_deg_per_sec * dt.max(0.0);
+        let max_step = self.speed_deg_per_sec.max(0.0) * dt;
         if diff.abs() <= max_step {
             self.current_deg = self.target_deg;
         } else {
@@ -367,11 +372,21 @@ impl HighFidelityVehiclePrefab {
                     return false;
                 }
                 art.target_deg = if open { art.max_deg } else { art.min_deg };
-                art.current_deg = art.target_deg;
                 return true;
             }
         }
         false
+    }
+
+    /// Advances attached articulated parts toward their requested angles without allocating.
+    pub fn step_articulations(&mut self, dt: f32) {
+        for part in &mut self.parts {
+            if part.attached {
+                if let Some(articulation) = &mut part.articulation {
+                    articulation.step(dt);
+                }
+            }
+        }
     }
 
     /// Applies localized physical impact energy (Joules) to a specific modular part,
@@ -868,6 +883,39 @@ mod tests {
         let repaired = car.evaluate_functional_damage();
         assert_eq!(repaired.detached_parts, 0);
         assert!((repaired.engine_torque_mult - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn articulated_parts_open_and_close_over_time_and_stop_when_jammed() {
+        let mut car = HighFidelityVehiclePrefab::build_reference_automobile();
+        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        let closed = art.min_deg;
+        let open = art.max_deg;
+        let speed = art.speed_deg_per_sec;
+
+        assert!(car.set_part_open("door_front_left", true));
+        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        assert_eq!(art.current_deg, closed, "request must not teleport the door");
+        assert_eq!(art.target_deg, open);
+
+        car.step_articulations(0.25);
+        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        assert!((art.current_deg - (closed + speed * 0.25)).abs() < 1e-4);
+        car.step_articulations(1.0);
+        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, open);
+
+        assert!(car.set_part_open("door_front_left", false));
+        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, open);
+        car.step_articulations(0.1);
+        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        assert!((art.current_deg - (open - speed * 0.1)).abs() < 1e-4);
+
+        let art = car.parts.iter_mut().find(|p| p.id == "door_front_left").unwrap().articulation.as_mut().unwrap();
+        art.jammed = true;
+        let jammed_angle = art.current_deg;
+        assert!(!car.set_part_open("door_front_left", true));
+        car.step_articulations(1.0);
+        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, jammed_angle);
     }
 
     #[test]

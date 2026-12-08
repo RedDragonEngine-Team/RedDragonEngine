@@ -1193,8 +1193,15 @@ impl EditorApp {
                     last_summary = msg;
                 }
                 ImportedAssetKind::GeoLidar => {
+                    let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+                    if import_dialog::is_unsupported_lidar_extension(&ext) {
+                        let msg = format!("âœ• LiDAR '{}': formato .{} non supportato; sono supportati solo .geojson e .xyz ASCII/CSV", fname, ext);
+                        self.ctx.logger.error("Import", &msg);
+                        self.import_dialog.history.push(msg.clone());
+                        last_summary = msg;
+                        continue;
+                    }
                     if let Ok(text) = std::fs::read_to_string(&effective_path) {
-                        let ext = effective_path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
                         if ext == "geojson" {
                             if import_geojson_city(&text, GeoOrigin::palermo(), 0.35, &self.ctx).is_ok() {
                                 ok_count += 1;

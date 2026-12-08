@@ -104,7 +104,11 @@ pub fn import_urban_lidar_tiles_at(
         }
         sample_lidar_grid(primary_near, wx, wz, def_y)
     };
-    let base_y = sample_multi(center_xz[0], center_xz[1], 46.5);
+    let base_y = sample_multi(
+        center_xz[0] + viewer_local_xz[0],
+        center_xz[1] + viewer_local_xz[1],
+        46.5,
+    );
 
     // 1. Build Real Multi-Tile LiDAR Terrain Mesh within radius_m (+ margin)
     let grid_half = radius_m + 40.0;
@@ -114,10 +118,12 @@ pub fn import_urban_lidar_tiles_at(
     let mut t_idx = Vec::with_capacity(cells * cells * 6);
     for gz in 0..=cells {
         for gx in 0..=cells {
-            let lx = -grid_half + gx as f32 * step;
-            let lz = -grid_half + gz as f32 * step;
+            let lx = viewer_local_xz[0] - grid_half + gx as f32 * step;
+            let lz = viewer_local_xz[1] - grid_half + gz as f32 * step;
             let elev = sample_multi(center_xz[0] + lx, center_xz[1] + lz, base_y) - base_y;
-            let dist = (lx * lx + lz * lz).sqrt();
+            let dx = lx - viewer_local_xz[0];
+            let dz = lz - viewer_local_xz[1];
+            let dist = (dx * dx + dz * dz).sqrt();
             let blend = ((dist - 22.0) / 35.0).clamp(0.0, 1.0);
             let y = elev * blend * 0.35;
             t_verts.push(Vertex {
@@ -183,7 +189,7 @@ pub fn import_urban_lidar_tiles_at(
             }
             cx /= poly.len() as f32;
             cz /= poly.len() as f32;
-            let dist = (cx * cx + cz * cz).sqrt();
+            let dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
             if dist > radius_m || dist < 14.0 {
                 continue;
             }
@@ -226,7 +232,7 @@ pub fn import_urban_lidar_tiles_at(
 
             crate::building_grammar::emit_grammar_facade_walls(&poly, y0, y1, &spec, vbuf, ibuf);
 
-            let v_dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
+            let v_dist = dist;
             let is_lod0 = v_dist < 175.0;
             crate::building_grammar::emit_grammar_roof(
                 &poly,
@@ -329,7 +335,7 @@ pub fn import_urban_lidar_tiles_at(
                 let b = seg[1];
                 let mx = (a[0] + b[0]) * 0.5;
                 let mz = (a[1] + b[1]) * 0.5;
-                if (mx * mx + mz * mz).sqrt() > radius_m + 15.0 {
+                if (mx - viewer_local_xz[0]).hypot(mz - viewer_local_xz[1]) > radius_m + 15.0 {
                     continue;
                 }
                 let dx = b[0] - a[0];
@@ -1145,11 +1151,15 @@ impl CityStreamingManager {
         self.active_tiles_loaded = jsons.len();
         self.last_stream_local_xz = viewer_local_xz;
 
-        // Import all nearby tiles in the project's fixed local coordinate frame (`origin_world_xz`)
-        // so player, enemies, vehicles, and props keep 100% consistent coordinates across the whole city!
-        let dist_from_origin = viewer_local_xz[0].hypot(viewer_local_xz[1]);
-        let eff_radius = self.stream_radius_m + dist_from_origin;
-        let district = import_urban_lidar_tiles_at(&jsons, self.origin_world_xz, viewer_local_xz, eff_radius, self.max_buildings)?;
+        // Keep mesh coordinates in the city's fixed local frame while limiting
+        // geometry and terrain to a fixed-radius window around the viewer.
+        let district = import_urban_lidar_tiles_at(
+            &jsons,
+            self.origin_world_xz,
+            viewer_local_xz,
+            self.stream_radius_m,
+            self.max_buildings,
+        )?;
         self.active_buildings_loaded = district.building_count;
         Ok(district)
     }
@@ -1158,6 +1168,91 @@ impl CityStreamingManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn make_stream_test_tile(tile_x: i32, tile_z: i32, building_x: f32, building_z: f32) -> String {
+        let elevation = vec![46.5; 51 * 51];
+        serde_json::json!({
+            "near": {
+                "x0": tile_x as f32 * 500.0,
+                "z0": tile_z as f32 * 500.0,
+                "s": 10.0,
+                "nx": 51,
+                "nz": 51,
+                "h": elevation
+            },
+            "buildings": [{
+                "id": format!("test_{}_{}", tile_x, tile_z),
+                "h": 8.0,
+                "p": [building_x - 2.0, building_z - 2.0,
+                      building_x + 2.0, building_z - 2.0,
+                      building_x + 2.0, building_z + 2.0,
+                      building_x - 2.0, building_z + 2.0]
+            }],
+            "roads": []
+        }).to_string()
+    }
+
+    fn horizontal_bounds(mesh: &MeshData) -> [f32; 4] {
+        mesh.vertices.iter().fold(
+            [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
+            |[min_x, min_z, max_x, max_z], vertex| {
+                [
+                    min_x.min(vertex.position[0]),
+                    min_z.min(vertex.position[2]),
+                    max_x.max(vertex.position[0]),
+                    max_z.max(vertex.position[2]),
+                ]
+            },
+        )
+    }
+
+    #[test]
+    fn city_stream_window_stays_fixed_and_follows_viewer_over_multi_kilometer_travel() {
+        let tiles_dir = std::env::temp_dir()
+            .join(format!(
+                "red-dragon-stream-window-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+        std::fs::create_dir_all(&tiles_dir).unwrap();
+        let tiles = [
+            (0, 0, 10.0, 10.0),
+            (5, 0, 2_510.0, 10.0),
+            (6, 2, 3_010.0, 1_210.0),
+        ];
+        for &(tx, tz, bx, bz) in &tiles {
+            std::fs::write(
+                tiles_dir.join(format!("{tx}_{tz}.json")),
+                make_stream_test_tile(tx, tz, bx, bz),
+            )
+            .unwrap();
+        }
+
+        let radius = 100.0;
+        let mut streamer = CityStreamingManager::index_directory(
+            tiles_dir.clone(),
+            [0.0, 0.0],
+            500.0,
+            radius,
+            16,
+        );
+        let half_extent = radius + 40.0;
+        for viewer in [[0.0, 0.0], [2_500.0, 0.0], [3_000.0, 1_200.0]] {
+            let district = streamer.stream_around(viewer).unwrap();
+            assert_eq!(streamer.active_tiles_loaded, 1);
+            assert_eq!(district.building_count, 1, "stream should choose the tile around {viewer:?}");
+            let [min_x, min_z, max_x, max_z] = horizontal_bounds(&district.terrain_mesh);
+            assert!((min_x - (viewer[0] - half_extent)).abs() < 1e-3);
+            assert!((max_x - (viewer[0] + half_extent)).abs() < 1e-3);
+            assert!((min_z - (viewer[1] - half_extent)).abs() < 1e-3);
+            assert!((max_z - (viewer[1] + half_extent)).abs() < 1e-3);
+        }
+
+        std::fs::remove_dir_all(tiles_dir).unwrap();
+    }
 
     #[test]
     fn test_city_car_mesh_has_open_cabin_and_interior() {

@@ -323,7 +323,8 @@ pub struct ActionRpgPieState {
     pub active_vehicle_id: Option<engine_core::world::EntityId>,
     pub active_vehicle_spec: engine_gameplay::vehicle::VehicleSpec,
     pub active_vehicle_state: engine_gameplay::vehicle::VehicleState,
-    pub vehicle_cam_idx: u8,
+    pub active_vehicle_cameras: Vec<engine_gameplay::vehicle_hierarchy::VehicleCameraSocket>,
+    pub vehicle_cam_idx: usize,
     pub socket_bone_globals: Vec<glam::Mat4>,
     pub portrait_icon_path: Option<PathBuf>,
     pub skill_icon_paths: HashMap<String, PathBuf>,
@@ -407,6 +408,7 @@ impl Default for ActionRpgPieState {
                 engine_gameplay::vehicle::VehicleKind::Sedan,
             ),
             active_vehicle_state: engine_gameplay::vehicle::VehicleState::default(),
+            active_vehicle_cameras: Vec::new(),
             vehicle_cam_idx: 0,
             socket_bone_globals: Vec::new(),
             portrait_icon_path: None,
@@ -495,6 +497,51 @@ fn load_optional_combo(path: &Path) -> Result<Option<engine_gameplay::advanced_c
 }
 
 impl ActionRpgPieState {
+    /// Loads camera sockets from the selected reference vehicle prefab.
+    pub fn set_active_vehicle_camera_preset(
+        &mut self,
+        kind: engine_gameplay::vehicle::VehicleKind,
+    ) {
+        use engine_gameplay::vehicle::VehicleKind;
+        use engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab as Prefab;
+
+        let prefab = match kind {
+            VehicleKind::UrbanBus => Some(Prefab::build_reference_urban_bus()),
+            VehicleKind::Motorcycle => Some(Prefab::build_reference_motorcycle()),
+            VehicleKind::ElectricScooter => Some(Prefab::build_reference_electric_scooter()),
+            VehicleKind::CompactCar | VehicleKind::Sedan => Some(Prefab::build_reference_automobile()),
+            VehicleKind::ThreeWheeler | VehicleKind::Van | VehicleKind::Tram | VehicleKind::Boat => None,
+        };
+        self.active_vehicle_cameras = prefab.map(|prefab| prefab.cameras).unwrap_or_default();
+        let chase_index = self.active_vehicle_cameras.iter().position(|camera| {
+            !camera.interior_view && camera.id.to_ascii_lowercase().contains("chase")
+        });
+        if chase_index.is_none() {
+            self.active_vehicle_cameras.push(engine_gameplay::vehicle_hierarchy::VehicleCameraSocket {
+                id: "FallbackChase".into(),
+                local_pos: [0.0, 3.7, -5.8],
+                look_dir: [0.0, -0.15, 1.0],
+                fov_deg: 68.0,
+                interior_view: false,
+            });
+        }
+        self.vehicle_cam_idx = chase_index
+            .or_else(|| self.active_vehicle_cameras.len().checked_sub(1))
+            .unwrap_or(0);
+    }
+
+    pub fn cycle_active_vehicle_camera(&mut self) {
+        if !self.active_vehicle_cameras.is_empty() {
+            self.vehicle_cam_idx = (self.vehicle_cam_idx + 1) % self.active_vehicle_cameras.len();
+        }
+    }
+
+    pub fn active_vehicle_camera(
+        &self,
+    ) -> Option<&engine_gameplay::vehicle_hierarchy::VehicleCameraSocket> {
+        self.active_vehicle_cameras.get(self.vehicle_cam_idx)
+    }
+
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -2062,6 +2109,25 @@ mod combo_project_tests {
         assert!(cast.is_some());
         assert!((state.combat_ctrl.stamina - 38.0).abs() < 1e-4);
         assert!((state.progression.energy - 90.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn vehicle_camera_preset_uses_prefab_sockets_and_starts_on_chase() {
+        let mut state = ActionRpgPieState::default();
+        state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::UrbanBus);
+        assert_eq!(state.active_vehicle_cameras.len(), 4);
+        assert_eq!(state.active_vehicle_camera().unwrap().id, "FarChase");
+        state.cycle_active_vehicle_camera();
+        assert_eq!(state.active_vehicle_camera().unwrap().id, "DriverCockpit");
+
+        state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::Sedan);
+        assert_eq!(state.active_vehicle_cameras.len(), 5);
+        assert_eq!(state.active_vehicle_camera().unwrap().id, "CloseChase");
+        assert_eq!(state.active_vehicle_cameras.iter().filter(|cam| cam.interior_view).count(), 2);
+
+        state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::Boat);
+        assert_eq!(state.active_vehicle_cameras.len(), 1);
+        assert_eq!(state.active_vehicle_camera().unwrap().id, "FallbackChase");
     }
 
     #[test]

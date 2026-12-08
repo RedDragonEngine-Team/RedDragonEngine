@@ -4,12 +4,18 @@
 //! - 3D Models: `.glb`, `.gltf`, `.fbx` (ASCII + auto-converted Binary via Blender), `.obj`, `.stl`
 //! - PBR Textures: `.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`, `.hdr`, `.webp`
 //! - Audio: `.wav`, `.ogg`, `.mp3`, `.flac`
-//! - Geo / LiDAR: `.geojson`, `.xyz`
+//! - Geo / point data: `.geojson`, `.xyz` (text rows with XYZ or comma-separated values). LAS/LAZ are recognized but not parsed.
 
 use crate::theme;
 use egui::{Color32, Rounding};
 use engine_assets::{classify_asset_path, ImportOptions, ImportedAssetKind};
 use std::path::PathBuf;
+
+/// LAS and LAZ are routed through the geospatial importer so the UI can report
+/// their unsupported status instead of silently treating their bytes as XYZ text.
+pub(crate) fn is_unsupported_lidar_extension(ext: &str) -> bool {
+    matches!(ext.to_ascii_lowercase().as_str(), "las" | "laz")
+}
 
 pub struct ImportDialogState {
     pub open: bool,
@@ -144,7 +150,7 @@ pub fn draw_import_dialog(
                     }
                 });
             });
-            ui.small("Formati supportati: .glb, .gltf, .fbx (auto-Blender), .obj, .stl, .png/.jpg/.hdr, .wav/.ogg/.mp3, .geojson/.xyz");
+            ui.small("Formati supportati: .glb, .gltf, .fbx (auto-Blender), .obj, .stl, .png/.jpg/.hdr, .wav/.ogg/.mp3, .geojson/.xyz (righe testuali XYZ o valori separati da virgola). LAS/LAZ non ancora supportati.");
             ui.separator();
 
             // Manual Path Add Bar
@@ -305,4 +311,17 @@ pub fn draw_import_dialog(
 
     state.open = open_flag && !close_clicked;
     exec_req
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_unsupported_lidar_extension;
+
+    #[test]
+    fn las_and_laz_are_explicitly_unsupported() {
+        assert!(is_unsupported_lidar_extension("las"));
+        assert!(is_unsupported_lidar_extension("LAZ"));
+        assert!(!is_unsupported_lidar_extension("xyz"));
+        assert!(!is_unsupported_lidar_extension("geojson"));
+    }
 }

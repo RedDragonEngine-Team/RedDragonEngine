@@ -269,6 +269,8 @@ impl EditorApp {
                     );
                     if !self.physics.set_kinematic_target(vid, next_vpos, v_rot) {
                         self.action_rpg.active_vehicle_id = None;
+                        self.action_rpg.active_vehicle_cameras.clear();
+                        self.action_rpg.vehicle_cam_idx = 0;
                         self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
                         driving_active = false;
                         self.ctx.logger.warn("Vehicle", "Controlled vehicle body disappeared; returning control to the player");
@@ -306,36 +308,43 @@ impl EditorApp {
                         ((self.action_rpg.vehicle_hud.speed_kmh / 28.0) as i8 + 1).clamp(1, 6)
                     };
 
-                    // Press [V] (slot 11) to cycle Vehicle Cameras (Chase / 1st-Person Cockpit / Hood)
-                    if self.action_rpg.edge_trigger(11, self.keys_held.contains(&KeyCode::KeyV)) {
-                        self.action_rpg.vehicle_cam_idx = (self.action_rpg.vehicle_cam_idx + 1) % 3;
+                    // Cycle the camera sockets authored by the selected vehicle prefab.
+                    let camera_count = self.action_rpg.active_vehicle_cameras.len();
+                    if camera_count > 0
+                        && self.action_rpg.edge_trigger(11, self.keys_held.contains(&KeyCode::KeyV))
+                    {
+                        self.action_rpg.cycle_active_vehicle_camera();
                     }
                     let v_fwd = (v_rot * Vec3::Z).normalize_or_zero();
-                    match self.action_rpg.vehicle_cam_idx {
-                        1 => {
-                            // Driver 1st-Person Cockpit Camera (clear view over steering wheel & dashboard gauges)
-                            let eye = next_vpos + v_rot * Vec3::new(-0.36, 1.14, 0.14);
-                            self.camera.position = eye;
-                            self.camera.target = eye + v_fwd * 14.0 - Vec3::Y * 0.22;
+                    if let Some(socket) = self.action_rpg.active_vehicle_camera().cloned() {
+                        let eye = next_vpos + v_rot * Vec3::from_array(socket.local_pos);
+                        let local_look = Vec3::from_array(socket.look_dir).normalize_or_zero();
+                        let look = (v_rot * if local_look.length_squared() > 0.5 { local_look } else { Vec3::Z })
+                            .normalize_or_zero();
+                        let focus = next_vpos + v_rot * Vec3::new(0.0, 1.35, 0.0);
+                        let safe_eye = if !socket.interior_view && self.physics.metrics().total_colliders > 0 {
+                            self.physics.resolve_camera_spring_arm(focus, eye, 0.25, Some(vid))
+                        } else {
+                            eye
+                        };
+                        if socket.id.to_ascii_lowercase().contains("chase") || socket.id == "FallbackChase" {
+                            self.camera.position = self.camera.position.lerp(safe_eye, (dt * 10.0).clamp(0.0, 1.0));
+                        } else {
+                            self.camera.position = safe_eye;
                         }
-                        2 => {
-                            // Hood Camera
-                            let hood = next_vpos + v_rot * Vec3::new(0.0, 1.06, 0.98);
-                            self.camera.position = hood;
-                            self.camera.target = hood + v_fwd * 15.0;
-                        }
-                        _ => {
-                            // Dynamic 3rd-Person Chase Camera with Spring-Arm Collision Avoidance
-                            let focus = next_vpos + Vec3::Y * 1.35;
-                            let desired = focus - v_fwd * 5.8 + Vec3::Y * 1.95;
-                            let safe = if self.physics.metrics().total_colliders > 0 {
-                                self.physics.resolve_camera_spring_arm(focus, desired, 0.25, Some(vid))
-                            } else {
-                                desired
-                            };
-                            self.camera.position = self.camera.position.lerp(safe, (dt * 10.0).clamp(0.0, 1.0));
-                            self.camera.target = focus + v_fwd * 2.2;
-                        }
+                        self.camera.target = eye + look * 14.0;
+                        self.camera.fov_degrees = socket.fov_deg.clamp(30.0, 120.0);
+                    } else {
+                        // Preserve the collision-aware chase camera when no prefab socket is available.
+                        let focus = next_vpos + Vec3::Y * 1.35;
+                        let desired = focus - v_fwd * 5.8 + Vec3::Y * 1.95;
+                        let safe = if self.physics.metrics().total_colliders > 0 {
+                            self.physics.resolve_camera_spring_arm(focus, desired, 0.25, Some(vid))
+                        } else {
+                            desired
+                        };
+                        self.camera.position = self.camera.position.lerp(safe, (dt * 10.0).clamp(0.0, 1.0));
+                        self.camera.target = focus + v_fwd * 2.2;
                     }
 
                     // Press [E] (slot 6) to exit only after stopping and checking both sides.
@@ -356,6 +365,8 @@ impl EditorApp {
                                 self.physics.end_kinematic_control(vid, Vec3::from_array(self.action_rpg.active_vehicle_state.velocity));
                                 self.player_ctrl.position = exit_pos;
                                 self.action_rpg.active_vehicle_id = None;
+                                self.action_rpg.active_vehicle_cameras.clear();
+                                self.action_rpg.vehicle_cam_idx = 0;
                                 self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
                                 driving_active = false;
                                 self.action_rpg.notifications.push(
@@ -532,6 +543,7 @@ impl EditorApp {
                                             engine_gameplay::vehicle::VehicleKind::Sedan
                                         };
                                         self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
+                                        self.action_rpg.set_active_vehicle_camera_preset(vkind);
                                         self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
                                             position: vpos.to_array(),
                                             yaw: vyaw,
@@ -1271,7 +1283,8 @@ impl EditorApp {
             if self.action_rpg.enabled && self.action_rpg.active_vehicle_id.is_some() {
                 // Zero-alloc procedural seated driving pose using cached BoneRole table
                 let steer = self.action_rpg.active_vehicle_state.steer_angle.clamp(-0.65, 0.65);
-                let hide_head_cockpit = self.action_rpg.vehicle_cam_idx == 1;
+                let hide_head_cockpit = self.action_rpg.active_vehicle_camera()
+                    .is_some_and(|camera| camera.interior_view);
                 for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
                     let Some(p) = poses.get_mut(bi) else { continue; };
                     match role {
