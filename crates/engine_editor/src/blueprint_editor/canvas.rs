@@ -1005,7 +1005,7 @@ pub(super) fn draw_bp_canvas(
                                     let mut reflected_header: Option<String> = None;
                                     let mut reflected_actions: Vec<(String, BlueprintNodeKind)> = Vec::new();
 
-                                    let mut push_prop_pair = |target: &str, prop: &str, label: &str, ty: PinType, out: &mut Vec<(String, BlueprintNodeKind)>| {
+                                    let push_prop_pair = |target: &str, prop: &str, label: &str, ty: PinType, out: &mut Vec<(String, BlueprintNodeKind)>| {
                                         out.push((
                                             format!("Set {}", label),
                                             BlueprintNodeKind::SetTargetProperty {
@@ -1067,6 +1067,23 @@ pub(super) fn draw_bp_canvas(
                                                     BlueprintComponentKind::PreRenderedPlate => {
                                                         push_prop_pair(&tgt, "AssetPath", "Pre-Rendered Plate Image", PinType::String, &mut reflected_actions);
                                                         push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::CustomBlueprintComponent => {
+                                                        let bpc = if comp.asset_path.is_empty() { comp.name.clone() } else { comp.asset_path.clone() };
+                                                        reflected_header = Some(format!("{} ({})", comp.name, bpc));
+                                                        push_prop_pair(&tgt, "Visible", "Component Active / Visible", PinType::Bool, &mut reflected_actions);
+                                                        reflected_actions.push((
+                                                            format!("Call Custom Event on {}", bpc),
+                                                            BlueprintNodeKind::CallCustomEvent { event_name: format!("{}_Event", bpc) },
+                                                        ));
+                                                        reflected_actions.push((
+                                                            format!("Send BPI Message to {}", bpc),
+                                                            BlueprintNodeKind::SendInterfaceMessage {
+                                                                interface_name: "BPI_Interactable".into(),
+                                                                function_name: "OnInteract".into(),
+                                                                target_entity: bpc,
+                                                            },
+                                                        ));
                                                     }
                                                     BlueprintComponentKind::SceneRoot | BlueprintComponentKind::Arrow => {
                                                         push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);

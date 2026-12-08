@@ -19,6 +19,8 @@ pub enum BlueprintComponentKind {
     Audio,
     Arrow,
     PreRenderedPlate,
+    /// Reusable UE5 ActorComponent / SceneComponent Blueprint attached to this Blueprint (`asset_path` holds its BP class name).
+    CustomBlueprintComponent,
 }
 
 impl BlueprintComponentKind {
@@ -37,6 +39,7 @@ impl BlueprintComponentKind {
             Self::Audio => "Audio Component",
             Self::Arrow => "Arrow Component",
             Self::PreRenderedPlate => "Pre-Rendered Plate",
+            Self::CustomBlueprintComponent => "Custom Blueprint Component",
         }
     }
 
@@ -55,6 +58,7 @@ impl BlueprintComponentKind {
             Self::Audio => "Audio",
             Self::Arrow => "Arrow",
             Self::PreRenderedPlate => "PreRenderedPlate",
+            Self::CustomBlueprintComponent => "CustomComponent",
         }
     }
 
@@ -73,6 +77,7 @@ impl BlueprintComponentKind {
             Self::Audio => "🔊",
             Self::Arrow => "➔",
             Self::PreRenderedPlate => "🖼",
+            Self::CustomBlueprintComponent => "🧩",
         }
     }
 
@@ -171,6 +176,7 @@ impl BlueprintComponent {
             BlueprintComponentKind::Audio => ([0.0, 1.1, 0.0], [0.0, 0.0, 0.0], [0.68, 0.52, 0.98], 1.1, 55.0, 0.0, [0.25, 0.25, 0.25], ""),
             BlueprintComponentKind::Arrow => ([0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [0.32, 0.96, 0.50], 0.8, 55.0, 1.1, [0.2, 0.2, 1.0], ""),
             BlueprintComponentKind::PreRenderedPlate => ([0.0, 1.15, -0.95], [0.0, 0.0, 0.0], [0.32, 0.72, 1.0], 1.0, 55.0, 0.0, [1.25, 0.88, 0.03], ""),
+            BlueprintComponentKind::CustomBlueprintComponent => ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.92, 0.56, 0.22], 1.0, 55.0, 0.0, [0.35, 0.35, 0.35], ""),
         };
         Self {
             id,

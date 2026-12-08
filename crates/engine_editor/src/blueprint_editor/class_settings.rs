@@ -179,6 +179,20 @@ pub(super) fn draw_component_details_panel(
                         comp.extents = [ext.x.max(0.1), ext.y.max(0.1), ext.z.max(0.01)];
                     });
             }
+            BlueprintComponentKind::CustomBlueprintComponent => {
+                egui::CollapsingHeader::new("🧩 Custom Blueprint Component")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.small("Classe Blueprint:");
+                            ui.colored_label(Color32::from_rgb(234, 152, 68), egui::RichText::new(&comp.asset_path).strong());
+                        });
+                        ui.small(
+                            egui::RichText::new("Componente riutilizzabile: esegue BeginPlay automaticamente in PIE insieme a questo Blueprint.")
+                                .color(Color32::from_rgb(156, 166, 180)),
+                        );
+                    });
+            }
             BlueprintComponentKind::SceneRoot => {
                 ui.small("Root trasformazione principale del Blueprint Actor.");
             }

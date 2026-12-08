@@ -449,6 +449,24 @@ impl BlueprintGraph {
         id
     }
 
+    /// Attaches a reusable ActorComponent / SceneComponent Blueprint (`bp_class_name`) to this Blueprint's Components tree!
+    pub fn add_custom_blueprint_component(&mut self, bp_class_name: &str, parent_id: Option<u64>) -> u64 {
+        self.ensure_default_components();
+        let id = self.next_component_id();
+        let mut name = bp_class_name.to_string();
+        let mut idx = 1u32;
+        while self.components.iter().any(|c| c.name == name) {
+            name = format!("{}_{}", bp_class_name, idx);
+            idx += 1;
+        }
+        let parent = parent_id.or_else(|| self.components.first().map(|c| c.id));
+        let mut comp = BlueprintComponent::new(id, name, BlueprintComponentKind::CustomBlueprintComponent, parent);
+        comp.asset_path = bp_class_name.to_string();
+        self.components.push(comp);
+        self.compile_report.status = CompileStatus::Dirty;
+        id
+    }
+
     /// Removes a non-root component by ID (re-parenting any children to the root).
     pub fn remove_component(&mut self, comp_id: u64) -> bool {
         let root_id = self.components.first().map(|c| c.id);
