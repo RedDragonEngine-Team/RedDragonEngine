@@ -11,6 +11,7 @@ mod bottom_drawer;
 mod cb_windows;
 mod content_context_menu;
 pub(crate) mod engine_settings_window;
+pub(crate) mod levels_streaming_panel;
 pub(crate) mod niagara;
 mod plugins_window;
 mod prerendered_inspector;

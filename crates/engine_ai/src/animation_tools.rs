@@ -44,6 +44,11 @@ impl McpServer {
             "engine.list_animation_assets" => Some(self.tool_list_animation_assets(args)),
             "engine.prerendered_list_zones" => Some(self.tool_prerendered_list_zones(args)),
             "engine.prerendered_create_zone" => Some(self.tool_prerendered_create_zone(agent_id, args)),
+            "engine.game_instance_get" => Some(self.tool_game_instance_get(args)),
+            "engine.game_instance_set" => Some(self.tool_game_instance_set(agent_id, args)),
+            "engine.open_level" => Some(self.tool_open_level(agent_id, args)),
+            "engine.level_streaming_list" => Some(self.tool_level_streaming_list()),
+            "engine.level_streaming_command" => Some(self.tool_level_streaming_command(agent_id, args)),
             _ => None,
         }
     }
@@ -327,6 +332,50 @@ impl McpServer {
         self.coordinator.record_activity(agent_id, "engine.prerendered_create_zone", format!("Created PreRendered Zone '{}'", id), &self.ctx);
         Ok(json!({ "ok": true, "zone_id": id, "path": path.to_string_lossy(), "hook_fired": "prerendered.zone_created" }))
     }
+
+    fn tool_game_instance_get(&self, args: &Value) -> anyhow::Result<Value> {
+        let gi = self.ctx.game_instance.read();
+        if let Some(key) = args.get("key").and_then(|v| v.as_str()) {
+            Ok(json!({ "key": key, "value": gi.get_var(key), "class_name": gi.class_name, "travel_count": gi.travel_count }))
+        } else {
+            Ok(serde_json::to_value(&*gi)?)
+        }
+    }
+
+    fn tool_game_instance_set(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let key = args.get("key").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'key' is required"))?;
+        let val = args.get("value").cloned().unwrap_or(json!(null));
+        self.ctx.game_instance.write().set_var(key, val.clone());
+        self.ctx.hooks.do_action("game_instance.var_changed", agent_id, &json!({ "key": key, "value": val }));
+        self.coordinator.record_activity(agent_id, "engine.game_instance_set", format!("Set GI '{}' = {}", key, val), &self.ctx);
+        Ok(json!({ "ok": true, "key": key, "value": val }))
+    }
+
+    fn tool_open_level(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let level = args.get("level").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'level' is required"))?;
+        let tag = args.get("player_start_tag").and_then(|v| v.as_str()).unwrap_or("Default");
+        let fade_s = args.get("fade_s").and_then(|v| v.as_f64()).unwrap_or(0.45) as f32;
+        self.ctx.level_streaming.write().request_open_level(level, tag, fade_s);
+        self.coordinator.record_activity(agent_id, "engine.open_level", format!("Queued OpenLevel -> '{}'", level), &self.ctx);
+        Ok(json!({ "ok": true, "queued_level": level, "player_start_tag": tag, "fade_s": fade_s }))
+    }
+
+    fn tool_level_streaming_list(&self) -> anyhow::Result<Value> {
+        let ls = self.ctx.level_streaming.read();
+        Ok(serde_json::to_value(&*ls)?)
+    }
+
+    fn tool_level_streaming_command(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let sub = args.get("sub_level").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("'sub_level' is required"))?;
+        let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("load");
+        let mut ls = self.ctx.level_streaming.write();
+        match action {
+            "unload" => ls.request_unload_stream(sub),
+            _ => ls.request_load_stream(sub, args.get("make_visible").and_then(|v| v.as_bool()).unwrap_or(true)),
+        }
+        self.coordinator.record_activity(agent_id, "engine.level_streaming_command", format!("Stream {} '{}'", action, sub), &self.ctx);
+        Ok(json!({ "ok": true, "sub_level": sub, "action": action }))
+    }
 }
 
 /// JSON Schema descriptors appended to the MCP tool manifest.
@@ -447,6 +496,43 @@ pub fn animation_tool_schemas() -> Vec<Value> {
                     "project": { "type": "string" }
                 },
                 "required": ["id"]
+            }
+        }),
+        json!({
+            "name": "engine.game_instance_get",
+            "description": "Read a persistent global variable (or the entire Global GameInstance singleton state) across all scenes.",
+            "inputSchema": { "type": "object", "properties": { "key": { "type": "string" } } }
+        }),
+        json!({
+            "name": "engine.game_instance_set",
+            "description": "Write a persistent global variable into the Global GameInstance singleton (survives all OpenLevel transitions).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "key": { "type": "string" }, "value": {} },
+                "required": ["key", "value"]
+            }
+        }),
+        json!({
+            "name": "engine.open_level",
+            "description": "Queue a UE5 OpenLevel map travel to another .scene.json while preserving the Global GameInstance.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "level": { "type": "string" }, "player_start_tag": { "type": "string" }, "fade_s": { "type": "number" } },
+                "required": ["level"]
+            }
+        }),
+        json!({
+            "name": "engine.level_streaming_list",
+            "description": "List all configured Streaming Sub-Levels (World Partition) and their current states.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "engine.level_streaming_command",
+            "description": "Load or unload a Streaming Sub-Level dynamically at runtime.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "sub_level": { "type": "string" }, "action": { "type": "string" }, "make_visible": { "type": "boolean" } },
+                "required": ["sub_level"]
             }
         }),
     ]

@@ -335,6 +335,9 @@ impl EditorApp {
 
         // 6. Persist Engine & Project Settings (`Saved/engine_settings.json`)
         let _ = self.engine_settings.save_to_file(&saved.join("engine_settings.json"));
+        // 6b. Persist Global GameInstance Singleton & Level Streaming configuration
+        let _ = self.ctx.game_instance.read().save_to_file(&saved.join("global_game_instance.json"));
+        let _ = self.ctx.level_streaming.read().save_to_file(&saved.join("level_streaming.json"));
 
         // 7. Persist Editor Workspace State (Camera, Active Folder, Niagara VFX Emitters)
         let ed_state = PersistedEditorState {
@@ -1167,6 +1170,16 @@ impl EditorApp {
         }
 
         // 5b. Load saved MetaSound Audio Middleware patches if present
+        if let Some(gi) = engine_core::game_instance::GlobalGameInstance::load_from_file(
+            &manifest.saved_dir().join("global_game_instance.json"),
+        ) {
+            *self.ctx.game_instance.write() = gi;
+        }
+        if let Some(ls) = engine_core::level_streaming::LevelStreamingManager::load_from_file(
+            &manifest.saved_dir().join("level_streaming.json"),
+        ) {
+            *self.ctx.level_streaming.write() = ls;
+        }
         let ms_path = manifest.saved_dir().join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
