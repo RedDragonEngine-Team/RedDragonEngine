@@ -1,7 +1,7 @@
 //! Data-Driven 3D Generation from Coordinates, JSON, GeoJSON/OpenStreetMap (e.g. Palermo
 //! municipal buildings, roads, street signs), and LiDAR Point Clouds (XYZ / CSV / LAS).
 
-use crate::blockout::{bevel_polygon_2d, extrude_polygon};
+use crate::blockout::bevel_polygon_2d;
 use crate::terrain::Terrain;
 use engine_core::mesh::MeshData;
 use engine_core::world::{Entity, Transform};
@@ -34,6 +34,23 @@ impl GeoOrigin {
     }
 }
 
+fn geojson_ring_to_local(ring: &[Value], origin: &GeoOrigin) -> Vec<[f32; 2]> {
+    let mut points: Vec<[f32; 2]> = ring
+        .iter()
+        .filter_map(|point| {
+            let coordinates = point.as_array()?;
+            let lon = coordinates.first()?.as_f64()?;
+            let lat = coordinates.get(1)?.as_f64()?;
+            let local = origin.to_local_xz(lat, lon);
+            (local[0].is_finite() && local[1].is_finite()).then_some(local)
+        })
+        .collect();
+    if points.len() > 2 && points.first() == points.last() {
+        points.pop();
+    }
+    points
+}
+
 /// Import a GeoJSON FeatureCollection (buildings with polygons + height/levels, street signs as points)
 /// and spawn real 3D meshes directly into the Engine World!
 pub fn import_geojson_city(
@@ -62,58 +79,76 @@ pub fn import_geojson_city(
             .map(String::from)
             .unwrap_or_else(|| format!("GeoFeature_{}", idx));
 
-        if gtype == "Polygon" {
-            if let Some(ring) = geom
-                .get("coordinates")
-                .and_then(|c| c.as_array())
-                .and_then(|a| a.first())
-                .and_then(|r| r.as_array())
-            {
-                let mut pts: Vec<[f32; 2]> = ring
+        if gtype == "Polygon" || gtype == "MultiPolygon" {
+            let Some(coordinates) = geom.get("coordinates").and_then(Value::as_array) else {
+                continue;
+            };
+            let polygons: Vec<&Value> = if gtype == "Polygon" {
+                vec![geom.get("coordinates").unwrap_or(&Value::Null)]
+            } else {
+                coordinates.iter().collect()
+            };
+            let multipart = polygons.len() > 1;
+            let height = props
+                .get("height")
+                .and_then(Value::as_f64)
+                .or_else(|| props.get("building:levels").and_then(Value::as_f64).map(|l| l * 3.4))
+                .unwrap_or(10.0) as f32;
+            if !height.is_finite() || height <= 0.0 {
+                continue;
+            }
+
+            for (part_idx, polygon) in polygons.into_iter().enumerate() {
+                let Some(rings) = polygon.as_array() else { continue; };
+                let Some(outer_coords) = rings.first().and_then(Value::as_array) else { continue; };
+                let mut outer = geojson_ring_to_local(outer_coords, &origin);
+                if outer.len() < 3 {
+                    continue;
+                }
+                let holes: Vec<Vec<[f32; 2]>> = rings
                     .iter()
-                    .filter_map(|p| {
-                        let arr = p.as_array()?;
-                        let lon = arr.first()?.as_f64()?;
-                        let lat = arr.get(1)?.as_f64()?;
-                        Some(origin.to_local_xz(lat, lon))
-                    })
+                    .skip(1)
+                    .filter_map(Value::as_array)
+                    .map(|ring| geojson_ring_to_local(ring, &origin))
+                    .filter(|ring| ring.len() >= 3)
                     .collect();
-
-                // Drop closing duplicate vertex if present
-                if pts.len() > 2 && pts.first() == pts.last() {
-                    pts.pop();
-                }
-                if bevel_corners > 0.0 {
-                    pts = bevel_polygon_2d(&pts, bevel_corners, 2);
+                // Beveling a boundary with holes can invalidate ring containment, so preserve
+                // the authored topology in that case.
+                if holes.is_empty() && bevel_corners > 0.0 {
+                    outer = bevel_polygon_2d(&outer, bevel_corners, 2);
                 }
 
-                let height = props
-                    .get("height")
-                    .and_then(|h| h.as_f64())
-                    .or_else(|| {
-                        props
-                            .get("building:levels")
-                            .and_then(|l| l.as_f64())
-                            .map(|l| l * 3.4)
-                    })
-                    .unwrap_or(10.0) as f32;
-
-                let mesh_name = format!("geo_mesh_{}", name);
-                let mut mesh = extrude_polygon(&mesh_name, &pts, 0.0, height);
+                let mesh_name = if part_idx == 0 {
+                    format!("geo_mesh_{}", name)
+                } else {
+                    format!("geo_mesh_{}_part_{}", name, part_idx)
+                };
+                let mut mesh = crate::parametric::extrude_profile_with_holes(
+                    &mesh_name,
+                    &outer,
+                    &holes,
+                    0.0,
+                    height,
+                );
                 mesh.material_name = props
                     .get("material")
-                    .and_then(|m| m.as_str())
+                    .and_then(Value::as_str)
                     .unwrap_or("rock")
                     .to_string();
 
                 ctx.meshes.write().insert(mesh_name.clone(), mesh);
-                let entity = Entity::new(name.clone())
+                let entity_name = if multipart {
+                    format!("{}_part_{}", name, part_idx)
+                } else {
+                    name.clone()
+                };
+                let entity = Entity::new(entity_name.clone())
                     .with_mesh(mesh_name, "rock")
                     .with_tag("geojson")
                     .with_tag("building")
-                    .with_component("geo_properties", props);
+                    .with_component("geo_properties", props.clone());
                 ctx.world.write().spawn(entity);
-                spawned.push(name);
+                spawned.push(entity_name);
             }
         } else if gtype == "Point" {
             // Street signs, streetlights, municipal POIs
@@ -242,5 +277,57 @@ mod tests {
         let (terrain, mesh) = import_lidar_xyz_to_terrain("MontePellegrino", lidar, 8).unwrap();
         assert_eq!(terrain.width_verts, 8);
         assert!(mesh.triangle_count() > 0);
+    }
+
+    #[test]
+    fn geojson_multipolygon_preserves_parts_and_polygon_holes() {
+        let ctx = EngineContext::new();
+        let document = json!({
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "properties": { "name": "Courtyard", "height": 12.0 },
+                "geometry": {
+                    "type": "MultiPolygon",
+                    "coordinates": [
+                        [
+                            [[0.0, 0.0], [0.001, 0.0], [0.001, 0.001], [0.0, 0.001], [0.0, 0.0]],
+                            [[0.0003, 0.0003], [0.0007, 0.0003], [0.0007, 0.0007], [0.0003, 0.0007], [0.0003, 0.0003]]
+                        ],
+                        [
+                            [[0.002, 0.0], [0.003, 0.0], [0.003, 0.001], [0.002, 0.001], [0.002, 0.0]]
+                        ]
+                    ]
+                }
+            }]
+        }).to_string();
+        let spawned = import_geojson_city(
+            &document,
+            GeoOrigin { lat: 0.0, lon: 0.0 },
+            0.25,
+            &ctx,
+        ).unwrap();
+
+        assert_eq!(spawned, ["Courtyard_part_0", "Courtyard_part_1"]);
+        assert!(ctx.world.read().find_by_name("Courtyard_part_0").is_some());
+        assert!(ctx.world.read().find_by_name("Courtyard_part_1").is_some());
+        let meshes = ctx.meshes.read();
+        let courtyard = &meshes["geo_mesh_Courtyard"];
+        let top_y = 12.0;
+        let hole_center = [0.0005 * 111_320.0, -0.0005 * 111_320.0];
+        let hole_half_extent = 0.0002 * 111_320.0;
+        let top_triangles_inside_hole = courtyard.indices.chunks_exact(3).any(|tri| {
+            let a = courtyard.vertices[tri[0] as usize].position;
+            let b = courtyard.vertices[tri[1] as usize].position;
+            let c = courtyard.vertices[tri[2] as usize].position;
+            if (a[1] - top_y).abs() > 1e-4 || (b[1] - top_y).abs() > 1e-4 || (c[1] - top_y).abs() > 1e-4 {
+                return false;
+            }
+            let center_x = (a[0] + b[0] + c[0]) / 3.0;
+            let center_z = (a[2] + b[2] + c[2]) / 3.0;
+            (center_x - hole_center[0]).abs() < hole_half_extent
+                && (center_z - hole_center[1]).abs() < hole_half_extent
+        });
+        assert!(!top_triangles_inside_hole, "courtyard roof cap must preserve the GeoJSON interior ring");
     }
 }
