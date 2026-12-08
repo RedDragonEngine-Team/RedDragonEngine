@@ -125,8 +125,12 @@ These are source locations, not certification that each feature works end to end
   still comes from the editor's sampling, and door animation, seat availability,
   standalone runtime integration and interactive verification remain open.
 - The same editor loop scans entities and handles interactions separately from
-  the generic `engine_gameplay::interaction` system. Inspect integration and
-  performance before replacing either implementation.
+  the generic `engine_gameplay::interaction` system. NPC, door and generic object
+  prompts previously reported success without performing an action. They are now
+  explicitly marked unavailable and pressing the key explains that no behavior is
+  connected. Weapon and vehicle paths remain active. This corrects misleading
+  feedback; it does not implement those interactions. Integrate and validate the
+  existing reusable interaction/door systems rather than treating this as done.
 - The standalone runtime imports editor source files by relative path even though
   the existing architecture test checks only manifest dependencies. Investigate
   extraction to a shared layer and add coverage before changing the boundary.
