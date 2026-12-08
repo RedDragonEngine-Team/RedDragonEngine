@@ -1684,19 +1684,64 @@ impl crate::EditorApp {
         self.horror_main_menu.options = HorrorGameOptions::load_from_file(&self.horror_options_path());
     }
 
-    /// Returns the designated start map configured in `BP_HorrorGameMode` (`StartLevelName`)
-    /// or falls back to the active level name.
+    /// Returns the designated gameplay start map:
+    /// 1. `WBP_MainMenu` / `BP_MainMenuController` (`StartMapName`)
+    /// 2. `BP_HorrorGameMode` (`StartLevelName`)
+    /// 3. Project `Content/Maps/*.scene.json` (preferring `HotelRoom_204`, skipping `MainMenu`)
+    /// 4. Fallback to active level name.
     pub(crate) fn resolve_horror_start_map_name(&self) -> String {
-        let bp_start = self
-            .blueprints
-            .read()
-            .graphs
-            .get("BP_HorrorGameMode")
-            .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartLevelName"))
+        let is_valid_dest = |s: &str| -> bool {
+            !s.is_empty() && !s.eq_ignore_ascii_case("MainMenu")
+        };
+        if let Some(wbp_start) = self
+            .widget_graphs
+            .get("WBP_MainMenu")
+            .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
             .and_then(|v| v.default_value.as_str())
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        bp_start.unwrap_or_else(|| self.ctx.world.read().level_name.clone())
+            .filter(|s| is_valid_dest(s))
+        {
+            return wbp_start;
+        }
+        let bp_start = {
+            let bps = self.blueprints.read();
+            bps.graphs
+                .get("BP_MainMenuController")
+                .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
+                .or_else(|| {
+                    bps.graphs
+                        .get("BP_HorrorGameMode")
+                        .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartLevelName"))
+                })
+                .and_then(|v| v.default_value.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_valid_dest(s))
+        };
+        if let Some(s) = bp_start {
+            return s;
+        }
+        // Discover real gameplay `.scene.json` maps in this project's Content/Maps/ (excluding MainMenu!)
+        let maps_dir = self.current_project.content_dir().join("Maps");
+        if let Ok(rd) = std::fs::read_dir(&maps_dir) {
+            let mut candidates: Vec<String> = rd
+                .flatten()
+                .filter_map(|e| {
+                    let fname = e.file_name().to_string_lossy().to_string();
+                    fname
+                        .strip_suffix(".scene.json")
+                        .map(|stem| stem.to_string())
+                        .filter(|stem| is_valid_dest(stem))
+                })
+                .collect();
+            candidates.sort();
+            if let Some(hotel) = candidates.iter().find(|c| c.eq_ignore_ascii_case("HotelRoom_204")) {
+                return hotel.clone();
+            }
+            if let Some(first) = candidates.into_iter().next() {
+                return first;
+            }
+        }
+        self.ctx.world.read().level_name.clone()
     }
 
     /// Counts how many Ink Ribbons the player currently carries in `RemakeInventory`.
@@ -1773,13 +1818,19 @@ impl crate::EditorApp {
                 let cur_lvl = self.ctx.world.read().level_name.clone();
                 if !target_map.is_empty() && !target_map.eq_ignore_ascii_case(&cur_lvl) {
                     let content_dir = self.current_project.content_dir();
-                    if let Some(lp) = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+                    let resolved = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
                         &content_dir,
                         &target_map,
-                    ) {
+                    )
+                    .or_else(|| {
+                        let direct = content_dir.join("Maps").join(format!("{}.scene.json", target_map));
+                        direct.is_file().then_some(direct)
+                    });
+                    if let Some(lp) = resolved {
                         self.open_project_level(&lp);
                     }
                 }
+                self.pie_active = true;
                 let active_lvl = self.ctx.world.read().level_name.clone();
                 let is_hotel_intro = active_lvl.eq_ignore_ascii_case("HotelRoom_204")
                     || target_map.eq_ignore_ascii_case("HotelRoom_204")
