@@ -63,6 +63,7 @@ impl EditorApp {
         // 1. BP_StarterCharacter
         let mut ch = Self::make_third_person_character_blueprint();
         ch.name = "BP_StarterCharacter".into();
+        ch.compile();
         install_bp_with_class(self, ch, "Character", "CH", [72, 148, 224], "Personaggio giocabile del template Starter Content.", &["CapsuleComponent", "SkeletalMeshComponent", "SpringArmComponent", "CameraComponent"]);
         self.active_blueprint_name = "BP_StarterCharacter".into();
 
@@ -81,8 +82,8 @@ impl EditorApp {
         add_var(&mut br, "FlickerSpeed", PinType::Float, json!(7.5), "Lighting", "Velocità tremolio fiamma");
         add_var(&mut br, "LightRadius", PinType::Float, json!(11.0), "Lighting", "Raggio illuminazione PointLight");
         add_var(&mut br, "NiagaraSystem", PinType::String, json!("NS_Brazier_CinematicFire"), "VFX", "Sistema particellare fuoco");
-        let tk = br.add_node("Event Tick", [40.0, 60.0], BlueprintNodeKind::EventTick);
-        let log = br.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Brazier VFX Tick".into() });
+        let tk = br.add_node("Event BeginPlay", [40.0, 60.0], BlueprintNodeKind::EventBeginPlay);
+        let log = br.add_node("Print String", [260.0, 60.0], BlueprintNodeKind::PrintLog { message: "Brazier Fire VFX Active".into() });
         br.connect(tk, "exec_out", log, "exec_in");
         install_bp_with_class(self, br, "Actor", "FX", [228, 128, 46], "Controller Blueprint del braciere Niagara + luce dinamica.", &["StaticMeshComponent", "NiagaraComponent", "PointLightComponent"]);
 

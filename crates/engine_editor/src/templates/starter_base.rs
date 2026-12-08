@@ -133,6 +133,33 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
         bp.connect(n_tick, "exec_out", n_rot, "exec_in");
         bp.add_variable(BlueprintVariable::new("RotationSpeed", PinType::Float));
         bp.add_function("PulseObelisk");
+        if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "PulseObelisk") {
+            f.category = "Effects".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [760.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
+            let rot = f.graph.add_node(
+                "Boost Obelisk Spin",
+                [280.0, 120.0],
+                BlueprintNodeKind::RotateEntityYaw { entity_name: "BP_Spinning_Obelisk".into(), degrees_per_sec: 90.0 },
+            );
+            let log = f.graph.add_node(
+                "Print Pulse",
+                [520.0, 120.0],
+                BlueprintNodeKind::PrintLog { message: "Obelisk Pulse Activated!".into() },
+            );
+            if let Some(eid) = entry_id { f.graph.connect(eid, "exec_out", rot, "exec_in"); }
+            f.graph.connect(rot, "exec_out", log, "exec_in");
+            if let Some(rid) = ret_id { f.graph.connect(log, "exec_out", rid, "exec_in"); }
+        }
         bp.compile();
         app.blueprints.write().insert(bp);
         app.install_third_person_character_blueprint();
