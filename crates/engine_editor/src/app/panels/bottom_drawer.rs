@@ -150,7 +150,13 @@ impl EditorApp {
                             let avail_h = ui.available_height().max(90.0);
                             ui.horizontal(|ui| {
                                 ui.allocate_ui(egui::vec2(200.0, avail_h), |ui| {
-                                    egui::ScrollArea::vertical().id_salt("cb_tree").show(ui, |ui| {
+                                    let tree_rect = ui.available_rect_before_wrap();
+                                    let tree_bg_resp = ui.interact(
+                                        tree_rect,
+                                        ui.id().with("cb_tree_bg_context"),
+                                        egui::Sense::click(),
+                                    );
+                                    egui::ScrollArea::vertical().id_salt("cb_tree").auto_shrink([false, false]).show(ui, |ui| {
                                         egui::CollapsingHeader::new("Favorites").default_open(true).show(ui, |ui| {
                                             let favs = self.current_project.favorite_folders.clone();
                                             if favs.is_empty() {
@@ -178,6 +184,9 @@ impl EditorApp {
                                                 });
                                             });
                                         });
+                                    });
+                                    tree_bg_resp.context_menu(|ui| {
+                                        self.draw_ue5_content_context_menu(ui);
                                     });
                                 });
                                 ui.separator();
@@ -695,6 +704,46 @@ impl EditorApp {
                                                             load_level_id = Some(mid);
                                                         }
                                                     }
+                                                    // Also list custom user-created `.scene.json` levels in Content/Maps/ (or Levels/)
+                                                    let custom_dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                    if let Ok(entries) = std::fs::read_dir(&custom_dir) {
+                                                        let mut scene_files: Vec<(String, std::path::PathBuf)> = entries
+                                                            .flatten()
+                                                            .map(|e| e.path())
+                                                            .filter(|p| p.file_name().and_then(|n| n.to_str()).map(|s| s.ends_with(".scene.json")).unwrap_or(false))
+                                                            .map(|p| {
+                                                                let stem = p.file_name().and_then(|n| n.to_str()).unwrap_or("Level").trim_end_matches(".scene.json").to_string();
+                                                                (stem, p)
+                                                            })
+                                                            .collect();
+                                                        scene_files.sort_by(|a, b| a.0.cmp(&b.0));
+                                                        for (lname, lpath) in scene_files {
+                                                            if !q.is_empty() && !lname.to_lowercase().contains(&q) {
+                                                                continue;
+                                                            }
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &lname,
+                                                                "Custom Level",
+                                                                "MAP",
+                                                                theme::UE5_ASSET_MAP,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(lname.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(lname.clone());
+                                                            }
+                                                            if resp.double_clicked() {
+                                                                if let Ok(loaded) = World::load_from_file(&lpath) {
+                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                    *self.ctx.world.write() = loaded;
+                                                                    self.selected_entity = None;
+                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+                                                                    self.show_toast(format!("✓ Caricato livello '{}'", lname));
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 });
                                                 ui.small("Fai doppio clic su qualsiasi Livello (MAP) per caricarlo nella Viewport e giocarci.");
                                                 if let Some(mid) = load_level_id {
@@ -718,7 +767,87 @@ impl EditorApp {
                                                         "sponza" => {
                                                             self.apply_project_template(pname, crate::project_browser::ProjectTemplate::BenchmarkSponza, false);
                                                         }
-                                                        _ => {}
+                                                        _ if self.selected_folder != "All Content" => {
+                                                // Inside ANY custom folder (AI, Animations, Data, custom user folders...):
+                                                // show real files inside `Content/<selected_folder>/`!
+                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                if let Ok(entries) = std::fs::read_dir(&dir) {
+                                                    for entry in entries.flatten() {
+                                                        let p = entry.path();
+                                                        if p.is_file() {
+                                                            if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
+                                                                files.push((fname.to_string(), p));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                files.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                if files.is_empty() {
+                                                    ui.small(format!(
+                                                        "Cartella 'Content/{}' vuota — Fai click destro qui per creare un nuovo Level o Asset.",
+                                                        self.selected_folder
+                                                    ));
+                                                } else {
+                                                    ui.horizontal_wrapped(|ui| {
+                                                        for (fname, fpath) in &files {
+                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) {
+                                                                continue;
+                                                            }
+                                                            let is_level = fname.ends_with(".scene.json");
+                                                            let display = if is_level {
+                                                                fname.trim_end_matches(".scene.json").to_string()
+                                                            } else {
+                                                                fname.trim_end_matches(".json").to_string()
+                                                            };
+                                                            let (sub, badge, col) = if is_level {
+                                                                ("Level Map", "MAP", theme::UE5_ASSET_MAP)
+                                                            } else {
+                                                                ("Data Asset", "DATA", Color32::from_rgb(86, 168, 214))
+                                                            };
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &display,
+                                                                sub,
+                                                                badge,
+                                                                col,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(display.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(display.clone());
+                                                            }
+                                                            if resp.double_clicked() && is_level {
+                                                                if let Ok(loaded) = World::load_from_file(fpath) {
+                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                    *self.ctx.world.write() = loaded;
+                                                                    self.selected_entity = None;
+                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+                                                                    self.show_toast(format!("✓ Caricato livello '{}'", display));
+                                                                }
+                                                            }
+                                                        }
+                                                    });
+                                                }
+                                                ui.add_space(4.0);
+                                                let mut del_folder: Option<String> = None;
+                                                ui.horizontal(|ui| {
+                                                    ui.small(format!("Folder: Content/{}", self.selected_folder));
+                                                    if ui.small_button("Rename").clicked() {
+                                                        self.renaming_folder = Some((self.selected_folder.clone(), self.selected_folder.clone()));
+                                                    }
+                                                    if ui.small_button("Delete").clicked() {
+                                                        del_folder = Some(self.selected_folder.clone());
+                                                    }
+                                                });
+                                                if let Some(df) = del_folder {
+                                                    let _ = self.current_project.delete_content_folder(&df);
+                                                    self.content_folders = self.current_project.list_content_folders();
+                                                    self.selected_folder = "All Content".into();
+                                                }
+                                            }
+                                            _ => {}
                                                     }
                                                 }
                                             }
@@ -819,6 +948,86 @@ impl EditorApp {
                                                     }
                                                 });
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
+                                            }
+                                            _ if self.selected_folder != "All Content" => {
+                                                // Inside ANY custom folder (AI, Animations, Data, custom user folders...):
+                                                // show real files inside `Content/<selected_folder>/`!
+                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                if let Ok(entries) = std::fs::read_dir(&dir) {
+                                                    for entry in entries.flatten() {
+                                                        let p = entry.path();
+                                                        if p.is_file() {
+                                                            if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
+                                                                files.push((fname.to_string(), p));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                files.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                if files.is_empty() {
+                                                    ui.small(format!(
+                                                        "Cartella 'Content/{}' vuota — Fai click destro qui per creare un nuovo Level o Asset.",
+                                                        self.selected_folder
+                                                    ));
+                                                } else {
+                                                    ui.horizontal_wrapped(|ui| {
+                                                        for (fname, fpath) in &files {
+                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) {
+                                                                continue;
+                                                            }
+                                                            let is_level = fname.ends_with(".scene.json");
+                                                            let display = if is_level {
+                                                                fname.trim_end_matches(".scene.json").to_string()
+                                                            } else {
+                                                                fname.trim_end_matches(".json").to_string()
+                                                            };
+                                                            let (sub, badge, col) = if is_level {
+                                                                ("Level Map", "MAP", theme::UE5_ASSET_MAP)
+                                                            } else {
+                                                                ("Data Asset", "DATA", Color32::from_rgb(86, 168, 214))
+                                                            };
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &display,
+                                                                sub,
+                                                                badge,
+                                                                col,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(display.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(display.clone());
+                                                            }
+                                                            if resp.double_clicked() && is_level {
+                                                                if let Ok(loaded) = World::load_from_file(fpath) {
+                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                    *self.ctx.world.write() = loaded;
+                                                                    self.selected_entity = None;
+                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+                                                                    self.show_toast(format!("✓ Caricato livello '{}'", display));
+                                                                }
+                                                            }
+                                                        }
+                                                    });
+                                                }
+                                                ui.add_space(4.0);
+                                                let mut del_folder: Option<String> = None;
+                                                ui.horizontal(|ui| {
+                                                    ui.small(format!("Folder: Content/{}", self.selected_folder));
+                                                    if ui.small_button("Rename").clicked() {
+                                                        self.renaming_folder = Some((self.selected_folder.clone(), self.selected_folder.clone()));
+                                                    }
+                                                    if ui.small_button("Delete").clicked() {
+                                                        del_folder = Some(self.selected_folder.clone());
+                                                    }
+                                                });
+                                                if let Some(df) = del_folder {
+                                                    let _ = self.current_project.delete_content_folder(&df);
+                                                    self.content_folders = self.current_project.list_content_folders();
+                                                    self.selected_folder = "All Content".into();
+                                                }
                                             }
                                             _ => {
                                                 let folders = self.content_folders.clone();
@@ -1136,5 +1345,7 @@ impl EditorApp {
                 ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
             }
 
+            // UE5 "Create New Level" Modal Dialog
+            self.draw_new_level_dialog(ui_ctx);
     }
 }
