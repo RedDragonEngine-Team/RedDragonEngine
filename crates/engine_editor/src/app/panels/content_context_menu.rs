@@ -8,8 +8,34 @@ use crate::app::editor_tabs::EditorTab;
 use crate::{theme, EditorApp};
 use egui::{Color32, RichText, Rounding, Vec2};
 use engine_core::material::PhysicalSurfaceType;
+use engine_core::world::World;
 use engine_scripting::{BlueprintGraph, BlueprintVariable, PinType};
-use std::path::Path;
+use glam::Vec3;
+
+#[derive(Clone)]
+struct NewLevelDialogState {
+    open: bool,
+    name: String,
+    target_folder: String,
+    template: u8,
+    open_after_create: bool,
+    just_opened: bool,
+}
+
+impl Default for NewLevelDialogState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            name: "L_NewLevel".into(),
+            target_folder: "Maps".into(),
+            template: 0,
+            open_after_create: true,
+            just_opened: false,
+        }
+    }
+}
+
+const NEW_LEVEL_DLG_ID: &str = "ue5_new_level_dialog_state";
 
 #[derive(Clone, Copy)]
 enum MenuAction {
@@ -534,13 +560,162 @@ impl EditorApp {
         }
 
         if let Some(action) = chosen {
-            self.execute_content_menu_action(action);
+            self.execute_content_menu_action(ui.ctx(), action);
             ui.ctx().data_mut(|d| d.insert_temp(search_id, String::new()));
             ui.close_menu();
         }
     }
 
-    fn execute_content_menu_action(&mut self, action: MenuAction) {
+    /// Renders the UE5 "Create New Level" modal dialog when triggered from `+ Add` or Right-Click -> `Level`.
+    pub(crate) fn draw_new_level_dialog(&mut self, ui_ctx: &egui::Context) {
+        let dlg_id = egui::Id::new(NEW_LEVEL_DLG_ID);
+        let mut dlg: NewLevelDialogState =
+            ui_ctx.data(|d| d.get_temp::<NewLevelDialogState>(dlg_id).unwrap_or_default());
+        if !dlg.open {
+            return;
+        }
+
+        let mut confirm = false;
+        let mut cancel = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+
+        egui::Window::new("Create New Level")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(380.0, 230.0))
+            .show(ui_ctx, |ui| {
+                ui.label(
+                    RichText::new("Inserisci il nome del nuovo livello (.scene.json):")
+                        .size(12.0)
+                        .color(Color32::from_rgb(218, 224, 234)),
+                );
+                ui.add_space(4.0);
+                let te = ui.add_sized(
+                    [ui.available_width(), 24.0],
+                    egui::TextEdit::singleline(&mut dlg.name).hint_text("Es: L_MansionFloor2"),
+                );
+                if dlg.just_opened {
+                    te.request_focus();
+                    dlg.just_opened = false;
+                }
+                if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    confirm = true;
+                }
+
+                let preview_name = sanitize_asset_name(&dlg.name);
+                ui.add_space(4.0);
+                ui.small(
+                    RichText::new(format!(
+                        "Percorso: Content/{}/{}.scene.json",
+                        dlg.target_folder, preview_name
+                    ))
+                    .color(theme::UE5_TEXT_MUTED),
+                );
+
+                ui.add_space(8.0);
+                ui.label(RichText::new("Template Livello").strong().size(11.5));
+                ui.radio_value(&mut dlg.template, 0, "Basic Level (Pavimento + Luce + PlayerStart)");
+                ui.radio_value(&mut dlg.template, 1, "Empty Level (Livello vuoto)");
+                ui.radio_value(&mut dlg.template, 2, "Copy Current Level (Duplica livello attivo)");
+
+                ui.add_space(6.0);
+                ui.checkbox(&mut dlg.open_after_create, "Apri subito il nuovo livello nella Viewport");
+
+                ui.add_space(10.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Create Level").strong().color(Color32::WHITE),
+                                )
+                                .fill(Color32::from_rgb(0, 112, 224)),
+                            )
+                            .clicked()
+                        {
+                            confirm = true;
+                        }
+                    });
+                });
+            });
+
+        if confirm {
+            let safe_name = sanitize_asset_name(&dlg.name);
+            let mut world = match dlg.template {
+                1 => World::new(&safe_name),
+                2 => {
+                    let mut cloned = self.ctx.world.read().clone();
+                    cloned.level_name = safe_name.clone();
+                    cloned
+                }
+                _ => {
+                    let mut w = World::new(&safe_name);
+                    let classes = self.ctx.classes.read();
+                    if let Ok(mut floor) =
+                        classes.instantiate_entity("StaticMeshActor", "Floor", Vec3::new(0.0, -0.25, 0.0))
+                    {
+                        floor.transform.scale = Vec3::new(20.0, 0.5, 20.0);
+                        w.spawn(floor);
+                    }
+                    if let Ok(light) =
+                        classes.instantiate_entity("PointLightActor", "SunLight", Vec3::new(0.0, 6.0, 0.0))
+                    {
+                        w.spawn(light);
+                    }
+                    if let Ok(mut start) =
+                        classes.instantiate_entity("Actor", "PlayerStart", Vec3::new(0.0, 1.0, 0.0))
+                    {
+                        start.tags.insert("PlayerStart".into());
+                        w.spawn(start);
+                    }
+                    w
+                }
+            };
+            world.level_name = safe_name.clone();
+
+            let dir = self.current_project.content_dir().join(&dlg.target_folder);
+            let _ = std::fs::create_dir_all(&dir);
+            let out_path = dir.join(format!("{}.scene.json", safe_name));
+            match world.save_to_file(&out_path) {
+                Ok(()) => {
+                    self.content_folders = self.current_project.list_content_folders();
+                    if dlg.open_after_create {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        *self.ctx.world.write() = world;
+                        self.selected_entity = None;
+                        self.active_tab = EditorTab::Level;
+                        self.show_toast(format!(
+                            "✓ Creato e aperto livello '{}' in Content/{}/",
+                            safe_name, dlg.target_folder
+                        ));
+                    } else {
+                        self.show_toast(format!(
+                            "✓ Creato livello '{}.scene.json' in Content/{}/",
+                            safe_name, dlg.target_folder
+                        ));
+                    }
+                    self.ctx.logger.info(
+                        "Scene",
+                        format!("Created new level Content/{}/{}.scene.json", dlg.target_folder, safe_name),
+                    );
+                }
+                Err(e) => {
+                    self.show_toast(format!("✗ Errore creazione livello: {}", e));
+                }
+            }
+            dlg.open = false;
+        } else if cancel {
+            dlg.open = false;
+        }
+
+        ui_ctx.data_mut(|d| d.insert_temp(dlg_id, dlg));
+    }
+
+    fn execute_content_menu_action(&mut self, ui_ctx: &egui::Context, action: MenuAction) {
         match action {
             MenuAction::ImportToCurrentFolder => {
                 self.import_dialog.open = true;
@@ -637,9 +812,25 @@ impl EditorApp {
                 self.create_and_open_widget();
             }
             MenuAction::Level => {
-                let _ = self.ctx.world.read().save_to_file(Path::new("scenes/main.scene.json"));
-                self.ctx.logger.info("Scene", "Saved scenes/main.scene.json");
-                self.show_toast("✓ Livello salvato in scenes/main.scene.json");
+                let target_folder = if self.selected_folder == "All Content" {
+                    "Maps".to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                let dlg_id = egui::Id::new(NEW_LEVEL_DLG_ID);
+                ui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        dlg_id,
+                        NewLevelDialogState {
+                            open: true,
+                            name: "L_NewLevel".into(),
+                            target_folder,
+                            template: 0,
+                            open_after_create: true,
+                            just_opened: true,
+                        },
+                    );
+                });
             }
             MenuAction::LevelSequence => {
                 self.show_sequencer_window = true;
@@ -671,8 +862,13 @@ impl EditorApp {
             MenuAction::BehaviorTree => {
                 self.show_bt_window = true;
             }
-            MenuAction::CreateDataAsset(folder, prefix) => {
-                let dir = self.current_project.content_dir().join(folder);
+            MenuAction::CreateDataAsset(default_folder, prefix) => {
+                let folder = if self.selected_folder == "All Content" {
+                    default_folder.to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                let dir = self.current_project.content_dir().join(&folder);
                 let _ = std::fs::create_dir_all(&dir);
                 let mut idx = 1usize;
                 let mut path = dir.join(format!("{}_{}.json", prefix, idx));
@@ -691,6 +887,19 @@ impl EditorApp {
                 self.show_toast(format!("✓ Creato asset '{}.json' in Content/{}", asset_name, folder));
             }
         }
+    }
+}
+
+fn sanitize_asset_name(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    if cleaned.is_empty() {
+        "L_NewLevel".into()
+    } else {
+        cleaned
     }
 }
 
