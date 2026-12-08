@@ -75,6 +75,10 @@ pub enum VehicleColliderRole {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PartArticulation {
     pub axis: [f32; 3],
+    /// Hinge pivot relative to the part mesh center. `None` keeps legacy
+    /// prefab compatibility and lets tools infer a pivot from the part shape.
+    #[serde(default)]
+    pub pivot_local: Option<[f32; 3]>,
     pub min_deg: f32,
     pub max_deg: f32,
     pub current_deg: f32,
@@ -88,6 +92,7 @@ impl PartArticulation {
     pub fn hinged(axis: [f32; 3], max_deg: f32, motorized: bool) -> Self {
         Self {
             axis,
+            pivot_local: None,
             min_deg: 0.0,
             max_deg,
             current_deg: 0.0,
@@ -96,6 +101,17 @@ impl PartArticulation {
             motorized,
             jammed: false,
         }
+    }
+
+    pub fn hinged_at(
+        axis: [f32; 3],
+        pivot_local: [f32; 3],
+        max_deg: f32,
+        motorized: bool,
+    ) -> Self {
+        let mut articulation = Self::hinged(axis, max_deg, motorized);
+        articulation.pivot_local = Some(pivot_local);
+        articulation
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -560,18 +576,18 @@ impl HighFidelityVehiclePrefab {
         let panel = || Some(LayeredCompositeMaterial::car_body_panel());
         let parts = vec![
             Self::mk_part("chassis_frame", None, Chassis, [0.0, 0.28, 0.0], [1.78, 0.22, 4.45], 420.0, MaterialKind::HighStrengthSteel, 0.004, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("hood_front", Some("chassis_frame"), Hood, [0.0, 0.82, 1.55], [1.56, 0.08, 1.25], 22.0, MaterialKind::Aluminum, 0.0012, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged([1.0, 0.0, 0.0], 68.0, false)), Some(18_000.0), 3),
+            Self::mk_part("hood_front", Some("chassis_frame"), Hood, [0.0, 0.82, 1.55], [1.56, 0.08, 1.25], 22.0, MaterialKind::Aluminum, 0.0012, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged_at([1.0, 0.0, 0.0], [0.0, 0.0, -0.625], 68.0, false)), Some(18_000.0), 3),
             Self::mk_part("bumper_front", Some("chassis_frame"), Bumper, [0.0, 0.42, 2.24], [1.76, 0.34, 0.28], 9.5, MaterialKind::Polycarbonate, 0.0035, None, PhysicalSolver, None, Some(9_500.0), 3),
             Self::mk_part("bumper_rear", Some("chassis_frame"), Bumper, [0.0, 0.44, -2.22], [1.76, 0.36, 0.28], 9.5, MaterialKind::Polycarbonate, 0.0035, None, PhysicalSolver, None, Some(9_500.0), 3),
-            Self::mk_part("trunk_lid", Some("chassis_frame"), Trunk, [0.0, 0.92, -1.78], [1.48, 0.10, 0.88], 18.0, MaterialKind::Steel, 0.001, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged([-1.0, 0.0, 0.0], 72.0, false)), Some(16_500.0), 3),
-            Self::mk_part("door_front_left", Some("chassis_frame"), Door, [-0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 70.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_front_right", Some("chassis_frame"), Door, [0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged([0.0, -1.0, 0.0], 70.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_rear_left", Some("chassis_frame"), Door, [-0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 68.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_rear_right", Some("chassis_frame"), Door, [0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged([0.0, -1.0, 0.0], 68.0, false)), Some(24_000.0), 3),
+            Self::mk_part("trunk_lid", Some("chassis_frame"), Trunk, [0.0, 0.92, -1.78], [1.48, 0.10, 0.88], 18.0, MaterialKind::Steel, 0.001, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged_at([-1.0, 0.0, 0.0], [0.0, 0.0, 0.44], 72.0, false)), Some(16_500.0), 3),
+            Self::mk_part("door_front_left", Some("chassis_frame"), Door, [-0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [0.0, 0.0, 0.53], 70.0, false)), Some(24_000.0), 3),
+            Self::mk_part("door_front_right", Some("chassis_frame"), Door, [0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.0, 0.0, 0.53], 70.0, false)), Some(24_000.0), 3),
+            Self::mk_part("door_rear_left", Some("chassis_frame"), Door, [-0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [0.0, 0.0, 0.48], 68.0, false)), Some(24_000.0), 3),
+            Self::mk_part("door_rear_right", Some("chassis_frame"), Door, [0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.0, 0.0, 0.48], 68.0, false)), Some(24_000.0), 3),
             Self::mk_part("windshield_front", Some("chassis_frame"), WindowGlass, [0.0, 1.12, 0.82], [1.46, 0.62, 0.01], 14.0, MaterialKind::LaminatedGlass, 0.005, Some(LayeredCompositeMaterial::laminated_windshield()), LocalizedDamageDetail, None, None, 3),
             Self::mk_part("rear_window", Some("chassis_frame"), WindowGlass, [0.0, 1.14, -1.25], [1.38, 0.54, 0.008], 11.0, MaterialKind::TemperedGlass, 0.004, None, LocalizedDamageDetail, None, Some(2_200.0), 3),
-            Self::mk_part("mirror_left", Some("door_front_left"), Mirror, [-0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 85.0, true)), Some(1_800.0), 3),
-            Self::mk_part("mirror_right", Some("door_front_right"), Mirror, [0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged([0.0, -1.0, 0.0], 85.0, true)), Some(1_800.0), 3),
+            Self::mk_part("mirror_left", Some("door_front_left"), Mirror, [-0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [-0.09, 0.0, 0.0], 85.0, true)), Some(1_800.0), 3),
+            Self::mk_part("mirror_right", Some("door_front_right"), Mirror, [0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.09, 0.0, 0.0], 85.0, true)), Some(1_800.0), 3),
             Self::mk_part("engine_i4_turbo", Some("chassis_frame"), EngineBlock, [0.0, 0.58, 1.48], [0.62, 0.56, 0.68], 145.0, MaterialKind::Aluminum, 0.012, None, LocalizedDamageDetail, None, None, 1),
             Self::mk_part("radiator_front", Some("chassis_frame"), Radiator, [0.0, 0.56, 2.02], [0.78, 0.44, 0.08], 8.5, MaterialKind::Aluminum, 0.002, None, LocalizedDamageDetail, None, None, 1),
             Self::mk_part("wheel_fl_tire", Some("chassis_frame"), WheelTire, [-0.82, 0.34, 1.35], [0.23, 0.68, 0.68], 11.0, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, Some(32_000.0), 3),
@@ -847,6 +863,21 @@ impl HighFidelityVehiclePrefab {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_articulation_data_loads_without_authored_pivot() {
+        let legacy = serde_json::json!({
+            "axis": [0.0, 1.0, 0.0], "min_deg": 0.0, "max_deg": 70.0,
+            "current_deg": 0.0, "target_deg": 0.0, "speed_deg_per_sec": 110.0,
+            "motorized": false, "jammed": false
+        });
+        let articulation: PartArticulation = serde_json::from_value(legacy).unwrap();
+        assert_eq!(articulation.pivot_local, None);
+
+        let car = HighFidelityVehiclePrefab::build_reference_automobile();
+        assert_eq!(car.parts.iter().find(|part| part.id == "door_front_left")
+            .unwrap().articulation.as_ref().unwrap().pivot_local, Some([0.0, 0.0, 0.53]));
+    }
 
     #[test]
     fn test_four_reference_vehicles_hierarchy_destruction_and_streaming() {

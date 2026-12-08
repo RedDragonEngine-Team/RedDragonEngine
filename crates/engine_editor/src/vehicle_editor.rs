@@ -236,6 +236,11 @@ pub fn build_articulated_vehicle_part_mesh(
 }
 
 pub(crate) fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
+    if let Some(pivot) = part.articulation.as_ref().and_then(|art| art.pivot_local) {
+        if pivot.iter().all(|coordinate| coordinate.is_finite()) {
+            return pivot;
+        }
+    }
     let axis = part
         .articulation
         .as_ref()
@@ -752,5 +757,8 @@ mod runtime_articulation_tests {
         assert!(!door_mesh.vertices.is_empty() && !door_mesh.indices.is_empty());
         let max_x = door_mesh.vertices.iter().map(|vertex| vertex.position[0].abs()).fold(0.0_f32, f32::max);
         assert!(max_x <= door.dimensions[0] * 0.6, "moving part mesh must be centered at its local pivot frame");
+        assert_eq!(articulation_pivot(door), [0.0, 0.0, 0.53]);
+        let hood = prefab.parts.iter().find(|part| part.id == "hood_front").unwrap();
+        assert_eq!(articulation_pivot(hood), [0.0, 0.0, -0.625]);
     }
 }
