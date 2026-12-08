@@ -8,6 +8,8 @@ pub mod survival_horror;
 mod template_blueprints;
 mod third_person;
 pub mod victorian_mansion;
+mod victorian_meshes;
+mod victorian_textures;
 
 use crate::{project_browser::ProjectTemplate, EditorApp};
 
