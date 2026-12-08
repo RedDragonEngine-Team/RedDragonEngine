@@ -54,12 +54,25 @@ These are source locations, not certification that each feature works end to end
   subtrees regardless of bone ordering; full-body attacks cover all bones, and
   masks are rebuilt when the editor replaces the skeleton instead of every frame.
   PIE now resolves the attack clip from the active combo graph node instead of
-  always selecting a fixed clip. The combo inspector permits editing the clip name,
-  warns if the clip is not loaded, and makes its session-only persistence explicit;
+  always selecting a fixed clip. The combo inspector permits editing the clip name
+  and warns if the clip is not loaded;
   starting an attack with a missing clip also logs a warning. A hierarchy/blending
   regression test and active-graph selection test pass; workspace suite: 238 tests.
   This does not establish visual quality, correct authored clips for punches and
-  kicks, persistent graph edits, or standalone combat integration. Those remain open.
+  kicks, or standalone combat integration. Those remain open.
+- Combo graph edits can now be saved explicitly in the current project's
+  `Content/Data/combo_unarmed.json` and `combo_weapon.json`. Assets have a schema
+  version and are validated for nodes, timing windows, references and numeric
+  values before loading or saving; saving writes and flushes a unique sibling
+  before replacing the target. An unreadable or invalid project file is reported,
+  defaults are identified as such, and editor saving for that graph is disabled
+  until the file is repaired and the project reopened. Tests cover round trips,
+  replacing an existing file, rejecting invalid overwrites and schema versions,
+  and restoring/reporting project assets from a temporary project. The workspace
+  suite passes (244 tests). No private project files were created or changed by
+  this work. Exported runtime loading, graph editing beyond existing controls,
+  conflict detection for external concurrent edits, and GUI acceptance tests
+  remain open.
 - PIE previously used the carried weapon's position for hit detection even while
   it was sheathed and the unarmed combo was active. Sheathed weapons still update
   visually, but unarmed strikes now use the attack node's socket. Weapon grips use

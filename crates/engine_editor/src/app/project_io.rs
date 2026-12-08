@@ -502,6 +502,12 @@ impl EditorApp {
 
         // 5c. Generic Urban LiDAR Tile & Action RPG Hydration (zero game hardcoding!)
         self.action_rpg.load_from_project_dir(&manifest.project_dir(), &manifest.name);
+        for error in [
+            self.action_rpg.unarmed_combo_load_error.as_ref(),
+            self.action_rpg.weapon_combo_load_error.as_ref(),
+        ].into_iter().flatten() {
+            self.ctx.logger.error("ComboAsset", format!("Failed to load combo graph; default is in use: {error}"));
+        }
         {
             let mut meshes = self.ctx.meshes.write();
             meshes.insert("mesh_v_guitar".into(), engine_world::urban_tile_importer::build_v_guitar_mesh());

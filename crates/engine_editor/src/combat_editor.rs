@@ -115,7 +115,7 @@ impl CombatEditorState {
     }
 
     fn draw_combo_graph(&mut self, ui: &mut egui::Ui, action_rpg: &mut ActionRpgPieState, clips: &std::collections::HashMap<String, engine_animation::AnimationClip>) {
-        ui.small("Combo graph edits apply to the current session and are not saved to the project yet.");
+        ui.small("Changes are saved only when you choose Save graph.");
         ui.horizontal(|ui| {
             if ui.selectable_label(self.edit_armed_graph, "Armed Weapon Combo Graph").clicked() {
                 self.edit_armed_graph = true;
@@ -127,11 +127,17 @@ impl CombatEditorState {
             }
         });
 
-        let graph = if self.edit_armed_graph {
-            &mut action_rpg.weapon_combo
+        let (graph, load_error, filename) = if self.edit_armed_graph {
+            (&mut action_rpg.weapon_combo, &action_rpg.weapon_combo_load_error, "combo_weapon.json")
         } else {
-            &mut action_rpg.unarmed_combo
+            (&mut action_rpg.unarmed_combo, &action_rpg.unarmed_combo_load_error, "combo_unarmed.json")
         };
+
+        if let Some(error) = load_error {
+            ui.colored_label(egui::Color32::YELLOW, format!(
+                "Project graph could not be loaded; defaults are in use. Fix the file and reopen the project before saving: {error}"
+            ));
+        }
 
         let mut node_keys: Vec<String> = graph.nodes.keys().cloned().collect();
         node_keys.sort();
@@ -170,6 +176,18 @@ impl CombatEditorState {
             for (inp, (target, hit_req)) in &node.transitions {
                 ui.label(format!("  {:?} -> '{}' (Hit-Confirm Required: {})", inp, target, hit_req));
             }
+        }
+        ui.separator();
+        let save_enabled = action_rpg.combo_asset_dir.is_some() && load_error.is_none();
+        if ui.add_enabled(save_enabled, egui::Button::new("Save graph to project")).clicked() {
+            let path = action_rpg.combo_asset_dir.as_ref().unwrap().join(filename);
+            self.status_msg = match graph.save_to_file(&path) {
+                Ok(()) => format!("Saved combo graph: {}", path.display()),
+                Err(error) => format!("Could not save combo graph: {error}"),
+            };
+        }
+        if action_rpg.combo_asset_dir.is_none() {
+            ui.small("Open a project before saving this graph.");
         }
     }
 
