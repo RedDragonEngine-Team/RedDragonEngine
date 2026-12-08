@@ -187,6 +187,114 @@ impl LightComponent {
     }
 }
 
+/// Operating mode for a placed `CameraActor` in the 3D scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SceneCameraMode {
+    /// Completely fixed position & rotation (classic Resident Evil / Silent Hill static angle).
+    #[default]
+    Fixed,
+    /// Fixed position, smoothly rotates (pan & tilt) to follow the player (semi-moving security / cinematic cam).
+    LookAtPlayer,
+}
+
+/// First-class UE5-style Camera Component attached to `CameraActor` entities (persisted in `.scene.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CameraComponent {
+    #[serde(default)]
+    pub mode: SceneCameraMode,
+    #[serde(default = "default_cam_fov")]
+    pub fov_degrees: f32,
+    /// Transition blend duration in seconds (`0.0` = instant classic Resident Evil hard cut).
+    #[serde(default)]
+    pub blend_time_sec: f32,
+    #[serde(default)]
+    pub priority: i32,
+    /// When `true`, Play-In-Editor starts directly on this camera if no trigger overrides it.
+    #[serde(default)]
+    pub is_initial_camera: bool,
+    /// Rotation follow speed for `LookAtPlayer` mode (higher = snappier tracking).
+    #[serde(default = "default_cam_track_speed")]
+    pub tracking_speed: f32,
+    /// Vertical offset (meters) on the player target when tracking (e.g. 1.25 = chest/head).
+    #[serde(default = "default_cam_target_y")]
+    pub target_offset_y: f32,
+    /// Max horizontal yaw deviation from the camera's base rotation in `LookAtPlayer` mode (degrees, 180 = unlimited).
+    #[serde(default = "default_cam_max_yaw")]
+    pub max_yaw_deg: f32,
+    /// Max vertical pitch deviation from the camera's base rotation in `LookAtPlayer` mode (degrees).
+    #[serde(default = "default_cam_max_pitch")]
+    pub max_pitch_deg: f32,
+    /// Enables a 2D pre-rendered background plate (Resident Evil Remake / GameCube style) for this camera.
+    #[serde(default)]
+    pub use_prerendered: bool,
+    /// Path (relative to project/workspace or absolute) to the 2D background plate image (`.png` / `.jpg`).
+    #[serde(default)]
+    pub prerendered_plate_path: String,
+    /// Optional path to a grayscale depth / foreground occlusion mask (`.png`).
+    #[serde(default)]
+    pub depth_map_path: String,
+}
+
+fn default_cam_fov() -> f32 { 48.0 }
+fn default_cam_track_speed() -> f32 { 4.5 }
+fn default_cam_target_y() -> f32 { 1.25 }
+fn default_cam_max_yaw() -> f32 { 65.0 }
+fn default_cam_max_pitch() -> f32 { 35.0 }
+
+impl Default for CameraComponent {
+    fn default() -> Self {
+        Self {
+            mode: SceneCameraMode::Fixed,
+            fov_degrees: default_cam_fov(),
+            blend_time_sec: 0.0,
+            priority: 0,
+            is_initial_camera: false,
+            tracking_speed: default_cam_track_speed(),
+            target_offset_y: default_cam_target_y(),
+            max_yaw_deg: default_cam_max_yaw(),
+            max_pitch_deg: default_cam_max_pitch(),
+            use_prerendered: false,
+            prerendered_plate_path: String::new(),
+            depth_map_path: String::new(),
+        }
+    }
+}
+
+/// First-class UE5-style Trigger Volume Component for linking a `TriggerVolume` to a `CameraActor`
+/// (persisted in `.scene.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriggerComponent {
+    /// Exact name of the `CameraActor` activated when the player enters this trigger volume.
+    #[serde(default)]
+    pub linked_camera: Option<String>,
+    /// Priority when multiple camera triggers overlap (higher wins).
+    #[serde(default)]
+    pub priority: i32,
+    /// Anti-flicker hysteresis margin (meters) around the box boundary.
+    #[serde(default = "default_trigger_hyst")]
+    pub hysteresis_margin: f32,
+    /// If true, reverts to the previous camera when exiting this trigger (if not entering another trigger).
+    #[serde(default)]
+    pub revert_on_exit: bool,
+    /// If true, this trigger fires only once per play session.
+    #[serde(default)]
+    pub one_shot: bool,
+}
+
+fn default_trigger_hyst() -> f32 { 0.18 }
+
+impl Default for TriggerComponent {
+    fn default() -> Self {
+        Self {
+            linked_camera: None,
+            priority: 0,
+            hysteresis_margin: default_trigger_hyst(),
+            revert_on_exit: false,
+            one_shot: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entity {
     pub id: EntityId,
@@ -206,6 +314,12 @@ pub struct Entity {
     /// Optional real-time UE5 Light Component (Directional, Point, Spot, Rect, SkyLight).
     #[serde(default)]
     pub light: Option<LightComponent>,
+    /// Optional UE5 Camera Component (Fixed / LookAtPlayer + FOV + Pre-Rendered Plate & Depth Map).
+    #[serde(default)]
+    pub camera: Option<CameraComponent>,
+    /// Optional UE5 Trigger Volume Component (Camera Trigger Link, Priority & Hysteresis).
+    #[serde(default)]
+    pub trigger: Option<TriggerComponent>,
     /// Extensible decoupled component bag (Physics, Light, Audio, Script, Dialogue, Plugin data...).
     pub components: BTreeMap<String, Value>,
 }
@@ -224,8 +338,24 @@ impl Entity {
             mesh: None,
             material: None,
             light: None,
+            camera: None,
+            trigger: None,
             components: BTreeMap::new(),
         }
+    }
+
+    pub fn with_camera(mut self, cam: CameraComponent) -> Self {
+        self.class_name = "CameraActor".into();
+        self.camera = Some(cam);
+        self.tags.insert("Camera".into());
+        self
+    }
+
+    pub fn with_trigger(mut self, trig: TriggerComponent) -> Self {
+        self.class_name = "TriggerVolume".into();
+        self.trigger = Some(trig);
+        self.tags.insert("Trigger".into());
+        self
     }
 
     pub fn with_light(mut self, light: LightComponent) -> Self {

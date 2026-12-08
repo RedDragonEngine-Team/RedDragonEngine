@@ -239,6 +239,7 @@ impl EditorApp {
         }
         self.active_blueprint_name.clear();
         self.active_level_path = None;
+        self.universal_undo.clear_all();
         self.ui_widgets.clear();
         self.widget_graphs.clear();
         self.active_widget_name.clear();
@@ -840,6 +841,78 @@ impl EditorApp {
                 self.bt_editor.install_zombie_behavior_tree();
                 self.install_zombie_enemy_blueprint();
                 self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
+                self.load_horror_saves_and_options();
+                let needs_re0_menu_upgrade = self
+                    .ui_widgets
+                    .get("WBP_MainMenu")
+                    .map(|t| !t.widgets.values().any(|w| w.name == "RE0_OrganicBackdrop"))
+                    .unwrap_or(true);
+                if needs_re0_menu_upgrade {
+                    self.ui_widgets.insert(
+                        "WBP_MainMenu".into(),
+                        crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&manifest.name),
+                    );
+                }
+                let needs_re0_graph_upgrade = self
+                    .widget_graphs
+                    .get("WBP_MainMenu")
+                    .map(|g| g.functions.len() < 8)
+                    .unwrap_or(true);
+                if needs_re0_graph_upgrade {
+                    let mg = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+                    self.widget_graphs.insert("WBP_MainMenu".into(), mg.clone());
+                    let mut ctrl_menu = mg;
+                    ctrl_menu.name = "BP_MainMenuController".into();
+                    self.blueprints.write().insert(ctrl_menu);
+                }
+                // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
+                // on first open (100% local inside the project's Content/SurvivalHorror/Maps/, never in Git!)
+                if manifest.name.eq_ignore_ascii_case("Horror_Game") {
+                    let hotel_map_path = manifest
+                        .content_dir()
+                        .join("SurvivalHorror")
+                        .join("Maps")
+                        .join("HotelRoom_204.scene.json");
+                    if !hotel_map_path.exists() {
+                        let hotel_json = crate::templates::hotel_room::build_hotel_room_204_into_world(self);
+                        if !hotel_json.is_empty() {
+                            let _ = write_atomic_str(&hotel_map_path, &hotel_json);
+                            let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &hotel_json);
+                            self.active_level_path = Some(hotel_map_path);
+                        }
+                        if let Some(gm) = self.blueprints.write().graphs.get_mut("BP_HorrorGameMode") {
+                            gm.variables.insert("StartLevelName".into(), serde_json::json!("HotelRoom_204"));
+                            if let Some(v) = gm.var_defs.iter_mut().find(|v| v.name == "StartLevelName") {
+                                v.default_value = serde_json::json!("HotelRoom_204");
+                            } else {
+                                let mut v = engine_scripting::BlueprintVariable::new("StartLevelName", engine_scripting::PinType::String);
+                                v.default_value = serde_json::json!("HotelRoom_204");
+                                v.category = "Maps".into();
+                                v.tooltip = "Mappa iniziale per Nuova Partita".into();
+                                gm.add_variable(v);
+                            }
+                        }
+                        self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                        self.horror_pistol_equipped = false;
+                        self.horror_ammo = 0;
+                    } else {
+                        // If `HotelRoom_204` is already on disk but has no linked CameraActors yet,
+                        // install the 4 atmospheric Hotel Room cameras + triggers cleanly once (preserving future edits!).
+                        let needs_hotel_cams = {
+                            let w = self.ctx.world.read();
+                            w.level_name.eq_ignore_ascii_case("HotelRoom_204")
+                                && !w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                        };
+                        if needs_hotel_cams {
+                            crate::templates::hotel_room::spawn_hotel_room_204_cameras_and_triggers(&mut self.ctx.world.write());
+                            if let Ok(updated_json) = serde_json::to_string_pretty(&*self.ctx.world.read()) {
+                                let _ = write_atomic_str(&hotel_map_path, &updated_json);
+                                let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &updated_json);
+                            }
+                        }
+                    }
+                }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects
                 // to the new Resident Evil Remake Widget Blueprint (`REmake_InventoryRoot`).
                 let needs_remake_upgrade = self
@@ -857,7 +930,7 @@ impl EditorApp {
                 let needs_graph_upgrade = self
                     .widget_graphs
                     .get("WBP_Inventory")
-                    .map(|g| g.functions.is_empty())
+                    .map(|g| g.functions.len() < 8)
                     .unwrap_or(true);
                 if needs_graph_upgrade {
                     let g = crate::app::remake_inventory_ui::make_remake_inventory_widget_graph();
@@ -902,8 +975,60 @@ impl EditorApp {
                     }
                 }
                 "SurvivalHorror" => {
+                    // Bind `Remy_Player` in the scene directly to `BP_HorrorSurvivor`
+                    {
+                        let mut w = self.ctx.world.write();
+                        if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                            if let Some(pe) = w.get_mut(pid) {
+                                if pe.class_name == "BP_ThirdPersonCharacter" || pe.class_name == "Character" {
+                                    pe.class_name = "BP_HorrorSurvivor".into();
+                                }
+                            }
+                        }
+                    }
+                    let needs_survivor_upgrade = {
+                        let bps = self.blueprints.read();
+                        match bps.graphs.get("BP_HorrorSurvivor") {
+                            None => true,
+                            Some(g) => g.functions.is_empty() || g.parent_class != "Character",
+                        }
+                    };
                     if !self.blueprints.read().graphs.contains_key("BP_HorrorSurvivor") {
                         self.install_survival_horror_full_blueprints();
+                    } else if needs_survivor_upgrade {
+                        // Preserve any user-edited default variable values while upgrading the old 4-node stub
+                        // to the full Character Blueprint with 3D Remy Viewport, Functions & Macro!
+                        let saved_vars: Vec<(String, serde_json::Value)> = self
+                            .blueprints
+                            .read()
+                            .graphs
+                            .get("BP_HorrorSurvivor")
+                            .map(|g| g.var_defs.iter().map(|v| (v.name.clone(), v.default_value.clone())).collect())
+                            .unwrap_or_default();
+                        self.install_horror_survivor_character_blueprint();
+                        if !saved_vars.is_empty() {
+                            if let Some(g) = self.blueprints.write().graphs.get_mut("BP_HorrorSurvivor") {
+                                for (k, val) in saved_vars {
+                                    g.variables.insert(k.clone(), val.clone());
+                                    if let Some(vd) = g.var_defs.iter_mut().find(|v| v.name == k) {
+                                        vd.default_value = val;
+                                    }
+                                }
+                            }
+                        }
+                    } else if self.ctx.classes.read().get("BP_HorrorSurvivor").is_none() {
+                        // Ensure ClassDef registration even when graph was loaded from Saved/blueprints.json
+                        let mut cls = engine_core::actor_class::ClassDef::new(
+                            "BP_HorrorSurvivor",
+                            Some("Character"),
+                            engine_core::actor_class::ClassCategory::Custom,
+                            "Personaggio Giocabile Survival Horror (Remy): Tank Controls, Pistola 9mm, Pugnale Difensivo [V], Torcia [F], Inventario REmake e Telecamere Fisse.",
+                        );
+                        cls.icon = "HS".into();
+                        cls.color = [56, 168, 250];
+                        cls.blueprint_name = Some("BP_HorrorSurvivor".into());
+                        cls.folder = "Blueprints".into();
+                        self.ctx.classes.write().classes.insert("BP_HorrorSurvivor".into(), cls);
                     }
                 }
                 "StarterBase" => {

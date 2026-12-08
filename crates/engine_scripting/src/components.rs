@@ -209,6 +209,20 @@ pub fn default_components_for_blueprint(bp_name: &str) -> Vec<BlueprintComponent
         cam.location = [0.0, 1.55, 0.0];
         cam.fov_degrees = 75.0;
         comps.push(cam);
+    } else if lower.contains("survivor") {
+        comps.push(BlueprintComponent::new(2, "CapsuleComponent", BlueprintComponentKind::CapsuleCollision, Some(1)));
+        comps.push(BlueprintComponent::new(3, "SkeletalMeshComponent", BlueprintComponentKind::SkeletalMesh, Some(2)));
+        let mut flash = BlueprintComponent::new(4, "FlashlightSpotComponent", BlueprintComponentKind::SpotLight, Some(2));
+        flash.location = [0.16, 1.38, 0.24];
+        flash.rotation_deg = [-6.0, 180.0, 0.0];
+        flash.color = [1.0, 0.95, 0.86];
+        flash.intensity = 9.5;
+        flash.fov_degrees = 60.0;
+        flash.radius = 16.0;
+        comps.push(flash);
+        let mut dagger_sock = BlueprintComponent::new(5, "RightHandWeaponSocket", BlueprintComponentKind::Arrow, Some(2));
+        dagger_sock.location = [0.24, 1.12, 0.22];
+        comps.push(dagger_sock);
     } else if lower.contains("thirdperson") || lower.contains("character") || (lower.contains("player") && !lower.contains("start")) {
         comps.push(BlueprintComponent::new(2, "CapsuleComponent", BlueprintComponentKind::CapsuleCollision, Some(1)));
         comps.push(BlueprintComponent::new(3, "SkeletalMeshComponent", BlueprintComponentKind::SkeletalMesh, Some(2)));

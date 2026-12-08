@@ -4,6 +4,7 @@
 //! with strict zero-cost runtime disable/unload isolation.
 
 pub mod inventory;
+pub mod save_system;
 pub mod ui;
 pub mod weapons;
 
@@ -17,6 +18,10 @@ use engine_core::EngineContext;
 pub use inventory::{
     HealthStatus, InventoryItem, LoreFile, RemakeFocusZone, RemakeInventory, RemakeInventoryAction,
     RemakeItemKind, RemakeNavKey, RemakeTab,
+};
+pub use save_system::{
+    HorrorGameOptions, HorrorQualityPreset, HorrorSaveBank, HorrorSaveSlot, WindowDisplayMode,
+    MAX_SAVE_SLOTS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;

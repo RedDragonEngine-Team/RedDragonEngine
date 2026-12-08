@@ -31,6 +31,7 @@ pub enum RemakeItemKind {
     FlashGrenade,
     InkRibbon,
     MansionKey,
+    Photo,
 }
 
 impl RemakeItemKind {
@@ -52,6 +53,7 @@ impl RemakeItemKind {
             Self::FlashGrenade => "Flash Grenade",
             Self::InkRibbon => "Ink Ribbon",
             Self::MansionKey => "Sword Key",
+            Self::Photo => "Foto di una Persona",
         }
     }
 
@@ -73,6 +75,7 @@ impl RemakeItemKind {
             Self::FlashGrenade => "Defensive item. Shoves a blinding stun charge into an enemy's jaws.",
             Self::InkRibbon => "Used with a Typewriter to record your progress in the Spencer Mansion.",
             Self::MansionKey => "An ornate brass key embossed with a sword emblem. Unlocks Mansion doors.",
+            Self::Photo => "Una vecchia fotografia leggermente spiegazzata. Ritrae il volto di una persona a te familiare, ma non riesci a ricordare il suo nome.",
         }
     }
 
@@ -92,6 +95,7 @@ impl RemakeItemKind {
             Self::FlashGrenade => "High-intensity magnesium flash charge. Handle with extreme care.",
             Self::InkRibbon => "Spool of black cloth typewriter ribbon. Still moist with ink.",
             Self::MansionKey => "Inspecting the back of the handle reveals a tiny engraving: 'WEST WING — 1F'.",
+            Self::Photo => "Sul retro della fotografia c'è una scritta a penna sbiadita: 'Stanza 204 — Non dimenticare'.",
         }
     }
 
@@ -260,6 +264,30 @@ impl Default for RemakeInventory {
 
 impl RemakeInventory {
     pub const HANDGUN_MAX_MAG: u32 = 15;
+
+    /// Minimalist psychological survival horror opening loadout:
+    /// the protagonist wakes up with NOTHING except a single mysterious Photo of a person.
+    pub fn hotel_intro_loadout() -> Self {
+        let mut inv = Self::default_mansion_loadout();
+        inv.slots = [
+            Some(InventoryItem::new(RemakeItemKind::Photo, 1)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
+        inv.selected_slot = 0;
+        inv.equipped_weapon_slot = None;
+        inv.equipped_defensive_slot = None;
+        inv.files.clear();
+        inv.status_message = "Hai solo una vecchia fotografia in tasca.".into();
+        inv.typewriter_target = RemakeItemKind::Photo.description().into();
+        inv.typewriter_progress = inv.typewriter_target.len() as f32;
+        inv
+    }
 
     pub fn default_mansion_loadout() -> Self {
         let slots: [Option<InventoryItem>; 8] = [

@@ -380,23 +380,47 @@ pub fn make_remake_inventory_widget_graph() -> BlueprintGraph {
     add_var("GreenHerbHeal", PinType::Float, json!(35.0), "Healing", "HP restored by a single Green Herb (synced live!)");
     add_var("AutoDefense", PinType::Bool, json!(true), "Defensive Items", "Auto-counter Zombie grabs with equipped Dagger/Flash");
     add_var("SelectedSlot", PinType::Int, json!(0), "Cursor", "Currently highlighted slot (0..7)");
+    add_var("CombineSourceSlot", PinType::Int, json!(-1), "Cursor", "Slot sorgente in fase di combinazione (-1 = nessuno)");
     add_var("ActiveZone", PinType::String, json!("Grid"), "Cursor", "Active focus zone: Grid / CommandMenu / DefensiveItems / TopBar");
-    add_var("EquippedWeapon", PinType::String, json!("Handgun"), "Weapons", "Currently equipped weapon name");
+    add_var("ActiveTab", PinType::String, json!("Inventory"), "Navigation", "Tab attivo: Inventory / Files / Map");
+    add_var("EquippedWeapon", PinType::String, json!("None"), "Weapons", "Currently equipped weapon name");
+    add_var("EquippedDefensiveItem", PinType::String, json!("DefenseDagger"), "Defensive Items", "Arma difensiva equipaggiata");
+    add_var("PlayerHealth", PinType::Float, json!(100.0), "ECG Biomonitor", "Salute giocatore per monitor ECG (Fine/Caution/Danger)");
+    add_var("IsPoisoned", PinType::Bool, json!(false), "ECG Biomonitor", "Stato avvelenamento (curabile con Erba Blu)");
+    add_var("RollerSpinSpeed", PinType::Float, json!(10.5), "Animations", "Velocità rotazione del rullo meccanico in acciaio");
+    add_var("CursorLerpSpeed", PinType::Float, json!(18.0), "Animations", "Velocità scorrimento elastico del cursore a staffe dorate");
+    add_var("SheenSpeed", PinType::Float, json!(0.65), "Animations", "Velocità riflesso metallico diagonale sugli oggetti");
+    add_var("ShowPhotorealisticTextures", PinType::Bool, json!(true), "Visuals", "Usa le texture fotorealistiche NanoBanana (re_inv_frame + item_*)");
+
+    // 0. Open / Close & Mechanical Animations (`Event BeginPlay`, `ui.remake_open`)
+    g.add_comment(
+        "0. Apertura Inventario, Animazioni Meccaniche (Rullo + Cursore Elastico) & Monitor ECG",
+        [20.0, -165.0],
+        [860.0, 155.0],
+        [96, 68, 128],
+    );
+    let n_open = g.add_node("Event: ui.remake_open", [45.0, -110.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_open".into() });
+    let n_open_fn = g.add_node("Call OpenInventoryAnimated", [295.0, -110.0], BlueprintNodeKind::CallFunction { function_name: "OpenInventoryAnimated".into() });
+    let n_ecg_fn = g.add_node("Call EvaluateHealthStatus", [565.0, -110.0], BlueprintNodeKind::CallFunction { function_name: "EvaluateHealthStatus".into() });
+    g.connect(n_open, "exec_out", n_open_fn, "exec_in");
+    g.connect(n_open_fn, "exec_out", n_ecg_fn, "exec_in");
 
     // 1. Arrow-Key Navigation (`Up`, `Down`, `Left`, `Right`, `Enter`, `Backspace`)
     g.add_comment(
-        "1. Controllo Cursore con Freccette Tastiera (↑ ↓ ← → + Invio + Backspace)",
+        "1. Controllo Cursore Elastico con Freccette Tastiera (↑ ↓ ← → + Invio + Backspace) & Rullo",
         [20.0, 20.0],
-        [820.0, 220.0],
+        [980.0, 220.0],
         [45, 92, 152],
     );
     let n_up = g.add_node("Input: ArrowUp", [45.0, 70.0], BlueprintNodeKind::EventInputKey { key: "ArrowUp".into() });
     let n_down = g.add_node("Input: ArrowDown", [45.0, 145.0], BlueprintNodeKind::EventInputKey { key: "ArrowDown".into() });
     let n_nav = g.add_node("Call NavigateCursor", [295.0, 95.0], BlueprintNodeKind::CallFunction { function_name: "NavigateCursor".into() });
-    let n_sfx = g.add_node("Play Cursor Tick SFX", [545.0, 95.0], BlueprintNodeKind::PlaySoundSurface { surface: "metal".into() });
+    let n_spin = g.add_node("Call SpinMechanicalRoller", [545.0, 95.0], BlueprintNodeKind::CallFunction { function_name: "SpinMechanicalRoller".into() });
+    let n_tw = g.add_node("Call UpdateTypewriterCaption", [775.0, 95.0], BlueprintNodeKind::CallFunction { function_name: "UpdateTypewriterCaption".into() });
     g.connect(n_up, "exec_out", n_nav, "exec_in");
     g.connect(n_down, "exec_out", n_nav, "exec_in");
-    g.connect(n_nav, "exec_out", n_sfx, "exec_in");
+    g.connect(n_nav, "exec_out", n_spin, "exec_in");
+    g.connect(n_spin, "exec_out", n_tw, "exec_in");
 
     // 2. Item Action Sub-Menu (`Equipaggia / Usa`, `Esamina`, `Combina`)
     g.add_comment(
@@ -419,53 +443,130 @@ pub fn make_remake_inventory_widget_graph() -> BlueprintGraph {
 
     let n_check = g.add_node("Event: ui.remake_check", [45.0, 460.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_check".into() });
     let n_call_chk = g.add_node("Call ExamineItem", [295.0, 460.0], BlueprintNodeKind::CallFunction { function_name: "ExamineItem".into() });
+    let n_disp_ex = g.add_node("Call OnItemExamined", [555.0, 460.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnItemExamined".into() });
     g.connect(n_check, "exec_out", n_call_chk, "exec_in");
+    g.connect(n_call_chk, "exec_out", n_disp_ex, "exec_in");
 
     // 3. Defensive Items (`Oggetti tattici`) & Top Bar (`Esci` | `File` | `Mappa`)
     g.add_comment(
         "3. Oggetti Tattici (Auto-Counter) & Barra Superiore (Esci | File | Mappa)",
         [20.0, 545.0],
-        [820.0, 175.0],
+        [860.0, 250.0],
         [46, 118, 76],
     );
     let n_def = g.add_node("Event: OnDefensiveCounter", [45.0, 595.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_defensive_counter".into() });
-    let n_def_log = g.add_node(
-        "Log Counter-Attack",
-        [315.0, 595.0],
-        BlueprintNodeKind::PrintLog { message: "[WBP_Inventory] Oggetto tattico attivato: Contrattacco riuscito!".into() },
-    );
-    g.connect(n_def, "exec_out", n_def_log, "exec_in");
+    let n_def_fn = g.add_node("Call CycleDefensiveItem", [315.0, 595.0], BlueprintNodeKind::CallFunction { function_name: "CycleDefensiveItem".into() });
+    let n_def_dp = g.add_node("Call OnDefensiveCounter", [580.0, 595.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnDefensiveCounter".into() });
+    g.connect(n_def, "exec_out", n_def_fn, "exec_in");
+    g.connect(n_def_fn, "exec_out", n_def_dp, "exec_in");
 
-    let n_exit = g.add_node("Event: ui.remake_exit", [45.0, 660.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_exit".into() });
-    let n_disp_exit = g.add_node("Call OnInventoryClosed", [315.0, 660.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnInventoryClosed".into() });
+    let n_tab = g.add_node("Event: ui.remake_files", [45.0, 665.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_files".into() });
+    let n_tab_fn = g.add_node("Call SwitchInventoryTab", [315.0, 665.0], BlueprintNodeKind::CallFunction { function_name: "SwitchInventoryTab".into() });
+    g.connect(n_tab, "exec_out", n_tab_fn, "exec_in");
+
+    let n_exit = g.add_node("Event: ui.remake_exit", [45.0, 735.0], BlueprintNodeKind::EventCustom { event_name: "ui.remake_exit".into() });
+    let n_disp_exit = g.add_node("Call OnInventoryClosed", [315.0, 735.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnInventoryClosed".into() });
     g.connect(n_exit, "exec_out", n_disp_exit, "exec_in");
 
-    // Reusable Blueprint Functions & Event Dispatchers
+    // ─── 10 COMPLETE WIRED BLUEPRINT FUNCTIONS ───
     for (fname, cat, log_msg) in [
-        ("NavigateCursor", "Navigation", "REmake Cursor moved across Grid / Oggetti tattici / TopBar"),
-        ("EquipOrUseItem", "Inventory", "Equipped Weapon or Consumed Herb/Spray"),
-        ("CombineItems", "Inventory", "Combined Herbs (G+G/G+R/G+B/G+R+B) or Reloaded Handgun"),
-        ("ExamineItem", "Inventory", "Opened interactive Examine turntable & revealed secret clue"),
-        ("CycleDefensiveItem", "Defensive Items", "Cycled equipped Defensive Item (Dagger / Flash Grenade)"),
+        ("OpenInventoryAnimated", "Animations", "Avvia animazione apertura (scale 0.94->1.0 + fade) e rotazione iniziale rullo"),
+        ("NavigateCursor", "Navigation", "Sposta il cursore elastico tra Griglia 2x4 / Oggetti Tattici / Barra Superiore"),
+        ("SpinMechanicalRoller", "Animations", "Imprime impulso di rotazione al rullo in acciaio spazzolato + tick metallico"),
+        ("EquipOrUseItem", "Inventory", "Equipaggia Arma, consuma Erba/Spray oppure ispeziona Foto/Chiave"),
+        ("CombineItems", "Inventory", "Combina Erbe (G+G/G+R/G+B/G+R+B) oppure ricarica Pistola con Munizioni"),
+        ("ExamineItem", "Inventory", "Apre ispezione ravvicinata e rivela l'indizio segreto dell'oggetto (es. retro Foto)"),
+        ("CycleDefensiveItem", "Defensive Items", "Cambia oggetto difensivo equipaggiato (Pugnale Difensivo / Flash Grenade)"),
+        ("SwitchInventoryTab", "Navigation", "Passa tra Inventario, File (Documenti) e Mappa con rotazione del rullo"),
+        ("EvaluateHealthStatus", "ECG Biomonitor", "Calcola stato vitale ECG (Fine / Caution / Danger / Poison) e frequenza battito"),
+        ("UpdateTypewriterCaption", "Animations", "Avvia la scrittura macchina da scrivere lettera-per-lettera della descrizione"),
     ] {
         g.add_function(fname);
         if let Some(f) = g.functions.iter_mut().find(|f| f.name == fname) {
             f.category = cat.into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let l = f.graph.add_node(
                 "Print Log",
-                [140.0, 120.0],
+                [280.0, 120.0],
                 BlueprintNodeKind::PrintLog { message: format!("[WBP_Inventory::{}] {}", fname, log_msg) },
             );
             let h = f.graph.add_node(
                 "Fire Hook",
-                [420.0, 120.0],
+                [530.0, 120.0],
                 BlueprintNodeKind::FireHook { hook_name: format!("remake.{}", fname.to_lowercase()), payload: json!({}) },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", l, "exec_in");
+            }
             f.graph.connect(l, "exec_out", h, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(h, "exec_out", rid, "exec_in");
+            }
         }
     }
+    // ── Wired Blueprint Macros ───────────────────────────────────────────────
+    g.add_macro("CheckCriticalHealth");
+    if let Some(m) = g.macros.iter_mut().find(|m| m.name == "CheckCriticalHealth") {
+        m.description = "Verifica se PlayerHealth <= 25 (Stato DANGER — ECG rosso critico).".into();
+        let eid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
+        let xid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+        if let Some(id) = eid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [40.0, 120.0]; } }
+        if let Some(id) = xid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [860.0, 120.0]; } }
+        if let (Some(e), Some(x)) = (eid, xid) { m.graph.links.retain(|l| !(l.from_node == e && l.to_node == x)); }
+        let get_hp = m.graph.add_node("Get PlayerHealth", [70.0, 240.0], BlueprintNodeKind::GetVariable { name: "PlayerHealth".into() });
+        let thresh = m.graph.add_node("25.0", [70.0, 330.0], BlueprintNodeKind::ConstFloat(25.0));
+        let cmp = m.graph.add_node("Health <= 25", [270.0, 260.0], BlueprintNodeKind::CompareLess);
+        let br = m.graph.add_node("Branch (Danger?)", [380.0, 120.0], BlueprintNodeKind::Branch);
+        let log_danger = m.graph.add_node("Log DANGER", [610.0, 80.0], BlueprintNodeKind::PrintLog { message: "ECG DANGER: stato critico!".into() });
+        let log_ok = m.graph.add_node("Log SAFE", [610.0, 200.0], BlueprintNodeKind::PrintLog { message: "ECG stabile (Fine / Caution).".into() });
+        m.graph.connect(get_hp, "value", cmp, "a");
+        m.graph.connect(thresh, "value", cmp, "b");
+        m.graph.connect(cmp, "result", br, "condition");
+        if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
+        m.graph.connect(br, "true", log_danger, "exec_in");
+        m.graph.connect(br, "false", log_ok, "exec_in");
+        if let Some(x) = xid {
+            m.graph.connect(log_danger, "exec_out", x, "exec_in");
+            m.graph.connect(log_ok, "exec_out", x, "exec_in");
+        }
+    }
+
+    g.add_macro("CanAutoCounter");
+    if let Some(m) = g.macros.iter_mut().find(|m| m.name == "CanAutoCounter") {
+        m.description = "Controlla se AutoDefense è attivo per contrattaccare automaticamente una presa.".into();
+        let eid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
+        let xid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+        if let Some(id) = eid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [40.0, 120.0]; } }
+        if let Some(id) = xid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [820.0, 120.0]; } }
+        if let (Some(e), Some(x)) = (eid, xid) { m.graph.links.retain(|l| !(l.from_node == e && l.to_node == x)); }
+        let get_ad = m.graph.add_node("Get AutoDefense", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "AutoDefense".into() });
+        let br = m.graph.add_node("Branch (AutoDefense?)", [340.0, 120.0], BlueprintNodeKind::Branch);
+        let log_auto = m.graph.add_node("Log Auto Counter", [580.0, 80.0], BlueprintNodeKind::PrintLog { message: "Contrattacco automatico con Pugnale Difensivo!".into() });
+        let log_man = m.graph.add_node("Log Manual Counter", [580.0, 200.0], BlueprintNodeKind::PrintLog { message: "Difesa manuale: premi E durante la presa.".into() });
+        m.graph.connect(get_ad, "value", br, "condition");
+        if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
+        m.graph.connect(br, "true", log_auto, "exec_in");
+        m.graph.connect(br, "false", log_man, "exec_in");
+        if let Some(x) = xid {
+            m.graph.connect(log_auto, "exec_out", x, "exec_in");
+            m.graph.connect(log_man, "exec_out", x, "exec_in");
+        }
+    }
+
     g.add_dispatcher("OnItemEquipped");
     g.add_dispatcher("OnItemCombined");
+    g.add_dispatcher("OnItemExamined");
+    g.add_dispatcher("OnDefensiveCounter");
     g.add_dispatcher("OnInventoryClosed");
     g.compile();
     g

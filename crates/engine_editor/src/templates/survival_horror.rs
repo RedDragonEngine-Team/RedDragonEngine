@@ -43,6 +43,19 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         app.ui_widgets.insert("WBP_MainHUD".into(), hud);
         app.widget_graphs.insert("WBP_MainHUD".into(), EditorApp::make_default_widget_graph("WBP_MainHUD"));
 
+        // Resident Evil Zero–style Main Menu exposed as BOTH:
+        // - Full WYSIWYG Widget Blueprint (`WBP_MainMenu` + full EventGraph, 10 Functions & 2 Macros)
+        // - Standalone Blueprint Controller (`BP_MainMenuController` in `Blueprints` folder!)
+        let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&app.project_name);
+        let menu_graph = crate::app::horror_main_menu::make_horror_main_menu_widget_graph();
+        app.ui_widgets.insert("WBP_MainMenu".into(), menu_bp);
+        app.widget_graphs.insert("WBP_MainMenu".into(), menu_graph.clone());
+        {
+            let mut ctrl_menu = menu_graph;
+            ctrl_menu.name = "BP_MainMenuController".into();
+            app.blueprints.write().insert(ctrl_menu);
+        }
+
         // Resident Evil Remake (GameCube / HD Remaster) Inventory exposed as BOTH:
         // - UMG Widget Blueprint (`WBP_Inventory` + full EventGraph & Functions)
         // - Standalone Blueprint Controller (`BP_REmakeInventoryController` in `Blueprints` folder!)
@@ -76,12 +89,15 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
-        let _hero = EditorApp::spawn_player_character_into_world(
+        let hero = EditorApp::spawn_player_character_into_world(
             &app.ctx,
             &app.player_rig_parts,
             app.player_rig_scale,
             Vec3::new(0.0, 0.0, 2.0),
         );
+        if let Some(ent) = app.ctx.world.write().get_mut(hero) {
+            ent.class_name = "BP_HorrorSurvivor".into();
+        }
         app.player_ctrl.position = Vec3::new(0.0, 0.0, 2.0);
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
@@ -216,12 +232,15 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
     app.mannequin_clips = clips;
     app.mannequin_sm = sm;
     let spawn_pos = Vec3::new(-0.3, 0.0, 3.1);
-    let _hero = EditorApp::spawn_player_character_into_world(
+    let hero = EditorApp::spawn_player_character_into_world(
         &app.ctx,
         &app.player_rig_parts,
         app.player_rig_scale,
         spawn_pos,
     );
+    if let Some(ent) = app.ctx.world.write().get_mut(hero) {
+        ent.class_name = "BP_HorrorSurvivor".into();
+    }
     app.player_ctrl.position = spawn_pos;
     if let Some(r) = app.renderer.as_mut() {
         EditorApp::load_remy_gpu_textures(&app.ctx, r);
@@ -237,7 +256,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
         }
     }
     app.configure_survival_horror_anim_mode();
-    app.install_third_person_character_blueprint();
+    app.install_horror_survivor_character_blueprint();
     app.set_player_visible_in_world(true);
 
     let ps_id = app.spawn_player_start(spawn_pos, Quat::from_rotation_y(std::f32::consts::PI));

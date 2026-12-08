@@ -8,7 +8,6 @@ use crate::theme;
 use egui::{Color32, Rounding, Vec2};
 use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, CompileStatus, NodeId};
-use std::path::Path;
 
 pub(super) fn draw_bp_toolbar(
     ui: &mut egui::Ui,
@@ -23,32 +22,40 @@ pub(super) fn draw_bp_toolbar(
         .rounding(Rounding::same(3.0))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                // Save & Load
+                // Save & Load (saves directly into the active project's Content/Blueprints/ + Saved/blueprints.json!)
                 if ui
                     .button("💾 Save")
-                    .on_hover_text("Salva il Blueprint su blueprints/<nome>.bp.json")
+                    .on_hover_text("Salva questo Blueprint e aggiorna i dati salvati del progetto")
                     .clicked()
                 {
                     if let Ok(text) = serde_json::to_string_pretty(graph) {
-                        let _ = std::fs::create_dir_all("blueprints");
-                        let path = format!("blueprints/{}.bp.json", graph.name);
-                        let _ = std::fs::write(Path::new(&path), text);
-                        ctx.logger.info("Blueprint", format!("Saved {}", path));
+                        let bp_dir = if !state.project_content_dir.as_os_str().is_empty() {
+                            state.project_content_dir.join("Blueprints")
+                        } else {
+                            std::path::PathBuf::from("blueprints")
+                        };
+                        let _ = std::fs::create_dir_all(&bp_dir);
+                        let path = bp_dir.join(format!("{}.bp.json", graph.name));
+                        let _ = std::fs::write(&path, text);
+                        ctx.logger.info("Blueprint", format!("Saved {}", path.display()));
                     }
+                    state.save_requested = true;
                 }
                 if ui
                     .button("📂 Load")
                     .on_hover_text("Ricarica il Blueprint salvato da disco")
                     .clicked()
                 {
-                    let path = format!("blueprints/{}.bp.json", graph.name);
-                    if let Ok(text) = std::fs::read_to_string(Path::new(&path)) {
+                    let proj_path = state.project_content_dir.join("Blueprints").join(format!("{}.bp.json", graph.name));
+                    let fallback = std::path::PathBuf::from(format!("blueprints/{}.bp.json", graph.name));
+                    let path = if proj_path.exists() { proj_path } else { fallback };
+                    if let Ok(text) = std::fs::read_to_string(&path) {
                         if let Ok(loaded) = serde_json::from_str::<BlueprintGraph>(&text) {
                             *graph = loaded;
                             state.selection = BpSelection::ClassDefaults;
                             state.dragging_pin = None;
                             state.node_menu = None;
-                            ctx.logger.info("Blueprint", format!("Loaded {}", path));
+                            ctx.logger.info("Blueprint", format!("Loaded {}", path.display()));
                         }
                     }
                 }

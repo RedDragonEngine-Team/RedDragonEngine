@@ -276,8 +276,14 @@ impl BlueprintGraph {
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
         let lower = name.to_lowercase();
-        let parent_class = if lower.contains("character") || lower.contains("zombie") || lower.contains("player") && !lower.contains("start") {
+        let parent_class = if lower.contains("character")
+            || lower.contains("survivor")
+            || lower.contains("zombie")
+            || (lower.contains("player") && !lower.contains("start"))
+        {
             "Character"
+        } else if lower.contains("gamemode") {
+            "GameModeBase"
         } else if lower.contains("widget") || lower.starts_with("wbp_") {
             "UserWidget"
         } else if lower.contains("light") || lower.contains("lantern") {

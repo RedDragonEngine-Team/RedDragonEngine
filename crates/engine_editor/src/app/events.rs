@@ -32,119 +32,14 @@ fn update_pie_mouse_button_state(
 }
 
 impl EditorApp {
-    /// Context-aware `Ctrl+Z` Undo: restores previous Level World, Blueprint Graph, or UMG Widget Blueprint state.
+    /// Context-aware `Ctrl+Z` Undo across EVERY section of the engine (Scene, Blueprints, VFX, Materials, MetaSound, Anim, BT, UI, Settings).
     pub(crate) fn perform_undo(&mut self) {
-        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
-            let ok = {
-                let mut lib = self.blueprints.write();
-                lib.graphs
-                    .get_mut(bp_name)
-                    .is_some_and(|graph| self.bp_state.undo_active(graph))
-            };
-            if ok {
-                self.show_toast("↩ Undo Blueprint (Ctrl+Z)");
-            } else {
-                self.show_toast("Nulla da annullare nel Blueprint");
-            }
-            return;
-        }
-        if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
-            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
-                let ok = self
-                    .widget_graphs
-                    .get_mut(wname)
-                    .is_some_and(|wgraph| self.widget_bp_state.undo_active(wgraph));
-                if ok {
-                    self.show_toast("↩ Undo Widget Graph (Ctrl+Z)");
-                } else {
-                    self.show_toast("Nulla da annullare nel Widget Graph");
-                }
-                return;
-            }
-            if let Some(tree) = self.ui_widgets.get_mut(wname) {
-                if let Some(prev) = self.ui_designer_state.undo_stack.pop() {
-                    self.ui_designer_state.redo_stack.push(tree.clone());
-                    *tree = prev;
-                    self.show_toast("↩ Undo UMG Widget (Ctrl+Z)");
-                    return;
-                }
-            }
-            self.show_toast("Nulla da annullare nel Widget");
-            return;
-        }
-        let ok = self.ctx.undo.write().undo(&mut self.ctx.world.write());
-        if ok {
-            let world_ro = self.ctx.world.read();
-            if let Some(sel) = self.selected_entity {
-                if world_ro.get(sel).is_none() {
-                    self.selected_entity = None;
-                }
-            }
-            for e in world_ro.entities.values() {
-                self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
-            }
-            drop(world_ro);
-            self.invalidate_collision_cache();
-            self.show_toast("↩ Undo (Ctrl+Z)");
-            self.ctx.logger.info("Undo", "Undid last scene operation (Ctrl+Z)");
-        } else {
-            self.show_toast("Nulla da annullare");
-        }
+        self.perform_universal_undo();
     }
 
-    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo: re-applies undone Level, Blueprint Graph, or UMG Widget state.
+    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo across EVERY section of the engine.
     pub(crate) fn perform_redo(&mut self) {
-        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
-            let ok = {
-                let mut lib = self.blueprints.write();
-                lib.graphs
-                    .get_mut(bp_name)
-                    .is_some_and(|graph| self.bp_state.redo_active(graph))
-            };
-            if ok {
-                self.show_toast("↪ Redo Blueprint (Ctrl+Y)");
-            } else {
-                self.show_toast("Nulla da ripristinare nel Blueprint");
-            }
-            return;
-        }
-        if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
-            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
-                let ok = self
-                    .widget_graphs
-                    .get_mut(wname)
-                    .is_some_and(|wgraph| self.widget_bp_state.redo_active(wgraph));
-                if ok {
-                    self.show_toast("↪ Redo Widget Graph (Ctrl+Y)");
-                } else {
-                    self.show_toast("Nulla da ripristinare nel Widget Graph");
-                }
-                return;
-            }
-            if let Some(tree) = self.ui_widgets.get_mut(wname) {
-                if let Some(next) = self.ui_designer_state.redo_stack.pop() {
-                    self.ui_designer_state.undo_stack.push(tree.clone());
-                    *tree = next;
-                    self.show_toast("↪ Redo UMG Widget (Ctrl+Y)");
-                    return;
-                }
-            }
-            self.show_toast("Nulla da ripristinare nel Widget");
-            return;
-        }
-        let ok = self.ctx.undo.write().redo(&mut self.ctx.world.write());
-        if ok {
-            let world_ro = self.ctx.world.read();
-            for e in world_ro.entities.values() {
-                self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
-            }
-            drop(world_ro);
-            self.invalidate_collision_cache();
-            self.show_toast("↪ Redo (Ctrl+Y)");
-            self.ctx.logger.info("Redo", "Redid scene operation (Ctrl+Y)");
-        } else {
-            self.show_toast("Nulla da ripristinare");
-        }
+        self.perform_universal_redo();
     }
 
     fn build_editor_ui(&mut self, screen_w: f32, screen_h: f32, pixels_per_point: f32) -> egui::FullOutput {
@@ -178,6 +73,7 @@ impl EditorApp {
                 self.draw_global_modals(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
             }
+            self.tick_universal_undo(ui_ctx);
 
             // Global Game Export & Packaging Settings Modal (accessible from any tab)
             let proj_dir = self.current_project.project_dir();
@@ -262,6 +158,12 @@ impl EditorApp {
                             let mut lib = self.blueprints.write();
                             if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
                                 blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
+                            }
+                            drop(lib);
+                            if self.bp_state.save_requested {
+                                self.bp_state.save_requested = false;
+                                self.save_current_project();
+                                self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
                             }
                         }
                         DetachablePanel::UiDesigner => {
@@ -492,7 +394,7 @@ impl ApplicationHandler for EditorApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_none() {
             let mut attrs = Window::default_attributes()
-                .with_title("EngineProject — Unreal Engine 5-Style Rust + Vulkan 1.3 Editor")
+                .with_title("Red Dragon Engine")
                 .with_inner_size(LogicalSize::new(1520.0, 920.0));
             if let Some(icon) = load_dragon_window_icon() {
                 attrs = attrs.with_window_icon(Some(icon));
@@ -805,6 +707,8 @@ impl ApplicationHandler for EditorApp {
                         self.quick_turn_remaining = std::f32::consts::PI;
                     } else if code == KeyCode::KeyF && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
                         self.fire_horror_pistol();
+                    } else if code == KeyCode::KeyV && self.pie_active && self.horror_weapon_enabled && self.active_widget_name != "WBP_Inventory" {
+                        self.try_manual_defensive_dagger_stab();
                     } else if code == KeyCode::KeyR && self.pie_active && self.horror_weapon_enabled {
                         self.horror_ammo = 12;
                         self.show_toast("Reloaded! Ammo: 12/12");
@@ -854,15 +758,15 @@ impl ApplicationHandler for EditorApp {
                             KeyCode::End => {
                                 if let Some(sel) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    let mut snapped = None;
-                                    if let Some(ent) = self.ctx.world.write().get_mut(sel) {
-                                        ent.transform.position.y = 0.0;
-                                        snapped = Some((ent.transform.position, ent.transform.rotation, ent.name.clone()));
-                                    }
-                                    if let Some((p, r, name)) = snapped {
+                                    let snapped = {
+                                        let meshes = self.ctx.meshes.read();
+                                        let mut w = self.ctx.world.write();
+                                        viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel)
+                                    };
+                                    if let Some((p, r, name, surface)) = snapped {
                                         self.physics.set_body_transform(sel, p, r);
                                         self.invalidate_collision_cache();
-                                        self.show_toast(format!("Snapped '{}' to Floor (End)", name));
+                                        self.show_toast(format!("⬇ '{}' ancorato su '{}' (Y={:.2})", name, surface, p.y));
                                     }
                                 }
                             }
@@ -1056,6 +960,21 @@ impl ApplicationHandler for EditorApp {
                             };
                             if let Some(handle) = hit_gizmo {
                                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                // UE5 Shift + Axis Drag (or Alt + Axis Drag): duplicate Actor in place and drag the copy!
+                                let dup_mod = self.keys_held.contains(&KeyCode::ShiftLeft)
+                                    || self.keys_held.contains(&KeyCode::ShiftRight)
+                                    || self.keys_held.contains(&KeyCode::AltLeft)
+                                    || self.keys_held.contains(&KeyCode::AltRight);
+                                if dup_mod {
+                                    if let Some(sel) = self.selected_entity {
+                                        let dup = viewport_helpers::duplicate_entity_in_place(&mut self.ctx.world.write(), sel);
+                                        if let Some(new_id) = dup {
+                                            self.selected_entity = Some(new_id);
+                                            self.invalidate_collision_cache();
+                                            self.show_toast("📋 Duplicato su asse (Shift + Drag)");
+                                        }
+                                    }
+                                }
                                 self.active_gizmo_handle = Some(handle);
                             } else {
                                 self.pick_entity_in_viewport(self.mouse_pos);

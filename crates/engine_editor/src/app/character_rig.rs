@@ -381,38 +381,106 @@ impl EditorApp {
         bp.connect(n_sub_hp, "exec_out", n_shake, "exec_in");
         bp.connect(n_shake, "exec_out", n_disp, "exec_in");
 
-        // Reusable Functions, Macro & Event Dispatcher
+        // Reusable Functions, Macro & Event Dispatcher (properly wired Fn Entry -> Body -> Return Node!)
         bp.add_function("InteractAction");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "InteractAction") {
             f.category = "Gameplay".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let log_n = f.graph.add_node(
                 "Print Log",
-                [180.0, 140.0],
-                BlueprintNodeKind::PrintLog { message: "BP_ThirdPersonCharacter: InteractAction triggered!".into() },
+                [280.0, 120.0],
+                BlueprintNodeKind::PrintLog { message: "InteractAction triggered!".into() },
             );
             let hook_n = f.graph.add_node(
                 "Fire Hook: player_interact",
-                [420.0, 140.0],
-                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Remy_Player" }) },
+                [530.0, 120.0],
+                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Player" }) },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", log_n, "exec_in");
+            }
             f.graph.connect(log_n, "exec_out", hook_n, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(hook_n, "exec_out", rid, "exec_in");
+            }
         }
         bp.add_function("HealPlayer");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "HealPlayer") {
             f.category = "Combat".into();
+            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
+            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(rid) = ret_id {
+                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+            }
+            if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
+                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+            }
             let inc_n = f.graph.add_node(
                 "Health += 20",
-                [180.0, 140.0],
+                [280.0, 120.0],
                 BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: 20.0 },
             );
             let sfx_n = f.graph.add_node(
                 "Play Heal SFX",
-                [420.0, 140.0],
+                [530.0, 120.0],
                 BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() },
             );
+            if let Some(eid) = entry_id {
+                f.graph.connect(eid, "exec_out", inc_n, "exec_in");
+            }
             f.graph.connect(inc_n, "exec_out", sfx_n, "exec_in");
+            if let Some(rid) = ret_id {
+                f.graph.connect(sfx_n, "exec_out", rid, "exec_in");
+            }
         }
         bp.add_macro("CheckAlive");
+        if let Some(m) = bp.macros.iter_mut().find(|m| m.name == "CheckAlive") {
+            m.description = "Verifica se Health > 0; se <= 0 segnala sconfitta del giocatore.".into();
+            let entry_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
+            let exit_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = m.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(xid) = exit_id {
+                if let Some(n) = m.graph.nodes.get_mut(&xid) { n.position = [840.0, 120.0]; }
+            }
+            if let (Some(eid), Some(xid)) = (entry_id, exit_id) {
+                m.graph.links.retain(|l| !(l.from_node == eid && l.to_node == xid));
+            }
+            let get_hp = m.graph.add_node("Get Health", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "Health".into() });
+            let zero = m.graph.add_node("0.0", [80.0, 340.0], BlueprintNodeKind::ConstFloat(0.0));
+            let cmp = m.graph.add_node("Health > 0", [300.0, 260.0], BlueprintNodeKind::CompareGreater);
+            let branch = m.graph.add_node("Branch (Is Alive?)", [360.0, 120.0], BlueprintNodeKind::Branch);
+            let dead_log = m.graph.add_node(
+                "Print Defeated",
+                [590.0, 220.0],
+                BlueprintNodeKind::PrintLog { message: "Player Health <= 0 (Defeated)!".into() },
+            );
+            m.graph.connect(get_hp, "value", cmp, "a");
+            m.graph.connect(zero, "value", cmp, "b");
+            m.graph.connect(cmp, "result", branch, "condition");
+            if let Some(eid) = entry_id {
+                m.graph.connect(eid, "exec_out", branch, "exec_in");
+            }
+            if let Some(xid) = exit_id {
+                m.graph.connect(branch, "true", xid, "exec_in");
+                m.graph.connect(branch, "false", dead_log, "exec_in");
+                m.graph.connect(dead_log, "exec_out", xid, "exec_in");
+            }
+        }
         bp.add_dispatcher("OnPlayerDamaged");
         bp.compile();
         bp
@@ -457,6 +525,18 @@ impl EditorApp {
     pub(crate) fn install_first_person_character_blueprint(&mut self) {
         let mut bp = Self::make_third_person_character_blueprint();
         bp.name = "BP_FirstPersonCharacter".into();
+        // Configure true First-Person defaults (eye-level camera, WalkSpeed 5.0, no third-person boom)
+        bp.variables.insert("WalkSpeed".into(), json!(5.0));
+        bp.variables.insert("CameraDistance".into(), json!(0.0));
+        for v in &mut bp.var_defs {
+            if v.name == "WalkSpeed" {
+                v.default_value = json!(5.0);
+            } else if v.name == "CameraDistance" {
+                v.default_value = json!(0.0);
+            }
+        }
+        bp.components.retain(|c| c.name != "SpringArm" && c.name != "ThirdPersonMesh");
+        bp.compile();
         self.blueprints.write().insert(bp);
         self.active_blueprint_name = "BP_FirstPersonCharacter".into();
 
@@ -523,6 +603,9 @@ impl EditorApp {
         }
         if let Some(v) = get_f32("Gravity") {
             self.player_ctrl.gravity = v.clamp(-60.0, -1.0);
+        }
+        if let Some(deg) = get_f32("TankTurnSpeedDeg") {
+            self.player_ctrl.tank_turn_speed = deg.clamp(30.0, 360.0).to_radians();
         }
         if let Some(v) = get_f32("CameraDistance") {
             self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
@@ -591,6 +674,9 @@ impl EditorApp {
             meshes
                 .entry("Remy_Pistol".into())
                 .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
+            meshes
+                .entry("Remy_DefenseDagger".into())
+                .or_insert_with(plugin_survival_horror::weapons::procedural_defense_dagger_mesh);
         }
         {
             let mut mats = self.ctx.materials.write();
@@ -604,13 +690,23 @@ impl EditorApp {
                 m.roughness = 0.28;
                 mats.insert(m);
             }
+            if mats.get("dagger_steel").is_none() {
+                let mut m = engine_core::material::Material::preset(
+                    "dagger_steel",
+                    engine_core::material::PhysicalSurfaceType::Metal,
+                );
+                m.base_color = [0.92, 0.94, 0.98, 1.0];
+                m.metallic = 0.92;
+                m.roughness = 0.18;
+                mats.insert(m);
+            }
         }
         let mut w = self.ctx.world.write();
+        let (player_pos, player_rot, player_active) = w
+            .find_by_name("Remy_Player")
+            .map(|e| (e.transform.position, e.transform.rotation, e.active))
+            .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation(), true));
         if w.find_by_name("Remy_Pistol").is_none() {
-            let (player_pos, player_rot, player_active) = w
-                .find_by_name("Remy_Player")
-                .map(|e| (e.transform.position, e.transform.rotation, e.active))
-                .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation(), true));
             let mut pistol = Entity::new("Remy_Pistol")
                 .with_class("StaticMeshActor")
                 .with_transform(Transform {
@@ -624,6 +720,21 @@ impl EditorApp {
                 .with_tag("Weapon");
             pistol.active = player_active && self.horror_pistol_equipped;
             w.spawn(pistol);
+        }
+        if w.find_by_name("Remy_DefenseDagger").is_none() {
+            let mut dagger = Entity::new("Remy_DefenseDagger")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: player_pos + Vec3::new(0.22, 1.15, 0.20),
+                    rotation: player_rot,
+                    scale: Vec3::ONE,
+                })
+                .with_mesh("Remy_DefenseDagger", "dagger_steel")
+                .with_tag("RemyPart")
+                .with_tag("NoCollision")
+                .with_tag("Weapon");
+            dagger.active = false;
+            w.spawn(dagger);
         }
     }
 
@@ -640,6 +751,9 @@ impl EditorApp {
         self.horror_pistol_equipped = false;
         self.horror_ammo = 12;
         self.shoot_anim_timer = 0.0;
+        self.defensive_stab_timer = 0.0;
+        self.defensive_stab_target = None;
+        self.defensive_stab_impact_done = false;
         self.horror_aim_pitch = 0.0;
         self.quick_turn_remaining = 0.0;
         // Clear generic Speed auto-transitions so Survival Horror PIE controls RE_Idle/RE_Walk/RE_WalkBack/RE_Turn/Aim cleanly with zero state fighting!
@@ -668,6 +782,9 @@ impl EditorApp {
         }
         if self.mannequin_clips.contains_key("Shooting") {
             self.mannequin_sm.state_clips.insert("Shooting".into(), "Shooting".into());
+        }
+        if self.mannequin_clips.contains_key("RE_DefensiveStab") {
+            self.mannequin_sm.state_clips.insert("DefensiveStab".into(), "RE_DefensiveStab".into());
         }
         self.mannequin_sm.current_state = "Idle".into();
         self.mannequin_sm.current_time = 0.0;
