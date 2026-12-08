@@ -519,6 +519,28 @@ impl EditorApp {
                     entities.sort_by_key(|a| a.1.to_lowercase());
                     let total_count = entities.len();
 
+                    let rename_id = egui::Id::new("outliner_renaming_actor");
+                    let mut renaming: Option<(EntityId, String, bool)> = ui
+                        .ctx()
+                        .data_mut(|d| d.get_temp::<Option<(EntityId, String, bool)>>(rename_id))
+                        .flatten();
+
+                    // F2 shortcut: rename currently selected actor in the Outliner
+                    if renaming.is_none()
+                        && !ui.ctx().wants_keyboard_input()
+                        && ui.input(|i| i.key_pressed(egui::Key::F2))
+                    {
+                        if let Some(sel_id) = self.selected_entity {
+                            if let Some(cur_name) = self.ctx.world.read().get(sel_id).map(|e| e.name.clone()) {
+                                renaming = Some((sel_id, cur_name, true));
+                            }
+                        }
+                    }
+
+                    let mut commit_rename: Option<(EntityId, String)> = None;
+                    let mut duplicate_id: Option<EntityId> = None;
+                    let mut delete_id: Option<EntityId> = None;
+
                     let list_h = (ui.available_height() - 22.0).max(60.0);
                     egui::ScrollArea::vertical()
                         .id_salt("outliner_tree_scroll")
@@ -548,20 +570,70 @@ impl EditorApp {
                                         let sel = self.selected_entity == Some(id);
                                         let row_w = ui.available_width();
                                         let name_w = (row_w - 78.0).max(64.0);
-                                        let resp = ui.add_sized(
-                                            [name_w, 18.0],
-                                            egui::SelectableLabel::new(
-                                                sel,
-                                                egui::RichText::new(&name).size(11.5),
-                                            ),
-                                        );
-                                        if resp.clicked() {
-                                            self.selected_entity = Some(id);
-                                        }
-                                        if resp.double_clicked() {
-                                            self.selected_entity = Some(id);
-                                            let w = self.ctx.world.read();
-                                            let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+
+                                        let is_renaming_this = renaming.as_ref().map(|(rid, _, _)| *rid == id).unwrap_or(false);
+                                        if is_renaming_this {
+                                            if let Some((_, ref mut draft, ref mut needs_focus)) = renaming {
+                                                let ed = ui.add_sized(
+                                                    [name_w, 18.0],
+                                                    egui::TextEdit::singleline(draft),
+                                                );
+                                                if *needs_focus {
+                                                    ed.request_focus();
+                                                    *needs_focus = false;
+                                                }
+                                                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                                                if esc {
+                                                    renaming = None;
+                                                } else if enter || ed.lost_focus() {
+                                                    let new_n = draft.trim().to_string();
+                                                    if !new_n.is_empty() && new_n != name {
+                                                        commit_rename = Some((id, new_n));
+                                                    }
+                                                    renaming = None;
+                                                }
+                                            }
+                                        } else {
+                                            let resp = ui.add_sized(
+                                                [name_w, 18.0],
+                                                egui::SelectableLabel::new(
+                                                    sel,
+                                                    egui::RichText::new(&name).size(11.5),
+                                                ),
+                                            );
+                                            if resp.clicked() {
+                                                self.selected_entity = Some(id);
+                                            }
+                                            if resp.double_clicked() {
+                                                self.selected_entity = Some(id);
+                                                let w = self.ctx.world.read();
+                                                let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                            }
+                                            resp.context_menu(|ui| {
+                                                self.selected_entity = Some(id);
+                                                if ui.button("✏ Rename (F2)").clicked() {
+                                                    renaming = Some((id, name.clone(), true));
+                                                    ui.close_menu();
+                                                }
+                                                if ui.button("🎯 Focus Camera (F)").clicked() {
+                                                    let w = self.ctx.world.read();
+                                                    let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, id);
+                                                    ui.close_menu();
+                                                }
+                                                if ui.button("📋 Duplicate").clicked() {
+                                                    duplicate_id = Some(id);
+                                                    ui.close_menu();
+                                                }
+                                                ui.separator();
+                                                if ui
+                                                    .button(egui::RichText::new("🗑 Delete").color(Color32::from_rgb(235, 92, 92)))
+                                                    .clicked()
+                                                {
+                                                    delete_id = Some(id);
+                                                    ui.close_menu();
+                                                }
+                                            });
                                         }
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             let short_typ = if typ.len() > 12 { format!("{}…", &typ[..11]) } else { typ };
@@ -571,6 +643,42 @@ impl EditorApp {
                                 }
                             });
                         });
+
+                    if let Some((rid, new_name)) = commit_rename {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        let old_opt = {
+                            let mut w = self.ctx.world.write();
+                            w.get_mut(rid).map(|ent| {
+                                let old = ent.name.clone();
+                                ent.name = new_name.clone();
+                                old
+                            })
+                        };
+                        if let Some(old) = old_opt {
+                            self.show_toast(format!("✏ Rinominato '{}' -> '{}'", old, new_name));
+                        }
+                    }
+                    if let Some(did) = duplicate_id {
+                        let clone_opt = self.ctx.world.read().get(did).cloned();
+                        if let Some(mut cloned) = clone_opt {
+                            self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                            cloned.id = EntityId::new_v4();
+                            cloned.name = format!("{}_Copy", cloned.name);
+                            cloned.transform.position.x += 1.0;
+                            let new_id = self.ctx.world.write().spawn(cloned);
+                            self.selected_entity = Some(new_id);
+                            self.show_toast("📋 Actor duplicato");
+                        }
+                    }
+                    if let Some(del_id) = delete_id {
+                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                        self.ctx.world.write().despawn(del_id);
+                        if self.selected_entity == Some(del_id) {
+                            self.selected_entity = None;
+                        }
+                        self.show_toast("🗑 Actor eliminato");
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(rename_id, renaming));
 
                     ui.separator();
                     ui.label(
