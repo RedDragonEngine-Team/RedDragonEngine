@@ -57,6 +57,8 @@ pub enum ActorIconKind {
     Character,
     Volume,
     Foliage,
+    Audio,
+    EmptyActor,
 }
 
 /// Paints a crisp 20x20 vector icon inside `rect` so Place Actors never shows missing-glyph boxes.
@@ -231,6 +233,32 @@ pub fn paint_actor_vector_icon(p: &egui::Painter, rect: Rect, kind: ActorIconKin
             p.add(egui::Shape::convex_polygon(crown, accent, Stroke::NONE));
             let trunk = Rect::from_center_size(Pos2::new(c.x, c.y + r * 0.65), Vec2::new(r * 0.28, r * 0.52));
             p.rect_filled(trunk, 1.0, Color32::from_rgb(138, 96, 62));
+        }
+        ActorIconKind::Audio => {
+            // UE5 Speaker cone + soundwave arcs
+            let box_r = Rect::from_center_size(Pos2::new(c.x - r * 0.45, c.y), Vec2::new(r * 0.48, r * 0.66));
+            p.rect_filled(box_r, Rounding::same(1.5), accent);
+            let cone = vec![
+                Pos2::new(box_r.right() - 1.0, box_r.top()),
+                Pos2::new(c.x + r * 0.25, c.y - r * 0.72),
+                Pos2::new(c.x + r * 0.25, c.y + r * 0.72),
+                Pos2::new(box_r.right() - 1.0, box_r.bottom()),
+            ];
+            p.add(egui::Shape::convex_polygon(cone, accent, Stroke::NONE));
+            p.line_segment(
+                [Pos2::new(c.x + r * 0.52, c.y - r * 0.36), Pos2::new(c.x + r * 0.52, c.y + r * 0.36)],
+                Stroke::new(1.5_f32, accent),
+            );
+            p.line_segment(
+                [Pos2::new(c.x + r * 0.80, c.y - r * 0.60), Pos2::new(c.x + r * 0.80, c.y + r * 0.60)],
+                Stroke::new(1.3_f32, accent.linear_multiply(0.8)),
+            );
+        }
+        ActorIconKind::EmptyActor => {
+            // Classic UE5 Empty Actor sphere + orbital ring
+            p.circle_filled(c, r * 0.46, accent);
+            p.circle_stroke(c, r * 0.82, Stroke::new(1.4_f32, accent.linear_multiply(0.85)));
+            p.circle_filled(c + Vec2::new(-r * 0.16, -r * 0.16), r * 0.15, Color32::from_rgba_unmultiplied(255, 255, 255, 190));
         }
     }
 }
@@ -541,25 +569,26 @@ pub fn draw_eye_toggle_button(ui: &mut Ui, active: bool) -> bool {
     resp.on_hover_text("Toggle Visibility").clicked()
 }
 
-/// OrangeEngine / UE5-style "Place Actors" clickable card tile with crisp vector icon and right info badge.
+/// UE5-style "Place Actors" draggable card tile with crisp vector icon and subtle drag-grip indicator.
+/// Returns the `egui::Response` so callers start a 3D Viewport drag-and-drop on `drag_started()`!
 pub fn draw_place_actor_card_v2(
     ui: &mut Ui,
     kind: ActorIconKind,
     accent: Color32,
     title: &str,
     tooltip: &str,
-) -> bool {
+) -> egui::Response {
     let desired = Vec2::new(ui.available_width(), 34.0);
-    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
-    let bg = if resp.is_pointer_button_down_on() {
-        theme::UE5_ACCENT
+    let (rect, resp) = ui.allocate_exact_size(desired, Sense::click_and_drag());
+    let bg = if resp.dragged() || resp.is_pointer_button_down_on() {
+        Color32::from_rgba_unmultiplied(theme::UE5_ACCENT.r(), theme::UE5_ACCENT.g(), theme::UE5_ACCENT.b(), 195)
     } else if resp.hovered() {
-        Color32::from_rgb(50, 52, 58)
+        Color32::from_rgb(50, 54, 62)
     } else {
         theme::UE5_CARD
     };
-    let border = if resp.hovered() {
-        Color32::from_rgb(82, 86, 98)
+    let border = if resp.hovered() || resp.dragged() {
+        accent
     } else {
         Color32::from_rgb(54, 54, 60)
     };
@@ -578,18 +607,17 @@ pub fn draw_place_actor_card_v2(
         Color32::from_rgb(236, 238, 242),
     );
 
-    // Subtle right-hand info circle (like OrangeEngine / UE5 Place Actors)
-    let info_c = Pos2::new(rect.right() - 13.0, rect.center().y);
-    p.circle_filled(info_c, 6.5, Color32::from_rgb(66, 68, 74));
-    p.text(
-        info_c,
-        egui::Align2::CENTER_CENTER,
-        "?",
-        egui::FontId::proportional(9.5),
-        Color32::from_rgb(200, 204, 212),
-    );
+    // Crisp 2x3 drag-grip dots on the right (UE5 Drag-to-Viewport affordance)
+    let gx = rect.right() - 15.0;
+    let gy = rect.center().y;
+    let grip_col = if resp.hovered() { Color32::from_gray(210) } else { Color32::from_gray(115) };
+    for row in [-4.0_f32, 0.0, 4.0] {
+        for col in [0.0_f32, 4.0] {
+            p.circle_filled(Pos2::new(gx + col, gy + row), 1.15, grip_col);
+        }
+    }
 
-    resp.on_hover_text(tooltip).clicked()
+    resp.on_hover_text(format!("{}\nTrascina nella Viewport 3D per posizionarlo in scena", tooltip))
 }
 
 /// Crisp RedDragonEngine circular emblem for the top-left menu bar.

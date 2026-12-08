@@ -1,10 +1,11 @@
 //! Central 3D Viewport Overlay: Perspective/Lit/GI/Landscape Pills, 3D Gizmos, Corner Axes, Project Browser & Toast.
 
-use crate::{gizmo, landscape_tools, project_browser, theme, ui_designer, DraggedAsset, EditorApp, GizmoTool};
+use crate::{gizmo, landscape_tools, project_browser, theme, ue5_panels, ui_designer, DraggedAsset, EditorApp, GizmoTool, PlaceActorKind};
 use egui::Color32;
-use engine_render::particles::ParticleEmitterConfig;
+use engine_core::world::LightComponent;
 use engine_render::view_mode::ViewportMode;
-use glam::Vec3;
+use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
+use glam::{Quat, Vec3};
 
 impl EditorApp {
     pub(crate) fn draw_viewport_overlay_and_modals(&mut self, ui_ctx: &egui::Context) {
@@ -482,36 +483,96 @@ impl EditorApp {
                         }
                     }
 
-                    // UE5 Content Browser -> 3D Viewport Drag-and-Drop Visual Feedback & Drop Handler
+                    // UE5 Content Browser & Place Actors -> 3D Viewport Drag-and-Drop Visual Feedback & Drop Handler
                     if let Some(dragged) = self.dragged_asset.clone() {
-                        if let Some(ptr) = ui_ctx.input(|i| i.pointer.hover_pos()) {
+                        if ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            self.dragged_asset = None;
+                        } else if let Some(ptr) = ui_ctx.input(|i| i.pointer.hover_pos()) {
                             let over_vp = vp_rect.contains(ptr);
-                            if over_vp {
-                                painter.rect_stroke(vp_rect.shrink(2.0), 4.0, egui::Stroke::new(2.5_f32, theme::UE5_ACCENT));
-                            }
-                            let (badge, name, col) = match &dragged {
-                                DraggedAsset::Mesh(n) => ("3D", n.as_str(), theme::UE5_ASSET_MESH),
-                                DraggedAsset::Blueprint(n) => ("BP", n.as_str(), theme::UE5_ASSET_BP),
-                                DraggedAsset::Material(n) => ("MAT", n.as_str(), theme::UE5_ASSET_MAT),
-                                DraggedAsset::Prefab(n) => ("PF", n.as_str(), theme::UE5_ASSET_PROP),
-                                DraggedAsset::Particle(n) => ("VFX", n.as_str(), theme::UE5_ASSET_VFX),
+                            let drop_pos = if over_vp { self.screen_to_surface_drop(ptr) } else { Vec3::ZERO };
+
+                            let (badge, name, col, actor_icon_opt, y_off) = match &dragged {
+                                DraggedAsset::Mesh(n) => ("3D", n.as_str(), theme::UE5_ASSET_MESH, None, 0.5_f32),
+                                DraggedAsset::Blueprint(n) => ("BP", n.as_str(), theme::UE5_ASSET_BP, None, 0.5_f32),
+                                DraggedAsset::Material(n) => ("MAT", n.as_str(), theme::UE5_ASSET_MAT, None, 0.0_f32),
+                                DraggedAsset::Prefab(n) => ("PF", n.as_str(), theme::UE5_ASSET_PROP, None, 0.0_f32),
+                                DraggedAsset::Particle(n) => ("VFX", n.as_str(), theme::UE5_ASSET_VFX, Some(ue5_panels::ActorIconKind::Niagara), 0.8_f32),
+                                DraggedAsset::PlaceActor(k) => {
+                                    let (ico, c) = k.icon_and_color();
+                                    ("ACTOR", k.label(), c, Some(ico), k.spawn_y_offset())
+                                }
                             };
+
+                            if over_vp {
+                                painter.rect_stroke(vp_rect.shrink(2.0), 4.0, egui::Stroke::new(2.0_f32, col));
+                                // Live 3D Drop Target Reticle on surface + vertical guide + 3D Billboard preview!
+                                let spawn_pos = drop_pos + Vec3::Y * y_off;
+                                let proj_vp = |p: Vec3| -> Option<egui::Pos2> {
+                                    self.camera
+                                        .project_to_screen(p, vp_rect.width(), vp_rect.height())
+                                        .map(|[x, y]| egui::Pos2::new(vp_rect.left() + x, vp_rect.top() + y))
+                                };
+                                // Ground/surface target ring
+                                let segs = 24;
+                                for ring_r in [0.22_f32, 0.48_f32] {
+                                    let mut prev = None;
+                                    for i in 0..=segs {
+                                        let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                                        let cur = proj_vp(drop_pos + Vec3::new(a.cos() * ring_r, 0.02, a.sin() * ring_r));
+                                        if let (Some(p0), Some(p1)) = (prev, cur) {
+                                            painter.line_segment(
+                                                [p0, p1],
+                                                egui::Stroke::new(if ring_r < 0.3 { 2.0_f32 } else { 1.2_f32 }, col),
+                                            );
+                                        }
+                                        prev = cur;
+                                    }
+                                }
+                                if let (Some(p_ground), Some(p_spawn)) = (proj_vp(drop_pos), proj_vp(spawn_pos)) {
+                                    if y_off > 0.05 {
+                                        painter.line_segment(
+                                            [p_ground, p_spawn],
+                                            egui::Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 185)),
+                                        );
+                                    }
+                                    // Live 3D Billboard preview medallion at spawn height
+                                    if let Some(ico) = actor_icon_opt {
+                                        painter.circle_filled(p_spawn, 18.0, Color32::from_rgba_unmultiplied(18, 22, 28, 220));
+                                        painter.circle_stroke(p_spawn, 18.0, egui::Stroke::new(1.8_f32, col));
+                                        let irec = egui::Rect::from_center_size(p_spawn, egui::vec2(24.0, 24.0));
+                                        ue5_panels::paint_actor_vector_icon(&painter, irec, ico, col);
+                                    }
+                                    painter.text(
+                                        p_ground + egui::vec2(0.0, 14.0),
+                                        egui::Align2::CENTER_TOP,
+                                        format!("({:.1}, {:.1}, {:.1})", spawn_pos.x, spawn_pos.y, spawn_pos.z),
+                                        egui::FontId::monospace(10.0),
+                                        Color32::from_rgb(236, 240, 248),
+                                    );
+                                }
+                            }
+
                             egui::Area::new(egui::Id::new("ue5_cb_drag_ghost"))
-                                .fixed_pos(ptr + egui::vec2(14.0, 14.0))
+                                .fixed_pos(ptr + egui::vec2(16.0, 14.0))
                                 .order(egui::Order::Tooltip)
                                 .interactable(false)
                                 .show(ui_ctx, |ui| {
                                     egui::Frame::none()
-                                        .fill(Color32::from_rgba_unmultiplied(24, 28, 36, 235))
+                                        .fill(Color32::from_rgba_unmultiplied(22, 26, 34, 240))
                                         .stroke(egui::Stroke::new(1.5_f32, col))
                                         .rounding(egui::Rounding::same(5.0))
-                                        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                                        .inner_margin(egui::Margin::symmetric(8.0, 5.0))
                                         .show(ui, |ui| {
                                             ui.horizontal(|ui| {
-                                                ui.colored_label(col, format!("[{}]", badge));
+                                                if let Some(ico) = actor_icon_opt {
+                                                    let (ir, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                                                    ue5_panels::paint_actor_vector_icon(ui.painter(), ir, ico, col);
+                                                } else {
+                                                    ui.colored_label(col, format!("[{}]", badge));
+                                                }
                                                 ui.strong(name);
                                                 if over_vp {
-                                                    ui.colored_label(theme::UE5_PLAY_GREEN, "-> Drop in 3D");
+                                                    ui.colored_label(theme::UE5_PLAY_GREEN, "· Rilascia in scena");
                                                 }
                                             });
                                         });
@@ -519,10 +580,94 @@ impl EditorApp {
 
                             if !ui_ctx.input(|i| i.pointer.primary_down()) {
                                 if over_vp {
-                                    let drop_pos = self.screen_to_ground(ptr);
+                                    let spawn_pos = drop_pos + Vec3::Y * y_off;
                                     match dragged {
+                                        DraggedAsset::PlaceActor(kind) => {
+                                            let n = self.ctx.world.read().entities.len() + 1;
+                                            match kind {
+                                                PlaceActorKind::CameraActor => {
+                                                    self.spawn_billboard_actor(&format!("CameraActor_{}", n), "CameraActor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Camera");
+                                                }
+                                                PlaceActorKind::TriggerVolume => {
+                                                    self.spawn_billboard_actor(&format!("TriggerVolume_{}", n), "TriggerVolume", spawn_pos, Quat::IDENTITY, Vec3::splat(2.0), "Trigger");
+                                                }
+                                                PlaceActorKind::PlayerStart => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_player_start(drop_pos, Quat::IDENTITY);
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::HorrorSurvivor => {
+                                                    let mut w = self.ctx.world.write();
+                                                    if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                                                        if let Some(pe) = w.get_mut(pid) {
+                                                            pe.transform.position = drop_pos;
+                                                            pe.active = true;
+                                                        }
+                                                        self.selected_entity = Some(pid);
+                                                    }
+                                                }
+                                                PlaceActorKind::ZombieEnemy => {
+                                                    if let Some(id) = self.spawn_zombie_enemy_at(drop_pos) {
+                                                        self.selected_entity = Some(id);
+                                                    }
+                                                }
+                                                PlaceActorKind::Cube => {
+                                                    self.spawn_actor(&format!("SM_Cube_{}", n), "cube", "plastic", spawn_pos, "StaticMesh");
+                                                }
+                                                PlaceActorKind::Sphere => {
+                                                    self.spawn_actor(&format!("SM_Sphere_{}", n), "sphere", "metal", spawn_pos, "StaticMesh");
+                                                }
+                                                PlaceActorKind::Stairs => {
+                                                    self.spawn_actor(&format!("Blockout_Stairs_{}", n), "stairs", "iron", drop_pos, "Blockout");
+                                                }
+                                                PlaceActorKind::DirectionalLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.6, -0.8, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("DirectionalLight_{}", n), spawn_pos, rot, LightComponent::directional());
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::PointLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_light_actor(&format!("PointLight_{}", n), spawn_pos, Quat::IDENTITY, LightComponent::point([1.0, 0.86, 0.65], 3.5, 10.0));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::SpotLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.75, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("SpotLight_{}", n), spawn_pos, rot, LightComponent::spot([1.0, 0.94, 0.82], 5.5, 14.0, 20.0, 36.0));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::RectLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.45, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("RectLight_{}", n), spawn_pos, rot, LightComponent::rect([0.92, 0.96, 1.0], 3.5, 12.0, 2.5, 1.4));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::SkyLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_light_actor(&format!("SkyLight_{}", n), spawn_pos, Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.85));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::NiagaraEmitter => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let vname = format!("NS_Emitter_{}", self.niagara.emitters.len() + 1);
+                                                    self.spawn_niagara_actor(vname, spawn_pos, None);
+                                                }
+                                                PlaceActorKind::AmbientSound => {
+                                                    self.spawn_billboard_actor(&format!("AmbientSound_{}", n), "AmbientSound", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Audio");
+                                                }
+                                                PlaceActorKind::EmptyActor => {
+                                                    self.spawn_billboard_actor(&format!("Actor_{}", n), "Actor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Actor");
+                                                }
+                                                PlaceActorKind::PalermoGeoJson => {
+                                                    let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &self.ctx);
+                                                    self.quests.notify_event("geojson_imported", 1, &self.ctx);
+                                                }
+                                            }
+                                            self.show_toast(format!("✓ Posizionato '{}' in ({:.1}, {:.1}, {:.1})", kind.label(), spawn_pos.x, spawn_pos.y, spawn_pos.z));
+                                        }
                                         DraggedAsset::Mesh(mn) => {
-                                            self.spawn_actor(&mn, &mn, "metal", drop_pos + Vec3::Y * 0.75, "StaticMeshActor");
+                                            self.spawn_actor(&mn, &mn, "metal", spawn_pos, "StaticMeshActor");
                                             self.ctx.logger.info("DragDrop", format!("Placed 3D Mesh '{}' at ({:.1}, {:.1})", mn, drop_pos.x, drop_pos.z));
                                         }
                                         DraggedAsset::Blueprint(bp) => {
@@ -532,13 +677,13 @@ impl EditorApp {
                                                 }
                                             } else {
                                                 let n = self.ctx.world.read().entities.len();
-                                                let inst = self.ctx.classes.read().instantiate_entity(&bp, format!("{}_{}", bp, n), drop_pos + Vec3::Y * 0.75);
+                                                let inst = self.ctx.classes.read().instantiate_entity(&bp, format!("{}_{}", bp, n), spawn_pos);
                                                 if let Ok(ent) = inst {
                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                                     let id = self.ctx.world.write().spawn(ent);
                                                     self.selected_entity = Some(id);
                                                 } else {
-                                                    self.spawn_actor(&bp, "cube", "plastic", drop_pos + Vec3::Y * 0.75, "Blueprint");
+                                                    self.spawn_billboard_actor(&format!("{}_{}", bp, n), &bp, spawn_pos, Quat::IDENTITY, Vec3::ONE, "Blueprint");
                                                 }
                                             }
                                             self.ctx.logger.info("DragDrop", format!("Dropped Blueprint '{}' into Level", bp));
@@ -554,11 +699,7 @@ impl EditorApp {
                                             }
                                         }
                                         DraggedAsset::Particle(vfx_name) => {
-                                            self.niagara.add_emitter(ParticleEmitterConfig {
-                                                name: format!("{}_{}", vfx_name, self.niagara.emitters.len()),
-                                                position: drop_pos + Vec3::Y * 0.6,
-                                                ..Default::default()
-                                            });
+                                            self.spawn_niagara_actor(format!("{}_{}", vfx_name, self.niagara.emitters.len() + 1), spawn_pos, None);
                                             self.ctx.logger.info("DragDrop", format!("Dropped Niagara VFX '{}' into Level", vfx_name));
                                         }
                                         DraggedAsset::Material(mat_name) => {

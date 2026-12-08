@@ -204,6 +204,59 @@ impl EditorApp {
 
         let world = self.ctx.world.read();
         let meshes = self.ctx.meshes.read();
+
+        // 1) First check clickable UE5 3D Billboard Sprites in screen space (Lights, Cameras,
+        //    PlayerStart, TriggerVolumes, Niagara, AmbientSound, Empty Actors — just like UE5!)
+        let mut best_billboard: Option<(f32, EntityId)> = None;
+        for ent in world.entities.values() {
+            if !ent.active || ent.tags.contains("InvisibleWall") {
+                continue;
+            }
+            let cls = ent.class_name.as_str();
+            let billboard_pos = if ent.light.is_some()
+                || cls == "CameraActor"
+                || cls == "BP_PreRenderedLevelManager"
+                || cls == "TriggerVolume"
+                || cls == "BP_PreRenderedCameraZone"
+                || cls == "NiagaraActor"
+                || cls == "AmbientSound"
+                || cls == "AudioActor"
+                || ent.tags.contains("Niagara")
+                || ent.tags.contains("Audio")
+            {
+                Some(ent.transform.position)
+            } else if cls == "PlayerStart" || ent.tags.contains("PlayerStart") {
+                Some(ent.transform.position + Vec3::new(0.0, 0.95, 0.0))
+            } else if ent.mesh.is_none()
+                && !ent.tags.contains("Zombie")
+                && !ent.tags.contains("Player")
+                && !ent.tags.contains("CharacterRoot")
+                && !ent.tags.contains("ZombiePart")
+                && !ent.tags.contains("RemyPart")
+                && !ent.tags.contains("PlayerPart")
+            {
+                Some(ent.transform.position)
+            } else {
+                None
+            };
+            if let Some(bpos) = billboard_pos {
+                if let Some([sx, sy]) = self.camera.project_to_screen(bpos, vp.width(), vp.height()) {
+                    let screen_p = egui::Pos2::new(vp.left() + sx, vp.top() + sy);
+                    let px_dist = screen_p.distance(mouse);
+                    if px_dist <= 22.0 {
+                        let cam_dist = (bpos - ray_origin).length();
+                        if best_billboard.map(|(bd, _)| cam_dist < bd).unwrap_or(true) {
+                            best_billboard = Some((cam_dist, ent.id));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, bid)) = best_billboard {
+            self.selected_entity = Some(bid);
+            return;
+        }
+
         let mut best_actor: Option<(f32, EntityId)> = None;
         let mut best_floor: Option<(f32, EntityId)> = None;
 

@@ -1,13 +1,13 @@
 //! UE5 Modular Side Panels: Place Actors (Left), World Outliner (Far-Right) & Details Inspector (Inner-Right).
 
 use crate::docking::{self, DockPanelId, DockZone};
-use crate::{theme, ue5_panels, DetachablePanel, EditorApp, EditorMode};
+use crate::{theme, ue5_panels, DetachablePanel, DraggedAsset, EditorApp, EditorMode, PlaceActorKind};
 use egui::Color32;
 use engine_core::prefab::Prefab;
-use engine_core::world::{Entity, EntityId, LightComponent, LightKind, Transform};
+use engine_core::world::{Entity, EntityId, LightKind, Transform};
 use engine_physics::{BodyKind, ColliderShapeDesc, RigidBodyDesc};
 use engine_world::blockout::{bevel_polygon_2d, extrude_polygon, round_mesh_vertices};
-use engine_world::geo_lidar::{import_geojson_city, import_lidar_xyz_to_terrain, sample_palermo_geojson, GeoOrigin};
+use engine_world::geo_lidar::import_lidar_xyz_to_terrain;
 use engine_world::terrain::TerrainBrush;
 use glam::{Quat, Vec3};
 use serde_json::json;
@@ -492,203 +492,62 @@ impl EditorApp {
 
                         egui::ScrollArea::vertical().id_salt("place_actors_scroll").show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
-                            if matches(3, "Camera Actor", "Cinema / Fixed Camera Actor")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Camera,
-                                    Color32::from_rgb(76, 174, 248),
-                                    "Camera Actor",
-                                    "Spawn a Scene / Cinema Camera Actor",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                self.spawn_actor(&format!("CameraActor_{}", n), "cube", "metal", Vec3::new(0.0, 2.2, 4.5), "CameraActor");
-                            }
-                            if matches(3, "Trigger Volume", "Overlap / Event Trigger Volume")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Volume,
-                                    Color32::from_rgb(168, 120, 246),
-                                    "Trigger Volume",
-                                    "Spawn an Overlap / Gameplay Trigger Volume",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                self.spawn_actor(&format!("TriggerVolume_{}", n), "cube", "plastic", Vec3::new(0.0, 1.2, 2.0), "TriggerVolume");
-                            }
-                            if matches(3, "Player Start", "UE5 Player Spawn Point (PIE)")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::PlayerStart,
-                                    theme::UE5_PLAY_GREEN,
-                                    "Player Start",
-                                    "Player Spawn Point for Play-In-Editor (PIE)",
-                                )
-                            {
-                                let id = self.spawn_player_start(Vec3::new(0.0, 0.0, 1.5), Quat::IDENTITY);
-                                self.selected_entity = Some(id);
-                            }
-                            if self.current_project.template == "SurvivalHorror"
-                                && matches(3, "BP_HorrorSurvivor", "Playable Survival Horror Character Blueprint (Remy)")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Character,
-                                    Color32::from_rgb(56, 168, 250),
-                                    "BP_HorrorSurvivor",
-                                    "Playable Survival Horror Character Blueprint",
-                                )
-                            {
-                                if let Some(pid) = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) {
-                                    self.selected_entity = Some(pid);
+                            ui.small(egui::RichText::new("Trascina un Actor nella Viewport 3D").color(theme::UE5_TEXT_MUTED));
+                            ui.add_space(2.0);
+
+                            let mut start_drag = |ui: &mut egui::Ui, cat: u8, kind: PlaceActorKind, desc: &str| -> Option<egui::Response> {
+                                let title = kind.label();
+                                if !matches(cat, title, desc) {
+                                    return None;
                                 }
-                                self.active_blueprint_name = "BP_HorrorSurvivor".into();
-                                let tab = crate::app::editor_tabs::EditorTab::Blueprint("BP_HorrorSurvivor".into());
-                                if !self.open_tabs.contains(&tab) {
-                                    self.open_tabs.push(tab.clone());
+                                let (ico, col) = kind.icon_and_color();
+                                let resp = ue5_panels::draw_place_actor_card_v2(ui, ico, col, title, desc);
+                                if resp.drag_started() {
+                                    self.dragged_asset = Some(DraggedAsset::PlaceActor(kind));
                                 }
-                                self.active_tab = tab;
-                            }
-                            if self.current_project.template == "SurvivalHorror"
-                                && matches(3, "BP_ZombieEnemy", "Reusable Animated Zombie AI Enemy")
-                                && ue5_panels::draw_place_actor_card_v2(
+                                Some(resp)
+                            };
+
+                            start_drag(ui, 3, PlaceActorKind::EmptyActor, "Attore vuoto con Billboard UE5");
+                            start_drag(ui, 3, PlaceActorKind::CameraActor, "Telecamera di scena con Billboard e Frustum 3D");
+                            start_drag(ui, 3, PlaceActorKind::TriggerVolume, "Volume Trigger per eventi Overlap (solo wireframe + Billboard)");
+                            start_drag(ui, 3, PlaceActorKind::PlayerStart, "Punto di partenza del giocatore in Play-In-Editor (PIE)");
+
+                            if self.current_project.template == "SurvivalHorror" {
+                                if let Some(resp) = start_drag(
                                     ui,
-                                    ue5_panels::ActorIconKind::Enemy,
-                                    theme::UE5_BRAND_RED,
-                                    "BP_ZombieEnemy",
-                                    "Reusable Animated Zombie AI Enemy",
-                                )
-                            {
-                                let offset_x = ((self.zombie_enemies.len() % 3) as f32 - 1.0) * 1.8;
-                                let offset_z = -3.0 - (self.zombie_enemies.len() / 3) as f32 * 1.5;
-                                if let Some(id) = self.spawn_zombie_enemy_at(Vec3::new(offset_x, 0.0, offset_z)) {
-                                    self.selected_entity = Some(id);
+                                    3,
+                                    PlaceActorKind::HorrorSurvivor,
+                                    "Personaggio Giocabile Survival Horror (Doppio clic per aprire il Blueprint)",
+                                ) {
+                                    if resp.double_clicked() {
+                                        if let Some(pid) = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) {
+                                            self.selected_entity = Some(pid);
+                                        }
+                                        self.active_blueprint_name = "BP_HorrorSurvivor".into();
+                                        let tab = crate::app::editor_tabs::EditorTab::Blueprint("BP_HorrorSurvivor".into());
+                                        if !self.open_tabs.contains(&tab) {
+                                            self.open_tabs.push(tab.clone());
+                                        }
+                                        self.active_tab = tab;
+                                    }
                                 }
+                                start_drag(ui, 3, PlaceActorKind::ZombieEnemy, "Nemico AI Zombie animato riutilizzabile");
                             }
-                            if matches(1, "Static Mesh (Cube)", "Static Mesh Primitive Cube")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Cube,
-                                    Color32::from_rgb(205, 210, 220),
-                                    "Static Mesh (Cube)",
-                                    "Spawn a Static Mesh Cube Primitive",
-                                )
-                            {
-                                self.spawn_actor("SM_Cube", "cube", "plastic", Vec3::new(0.0, 1.5, 2.0), "StaticMesh");
-                            }
-                            if matches(1, "Sphere", "PBR Metal Sphere")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Sphere,
-                                    theme::UE5_ASSET_MESH,
-                                    "Sphere",
-                                    "Spawn a PBR Metallic Sphere",
-                                )
-                            {
-                                self.spawn_actor("SM_Sphere", "sphere", "metal", Vec3::new(1.5, 1.5, 2.0), "StaticMesh");
-                            }
-                            if matches(1, "Blockout Stairs", "Level Prototyping Stairs")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Stairs,
-                                    Color32::from_rgb(170, 178, 192),
-                                    "Blockout Stairs",
-                                    "Level Prototyping Stairs Brush",
-                                )
-                            {
-                                self.spawn_actor("Blockout_Stairs", "stairs", "iron", Vec3::new(-3.5, 0.0, 3.0), "Blockout");
-                            }
-                            if matches(2, "Directional Light", "Sun Moon Shadows")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::DirectionalLight,
-                                    Color32::from_rgb(245, 205, 72),
-                                    "Directional Light",
-                                    "Sun / Moon Directional Light with Shadows",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.6, -0.8, 0.0);
-                                let id = self.spawn_light_actor(&format!("DirectionalLight_{}", n), Vec3::new(0.0, 10.0, 0.0), rot, LightComponent::directional());
-                                self.selected_entity = Some(id);
-                            }
-                            if matches(2, "Point Light", "Omni Dynamic Light")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::PointLight,
-                                    Color32::from_rgb(248, 192, 68),
-                                    "Point Light",
-                                    "Omnidirectional Dynamic Point Light",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                let id = self.spawn_light_actor(&format!("PointLight_{}", n), Vec3::new(0.0, 3.0, 1.5), Quat::IDENTITY, LightComponent::point([1.0, 0.86, 0.65], 3.0, 10.0));
-                                self.selected_entity = Some(id);
-                            }
-                            if matches(2, "Spot Light", "Cone Flashlight Stage")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::SpotLight,
-                                    Color32::from_rgb(245, 175, 80),
-                                    "Spot Light",
-                                    "Cone Flashlight / Stage Spot Light",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.75, 0.0);
-                                let id = self.spawn_light_actor(&format!("SpotLight_{}", n), Vec3::new(0.0, 4.5, 2.5), rot, LightComponent::spot([1.0, 0.94, 0.82], 5.0, 14.0, 20.0, 36.0));
-                                self.selected_entity = Some(id);
-                            }
-                            if matches(2, "Rect Light", "Studio Window Area Light")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::RectLight,
-                                    Color32::from_rgb(138, 198, 245),
-                                    "Rect Light",
-                                    "Studio / Window Area Light",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.45, 0.0);
-                                let id = self.spawn_light_actor(&format!("RectLight_{}", n), Vec3::new(0.0, 3.5, 3.0), rot, LightComponent::rect([0.92, 0.96, 1.0], 3.5, 12.0, 2.5, 1.4));
-                                self.selected_entity = Some(id);
-                            }
-                            if matches(2, "Sky Light", "Hemisphere GI Sky")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::SkyLight,
-                                    Color32::from_rgb(96, 178, 246),
-                                    "Sky Light",
-                                    "Hemisphere Dynamic GI Sky Light",
-                                )
-                            {
-                                let n = self.ctx.world.read().entities.len() + 1;
-                                let id = self.spawn_light_actor(&format!("SkyLight_{}", n), Vec3::new(0.0, 12.0, 0.0), Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.85));
-                                self.selected_entity = Some(id);
-                            }
-                            if matches(4, "Niagara Emitter", "GPU CPU Particle VFX")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::Niagara,
-                                    theme::UE5_ASSET_VFX,
-                                    "Niagara Emitter",
-                                    "GPU/CPU Modular Particle VFX System",
-                                )
-                            {
-                                let name = format!("NS_Emitter_{}", self.niagara.emitters.len() + 1);
-                                self.spawn_niagara_actor(name, Vec3::new(1.5, 1.0, 1.5), None);
-                            }
-                            if matches(4, "Palermo GeoJSON", "Data-Driven 3D City")
-                                && ue5_panels::draw_place_actor_card_v2(
-                                    ui,
-                                    ue5_panels::ActorIconKind::GeoCity,
-                                    theme::UE5_ASSET_PROP,
-                                    "Palermo GeoJSON",
-                                    "Generate Data-Driven 3D City from GeoJSON",
-                                )
-                            {
-                                let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &self.ctx);
-                                self.quests.notify_event("geojson_imported", 1, &self.ctx);
-                            }
+
+                            start_drag(ui, 1, PlaceActorKind::Cube, "Cubo Static Mesh PBR");
+                            start_drag(ui, 1, PlaceActorKind::Sphere, "Sfera Static Mesh PBR Metallica");
+                            start_drag(ui, 1, PlaceActorKind::Stairs, "Scala Blockout per prototipazione livelli");
+
+                            start_drag(ui, 2, PlaceActorKind::DirectionalLight, "Luce Solare Direzionale con ombre dinamiche e Billboard");
+                            start_drag(ui, 2, PlaceActorKind::PointLight, "Luce Puntiforme omnidirezionale con Billboard");
+                            start_drag(ui, 2, PlaceActorKind::SpotLight, "Faretto Direzionale a cono con Billboard");
+                            start_drag(ui, 2, PlaceActorKind::RectLight, "Pannello Luminoso rettangolare da studio con Billboard");
+                            start_drag(ui, 2, PlaceActorKind::SkyLight, "Luce Cielo / Ambiente GI con Billboard");
+
+                            start_drag(ui, 4, PlaceActorKind::NiagaraEmitter, "Sistema particellare Niagara VFX con Billboard");
+                            start_drag(ui, 4, PlaceActorKind::AmbientSound, "Sorgente Audio Ambientale 3D con Billboard");
+                            start_drag(ui, 4, PlaceActorKind::PalermoGeoJson, "Genera città 3D data-driven da GeoJSON");
                         });
                     }
     }
@@ -754,6 +613,10 @@ impl EditorApp {
                                     (ue5_panels::ActorIconKind::Camera, Color32::from_rgb(76, 174, 248))
                                 } else if e.class_name.contains("Volume") || e.class_name.contains("Trigger") {
                                     (ue5_panels::ActorIconKind::Volume, Color32::from_rgb(168, 120, 246))
+                                } else if e.class_name == "AmbientSound" || e.class_name == "AudioActor" {
+                                    (ue5_panels::ActorIconKind::Audio, Color32::from_rgb(176, 120, 245))
+                                } else if e.class_name == "Actor" && e.mesh.is_none() {
+                                    (ue5_panels::ActorIconKind::EmptyActor, Color32::from_rgb(118, 174, 232))
                                 } else if e.class_name.contains("Foliage") || e.tags.contains("Foliage") {
                                     (ue5_panels::ActorIconKind::Foliage, Color32::from_rgb(74, 188, 96))
                                 } else if e.mesh.as_deref() == Some("sphere") {
@@ -999,6 +862,8 @@ impl EditorApp {
                 "CameraActor" => "Telecamera di Scena (Camera)".to_string(),
                 "TriggerVolume" => "Zona Trigger (Attivatore Eventi)".to_string(),
                 "NiagaraActor" => "Effetto Particellare (Niagara VFX)".to_string(),
+                "AmbientSound" | "AudioActor" => "Sorgente Audio 3D (Ambient Sound)".to_string(),
+                "Actor" => "Attore Scena (Empty Actor)".to_string(),
                 "BP_HorrorSurvivor" => "Personaggio Giocabile Survival Horror (BP_HorrorSurvivor)".to_string(),
                 "BP_ThirdPersonCharacter" => "Personaggio Terza Persona (BP_ThirdPersonCharacter)".to_string(),
                 "BP_FirstPersonCharacter" => "Personaggio Prima Persona (BP_FirstPersonCharacter)".to_string(),

@@ -329,6 +329,50 @@ pub fn draw_ue5_scene_visualizers(
         painter.text(pill.center(), Align2::CENTER_CENTER, text, FontId::proportional(10.0), fg);
     };
 
+    // UE5-style 3D-projected Editor Billboard Sprite (distance-scaled medallion + crisp vector icon + selection halo)
+    let draw_billboard = |world_pos: Vec3, kind: crate::ue5_panels::ActorIconKind, accent: Color32, is_sel: bool, label: Option<&str>| {
+        if let Some(sp) = proj(world_pos) {
+            let dist = (camera.position - world_pos).length().max(1.0);
+            let base_r = (26.0 / (0.65 + dist * 0.085)).clamp(12.5, 20.0);
+            let r = if is_sel { base_r + 2.5 } else { base_r };
+            let halo_col = if is_sel {
+                Color32::from_rgba_unmultiplied(255, 168, 36, 95)
+            } else {
+                Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 48)
+            };
+            painter.circle_filled(sp, r + 4.5, halo_col);
+            painter.circle_filled(sp, r, Color32::from_rgba_unmultiplied(18, 22, 28, 222));
+            let ring_col = if is_sel {
+                Color32::from_rgb(255, 188, 46)
+            } else {
+                Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 210)
+            };
+            painter.circle_stroke(sp, r, Stroke::new(if is_sel { 2.2_f32 } else { 1.3_f32 }, ring_col));
+
+            let icon_rect = egui::Rect::from_center_size(sp, Vec2::splat(r * 1.42));
+            crate::ue5_panels::paint_actor_vector_icon(painter, icon_rect, kind, accent);
+
+            if let Some(lbl) = label {
+                draw_badge(
+                    sp + Vec2::new(0.0, -(r + 12.0)),
+                    Color32::from_rgba_unmultiplied(18, 22, 28, 215),
+                    ring_col,
+                    lbl,
+                );
+            }
+        }
+    };
+
+    // Precompute which entities are composite parent containers (have active child meshes)
+    let mut parents_with_child_meshes: std::collections::HashSet<EntityId> = std::collections::HashSet::new();
+    for e in world.entities.values() {
+        if e.active && e.mesh.is_some() {
+            if let Some(pid) = e.parent {
+                parents_with_child_meshes.insert(pid);
+            }
+        }
+    }
+
     // 1. Pre-Rendered Fixed Camera Zones (3D Orange Trigger AABBs + Fixed CineCamera Frustums)
     if prerendered_bg.enabled {
         for z in &prerendered_bg.zones {
@@ -360,7 +404,7 @@ pub fn draw_ue5_scene_visualizers(
         }
     }
 
-    // 2. Scene Entity Visualizers (Triggers, Lights, Cameras, PlayerStart, Interactive Blueprints)
+    // 2. Scene Entity UE5 Billboards & 3D Helpers (Lights, Cameras, PlayerStart, Triggers, Niagara, Audio, Blueprints)
     for ent in world.entities.values() {
         if !ent.active {
             continue;
@@ -370,51 +414,81 @@ pub fn draw_ue5_scene_visualizers(
         let cls = ent.class_name.as_str();
         let low_name = ent.name.to_lowercase();
 
-        // A. Lights (Point, Spot, Directional, SkyLight, BP_FlickeringLantern)
+        // A. Lights (Point, Spot, Directional, Rect, SkyLight) — dedicated UE5 Light Billboards!
         if let Some(ref lc) = ent.light {
             let col = Color32::from_rgb(
-                (lc.color[0].clamp(0.25, 1.0) * 255.0) as u8,
-                (lc.color[1].clamp(0.25, 1.0) * 255.0) as u8,
-                (lc.color[2].clamp(0.25, 1.0) * 255.0) as u8,
+                (lc.color[0].clamp(0.28, 1.0) * 255.0) as u8,
+                (lc.color[1].clamp(0.28, 1.0) * 255.0) as u8,
+                (lc.color[2].clamp(0.28, 1.0) * 255.0) as u8,
             );
-            if let Some(sp) = proj(pos) {
-                let r = if is_sel { 9.5 } else { 7.0 };
-                painter.circle_filled(sp, r + 4.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 65));
-                painter.circle_filled(sp, r, col);
-                painter.circle_stroke(sp, r + 2.0, Stroke::new(1.2_f32, Color32::WHITE));
-                // Sun/bulb rays
-                for i in 0..8 {
-                    let a = (i as f32 / 8.0) * std::f32::consts::TAU;
-                    let d = Vec2::new(a.cos(), a.sin());
-                    painter.line_segment([sp + d * (r + 3.0), sp + d * (r + 7.5)], Stroke::new(1.2_f32, col));
-                }
-                if is_sel {
-                    draw_badge(
-                        sp + Vec2::new(0.0, -20.0),
-                        Color32::from_rgba_unmultiplied(24, 20, 12, 210),
-                        col,
-                        &ent.name,
-                    );
-                }
-            }
+            let icon_kind = match lc.kind {
+                LightKind::Directional => crate::ue5_panels::ActorIconKind::DirectionalLight,
+                LightKind::Point => crate::ue5_panels::ActorIconKind::PointLight,
+                LightKind::Spot => crate::ue5_panels::ActorIconKind::SpotLight,
+                LightKind::Rect => crate::ue5_panels::ActorIconKind::RectLight,
+                LightKind::SkyLight => crate::ue5_panels::ActorIconKind::SkyLight,
+            };
+            draw_billboard(pos, icon_kind, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+
             match lc.kind {
                 LightKind::Point if is_sel => {
                     draw_sphere_rings(pos, lc.radius.clamp(1.0, 14.0), Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140), 1.1);
                 }
                 LightKind::Spot => {
                     let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
-                    let tip = pos + fwd * 2.2;
-                    if let (Some(a), Some(b)) = (proj(pos), proj(tip)) {
-                        painter.line_segment([a, b], Stroke::new(1.6_f32, col));
+                    let right = (ent.transform.rotation * Vec3::X).normalize_or_zero();
+                    let up = (ent.transform.rotation * Vec3::Y).normalize_or_zero();
+                    let cone_len = if is_sel { lc.radius.clamp(1.5, 8.0) } else { 2.0 };
+                    let cone_r = lc.outer_cone_deg.clamp(6.0, 82.0).to_radians().tan() * cone_len * 0.55;
+                    let base_c = pos + fwd * cone_len;
+                    if let (Some(a), Some(b)) = (proj(pos), proj(base_c)) {
+                        painter.line_segment([a, b], Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 170)));
                     }
                     if is_sel {
-                        draw_sphere_rings(pos, (lc.radius * 0.5).clamp(1.0, 10.0), Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 120), 1.0);
+                        let segs = 20;
+                        let mut prev = None;
+                        for i in 0..=segs {
+                            let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                            let pt = base_c + right * (a.cos() * cone_r) + up * (a.sin() * cone_r);
+                            let cur = proj(pt);
+                            if let (Some(p0), Some(p1)) = (prev, cur) {
+                                painter.line_segment([p0, p1], Stroke::new(1.3_f32, col));
+                            }
+                            if i % 5 == 0 {
+                                if let (Some(o), Some(p1)) = (proj(pos), cur) {
+                                    painter.line_segment([o, p1], Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 165)));
+                                }
+                            }
+                            prev = cur;
+                        }
                     }
                 }
                 LightKind::Directional => {
                     let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
-                    if let (Some(a), Some(b)) = (proj(pos), proj(pos + fwd * 2.5)) {
-                        painter.line_segment([a, b], Stroke::new(2.0_f32, col));
+                    if let (Some(a), Some(b)) = (proj(pos), proj(pos + fwd * 2.8)) {
+                        painter.line_segment([a, b], Stroke::new(2.2_f32, col));
+                        painter.circle_filled(b, 3.5, col);
+                    }
+                }
+                LightKind::Rect => {
+                    let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
+                    let right = (ent.transform.rotation * Vec3::X).normalize_or_zero();
+                    let up = (ent.transform.rotation * Vec3::Y).normalize_or_zero();
+                    let hw = (lc.rect_width * 0.5).clamp(0.25, 3.0);
+                    let hh = (lc.rect_height * 0.5).clamp(0.2, 2.5);
+                    let corners = [
+                        pos - right * hw - up * hh,
+                        pos + right * hw - up * hh,
+                        pos + right * hw + up * hh,
+                        pos - right * hw + up * hh,
+                    ];
+                    for (ia, ib) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+                        if let (Some(pa), Some(pb)) = (proj(corners[ia]), proj(corners[ib])) {
+                            painter.line_segment([pa, pb], Stroke::new(if is_sel { 1.8_f32 } else { 1.2_f32 }, col));
+                        }
+                    }
+                    if let (Some(a), Some(b)) = (proj(pos), proj(pos + fwd * 1.6)) {
+                        painter.line_segment([a, b], Stroke::new(1.5_f32, col));
                     }
                 }
                 _ => {}
@@ -422,7 +496,7 @@ pub fn draw_ue5_scene_visualizers(
             continue;
         }
 
-        // B. Trigger Volumes & Invisible Walls
+        // B. Trigger Volumes & Invisible Walls — UE5 Volume Billboard + 3D Wireframe Box
         if cls == "TriggerVolume" || cls == "BP_PreRenderedCameraZone" || low_name.contains("trigger") {
             let is_wall = ent.tags.iter().any(|t| t == "InvisibleWall");
             if is_wall && !is_sel {
@@ -434,70 +508,101 @@ pub fn draw_ue5_scene_visualizers(
             } else if is_sel {
                 Color32::from_rgb(255, 210, 75)
             } else {
-                Color32::from_rgba_unmultiplied(245, 162, 52, 195)
+                Color32::from_rgb(176, 126, 248)
             };
             draw_box_aabb(pos - half, pos + half, col, if is_sel { 2.0 } else { 1.3 });
-            if let Some(sp) = proj(pos) {
-                draw_badge(
-                    sp,
-                    Color32::from_rgba_unmultiplied(28, 18, 10, 195),
-                    col,
-                    if is_wall { "COLLIDER" } else { &ent.name },
-                );
-            }
+            draw_billboard(
+                pos,
+                crate::ue5_panels::ActorIconKind::Volume,
+                col,
+                is_sel,
+                if is_sel { Some(if is_wall { "COLLIDER" } else { ent.name.as_str() }) } else { None },
+            );
             continue;
         }
 
-        // C. PlayerStart (Green Direction Arrow + Badge)
+        // C. PlayerStart — UE5 Green PlayerStart Billboard + Spawn Arrow + Footprint Ring
         if cls == "PlayerStart" || ent.tags.iter().any(|t| t == "PlayerStart") {
             let fwd = (ent.transform.rotation * Vec3::Z).normalize_or_zero();
             let col = Color32::from_rgb(72, 232, 130);
-            if let (Some(a), Some(b)) = (proj(pos + Vec3::new(0.0, 0.9, 0.0)), proj(pos + Vec3::new(0.0, 0.9, 0.0) + fwd * 1.4)) {
+            let bpos = pos + Vec3::new(0.0, 0.95, 0.0);
+            if let (Some(a), Some(b)) = (proj(bpos), proj(bpos + fwd * 1.45)) {
                 painter.line_segment([a, b], Stroke::new(2.4_f32, col));
-                painter.circle_filled(b, 3.5, col);
-                draw_badge(a + Vec2::new(0.0, -18.0), Color32::from_rgba_unmultiplied(12, 34, 20, 210), col, "PlayerStart");
+                painter.circle_filled(b, 3.8, col);
             }
+            draw_billboard(bpos, crate::ue5_panels::ActorIconKind::PlayerStart, col, is_sel, Some("PlayerStart"));
             continue;
         }
 
-        // D. Camera Actors & PreRendered Level Manager
+        // D. Camera Actors & PreRendered Level Manager — UE5 Camera Billboard + 3D Frustum
         if cls == "CameraActor" || cls == "BP_PreRenderedLevelManager" {
             let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
-            let col = if is_sel { Color32::from_rgb(115, 230, 255) } else { Color32::from_rgb(82, 175, 245) };
-            draw_camera_frustum(pos, pos + fwd * 2.0, col, &ent.name);
+            let col = if is_sel { Color32::from_rgb(115, 230, 255) } else { Color32::from_rgb(76, 174, 248) };
+            draw_camera_frustum(pos, pos + fwd * 2.2, col, "");
+            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Camera, col, is_sel, Some(ent.name.as_str()));
             continue;
         }
 
-        // E. Interactive Template Blueprint Actors (Pickup, JumpPad, LockedDoor, SaveTypewriter, Lantern)
+        // E. Niagara VFX Actors — UE5 Niagara Sparkle Billboard
+        if cls == "NiagaraActor" || ent.tags.contains("Niagara") {
+            let col = crate::theme::UE5_ASSET_VFX;
+            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Niagara, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            if is_sel {
+                draw_sphere_rings(pos, 0.85, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 145), 1.1);
+            }
+            continue;
+        }
+
+        // F. Ambient Sound / Audio Actors — UE5 Speaker Billboard + Attenuation Radius
+        if cls == "AmbientSound" || cls == "AudioActor" || ent.tags.contains("Audio") {
+            let col = Color32::from_rgb(176, 120, 245);
+            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Audio, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            if is_sel {
+                draw_sphere_rings(pos, 4.5, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 135), 1.1);
+            }
+            continue;
+        }
+
+        // G. Interactive Template Blueprint Actors (Pickup, JumpPad, LockedDoor, SaveTypewriter, Lantern)
         if cls == "BP_FlickeringLantern" {
             let col = Color32::from_rgb(255, 196, 68);
-            if let Some(sp) = proj(pos) {
-                painter.circle_filled(sp, 7.0, col);
-                draw_badge(sp + Vec2::new(0.0, -16.0), Color32::from_rgba_unmultiplied(32, 22, 8, 200), col, "Lantern");
-            }
+            draw_billboard(pos + Vec3::Y * 0.25, crate::ue5_panels::ActorIconKind::PointLight, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
             if is_sel {
                 draw_sphere_rings(pos, 3.5, Color32::from_rgba_unmultiplied(255, 196, 68, 130), 1.1);
             }
+            continue;
         } else if cls == "BP_PickupItem" {
             let col = Color32::from_rgb(78, 228, 136);
-            draw_sphere_rings(pos, 0.65, Color32::from_rgba_unmultiplied(78, 228, 136, 150), 1.1);
+            draw_sphere_rings(pos, 0.55, Color32::from_rgba_unmultiplied(78, 228, 136, 140), 1.0);
             if is_sel {
-                if let Some(sp) = proj(pos + Vec3::new(0.0, 0.85, 0.0)) {
-                    draw_badge(sp, Color32::from_rgba_unmultiplied(12, 32, 18, 200), col, &ent.name);
-                }
+                draw_billboard(pos + Vec3::Y * 0.65, crate::ue5_panels::ActorIconKind::EmptyActor, col, true, Some(ent.name.as_str()));
             }
+            continue;
         } else if cls == "BP_JumpPad" {
             let col = Color32::from_rgb(72, 238, 132);
             if let (Some(a), Some(b)) = (proj(pos), proj(pos + Vec3::new(0.0, 1.8, 0.0))) {
                 painter.line_segment([a, b], Stroke::new(2.4_f32, col));
                 draw_badge(b + Vec2::new(0.0, -10.0), Color32::from_rgba_unmultiplied(12, 32, 20, 200), col, "JumpPad ↑");
             }
+            continue;
         } else if cls == "BP_LockedDoor" || cls == "BP_SaveTypewriter" {
             let col = Color32::from_rgb(245, 172, 62);
             if is_sel {
                 let half = Vec3::new(0.95, 1.0, 0.85);
                 draw_box_aabb(pos - half, pos + half, col, 1.4);
             }
+            continue;
+        }
+
+        // H. Generic Empty / Blueprint Actors (no mesh and no child meshes) — UE5 Empty Actor Billboard!
+        if ent.mesh.is_none()
+            && !parents_with_child_meshes.contains(&ent.id)
+            && !ent.tags.contains("ZombiePart")
+            && !ent.tags.contains("RemyPart")
+            && !ent.tags.contains("PlayerPart")
+        {
+            let col = Color32::from_rgb(118, 174, 232);
+            draw_billboard(pos, crate::ue5_panels::ActorIconKind::EmptyActor, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
         }
     }
 }
