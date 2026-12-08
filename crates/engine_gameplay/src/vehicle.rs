@@ -746,6 +746,12 @@ pub struct VehicleAsset {
 }
 
 impl VehicleAsset {
+    pub fn driver_seat(&self) -> Option<&VehicleSeat> {
+        self.seats
+            .iter()
+            .find(|seat| seat.kind == SeatKind::Driver)
+    }
+
     pub fn from_preset(id: impl Into<String>, kind: VehicleKind) -> Self {
         let (wheel_positions, wheel_radius, wheel_width): (Vec<[f32; 3]>, f32, f32) = match kind {
             VehicleKind::Motorcycle => (vec![[0.0, 0.31, 0.72], [0.0, 0.31, -0.72]], 0.31, 0.15),
@@ -1474,6 +1480,25 @@ mod tests {
             let vehicle = VehicleAsset::from_preset("axle-check", kind);
             let steerable = vehicle.wheels.iter().filter(|wheel| wheel.steerable).count();
             assert_eq!(steerable, 2, "only the forward axle steers for {kind:?}");
+        }
+    }
+
+    #[test]
+    fn every_vehicle_preset_exposes_a_valid_driver_anchor() {
+        for kind in [
+            VehicleKind::ThreeWheeler,
+            VehicleKind::Motorcycle,
+            VehicleKind::ElectricScooter,
+            VehicleKind::CompactCar,
+            VehicleKind::Sedan,
+            VehicleKind::Van,
+            VehicleKind::UrbanBus,
+            VehicleKind::Tram,
+            VehicleKind::Boat,
+        ] {
+            let vehicle = VehicleAsset::from_preset("seat-anchor", kind);
+            let seat = vehicle.driver_seat().expect("preset must provide a driver anchor");
+            assert!(seat.local_pos.iter().all(|coordinate| coordinate.is_finite()));
         }
     }
 

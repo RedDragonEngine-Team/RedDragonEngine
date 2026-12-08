@@ -598,6 +598,12 @@ impl EditorApp {
                         driving_active = false;
                         self.ctx.logger.warn("Vehicle", "Controlled vehicle body disappeared; returning control to the player");
                     }
+                    let driver_seat_local = self
+                        .action_rpg
+                        .active_vehicle_asset
+                        .driver_seat()
+                        .map(|seat| Vec3::from_array(seat.local_pos))
+                        .unwrap_or(Vec3::new(-0.36, 0.62, 0.12));
                     {
                         let mut w = self.ctx.world.write();
                         if let Some(ve) = w.get_mut(vid) {
@@ -606,8 +612,8 @@ impl EditorApp {
                         }
                         if let Some(pid) = w.find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id) {
                             if let Some(pe) = w.get_mut(pid) {
-                                // Seat character cleanly in the sculpted driver bucket seat!
-                                pe.transform.position = next_vpos + v_rot * Vec3::new(-0.36, 0.24, -0.04);
+                                // Keep the character aligned to the selected vehicle's authored driver anchor.
+                                pe.transform.position = next_vpos + v_rot * driver_seat_local;
                                 pe.transform.rotation = v_rot;
                             }
                         }
