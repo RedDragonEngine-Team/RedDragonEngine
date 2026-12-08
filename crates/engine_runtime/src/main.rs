@@ -19,7 +19,7 @@ use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
 use engine_physics::destruction::{fracture_box_preserving_momentum, DebrisBudgetManager};
-use engine_physics::impact::{ImpactOutcome, ImpactReport};
+use engine_physics::impact::{shattered_entity_ids, ImpactReport};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
@@ -175,55 +175,49 @@ impl StandaloneGame {
             .map(|mut queue| std::mem::take(&mut *queue))
             .unwrap_or_default();
         for report in reports {
-            let target = if report.outcome_a == ImpactOutcome::FractureShatter {
-                report.entity_a
-            } else if report.outcome_b == ImpactOutcome::FractureShatter {
-                report.entity_b
-            } else {
-                None
-            };
-            let Some(target) = target else { continue };
-            let Some((mass, velocity)) = self.physics.dynamic_body_mass_and_velocity(target) else {
-                continue;
-            };
-            let parent = self.ctx.world.read().get(target).cloned();
-            let Some(parent) = parent else { continue };
-            // Current runtime sharding uses cube chunks only; arbitrary mesh cutting is not yet implemented.
-            if parent.mesh.as_deref() != Some("cube") || parent.tags.contains("Debris") {
-                continue;
-            }
-            let half_extents = (parent.transform.scale.abs() * 0.5).max(Vec3::splat(0.06));
-            let shards = fracture_box_preserving_momentum(half_extents, mass, velocity, [2, 2, 2]);
-            self.physics.remove_body(target);
-            self.ctx.world.write().despawn(target);
-            for (index, shard) in shards.into_iter().enumerate() {
-                let position = parent.transform.position + parent.transform.rotation * shard.local_offset;
-                let mut fragment = Entity::new(format!("{}_Shard_{index}", parent.name))
-                    .with_transform(Transform {
+            for target in shattered_entity_ids(&report) {
+                let Some((mass, velocity)) = self.physics.dynamic_body_mass_and_velocity(target) else {
+                    continue;
+                };
+                let parent = self.ctx.world.read().get(target).cloned();
+                let Some(parent) = parent else { continue };
+                // Current runtime sharding uses cube chunks only; arbitrary mesh cutting is not yet implemented.
+                if parent.mesh.as_deref() != Some("cube") || parent.tags.contains("Debris") {
+                    continue;
+                }
+                let half_extents = (parent.transform.scale.abs() * 0.5).max(Vec3::splat(0.06));
+                let shards = fracture_box_preserving_momentum(half_extents, mass, velocity, [2, 2, 2]);
+                self.physics.remove_body(target);
+                self.ctx.world.write().despawn(target);
+                for (index, shard) in shards.into_iter().enumerate() {
+                    let position = parent.transform.position + parent.transform.rotation * shard.local_offset;
+                    let mut fragment = Entity::new(format!("{}_Shard_{index}", parent.name))
+                        .with_transform(Transform {
+                            position,
+                            rotation: parent.transform.rotation,
+                            scale: shard.half_extents * 2.0,
+                        })
+                        .with_mesh("cube", parent.material.as_deref().unwrap_or("default"))
+                        .with_tag("Debris");
+                    fragment.persistent = false;
+                    fragment.components.insert("DebrisSource".into(), serde_json::json!(parent.name));
+                    let id = self.ctx.world.write().spawn(fragment);
+                    self.physics.add_body(
+                        id,
                         position,
-                        rotation: parent.transform.rotation,
-                        scale: shard.half_extents * 2.0,
-                    })
-                    .with_mesh("cube", parent.material.as_deref().unwrap_or("default"))
-                    .with_tag("Debris");
-                fragment.persistent = false;
-                fragment.components.insert("DebrisSource".into(), serde_json::json!(parent.name));
-                let id = self.ctx.world.write().spawn(fragment);
-                self.physics.add_body(
-                    id,
-                    position,
-                    parent.transform.rotation,
-                    &RigidBodyDesc {
-                        kind: BodyKind::Dynamic,
-                        shape: ColliderShapeDesc::Box { half_extents: shard.half_extents.to_array() },
-                        mass: shard.mass_kg,
-                        ..Default::default()
-                    },
-                );
-                self.physics.set_velocity(id, shard.linear_velocity);
-                if let Some(evicted) = self.debris_budget.register_fragment(id) {
-                    self.physics.remove_body(evicted);
-                    self.ctx.world.write().despawn(evicted);
+                        parent.transform.rotation,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Dynamic,
+                            shape: ColliderShapeDesc::Box { half_extents: shard.half_extents.to_array() },
+                            mass: shard.mass_kg,
+                            ..Default::default()
+                        },
+                    );
+                    self.physics.set_velocity(id, shard.linear_velocity);
+                    if let Some(evicted) = self.debris_budget.register_fragment(id) {
+                        self.physics.remove_body(evicted);
+                        self.ctx.world.write().despawn(evicted);
+                    }
                 }
             }
         }
