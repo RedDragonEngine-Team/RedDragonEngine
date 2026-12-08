@@ -21,9 +21,56 @@ mod tests {
     };
     use crate::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
     use engine_core::mesh::MeshData;
+    use engine_core::material::{Material, PhysicalSurfaceType};
     use engine_core::world::Entity;
     use engine_core::EngineContext;
     use glam::{Quat, Vec3};
+
+    #[test]
+    fn physics_dynamic_tag_builds_a_material_driven_dynamic_body_from_scene_mesh() {
+        let ctx = EngineContext::new();
+        let wood = Material::preset("lab_wood", PhysicalSurfaceType::Wood);
+        ctx.materials.write().insert(wood);
+        let floor = ctx.world.write().spawn(
+            Entity::new("LabFloor")
+                .with_mesh("cube", "default")
+                .with_transform(engine_core::world::Transform {
+                    position: Vec3::new(0.0, -0.25, 0.0),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(10.0, 0.5, 10.0),
+                }),
+        );
+        let prop = ctx.world.write().spawn(
+            Entity::new("FallingWoodProp")
+                .with_mesh("cube", "lab_wood")
+                .with_transform(engine_core::world::Transform::from_xyz(0.0, 2.0, 0.0)),
+        );
+
+        let mut physics = PhysicsWorld::default();
+        let report = physics.sync_world_static_colliders_with_materials(
+            &ctx.world.read(),
+            &ctx.meshes.read(),
+            &ctx.materials.read(),
+        );
+        assert_eq!(report.missing_colliders_repaired, 2);
+        assert!(physics.dynamic_body_mass_and_velocity(prop).is_none());
+        ctx.world.write().get_mut(prop).unwrap().tags.insert("PhysicsDynamic".into());
+        let conversion = physics.sync_world_static_colliders_with_materials(
+            &ctx.world.read(),
+            &ctx.meshes.read(),
+            &ctx.materials.read(),
+        );
+        assert_eq!(conversion.missing_colliders_repaired, 1);
+        let (mass, _) = physics.dynamic_body_mass_and_velocity(prop).expect("PhysicsDynamic tag must create a dynamic body");
+        assert!((mass - 700.0).abs() < 5.0, "unit wood cube should use material density, mass was {mass}");
+
+        for _ in 0..30 {
+            physics.step(&ctx, 1.0 / 60.0);
+        }
+        let y = ctx.world.read().get(prop).unwrap().transform.position.y;
+        assert!(y < 1.0, "dynamic scene prop did not fall under gravity: y={y}");
+        assert!(physics.has_body(floor));
+    }
 
     #[test]
     fn analytical_free_fall_and_galileo_mass_independence() {
