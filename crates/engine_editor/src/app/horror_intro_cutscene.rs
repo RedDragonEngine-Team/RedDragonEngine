@@ -129,7 +129,7 @@ pub fn draw_horror_intro_cutscene_overlay(
         return false;
     }
 
-    if state.active && ui_ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Space)) {
+    if state.active && ui_ctx.input(|i| i.key_pressed(egui::Key::Space)) {
         // Fast-forward cleanly to the ending fade-to-black
         if state.elapsed < 6.60 {
             state.elapsed = 6.60;
@@ -204,7 +204,7 @@ pub fn draw_horror_intro_cutscene_overlay(
                 p.text(
                     Pos2::new(vp_rect.right() - 18.0, vp_rect.bottom() - bar_h * 0.5),
                     Align2::RIGHT_CENTER,
-                    "[SPAZIO / ESC] Salta",
+                    "[SPAZIO] Salta",
                     FontId::proportional(10.5),
                     Color32::from_rgba_unmultiplied(150, 146, 152, 165),
                 );

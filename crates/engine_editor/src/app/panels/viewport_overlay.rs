@@ -380,7 +380,8 @@ impl EditorApp {
                     }
 
                     // Optional Live UMG HUD Preview inside viewport (executes Widget Blueprint Graph on Button clicks!)
-                    if self.show_hud_overlay {
+                    // Strictly hidden during Cutscenes and Main Menu / Loading Screen!
+                    if self.show_hud_overlay && !self.horror_intro_cutscene.active && !self.horror_main_menu.is_open() {
                         if self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
                             // Sync editable Blueprint Variables (`GreenHerbHeal`, `AutoDefense`) live into REmake Inventory!
                             if let Some(wg) = self.widget_graphs.get("WBP_Inventory") {

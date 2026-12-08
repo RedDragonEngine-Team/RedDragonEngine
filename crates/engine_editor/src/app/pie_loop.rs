@@ -277,6 +277,15 @@ impl EditorApp {
 
         // Step Opening Survival Horror Wake-Up Cutscene (`RE_WakeUpFromFloor` + Cinematic Camera + Fade)
         if self.pie_active && (self.horror_intro_cutscene.active || self.horror_intro_cutscene.post_fade_alpha > 0.0) {
+            if self.horror_intro_cutscene.active {
+                // Strictly prevent any menu or inventory from staying open during a cutscene
+                if self.active_widget_name == "WBP_Inventory" {
+                    self.active_widget_name = "WBP_MainHUD".into();
+                }
+                if self.horror_main_menu.is_open() {
+                    self.horror_main_menu.close();
+                }
+            }
             let was_active = self.horror_intro_cutscene.active;
             let finished = self.horror_intro_cutscene.tick(dt);
             if self.horror_intro_cutscene.active {

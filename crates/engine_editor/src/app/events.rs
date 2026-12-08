@@ -662,6 +662,9 @@ impl ApplicationHandler for EditorApp {
                             modifiers: egui_mods,
                         });
                     }
+                    let cutscene_or_loading_locked = self.pie_active
+                        && (self.horror_intro_cutscene.active
+                            || self.horror_main_menu.screen == crate::app::horror_main_menu::HorrorMenuScreen::Loading);
                     if code == KeyCode::F1 && shift_held && self.pie_active {
                         // UE5 Signature Shortcut: Shift+F1 releases/re-captures mouse cursor to edit live during PIE!
                         let next = !self.pie_mouse_captured;
@@ -673,8 +676,11 @@ impl ApplicationHandler for EditorApp {
                         };
                         self.status_toast = Some((msg.into(), Instant::now()));
                         self.ctx.logger.info("PIE", msg);
+                    } else if cutscene_or_loading_locked {
+                        // During Cutscenes & Loading Screens, block ALL menus, inventory, weapons & gameplay inputs!
                     } else if (code == KeyCode::Tab || code == KeyCode::KeyI)
                         && self.pie_active
+                        && !self.horror_main_menu.is_open()
                         && self.ui_widgets.contains_key("WBP_Inventory")
                     {
                         if self.active_widget_name == "WBP_Inventory" {
@@ -686,7 +692,7 @@ impl ApplicationHandler for EditorApp {
                             self.active_widget_name = "WBP_Inventory".into();
                             self.set_pie_mouse_capture(false);
                         }
-                    } else if code == KeyCode::Escape && self.pie_active {
+                    } else if code == KeyCode::Escape && self.pie_active && !self.horror_main_menu.is_open() {
                         if self.active_widget_name == "WBP_Inventory" && self.ui_widgets.contains_key("WBP_MainHUD") {
                             self.active_widget_name = "WBP_MainHUD".into();
                             self.set_pie_mouse_capture(true);

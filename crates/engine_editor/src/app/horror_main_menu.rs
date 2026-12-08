@@ -565,36 +565,56 @@ pub fn try_draw_horror_main_menu_designer_widget(
 struct MainMenuBgCache {
     loaded_dir: std::path::PathBuf,
     bg_tex: Option<egui::TextureHandle>,
+    loading_tex: Option<egui::TextureHandle>,
 }
 
-fn get_or_load_mainmenu_bg(ctx: &egui::Context, content_dir: &std::path::Path) -> Option<egui::TextureHandle> {
+fn load_horror_ui_texture(
+    ctx: &egui::Context,
+    tex_dir: &std::path::Path,
+    tex_name: &str,
+    candidates: &[&str],
+) -> Option<egui::TextureHandle> {
+    let path = candidates.iter().map(|f| tex_dir.join(f)).find(|p| p.is_file())?;
+    let img = image::open(path).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
+    Some(ctx.load_texture(tex_name, ci, egui::TextureOptions::LINEAR))
+}
+
+fn get_or_load_horror_menu_textures(
+    ctx: &egui::Context,
+    content_dir: &std::path::Path,
+) -> (Option<egui::TextureHandle>, Option<egui::TextureHandle>) {
     let tex_dir = content_dir.join("SurvivalHorror").join("UI").join("textures");
     let id = egui::Id::new("re0_mainmenu_bg_tex_cache_v1");
     if let Some(cache) = ctx.data(|d| d.get_temp::<MainMenuBgCache>(id)) {
         if cache.loaded_dir == tex_dir {
-            return cache.bg_tex;
+            return (cache.bg_tex, cache.loading_tex);
         }
     }
-    let candidate = ["re0_mainmenu_bg.png", "re0_mainmenu_bg.jpg", "re0_mainmenu_bg.webp"]
-        .iter()
-        .map(|f| tex_dir.join(f))
-        .find(|p| p.is_file());
-    let bg_tex = candidate.and_then(|p| {
-        let img = image::open(p).ok()?.to_rgba8();
-        let (w, h) = img.dimensions();
-        let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
-        Some(ctx.load_texture("re0_mainmenu_bg_tex", ci, egui::TextureOptions::LINEAR))
-    });
+    let bg_tex = load_horror_ui_texture(
+        ctx,
+        &tex_dir,
+        "re0_mainmenu_bg_tex",
+        &["re0_mainmenu_bg.png", "re0_mainmenu_bg.jpg", "re0_mainmenu_bg.webp"],
+    );
+    let loading_tex = load_horror_ui_texture(
+        ctx,
+        &tex_dir,
+        "re_loading_bg_tex",
+        &["re_loading_bg.png", "re_loading_bg.jpg", "re_loading_bg.jpeg", "re_loading_bg.webp"],
+    );
     ctx.data_mut(|d| {
         d.insert_temp(
             id,
             MainMenuBgCache {
                 loaded_dir: tex_dir,
                 bg_tex: bg_tex.clone(),
+                loading_tex: loading_tex.clone(),
             },
         )
     });
-    bg_tex
+    (bg_tex, loading_tex)
 }
 
 /// Renders the full-viewport Resident Evil Zero–style Main Menu, Loading Screen, Typewriter Save/Load,
@@ -624,7 +644,7 @@ pub fn draw_horror_main_menu(
     }
 
     let mut action = HorrorMenuAction::None;
-    let bg_tex = get_or_load_mainmenu_bg(ui_ctx, content_dir);
+    let (bg_tex, loading_tex) = get_or_load_horror_menu_textures(ui_ctx, content_dir);
 
     // Request continuous repaint for smooth organic horror breathing & loading spinner
     ui_ctx.request_repaint();
@@ -683,7 +703,7 @@ pub fn draw_horror_main_menu(
                     action = draw_options_screen(ui, rect, state);
                 }
                 HorrorMenuScreen::Loading => {
-                    action = draw_loading_screen(&p, rect, state, dt);
+                    action = draw_loading_screen(&p, rect, state, loading_tex.as_ref(), dt);
                 }
             }
 
@@ -1456,55 +1476,120 @@ fn draw_loading_screen(
     p: &egui::Painter,
     rect: Rect,
     state: &mut HorrorMainMenuState,
+    loading_tex: Option<&egui::TextureHandle>,
     dt: f32,
 ) -> HorrorMenuAction {
-    state.loading_progress = (state.loading_progress + dt.clamp(0.0, 0.05) * 0.78).min(1.0);
+    state.loading_progress = (state.loading_progress + dt.clamp(0.0, 0.05) * 0.72).min(1.0);
+    let t = state.anim_time;
 
-    let center = rect.center();
+    // 1. Pitch-black base
+    p.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(4, 3, 5));
 
-    // Animated rotating gothic crimson/silver crest spinner (top-center)
-    let spin_c = Pos2::new(center.x, center.y - 54.0);
-    let r = 28.0_f32;
-    p.circle_stroke(spin_c, r, Stroke::new(1.5_f32, Color32::from_rgb(82, 28, 32)));
+    // 2. Photorealistic Gothic Horror NanoBanana Loading Artwork (with dark Gothic procedural fallback)
+    if let Some(tex) = loading_tex {
+        // Slow ominous breathing zoom & faint candle/moonlight flicker
+        let zoom = 1.016 + 0.016 * (t * 0.38).sin();
+        let drift = Vec2::new((t * 0.18).sin() * 4.0, (t * 0.24).cos() * 3.0);
+        let img_r = Rect::from_center_size(rect.center() + drift, rect.size() * zoom);
+        let flicker = (214.0 + 14.0 * (t * 2.7).sin() + 8.0 * (t * 6.3).cos()).clamp(185.0, 238.0) as u8;
+        p.image(
+            tex.id(),
+            img_r,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::from_rgba_unmultiplied(flicker, (flicker as f32 * 0.94) as u8, (flicker as f32 * 0.91) as u8, 240),
+        );
+    } else {
+        // Dark Gothic procedural mist & pointed cathedral arch silhouette fallback
+        let c = rect.center();
+        for i in 0..7 {
+            let f = i as f32 / 7.0;
+            let rad = rect.height() * (0.48 - f * 0.05);
+            let drift_x = (t * 0.25 + f * 3.1).sin() * 28.0;
+            p.circle_filled(
+                Pos2::new(c.x + drift_x, c.y + rect.height() * 0.08),
+                rad,
+                Color32::from_rgba_unmultiplied(28, 22, 26, (22.0 * (1.0 - f)) as u8),
+            );
+        }
+        let arch_w = (rect.width() * 0.26).clamp(180.0, 340.0);
+        let arch_h = (rect.height() * 0.62).clamp(260.0, 520.0);
+        let arch_r = Rect::from_center_size(c, Vec2::new(arch_w, arch_h));
+        p.rect_stroke(arch_r, Rounding::same(arch_w * 0.45), Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(92, 76, 56, 70)));
+    }
+
+    // 3. Deep Gothic obsidian vignette around all four borders
+    let side_w = rect.width() * 0.20;
+    let vert_h = rect.height() * 0.22;
+    for step in 0..5 {
+        let f = step as f32 / 5.0;
+        let alpha = (210.0 * (1.0 - f * 0.72)) as u8;
+        let ws = side_w * (1.0 - f * 0.74);
+        let hs = vert_h * (1.0 - f * 0.74);
+        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.left() + ws, rect.bottom())), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(Pos2::new(rect.right() - ws, rect.top()), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + hs)), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - hs), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+    }
+
+    // 4. Tarnished Antique-Bronze Gothic Ornamental Frame & Corner Filigree
+    let outer_frame = rect.shrink(14.0);
+    let inner_frame = rect.shrink(20.0);
+    let bronze_dim = Color32::from_rgba_unmultiplied(116, 94, 68, 120);
+    let bronze_hi = Color32::from_rgba_unmultiplied(168, 138, 96, 175);
+    p.rect_stroke(outer_frame, Rounding::ZERO, Stroke::new(1.0_f32, bronze_dim));
+    p.rect_stroke(inner_frame, Rounding::ZERO, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(72, 24, 28, 115)));
+    let arm = 22.0_f32;
+    for (corner, dx, dy) in [
+        (outer_frame.left_top(), 1.0_f32, 1.0_f32),
+        (outer_frame.right_top(), -1.0_f32, 1.0_f32),
+        (outer_frame.left_bottom(), 1.0_f32, -1.0_f32),
+        (outer_frame.right_bottom(), -1.0_f32, -1.0_f32),
+    ] {
+        p.line_segment([corner, corner + Vec2::new(dx * arm, 0.0)], Stroke::new(2.0_f32, bronze_hi));
+        p.line_segment([corner, corner + Vec2::new(0.0, dy * arm)], Stroke::new(2.0_f32, bronze_hi));
+        let dia = corner + Vec2::new(dx * 8.0, dy * 8.0);
+        p.circle_filled(dia, 2.2, Color32::from_rgba_unmultiplied(156, 36, 42, 190));
+    }
+
+    // 5. Pure Gothic Horror Loading Emblem (Bottom-Right — ZERO room name, ZERO quotes, ZERO clutter!)
+    let spin_c = Pos2::new(inner_frame.right() - 44.0, inner_frame.bottom() - 44.0);
+    let r = 20.0_f32;
+    p.circle_stroke(spin_c, r + 4.0, Stroke::new(1.0_f32, bronze_dim));
+    p.circle_stroke(spin_c, r * 0.58, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(142, 34, 38, 150)));
     for k in 0..8 {
-        let a = state.anim_time * 2.2 + (k as f32 / 8.0) * std::f32::consts::TAU;
-        let a2 = a + 0.24;
+        let a = t * 1.65 + (k as f32 / 8.0) * std::f32::consts::TAU;
+        let a2 = a + 0.18;
         let col = if k % 2 == 0 {
-            Color32::from_rgb(208, 42, 48)
+            Color32::from_rgba_unmultiplied(178, 34, 40, 225)
         } else {
-            Color32::from_rgb(225, 220, 216)
+            Color32::from_rgba_unmultiplied(186, 162, 128, 210)
         };
-        let p0 = spin_c + Vec2::new(a.cos() * (r * 0.35), a.sin() * (r * 0.35));
-        let p1 = spin_c + Vec2::new(a.cos() * (r * 0.92), a.sin() * (r * 0.92));
-        let p2 = spin_c + Vec2::new(a2.cos() * (r * 0.92), a2.sin() * (r * 0.92));
+        let p0 = spin_c + Vec2::new(a.cos() * (r * 0.28), a.sin() * (r * 0.28));
+        let p1 = spin_c + Vec2::new(a.cos() * (r * 0.96), a.sin() * (r * 0.96));
+        let p2 = spin_c + Vec2::new(a2.cos() * (r * 0.96), a2.sin() * (r * 0.96));
         p.add(egui::Shape::convex_polygon(vec![p0, p1, p2], col, Stroke::NONE));
     }
-    p.circle_filled(spin_c, 6.0, Color32::from_rgb(12, 10, 12));
+    p.circle_filled(spin_c, 4.5, Color32::from_rgb(10, 8, 10));
+    p.circle_stroke(spin_c, 4.5, Stroke::new(1.0_f32, bronze_hi));
 
-    // Destination Map Title
-    p.text(
-        Pos2::new(center.x, center.y + 8.0),
-        Align2::CENTER_CENTER,
-        format!("CARICAMENTO — {}", state.loading_title),
-        FontId::proportional(19.0),
-        Color32::from_rgb(240, 232, 226),
+    // Ultra-thin dried-blood & antique-bronze progress hairline along the bottom gothic border
+    let bar_rect = Rect::from_min_max(
+        Pos2::new(inner_frame.left() + 18.0, inner_frame.bottom() - 10.0),
+        Pos2::new(inner_frame.right() - 86.0, inner_frame.bottom() - 7.0),
     );
+    p.rect_filled(bar_rect, Rounding::same(1.5), Color32::from_rgba_unmultiplied(24, 18, 20, 195));
+    let fill_w = bar_rect.width() * state.loading_progress;
+    let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(fill_w, bar_rect.height()));
+    p.rect_filled(fill_rect, Rounding::same(1.5), Color32::from_rgb(154, 28, 34));
+    if fill_w > 4.0 {
+        p.circle_filled(Pos2::new(fill_rect.right(), fill_rect.center().y), 2.5, bronze_hi);
+    }
 
-    // Atmospheric Quote
-    p.text(
-        Pos2::new(center.x, center.y + 38.0),
-        Align2::CENTER_CENTER,
-        &state.loading_quote,
-        FontId::proportional(12.5),
-        Color32::from_rgb(176, 152, 150),
-    );
-
-    // Sleek crimson progress bar
-    let bar_w = (rect.width() * 0.42).clamp(240.0, 440.0);
-    let bar_rect = Rect::from_center_size(Pos2::new(center.x, center.y + 74.0), Vec2::new(bar_w, 6.0));
-    p.rect_filled(bar_rect, Rounding::same(3.0), Color32::from_rgb(32, 24, 28));
-    let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(bar_w * state.loading_progress, 6.0));
-    p.rect_filled(fill_rect, Rounding::same(3.0), Color32::from_rgb(206, 44, 52));
+    // Smooth fade-to-black in the final 15% of loading so the transition into the cutscene is seamless
+    if state.loading_progress > 0.85 {
+        let fade = ((state.loading_progress - 0.85) / 0.15).clamp(0.0, 1.0);
+        p.rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, (fade * 255.0) as u8));
+    }
 
     if state.loading_progress >= 1.0 {
         if let Some(target) = state.pending_target.take() {
