@@ -23,18 +23,10 @@ impl EditorApp {
             );
             if self.vehicle_editor.pending_viewport_spawn {
                 self.vehicle_editor.pending_viewport_spawn = false;
-                let mesh = crate::vehicle_editor::build_prefab_mesh(
-                    &self.vehicle_editor.prefab,
-                    self.vehicle_editor.selected_lod,
-                    self.vehicle_editor.xray_hide_coachwork,
-                );
+                let prefab = self.vehicle_editor.prefab.clone();
+                let mesh = crate::vehicle_editor::build_prefab_chassis_mesh(&prefab);
                 let pbr = self.vehicle_editor.prefab.paint.evaluate_pbr(0.8);
-                let mesh_key = format!(
-                    "SM_{}_LOD{}{}",
-                    self.vehicle_editor.prefab.base.id,
-                    self.vehicle_editor.selected_lod,
-                    if self.vehicle_editor.xray_hide_coachwork { "_XRay" } else { "" }
-                );
+                let mesh_key = format!("SM_{}_Runtime_LOD0", prefab.base.id);
                 let mat_key = format!("MI_Paint_{}", self.vehicle_editor.prefab.base.id);
                 let mut mat = engine_core::material::Material::preset(&mat_key, PhysicalSurfaceType::Metal);
                 mat.base_color = pbr.base_color;
@@ -55,14 +47,20 @@ impl EditorApp {
                         .with_mesh(&mesh_key, &mat_key)
                         .with_tag("Vehicle"),
                 );
+                super::project_io::hydrate_runtime_vehicle_parts(
+                    &self.ctx, eid, prefab.clone(), &mesh_key, &mat_key,
+                );
+                let (half_extents, body_offset) = crate::vehicle_editor::vehicle_local_bounds(&prefab)
+                    .map(|(min, max)| ((max - min) * 0.5, (max + min) * 0.5))
+                    .unwrap_or((Vec3::new(0.92, 0.72, 2.2), Vec3::new(0.0, 0.75, 0.0)));
                 self.physics.add_body(
                     eid,
-                    ground_pos + Vec3::new(0.0, 0.75, 0.0),
+                    ground_pos + body_offset,
                     Quat::IDENTITY,
                     &RigidBodyDesc {
                         kind: BodyKind::Dynamic,
                         mass: self.vehicle_editor.prefab.base.mass_kg,
-                        shape: ColliderShapeDesc::Box { half_extents: [0.92, 0.72, 2.2] },
+                        shape: ColliderShapeDesc::Box { half_extents: half_extents.to_array() },
                         ..Default::default()
                     },
                 );

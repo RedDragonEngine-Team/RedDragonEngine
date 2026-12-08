@@ -42,12 +42,13 @@ pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh:
     }
 }
 
-fn hydrate_runtime_vehicle_parts(
+pub(super) fn hydrate_runtime_vehicle_parts(
     ctx: &engine_core::EngineContext,
     vehicle_id: engine_core::world::EntityId,
     prefab: engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
+    mesh_key: &str,
+    material_key: &str,
 ) {
-    let mesh_key = "SM_DemoCar_HighPoly";
     let chassis = crate::vehicle_editor::build_prefab_chassis_mesh(&prefab);
     ctx.meshes.write().insert(mesh_key.into(), chassis);
     let prefab_value = serde_json::to_value(&prefab).ok();
@@ -56,7 +57,7 @@ fn hydrate_runtime_vehicle_parts(
         if let Some(vehicle) = world.get_mut(vehicle_id) {
             vehicle.mesh = Some(mesh_key.into());
             if vehicle.material.is_none() {
-                vehicle.material = Some("MI_Paint_DemoCar".into());
+                vehicle.material = Some(material_key.into());
             }
             if let Some(value) = prefab_value {
                 vehicle.components.insert("VehiclePrefabState".into(), value);
@@ -84,7 +85,7 @@ fn hydrate_runtime_vehicle_parts(
         entity.parent = Some(vehicle_id);
         entity.persistent = false;
         entity.mesh = Some(part_mesh_key);
-        entity.material = Some("MI_Paint_DemoCar".into());
+        entity.material = Some(material_key.into());
         entity.transform.position = center + pivot - rotation * pivot;
         entity.transform.rotation = rotation;
         entity.tags.extend(["VehiclePart".into(), "NoCollision".into(), "NoSave".into()]);
@@ -948,7 +949,9 @@ impl EditorApp {
                     .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
                     .and_then(|value| serde_json::from_value(value).ok())
                     .unwrap_or_else(engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile);
-                hydrate_runtime_vehicle_parts(&self.ctx, car_id, prefab);
+                hydrate_runtime_vehicle_parts(
+                    &self.ctx, car_id, prefab, "SM_DemoCar_HighPoly", "MI_Paint_DemoCar",
+                );
             }
 
             // Apply generic data-driven protagonist material styling from `Content/Data/protagonist.json`
@@ -1467,22 +1470,35 @@ mod urban_layer_tests {
     #[test]
     fn runtime_vehicle_hydration_creates_transient_articulated_children() {
         let ctx = engine_core::EngineContext::new();
-        let vehicle_id = ctx.world.write().spawn(
-            Entity::new("BP_vehicle_001_automobile")
-                .with_class("VehicleActor")
-                .with_tag("Vehicle"),
-        );
-        let prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
-        let expected = prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()).count();
-        hydrate_runtime_vehicle_parts(&ctx, vehicle_id, prefab);
-        let world = ctx.world.read();
-        let vehicle = world.get(vehicle_id).unwrap();
-        assert_eq!(vehicle.mesh.as_deref(), Some("SM_DemoCar_HighPoly"));
-        assert!(vehicle.components.contains_key("VehiclePrefabState"));
-        let children = world.entities.values()
-            .filter(|entity| entity.parent == Some(vehicle_id) && entity.tags.contains("VehiclePart"))
-            .collect::<Vec<_>>();
-        assert_eq!(children.len(), expected);
-        assert!(children.iter().all(|entity| !entity.persistent && entity.mesh.is_some()));
+        let prefabs = [
+            engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile(),
+            engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_urban_bus(),
+            engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_motorcycle(),
+            engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_electric_scooter(),
+        ];
+        let mut total_parts = 0;
+        for prefab in prefabs {
+            let asset_id = prefab.base.id.clone();
+            let expected = prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()).count();
+            let mesh_key = format!("SM_Runtime_{asset_id}");
+            let material_key = format!("MI_Runtime_{asset_id}");
+            let vehicle_id = ctx.world.write().spawn(
+                Entity::new(format!("BP_{asset_id}"))
+                    .with_class("VehicleActor")
+                    .with_tag("Vehicle"),
+            );
+            hydrate_runtime_vehicle_parts(&ctx, vehicle_id, prefab, &mesh_key, &material_key);
+            let world = ctx.world.read();
+            let vehicle = world.get(vehicle_id).unwrap();
+            assert_eq!(vehicle.mesh.as_deref(), Some(mesh_key.as_str()));
+            assert!(vehicle.components.contains_key("VehiclePrefabState"));
+            let children = world.entities.values()
+                .filter(|entity| entity.parent == Some(vehicle_id) && entity.tags.contains("VehiclePart"))
+                .collect::<Vec<_>>();
+            assert_eq!(children.len(), expected, "{asset_id}");
+            assert!(children.iter().all(|entity| !entity.persistent && entity.mesh.is_some()));
+            total_parts += children.len();
+        }
+        assert_eq!(total_parts, 15, "all four prefab categories should hydrate their moving parts");
     }
 }

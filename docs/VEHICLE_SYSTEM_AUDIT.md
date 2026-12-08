@@ -166,7 +166,8 @@ geometry. Interactive visual acceptance on Palermo terrain remains open.
   cover class sizing, backwards-compatible serialization, wall contact distance
   and speed reconciliation.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
-  runtime articulation is currently wired only for the high-fidelity demo Sedan.
+  the auto-created map demo is a Sedan, but the Vehicle Editor's viewport spawn
+  now hydrates articulated meshes and prefab state for all four library classes.
   The four checked-in vehicle prefabs now persist finite local hinge pivots for
   all 15 articulated parts. Sedan hood, trunk, doors and mirrors have explicit
   values; remaining reference pivots are generated once from part geometry.

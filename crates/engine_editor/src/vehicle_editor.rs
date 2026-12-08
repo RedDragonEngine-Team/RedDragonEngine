@@ -112,6 +112,26 @@ pub fn build_prefab_chassis_mesh(prefab: &HighFidelityVehiclePrefab) -> MeshData
     build_prefab_mesh_filtered(prefab, 0, false, true)
 }
 
+/// Computes a local-space box around attached prefab parts for the runtime
+/// solver collider. Dimensions are derived from the same data as the render
+/// assembly, so buses and two-wheel vehicles do not inherit sedan bounds.
+pub fn vehicle_local_bounds(prefab: &HighFidelityVehiclePrefab) -> Option<(glam::Vec3, glam::Vec3)> {
+    let mut min = glam::Vec3::splat(f32::INFINITY);
+    let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
+    let mut found = false;
+    for part in prefab.parts.iter().filter(|part| part.attached) {
+        let center = glam::Vec3::from_array(part.local_offset);
+        let extent = glam::Vec3::from_array(part.dimensions).abs() * 0.5;
+        if !center.is_finite() || !extent.is_finite() {
+            return None;
+        }
+        min = min.min(center - extent);
+        max = max.max(center + extent);
+        found = true;
+    }
+    found.then_some((min, max))
+}
+
 fn build_prefab_mesh_filtered(
     prefab: &HighFidelityVehiclePrefab,
     lod: u8,
@@ -743,5 +763,28 @@ mod runtime_articulation_tests {
         assert_eq!(articulation_pivot(door), [0.0, 0.0, 0.53]);
         let hood = prefab.parts.iter().find(|part| part.id == "hood_front").unwrap();
         assert_eq!(articulation_pivot(hood), [0.0, 0.0, -0.625]);
+    }
+
+    #[test]
+    fn runtime_vehicle_bounds_follow_each_reference_prefab_geometry() {
+        let prefabs = [
+            HighFidelityVehiclePrefab::build_reference_automobile(),
+            HighFidelityVehiclePrefab::build_reference_urban_bus(),
+            HighFidelityVehiclePrefab::build_reference_motorcycle(),
+            HighFidelityVehiclePrefab::build_reference_electric_scooter(),
+        ];
+        let mut lengths = Vec::new();
+        for prefab in &prefabs {
+            let (min, max) = vehicle_local_bounds(prefab).expect("reference prefab should have bounds");
+            assert!(min.cmplt(max).all(), "{} bounds must have positive extent", prefab.base.id);
+            for part in prefab.parts.iter().filter(|part| part.attached) {
+                let center = glam::Vec3::from_array(part.local_offset);
+                let extent = glam::Vec3::from_array(part.dimensions).abs() * 0.5;
+                assert!(min.cmple(center - extent).all() && max.cmpge(center + extent).all());
+            }
+            lengths.push((max.z - min.z).abs());
+        }
+        assert!(lengths[1] > lengths[0] * 2.0, "bus bounds should reflect its longer body");
+        assert!(lengths[3] < lengths[0] * 0.5, "scooter bounds should reflect its compact frame");
     }
 }

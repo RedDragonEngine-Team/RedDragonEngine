@@ -294,6 +294,15 @@ The editor uses saved pivots and retains shape-based inference for legacy assets
 without the optional field. Tests cover asset loading, backward compatibility
 and exact sedan door/hood values; visual clearance remains unverified.
 
+Vehicle Editor viewport spawning now splits articulated geometry from the
+chassis for all four library classes, serializes the prefab state on the actor,
+and creates transient child meshes for each moving part. The PIE `T` action
+opens a door where present and otherwise toggles the prefab's first articulated
+component (such as the motorcycle kickstand or scooter folding stem). Spawned
+vehicle collider bounds are calculated from the selected prefab's attached
+part dimensions instead of using one sedan-sized box. Runtime interaction,
+rendered clearances and physics behavior still need a live editor review.
+
 PIE also batches vertical raycasts for the active vehicle's wheel anchors,
 ignores its own collider, and applies measured per-wheel compression to city
 car wheel-child offsets. The samples feed spring/damper forces into chassis
