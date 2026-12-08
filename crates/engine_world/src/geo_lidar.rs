@@ -8,6 +8,7 @@ use engine_core::world::{Entity, Transform};
 use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeoOrigin {
@@ -306,7 +307,7 @@ pub fn import_lidar_xyz_to_terrain(
             .filter(|s| !s.is_empty())
             .filter_map(|s| s.parse::<f32>().ok())
             .collect();
-        if parts.len() >= 3 {
+        if parts.len() >= 3 && parts[..3].iter().all(|value| value.is_finite()) {
             points.push([parts[0], parts[1], parts[2]]);
         }
     }
@@ -340,6 +341,42 @@ pub fn import_lidar_xyz_to_terrain(
     for (h, c) in terrain.heights.iter_mut().zip(counts.iter()) {
         if *c > 0 {
             *h /= *c as f32;
+        }
+    }
+
+    // Sparse scans leave empty grid cells. Propagate the nearest sampled cell
+    // with a multi-source breadth-first pass instead of retaining Terrain's
+    // default zero height and producing artificial pits.
+    let mut nearest_source = vec![usize::MAX; res * res];
+    let mut frontier = VecDeque::new();
+    for (index, count) in counts.iter().enumerate() {
+        if *count > 0 {
+            nearest_source[index] = index;
+            frontier.push_back(index);
+        }
+    }
+    while let Some(index) = frontier.pop_front() {
+        let x = index % res;
+        let z = index / res;
+        let source = nearest_source[index];
+        let neighbors = [
+            (x.checked_sub(1), Some(z)),
+            ((x + 1 < res).then_some(x + 1), Some(z)),
+            (Some(x), z.checked_sub(1)),
+            (Some(x), (z + 1 < res).then_some(z + 1)),
+        ];
+        for (nx, nz) in neighbors {
+            let (Some(nx), Some(nz)) = (nx, nz) else { continue; };
+            let neighbor = nz * res + nx;
+            if nearest_source[neighbor] == usize::MAX {
+                nearest_source[neighbor] = source;
+                frontier.push_back(neighbor);
+            }
+        }
+    }
+    for index in 0..terrain.heights.len() {
+        if counts[index] == 0 {
+            terrain.heights[index] = terrain.heights[nearest_source[index]];
         }
     }
 
@@ -526,5 +563,15 @@ mod tests {
             assert!(entity.tags.iter().any(|tag| tag == "street_light"));
             assert!(entity.transform.position.is_finite());
         }
+    }
+
+    #[test]
+    fn sparse_xyz_fills_empty_cells_and_ignores_non_finite_samples() {
+        let points = "0 10 0\n10 20 0\n0 30 10\n10 40 10\nNaN 900 5\n";
+        let (terrain, mesh) = import_lidar_xyz_to_terrain("sparse", points, 7).unwrap();
+        assert!(mesh.vertices.iter().all(|vertex| vertex.position.iter().all(|v| v.is_finite())));
+        assert!(terrain.heights.iter().all(|height| (10.0..=40.0).contains(height)));
+        assert!(terrain.heights.iter().any(|height| (*height - 10.0).abs() < 1e-4));
+        assert!(terrain.heights.iter().any(|height| (*height - 40.0).abs() < 1e-4));
     }
 }
