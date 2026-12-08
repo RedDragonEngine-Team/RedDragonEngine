@@ -18,9 +18,35 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 impl EditorApp {
-    /// Context-aware `Ctrl+Z` Undo: restores previous Level World snapshot or UMG Widget Blueprint state.
+    /// Context-aware `Ctrl+Z` Undo: restores previous Level World, Blueprint Graph, or UMG Widget Blueprint state.
     pub(crate) fn perform_undo(&mut self) {
+        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
+            let ok = {
+                let mut lib = self.blueprints.write();
+                lib.graphs
+                    .get_mut(bp_name)
+                    .is_some_and(|graph| self.bp_state.undo_active(graph))
+            };
+            if ok {
+                self.show_toast("↩ Undo Blueprint (Ctrl+Z)");
+            } else {
+                self.show_toast("Nulla da annullare nel Blueprint");
+            }
+            return;
+        }
         if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
+            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
+                let ok = self
+                    .widget_graphs
+                    .get_mut(wname)
+                    .is_some_and(|wgraph| self.widget_bp_state.undo_active(wgraph));
+                if ok {
+                    self.show_toast("↩ Undo Widget Graph (Ctrl+Z)");
+                } else {
+                    self.show_toast("Nulla da annullare nel Widget Graph");
+                }
+                return;
+            }
             if let Some(tree) = self.ui_widgets.get_mut(wname) {
                 if let Some(prev) = self.ui_designer_state.undo_stack.pop() {
                     self.ui_designer_state.redo_stack.push(tree.clone());
@@ -52,9 +78,35 @@ impl EditorApp {
         }
     }
 
-    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo: re-applies undone Level or UMG Widget state.
+    /// Context-aware `Ctrl+Y` / `Ctrl+Shift+Z` Redo: re-applies undone Level, Blueprint Graph, or UMG Widget state.
     pub(crate) fn perform_redo(&mut self) {
+        if let crate::app::editor_tabs::EditorTab::Blueprint(ref bp_name) = self.active_tab {
+            let ok = {
+                let mut lib = self.blueprints.write();
+                lib.graphs
+                    .get_mut(bp_name)
+                    .is_some_and(|graph| self.bp_state.redo_active(graph))
+            };
+            if ok {
+                self.show_toast("↪ Redo Blueprint (Ctrl+Y)");
+            } else {
+                self.show_toast("Nulla da ripristinare nel Blueprint");
+            }
+            return;
+        }
         if let crate::app::editor_tabs::EditorTab::WidgetBlueprint(ref wname) = self.active_tab {
+            if self.ui_designer_state.mode == crate::ui_designer::WidgetEditorMode::Graph {
+                let ok = self
+                    .widget_graphs
+                    .get_mut(wname)
+                    .is_some_and(|wgraph| self.widget_bp_state.redo_active(wgraph));
+                if ok {
+                    self.show_toast("↪ Redo Widget Graph (Ctrl+Y)");
+                } else {
+                    self.show_toast("Nulla da ripristinare nel Widget Graph");
+                }
+                return;
+            }
             if let Some(tree) = self.ui_widgets.get_mut(wname) {
                 if let Some(next) = self.ui_designer_state.redo_stack.pop() {
                     self.ui_designer_state.undo_stack.push(tree.clone());
@@ -111,6 +163,33 @@ impl EditorApp {
                 self.draw_active_document_tab(ui_ctx);
                 self.draw_global_modals(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
+            }
+
+            // Global Game Export & Packaging Settings Modal (accessible from any tab)
+            let proj_dir = self.current_project.project_dir();
+            if let Some(crate::export_dialog::ExportDialogAction::StartExport(settings)) =
+                crate::export_dialog::draw_export_dialog(ui_ctx, &mut self.export_dialog, &proj_dir)
+            {
+                let remy_dir = Some(Self::resolve_remy_dir());
+                let bp_lib = self.blueprints.read();
+                let proj_ctx = crate::packager::ExportProjectContext {
+                    project_template: self.current_project.template.clone(),
+                    project_content_dir: Some(self.current_project.content_dir()),
+                    engine_settings: self.engine_settings.clone(),
+                    active_widget_name: self.active_widget_name.clone(),
+                    remy_dir,
+                    prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
+                };
+                let job = crate::packager::start_async_export(
+                    settings,
+                    proj_ctx,
+                    &self.ctx,
+                    &bp_lib,
+                    &self.ui_widgets,
+                );
+                drop(bp_lib);
+                self.export_dialog.job = Some(job);
+                self.ctx.logger.info("Export", "Avviata esportazione e compilazione gioco standalone...");
             }
         })
     }

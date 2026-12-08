@@ -97,7 +97,7 @@ pub fn execute_pcg_scatter(
     let max_z = raw_min_z.max(raw_max_z);
     let safe_spacing = if rule.min_spacing_m.is_finite() { rule.min_spacing_m.max(0.0) } else { 0.0 };
     let spacing2 = safe_spacing * safe_spacing;
-    let max_attempts = rule.target_count.saturating_mul(12).max(64).min(200_000);
+    let max_attempts = rule.target_count.saturating_mul(12).clamp(64, 200_000);
     let mut generated = 0usize;
 
     for _ in 0..max_attempts {

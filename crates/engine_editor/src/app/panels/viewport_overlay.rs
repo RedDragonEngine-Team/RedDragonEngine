@@ -278,8 +278,21 @@ impl EditorApp {
                         }
                     });
 
-                    // Multi-Axis 3D Transform Gizmo (X/Y/Z + XY/XZ/YZ planes + Center Free)
+                    // UE5 3D Scene Visualizers (Trigger Volumes, Pre-Rendered Camera Zones, Lights, Cameras, PlayerStart)
                     let painter = ui.painter_at(vp_rect);
+                    if !self.pie_active {
+                        let world_ro = self.ctx.world.read();
+                        crate::viewport_helpers::draw_ue5_scene_visualizers(
+                            &painter,
+                            &self.camera,
+                            vp_rect,
+                            &world_ro,
+                            self.selected_entity,
+                            &self.prerendered_bg,
+                        );
+                    }
+
+                    // Multi-Axis 3D Transform Gizmo (X/Y/Z + XY/XZ/YZ planes + Center Free)
                     if self.show_gizmo && !self.pie_active {
                         if let Some(sel_id) = self.selected_entity {
                             if let Some((pos, rot)) = self.ctx.world.read().get(sel_id).map(|e| (e.transform.position, e.transform.rotation)) {

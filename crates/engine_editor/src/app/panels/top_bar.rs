@@ -1,6 +1,6 @@
 //! UE5 Top Menu Bar, Level Tab Strip, Main Toolbar & Bottom Status Bar.
 
-use crate::{packager, theme, EditorApp, EditorMode};
+use crate::{theme, EditorApp, EditorMode};
 use engine_core::profiler::FrameMetrics;
 use engine_core::world::{EntityId, World};
 use engine_render::view_mode::RenderSettings;
@@ -97,24 +97,18 @@ impl EditorApp {
                                 }
                             });
                             ui.separator();
-                            if ui.button("Package Standalone Game (dist/Game.exe)").clicked() {
-                                let remy_dir = Self::resolve_remy_dir();
-                                match packager::package_standalone_game(
-                                    &self.ctx,
-                                    &self.blueprints.read(),
-                                    &self.ui_widgets,
-                                    &self.active_widget_name,
-                                    Some(remy_dir.as_path()),
-                                ) {
-                                    Ok(msg) => {
-                                        self.ctx.logger.info("Package", &msg);
-                                        self.status_toast = Some((msg, Instant::now()));
-                                    }
-                                    Err(e) => {
-                                        self.ctx.logger.error("Package", &e);
-                                        self.status_toast = Some((format!("Package error: {}", e), Instant::now()));
-                                    }
-                                }
+                            if ui
+                                .button("🏛 Livello: Biblioteca Vittoriana (Fondali Pre-Renderizzati GC)")
+                                .on_hover_text("Carica la stanza vittoriana in stile Resident Evil GameCube con 3 inquadrature fisse e ombre dinamiche")
+                                .clicked()
+                            {
+                                crate::templates::survival_horror::load_victorian_library_prerendered_level(self);
+                                ui.close_menu();
+                            }
+                            if ui.button("📦 Esporta Gioco Standalone (.exe)...").clicked() {
+                                let proj = self.project_name.clone();
+                                let pdir = self.current_project.project_dir();
+                                self.export_dialog.open_for_project(&proj, &pdir);
                                 ui.close_menu();
                             }
                             if ui.button("Capture Screenshot (screenshots/viewport.png)").clicked() {
@@ -484,25 +478,11 @@ impl EditorApp {
                                     egui::Color32::from_rgb(108, 212, 148),
                                     "Export",
                                     None,
-                                    "Package Standalone Game (dist/Game.exe)",
+                                    "Apri impostazioni di esportazione e compila il gioco (.exe)",
                                 ) {
-                                    let remy_dir = Self::resolve_remy_dir();
-                                    match packager::package_standalone_game(
-                                        &self.ctx,
-                                        &self.blueprints.read(),
-                                        &self.ui_widgets,
-                                        &self.active_widget_name,
-                                        Some(remy_dir.as_path()),
-                                    ) {
-                                        Ok(msg) => {
-                                            self.ctx.logger.info("Package", &msg);
-                                            self.status_toast = Some((msg, Instant::now()));
-                                        }
-                                        Err(e) => {
-                                            self.ctx.logger.error("Package", &e);
-                                            self.status_toast = Some((format!("Package error: {}", e), Instant::now()));
-                                        }
-                                    }
+                                    let proj = self.project_name.clone();
+                                    let pdir = self.current_project.project_dir();
+                                    self.export_dialog.open_for_project(&proj, &pdir);
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

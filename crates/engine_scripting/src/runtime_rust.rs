@@ -1,0 +1,723 @@
+//! Runtime Evaluator for Full Rust Language & Engine-Wide Blueprint Nodes.
+
+use crate::nodes::{BlueprintNodeKind, NodeId};
+use crate::BlueprintGraph;
+use engine_core::EngineContext;
+use glam::{Quat, Vec3};
+use serde_json::{json, Value};
+
+fn value_to_quat(v: Option<Value>) -> Quat {
+    if let Some(arr) = v.and_then(|x| x.as_array().cloned()) {
+        if arr.len() >= 4 {
+            return Quat::from_xyzw(
+                arr[0].as_f64().unwrap_or(0.0) as f32,
+                arr[1].as_f64().unwrap_or(0.0) as f32,
+                arr[2].as_f64().unwrap_or(0.0) as f32,
+                arr[3].as_f64().unwrap_or(1.0) as f32,
+            )
+            .normalize();
+        }
+    }
+    Quat::IDENTITY
+}
+
+impl BlueprintGraph {
+    pub(crate) fn eval_rust_pure_node(
+        &self,
+        src_id: NodeId,
+        kind: &BlueprintNodeKind,
+        from_pin: &str,
+        ctx: &EngineContext,
+    ) -> Option<Value> {
+        use BlueprintNodeKind::*;
+        let f_in = |pin: &str| -> f64 {
+            self.eval_data_input(src_id, pin, ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0)
+        };
+        let i_in = |pin: &str| -> i64 {
+            self.eval_data_input(src_id, pin, ctx)
+                .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+                .unwrap_or(0)
+        };
+
+        match kind {
+            // Option & Result
+            RustOptionSome => {
+                let inner = self.eval_data_input(src_id, "value", ctx).unwrap_or(Value::Null);
+                Some(json!({ "Some": inner }))
+            }
+            RustOptionNone => Some(json!({ "None": true })),
+            RustOptionIsSome => {
+                let is_some = self
+                    .eval_data_input(src_id, "opt", ctx)
+                    .and_then(|v| v.get("Some").cloned())
+                    .is_some();
+                Some(json!(is_some))
+            }
+            RustOptionUnwrapOr => {
+                let opt = self.eval_data_input(src_id, "opt", ctx);
+                if let Some(v) = opt.as_ref().and_then(|o| o.get("Some")) {
+                    Some(v.clone())
+                } else {
+                    self.eval_data_input(src_id, "default", ctx).or(Some(Value::Null))
+                }
+            }
+            RustResultOk => {
+                let inner = self.eval_data_input(src_id, "value", ctx).unwrap_or(Value::Null);
+                Some(json!({ "Ok": inner }))
+            }
+            RustResultErr => {
+                let err = self.eval_string_input(src_id, "err", ctx);
+                Some(json!({ "Err": err }))
+            }
+            RustResultIsOk => {
+                let is_ok = self
+                    .eval_data_input(src_id, "res", ctx)
+                    .and_then(|v| v.get("Ok").cloned())
+                    .is_some();
+                Some(json!(is_ok))
+            }
+
+            // Struct, Enum, Tuple
+            RustMakeStruct { struct_name, field_a, field_b } => {
+                let a = self.eval_data_input(src_id, "a", ctx).unwrap_or(Value::Null);
+                let b = self.eval_data_input(src_id, "b", ctx).unwrap_or(Value::Null);
+                Some(json!({ "__struct": struct_name, field_a: a, field_b: b }))
+            }
+            RustBreakStruct { field, .. } => self
+                .eval_data_input(src_id, "input", ctx)
+                .and_then(|v| v.get(field).cloned()),
+            RustMakeEnum { enum_name, variant } => {
+                let payload = self.eval_data_input(src_id, "payload", ctx).unwrap_or(Value::Null);
+                Some(json!({ "__enum": enum_name, "variant": variant, "payload": payload }))
+            }
+            RustMakeTuple => {
+                let a = self.eval_data_input(src_id, "first", ctx).unwrap_or(Value::Null);
+                let b = self.eval_data_input(src_id, "second", ctx).unwrap_or(Value::Null);
+                Some(json!([a, b]))
+            }
+            RustBreakTuple => {
+                let arr = self.eval_data_input(src_id, "tuple", ctx)?;
+                let idx = if from_pin == "second" { 1 } else { 0 };
+                arr.as_array().and_then(|a| a.get(idx)).cloned()
+            }
+
+            // Ownership & Borrowing
+            RustBorrowRef { var_name } => self.variables.get(var_name).cloned(),
+            RustCloneValue => self.eval_data_input(src_id, "input", ctx),
+            RustImplementsTrait { trait_name } => {
+                let target = self.eval_string_input(src_id, "target", ctx);
+                let ok = if target.is_empty() || trait_name.is_empty() {
+                    false
+                } else {
+                    let cls_name = ctx
+                        .world
+                        .read()
+                        .find_by_name(&target)
+                        .map(|e| e.class_name.clone())
+                        .unwrap_or_else(|| target.clone());
+                    ctx.classes.read().implements_interface(&cls_name, trait_name)
+                };
+                Some(json!(ok))
+            }
+            RustGenericCast { target_type } => {
+                let v = self.eval_data_input(src_id, "input", ctx)?;
+                match target_type.as_str() {
+                    "i64" | "i32" | "u32" | "usize" => Some(json!(v.as_f64().unwrap_or(0.0) as i64)),
+                    "f32" | "f64" => Some(json!(v.as_f64().unwrap_or(0.0))),
+                    "String" => Some(json!(v.to_string())),
+                    "bool" => Some(json!(v.as_bool().unwrap_or(false))),
+                    _ => Some(v),
+                }
+            }
+
+            // Vec & HashMap pure queries
+            RustVecContains { array_var } => {
+                let needle = self.eval_data_input(src_id, "item", ctx).unwrap_or(Value::Null);
+                let found = self
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|a| a.contains(&needle));
+                Some(json!(found))
+            }
+            RustVecFilterGt { array_var, threshold } => {
+                let filtered: Vec<Value> = self
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter(|x| x.as_f64().is_some_and(|n| n > *threshold)).cloned().collect())
+                    .unwrap_or_default();
+                Some(Value::Array(filtered))
+            }
+            RustVecMapScale { array_var, factor } => {
+                let mapped: Vec<Value> = self
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().map(|x| json!(x.as_f64().unwrap_or(0.0) * *factor)).collect())
+                    .unwrap_or_default();
+                Some(Value::Array(mapped))
+            }
+            RustMapGet { map_var } => {
+                let key = self.eval_string_input(src_id, "key", ctx);
+                match self.variables.get(map_var).and_then(|v| v.as_object()).and_then(|m| m.get(&key)) {
+                    Some(v) => Some(json!({ "Some": v })),
+                    None => Some(json!({ "None": true })),
+                }
+            }
+            RustMapContainsKey { map_var } => {
+                let key = self.eval_string_input(src_id, "key", ctx);
+                let has = self.variables.get(map_var).and_then(|v| v.as_object()).is_some_and(|m| m.contains_key(&key));
+                Some(json!(has))
+            }
+            RustMapLen { map_var } => {
+                let len = self.variables.get(map_var).and_then(|v| v.as_object()).map(|m| m.len()).unwrap_or(0);
+                Some(json!(len as i64))
+            }
+
+            // Bitwise & Advanced Math
+            BitAnd => Some(json!(i_in("a") & i_in("b"))),
+            BitOr => Some(json!(i_in("a") | i_in("b"))),
+            BitXor => Some(json!(i_in("a") ^ i_in("b"))),
+            BitNot => Some(json!(!i_in("a"))),
+            BitShl => Some(json!(i_in("a").wrapping_shl((i_in("b") & 63) as u32))),
+            BitShr => Some(json!(i_in("a").wrapping_shr((i_in("b") & 63) as u32))),
+            MathSqrt => Some(json!(f_in("a").max(0.0).sqrt())),
+            MathFloor => Some(json!(f_in("a").floor())),
+            MathCeil => Some(json!(f_in("a").ceil())),
+            MathRound => Some(json!(f_in("a").round())),
+            MathTan => Some(json!(f_in("a").tan())),
+            MathAtan2 => Some(json!(f_in("y").atan2(f_in("x")))),
+            MathSignum => Some(json!(f_in("a").signum())),
+            MathDegToRad => Some(json!(f_in("a").to_radians())),
+            MathRadToDeg => Some(json!(f_in("a").to_degrees())),
+            MathSmoothStep => {
+                let e0 = f_in("edge0");
+                let e1 = f_in("edge1");
+                let t = ((f_in("x") - e0) / (e1 - e0).max(1e-6)).clamp(0.0, 1.0);
+                Some(json!(t * t * (3.0 - 2.0 * t)))
+            }
+            Vec3Dot => Some(json!(self.eval_vec3_input(src_id, "a", ctx).dot(self.eval_vec3_input(src_id, "b", ctx)) as f64)),
+            Vec3Cross => {
+                let c = self.eval_vec3_input(src_id, "a", ctx).cross(self.eval_vec3_input(src_id, "b", ctx));
+                Some(json!([c.x, c.y, c.z]))
+            }
+            Vec3Length => Some(json!(self.eval_vec3_input(src_id, "a", ctx).length() as f64)),
+            Vec3Reflect => {
+                let a = self.eval_vec3_input(src_id, "a", ctx);
+                let n = self.eval_vec3_input(src_id, "b", ctx).normalize_or_zero();
+                let r = a - 2.0 * a.dot(n) * n;
+                Some(json!([r.x, r.y, r.z]))
+            }
+            Vec3Project => {
+                let a = self.eval_vec3_input(src_id, "a", ctx);
+                let b = self.eval_vec3_input(src_id, "b", ctx);
+                let p = a.project_onto(b);
+                Some(json!([p.x, p.y, p.z]))
+            }
+            QuatFromEuler => {
+                let e = self.eval_vec3_input(src_id, "euler", ctx);
+                let q = Quat::from_euler(glam::EulerRot::YXZ, e.x.to_radians(), e.y.to_radians(), e.z.to_radians());
+                Some(json!([q.x, q.y, q.z, q.w]))
+            }
+            QuatMultiply => {
+                let q = value_to_quat(self.eval_data_input(src_id, "a", ctx))
+                    * value_to_quat(self.eval_data_input(src_id, "b", ctx));
+                Some(json!([q.x, q.y, q.z, q.w]))
+            }
+            QuatSlerp => {
+                let qa = value_to_quat(self.eval_data_input(src_id, "a", ctx));
+                let qb = value_to_quat(self.eval_data_input(src_id, "b", ctx));
+                let q = qa.slerp(qb, f_in("t").clamp(0.0, 1.0) as f32);
+                Some(json!([q.x, q.y, q.z, q.w]))
+            }
+            QuatRotateVec3 => {
+                let q = value_to_quat(self.eval_data_input(src_id, "q", ctx));
+                let v = q * self.eval_vec3_input(src_id, "v", ctx);
+                Some(json!([v.x, v.y, v.z]))
+            }
+
+            // Advanced Strings
+            StringLen => Some(json!(self.eval_string_input(src_id, "s", ctx).chars().count() as i64)),
+            StringSplit { delimiter } => {
+                let s = self.eval_string_input(src_id, "s", ctx);
+                let parts: Vec<Value> = s.split(delimiter.as_str()).map(|p| json!(p)).collect();
+                Some(Value::Array(parts))
+            }
+            StringReplace { from, to } => {
+                Some(json!(self.eval_string_input(src_id, "s", ctx).replace(from.as_str(), to.as_str())))
+            }
+            StringToLower => Some(json!(self.eval_string_input(src_id, "s", ctx).to_lowercase())),
+            StringToUpper => Some(json!(self.eval_string_input(src_id, "s", ctx).to_uppercase())),
+            StringTrim => Some(json!(self.eval_string_input(src_id, "s", ctx).trim().to_string())),
+            StringFormat => {
+                let tmpl = self.eval_string_input(src_id, "template", ctx);
+                let arg = self.eval_string_input(src_id, "arg", ctx);
+                Some(json!(tmpl.replacen("{}", &arg, 1)))
+            }
+
+            // Engine Pure Queries
+            SampleWindAt => {
+                let p = self.eval_vec3_input(src_id, "location", ctx);
+                let w = Vec3::new(3.5 + (p.y * 0.05).min(4.0), 0.0, 0.8);
+                Some(json!([w.x, w.y, w.z]))
+            }
+            GetInputAxis { axis_name } => self.variables.get(&format!("input.{axis_name}")).cloned().or(Some(json!(0.0))),
+            IsKeyDown { key } => self.variables.get(&format!("key.{key}")).cloned().or(Some(json!(false))),
+            GetDeltaTime => Some(json!(self.last_dt)),
+            GetGameTime => self.variables.get("__game_time").cloned().or(Some(json!(self.last_dt))),
+            GetActiveCameraZone => Some(
+                self.variables
+                    .get("__active_camera_zone")
+                    .cloned()
+                    .unwrap_or_else(|| json!("cam01_entry")),
+            ),
+            IsPlayerInCameraZone { zone_id } => {
+                let target = self.eval_string_input(src_id, "zone_id", ctx);
+                let expected = if target.is_empty() { zone_id.as_str() } else { target.as_str() };
+                let active = self
+                    .variables
+                    .get("__active_camera_zone")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                Some(json!(active == expected))
+            }
+            // Blueprint Interfaces & Class Hierarchy Pure Outputs
+            EventOnInterfaceMessage { .. } => match from_pin {
+                "sender" => Some(json!(self.last_interface_payload.0)),
+                "float_val" => Some(json!(self.last_interface_payload.1)),
+                "string_val" => Some(json!(self.last_interface_payload.2)),
+                "vec3_val" => Some(json!(self.last_interface_payload.3)),
+                _ => Some(Value::Null),
+            },
+            SendInterfaceMessage { .. } => self.variables.get("__last_bpi_handled").cloned().or(Some(json!(false))),
+            DoesImplementInterface { interface_name, target_entity } => {
+                let t_in = self.eval_string_input(src_id, "target", ctx);
+                let target = if t_in.is_empty() { target_entity.as_str() } else { t_in.as_str() };
+                let cls_name = ctx
+                    .world
+                    .read()
+                    .find_by_name(target)
+                    .map(|e| e.class_name.clone())
+                    .unwrap_or_else(|| target.to_string());
+                Some(json!(ctx.classes.read().implements_interface(&cls_name, interface_name)))
+            }
+            CastToClass { target_entity, .. } => {
+                let t_in = self.eval_string_input(src_id, "target", ctx);
+                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
+                Some(json!(target))
+            }
+            // Game-Dev Optimized Rust Pure Queries
+            GameFindNearestActorByTag { tag } => {
+                let origin = self.eval_vec3_input(src_id, "origin", ctx);
+                let w = ctx.world.read();
+                let mut best: Option<(String, Vec3, f32)> = None;
+                for ent in w.entities.values() {
+                    if !ent.active {
+                        continue;
+                    }
+                    let tag_match = ent.tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+                        || ent.class_name.eq_ignore_ascii_case(tag)
+                        || ent.name.to_lowercase().contains(&tag.to_lowercase());
+                    if tag_match {
+                        let d = ent.transform.position.distance(origin);
+                        if best.as_ref().is_none_or(|(_, _, bd)| d < *bd) {
+                            best = Some((ent.name.clone(), ent.transform.position, d));
+                        }
+                    }
+                }
+                match from_pin {
+                    "found" => Some(json!(best.is_some())),
+                    "actor_name" => Some(json!(best.as_ref().map(|b| b.0.as_str()).unwrap_or(""))),
+                    "location" => {
+                        let p = best.as_ref().map(|b| b.1).unwrap_or(Vec3::ZERO);
+                        Some(json!([p.x, p.y, p.z]))
+                    }
+                    _ => Some(json!(best.as_ref().map(|b| b.2).unwrap_or(f32::MAX))),
+                }
+            }
+            GameCheckLineOfSight { from_entity, to_entity, max_dist } => {
+                let limit = {
+                    let v = f_in("max_dist") as f32;
+                    if v > 0.01 { v } else { *max_dist }
+                };
+                let w = ctx.world.read();
+                let dist = match (w.find_by_name(from_entity), w.find_by_name(to_entity)) {
+                    (Some(a), Some(b)) => a.transform.position.distance(b.transform.position),
+                    _ => f32::MAX,
+                };
+                match from_pin {
+                    "distance" => Some(json!(dist)),
+                    _ => Some(json!(dist <= limit)),
+                }
+            }
+            GameSmoothDampVec3 { speed } => {
+                let cur = self.eval_vec3_input(src_id, "current", ctx);
+                let tgt = self.eval_vec3_input(src_id, "target", ctx);
+                let spd = {
+                    let s = f_in("speed") as f32;
+                    if s > 0.001 { s } else { *speed }
+                };
+                let alpha = 1.0 - (-spd * self.last_dt.max(0.001)).exp();
+                let out = cur.lerp(tgt, alpha.clamp(0.0, 1.0));
+                Some(json!([out.x, out.y, out.z]))
+            }
+            GameCooldownGate { .. } => {
+                let rem = self.cooldown_state.get(&src_id).copied().unwrap_or(0.0);
+                Some(json!(rem))
+            }
+            GameWeightedRandom => {
+                let w0 = f_in("w0").max(0.0);
+                let w1 = f_in("w1").max(0.0);
+                let w2 = f_in("w2").max(0.0);
+                let total = (w0 + w1 + w2).max(1e-6);
+                let t = (self.variables.get("__game_time").and_then(|v| v.as_f64()).unwrap_or(0.37) * 12.9898)
+                    .sin()
+                    .abs()
+                    .fract();
+                let pick = t * total;
+                let idx = if pick < w0 {
+                    0
+                } else if pick < w0 + w1 {
+                    1
+                } else {
+                    2
+                };
+                Some(json!(idx))
+            }
+            GameApplyArmorDamage { armor_pct } => {
+                let raw = f_in("raw_damage").max(0.0);
+                let crit = {
+                    let c = f_in("crit_mult");
+                    if c > 0.01 { c } else { 1.0 }
+                };
+                let mit = (1.0 - (*armor_pct as f64).clamp(0.0, 0.95)).max(0.05);
+                Some(json!(raw * crit * mit))
+            }
+            GamePredictInterceptPos { projectile_speed } => {
+                let shooter = self.eval_vec3_input(src_id, "shooter", ctx);
+                let tgt = self.eval_vec3_input(src_id, "target_pos", ctx);
+                let vel = self.eval_vec3_input(src_id, "target_vel", ctx);
+                let dist = shooter.distance(tgt);
+                let t_hit = dist / projectile_speed.max(1.0);
+                let aim = tgt + vel * t_hit;
+                Some(json!([aim.x, aim.y, aim.z]))
+            }
+            GameHasGameplayTag { entity_name, tag } => {
+                let e_in = self.eval_string_input(src_id, "entity", ctx);
+                let name = if e_in.is_empty() { entity_name.as_str() } else { e_in.as_str() };
+                let has = ctx
+                    .world
+                    .read()
+                    .find_by_name(name)
+                    .is_some_and(|e| e.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)));
+                Some(json!(has))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn exec_rust_impure_node(
+        &mut self,
+        id: NodeId,
+        kind: &BlueprintNodeKind,
+        dt: f32,
+        ctx: &EngineContext,
+        steps: &mut usize,
+    ) {
+        use BlueprintNodeKind::*;
+        match kind {
+            RustTryPropagate => {
+                let input = self.eval_data_input(id, "input", ctx);
+                if let Some(val) = input.as_ref().and_then(|v| v.get("Some").or_else(|| v.get("Ok"))).cloned() {
+                    self.variables.insert("__last_try".into(), val);
+                    self.exec_from_pin(id, "ok_out", dt, ctx, steps);
+                } else {
+                    self.exec_from_pin(id, "err_out", dt, ctx, steps);
+                }
+            }
+            RustMatchEnum { arm_a, arm_b, arm_c, .. } => {
+                let val = self.eval_data_input(id, "value", ctx);
+                let variant = val
+                    .as_ref()
+                    .and_then(|v| v.get("variant").and_then(|s| s.as_str()))
+                    .unwrap_or("");
+                let pin = if variant == arm_a {
+                    "arm_a"
+                } else if variant == arm_b {
+                    "arm_b"
+                } else if variant == arm_c {
+                    "arm_c"
+                } else {
+                    "default"
+                };
+                self.exec_from_pin(id, pin, dt, ctx, steps);
+            }
+            RustBorrowMut { var_name } => {
+                if let Some(new_val) = self.eval_data_input(id, "new_val", ctx) {
+                    self.variables.insert(var_name.clone(), new_val);
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustMoveValue { from_var, to_var } => {
+                if let Some(val) = self.variables.remove(from_var) {
+                    self.variables.insert(to_var.clone(), val);
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustCallTraitMethod { trait_name, method_name } => {
+                let target = self.eval_string_input(id, "target", ctx);
+                let arg = self.eval_data_input(id, "arg", ctx).unwrap_or(Value::Null);
+                ctx.hooks.do_action(
+                    &format!("bp.trait.{trait_name}.{method_name}"),
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "target": target, "arg": arg }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustForEach { array_var } => {
+                let items = self
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                for (idx, elem) in items.into_iter().take(64).enumerate() {
+                    self.variables.insert("__foreach_elem".into(), elem);
+                    self.variables.insert("__foreach_idx".into(), json!(idx as i64));
+                    self.exec_from_pin(id, "loop_body", dt, ctx, steps);
+                }
+                self.exec_from_pin(id, "completed", dt, ctx, steps);
+            }
+            RustVecPop { array_var } => {
+                if let Some(Value::Array(arr)) = self.variables.get_mut(array_var) {
+                    let _ = arr.pop();
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustVecRemove { array_var } => {
+                let idx = self.eval_data_input(id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
+                if let Some(Value::Array(arr)) = self.variables.get_mut(array_var) {
+                    if idx < arr.len() {
+                        arr.remove(idx);
+                    }
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustMapInsert { map_var } => {
+                let key = self.eval_string_input(id, "key", ctx);
+                let val = self.eval_data_input(id, "value", ctx).unwrap_or(Value::Null);
+                let entry = self.variables.entry(map_var.clone()).or_insert_with(|| json!({}));
+                if let Some(obj) = entry.as_object_mut() {
+                    obj.insert(key, val);
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            RustMapRemove { map_var } => {
+                let key = self.eval_string_input(id, "key", ctx);
+                if let Some(Value::Object(obj)) = self.variables.get_mut(map_var) {
+                    obj.remove(&key);
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetCameraFov { fov_deg } => {
+                ctx.hooks.do_action("camera.set_fov", &self.name, &json!({ "fov_deg": fov_deg }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlendToVirtualCamera { camera_name, blend_s } => {
+                ctx.hooks.do_action("camera.blend_to", &self.name, &json!({ "camera": camera_name, "blend_s": blend_s }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PlayCinematicSequence { sequence_name } => {
+                ctx.hooks.do_action("sequencer.play", &self.name, &json!({ "sequence": sequence_name }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetWeatherPreset { preset } => {
+                ctx.hooks.do_action("environment.set_weather", &self.name, &json!({ "preset": preset }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetTimeOfDay { hour } => {
+                ctx.hooks.do_action("environment.set_time", &self.name, &json!({ "hour": hour }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetSurfaceWetness { entity_name, wetness } => {
+                ctx.hooks.do_action("material.set_wetness", &self.name, &json!({ "entity": entity_name, "wetness": wetness }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PlaySpatialSound { cue_id } => {
+                let loc = self.eval_vec3_input(id, "location", ctx);
+                ctx.hooks.do_action("audio.play_3d", &self.name, &json!({ "cue": cue_id, "location": [loc.x, loc.y, loc.z] }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetAcousticPortal { portal_name, openness } => {
+                ctx.hooks.do_action("audio.set_portal", &self.name, &json!({ "portal": portal_name, "openness": openness }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TriggerFracture { entity_name, energy_j } => {
+                ctx.hooks.do_action("destruction.fracture", &self.name, &json!({ "entity": entity_name, "energy_j": energy_j }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetTimeDilation { scale } => {
+                ctx.hooks.do_action("engine.set_time_dilation", &self.name, &json!({ "scale": scale }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            // Pre-Rendered Backgrounds & Fixed Camera Hooks
+            SetPreRenderedMode { enabled } => {
+                let en = self.eval_data_input(id, "enabled", ctx).and_then(|v| v.as_bool()).unwrap_or(*enabled);
+                ctx.hooks.do_action("prerendered.set_mode", &self.name, &json!({ "enabled": en }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetPreRenderedPlate { plate_path, depth_mask_path } => {
+                let p_in = self.eval_string_input(id, "plate_path", ctx);
+                let d_in = self.eval_string_input(id, "depth_mask_path", ctx);
+                let plate = if p_in.is_empty() { plate_path.clone() } else { p_in };
+                let depth = if d_in.is_empty() { depth_mask_path.clone() } else { d_in };
+                ctx.hooks.do_action(
+                    "prerendered.set_plate",
+                    &self.name,
+                    &json!({ "plate_path": plate, "depth_mask_path": depth }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            AddFixedCameraZone { zone_id, plate_path, fov_deg } => {
+                let tmin = self.eval_vec3_input(id, "trigger_min", ctx);
+                let tmax = self.eval_vec3_input(id, "trigger_max", ctx);
+                let cpos = self.eval_vec3_input(id, "camera_pos", ctx);
+                let ctgt = self.eval_vec3_input(id, "camera_target", ctx);
+                ctx.hooks.do_action(
+                    "prerendered.add_zone",
+                    &self.name,
+                    &json!({
+                        "zone_id": zone_id,
+                        "plate_path": plate_path,
+                        "fov": fov_deg,
+                        "trigger_min": [tmin.x, tmin.y, tmin.z],
+                        "trigger_max": [tmax.x, tmax.y, tmax.z],
+                        "camera_pos": [cpos.x, cpos.y, cpos.z],
+                        "camera_target": [ctgt.x, ctgt.y, ctgt.z],
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetFixedCamera { fov_deg } => {
+                let cpos = self.eval_vec3_input(id, "camera_pos", ctx);
+                let ctgt = self.eval_vec3_input(id, "camera_target", ctx);
+                let fov = self
+                    .eval_data_input(id, "fov", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*fov_deg);
+                ctx.hooks.do_action(
+                    "prerendered.set_camera",
+                    &self.name,
+                    &json!({
+                        "camera_pos": [cpos.x, cpos.y, cpos.z],
+                        "camera_target": [ctgt.x, ctgt.y, ctgt.z],
+                        "fov": fov,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetShadowCatcherOpacity { opacity } => {
+                let op = self
+                    .eval_data_input(id, "opacity", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*opacity);
+                ctx.hooks.do_action("prerendered.set_shadow_opacity", &self.name, &json!({ "opacity": op }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetZoneLightFlicker { light_name, speed, amount } => {
+                let spd = self.eval_data_input(id, "speed", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*speed);
+                let amt = self.eval_data_input(id, "amount", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*amount);
+                ctx.hooks.do_action(
+                    "prerendered.set_light_flicker",
+                    &self.name,
+                    &json!({ "light": light_name, "speed": spd, "amount": amt }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TriggerCameraCut { zone_id, fade_s } => {
+                let z_in = self.eval_string_input(id, "zone_id", ctx);
+                let zid = if z_in.is_empty() { zone_id.clone() } else { z_in };
+                self.variables.insert("__active_camera_zone".into(), json!(zid));
+                ctx.hooks.do_action(
+                    "prerendered.trigger_cut",
+                    &self.name,
+                    &json!({ "zone_id": zid, "fade_s": fade_s }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            // Decoupled UE5 Blueprint Interface Message Dispatch!
+            SendInterfaceMessage {
+                interface_name,
+                function_name,
+                target_entity,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
+                let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let sval = self.eval_string_input(id, "string_val", ctx);
+                let vval = self.eval_vec3_input(id, "vec3_val", ctx);
+                let cls_name = ctx
+                    .world
+                    .read()
+                    .find_by_name(&target)
+                    .map(|e| e.class_name.clone())
+                    .unwrap_or_else(|| target.clone());
+                let implemented = ctx.classes.read().implements_interface(&cls_name, interface_name);
+                self.variables.insert("__last_bpi_handled".into(), json!(implemented));
+                if implemented {
+                    let hook = format!("bpi.{}.{}", interface_name, function_name);
+                    ctx.hooks.do_action(
+                        &hook,
+                        &self.name,
+                        &json!({
+                            "interface": interface_name,
+                            "function": function_name,
+                            "target": target,
+                            "target_class": cls_name,
+                            "sender": self.name,
+                            "float_val": fval,
+                            "string_val": sval,
+                            "vec3_val": [vval.x, vval.y, vval.z],
+                        }),
+                    );
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            CastToClass {
+                target_class,
+                target_entity,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
+                let cls_name = ctx
+                    .world
+                    .read()
+                    .find_by_name(&target)
+                    .map(|e| e.class_name.clone())
+                    .unwrap_or_else(|| target.clone());
+                let is_match = ctx.classes.read().is_a(&cls_name, target_class);
+                if is_match {
+                    self.exec_from_pin(id, "cast_ok", dt, ctx, steps);
+                } else {
+                    self.exec_from_pin(id, "cast_fail", dt, ctx, steps);
+                }
+            }
+            GameCooldownGate { cooldown_s } => {
+                let rem = self.cooldown_state.entry(id).or_insert(0.0);
+                *rem = (*rem - dt.max(0.0)).max(0.0);
+                if *rem <= 0.0001 {
+                    *rem = cooldown_s.max(0.05);
+                    self.exec_from_pin(id, "ready", dt, ctx, steps);
+                } else {
+                    self.exec_from_pin(id, "cooling", dt, ctx, steps);
+                }
+            }
+            _ => {}
+        }
+    }
+}

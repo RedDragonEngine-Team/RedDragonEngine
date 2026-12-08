@@ -305,6 +305,38 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     return vec2<f32>(direct_vis, macro_ao);
 }
 
+// Noise-free deterministic 5x5 (25-tap) Gaussian PCF shadow sampler for Pre-Rendered Shadow-Catcher floors.
+// Eliminates internal striping, shadow acne, and IGN stippling so 3D character shadows blend silky-smooth onto 2D plates!
+fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>) -> f32 {
+    let bias_pos = world_pos + normal * 0.012;
+    let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
+    let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
+    let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+    let depth = ndc.z;
+    if (uv01.x < 0.005 || uv01.x > 0.995 || uv01.y < 0.005 || uv01.y > 0.995 || depth <= 0.0 || depth >= 1.0) {
+        return 1.0;
+    }
+    let uv = uv01 * 0.5;
+    let slope_bias = max(0.0009 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.00035);
+    let ref_z = depth - slope_bias;
+    let texel = (1.0 / 2048.0) * 1.15;
+    var weights: array<f32, 5> = array<f32, 5>(1.0, 4.0, 6.0, 4.0, 1.0);
+    var sum = 0.0;
+    for (var dy: i32 = -2; dy <= 2; dy = dy + 1) {
+        let wy = weights[dy + 2];
+        for (var dx: i32 = -2; dx <= 2; dx = dx + 1) {
+            let w = wy * weights[dx + 2];
+            let suv = clamp(
+                uv + vec2<f32>(f32(dx) * texel, f32(dy) * texel),
+                vec2<f32>(0.001),
+                vec2<f32>(0.499),
+            );
+            sum = sum + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z) * w;
+        }
+    }
+    return sum / 256.0;
+}
+
 // Dynamic Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!
 fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f32>, slot: u32, clip_xy: vec2<f32>) -> f32 {
     let vp = scene.local_shadow_vp[slot];
@@ -356,6 +388,35 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
     let n_geom = normalize(in.world_normal);
+
+    // Resident Evil GameCube Dynamic Shadow-Catcher Material (`0.001 < base_color.a < 0.05`):
+    // Handled BEFORE the `alpha < 0.02` cutout discard so IEEE-754 vertex-color interpolation
+    // can NEVER randomly discard striped scanlines on the floor!
+    if (obj.base_color.a > 0.001 && obj.base_color.a < 0.05) {
+        let l = normalize(scene.sun_dir_int.xyz);
+        let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
+        let dir_shadow = (1.0 - smooth_dir_vis) * 0.72;
+        var char_contact = 1.0;
+        if (scene.character_contact_ao.w > 0.01 && n_geom.y > 0.45) {
+            let foot = scene.character_contact_ao.xyz;
+            let dy = foot.y - in.world_pos.y;
+            if (dy > -0.10 && dy < 2.2) {
+                let d_xz = length(in.world_pos.xz - foot.xz);
+                let h_fade = exp(-max(dy, 0.0) * 1.35);
+                let core_ao = 1.0 - 0.68 * exp(-(d_xz * d_xz) / (0.24 * 0.24)) * h_fade;
+                let soft_ao = 1.0 - 0.34 * exp(-(d_xz * d_xz) / (0.62 * 0.62)) * h_fade;
+                char_contact = mix(1.0, core_ao * soft_ao, scene.character_contact_ao.w);
+            }
+        }
+        let contact_shadow = (1.0 - char_contact) * 0.85;
+        let raw_s = clamp(max(dir_shadow, contact_shadow), 0.0, 1.0);
+        let shadow_alpha = smoothstep(0.02, 0.94, raw_s) * 0.74;
+        if (shadow_alpha < 0.004) {
+            discard;
+        }
+        return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
+    }
+
     let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
     let raw_albedo = obj.base_color.rgb * in.color.rgb * tex_sample.rgb;
     let alpha = clamp(obj.base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
@@ -580,6 +641,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
     let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
+    var local_shadow_acc: f32 = 0.0;
+    var local_weight_acc: f32 = 0.0;
     for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
         let lp = scene.point_pos_rad[i].xyz;
         let rad = max(scene.point_pos_rad[i].w, 0.1);
@@ -631,6 +694,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
                 }
+                let l_w = clamp(att * scene.point_col_int[i].w * 0.45, 0.0, 1.0);
+                local_shadow_acc = local_shadow_acc + (1.0 - local_vis) * l_w;
+                local_weight_acc = local_weight_acc + l_w;
 
                 let p_ndl = max(dot(n, ldir), 0.0);
                 let p_h = normalize(ldir + v);
@@ -670,6 +736,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     direct = direct * mix(1.0, char_contact, 0.72);
+
     let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
 
     // 7 = Ambient Occlusion Only Debug View
