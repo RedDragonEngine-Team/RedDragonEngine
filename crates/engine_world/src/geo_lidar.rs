@@ -17,6 +17,21 @@ pub struct GeoOrigin {
     pub lon: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeoCoordinateReferenceSystem {
+    Wgs84Epsg4326,
+    Etrs89Utm33nEpsg25833,
+}
+
+impl GeoCoordinateReferenceSystem {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Wgs84Epsg4326 => "WGS84 / EPSG:4326",
+            Self::Etrs89Utm33nEpsg25833 => "ETRS89 / UTM 33N / EPSG:25833",
+        }
+    }
+}
+
 impl GeoOrigin {
     /// Default Palermo, Italy municipal reference origin (Teatro Massimo / Quattro Canti area).
     pub fn palermo() -> Self {
@@ -31,17 +46,47 @@ impl GeoOrigin {
         crate::gis_fusion::GeoOriginMetric::new(self.lat, self.lon, 0.0)
             .wgs84_to_local_xz(lat, lon)
     }
+
+    pub fn coordinates_to_local_xz(
+        &self,
+        x: f64,
+        y: f64,
+        crs: GeoCoordinateReferenceSystem,
+    ) -> Option<[f32; 2]> {
+        let (lat, lon) = match crs {
+            GeoCoordinateReferenceSystem::Wgs84Epsg4326 => {
+                if !(-180.0..=180.0).contains(&x) || !(-90.0..=90.0).contains(&y) {
+                    return None;
+                }
+                (y, x)
+            }
+            GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833 => {
+                if !(100_000.0..=900_000.0).contains(&x) || !(0.0..=10_000_000.0).contains(&y) {
+                    return None;
+                }
+                crate::gis_fusion::utm_to_wgs84(x, y, 33, true)
+            }
+        };
+        if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+            return None;
+        }
+        let local = self.to_local_xz(lat, lon);
+        (local[0].is_finite() && local[1].is_finite()).then_some(local)
+    }
 }
 
-fn geojson_ring_to_local(ring: &[Value], origin: &GeoOrigin) -> Vec<[f32; 2]> {
+fn geojson_ring_to_local(
+    ring: &[Value],
+    origin: &GeoOrigin,
+    crs: GeoCoordinateReferenceSystem,
+) -> Vec<[f32; 2]> {
     let mut points: Vec<[f32; 2]> = ring
         .iter()
         .filter_map(|point| {
             let coordinates = point.as_array()?;
-            let lon = coordinates.first()?.as_f64()?;
-            let lat = coordinates.get(1)?.as_f64()?;
-            let local = origin.to_local_xz(lat, lon);
-            (local[0].is_finite() && local[1].is_finite()).then_some(local)
+            let x = coordinates.first()?.as_f64()?;
+            let y = coordinates.get(1)?.as_f64()?;
+            origin.coordinates_to_local_xz(x, y, crs)
         })
         .collect();
     if points.len() > 2 && points.first() == points.last() {
@@ -97,6 +142,22 @@ pub fn import_geojson_city(
     bevel_corners: f32,
     ctx: &EngineContext,
 ) -> anyhow::Result<Vec<String>> {
+    import_geojson_city_with_crs(
+        geojson_str,
+        origin,
+        bevel_corners,
+        GeoCoordinateReferenceSystem::Wgs84Epsg4326,
+        ctx,
+    )
+}
+
+pub fn import_geojson_city_with_crs(
+    geojson_str: &str,
+    origin: GeoOrigin,
+    bevel_corners: f32,
+    crs: GeoCoordinateReferenceSystem,
+    ctx: &EngineContext,
+) -> anyhow::Result<Vec<String>> {
     let root: Value = serde_json::from_str(geojson_str)?;
     let features = root
         .get("features")
@@ -139,7 +200,7 @@ pub fn import_geojson_city(
             for (part_idx, polygon) in polygons.into_iter().enumerate() {
                 let Some(rings) = polygon.as_array() else { continue; };
                 let Some(outer_coords) = rings.first().and_then(Value::as_array) else { continue; };
-                let mut outer = geojson_ring_to_local(outer_coords, &origin);
+                let mut outer = geojson_ring_to_local(outer_coords, &origin, crs);
                 if outer.len() < 3 {
                     continue;
                 }
@@ -147,7 +208,7 @@ pub fn import_geojson_city(
                     .iter()
                     .skip(1)
                     .filter_map(Value::as_array)
-                    .map(|ring| geojson_ring_to_local(ring, &origin))
+                    .map(|ring| geojson_ring_to_local(ring, &origin, crs))
                     .filter(|ring| ring.len() >= 3)
                     .collect();
                 // Beveling a boundary with holes can invalidate ring containment, so preserve
@@ -184,7 +245,8 @@ pub fn import_geojson_city(
                     .with_mesh(mesh_name, "rock")
                     .with_tag("geojson")
                     .with_tag("building")
-                    .with_component("geo_properties", props.clone());
+                    .with_component("geo_properties", props.clone())
+                    .with_component("source_crs", json!(crs.label()));
                 ctx.world.write().spawn(entity);
                 spawned.push(entity_name);
             }
@@ -218,7 +280,7 @@ pub fn import_geojson_city(
                 .clamp(1.0, 30.0) as f32;
             for (part_idx, line) in lines.into_iter().enumerate() {
                 let Some(coordinates) = line.as_array() else { continue; };
-                let points = geojson_ring_to_local(coordinates, &origin);
+                let points = geojson_ring_to_local(coordinates, &origin, crs);
                 if points.len() < 2 {
                     continue;
                 }
@@ -241,7 +303,8 @@ pub fn import_geojson_city(
                     .with_mesh(mesh_name, "asphalt")
                     .with_tag("geojson")
                     .with_tag("road")
-                    .with_component("geo_properties", props.clone());
+                    .with_component("geo_properties", props.clone())
+                    .with_component("source_crs", json!(crs.label()));
                 ctx.world.write().spawn(entity);
                 spawned.push(entity_name);
             }
@@ -258,11 +321,13 @@ pub fn import_geojson_city(
             };
             for (point_idx, point) in points.into_iter().enumerate() {
                 let Some(arr) = point.as_array() else { continue; };
-                if let (Some(lon), Some(lat)) = (
+                if let (Some(x_coord), Some(y_coord)) = (
                     arr.first().and_then(Value::as_f64),
                     arr.get(1).and_then(Value::as_f64),
                 ) {
-                    let [x, z] = origin.to_local_xz(lat, lon);
+                    let Some([x, z]) = origin.coordinates_to_local_xz(x_coord, y_coord, crs) else {
+                        continue;
+                    };
                     let entity_name = if multipoint {
                         format!("{}_{}", name, point_idx)
                     } else {
@@ -278,7 +343,8 @@ pub fn import_geojson_city(
                         .with_mesh("cube", "metal")
                         .with_tag("geojson")
                         .with_tag(kind)
-                        .with_component("geo_properties", props.clone());
+                        .with_component("geo_properties", props.clone())
+                        .with_component("source_crs", json!(crs.label()));
                     ctx.world.write().spawn(entity);
                     spawned.push(entity_name);
                 }
@@ -286,6 +352,12 @@ pub fn import_geojson_city(
         }
     }
 
+    if !features.is_empty() && spawned.is_empty() {
+        anyhow::bail!(
+            "GeoJSON produced no importable features using {}; verify its CRS and geometry types",
+            crs.label()
+        );
+    }
     ctx.logger.info("GeoImport", format!("Imported {} GeoJSON features", spawned.len()));
     Ok(spawned)
 }
@@ -558,6 +630,63 @@ mod tests {
         let (terrain, mesh) = import_lidar_xyz_to_terrain("MontePellegrino", lidar, 8).unwrap();
         assert_eq!(terrain.width_verts, 8);
         assert!(mesh.triangle_count() > 0);
+    }
+
+    #[test]
+    fn geojson_import_normalizes_palermo_wgs84_and_utm33_coordinates() {
+        let origin = GeoOrigin::palermo();
+        let (easting, northing) =
+            crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
+        let wgs84 = origin
+            .coordinates_to_local_xz(
+                origin.lon,
+                origin.lat,
+                GeoCoordinateReferenceSystem::Wgs84Epsg4326,
+            )
+            .unwrap();
+        let utm33 = origin
+            .coordinates_to_local_xz(
+                easting,
+                northing,
+                GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833,
+            )
+            .unwrap();
+        assert!(glam::Vec2::from_array(wgs84).distance(glam::Vec2::from_array(utm33)) < 0.02);
+        assert!(origin
+            .coordinates_to_local_xz(
+                origin.lon,
+                origin.lat,
+                GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833,
+            )
+            .is_none());
+
+        let ctx = EngineContext::new();
+        let document = json!({
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "properties": { "name": "CRS_Control_Point", "kind": "poi" },
+                "geometry": { "type": "Point", "coordinates": [easting, northing] }
+            }]
+        })
+        .to_string();
+        let spawned = import_geojson_city_with_crs(
+            &document,
+            origin,
+            0.0,
+            GeoCoordinateReferenceSystem::Etrs89Utm33nEpsg25833,
+            &ctx,
+        )
+        .unwrap();
+        assert_eq!(spawned, ["CRS_Control_Point"]);
+        let world = ctx.world.read();
+        let entity = world.find_by_name("CRS_Control_Point").unwrap();
+        assert!(entity.transform.position.x.abs() < 0.02);
+        assert!(entity.transform.position.z.abs() < 0.02);
+        assert_eq!(
+            entity.components["source_crs"].as_str(),
+            Some("ETRS89 / UTM 33N / EPSG:25833")
+        );
     }
 
     #[test]
