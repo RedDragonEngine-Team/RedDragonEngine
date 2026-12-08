@@ -6,6 +6,7 @@
 mod blueprint;
 mod icons;
 mod overlay;
+mod textures;
 
 pub use blueprint::{
     build_remake_inventory_widget_blueprint, make_remake_inventory_widget_graph,

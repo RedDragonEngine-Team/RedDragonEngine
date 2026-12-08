@@ -138,25 +138,42 @@ pub(super) fn draw_remake_ecg_monitor(painter: &egui::Painter, rect: Rect, statu
 
 
 pub(super) fn draw_metallic_roller(painter: &egui::Painter, rect: Rect) {
-    // 4-band brushed tarnished-bronze & gunmetal cylinder gradient
+    draw_metallic_roller_animated(painter, rect, 0.0);
+}
+
+/// Animated Resident Evil Remake brushed-steel & antique-brass typewriter platen roller
+/// with scrolling machined ridges and specular chrome band that visibly spins on navigation!
+pub(super) fn draw_metallic_roller_animated(painter: &egui::Painter, rect: Rect, spin_phase: f32) {
+    // 5-band cylindrical brushed steel & gunmetal shading
+    let shift = (spin_phase.sin() * 0.08).clamp(-0.08, 0.08);
     let bands = [
-        (0.00, 0.25, Color32::from_rgb(64, 52, 40)),
-        (0.25, 0.50, Color32::from_rgb(154, 128, 88)),
-        (0.50, 0.78, Color32::from_rgb(84, 68, 48)),
-        (0.78, 1.00, Color32::from_rgb(28, 22, 18)),
+        (0.00, (0.20 + shift).clamp(0.08, 0.30), Color32::from_rgb(56, 52, 48)),
+        ((0.20 + shift).clamp(0.08, 0.30), (0.44 + shift).clamp(0.28, 0.56), Color32::from_rgb(186, 182, 174)),
+        ((0.44 + shift).clamp(0.28, 0.56), 0.72, Color32::from_rgb(92, 86, 80)),
+        (0.72, 1.00, Color32::from_rgb(24, 22, 20)),
     ];
     for (a, b, col) in bands {
         let r = Rect::from_min_max(
-            Pos2::new(rect.left() + 8.0, rect.top() + rect.height() * a),
-            Pos2::new(rect.right() - 8.0, rect.top() + rect.height() * b),
+            Pos2::new(rect.left() + 10.0, rect.top() + rect.height() * a),
+            Pos2::new(rect.right() - 10.0, rect.top() + rect.height() * b),
         );
         painter.rect_filled(r, 0.0, col);
     }
-    // End-cap antique bronze brackets
-    for x in [rect.left(), rect.right() - 10.0] {
-        let cap = Rect::from_min_size(Pos2::new(x, rect.top() - 2.0), Vec2::new(10.0, rect.height() + 4.0));
-        painter.rect_filled(cap, 2.0, Color32::from_rgb(138, 112, 74));
-        painter.rect_stroke(cap, 2.0, sk(1.0, Color32::from_rgb(44, 34, 24)));
+    // Scrolling horizontal machined roller grooves (gives convincing physical rotation!)
+    for g in 0..4 {
+        let u = ((g as f32 * 0.25) + spin_phase * 0.12).rem_euclid(1.0);
+        let gy = rect.top() + u * rect.height();
+        let alpha = ((u * std::f32::consts::PI).sin() * 75.0) as u8;
+        painter.line_segment(
+            [Pos2::new(rect.left() + 12.0, gy), Pos2::new(rect.right() - 12.0, gy)],
+            sk(1.0, Color32::from_rgba_unmultiplied(16, 14, 12, alpha)),
+        );
+    }
+    // Antique brass end-cap collars + mechanical hinge pins
+    for x in [rect.left(), rect.right() - 11.0] {
+        let cap = Rect::from_min_size(Pos2::new(x, rect.top() - 2.0), Vec2::new(11.0, rect.height() + 4.0));
+        painter.rect_filled(cap, 2.0, Color32::from_rgb(164, 134, 92));
+        painter.rect_stroke(cap, 2.0, sk(1.1, Color32::from_rgb(48, 36, 24)));
     }
 }
 

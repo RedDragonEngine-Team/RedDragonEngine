@@ -1,16 +1,71 @@
 //! Live PIE Resident Evil Remake Inventory Overlay (Arrow-Key Navigation, Pop-Up Menu, Files & Map).
 
-use super::icons::{draw_gothic_corner_ornaments, draw_metallic_roller, draw_remake_ecg_monitor, draw_remake_item_icon, sk};
+use super::icons::{
+    draw_gothic_corner_ornaments, draw_metallic_roller_animated, draw_remake_ecg_monitor,
+    draw_remake_item_icon, sk,
+};
+use super::textures;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Vec2};
 use glam::Vec3;
 use plugin_survival_horror::{
     HealthStatus, RemakeFocusZone, RemakeInventory, RemakeInventoryAction, RemakeItemKind,
     RemakeNavKey, RemakeTab,
 };
+use std::path::Path;
+
+#[derive(Clone, Copy)]
+struct InvAnimState {
+    open_t: f32,
+    roller_phase: f32,
+    roller_vel: f32,
+    cursor_rect: Option<Rect>,
+    last_slot: usize,
+    sheen_phase: f32,
+    last_seen_time: f64,
+}
+
+impl Default for InvAnimState {
+    fn default() -> Self {
+        Self {
+            open_t: 0.0,
+            roller_phase: 0.0,
+            roller_vel: 8.0,
+            cursor_rect: None,
+            last_slot: 0,
+            sheen_phase: 0.0,
+            last_seen_time: -10.0,
+        }
+    }
+}
+
+fn draw_item_sprite_or_vector(
+    painter: &egui::Painter,
+    rect: Rect,
+    kind: RemakeItemKind,
+    tex_cache: &textures::RemakeInvTexCache,
+    tint: Color32,
+) {
+    if let Some(key) = textures::item_texture_key(kind) {
+        if let Some(tex) = tex_cache.items.get(key) {
+            let side = rect.width().min(rect.height());
+            let sq = Rect::from_center_size(rect.center(), Vec2::splat(side));
+            painter.image(
+                tex.id(),
+                sq,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                tint,
+            );
+            return;
+        }
+    }
+    draw_remake_item_icon(painter, rect, kind);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_remake_inventory_overlay(
     ui: &mut egui::Ui,
     vp_rect: Rect,
+    content_dir: &Path,
     inv: &mut RemakeInventory,
     player_hp: f32,
     player_pos: Vec3,
@@ -21,6 +76,27 @@ pub fn draw_remake_inventory_overlay(
     let mut action = RemakeInventoryAction::None;
     let mut play_sfx = false;
     inv.tick_typewriter(dt);
+    ui.ctx().request_repaint();
+
+    // Load project-local photorealistic NanoBanana textures (if present)
+    let tex_cache = textures::get_or_load_textures(ui.ctx(), content_dir);
+
+    // Per-inventory dynamic animation state (smooth open, spring cursor glide, spinning roller, sheen)
+    let anim_id = egui::Id::new("re_remake_inv_anim_state_v1");
+    let now_s = ui.input(|i| i.time);
+    let mut anim: InvAnimState = ui.ctx().data(|d| d.get_temp(anim_id).unwrap_or_default());
+    if now_s - anim.last_seen_time > 0.25 {
+        // Freshly opened! Trigger smooth shutter-open & roller spin
+        anim.open_t = 0.0;
+        anim.roller_vel = 11.0;
+        anim.cursor_rect = None;
+    }
+    anim.last_seen_time = now_s;
+    let dt_c = dt.clamp(0.001, 0.05);
+    anim.open_t = (anim.open_t + dt_c * 4.5).min(1.0);
+    anim.sheen_phase = (anim.sheen_phase + dt_c * 0.65) % 1.0;
+    anim.roller_phase += anim.roller_vel * dt_c;
+    anim.roller_vel *= (-4.8 * dt_c).exp();
 
     // 0. Live Keyboard Arrow Navigation (`↑ ↓ ← →` + `Enter / Space` + `Backspace`)
     let nav_key = ui.input(|i| {
@@ -57,24 +133,40 @@ pub fn draw_remake_inventory_overlay(
     };
     inv.ecg_phase = (inv.ecg_phase + dt * bpm_speed) % 1000.0;
 
+    let open_ease = 1.0 - (1.0 - anim.open_t).powi(3);
     let painter = ui.painter_at(vp_rect);
     // Deep gothic obsidian-crimson atmospheric backdrop dimming the 3D scene behind the inventory
-    painter.rect_filled(vp_rect, 0.0, Color32::from_rgba_unmultiplied(6, 4, 7, 228));
+    painter.rect_filled(
+        vp_rect,
+        0.0,
+        Color32::from_rgba_unmultiplied(4, 3, 5, (232.0 * open_ease) as u8),
+    );
 
-    // Centered Gothic Relic / Antique Case chassis
-    let w = (vp_rect.width() * 0.86).clamp(640.0, 920.0);
-    let h = (vp_rect.height() * 0.88).clamp(440.0, 620.0);
+    // Centered Gothic Relic / Mechanical REmake Case chassis with smooth scale-in on open
+    let scale_in = 0.94 + 0.06 * open_ease;
+    let w = (vp_rect.width() * 0.86).clamp(640.0, 920.0) * scale_in;
+    let h = (vp_rect.height() * 0.88).clamp(440.0, 620.0) * scale_in;
     let frame_rect = Rect::from_center_size(vp_rect.center(), Vec2::new(w, h));
 
     // Drop shadow behind antique iron/bronze case
-    painter.rect_filled(frame_rect.expand(6.0), 6.0, Color32::from_rgba_unmultiplied(0, 0, 0, 145));
-    // Deep obsidian-velvet chassis with subtle vertical depth bands
-    painter.rect_filled(frame_rect, 4.0, Color32::from_rgb(12, 10, 12));
-    painter.rect_filled(
-        Rect::from_min_size(frame_rect.min, Vec2::new(frame_rect.width(), frame_rect.height() * 0.35)),
-        4.0,
-        Color32::from_rgba_unmultiplied(44, 16, 20, 28),
-    );
+    painter.rect_filled(frame_rect.expand(6.0), 6.0, Color32::from_rgba_unmultiplied(0, 0, 0, 155));
+    // Deep obsidian-velvet chassis
+    painter.rect_filled(frame_rect, 4.0, Color32::from_rgb(10, 9, 11));
+    // If photorealistic NanoBanana mechanical REmake frame PNG is present, composite it seamlessly!
+    if let Some(ref frame_tex) = tex_cache.frame {
+        painter.image(
+            frame_tex.id(),
+            frame_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::from_rgba_unmultiplied(238, 232, 224, (215.0 * open_ease) as u8),
+        );
+    } else {
+        painter.rect_filled(
+            Rect::from_min_size(frame_rect.min, Vec2::new(frame_rect.width(), frame_rect.height() * 0.35)),
+            4.0,
+            Color32::from_rgba_unmultiplied(44, 16, 20, 28),
+        );
+    }
     // Outer tarnished antique bronze & blackened iron double bezel
     painter.rect_stroke(frame_rect, 4.0, sk(2.4, Color32::from_rgb(146, 118, 76)));
     painter.rect_stroke(frame_rect.shrink(3.5), 3.0, sk(1.1, Color32::from_rgb(68, 42, 40)));
@@ -225,9 +317,9 @@ pub fn draw_remake_inventory_overlay(
         }
     }
 
-    // ─── 3. ICONIC HORIZONTAL BRUSHED-CHROME ROLLER BAR ───
+    // ─── 3. ICONIC ANIMATED HORIZONTAL BRUSHED-STEEL MECHANICAL ROLLER BAR ───
     let roller_rect = Rect::from_min_size(Pos2::new(left_x, left_upper.bottom() + 4.0), Vec2::new(left_w, roller_h - 4.0));
-    draw_metallic_roller(&painter, roller_rect);
+    draw_metallic_roller_animated(&painter, roller_rect, anim.roller_phase);
 
     // ─── 4. BOTTOM-LEFT GOTHIC PARCHMENT & IRON DESCRIPTION PLAQUE ───
     let desc_rect = Rect::from_min_size(Pos2::new(left_x, lower_y), Vec2::new(left_w, lower_h));
@@ -314,16 +406,41 @@ pub fn draw_remake_inventory_overlay(
 
         let border = if is_valid_combine_target {
             sk(2.2, Color32::from_rgb(92, 226, 130))
-        } else if is_selected {
-            // Iconic REmake warm cream-gold selection frame
-            sk(2.2, Color32::from_rgb(218, 206, 158))
         } else {
-            sk(1.0, Color32::from_rgb(48, 52, 58))
+            sk(1.0, Color32::from_rgb(56, 48, 42))
         };
         painter.rect_stroke(cell, 1.5, border);
 
+        if is_selected {
+            let cur = anim.cursor_rect.unwrap_or(cell);
+            let k = 1.0 - (-18.0 * dt_c).exp();
+            let lerped = Rect::from_min_max(
+                cur.min.lerp(cell.min, k),
+                cur.max.lerp(cell.max, k),
+            );
+            anim.cursor_rect = Some(lerped);
+        }
+
         if let Some(item) = &inv.slots[i] {
-            draw_remake_item_icon(&painter, cell.shrink(8.0), item.kind);
+            let breathe = if is_selected {
+                1.0 + 0.055 * (now_s as f32 * 3.4).sin()
+            } else if resp.hovered() {
+                1.04
+            } else {
+                1.0
+            };
+            let base_inner = cell.shrink(6.0);
+            let icon_r = Rect::from_center_size(base_inner.center(), base_inner.size() * breathe);
+            draw_item_sprite_or_vector(&painter, icon_r, item.kind, &tex_cache, Color32::WHITE);
+
+            // Subtle sweeping diagonal metallic sheen across the selected item slot
+            if is_selected {
+                let sx = cell.left() + anim.sheen_phase * (cell.width() + 28.0) - 14.0;
+                painter.line_segment(
+                    [Pos2::new(sx, cell.top() + 3.0), Pos2::new(sx - 18.0, cell.bottom() - 3.0)],
+                    sk(6.0, Color32::from_rgba_unmultiplied(255, 244, 214, 18)),
+                );
+            }
             if item.kind.shows_quantity() {
                 painter.text(
                     Pos2::new(cell.left() + 7.0, cell.bottom() - 5.0),
@@ -354,6 +471,7 @@ pub fn draw_remake_inventory_overlay(
 
         if resp.clicked() {
             play_sfx = true;
+            anim.roller_vel = 10.5;
             if let Some(src) = inv.combine_source {
                 let comb_act = inv.combine_slots(src, i);
                 let msg = inv.status_message.clone();
@@ -375,6 +493,30 @@ pub fn draw_remake_inventory_overlay(
             }
         }
     }
+
+    // Draw smooth spring-gliding Resident Evil Remake golden L-bracket selection cursor on top of the 2x4 grid!
+    if let Some(cr) = anim.cursor_rect {
+        let pulse = 0.85 + 0.15 * (now_s as f32 * 5.2).sin();
+        let gold = Color32::from_rgba_unmultiplied(238, 214, 152, (245.0 * pulse) as u8);
+        let arm = 12.0_f32;
+        for (pt, dx, dy) in [
+            (cr.left_top(), Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)),
+            (cr.right_top(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, 1.0)),
+            (cr.left_bottom(), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0)),
+            (cr.right_bottom(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)),
+        ] {
+            painter.line_segment([pt, pt + dx * arm], sk(2.6, gold));
+            painter.line_segment([pt, pt + dy * arm], sk(2.6, gold));
+        }
+        painter.rect_stroke(cr, 1.5, sk(1.0, Color32::from_rgba_unmultiplied(216, 188, 128, 115)));
+    }
+
+    // Trigger roller spin whenever selected slot changed via keyboard arrows!
+    if anim.last_slot != inv.selected_slot {
+        anim.last_slot = inv.selected_slot;
+        anim.roller_vel = 8.5;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(anim_id, anim));
 
     // ─── 6. BOTTOM-RIGHT EQUIPPED WEAPON BOX (`Arma`) ───
     let weap_rect = Rect::from_min_size(Pos2::new(right_x, lower_y), Vec2::new(right_col_w, lower_h));

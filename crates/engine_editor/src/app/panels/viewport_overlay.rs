@@ -398,9 +398,11 @@ impl EditorApp {
                                     .collect()
                             };
                             let dt_ui = ui_ctx.input(|i| i.unstable_dt).clamp(0.001, 0.05);
+                            let content_dir = self.current_project.content_dir();
                             let (inv_action, play_tick_sfx) = crate::app::remake_inventory_ui::draw_remake_inventory_overlay(
                                 ui,
                                 vp_rect,
+                                &content_dir,
                                 &mut self.remake_inventory,
                                 self.player_hp,
                                 self.player_ctrl.position,
