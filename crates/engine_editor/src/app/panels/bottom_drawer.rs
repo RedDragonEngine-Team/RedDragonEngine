@@ -150,13 +150,16 @@ impl EditorApp {
                             let avail_h = ui.available_height().max(90.0);
                             ui.horizontal(|ui| {
                                 ui.allocate_ui(egui::vec2(200.0, avail_h), |ui| {
-                                    let tree_rect = ui.available_rect_before_wrap();
-                                    let tree_bg_resp = ui.interact(
-                                        tree_rect,
-                                        ui.id().with("cb_tree_bg_context"),
-                                        egui::Sense::click(),
-                                    );
                                     egui::ScrollArea::vertical().id_salt("cb_tree").auto_shrink([false, false]).show(ui, |ui| {
+                                        let tree_bg_rect = egui::Rect::from_min_size(
+                                            ui.cursor().min,
+                                            egui::vec2(ui.available_width().max(180.0), avail_h.max(120.0)),
+                                        );
+                                        let tree_bg_resp = ui.interact(
+                                            tree_bg_rect,
+                                            ui.id().with("cb_tree_inner_bg_ctx"),
+                                            egui::Sense::click(),
+                                        );
                                         egui::CollapsingHeader::new("Favorites").default_open(true).show(ui, |ui| {
                                             let favs = self.current_project.favorite_folders.clone();
                                             if favs.is_empty() {
@@ -184,9 +187,9 @@ impl EditorApp {
                                                 });
                                             });
                                         });
-                                    });
-                                    tree_bg_resp.context_menu(|ui| {
-                                        self.draw_ue5_content_context_menu(ui);
+                                        tree_bg_resp.context_menu(|ui| {
+                                            self.draw_ue5_content_context_menu(ui);
+                                        });
                                     });
                                 });
                                 ui.separator();
@@ -254,18 +257,22 @@ impl EditorApp {
                                         });
                                     }
                                     ui.add_space(4.0);
-                                    // Reserve background click/right-click hit zone BEFORE ScrollArea so asset tiles stay on top,
-                                    // while right-clicking ANYWHERE in the Content Browser empty space opens the UE5 Context Menu!
-                                    let cb_grid_rect = ui.available_rect_before_wrap();
-                                    let cb_bg_resp = ui.interact(
-                                        cb_grid_rect,
-                                        ui.id().with("cb_empty_context"),
-                                        egui::Sense::click(),
-                                    );
+                                    let cb_min_h = (avail_h - 44.0).max(140.0);
                                     egui::ScrollArea::vertical()
                                         .id_salt("cb_grid")
                                         .auto_shrink([false, false])
                                         .show(ui, |ui| {
+                                        // Place background click/right-click hit zone INSIDE the ScrollArea (above ScrollArea's own drag layer,
+                                        // below all asset tiles) so right-clicking empty space in ANY folder reliably opens the UE5 Context Menu!
+                                        let cb_inner_bg_rect = egui::Rect::from_min_size(
+                                            ui.cursor().min,
+                                            egui::vec2(ui.available_width().max(260.0), cb_min_h),
+                                        );
+                                        let cb_bg_resp = ui.interact(
+                                            cb_inner_bg_rect,
+                                            ui.id().with("cb_inner_bg_context"),
+                                            egui::Sense::click(),
+                                        );
                                         let q = self.content_search.to_lowercase();
                                         match self.selected_folder.as_str() {
                                             "Blueprints" => {
@@ -295,6 +302,7 @@ impl EditorApp {
                                                         }
                                                     }
                                                 }
+                                                let mut del_bp: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (name, subtitle, badge, accent_col, placeable) in &bp_items {
                                                         if !q.is_empty() && !name.to_lowercase().contains(&q) { continue; }
@@ -355,9 +363,31 @@ impl EditorApp {
                                                                 self.class_picker.open_with_parent(name, count);
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Blueprint").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_bp = Some(name.clone());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
                                                 });
+                                                if let Some(dname) = del_bp {
+                                                    self.blueprints.write().graphs.remove(&dname);
+                                                    {
+                                                        let mut reg = self.ctx.classes.write();
+                                                        reg.classes.remove(&dname);
+                                                        reg.interfaces.remove(&dname);
+                                                    }
+                                                    self.close_editor_tab(&crate::app::editor_tabs::EditorTab::Blueprint(dname.clone()));
+                                                    let _ = std::fs::remove_file(self.current_project.content_dir().join("Blueprints").join(format!("{}.json", dname)));
+                                                    if self.selected_asset_name.as_deref() == Some(dname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Blueprint '{}'", dname));
+                                                }
                                                 ui.small("Double-click any Blueprint to open Blueprint Editor | Right-click to Spawn or Create Child Class | Use '+ Add' to create new Blueprints.");
                                             }
                                             "Meshes" => {
@@ -368,6 +398,7 @@ impl EditorApp {
                                                     .iter()
                                                     .map(|(k, m)| (k.clone(), m.triangle_count()))
                                                     .collect();
+                                                let mut del_mesh: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (mn, tris) in meshes {
                                                         if !q.is_empty() && !mn.to_lowercase().contains(&q) { continue; }
@@ -404,9 +435,29 @@ impl EditorApp {
                                                                 self.spawn_actor(&mn, &mn, "metal", Vec3::new(0.0, 1.5, 2.0), "StaticMeshActor");
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Mesh").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_mesh = Some(mn.clone());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
                                                 });
+                                                if let Some(dm) = del_mesh {
+                                                    self.ctx.meshes.write().remove(&dm);
+                                                    self.close_editor_tab(&crate::app::editor_tabs::EditorTab::StaticMeshEditor(dm.clone()));
+                                                    let mesh_dir = self.current_project.content_dir().join("Meshes");
+                                                    for ext in ["glb", "gltf", "fbx", "obj"] {
+                                                        let _ = std::fs::remove_file(mesh_dir.join(format!("{}.{}", dm, ext)));
+                                                    }
+                                                    if self.selected_asset_name.as_deref() == Some(dm.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminata Mesh '{}'", dm));
+                                                }
                                                 ui.small("Double-click any 3D Mesh to open Static Mesh Editor (Collisions/Sockets/Nanite) | Drag into Viewport to spawn.");
                                             }
                                             "Materials" => {
@@ -418,6 +469,7 @@ impl EditorApp {
                                                     .into_iter()
                                                     .map(|m| (m.name.clone(), m.base_color, format!("{:?}", m.physical.surface_type)))
                                                     .collect();
+                                                let mut del_mat: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (mname, col, surf) in mats {
                                                         if !q.is_empty() && !mname.to_lowercase().contains(&q) { continue; }
@@ -451,12 +503,37 @@ impl EditorApp {
                                                             self.mat_editor_state.active_material = mname.clone();
                                                             self.show_material_editor = true;
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("🎨 Open Material Editor").clicked() {
+                                                                self.mat_editor_state.active_material = mname.clone();
+                                                                self.show_material_editor = true;
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Material").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_mat = Some(mname.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
+                                                if let Some(dmat) = del_mat {
+                                                    self.ctx.materials.write().remove(&dmat);
+                                                    let _ = std::fs::remove_file(self.current_project.content_dir().join("Materials").join(format!("{}.json", dmat)));
+                                                    if self.selected_asset_name.as_deref() == Some(dmat.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Material '{}'", dmat));
+                                                }
                                                 ui.small("Click any PBR/Physical Material sphere to apply it to the selected Actor.");
                                             }
                                             "Audio" => {
                                                 let mut open_ms_patch: Option<(String, Option<PhysicalSurfaceType>)> = None;
+                                                let mut del_audio_patch: Option<String> = None;
+                                                let mut del_audio_file: Option<(String, std::path::PathBuf)> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     // 1. Built-in MetaSound Surface Impact assets
                                                     for (aname, st) in [
@@ -494,6 +571,14 @@ impl EditorApp {
                                                                 self.audio_mixer.play_surface_impact(st);
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Audio Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_audio_patch = Some(aname.to_string());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
 
@@ -527,6 +612,14 @@ impl EditorApp {
                                                         resp.context_menu(|ui| {
                                                             if ui.button("🎵 Open in MetaSound Editor").clicked() {
                                                                 open_ms_patch = Some((pname.clone(), None));
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete MetaSound Patch").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_audio_patch = Some(pname.clone());
                                                                 ui.close_menu();
                                                             }
                                                         });
@@ -564,10 +657,40 @@ impl EditorApp {
                                                                     open_ms_patch = Some((fname.clone(), None));
                                                                     ui.close_menu();
                                                                 }
+                                                                ui.separator();
+                                                                if ui
+                                                                    .button(egui::RichText::new("🗑 Delete Audio File").color(Color32::from_rgb(235, 92, 92)))
+                                                                    .clicked()
+                                                                {
+                                                                    del_audio_file = Some((fname.clone(), path.clone()));
+                                                                    ui.close_menu();
+                                                                }
                                                             });
                                                         }
                                                     }
                                                 });
+                                                if let Some(dp) = del_audio_patch {
+                                                    self.metasound_state.graph.patches.retain(|p| p.name != dp);
+                                                    if !self.metasound_state.graph.patches.is_empty() {
+                                                        self.metasound_state.graph.active_idx = self
+                                                            .metasound_state
+                                                            .graph
+                                                            .active_idx
+                                                            .min(self.metasound_state.graph.patches.len() - 1);
+                                                    }
+                                                    let _ = std::fs::remove_file(std::path::PathBuf::from("assets/audio").join(format!("{}.metasound.json", dp)));
+                                                    if self.selected_asset_name.as_deref() == Some(dp.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Audio '{}'", dp));
+                                                }
+                                                if let Some((fname, fpath)) = del_audio_file {
+                                                    let _ = std::fs::remove_file(&fpath);
+                                                    if self.selected_asset_name.as_deref() == Some(fname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato file audio '{}'", fname));
+                                                }
 
                                                 if let Some((pname, surf_opt)) = open_ms_patch {
                                                     if let Some(idx) = self
@@ -632,6 +755,25 @@ impl EditorApp {
                                                             });
                                                             self.ctx.logger.info("Niagara", format!("Spawned VFX '{}'", vfx_name));
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("✨ Spawn in Level").clicked() {
+                                                                self.niagara.add_emitter(ParticleEmitterConfig {
+                                                                    name: format!("{}_{}", vfx_name, self.niagara.emitters.len()),
+                                                                    position: Vec3::new(1.5, 1.0, 1.5),
+                                                                    ..Default::default()
+                                                                });
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Remove Active Emitters").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                self.niagara.emitters.retain(|e| !e.0.name.starts_with(vfx_name));
+                                                                self.show_toast(format!("🗑 Rimossi emitter '{}'", vfx_name));
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
                                                 ui.small("Double-click any Niagara System asset to spawn it in the Level.");
@@ -742,6 +884,30 @@ impl EditorApp {
                                                                     self.show_toast(format!("✓ Caricato livello '{}'", lname));
                                                                 }
                                                             }
+                                                            resp.context_menu(|ui| {
+                                                                if ui.button("📂 Open Level").clicked() {
+                                                                    if let Ok(loaded) = World::load_from_file(&lpath) {
+                                                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                        *self.ctx.world.write() = loaded;
+                                                                        self.selected_entity = None;
+                                                                        self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+                                                                        self.show_toast(format!("✓ Caricato livello '{}'", lname));
+                                                                    }
+                                                                    ui.close_menu();
+                                                                }
+                                                                ui.separator();
+                                                                if ui
+                                                                    .button(egui::RichText::new("🗑 Delete Level").color(Color32::from_rgb(235, 92, 92)))
+                                                                    .clicked()
+                                                                {
+                                                                    let _ = std::fs::remove_file(&lpath);
+                                                                    if self.selected_asset_name.as_deref() == Some(lname.as_str()) {
+                                                                        self.selected_asset_name = None;
+                                                                    }
+                                                                    self.show_toast(format!("🗑 Eliminato livello '{}'", lname));
+                                                                    ui.close_menu();
+                                                                }
+                                                            });
                                                         }
                                                     }
                                                 });
@@ -767,87 +933,7 @@ impl EditorApp {
                                                         "sponza" => {
                                                             self.apply_project_template(pname, crate::project_browser::ProjectTemplate::BenchmarkSponza, false);
                                                         }
-                                                        _ if self.selected_folder != "All Content" => {
-                                                // Inside ANY custom folder (AI, Animations, Data, custom user folders...):
-                                                // show real files inside `Content/<selected_folder>/`!
-                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
-                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
-                                                if let Ok(entries) = std::fs::read_dir(&dir) {
-                                                    for entry in entries.flatten() {
-                                                        let p = entry.path();
-                                                        if p.is_file() {
-                                                            if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
-                                                                files.push((fname.to_string(), p));
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                files.sort_by(|a, b| a.0.cmp(&b.0));
-
-                                                if files.is_empty() {
-                                                    ui.small(format!(
-                                                        "Cartella 'Content/{}' vuota — Fai click destro qui per creare un nuovo Level o Asset.",
-                                                        self.selected_folder
-                                                    ));
-                                                } else {
-                                                    ui.horizontal_wrapped(|ui| {
-                                                        for (fname, fpath) in &files {
-                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) {
-                                                                continue;
-                                                            }
-                                                            let is_level = fname.ends_with(".scene.json");
-                                                            let display = if is_level {
-                                                                fname.trim_end_matches(".scene.json").to_string()
-                                                            } else {
-                                                                fname.trim_end_matches(".json").to_string()
-                                                            };
-                                                            let (sub, badge, col) = if is_level {
-                                                                ("Level Map", "MAP", theme::UE5_ASSET_MAP)
-                                                            } else {
-                                                                ("Data Asset", "DATA", Color32::from_rgb(86, 168, 214))
-                                                            };
-                                                            let resp = ue5_panels::draw_ue5_asset_tile(
-                                                                ui,
-                                                                &display,
-                                                                sub,
-                                                                badge,
-                                                                col,
-                                                                None,
-                                                                self.selected_asset_name.as_deref() == Some(display.as_str()),
-                                                            );
-                                                            if resp.clicked() {
-                                                                self.selected_asset_name = Some(display.clone());
-                                                            }
-                                                            if resp.double_clicked() && is_level {
-                                                                if let Ok(loaded) = World::load_from_file(fpath) {
-                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                                    *self.ctx.world.write() = loaded;
-                                                                    self.selected_entity = None;
-                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
-                                                                    self.show_toast(format!("✓ Caricato livello '{}'", display));
-                                                                }
-                                                            }
-                                                        }
-                                                    });
-                                                }
-                                                ui.add_space(4.0);
-                                                let mut del_folder: Option<String> = None;
-                                                ui.horizontal(|ui| {
-                                                    ui.small(format!("Folder: Content/{}", self.selected_folder));
-                                                    if ui.small_button("Rename").clicked() {
-                                                        self.renaming_folder = Some((self.selected_folder.clone(), self.selected_folder.clone()));
-                                                    }
-                                                    if ui.small_button("Delete").clicked() {
-                                                        del_folder = Some(self.selected_folder.clone());
-                                                    }
-                                                });
-                                                if let Some(df) = del_folder {
-                                                    let _ = self.current_project.delete_content_folder(&df);
-                                                    self.content_folders = self.current_project.list_content_folders();
-                                                    self.selected_folder = "All Content".into();
-                                                }
-                                            }
-                                            _ => {}
+                                                        _ => {}
                                                     }
                                                 }
                                             }
@@ -891,7 +977,11 @@ impl EditorApp {
                                                                 self.show_hud_overlay = true;
                                                                 ui.close_menu();
                                                             }
-                                                            if self.ui_widgets.len() > 1 && ui.button("Delete Widget").clicked() {
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Widget").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
                                                                 del_widget = Some(wname.clone());
                                                                 ui.close_menu();
                                                             }
@@ -917,6 +1007,7 @@ impl EditorApp {
                                                     .into_iter()
                                                     .map(|p| (p.name.clone(), p.category.clone()))
                                                     .collect();
+                                                let mut del_prefab: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (pname, cat) in prefab_names {
                                                         if !q.is_empty() && !pname.to_lowercase().contains(&q) { continue; }
@@ -945,12 +1036,39 @@ impl EditorApp {
                                                                 }
                                                             }
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("Spawn in Level").clicked() {
+                                                                if let Some(pf) = self.ctx.prefabs.read().prefabs.get(&pname).cloned() {
+                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                    let ids = pf.spawn_into(&mut self.ctx.world.write(), Vec3::new(0.0, 1.0, 2.5));
+                                                                    if let Some(&first) = ids.first() {
+                                                                        self.selected_entity = Some(first);
+                                                                    }
+                                                                }
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Prefab").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_prefab = Some(pname.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
+                                                if let Some(dpf) = del_prefab {
+                                                    self.ctx.prefabs.write().prefabs.remove(&dpf);
+                                                    if self.selected_asset_name.as_deref() == Some(dpf.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Prefab '{}'", dpf));
+                                                }
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
                                             }
                                             _ if self.selected_folder != "All Content" => {
-                                                // Inside ANY custom folder (AI, Animations, Data, custom user folders...):
+                                                // Inside ANY custom folder (AI, Animations, Data, Textures, custom user folders...):
                                                 // show real files inside `Content/<selected_folder>/`!
                                                 let dir = self.current_project.content_dir().join(&self.selected_folder);
                                                 let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
@@ -986,7 +1104,7 @@ impl EditorApp {
                                                             let (sub, badge, col) = if is_level {
                                                                 ("Level Map", "MAP", theme::UE5_ASSET_MAP)
                                                             } else {
-                                                                ("Data Asset", "DATA", Color32::from_rgb(86, 168, 214))
+                                                                ("Asset", "FILE", Color32::from_rgb(86, 168, 214))
                                                             };
                                                             let resp = ue5_panels::draw_ue5_asset_tile(
                                                                 ui,
@@ -1009,6 +1127,29 @@ impl EditorApp {
                                                                     self.show_toast(format!("✓ Caricato livello '{}'", display));
                                                                 }
                                                             }
+                                                            resp.context_menu(|ui| {
+                                                                if is_level && ui.button("📂 Open Level").clicked() {
+                                                                    if let Ok(loaded) = World::load_from_file(fpath) {
+                                                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                        *self.ctx.world.write() = loaded;
+                                                                        self.selected_entity = None;
+                                                                        self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+                                                                        self.show_toast(format!("✓ Caricato livello '{}'", display));
+                                                                    }
+                                                                    ui.close_menu();
+                                                                }
+                                                                if ui
+                                                                    .button(egui::RichText::new("🗑 Delete Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                    .clicked()
+                                                                {
+                                                                    let _ = std::fs::remove_file(fpath);
+                                                                    if self.selected_asset_name.as_deref() == Some(display.as_str()) {
+                                                                        self.selected_asset_name = None;
+                                                                    }
+                                                                    self.show_toast(format!("🗑 Eliminato asset '{}'", display));
+                                                                    ui.close_menu();
+                                                                }
+                                                            });
                                                         }
                                                     });
                                                 }
@@ -1146,9 +1287,13 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                    });
-                                    cb_bg_resp.context_menu(|ui| {
-                                        self.draw_ue5_content_context_menu(ui);
+                                        let rem = ui.available_size();
+                                        if rem.y > 2.0 {
+                                            ui.allocate_space(egui::vec2(rem.x.max(1.0), rem.y));
+                                        }
+                                        cb_bg_resp.context_menu(|ui| {
+                                            self.draw_ue5_content_context_menu(ui);
+                                        });
                                     });
                                 });
                             });
