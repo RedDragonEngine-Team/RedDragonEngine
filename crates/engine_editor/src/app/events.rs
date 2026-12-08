@@ -727,7 +727,26 @@ impl ApplicationHandler for EditorApp {
                     } else if self.pie_active {
                         let key_str = format!("{:?}", code);
                         let short_key = key_str.strip_prefix("Key").unwrap_or(&key_str);
-                        self.blueprints.write().dispatch_hook(&format!("Input:{}", short_key), &self.ctx);
+                        let hook = format!("Input:{}", short_key);
+                        let menu_open = self.horror_main_menu.is_open();
+                        let inv_open = self.show_hud_overlay
+                            && self.active_widget_name == "WBP_Inventory"
+                            && !menu_open
+                            && !self.horror_intro_cutscene.active;
+                        let mut bps = self.blueprints.write();
+                        let enabled_map = bps.enabled.clone();
+                        for (bp_name, graph) in &mut bps.graphs {
+                            if !*enabled_map.get(bp_name).unwrap_or(&true) {
+                                continue;
+                            }
+                            if (bp_name == "BP_MainMenuController" || bp_name == "WBP_MainMenu") && !menu_open {
+                                continue;
+                            }
+                            if (bp_name == "BP_REmakeInventoryController" || bp_name == "WBP_Inventory") && !inv_open {
+                                continue;
+                            }
+                            graph.execute_event(&hook, 0.016, &self.ctx);
+                        }
                     }
                     // Global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z Undo & Redo (works reliably even after clicking Details/DragValues!)
                     if !self.pie_active && ctrl_held {
