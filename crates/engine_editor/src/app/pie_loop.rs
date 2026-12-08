@@ -416,6 +416,18 @@ impl EditorApp {
                         handbrake: hbrk,
                         horn: self.keys_held.contains(&KeyCode::KeyH),
                     };
+                    if self.action_rpg.edge_trigger(12, v_input.horn) {
+                        let horn_patch = engine_audio::MetaSoundPatch::preset_surface_impact(
+                            engine_core::material::PhysicalSurfaceType::Metal,
+                        );
+                        let _ = self.audio_mixer.play_patch_pitched(
+                            &horn_patch,
+                            &std::collections::HashMap::new(),
+                            1.45,
+                            0.75,
+                            0.42,
+                        );
+                    }
                     let prev_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     engine_gameplay::vehicle::step_vehicle_physics(
                         &self.action_rpg.active_vehicle_spec,
@@ -578,12 +590,22 @@ impl EditorApp {
                                 push = requested_motion.with_y(0.0).normalize_or_zero();
                             }
                             let attacker_pos = prev_vpos + push * distance;
-                            let _ = self.zombie_enemies[idx].take_damage(
+                            let (_, died) = self.zombie_enemies[idx].take_damage(
                                 &self.ctx,
                                 damage,
                                 push * impact_speed_mps,
                                 attacker_pos,
                                 &mut self.combat_coordinator,
+                            );
+                            self.action_rpg.spawn_fct(
+                                character_pos + Vec3::Y * 1.9,
+                                if died { format!("KO -{:.0}!", damage) } else { format!("IMPATTO -{:.0}", damage) },
+                                if died {
+                                    crate::action_rpg_pie::CombatTextKind::Critical
+                                } else {
+                                    crate::action_rpg_pie::CombatTextKind::Heavy
+                                },
+                                if died { 1.25 } else { 1.05 },
                             );
                             self.camera.shake_intensity = self.camera.shake_intensity.max(
                                 (impact_speed_mps * 0.009).clamp(0.04, 0.18),
@@ -720,7 +742,26 @@ impl EditorApp {
                                 }
                             }
                         }
-                        if let Some(pid) = w.find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id) {
+                        // Live 3D Sport Steering Wheel Rotation (`VehicleSteeringWheel`) synchronized with `steer_angle`!
+                        let steer_wheel_ids = w.entities.values()
+                            .filter(|entity| entity.parent == Some(vid) && entity.tags.contains("VehicleSteeringWheel"))
+                            .map(|entity| entity.id)
+                            .collect::<Vec<_>>();
+                        let sw_rot = Quat::from_rotation_x(-0.32) * Quat::from_rotation_z(-wheel_steer * 2.35);
+                        for sw_id in steer_wheel_ids {
+                            if let Some(sw) = w.get_mut(sw_id) {
+                                sw.transform.rotation = sw_rot;
+                            }
+                        }
+                        let player_id = if self.action_rpg.player_entity_name.is_empty() {
+                            w.entities
+                                .values()
+                                .find(|entity| entity.tags.contains("Player"))
+                                .map(|entity| entity.id)
+                        } else {
+                            w.find_by_name(&self.action_rpg.player_entity_name).map(|entity| entity.id)
+                        };
+                        if let Some(pid) = player_id {
                             if let Some(pe) = w.get_mut(pid) {
                                 // Keep the character aligned to the selected vehicle's authored driver anchor.
                                 pe.transform.position = next_vpos + v_rot * driver_seat_local;
@@ -747,12 +788,60 @@ impl EditorApp {
                         ((self.action_rpg.vehicle_hud.speed_kmh / 28.0) as i8 + 1).clamp(1, 6)
                     };
 
+                    // Data-driven Vehicle Exhaust & Braking/Drift Tire Smoke VFX (§6.7, §27)
+                    self.action_rpg.vehicle_vfx_accum_s += dt;
+                    if self.action_rpg.vehicle_vfx_accum_s >= 0.14 {
+                        self.action_rpg.vehicle_vfx_accum_s = 0.0;
+                        let v_back = next_vpos - (v_rot * Vec3::Z) * 2.15 + Vec3::Y * 0.35;
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            &self.action_rpg.vfx_bindings.vehicle_exhaust_vfx,
+                            v_back,
+                            0.55,
+                            "VehicleExhaust",
+                            None,
+                        );
+                        let braking_or_drifting = (self.keys_held.contains(&KeyCode::Space)
+                            || self.action_rpg.active_vehicle_state.steer_angle.abs() > 0.32)
+                            && self.action_rpg.vehicle_hud.speed_kmh > 22.0;
+                        if braking_or_drifting {
+                            for side in [-0.78f32, 0.78] {
+                                let wheel_p = next_vpos - (v_rot * Vec3::Z) * 1.45 + (v_rot * Vec3::X) * side + Vec3::Y * 0.12;
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    &self.action_rpg.vfx_bindings.vehicle_drift_vfx,
+                                    wheel_p,
+                                    0.75,
+                                    "VehicleDriftSmoke",
+                                    None,
+                                );
+                            }
+                        }
+                    }
+
                     // Cycle the camera sockets authored by the selected vehicle prefab.
                     let camera_count = self.action_rpg.active_vehicle_cameras.len();
                     if camera_count > 0
                         && self.action_rpg.edge_trigger(11, self.keys_held.contains(&KeyCode::KeyV))
                     {
                         self.action_rpg.cycle_active_vehicle_camera();
+                        if let Some(cam) = self.action_rpg.active_vehicle_camera() {
+                            let label = match cam.id.as_str() {
+                                "DriverFirstPerson" | "DriverCockpit" => "Abitacolo Interno (1ª Persona Racing)",
+                                "CloseChase" | "DynamicChase" | "FarChase" => "Esterna Dinamica (Inseguimento)",
+                                "TopDownChase" => "Esterna Dall'Alto (Panoramica)",
+                                "HoodCam" => "Cofano Racing",
+                                "PassengerFirstPerson" | "PassengerCabinCenter" => "Interno Passeggero",
+                                "ReverseCam" => "Posteriore / Retromarcia",
+                                other => other,
+                            };
+                            self.action_rpg.notifications.push(
+                                "vehicle_cam_mode",
+                                engine_ui::contextual_ui::NotificationKind::Info,
+                                format!("Visuale Veicolo: {label}"),
+                                "Premi [V] per cambiare inquadratura",
+                                3,
+                                1.9,
+                            );
+                        }
                     }
                     let v_fwd = (v_rot * Vec3::Z).normalize_or_zero();
                     if let Some(socket) = self.action_rpg.active_vehicle_camera().cloned() {
@@ -949,6 +1038,13 @@ impl EditorApp {
                             self.action_rpg.active_prompt_entity,
                         ) {
                             match prompt.category.as_str() {
+                                "WeaponPickup" if self.action_rpg.combat_ctrl.active_node_id.is_some()
+                                    || self.action_rpg.melee.is_swinging() => {
+                                    self.action_rpg.notifications.push(
+                                        "pickup_attack_active", engine_ui::contextual_ui::NotificationKind::Info,
+                                        "Attacco in corso", "Attendi la fine dell'attacco per raccogliere un oggetto", 4, 1.8,
+                                    );
+                                }
                                 "WeaponPickup" => {
                                     let target_transform = self.ctx.world.read().get(target_eid).map(|e| e.transform);
                                     let can_pick_up = target_transform.is_some_and(|t| {
@@ -1069,6 +1165,14 @@ impl EditorApp {
                                         self.action_rpg.vehicle_contacted_characters.clear();
                                         self.action_rpg.vehicle_hud.gear = 1;
                                         driving_active = true;
+                                        // Hide carried weapon while seated inside a vehicle so it never clips through the cabin/wheel!
+                                        if self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
+                                            if let Some(gid) = self.action_rpg.guitar_entity_id {
+                                                if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                                                    ge.active = false;
+                                                }
+                                            }
+                                        }
                                         self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                                         self.action_rpg.notifications.push(
                                             "vehicle_enter",
@@ -1135,6 +1239,9 @@ impl EditorApp {
                     // Press [R] (dedicated slot 7!) to Sheathe / Draw Weapon in RightHand (§15)
                     if self.action_rpg.edge_trigger(7, self.keys_held.contains(&KeyCode::KeyR))
                         && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some()
+                        && self.action_rpg.combat_ctrl.life_state.can_act()
+                        && self.action_rpg.combat_ctrl.active_node_id.is_none()
+                        && !self.action_rpg.melee.is_swinging()
                     {
                         self.action_rpg.combat_ctrl.weapon_drawn_in_hand =
                             !self.action_rpg.combat_ctrl.weapon_drawn_in_hand;
@@ -1157,6 +1264,9 @@ impl EditorApp {
                     // Press [G] (dedicated slot 8!) to Drop Weapon persistently onto the 3D ground (§2.2)
                     if self.action_rpg.edge_trigger(8, self.keys_held.contains(&KeyCode::KeyG))
                         && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some()
+                        && self.action_rpg.combat_ctrl.life_state.can_act()
+                        && self.action_rpg.combat_ctrl.active_node_id.is_none()
+                        && !self.action_rpg.melee.is_swinging()
                     {
                         let dropped = self.action_rpg.combat_ctrl.weapon_in_inventory.take();
                         self.action_rpg.combat_ctrl.weapon_drawn_in_hand = false;
@@ -1189,7 +1299,9 @@ impl EditorApp {
             }
 
             if !driving_active {
-                let player_can_act = !self.action_rpg.enabled || self.action_rpg.combat_ctrl.life_state.can_act();
+                let player_can_act = !self.action_rpg.enabled
+                    || (self.action_rpg.combat_ctrl.life_state.can_act()
+                        && !self.action_rpg.protagonist_hit_reaction.blocks_movement());
                 self.sync_character_blueprint_to_controller();
                 let raw_fwd = if player_can_act {
                     (self.keys_held.contains(&KeyCode::KeyW) as i32
@@ -1235,7 +1347,9 @@ impl EditorApp {
                 self.sample_scene_floor_y(self.player_ctrl.position.x, self.player_ctrl.position.z);
 
             let prev_pos = self.player_ctrl.position;
-            let speed = self.player_ctrl.update(input, dt, &mut self.camera);
+            let trace_jump = std::env::var_os("RED_DRAGON_TRACE_JUMP").is_some()
+                && (input.jump || !self.player_ctrl.grounded);
+            self.player_ctrl.update(input, dt, &mut self.camera);
             if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
                 // Apply responsive Dodge Roll burst displacement (§8)
                 self.player_ctrl.position += self.action_rpg.combat_ctrl.dodge_dir * (9.5 * dt);
@@ -1254,6 +1368,14 @@ impl EditorApp {
                     None,
                 );
                 let mut resolved = res.position;
+                if trace_jump {
+                    eprintln!(
+                        "PIE Jump input={} dt={dt:.4} start={:.4} desired={:.4} actual={:.4} floor={:.4} vy={:.4} supported={} phase={:?}",
+                        input.jump, prev_pos.y, desired_delta.y, res.position.y,
+                        self.player_ctrl.ground_y, self.player_ctrl.velocity_y,
+                        res.grounded, self.player_ctrl.jump_state,
+                    );
+                }
                 let floor_contact = resolved.y <= self.player_ctrl.ground_y + 0.002;
                 resolved.y = resolved.y.max(self.player_ctrl.ground_y);
                 self.player_ctrl.apply_collision_result(resolved, res.grounded || floor_contact);
@@ -1273,6 +1395,14 @@ impl EditorApp {
                 self.player_ctrl.apply_collision_result(col.position, col.grounded);
                 self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
             }
+            // Animation follows resolved horizontal displacement, including collision
+            // and dodge movement, rather than the controller's requested speed.
+            let resolved_velocity = if dt.is_finite() && dt > 1e-5 {
+                (self.player_ctrl.position - prev_pos).with_y(0.0) / dt
+            } else {
+                Vec3::ZERO
+            };
+            let speed = resolved_velocity.length();
             if self.player_ctrl.last_fall_damage > 0.5 && self.action_rpg.enabled {
                 let fdmg = self.player_ctrl.last_fall_damage;
                 self.player_hp = (self.player_hp - fdmg).max(0.0);
@@ -1286,6 +1416,7 @@ impl EditorApp {
                     bp.execute_event("TakeDamage", dt, &self.ctx);
                 }
                 if self.action_rpg.combat_ctrl.begin_death_if_out_of_health(self.player_hp) {
+                    self.action_rpg.cancel_pending_ability();
                     self.show_toast("SEI CADUTO! Riproduzione morte — Respawn tra pochi istanti...");
                 }
             }
@@ -1318,7 +1449,7 @@ impl EditorApp {
             }
 
             // Sync live gameplay state into `BPI_AnimationData` (`LocomotionData`) & Thread-Safe `AnimationBlueprint`!
-            self.abp_locomotion_data.velocity = fwd_vec * speed;
+            self.abp_locomotion_data.velocity = resolved_velocity;
             self.abp_locomotion_data.actor_rotation = self.player_ctrl.rotation();
             self.abp_locomotion_data.is_accelerating = speed > 0.15;
             self.abp_locomotion_data.is_in_air = !self.player_ctrl.grounded;
@@ -1394,13 +1525,13 @@ impl EditorApp {
                         self.mannequin_sm.current_time = 0.0;
                     }
                 } else if airborne {
-                    // Keep Jump animation within Mixamo's airborne window (0.45..1.02s) so it never
-                    // plays the baked landing crouch while still in midair!
-                    if cur_state == "Jump" && self.mannequin_sm.current_time > 1.02 {
-                        self.mannequin_sm.current_time = 1.02;
+                    // Keep Jump animation within the 0.72s Remy-aligned airborne window so it never
+                    // plays past takeoff/apex into a ground-crouch pose while still in midair!
+                    if cur_state == "Jump" && self.mannequin_sm.current_time > 0.62 {
+                        self.mannequin_sm.current_time = 0.62;
                     }
                     let target_air = if self.player_ctrl.velocity_y < -2.2
-                        && (cur_state != "Jump" || self.mannequin_sm.current_time >= 0.78)
+                        && (cur_state != "Jump" || self.mannequin_sm.current_time >= 0.42)
                         && self.mannequin_sm.state_clips.contains_key("Fall")
                     {
                         "Fall"
@@ -1412,10 +1543,9 @@ impl EditorApp {
                     if cur_state != target_air {
                         self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
                         self.mannequin_sm.blend_elapsed = 0.0;
-                        self.mannequin_sm.blend_duration = 0.09;
+                        self.mannequin_sm.blend_duration = 0.08;
                         self.mannequin_sm.current_state = target_air.into();
-                        // Skip Mixamo's 0.45s pre-crouch windup so takeoff is crisp and upright!
-                        self.mannequin_sm.current_time = if target_air == "Jump" { 0.45 } else { 0.0 };
+                        self.mannequin_sm.current_time = if target_air == "Jump" { 0.08 } else { 0.0 };
                     }
                 } else if cur_state == "Jump" || cur_state == "Fall" || cur_state == "Death" {
                     let land_target = if speed > 5.8 {
@@ -1517,10 +1647,88 @@ impl EditorApp {
                 self.process_fracture_events(dt);
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }
+            // Sync socket-attached VFX instances to their live World entity / character bone transforms (§13)
+            {
+                let w = self.ctx.world.read();
+                for inst in &mut self.niagara.vfx.instances {
+                    if !inst.pooled && inst.active {
+                        if let engine_render::niagara::VfxAttachmentTarget::EntitySocket {
+                            ref entity_name,
+                            ref socket_name,
+                            local_offset,
+                        } = inst.attachment
+                        {
+                            if let Some(ent) = w.find_by_name(entity_name) {
+                                let mut base = ent.transform.position;
+                                if ent.tags.contains("Player") {
+                                    if let Some(bi) = self.mannequin_skel.find_socket_bone(socket_name) {
+                                        if let Some(&bmat) = self.action_rpg.socket_bone_globals.get(bi) {
+                                            let (sp, _) = engine_gameplay::advanced_combat::compute_bone_socket_transform(
+                                                ent.transform.position,
+                                                ent.transform.rotation,
+                                                ent.transform.scale.x,
+                                                Some(bmat),
+                                                [0.0, 0.0, 0.0],
+                                                [0.0, 0.0, 0.0],
+                                            );
+                                            base = sp;
+                                        }
+                                    }
+                                }
+                                inst.world_pos = base + ent.transform.rotation * local_offset;
+                            }
+                        }
+                    }
+                }
+            }
             self.niagara.update_with_camera(dt, self.camera.position);
+            if !self.niagara.vfx.cinematic_cues.is_empty() {
+                let cues = std::mem::take(&mut self.niagara.vfx.cinematic_cues);
+                for cue in cues {
+                    match cue {
+                        engine_render::niagara::VfxCinematicCue::CameraShake { intensity } => {
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(intensity);
+                        }
+                        engine_render::niagara::VfxCinematicCue::Hitstop { duration_s } => {
+                            self.action_rpg.melee.hitstop_remaining_s =
+                                self.action_rpg.melee.hitstop_remaining_s.max(duration_s);
+                        }
+                        engine_render::niagara::VfxCinematicCue::Audio { sound_tag, .. } => {
+                            let surf = if sound_tag.contains("electric") {
+                                engine_core::material::PhysicalSurfaceType::Metal
+                            } else {
+                                engine_core::material::PhysicalSurfaceType::Rock
+                            };
+                            self.audio_mixer.play_surface_impact_scaled(surf, 0.7);
+                        }
+                        engine_render::niagara::VfxCinematicCue::ScreenFlash { .. }
+                        | engine_render::niagara::VfxCinematicCue::SlowMotion { .. } => {}
+                    }
+                }
+            }
+            if !self.niagara.vfx.finished_instance_ids.is_empty() {
+                let finished = std::mem::take(&mut self.niagara.vfx.finished_instance_ids);
+                let mut bp_lib = self.blueprints.write();
+                for (_id, tag) in finished {
+                    for g in bp_lib.graphs.values_mut() {
+                        g.variables.insert(format!("__vfx_active_{}", tag), serde_json::json!(false));
+                        g.execute_event(&format!("OnVfxFinished:{}", tag), dt, &self.ctx);
+                        g.execute_event("OnVfxFinished", dt, &self.ctx);
+                    }
+                }
+            }
             if !self.niagara.vfx.exported_events.is_empty() {
                 let events = std::mem::take(&mut self.niagara.vfx.exported_events);
+                let mut bp_lib = self.blueprints.write();
                 for ev in events {
+                    for g in bp_lib.graphs.values_mut() {
+                        g.variables.insert(
+                            "__last_vfx_hit_pos".into(),
+                            serde_json::json!([ev.position.x, ev.position.y, ev.position.z]),
+                        );
+                        g.execute_event(&format!("OnVfxCollision:{}", ev.system_name), dt, &self.ctx);
+                        g.execute_event("OnVfxCollision", dt, &self.ctx);
+                    }
                     self.ctx.hooks.do_action(
                         &ev.hook_name,
                         "niagara",
@@ -1548,7 +1756,14 @@ impl EditorApp {
                         }
                     }
                 }
-                let mut attacker_hit: Option<(usize, String)> = None;
+                let mut attacker_hit: Option<(usize, String, f32)> = None;
+                static ENEMY_COMBAT_GRAPH: std::sync::OnceLock<
+                    engine_gameplay::advanced_combat::ComboGraphAsset,
+                > = std::sync::OnceLock::new();
+                let enemy_combo_graph = ENEMY_COMBAT_GRAPH.get_or_init(
+                    engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler,
+                );
+                let player_combatant_id = player_eid.map(|id| id.as_u128() as u64).unwrap_or(1);
                 for (zi, z) in self.zombie_enemies.iter_mut().enumerate() {
                     self.zombie_allies_scratch.clear();
                     for &(id, p) in &self.zombie_pos_scratch {
@@ -1556,7 +1771,7 @@ impl EditorApp {
                             self.zombie_allies_scratch.push(p);
                         }
                     }
-                    if z.update(
+                    let attack_requested = z.update(
                         &self.ctx,
                         self.renderer.as_mut(),
                         player_eid,
@@ -1565,11 +1780,52 @@ impl EditorApp {
                         &self.cached_obstacles,
                         &mut self.combat_coordinator,
                         dt,
-                    ) {
-                        attacker_hit = Some((zi, z.display_name.clone()));
+                    );
+                    if attack_requested && z.combat_ctrl.active_node_id.is_none() {
+                        z.request_melee_attack(
+                            engine_gameplay::advanced_combat::ComboInputKind::LightAttack,
+                            &enemy_combo_graph,
+                        );
+                    }
+
+                    let active_node_id = z.combat_ctrl.active_node_id.clone();
+                    let elapsed_before_tick = z.combat_ctrl.node_elapsed_s;
+                    let _ = z.combat_ctrl.tick(dt, &enemy_combo_graph);
+                    if let Some(node_id) = active_node_id {
+                        if let Some(node) = enemy_combo_graph.nodes.get(&node_id) {
+                            let elapsed_after_tick = if z.combat_ctrl.active_node_id.as_deref() == Some(&node_id) {
+                                z.combat_ctrl.node_elapsed_s
+                            } else {
+                                node.total_duration_s
+                            };
+                            let crossed_active_window = elapsed_before_tick <= node.hitbox_end_s
+                                && elapsed_after_tick >= node.hitbox_start_s;
+                            let mut to_player = self.player_ctrl.position - z.loco.position;
+                            to_player.y = 0.0;
+                            let reach = match node.target_zone {
+                                engine_gameplay::advanced_combat::HurtboxZone::Head => 1.45,
+                                engine_gameplay::advanced_combat::HurtboxZone::Torso => 1.35,
+                                engine_gameplay::advanced_combat::HurtboxZone::Legs => 1.15,
+                            };
+                            let facing = (z.loco.root_rotation() * Vec3::Z).normalize_or_zero();
+                            let inside_strike = to_player.length() <= reach
+                                && (to_player.length_squared() <= 1e-4
+                                    || facing.dot(to_player.normalize_or_zero()) >= 0.15);
+                            if crossed_active_window
+                                && inside_strike
+                                && self.action_rpg.active_vehicle_id.is_none()
+                                && self.player_hp > 0.0
+                                && z.combat_ctrl.hit_targets_this_swing.insert(player_combatant_id)
+                            {
+                                z.combat_ctrl.hit_confirmed = true;
+                                let damage = node.base_damage
+                                    * (z.attack_damage / 15.0).clamp(0.25, 4.0);
+                                attacker_hit = Some((zi, z.display_name.clone(), damage));
+                            }
+                        }
                     }
                 }
-                if let Some((zi, attacker)) = attacker_hit {
+                if let Some((zi, attacker, combat_damage)) = attacker_hit {
                     // Check Resident Evil Remake Defensive Item Auto-Counter (Dagger / Flash Grenade)!
                     if let Some(def_item) = self.horror_weapon_enabled
                         .then(|| self.remake_inventory.trigger_defensive_counter())
@@ -1592,7 +1848,7 @@ impl EditorApp {
                     } else if self.action_rpg.active_vehicle_id.is_none()
                         && !self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
                     {
-                        let base_dmg = self.zombie_enemies[zi].attack_damage;
+                        let base_dmg = combat_damage;
                         let raw_dmg = if self.remake_inventory.defense_boost_timer > 0.0 {
                             (base_dmg * 0.55).max(1.0)
                         } else {
@@ -1605,6 +1861,13 @@ impl EditorApp {
                         };
                         match def_outcome {
                             engine_gameplay::advanced_combat::DefenseOutcome::PerfectDodgeEvaded => {
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    &self.action_rpg.vfx_bindings.dodge_vfx,
+                                    self.player_ctrl.position + Vec3::Y * 0.9,
+                                    1.1,
+                                    "DodgeVfx",
+                                    None,
+                                );
                                 self.action_rpg.spawn_fct(
                                     self.player_ctrl.position + Vec3::Y * 1.9,
                                     "SCHIVATA PERFETTA!",
@@ -1614,6 +1877,13 @@ impl EditorApp {
                             }
                             engine_gameplay::advanced_combat::DefenseOutcome::PerfectParryCounter => {
                                 self.camera.shake_intensity = 0.16;
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    &self.action_rpg.vfx_bindings.parry_vfx,
+                                    self.player_ctrl.position + Vec3::Y * 1.15,
+                                    1.35,
+                                    "ParryVfx",
+                                    None,
+                                );
                                 let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
                                 let _ = self.zombie_enemies[zi].take_damage(
                                     &self.ctx,
@@ -1630,6 +1900,15 @@ impl EditorApp {
                                 );
                             }
                             other => {
+                                if other == engine_gameplay::advanced_combat::DefenseOutcome::BlockedReduced {
+                                    let _ = self.niagara.vfx.spawn_system_at_location(
+                                        &self.action_rpg.vfx_bindings.block_vfx,
+                                        self.player_ctrl.position + Vec3::Y * 1.05,
+                                        1.0,
+                                        "BlockShieldVfx",
+                                        None,
+                                    );
+                                }
                                 self.camera.shake_intensity = if other == engine_gameplay::advanced_combat::DefenseOutcome::BlockedReduced {
                                     0.08
                                 } else {
@@ -1677,6 +1956,7 @@ impl EditorApp {
                                     if self.action_rpg.enabled {
                                         // Enter real Dying -> Dead lifecycle playing `DeathBackward` (§2.3)!
                                         if self.action_rpg.combat_ctrl.begin_death_if_out_of_health(self.player_hp) {
+                                            self.action_rpg.cancel_pending_ability();
                                             self.show_toast("SEI CADUTO! Riproduzione morte — Respawn tra pochi istanti...");
                                         }
                                     } else {
@@ -1711,10 +1991,24 @@ impl EditorApp {
                         engine_animation::combat_reactions::JumpPhase::Landing => {
                             self.camera.shake_intensity = self.camera.shake_intensity.max(0.035);
                             self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Dirt);
+                            let _ = self.niagara.vfx.spawn_system_at_location(
+                                &self.action_rpg.vfx_bindings.landing_vfx,
+                                self.player_ctrl.position + Vec3::Y * 0.08,
+                                0.85,
+                                "JumpLandingDust",
+                                None,
+                            );
                         }
                         engine_animation::combat_reactions::JumpPhase::HardLanding => {
                             self.camera.shake_intensity = self.camera.shake_intensity.max(0.14);
                             self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Rock);
+                            let _ = self.niagara.vfx.spawn_system_at_location(
+                                &self.action_rpg.vfx_bindings.landing_vfx,
+                                self.player_ctrl.position + Vec3::Y * 0.08,
+                                1.45,
+                                "HardLandingDust",
+                                None,
+                            );
                         }
                         _ => {}
                     }
@@ -1739,7 +2033,12 @@ impl EditorApp {
             let sm_poses = self
                 .mannequin_sm
                 .update(dt, &self.mannequin_clips, &self.mannequin_skel, Some(&self.ctx));
-            let mut poses = if self.use_blendspace {
+            let use_locomotion_blendspace = self.use_blendspace
+                && self.player_ctrl.grounded
+                && self.action_rpg.active_vehicle_id.is_none()
+                && !(self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying())
+                && matches!(self.mannequin_sm.current_state.as_str(), "Idle" | "Walk" | "Run");
+            let mut poses = if use_locomotion_blendspace {
                 self.mannequin_blendspace.evaluate(
                     self.mannequin_speed,
                     self.mannequin_sm.current_time,
@@ -1749,21 +2048,24 @@ impl EditorApp {
             } else {
                 sm_poses
             };
-            if let Some(layer_clip) = self.upper_body_layer.as_deref() {
+            let gameplay_pose_locked = self.action_rpg.enabled
+                && (self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
+                    || self.action_rpg.active_vehicle_id.is_some());
+            if let Some(layer_clip) = self.upper_body_layer.as_deref().filter(|_| !gameplay_pose_locked) {
                 let ov = sample_clip_normalized(
                     self.mannequin_clips.get(layer_clip),
                     self.mannequin_sm.current_time * 1.4,
                     &self.mannequin_skel,
                 );
                 poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, self.upper_body_weight);
-            } else if self.action_rpg.enabled && self.action_rpg.cinematic.active {
+            } else if self.action_rpg.enabled && !gameplay_pose_locked && self.action_rpg.cinematic.active {
                 if let Some(gc) = self.mannequin_clips.get("GuitarPlaying") {
                     let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
                     let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
                     poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, 0.92);
                 }
             } else if self.action_rpg.enabled
-                && !self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
+                && !gameplay_pose_locked
                 && (self.action_rpg.combat_ctrl.active_node_id.is_some() || self.action_rpg.melee.is_swinging())
             {
                 let attack = if self.action_rpg.combat_ctrl.active_node_id.is_some() {
@@ -1824,8 +2126,30 @@ impl EditorApp {
                         _ => {}
                     }
                 }
+            } else if self.action_rpg.enabled
+                && !gameplay_pose_locked
+                && self.player_ctrl.grounded
+                && self.keys_held.contains(&KeyCode::KeyC)
+            {
+                // Zero-alloc procedural crouch pose ([C]); Ctrl is reserved for dodge.
+                for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
+                    let Some(p) = poses.get_mut(bi) else { continue; };
+                    match role {
+                        BoneRole::Hips => p.translation.y *= 0.78,
+                        BoneRole::LeftUpLeg | BoneRole::RightUpLeg => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(-0.62)).normalize();
+                        }
+                        BoneRole::LeftLeg | BoneRole::RightLeg => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(1.08)).normalize();
+                        }
+                        BoneRole::Spine => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(0.20)).normalize();
+                        }
+                        _ => {}
+                    }
+                }
             }
-            if self.action_rpg.enabled {
+            if self.action_rpg.enabled && !gameplay_pose_locked {
                 let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
                 if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
                     for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
@@ -1864,12 +2188,32 @@ impl EditorApp {
             }
             // Ground-contact foot alignment: keep Remy's shoes planted firmly on the floor when grounded
             // (eliminates any animation float or curved-sole air gap across Idle, Walk, and FastRun!)
-            if self.player_ctrl.grounded && min_skinned_y.is_finite() {
-                let foot_offset = (min_skinned_y * self.player_rig_scale).clamp(-0.6, 0.6);
-                let mut w = self.ctx.world.write();
-                if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
-                    if let Some(e) = w.get_mut(pid) {
-                        e.transform.position.y = self.player_ctrl.position.y - foot_offset - 0.012;
+            let foot_alignment = if self.player_ctrl.grounded
+                && matches!(self.mannequin_sm.current_state.as_str(), "Idle" | "Walk" | "Run" | "WalkBack")
+                && self.action_rpg.combat_ctrl.active_node_id.is_none()
+                && self.action_rpg.active_vehicle_id.is_none()
+                && min_skinned_y.is_finite()
+            {
+                -min_skinned_y.clamp(-0.08, 0.08)
+            } else {
+                0.0
+            };
+            {
+                let hide_player_cockpit = self.pie_active
+                    && self.action_rpg.enabled
+                    && self.action_rpg.active_vehicle_id.is_some()
+                    && self
+                        .action_rpg
+                        .active_vehicle_camera()
+                        .is_some_and(|cam| cam.interior_view);
+                let mut world = self.ctx.world.write();
+                if let Some(root_id) = world.find_by_name("Remy_Player").map(|e| e.id) {
+                    for part in world.entities.values_mut().filter(|entity| {
+                        entity.parent == Some(root_id)
+                            && (entity.tags.contains("CharacterVisual") || entity.tags.contains("PlayerPart"))
+                    }) {
+                        part.transform.position.y = foot_alignment;
+                        part.active = !hide_player_cockpit;
                     }
                 }
             }
@@ -2019,7 +2363,7 @@ impl EditorApp {
             (pos, rot)
         };
 
-        let muzzle_pos = pistol_pos + pistol_rot * engine_core::mesh::MeshData::PISTOL_MUZZLE_LOCAL;
+        let muzzle_pos = pistol_pos + pistol_rot * plugin_survival_horror::weapons::TACTICAL_PISTOL_MUZZLE_LOCAL;
         let muzzle_dir = (pistol_rot * Vec3::Z).normalize_or_zero();
         self.pistol_muzzle_pos = Some(muzzle_pos);
         self.pistol_muzzle_dir = Some(muzzle_dir);
@@ -2038,6 +2382,11 @@ impl EditorApp {
     /// real-time VFX bursts, Mixamo enemy damage/knockback/death, and Quest XP progression!
     fn step_action_rpg_combat(&mut self, dt: f32) {
         self.action_rpg.tick_timers(dt);
+        if !self.action_rpg.combat_ctrl.life_state.can_act()
+            || self.action_rpg.protagonist_hit_reaction.blocks_movement()
+        {
+            self.action_rpg.cancel_pending_ability();
+        }
 
         // Step Dying -> Dead -> Respawn sequence (§2.3)
         if self.action_rpg.combat_ctrl.life_state.is_dead_or_dying() {
@@ -2047,6 +2396,9 @@ impl EditorApp {
                 self.player_hp = self.action_rpg.progression.max_hp;
                 self.action_rpg.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Alive;
                 self.action_rpg.combat_ctrl.stamina = self.action_rpg.combat_ctrl.max_stamina;
+                self.action_rpg.cancel_pending_ability();
+                self.action_rpg.protagonist_hit_reaction =
+                    engine_animation::combat_reactions::HitReactionController::default();
                 self.enter_pie_at_player_start();
                 self.show_toast("RESPAWN — Tornato in piedi a PlayerStart!");
             }
@@ -2082,7 +2434,13 @@ impl EditorApp {
         }
 
         // [F] held: Guard Block & Perfect Parry (first 0.18s) (§8, §15)
-        let block_held = self.keys_held.contains(&KeyCode::KeyF);
+        let reaction_blocks_actions = self.action_rpg.protagonist_hit_reaction.blocks_movement();
+        let ability_blocks_actions = self.action_rpg.has_pending_ability();
+        let combat_actions_locked = reaction_blocks_actions || ability_blocks_actions;
+        if reaction_blocks_actions {
+            self.action_rpg.combat_ctrl.interrupt_attack();
+        }
+        let block_held = self.keys_held.contains(&KeyCode::KeyF) && !combat_actions_locked;
         self.action_rpg.combat_ctrl.update_block(block_held, dt);
 
         // Select active Combo Graph: Armed (`weapon_combo` using sword slash `MeleeHorizontal`) vs Bare-Handed (`unarmed_combo` Punches & Kicks)!
@@ -2096,32 +2454,40 @@ impl EditorApp {
 
         // [Ctrl] (dedicated slot 10): Directional Dodge / Roll with i-frames & attack cancel (§8, §15)
         let ctrl_down = self.keys_held.contains(&KeyCode::ControlLeft) || self.keys_held.contains(&KeyCode::ControlRight);
-        if self.action_rpg.edge_trigger(10, ctrl_down) {
+        let dodge_edge = self.action_rpg.edge_trigger(10, ctrl_down);
+        if dodge_edge && !combat_actions_locked {
             let wish_x = (self.keys_held.contains(&KeyCode::KeyD) as i32 - self.keys_held.contains(&KeyCode::KeyA) as i32) as f32;
             let wish_z = (self.keys_held.contains(&KeyCode::KeyW) as i32 - self.keys_held.contains(&KeyCode::KeyS) as i32) as f32;
             let cam_f = Vec3::new(self.camera.target.x - self.camera.position.x, 0.0, self.camera.target.z - self.camera.position.z).normalize_or_zero();
             let cam_r = cam_f.cross(Vec3::Y).normalize_or_zero();
             let move_dir = cam_f * wish_z + cam_r * wish_x;
             if self.action_rpg.combat_ctrl.try_dodge(move_dir, player_fwd, &active_graph) {
+                self.action_rpg.melee.prev_weapon_base = None;
                 self.action_rpg.melee.prev_weapon_tip = None;
             }
         }
 
-        // LMB / J (slot 0 -> LightAttack) and RMB (slot 9 -> HeavyAttack) through Node-Based Combo Graph!
-        let lmb_edge = self.action_rpg.edge_trigger(
-            0,
-            self.keys_held.contains(&KeyCode::KeyJ) || (self.left_mouse_down && self.pointer_in_3d_viewport),
-        );
+        // LMB / [J] (slot 0 -> Primary/Light Attack) and [K] (slot 9 -> Heavy Attack).
+        // Right Mouse Button (RMB) is reserved strictly for camera rotation and NEVER triggers attacks!
+        // Note: when PIE mouse capture is active, the hidden cursor may still sit over the top "Play"
+        // toolbar button (`pointer_in_3d_viewport == false`), so captured LMB must ALWAYS trigger attacks!
+        let queued_lmb = std::mem::take(&mut self.pie_lmb_attack_queued);
+        let lmb_edge = queued_lmb
+            || self.action_rpg.edge_trigger(
+                0,
+                self.keys_held.contains(&KeyCode::KeyJ)
+                    || (self.left_mouse_down && (self.pointer_in_3d_viewport || self.pie_mouse_captured)),
+            );
         let rmb_edge = self.action_rpg.edge_trigger(
             9,
-            self.keys_held.contains(&KeyCode::KeyK) || (self.right_mouse_down && self.pointer_in_3d_viewport && !self.horror_weapon_enabled),
+            self.keys_held.contains(&KeyCode::KeyK),
         );
-        let started_node = if lmb_edge {
+        let started_node = if !combat_actions_locked && lmb_edge {
             self.action_rpg.combat_ctrl.request_attack(
                 engine_gameplay::advanced_combat::ComboInputKind::LightAttack,
                 &active_graph,
             )
-        } else if rmb_edge {
+        } else if !combat_actions_locked && rmb_edge {
             self.action_rpg.combat_ctrl.request_attack(
                 engine_gameplay::advanced_combat::ComboInputKind::HeavyAttack,
                 &active_graph,
@@ -2151,6 +2517,7 @@ impl EditorApp {
                     ));
                 }
             }
+            self.action_rpg.melee.prev_weapon_base = None;
             self.action_rpg.melee.prev_weapon_tip = None;
             if let Some(sfx) = self.action_rpg.skill_sfx.get("melee.whoosh") {
                 self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.78, 0.78);
@@ -2174,7 +2541,7 @@ impl EditorApp {
                     self.player_ctrl.yaw = yaw;
                     player_rot = Quat::from_rotation_y(yaw);
                     player_fwd = to_t;
-                    let pid_opt = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                    let pid_opt = self.ctx.world.read().find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id);
                     if let Some(pid) = pid_opt {
                         if let Some(pe) = self.ctx.world.write().get_mut(pid) {
                             pe.transform.rotation = player_rot;
@@ -2230,13 +2597,15 @@ impl EditorApp {
                     self.action_rpg.melee.current_weapon_rot = self.action_rpg.melee.current_weapon_rot.slerp(target_w_rot, blend);
                 }
                 if is_armed {
-                    curr_weapon_base = self.action_rpg.melee.current_weapon_pos;
-                    curr_weapon_tip = curr_weapon_base + (self.action_rpg.melee.current_weapon_rot * Vec3::Y) * carried_wpn.length_m;
+                    let wpn_axis = (self.action_rpg.melee.current_weapon_rot * Vec3::Y).normalize_or_zero();
+                    curr_weapon_base = self.action_rpg.melee.current_weapon_pos - wpn_axis * 0.36;
+                    curr_weapon_tip = self.action_rpg.melee.current_weapon_pos + wpn_axis * carried_wpn.length_m;
                 }
 
                 if let Some(ge) = self.ctx.world.write().get_mut(gid) {
                     ge.transform.position = self.action_rpg.melee.current_weapon_pos;
                     ge.transform.rotation = self.action_rpg.melee.current_weapon_rot;
+                    ge.active = self.action_rpg.active_vehicle_id.is_none();
                 }
             }
         }
@@ -2261,11 +2630,12 @@ impl EditorApp {
         // Active-Frame Swept Capsule Hitbox vs Humanoid Hurtboxes (zero phantom hits, zero tunneling, zero double-hits!)
         if let Some(node) = active_node.cloned() {
             if node.is_hitbox_active(self.action_rpg.combat_ctrl.node_elapsed_s) {
-                let trail_rgb = if is_armed {
-                    [0.95, 0.25, 0.88]
+                let trail_rgba = if is_armed {
+                    self.action_rpg.vfx_bindings.weapon_trail_color
                 } else {
-                    [0.18, 0.88, 1.0]
+                    self.action_rpg.vfx_bindings.unarmed_trail_color
                 };
+                let trail_rgb = [trail_rgba[0], trail_rgba[1], trail_rgba[2]];
                 self.action_rpg.weapon_trail.push(crate::action_rpg_pie::WeaponTrailSample {
                     base: curr_weapon_base,
                     tip: curr_weapon_tip,
@@ -2273,9 +2643,20 @@ impl EditorApp {
                     max_age_s: 0.20,
                     color: trail_rgb,
                 });
-                let prev_tip = self.action_rpg.melee.prev_weapon_tip.unwrap_or(curr_weapon_tip);
-                self.action_rpg.melee.prev_weapon_tip = Some(curr_weapon_tip);
-
+                // Feed real 3D Vulkan GPU Additive Ribbon Trail (`ANIME_RIBBON_SLASH` shader §8, §13, §27)!
+                let gpu_trail = self
+                    .niagara
+                    .vfx
+                    .weapon_trails
+                    .entry("ProtagonistWeapon".into())
+                    .or_insert_with(|| {
+                        engine_render::niagara::stylized_presets::DualSocketWeaponTrail::new(
+                            24,
+                            0.22,
+                        )
+                    });
+                gpu_trail.color = trail_rgba;
+                gpu_trail.push_blade_sockets(curr_weapon_base, curr_weapon_tip);
                 let mut hurtboxes = Vec::with_capacity(self.zombie_enemies.len() * 3);
                 for (idx, z) in self.zombie_enemies.iter().enumerate() {
                     if z.alive {
@@ -2287,8 +2668,13 @@ impl EditorApp {
                 }
 
                 let hit_radius = if is_armed { 0.48 } else { 0.42 };
+                let prev_base = self.action_rpg.melee.prev_weapon_base.unwrap_or(curr_weapon_base);
+                let prev_tip = self.action_rpg.melee.prev_weapon_tip.unwrap_or(curr_weapon_tip);
+                self.action_rpg.melee.prev_weapon_base = Some(curr_weapon_base);
+                self.action_rpg.melee.prev_weapon_tip = Some(curr_weapon_tip);
                 let swept_hits = engine_gameplay::advanced_combat::evaluate_swept_capsule_hits(
                     1,
+                    prev_base,
                     curr_weapon_base,
                     prev_tip,
                     curr_weapon_tip,
@@ -2323,33 +2709,38 @@ impl EditorApp {
                     }
 
                     let impact_pt = sh.impact_point;
-                    let spark_col = if is_crit { [1.0, 0.88, 0.22, 1.0] } else if is_heavy { [0.72, 0.18, 1.0, 1.0] } else { [0.95, 0.88, 1.0, 1.0] };
-                    let sp_n = if is_crit { 26 } else { 14 };
-                    let mut sparks = Vec::with_capacity(sp_n);
-                    for k in 0..sp_n {
-                        let a = (k as f32 / sp_n as f32) * std::f32::consts::TAU;
-                        sparks.push(engine_render::particles::Particle {
-                            position: impact_pt,
-                            velocity: Vec3::new(a.cos() * 4.2 + push.x * 2.5, 1.8 + (k % 3) as f32 * 0.7, a.sin() * 4.2 + push.z * 2.5),
-                            age: 0.0,
-                            lifetime: 0.36,
-                        });
-                    }
-                    let cfg = engine_render::particles::ParticleEmitterConfig {
-                        name: format!("CombatHit_{}", node.node_id),
-                        position: impact_pt,
-                        spawn_rate: 0.0,
-                        max_particles: sp_n,
-                        lifetime: 0.40,
-                        start_size: if is_crit { 0.24 } else { 0.15 },
-                        end_size: 0.02,
-                        start_color: spark_col,
-                        end_color: [spark_col[0], spark_col[1], spark_col[2], 0.0],
-                        active: false,
-                        ..Default::default()
+                    let hit_vfx = if is_armed {
+                        &self.action_rpg.vfx_bindings.weapon_hit_vfx
+                    } else if is_heavy {
+                        &self.action_rpg.vfx_bindings.heavy_hit_vfx
+                    } else {
+                        &self.action_rpg.vfx_bindings.light_hit_vfx
                     };
-                    self.niagara.emitters.push((cfg, sparks, 0.0));
-                    if self.niagara.emitters.len() > 24 { self.niagara.emitters.remove(0); }
+                    let _ = self.niagara.vfx.spawn_system_at_location(
+                        hit_vfx,
+                        impact_pt,
+                        if is_crit { 1.35 } else { 1.0 },
+                        "CombatHitVfx",
+                        None,
+                    );
+                    if is_crit {
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            &self.action_rpg.vfx_bindings.critical_hit_vfx,
+                            impact_pt,
+                            1.25,
+                            "CombatCritShockwave",
+                            None,
+                        );
+                    }
+                    if died {
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            &self.action_rpg.vfx_bindings.enemy_death_vfx,
+                            z_pos + Vec3::Y * 0.9,
+                            1.15,
+                            "EnemyDefeatVfx",
+                            None,
+                        );
+                    }
 
                     self.camera.shake_intensity = self.camera.shake_intensity.max(node.camera_shake);
                     self.action_rpg.melee.hitstop_remaining_s = node.hitstop_s;
@@ -2387,73 +2778,140 @@ impl EditorApp {
             None
         };
 
+        // Advance previously cast abilities every gameplay frame. Hits are only emitted by the
+        // action asset while its active window overlaps this frame, never at button-press time.
+        if let Some((ability, hits)) = self.action_rpg.tick_pending_ability(
+            dt,
+            player_pos,
+            player_fwd,
+            &enemy_candidates,
+        ) {
+            let slot = self
+                .action_rpg
+                .abilities
+                .iter()
+                .position(|candidate| candidate.attack_id == ability.attack_id)
+                .unwrap_or(0);
+            for (combatant_id, damage, impulse) in hits {
+                let Some(idx) = combatant_id
+                    .checked_sub(1000)
+                    .and_then(|value| usize::try_from(value).ok())
+                else {
+                    continue;
+                };
+                let Some(enemy) = self.zombie_enemies.get(idx) else {
+                    continue;
+                };
+                if !enemy.alive {
+                    continue;
+                }
+
+                // Use the shared damage pipeline, then pass its resolved value into the existing
+                // character reaction/death path so health and animation stay in sync.
+                let mut target_attributes = engine_gameplay::gas::AttributeSet::default();
+                target_attributes.define(engine_gameplay::gas::AttributeDef {
+                    id: "Health".into(),
+                    base_value: enemy.hp,
+                    min_value: 0.0,
+                    max_value: enemy.max_hp.max(enemy.hp),
+                    regen_per_sec: 0.0,
+                });
+                let mut tag_registry = engine_gameplay::foundation::GameplayTagRegistry::new();
+                let physical_tag = tag_registry.register("Damage.Physical");
+                let target_id = enemy.entity_id.as_u128() as u64;
+                let mut request = engine_gameplay::damage_resolution::CombatDamageRequest::from_attack(
+                    &ability,
+                    self.action_rpg.combat_ctrl.entity_uid.wrapping_add(target_id),
+                    self.action_rpg.combat_ctrl.entity_uid,
+                    target_id,
+                    "Physical",
+                    "Body",
+                    vec![physical_tag],
+                    impulse,
+                    false,
+                    1.5,
+                );
+                request.context.base_damage = damage;
+                request.impulse = impulse;
+                request.context.physical_impulse = impulse.length();
+                let resolution = request.resolve(
+                    &engine_gameplay::combat::DamagePipeline::default(),
+                    &tag_registry,
+                    &engine_gameplay::foundation::GameplayTagContainer::default(),
+                    &mut target_attributes,
+                );
+                let final_damage = resolution.result.final_damage;
+                if final_damage <= 0.0 {
+                    continue;
+                }
+
+                let z_pos = self.zombie_enemies[idx].loco.position;
+                let (_, died) = self.zombie_enemies[idx].take_damage(
+                    &self.ctx,
+                    final_damage,
+                    Vec3::new(impulse.x, 0.0, impulse.z),
+                    player_pos,
+                    &mut self.combat_coordinator,
+                );
+                self.action_rpg.melee.hitstop_remaining_s = ability.hitstop_s;
+                self.camera.shake_intensity =
+                    self.camera.shake_intensity.max(ability.camera_shake * 0.45);
+                if let Some(sfx) = ability
+                    .audio_tag
+                    .as_ref()
+                    .and_then(|tag| self.action_rpg.skill_sfx.get(tag))
+                    .or_else(|| self.action_rpg.skill_sfx.get(&ability.attack_id))
+                {
+                    self.audio_mixer.play_stereo_buffer(
+                        sfx,
+                        engine_audio::AudioBus::Sfx,
+                        0.95,
+                        0.95,
+                    );
+                }
+                let kind = if slot >= 3 {
+                    crate::action_rpg_pie::CombatTextKind::Energy
+                } else {
+                    crate::action_rpg_pie::CombatTextKind::Heavy
+                };
+                self.action_rpg.spawn_fct(
+                    z_pos + Vec3::Y * 1.9,
+                    format!("{:.0}", final_damage),
+                    kind,
+                    if slot == 4 { 1.4 } else { 1.15 },
+                );
+                if died {
+                    self.action_rpg.enemies_defeated += 1;
+                    self.action_rpg.progression.grant_xp(60);
+                }
+            }
+        }
+
         if let Some(slot) = trigger_slot {
-            if let Some((ab, hits)) = self.action_rpg.try_cast_ability(slot, player_pos, player_fwd, &enemy_candidates) {
+            if let Some((ab, _)) = self.action_rpg.try_cast_ability(slot, player_pos, player_fwd, &enemy_candidates) {
                 if let Some(sfx) = self.action_rpg.skill_sfx.get(&ab.attack_id) {
                     self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.95, 0.95);
                 }
-                let vfx_col = match slot {
-                    1 => [0.10, 0.85, 1.0, 1.0],
-                    2 => [1.0, 0.14, 0.55, 1.0],
-                    3 => [0.62, 0.16, 1.0, 1.0],
-                    _ => [0.92, 0.12, 1.0, 1.0],
-                };
                 let burst_origin = player_pos + Vec3::Y * 1.1 + player_fwd * 0.9;
-                let mut burst_particles = Vec::new();
-                let count = 24 + slot * 16;
-                for i in 0..count {
-                    let ang = (i as f32 / count as f32) * std::f32::consts::TAU;
-                    let spd = 4.5 + slot as f32 * 2.2;
-                    burst_particles.push(engine_render::particles::Particle {
-                        position: burst_origin,
-                        velocity: Vec3::new(ang.cos() * spd, 1.6 + (i % 4) as f32 * 0.6, ang.sin() * spd),
-                        age: 0.0,
-                        lifetime: 0.65 + slot as f32 * 0.12,
-                    });
-                }
-                let mut cfg = engine_render::particles::ParticleEmitterConfig {
-                    name: format!("SkillBurst_{}", slot),
-                    position: burst_origin,
-                    spawn_rate: 0.0,
-                    max_particles: count,
-                    lifetime: 0.9,
-                    start_size: 0.28 + slot as f32 * 0.08,
-                    end_size: 0.04,
-                    start_color: vfx_col,
-                    end_color: [vfx_col[0], vfx_col[1], vfx_col[2], 0.0],
-                    active: false,
-                    ..Default::default()
-                };
-                cfg.gravity = Vec3::new(0.0, -1.2, 0.0);
-                self.niagara.emitters.push((cfg, burst_particles, 0.0));
-                if self.niagara.emitters.len() > 24 {
-                    self.niagara.emitters.remove(0);
+                let bound_vfx = self
+                    .action_rpg
+                    .vfx_bindings
+                    .skill_slot_vfx
+                    .get(slot.saturating_sub(1))
+                    .map(|s| s.as_str())
+                    .unwrap_or("NS_Anime_SpiritBlast");
+                if bound_vfx.starts_with("COMP_") {
+                    let _ = self.niagara.vfx.spawn_composition(bound_vfx, burst_origin, 1.25);
+                } else {
+                    let _ = self.niagara.vfx.spawn_system_at_location(
+                        bound_vfx,
+                        burst_origin,
+                        1.15 + slot as f32 * 0.12,
+                        format!("SkillSlot_{}", slot),
+                        None,
+                    );
                 }
                 self.camera.shake_intensity = self.camera.shake_intensity.max(ab.camera_shake * 0.32);
-
-                for (cid, dmg, impulse) in hits {
-                    let idx = (cid - 1000) as usize;
-                    if idx < self.zombie_enemies.len() && self.zombie_enemies[idx].alive {
-                        let z_pos = self.zombie_enemies[idx].loco.position;
-                        let (_, died) = self.zombie_enemies[idx].take_damage(
-                            &self.ctx,
-                            dmg,
-                            Vec3::new(impulse.x, 0.0, impulse.z),
-                            player_pos,
-                            &mut self.combat_coordinator,
-                        );
-                        let kind = if slot >= 3 {
-                            crate::action_rpg_pie::CombatTextKind::Energy
-                        } else {
-                            crate::action_rpg_pie::CombatTextKind::Heavy
-                        };
-                        self.action_rpg.spawn_fct(z_pos + Vec3::Y * 1.9, format!("{:.0}", dmg), kind, if slot == 4 { 1.4 } else { 1.15 });
-                        if died {
-                            self.action_rpg.enemies_defeated += 1;
-                            self.action_rpg.progression.grant_xp(60);
-                        }
-                    }
-                }
             }
         }
 

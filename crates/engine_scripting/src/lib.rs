@@ -710,4 +710,77 @@ mod tests {
         assert_eq!(bp.variables.get("Inventory").and_then(|v| v.as_array()).map(|a| a.len()), Some(1));
         assert_eq!(bp.variables.get("Goblin_HP").and_then(|v| v.as_f64()), Some(75.0));
     }
+
+    #[test]
+    fn test_all_24_blueprint_vfx_nodes_and_event_callbacks() {
+        let ctx = EngineContext::new();
+        let cmd_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c1 = cmd_count.clone();
+        ctx.hooks.add_action("vfx.command", 10, "test_vfx_cmd", move |_, _| {
+            c1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        let c2 = cmd_count.clone();
+        ctx.hooks.add_action("niagara.spawn_at_location", 10, "test_vfx_spawn", move |_, _| {
+            c2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        let c3 = cmd_count.clone();
+        ctx.hooks.add_action("niagara.set_user_param", 10, "test_vfx_param", move |_, _| {
+            c3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+
+        let mut bp = BlueprintGraph::new("BP_VfxControllerTest");
+        let begin = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let chain = [
+            bp.add_node("SpawnVfx", [100.0, 0.0], BlueprintNodeKind::SpawnVfx { system_name: "NS_Fire_Campfire".into(), tag: "HeroFire".into() }),
+            bp.add_node("SpawnAttached", [200.0, 0.0], BlueprintNodeKind::SpawnVfxAttached { system_name: "NS_Anime_Aura".into(), entity_name: "Player".into(), socket_name: "spine_02".into(), tag: "HeroAura".into() }),
+            bp.add_node("SpawnAtLoc", [300.0, 0.0], BlueprintNodeKind::SpawnVfxAtLocation { system_name: "NS_Hit_Explosion".into(), location: [1.0, 2.0, 3.0], scale: 1.5, tag: "Boom".into() }),
+            bp.add_node("SpawnComp", [400.0, 0.0], BlueprintNodeKind::SpawnVfxComposition { composition_id: "COMP_CinematicEnergyBlast".into(), location: [0.0, 1.0, 0.0], scale: 1.0 }),
+            bp.add_node("SetParam", [500.0, 0.0], BlueprintNodeKind::SetVfxParameter { instance_tag: "HeroFire".into(), param_name: "User.Radius".into(), value: 2.5 }),
+            bp.add_node("SetColor", [600.0, 0.0], BlueprintNodeKind::SetVfxColor { instance_tag: "HeroFire".into(), rgba: [0.2, 0.7, 1.0, 1.0] }),
+            bp.add_node("SetIntensity", [700.0, 0.0], BlueprintNodeKind::SetVfxIntensity { instance_tag: "HeroFire".into(), intensity: 3.0 }),
+            bp.add_node("SetDir", [800.0, 0.0], BlueprintNodeKind::SetVfxDirection { instance_tag: "HeroFire".into(), direction: [0.0, 1.0, 0.0] }),
+            bp.add_node("SetScale", [900.0, 0.0], BlueprintNodeKind::SetVfxScale { instance_tag: "HeroFire".into(), scale: 1.8 }),
+            bp.add_node("SetQuality", [1000.0, 0.0], BlueprintNodeKind::SetVfxQuality { instance_tag: "HeroFire".into(), quality: "Ultra".into() }),
+            bp.add_node("Burst", [1100.0, 0.0], BlueprintNodeKind::TriggerVfxBurst { instance_tag: "HeroFire".into(), count: 32 }),
+            bp.add_node("EnableEm", [1200.0, 0.0], BlueprintNodeKind::EnableVfxEmitter { instance_tag: "HeroFire".into(), emitter_name: "*".into() }),
+            bp.add_node("DisableEm", [1300.0, 0.0], BlueprintNodeKind::DisableVfxEmitter { instance_tag: "HeroFire".into(), emitter_name: "Smoke".into() }),
+            bp.add_node("AttachSock", [1400.0, 0.0], BlueprintNodeKind::AttachVfxToSocket { instance_tag: "HeroFire".into(), entity_name: "Player".into(), socket_name: "hand_r".into() }),
+            bp.add_node("SetVF", [1500.0, 0.0], BlueprintNodeKind::SetVfxVectorField { instance_tag: "HeroFire".into(), strength: 2.5, frequency: 1.4 }),
+            bp.add_node("SetCol", [1600.0, 0.0], BlueprintNodeKind::SetVfxCollisionMode { instance_tag: "HeroFire".into(), enabled: true, restitution: 0.5 }),
+            bp.add_node("Pause", [1700.0, 0.0], BlueprintNodeKind::PauseVfx { instance_tag: "HeroFire".into() }),
+            bp.add_node("Play", [1800.0, 0.0], BlueprintNodeKind::PlayVfx { instance_tag: "HeroFire".into() }),
+            bp.add_node("Stop", [1900.0, 0.0], BlueprintNodeKind::StopVfx { instance_tag: "HeroFire".into() }),
+            bp.add_node("Destroy", [2000.0, 0.0], BlueprintNodeKind::DestroyVfx { instance_tag: "HeroAura".into() }),
+        ];
+        let mut prev = begin;
+        for &n in &chain {
+            bp.connect(prev, "exec_out", n, "exec_in");
+            prev = n;
+        }
+
+        // Pure GetVfxStatus + 3 VFX Event entry nodes
+        let status = bp.add_node("GetStatus", [0.0, 140.0], BlueprintNodeKind::GetVfxStatus { instance_tag: "HeroFire".into() });
+        assert_eq!(bp.nodes[&status].kind.pins().1.len(), 2);
+        let ev_fin = bp.add_node("OnFinished", [0.0, 220.0], BlueprintNodeKind::EventOnVfxFinished { tag_filter: "Boom".into() });
+        let inc_fin = bp.add_node("CountFin", [180.0, 220.0], BlueprintNodeKind::IncrementVar { name: "FinishedCount".into(), delta: 1.0 });
+        bp.connect(ev_fin, "exec_out", inc_fin, "exec_in");
+
+        let ev_col = bp.add_node("OnCollision", [0.0, 300.0], BlueprintNodeKind::EventOnVfxCollision { tag_filter: "HeroFire".into() });
+        let inc_col = bp.add_node("CountCol", [180.0, 300.0], BlueprintNodeKind::IncrementVar { name: "CollisionCount".into(), delta: 1.0 });
+        bp.connect(ev_col, "exec_out", inc_col, "exec_in");
+
+        let ev_cus = bp.add_node("OnVfxEvent", [0.0, 380.0], BlueprintNodeKind::EventOnVfxEvent { event_name: "ImpactPeak".into() });
+        let inc_cus = bp.add_node("CountEvt", [180.0, 380.0], BlueprintNodeKind::IncrementVar { name: "CustomEvtCount".into(), delta: 1.0 });
+        bp.connect(ev_cus, "exec_out", inc_cus, "exec_in");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(cmd_count.load(std::sync::atomic::Ordering::Relaxed), 20);
+
+        bp.execute_event("OnVfxFinished:Boom", 0.016, &ctx);
+        bp.execute_event("OnVfxCollision:HeroFire", 0.016, &ctx);
+        bp.execute_event("OnVfxEvent:ImpactPeak", 0.016, &ctx);
+        assert_eq!(bp.variables.get("FinishedCount").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(bp.variables.get("CollisionCount").and_then(|v| v.as_f64()), Some(1.0));
+        assert_eq!(bp.variables.get("CustomEvtCount").and_then(|v| v.as_f64()), Some(1.0));
+    }
 }

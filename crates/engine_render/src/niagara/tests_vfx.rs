@@ -1,11 +1,32 @@
-//! Comprehensive VFX Engine Quality Gate Tests (`engine_render::niagara`).
+//! Comprehensive VFX Engine Quality Gate Tests (`engine_render::niagara`, `§28`).
 
 #[cfg(test)]
 mod tests {
-    use crate::niagara::budget::{ActiveEffectSlot, VfxBudgetManager, VfxLodPolicy, VfxLodTier, VfxPriority};
-    use crate::niagara::geometry_vfx::{generate_lightning_bolt, DecalBudgetManager, RibbonTrail, SurfaceDecal};
-    use crate::niagara::graph::{VfxEdge, VfxGraph, VfxNode, VfxNodeKind, VfxPortType};
-    use crate::niagara::soa_sim::{curl_noise_3d, fbm_3d, sample_lut64, CompactGpuParticle, FastRng, FloatCurve, SoaParticleBuffer, VfxForceField};
+    use crate::niagara::ai_authoring::{generate_vfx_from_prompt, optimize_vfx_gpu_cost};
+    use crate::niagara::budget::{
+        ActiveEffectSlot, VfxBudgetManager, VfxLodPolicy, VfxLodTier, VfxPriority,
+    };
+    use crate::niagara::geometry_vfx::{
+        generate_lightning_bolt, DecalBudgetManager, RibbonTrail, SurfaceDecal,
+    };
+    use crate::niagara::graph::{
+        VfxCompilerCache, VfxEdge, VfxGraph, VfxNode, VfxNodeKind, VfxPortType, VfxSubgraphLibrary,
+    };
+    use crate::niagara::interop::{
+        bake_procedural_fire_flipbook_rgba8, export_fga_vector_field, parse_fga_vector_field,
+        SparseVolumeGrid, VfxSimulationCache,
+    };
+    use crate::niagara::preset_catalog::{
+        build_complete_vfx_preset_catalog, resolve_surface_vfx_by_properties, SimpleModeControls,
+        SurfaceInteractionKind, VfxPresetCategory,
+    };
+    use crate::niagara::sim::VfxController;
+    use crate::niagara::soa_sim::{
+        blackbody_temperature_rgb, curl_noise_3d, fbm_3d, sample_lut64, CompactGpuParticle,
+        EmissionShape, FastRng, FloatCurve, GpuRenderParticleInstance, SoaParticleBuffer,
+        VfxCollisionStrategy, VfxForceField,
+    };
+    use engine_core::material::{Material, PhysicalSurfaceType};
     use glam::Vec3;
 
     #[test]
@@ -19,8 +40,17 @@ mod tests {
 
         let forces = vec![
             VfxForceField::Gravity(Vec3::new(0.0, -9.81, 0.0)),
-            VfxForceField::Vortex { center: Vec3::ZERO, axis: Vec3::Y, strength: 4.0, pull: 1.0 },
-            VfxForceField::PlaneBounce { plane_y: 0.0, restitution: 0.5, friction: 0.2 },
+            VfxForceField::Vortex {
+                center: Vec3::ZERO,
+                axis: Vec3::Y,
+                strength: 4.0,
+                pull: 1.0,
+            },
+            VfxForceField::PlaneBounce {
+                plane_y: 0.0,
+                restitution: 0.5,
+                friction: 0.2,
+            },
         ];
         for _ in 0..30 {
             a.step(1.0 / 60.0, &forces);
@@ -34,6 +64,86 @@ mod tests {
         a.pack_gpu_particles(&mut gpu);
         assert_eq!(gpu.len(), a.len());
         assert_eq!(std::mem::size_of::<CompactGpuParticle>(), 32);
+
+        let mut ext = Vec::new();
+        a.pack_gpu_render_instances(&mut ext);
+        assert_eq!(ext.len(), a.len());
+        assert_eq!(std::mem::size_of::<GpuRenderParticleInstance>(), 48);
+    }
+
+    #[test]
+    fn blackbody_thermal_curve_and_nan_compaction_resilience() {
+        let ember = blackbody_temperature_rgb(1200.0);
+        let flame = blackbody_temperature_rgb(2800.0);
+        let plasma = blackbody_temperature_rgb(9000.0);
+        assert!(ember[0] > ember[2], "1200K ember must be red-dominant");
+        assert!(flame[1] > ember[1], "2800K flame must be brighter yellow-orange");
+        assert!(plasma[2] > ember[2], "9000K plasma/blue-fire must have strong blue");
+
+        // Inject NaN & Inf into particle buffer -> must safely compact without panic (§24)
+        let mut buf = SoaParticleBuffer::with_capacity(32);
+        let mut rng = FastRng::new(99);
+        buf.spawn_shaped(
+            16,
+            Vec3::Y,
+            &EmissionShape::Torus {
+                major_radius: 1.0,
+                minor_radius: 0.2,
+            },
+            Vec3::ZERO,
+            Vec3::splat(0.5),
+            1.5,
+            0.1,
+            2400.0,
+            2.0,
+            1.0,
+            0xFFFF_8040,
+            &mut rng,
+        );
+        buf.pos_x[3] = f32::NAN;
+        buf.vel_y[7] = f32::INFINITY;
+        buf.step(
+            1.0 / 60.0,
+            &[VfxForceField::ThermalBuoyancy {
+                ambient_kelvin: 295.0,
+                buoyancy_coeff: 1.8,
+                cooling_rate: 200.0,
+            }],
+        );
+        assert_eq!(buf.len(), 14, "Corrupted NaN/Inf particles must be safely compacted");
+        assert!(buf.pos_x.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn multi_strategy_collisions_sdf_aabb_and_heightfield() {
+        let mut buf = SoaParticleBuffer::with_capacity(32);
+        let mut rng = FastRng::new(7);
+        buf.spawn_burst(16, Vec3::new(0.0, 0.4, 0.0), Vec3::splat(0.1), Vec3::new(0.0, -5.0, 0.0), 2.0, 0.1, &mut rng);
+
+        let colliders = vec![
+            VfxCollisionStrategy::SdfSphere {
+                center: Vec3::ZERO,
+                radius: 0.6,
+                restitution: 0.6,
+            },
+            VfxCollisionStrategy::SolidAabb {
+                min: Vec3::new(-2.0, -1.0, -2.0),
+                max: Vec3::new(2.0, 0.05, 2.0),
+                restitution: 0.5,
+            },
+            VfxCollisionStrategy::Heightfield {
+                origin_xz: [-4.0, -4.0],
+                cell_size: 4.0,
+                nx: 3,
+                nz: 3,
+                heights: vec![0.0; 9],
+                restitution: 0.4,
+                friction: 0.2,
+            },
+        ];
+        let mut events = Vec::new();
+        buf.step_with_collisions(1.0 / 30.0, &[], &colliders, 32, &mut events);
+        assert!(!events.is_empty(), "Particles colliding with SDF sphere / AABB must emit collision hits");
     }
 
     #[test]
@@ -43,7 +153,9 @@ mod tests {
         let c = curl_noise_3d(Vec3::new(0.4, 1.2, 3.1), 19);
         assert!(c.is_finite());
 
-        let curve = FloatCurve { keys: vec![(0.0, 0.1), (0.3, 1.0), (1.0, 0.0)] };
+        let curve = FloatCurve {
+            keys: vec![(0.0, 0.1), (0.3, 1.0), (1.0, 0.0)],
+        };
         let lut = curve.bake_lut64();
         let mut max_err = 0.0f32;
         for i in 0..=100 {
@@ -54,36 +166,75 @@ mod tests {
     }
 
     #[test]
-    fn vfx_graph_validation_dead_node_elimination_and_real_spirv_codegen() {
+    fn vfx_graph_9_stages_constant_folding_subgraphs_cpu_plan_and_spirv_cache() {
+        let mut lib = VfxSubgraphLibrary::default();
+        lib.subgraphs.insert(
+            "WindAndDragMacro".into(),
+            VfxGraph {
+                name: "WindAndDragMacro".into(),
+                nodes: vec![
+                    VfxNode::new(
+                        1,
+                        "Wind",
+                        VfxNodeKind::WindForce {
+                            velocity: [2.0, 0.0, 0.5],
+                            drag: 0.8,
+                        },
+                        VfxPortType::Vec3,
+                    ),
+                    VfxNode::new(2, "Drag", VfxNodeKind::Drag { coefficient: 0.3 }, VfxPortType::Vec3),
+                ],
+                edges: vec![VfxEdge {
+                    from_node: 1,
+                    to_node: 2,
+                    port_type: VfxPortType::Vec3,
+                }],
+            },
+        );
+
         let g = VfxGraph {
             name: "VortexSparksCompute".into(),
             nodes: vec![
-                VfxNode { id: 1, label: "Gravity".into(), kind: VfxNodeKind::Gravity { accel: [0.0, -9.81, 0.0] }, output_type: VfxPortType::Vec3 },
-                VfxNode { id: 2, label: "Drag".into(), kind: VfxNodeKind::Drag { coefficient: 0.25 }, output_type: VfxPortType::Vec3 },
-                VfxNode { id: 3, label: "Vortex".into(), kind: VfxNodeKind::Vortex { strength: 5.0, pull: 1.5 }, output_type: VfxPortType::Vec3 },
-                VfxNode { id: 4, label: "Bounce".into(), kind: VfxNodeKind::PlaneBounce { plane_y: 0.0, restitution: 0.6 }, output_type: VfxPortType::Vec3 },
-                VfxNode { id: 5, label: "Output".into(), kind: VfxNodeKind::OutputUpdate, output_type: VfxPortType::Vec3 },
-                VfxNode { id: 99, label: "DeadUnusedNode".into(), kind: VfxNodeKind::ConstFloat(123.0), output_type: VfxPortType::Float },
+                VfxNode::new(10, "C1", VfxNodeKind::ConstFloat(3.0), VfxPortType::Float),
+                VfxNode::new(11, "C2", VfxNodeKind::ConstFloat(4.0), VfxPortType::Float),
+                VfxNode::new(12, "FoldSum", VfxNodeKind::MathAdd, VfxPortType::Float),
+                VfxNode::new(1, "Gravity", VfxNodeKind::Gravity { accel: [0.0, -9.81, 0.0] }, VfxPortType::Vec3),
+                VfxNode::new(2, "SubMacro", VfxNodeKind::SubgraphRef { subgraph_name: "WindAndDragMacro".into() }, VfxPortType::Vec3),
+                VfxNode::new(3, "Vortex", VfxNodeKind::Vortex { strength: 5.0, pull: 1.5 }, VfxPortType::Vec3),
+                VfxNode::new(4, "Bounce", VfxNodeKind::PlaneBounce { plane_y: 0.0, restitution: 0.6 }, VfxPortType::Vec3),
+                VfxNode::new(5, "Output", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
+                VfxNode::new(99, "DeadUnusedNode", VfxNodeKind::ConstFloat(123.0), VfxPortType::Float),
             ],
             edges: vec![
+                VfxEdge { from_node: 10, to_node: 12, port_type: VfxPortType::Float },
+                VfxEdge { from_node: 11, to_node: 12, port_type: VfxPortType::Float },
                 VfxEdge { from_node: 1, to_node: 2, port_type: VfxPortType::Vec3 },
                 VfxEdge { from_node: 2, to_node: 3, port_type: VfxPortType::Vec3 },
                 VfxEdge { from_node: 3, to_node: 4, port_type: VfxPortType::Vec3 },
                 VfxEdge { from_node: 4, to_node: 5, port_type: VfxPortType::Vec3 },
             ],
         };
-        let compiled = g.compile_to_compute_spirv().expect("WGSL -> SPIR-V compilation must succeed");
-        assert_eq!(compiled.live_node_count, 5);
-        assert_eq!(compiled.dead_nodes_eliminated, 1);
-        assert!(compiled.spirv_words.len() > 64, "Compiled SPIR-V compute shader must be non-empty");
-        assert_eq!(compiled.spirv_words[0], 0x0723_0203, "Valid SPIR-V magic word");
 
-        // Cycle detection gate
+        let (folded_graph, folded_count) = g.fold_constants().expect("Constant folding must succeed");
+        assert_eq!(folded_count, 1, "3.0 + 4.0 must fold at compile time into ConstFloat(7.0)");
+        let expanded = folded_graph.expand_subgraphs(&lib).expect("Subgraph macro expansion must succeed");
+        let plan = expanded.compile_cpu_plan().expect("Flat CPU execution plan must compile");
+        assert!(plan.forces.len() >= 3, "Expanded flat CPU plan must flatten forces with zero AST overhead");
+        assert!(!plan.collisions.is_empty());
+
+        let cache = VfxCompilerCache::default();
+        let c1 = cache.compile_shader_cached(&expanded).expect("First SPIR-V compile must succeed");
+        let c2 = cache.compile_shader_cached(&expanded).expect("Cached SPIR-V fetch must succeed");
+        assert!(!c1.cache_hit);
+        assert!(c2.cache_hit);
+        assert_eq!(c1.spirv_words[0], 0x0723_0203);
+        assert_eq!(c1.content_hash, c2.content_hash);
+
         let cyclic = VfxGraph {
             name: "BadCycle".into(),
             nodes: vec![
-                VfxNode { id: 1, label: "A".into(), kind: VfxNodeKind::MathAdd, output_type: VfxPortType::Float },
-                VfxNode { id: 2, label: "B".into(), kind: VfxNodeKind::MathMul, output_type: VfxPortType::Float },
+                VfxNode::new(1, "A", VfxNodeKind::MathAdd, VfxPortType::Float),
+                VfxNode::new(2, "B", VfxNodeKind::MathMul, VfxPortType::Float),
             ],
             edges: vec![
                 VfxEdge { from_node: 1, to_node: 2, port_type: VfxPortType::Float },
@@ -91,6 +242,102 @@ mod tests {
             ],
         };
         assert!(cyclic.validate_and_topo_sort().is_err());
+    }
+
+    #[test]
+    fn complete_115_preset_library_across_all_8_categories_and_composition() {
+        let (catalog, systems) = build_complete_vfx_preset_catalog();
+        assert!(
+            catalog.len() >= 115 && systems.len() >= 115,
+            "Expected >= 115 production presets across 8 categories, got {}",
+            catalog.len()
+        );
+        for cat in VfxPresetCategory::ALL {
+            let count = catalog.values().filter(|d| d.category == cat).count();
+            assert!(count >= 8, "Category {:?} must have rich preset coverage (got {})", cat, count);
+        }
+
+        let mut fire = systems
+            .into_iter()
+            .find(|s| s.name == "NS_Fire_Campfire")
+            .expect("Campfire preset must exist");
+        let mut simple = SimpleModeControls::default();
+        simple.size = 2.0;
+        simple.temperature_kelvin = 8800.0;
+        simple.apply_to_system(&mut fire);
+        assert!((fire.default_params.radius - 0.70).abs() < 0.05);
+
+        let mut ctrl = VfxController::default();
+        let comp_id = ctrl
+            .spawn_composition("COMP_CinematicEnergyBlast", Vec3::new(0.0, 1.2, 0.0), 1.0)
+            .expect("Multi-phase composition must spawn");
+        assert!(comp_id >= 1);
+        let mut total_cues = 0usize;
+        for _ in 0..45 {
+            ctrl.update(0.05, Vec3::new(0.0, 2.0, 6.0));
+            total_cues += ctrl.cinematic_cues.len();
+        }
+        assert!(total_cues >= 3, "Multi-phase composition must emit synchronized audio/shake/hitstop cues");
+        let (alpha_mesh, add_mesh) = ctrl.build_dual_vfx_meshes(Vec3::new(0.0, 2.0, 6.0), Vec3::X, Vec3::Y);
+        assert!(
+            alpha_mesh.triangle_count() + add_mesh.triangle_count() > 0,
+            "Active multi-phase VFX must build renderable Vulkan geometry"
+        );
+    }
+
+    #[test]
+    fn property_driven_surface_material_vfx_without_hardcoded_names() {
+        let metal = Material::preset("Steel", PhysicalSurfaceType::Metal).physical;
+        let water = Material::preset("Lake", PhysicalSurfaceType::Water).physical;
+        let wood = Material::preset("Pine", PhysicalSurfaceType::Wood).physical;
+
+        let r_metal = resolve_surface_vfx_by_properties(&metal, SurfaceInteractionKind::Impact, 1.2);
+        let r_wet = resolve_surface_vfx_by_properties(&water, SurfaceInteractionKind::Water, 1.0);
+        let r_burn = resolve_surface_vfx_by_properties(&wood, SurfaceInteractionKind::Combustion, 1.5);
+        assert_eq!(r_metal.system_name, "NS_Debris_MetalSparks");
+        assert_eq!(r_wet.system_name, "NS_Water_Splash");
+        assert_eq!(r_burn.system_name, "NS_Fire_WoodBurning");
+    }
+
+    #[test]
+    fn external_dcc_fga_sparse_vdb_flipbook_and_scrubbing_cache() {
+        let grid = SparseVolumeGrid::bake_procedural_fire_plume(2.4, 0.8, 0.2, 0.5, 77);
+        assert!(!grid.active_voxels.is_empty());
+
+        let vf = crate::niagara::soa_sim::VectorField3D::procedural_vortex(6, 2.0, 3.0, 1.2);
+        let fga_txt = export_fga_vector_field(&vf);
+        let parsed = parse_fga_vector_field(&fga_txt).expect(".fga roundtrip must parse cleanly");
+        assert_eq!(parsed.dims, vf.dims);
+        assert_eq!(parsed.vectors.len(), vf.vectors.len());
+
+        let vdb_bytes = [0x20, 0x42, 0x44, 0x56, 0, 0, 0, 0, 224, 0, 0, 0];
+        assert_eq!(SparseVolumeGrid::inspect_vdb_magic(&vdb_bytes).unwrap(), "OpenVDB");
+
+        let (w, h, pixels) = bake_procedural_fire_flipbook_rgba8(4, 4, 16, 123);
+        assert_eq!((w, h, pixels.len()), (64, 64, 64 * 64 * 4));
+
+        let mut cache = VfxSimulationCache::new(1.0 / 30.0, 60);
+        let mut buf = SoaParticleBuffer::with_capacity(16);
+        let mut rng = FastRng::new(5);
+        buf.spawn_burst(10, Vec3::ZERO, Vec3::ONE, Vec3::Y, 2.0, 0.1, &mut rng);
+        cache.bake_from_buffer(buf, &[VfxForceField::Gravity(Vec3::new(0.0, -9.81, 0.0))], 1.0);
+        assert!(!cache.sample_at(0.5).is_empty());
+    }
+
+    #[test]
+    fn ai_natural_language_authoring_and_gpu_optimizer() {
+        let bundle = generate_vfx_from_prompt("fuoco blu alto 3 metri con scintille e vento");
+        assert_eq!(bundle.category, VfxPresetCategory::FireCombustion);
+        assert!(bundle.system.emitters.len() >= 3);
+        assert!(bundle.graph.compile_to_compute_spirv().is_ok());
+
+        let mut heavy = bundle.system.clone();
+        let report = optimize_vfx_gpu_cost(&mut heavy, 0.45);
+        assert!(
+            report.particles_after < report.particles_before,
+            "AI GPU optimizer must reduce particle count while compensating sprite area"
+        );
+        assert!(!report.actions_applied.is_empty());
     }
 
     #[test]
@@ -105,7 +352,10 @@ mod tests {
         let bolt = generate_lightning_bolt(Vec3::ZERO, Vec3::new(0.0, 8.0, 0.0), 4, 0.8, 0.25, 1337);
         assert!(bolt.len() >= 16);
 
-        let mut decals = DecalBudgetManager { max_decals: 4, ..Default::default() };
+        let mut decals = DecalBudgetManager {
+            max_decals: 4,
+            ..Default::default()
+        };
         for i in 0..10 {
             decals.spawn(SurfaceDecal {
                 position: Vec3::new(i as f32, 0.0, 0.0),
@@ -118,13 +368,34 @@ mod tests {
         }
         assert_eq!(decals.decals.len(), 4);
 
-        let mut budget = VfxBudgetManager { max_particles: 1000, max_emitters: 2, max_dynamic_lights: 4, slots: Vec::new() };
-        assert!(budget.admit(ActiveEffectSlot { id: 1, name: "Dust".into(), priority: VfxPriority::Cosmetic, particle_count: 600, dynamic_lights: 0 }).is_some());
-        let evicted = budget.admit(ActiveEffectSlot { id: 2, name: "BossExplosion".into(), priority: VfxPriority::GameplayCritical, particle_count: 800, dynamic_lights: 1 }).expect("Critical must evict cosmetic");
+        let mut budget = VfxBudgetManager {
+            max_particles: 1000,
+            max_emitters: 2,
+            max_dynamic_lights: 4,
+            ..Default::default()
+        };
+        assert!(budget
+            .admit(ActiveEffectSlot::simple(1, "Dust", VfxPriority::Cosmetic, 600, 0))
+            .is_some());
+        let evicted = budget
+            .admit(ActiveEffectSlot::simple(
+                2,
+                "BossExplosion",
+                VfxPriority::GameplayCritical,
+                800,
+                1,
+            ))
+            .expect("Critical must evict cosmetic");
         assert_eq!(evicted, vec![1]);
 
         let lod = VfxLodPolicy::default();
-        assert_eq!(lod.select(120.0, VfxLodTier::Ultra, VfxPriority::GameplayCritical), VfxLodTier::Ultra);
-        assert_eq!(lod.select(50.0, VfxLodTier::Ultra, VfxPriority::Ambient), VfxLodTier::Medium);
+        assert_eq!(
+            lod.select(120.0, VfxLodTier::Ultra, VfxPriority::GameplayCritical),
+            VfxLodTier::Ultra
+        );
+        assert_eq!(
+            lod.select(50.0, VfxLodTier::Ultra, VfxPriority::Ambient),
+            VfxLodTier::Medium
+        );
     }
 }

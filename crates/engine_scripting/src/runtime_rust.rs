@@ -415,6 +415,16 @@ impl BlueprintGraph {
                     .is_some_and(|e| e.tags.iter().any(|t| t.eq_ignore_ascii_case(tag)));
                 Some(json!(has))
             }
+            SpawnVfx { tag, .. } | SpawnVfxAttached { tag, .. } => Some(json!(tag)),
+            GetVfxStatus { instance_tag } => {
+                let key_act = format!("__vfx_active_{}", instance_tag);
+                let key_cnt = format!("__vfx_particles_{}", instance_tag);
+                if from_pin == "particles" {
+                    Some(self.variables.get(&key_cnt).cloned().unwrap_or_else(|| json!(0)))
+                } else {
+                    Some(self.variables.get(&key_act).cloned().unwrap_or_else(|| json!(true)))
+                }
+            }
             _ => None,
         }
     }
@@ -716,6 +726,178 @@ impl BlueprintGraph {
                 } else {
                     self.exec_from_pin(id, "cooling", dt, ctx, steps);
                 }
+            }
+            // === Advanced VFX Engine Complete Blueprint Execution (§14) ===
+            SpawnVfx { system_name, tag } => {
+                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "op": "spawn", "system_name": system_name, "tag": tag }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SpawnVfxAttached { system_name, entity_name, socket_name, tag } => {
+                let off = self.eval_vec3_input(id, "offset", ctx);
+                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "op": "spawn_attached",
+                        "system_name": system_name,
+                        "entity_name": entity_name,
+                        "socket_name": socket_name,
+                        "offset": [off.x, off.y, off.z],
+                        "tag": tag,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SpawnVfxAtLocation { system_name, location, scale, tag } => {
+                let loc = self
+                    .eval_data_input(id, "location", ctx)
+                    .and_then(|v| v.as_array().cloned())
+                    .filter(|a| a.len() == 3)
+                    .map(|a| [
+                        a[0].as_f64().unwrap_or(0.0) as f32,
+                        a[1].as_f64().unwrap_or(0.0) as f32,
+                        a[2].as_f64().unwrap_or(0.0) as f32,
+                    ])
+                    .unwrap_or(*location);
+                let sc = self.eval_data_input(id, "scale", ctx).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(*scale);
+                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                ctx.hooks.do_action(
+                    "niagara.spawn_at_location",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "system_name": system_name, "location": loc, "scale": sc, "tag": tag }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SpawnVfxComposition { composition_id, location, scale } => {
+                let loc = self
+                    .eval_data_input(id, "location", ctx)
+                    .and_then(|v| v.as_array().cloned())
+                    .filter(|a| a.len() == 3)
+                    .map(|a| [
+                        a[0].as_f64().unwrap_or(0.0) as f32,
+                        a[1].as_f64().unwrap_or(0.0) as f32,
+                        a[2].as_f64().unwrap_or(0.0) as f32,
+                    ])
+                    .unwrap_or(*location);
+                let sc = self.eval_data_input(id, "scale", ctx).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(*scale);
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "op": "spawn_composition", "composition_id": composition_id, "location": loc, "scale": sc }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PlayVfx { instance_tag } => {
+                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(true));
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "play", "tag": instance_tag }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PauseVfx { instance_tag } => {
+                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(false));
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "pause", "tag": instance_tag }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            StopVfx { instance_tag } | DestroyVfx { instance_tag } => {
+                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(false));
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "destroy", "tag": instance_tag }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxParameter { instance_tag, param_name, value } => {
+                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*value);
+                ctx.hooks.do_action(
+                    "niagara.set_user_param",
+                    &self.name,
+                    &json!({ "instance_tag": instance_tag, "param_name": param_name, "value": v }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxColor { instance_tag, rgba } => {
+                let mut c = *rgba;
+                if self.eval_data_input(id, "rgb", ctx).is_some() {
+                    let v = self.eval_vec3_input(id, "rgb", ctx);
+                    c[0] = v.x;
+                    c[1] = v.y;
+                    c[2] = v.z;
+                }
+                if let Some(a) = self.eval_data_input(id, "alpha", ctx).and_then(|v| v.as_f64()) {
+                    c[3] = a as f32;
+                }
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_color", "tag": instance_tag, "rgba": c }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxIntensity { instance_tag, intensity } => {
+                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*intensity);
+                ctx.hooks.do_action("niagara.set_user_param", &self.name, &json!({ "instance_tag": instance_tag, "param_name": "Intensity", "value": v }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxDirection { instance_tag, direction } => {
+                let dir = if self.eval_data_input(id, "direction", ctx).is_some() {
+                    let v = self.eval_vec3_input(id, "direction", ctx);
+                    [v.x, v.y, v.z]
+                } else {
+                    *direction
+                };
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_direction", "tag": instance_tag, "direction": dir }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxScale { instance_tag, scale } => {
+                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*scale);
+                ctx.hooks.do_action("niagara.set_user_param", &self.name, &json!({ "instance_tag": instance_tag, "param_name": "Scale", "value": v }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxQuality { instance_tag, quality } => {
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_quality", "tag": instance_tag, "quality": quality }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TriggerVfxBurst { instance_tag, count } => {
+                let cnt = self.eval_data_input(id, "count", ctx).and_then(|x| x.as_i64()).map(|x| x.max(1) as u32).unwrap_or(*count);
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "burst", "tag": instance_tag, "count": cnt }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            EnableVfxEmitter { instance_tag, emitter_name } => {
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "enable_emitter", "tag": instance_tag, "emitter": emitter_name, "enabled": true }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            DisableVfxEmitter { instance_tag, emitter_name } => {
+                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "enable_emitter", "tag": instance_tag, "emitter": emitter_name, "enabled": false }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            AttachVfxToSocket { instance_tag, entity_name, socket_name } => {
+                let off = self.eval_vec3_input(id, "offset", ctx);
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({
+                        "op": "attach_socket",
+                        "tag": instance_tag,
+                        "entity_name": entity_name,
+                        "socket_name": socket_name,
+                        "offset": [off.x, off.y, off.z],
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxVectorField { instance_tag, strength, frequency } => {
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "set_vector_field", "tag": instance_tag, "strength": strength, "frequency": frequency }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetVfxCollisionMode { instance_tag, enabled, restitution } => {
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "set_collision", "tag": instance_tag, "enabled": enabled, "restitution": restitution }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => {}
         }

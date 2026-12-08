@@ -288,7 +288,7 @@ pub(crate) unsafe fn create_scene_pipelines(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
-) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline)> {
+) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
     let fs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment)?;
     let vs_mod = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
@@ -392,13 +392,45 @@ pub(crate) unsafe fn create_scene_pipelines(
 
     let info_wire = info_fill.rasterization_state(&rast_wire);
 
+    // Depth-Read-Only VFX Pipelines (`depth_write_enable = false` eliminates overlapping billboard cutouts;
+    // Additive `SRC_ALPHA + ONE` gives true order-independent HDR emissive glow for fire, beams, sparks & anime!)
+    let depth_vfx = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(true)
+        .depth_write_enable(false)
+        .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+    let blend_add_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+        .dst_color_blend_factor(vk::BlendFactor::ONE)
+        .color_blend_op(vk::BlendOp::ADD)
+        .src_alpha_blend_factor(vk::BlendFactor::ONE)
+        .dst_alpha_blend_factor(vk::BlendFactor::ONE)
+        .alpha_blend_op(vk::BlendOp::ADD)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let cb_add = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_add_att);
+
+    let info_vfx_alpha = info_fill.depth_stencil_state(&depth_vfx);
+    let info_vfx_additive = info_fill
+        .depth_stencil_state(&depth_vfx)
+        .color_blend_state(&cb_add);
+
     let pipelines = device
-        .create_graphics_pipelines(vk::PipelineCache::null(), &[info_fill, info_wire], None)
+        .create_graphics_pipelines(
+            vk::PipelineCache::null(),
+            &[info_fill, info_wire, info_vfx_alpha, info_vfx_additive],
+            None,
+        )
         .map_err(|(_, e)| anyhow::anyhow!("Scene pipeline creation failed: {:?}", e))?;
 
     device.destroy_shader_module(vs_mod, None);
     device.destroy_shader_module(fs_mod, None);
-    Ok((pipeline_layout, pipelines[0], pipelines[1]))
+    Ok((
+        pipeline_layout,
+        pipelines[0],
+        pipelines[1],
+        pipelines[2],
+        pipelines[3],
+    ))
 }
 
 pub(crate) unsafe fn create_sky_pipeline(

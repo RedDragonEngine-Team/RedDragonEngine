@@ -70,6 +70,19 @@ impl BlueprintGraph {
                     event_name.eq_ignore_ascii_case(&format!("bpi.{}.{}", interface_name, function_name))
                         || event_name.eq_ignore_ascii_case(function_name)
                 }
+                BlueprintNodeKind::EventOnVfxFinished { tag_filter } => {
+                    event_name == "OnVfxFinished"
+                        || (!tag_filter.is_empty() && event_name == format!("OnVfxFinished:{}", tag_filter))
+                }
+                BlueprintNodeKind::EventOnVfxCollision { tag_filter } => {
+                    event_name == "OnVfxCollision"
+                        || (!tag_filter.is_empty() && event_name == format!("OnVfxCollision:{}", tag_filter))
+                }
+                BlueprintNodeKind::EventOnVfxEvent { event_name: ename } => {
+                    event_name == "OnVfxEvent"
+                        || (!ename.is_empty() && event_name == format!("OnVfxEvent:{}", ename))
+                        || ename == event_name
+                }
                 _ => false,
             })
             .map(|n| n.id)
@@ -107,6 +120,9 @@ impl BlueprintGraph {
         let src = self.nodes.get(&link.from_node)?;
         match &src.kind {
             BlueprintNodeKind::EventTick if link.from_pin == "dt" => Some(json!(self.last_dt)),
+            BlueprintNodeKind::EventOnVfxCollision { .. } if link.from_pin == "hit_location" => {
+                self.variables.get("__last_vfx_hit_pos").cloned().or_else(|| Some(json!([0.0, 0.0, 0.0])))
+            }
             BlueprintNodeKind::ConstFloat(f) => Some(json!(f)),
             BlueprintNodeKind::ConstInt(i) => Some(json!(i)),
             BlueprintNodeKind::ConstBool(b) => Some(json!(b)),

@@ -838,6 +838,7 @@ dependencies = [
  "engine_assets",
  "engine_core",
  "engine_gameplay",
+ "engine_render",
  "engine_scripting",
  "engine_ui",
  "engine_world",
@@ -2349,6 +2350,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "engine_core",
+ "glam",
  "serde",
  "serde_json",
 ]

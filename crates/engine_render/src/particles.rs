@@ -1,10 +1,12 @@
-//! Niagara-style Modular Particle VFX System.
-//! Supports modular emitters (spawn rate, burst, velocity cone, gravity, drag, curl turbulence,
-//! size & color over lifetime) and generates billboard geometry ready for Vulkan rendering.
+//! Niagara-style Modular Particle VFX System Facade (`engine_render::particles`).
+//! Bridges legacy `ParticleEmitterConfig` burst/looping emitters cleanly alongside the unified
+//! SoA-backed `VfxController` (`engine_render::niagara::VfxController`) and exposes dual
+//! Alpha + Order-Independent Additive Vulkan batch generation!
 
+use crate::niagara::geometry_vfx::vfx_shader_mode;
+use crate::niagara::soa_sim::FastRng;
 use engine_core::mesh::{MeshData, Vertex};
 use glam::Vec3;
-use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +59,7 @@ pub struct Particle {
 pub struct NiagaraSystem {
     pub emitters: Vec<(ParticleEmitterConfig, Vec<Particle>, f32)>,
     pub vfx: crate::niagara::VfxController,
+    rng: FastRng,
 }
 
 impl Default for NiagaraSystem {
@@ -70,6 +73,7 @@ impl NiagaraSystem {
         Self {
             emitters: Vec::new(),
             vfx: crate::niagara::VfxController::default(),
+            rng: FastRng::new(0xA5A5_1337),
         }
     }
 
@@ -87,45 +91,63 @@ impl NiagaraSystem {
     }
 
     pub fn update_with_camera(&mut self, dt: f32, camera_pos: Vec3) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        let dt = dt.clamp(0.0, 0.1);
         self.vfx.update(dt, camera_pos);
-        let mut rng = rand::thread_rng();
         for (cfg, particles, accum) in &mut self.emitters {
             if cfg.active && cfg.spawn_rate > 0.0 {
                 *accum += cfg.spawn_rate * dt;
                 while *accum >= 1.0 && particles.len() < cfg.max_particles {
                     *accum -= 1.0;
                     let jitter = Vec3::new(
-                        rng.gen_range(-1.0..=1.0) * cfg.velocity_spread.x,
-                        rng.gen_range(-1.0..=1.0) * cfg.velocity_spread.y,
-                        rng.gen_range(-1.0..=1.0) * cfg.velocity_spread.z,
+                        self.rng.range(-1.0, 1.0) * cfg.velocity_spread.x,
+                        self.rng.range(-1.0, 1.0) * cfg.velocity_spread.y,
+                        self.rng.range(-1.0, 1.0) * cfg.velocity_spread.z,
                     );
                     particles.push(Particle {
                         position: cfg.position,
                         velocity: cfg.initial_velocity + jitter,
                         age: 0.0,
-                        lifetime: cfg.lifetime * rng.gen_range(0.8..=1.2),
+                        lifetime: (cfg.lifetime * self.rng.range(0.8, 1.2)).max(0.05),
                     });
                 }
             }
-
-            for p in particles.iter_mut() {
-                p.age += dt;
-                p.velocity += cfg.gravity * dt;
-                p.velocity *= (1.0 - cfg.drag * dt).clamp(0.0, 1.0);
-                p.position += p.velocity * dt;
+            let damp = (1.0 - cfg.drag * dt).clamp(0.0, 1.0);
+            let mut i = 0;
+            while i < particles.len() {
+                particles[i].age += dt;
+                if particles[i].age >= particles[i].lifetime || !particles[i].position.is_finite() {
+                    particles.swap_remove(i);
+                } else {
+                    let next_vel = (particles[i].velocity + cfg.gravity * dt) * damp;
+                    particles[i].velocity = next_vel;
+                    particles[i].position += next_vel * dt;
+                    i += 1;
+                }
             }
-            particles.retain(|p| p.age < p.lifetime);
         }
+        // Auto-prune exhausted one-shot emitters (`!active && particles.is_empty()`)
+        self.emitters.retain(|(cfg, particles, _)| cfg.active || !particles.is_empty());
     }
 
-    /// Build camera-facing billboard mesh for all live particles (pre-sized buffers for zero reallocation!).
-    pub fn build_billboard_mesh(&self, cam_right: Vec3, cam_up: Vec3) -> MeshData {
+    /// Builds separated `(alpha_mesh, additive_mesh)` for the dual Depth-Read-Only Vulkan VFX pipelines!
+    pub fn build_dual_vfx_meshes(&self, cam_pos: Vec3, cam_right: Vec3, cam_up: Vec3) -> (MeshData, MeshData) {
         let est = self.total_particles();
-        let mut vertices = Vec::with_capacity(est * 4);
-        let mut indices = Vec::with_capacity(est * 6);
+        let mut alpha_v = Vec::with_capacity((est / 2 + 16) * 4);
+        let mut alpha_i = Vec::with_capacity((est / 2 + 16) * 6);
+        let mut add_v = Vec::with_capacity((est + 16) * 4);
+        let mut add_i = Vec::with_capacity((est + 16) * 6);
 
         for (cfg, particles, _) in &self.emitters {
-            for p in particles {
+            let is_fire = cfg.name.contains("Fire") || cfg.name.contains("Brazier");
+            let mode = if is_fire {
+                vfx_shader_mode::REALISTIC_FIRE
+            } else {
+                vfx_shader_mode::SPARK_STREAK
+            };
+            for (pi, p) in particles.iter().enumerate() {
                 let t = (p.age / p.lifetime.max(0.001)).clamp(0.0, 1.0);
                 let size = cfg.start_size + (cfg.end_size - cfg.start_size) * t;
                 let color = [
@@ -136,25 +158,47 @@ impl NiagaraSystem {
                 ];
                 let r = cam_right * size;
                 let u = cam_up * size;
-                let base = vertices.len() as u32;
-                let corners = [
+                let base = add_v.len() as u32;
+                let nrm = [mode, 2.2, (pi & 31) as f32 / 31.0];
+                for (pos, uv) in [
                     (p.position - r - u, [0.0, 1.0]),
                     (p.position + r - u, [1.0, 1.0]),
                     (p.position + r + u, [1.0, 0.0]),
                     (p.position - r + u, [0.0, 0.0]),
-                ];
-                for (pos, uv) in corners {
-                    vertices.push(Vertex {
+                ] {
+                    add_v.push(Vertex {
                         position: pos.to_array(),
-                        normal: [0.0, 1.0, 0.0],
+                        normal: nrm,
                         uv,
                         color,
                     });
                 }
-                indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                add_i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
             }
         }
-        self.vfx.append_billboards(cam_right, cam_up, &mut vertices, &mut indices);
-        MeshData::new("NiagaraBillboards", vertices, indices)
+
+        self.vfx.append_alpha_and_additive_batches(
+            cam_pos,
+            cam_right,
+            cam_up,
+            &mut alpha_v,
+            &mut alpha_i,
+            &mut add_v,
+            &mut add_i,
+        );
+        (
+            MeshData::new("NiagaraAlphaBatch", alpha_v, alpha_i),
+            MeshData::new("NiagaraAdditiveBatch", add_v, add_i),
+        )
+    }
+
+    /// Legacy single-mesh builder (merges Alpha + Additive batches for backward compatibility).
+    pub fn build_billboard_mesh(&self, cam_right: Vec3, cam_up: Vec3) -> MeshData {
+        let (mut a, b) = self.build_dual_vfx_meshes(Vec3::new(0.0, 2.0, 6.0), cam_right, cam_up);
+        let base = a.vertices.len() as u32;
+        a.vertices.extend(b.vertices);
+        a.indices.extend(b.indices.into_iter().map(|i| base + i));
+        a.name = "NiagaraBillboards".into();
+        a
     }
 }

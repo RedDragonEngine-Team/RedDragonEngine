@@ -456,20 +456,99 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // 1 = Unlit viewport mode OR Material Unlit shading model
     let shading_model = u32(obj.emissive_flags.w + 0.5);
     if (shading_model == 2u) {
-        // Dedicated Niagara Volumetric Soft-Glow Particle Shader (radial falloff + organic flame turbulence + HDR core)
+        // Advanced Multi-Mode Procedural VFX Shader (§7 Fire, §8 Anime/SDF/Ribbons/Beams, §15 Soft Fade & Decals)
+        // `in.world_normal.x` = vfx_mode (0..7), `in.world_normal.y` = variant/temp, `in.world_normal.z` = phase/rot
+        let vfx_mode = u32(clamp(in.world_normal.x, 0.0, 7.0) + 0.5);
         let centered = in.uv * 2.0 - vec2<f32>(1.0, 1.0);
-        let t_anim = scene.mode_snap.z * 3.8;
-        let wisp = sin(centered.x * 5.2 + t_anim + in.world_pos.y * 4.0)
-                 * cos(centered.y * 4.8 - t_anim * 0.8 + in.world_pos.x * 3.5) * 0.14;
-        let dist = clamp(length(centered) + wisp, 0.0, 1.0);
-        let radial = pow(max(1.0 - dist, 0.0), 1.85);
-        let p_alpha = clamp(in.color.a * radial, 0.0, 1.0);
-        if (p_alpha < 0.025) {
+        let r_len = length(centered);
+        let t_anim = scene.mode_snap.z;
+        let cam_dist = length(in.world_pos - scene.cam_pos_exp.xyz);
+        // Near-camera soft depth fade prevents harsh clipping when flying through smoke/fire/auras (§15)
+        let near_fade = clamp((cam_dist - 0.18) / 0.45, 0.0, 1.0);
+
+        var p_alpha = 0.0;
+        var hdr_rgb = srgb_to_linear(in.color.rgb);
+
+        if (vfx_mode == 1u) {
+            // Mode 1: Realistic Curl-Turbulent Blackbody Fire Tongue (§7)
+            let v_up = 1.0 - in.uv.y; // 0 at base -> 1 at flame tip
+            let scroll = t_anim * 5.2 + in.world_normal.z * 6.28;
+            let curl1 = sin(centered.x * 4.8 + scroll + in.world_pos.y * 3.2) * 0.22 * (0.35 + v_up);
+            let curl2 = cos(centered.y * 7.5 - scroll * 1.35 + in.world_pos.x * 4.1) * 0.14 * v_up;
+            let taper = max(1.0 - v_up * 0.68, 0.18);
+            let flame_d = abs(centered.x + curl1 + curl2) / taper + max(abs(centered.y) - 0.15, 0.0) * 0.72;
+            let mask = pow(clamp(1.0 - flame_d, 0.0, 1.0), 1.45) * (1.0 - pow(v_up, 2.6));
+            p_alpha = clamp(in.color.a * mask * near_fade, 0.0, 1.0);
+            // Hot white-yellow inner core -> orange mid -> deep ember rim
+            let core_heat = pow(clamp(1.0 - flame_d * 1.25, 0.0, 1.0), 2.8) * (1.0 - v_up * 0.55);
+            hdr_rgb = hdr_rgb * (1.15 + core_heat * 2.8) + vec3<f32>(1.0, 0.92, 0.68) * (core_heat * 1.65);
+        } else if (vfx_mode == 2u) {
+            // Mode 2: Anime Cel-Stepped Slash / Dual-Socket Weapon Ribbon Trail (§8, §15)
+            let edge_v = 1.0 - abs(centered.y);
+            let streak = 0.75 + 0.25 * sin(in.uv.x * 22.0 - t_anim * 18.0);
+            let cel_core = smoothstep(0.58, 0.88, edge_v * streak);
+            let rim = smoothstep(0.08, 0.45, edge_v);
+            p_alpha = clamp(in.color.a * rim * (1.0 - in.uv.x * 0.82) * near_fade, 0.0, 1.0);
+            hdr_rgb = hdr_rgb * (1.2 + cel_core * 2.4) + vec3<f32>(0.95, 0.98, 1.0) * (cel_core * 1.35);
+        } else if (vfx_mode == 3u) {
+            // Mode 3: High-Voltage Electric Arc & Continuous Mega Energy Beam (§6, §8)
+            let jitter = sin(in.uv.x * 34.0 - t_anim * 28.0) * 0.08;
+            let d_axis = abs(centered.y + jitter);
+            let core = exp(-d_axis * 9.5);
+            let corona = pow(clamp(1.0 - d_axis, 0.0, 1.0), 2.0);
+            p_alpha = clamp(in.color.a * (corona * 0.85 + core) * near_fade, 0.0, 1.0);
+            hdr_rgb = hdr_rgb * (1.4 + corona * 1.8) + vec3<f32>(0.92, 0.97, 1.0) * (core * 3.2);
+        } else if (vfx_mode == 4u) {
+            // Mode 4: Analytical SDF Shockwave Ring & Rotating Anime Magic Circle (§8)
+            let ring_outer = abs(r_len - 0.82);
+            let ring_inner = abs(r_len - 0.54);
+            var sdf_mask = exp(-ring_outer * 18.0) + 0.55 * exp(-ring_inner * 22.0) * clamp(in.world_normal.y, 0.0, 1.0);
+            if (in.world_normal.y > 0.5 && r_len < 0.84) {
+                let ang = atan2(centered.y, centered.x) + t_anim * 1.2;
+                let spokes = pow(abs(cos(ang * 3.0)), 14.0) * step(0.18, r_len);
+                let runes = step(0.65, sin(ang * 12.0)) * exp(-abs(r_len - 0.68) * 26.0);
+                sdf_mask = sdf_mask + (spokes * 0.65 + runes * 0.85);
+            }
+            p_alpha = clamp(in.color.a * sdf_mask * near_fade, 0.0, 1.0);
+            hdr_rgb = hdr_rgb * (1.35 + sdf_mask * 2.1);
+        } else if (vfx_mode == 5u) {
+            // Mode 5: Crisp Directional Spark / Ember / Rain Streak
+            let d_capsule = length(vec2<f32>(centered.x * 2.1, centered.y));
+            let spark = pow(clamp(1.0 - d_capsule, 0.0, 1.0), 2.2);
+            p_alpha = clamp(in.color.a * spark * near_fade, 0.0, 1.0);
+            hdr_rgb = hdr_rgb * (1.5 + pow(spark, 2.0) * 2.6);
+        } else if (vfx_mode == 6u) {
+            // Mode 6: Surface Scorch / Impact Crack / Liquid Decal (§12, §15)
+            let ang = atan2(centered.y, centered.x);
+            let jag = 0.12 * sin(ang * 7.0) + 0.07 * cos(ang * 13.0);
+            let d_dec = clamp(r_len + jag, 0.0, 1.0);
+            var dec_mask = pow(1.0 - d_dec, 1.4);
+            if (in.world_normal.y > 0.5 && in.world_normal.y < 1.5) {
+                let cracks = pow(abs(sin(ang * 5.0 + r_len * 4.0)), 18.0) * (1.0 - r_len);
+                dec_mask = clamp(dec_mask * 0.55 + cracks * 1.25, 0.0, 1.0);
+            }
+            p_alpha = clamp(in.color.a * dec_mask, 0.0, 1.0);
+        } else if (vfx_mode == 7u) {
+            // Mode 7: Anime Speed-Line Spike & Spatial Distortion Shimmer (§8)
+            let spike = pow(clamp(1.0 - abs(centered.x) * 3.0, 0.0, 1.0), 1.8) * (1.0 - abs(centered.y));
+            p_alpha = clamp(in.color.a * spike * near_fade, 0.0, 1.0);
+            hdr_rgb = hdr_rgb * (1.6 + spike * 2.2);
+        } else {
+            // Mode 0: Soft Volumetric Glow / Smoke / Atmospheric Wisp
+            let wisp = sin(centered.x * 5.2 + t_anim * 3.2 + in.world_pos.y * 4.0)
+                     * cos(centered.y * 4.8 - t_anim * 2.6 + in.world_pos.x * 3.5) * 0.14;
+            let dist = clamp(r_len + wisp, 0.0, 1.0);
+            let radial = pow(max(1.0 - dist, 0.0), 1.85);
+            p_alpha = clamp(in.color.a * radial * near_fade, 0.0, 1.0);
+            let core_boost = 1.0 + pow(max(1.0 - dist, 0.0), 3.5) * 1.45;
+            hdr_rgb = hdr_rgb * core_boost;
+        }
+
+        if (p_alpha < 0.015) {
             discard;
         }
-        let core_boost = 1.0 + pow(max(1.0 - dist, 0.0), 3.5) * 1.45;
-        let hdr_col = srgb_to_linear(in.color.rgb) * core_boost * scene.cam_pos_exp.w;
-        return vec4<f32>(linear_to_srgb(aces_tonemap(hdr_col)), p_alpha);
+        let exposed = hdr_rgb * scene.cam_pos_exp.w;
+        return vec4<f32>(linear_to_srgb(aces_tonemap(exposed)), p_alpha);
     }
     if (shading_model == 5u) {
         // Procedural Atmospheric Sky Dome (Night Starfield + Luminous Moon + Drifting Clouds + Horizon Glow!)

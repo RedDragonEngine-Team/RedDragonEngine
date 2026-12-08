@@ -421,6 +421,32 @@ pub enum BlueprintNodeKind {
     GameApplyArmorDamage { armor_pct: f32 },
     GamePredictInterceptPos { projectile_speed: f32 },
     GameHasGameplayTag { entity_name: String, tag: String },
+
+    // Advanced VFX Engine Complete Blueprint API (§14 — 24 Nodes)
+    SpawnVfx { system_name: String, tag: String },
+    SpawnVfxAttached { system_name: String, entity_name: String, socket_name: String, tag: String },
+    SpawnVfxAtLocation { system_name: String, location: [f32; 3], scale: f32, tag: String },
+    SpawnVfxComposition { composition_id: String, location: [f32; 3], scale: f32 },
+    PlayVfx { instance_tag: String },
+    PauseVfx { instance_tag: String },
+    StopVfx { instance_tag: String },
+    DestroyVfx { instance_tag: String },
+    SetVfxParameter { instance_tag: String, param_name: String, value: f32 },
+    SetVfxColor { instance_tag: String, rgba: [f32; 4] },
+    SetVfxIntensity { instance_tag: String, intensity: f32 },
+    SetVfxDirection { instance_tag: String, direction: [f32; 3] },
+    SetVfxScale { instance_tag: String, scale: f32 },
+    SetVfxQuality { instance_tag: String, quality: String },
+    TriggerVfxBurst { instance_tag: String, count: u32 },
+    EnableVfxEmitter { instance_tag: String, emitter_name: String },
+    DisableVfxEmitter { instance_tag: String, emitter_name: String },
+    AttachVfxToSocket { instance_tag: String, entity_name: String, socket_name: String },
+    SetVfxVectorField { instance_tag: String, strength: f32, frequency: f32 },
+    SetVfxCollisionMode { instance_tag: String, enabled: bool, restitution: f32 },
+    GetVfxStatus { instance_tag: String },
+    EventOnVfxFinished { tag_filter: String },
+    EventOnVfxCollision { tag_filter: String },
+    EventOnVfxEvent { event_name: String },
 }
 
 impl BlueprintNodeKind {
@@ -435,9 +461,18 @@ impl BlueprintNodeKind {
             | Self::EventOnOverlap { .. }
             | Self::EventTimer { .. }
             | Self::FunctionEntry { .. }
-            | Self::MacroEntry { .. } => {
+            | Self::MacroEntry { .. }
+            | Self::EventOnVfxFinished { .. }
+            | Self::EventOnVfxEvent { .. } => {
                 (vec![], vec![PinDef::new("exec_out", "Exec", Exec)])
             }
+            Self::EventOnVfxCollision { .. } => (
+                vec![],
+                vec![
+                    PinDef::new("exec_out", "Exec", Exec),
+                    PinDef::new("hit_location", "Hit Location", Vec3),
+                ],
+            ),
             Self::FunctionReturn | Self::MacroOutput => {
                 (vec![PinDef::new("exec_in", "In", Exec)], vec![])
             }

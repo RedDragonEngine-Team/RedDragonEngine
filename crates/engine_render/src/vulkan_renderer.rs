@@ -217,6 +217,8 @@ pub struct VulkanRenderer {
     scene_pipeline_layout: vk::PipelineLayout,
     pipeline_fill: vk::Pipeline,
     pipeline_wireframe: vk::Pipeline,
+    pipeline_vfx_alpha: vk::Pipeline,
+    pipeline_vfx_additive: vk::Pipeline,
     sky_pipeline_layout: vk::PipelineLayout,
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
@@ -269,9 +271,13 @@ pub struct VulkanRenderer {
     pre_pipeline: vk::Pipeline,
     pub prerendered_mode: bool,
 
-    // Dynamic per-frame Niagara particle buffers
+    // Dynamic per-frame Niagara particle buffers (Alpha + Order-Independent Additive + Dynamic GI Lights)
     particle_vb: GrowableGpuBuffer,
     particle_ib: GrowableGpuBuffer,
+    particle_add_vb: GrowableGpuBuffer,
+    particle_add_ib: GrowableGpuBuffer,
+    pub vfx_additive_mesh: Option<MeshData>,
+    pub vfx_dynamic_lights: Vec<crate::gi::PointLight>,
 
     // egui UI overlay pipeline
     ui_desc_layout: vk::DescriptorSetLayout,
@@ -640,8 +646,13 @@ impl VulkanRenderer {
             let (pre_pipeline_layout, pre_pipeline) =
                 create_prerendered_pipeline(&device, render_pass, pre_desc_layout)?;
 
-            let (scene_pipeline_layout, pipeline_fill, pipeline_wireframe) =
-                create_scene_pipelines(&device, render_pass, scene_desc_layout)?;
+            let (
+                scene_pipeline_layout,
+                pipeline_fill,
+                pipeline_wireframe,
+                pipeline_vfx_alpha,
+                pipeline_vfx_additive,
+            ) = create_scene_pipelines(&device, render_pass, scene_desc_layout)?;
             let (sky_pipeline_layout, sky_pipeline) =
                 create_sky_pipeline(&device, render_pass, scene_desc_layout)?;
 
@@ -748,6 +759,8 @@ impl VulkanRenderer {
                 scene_pipeline_layout,
                 pipeline_fill,
                 pipeline_wireframe,
+                pipeline_vfx_alpha,
+                pipeline_vfx_additive,
                 sky_pipeline_layout,
                 sky_pipeline,
                 mesh_cache: HashMap::new(),
@@ -795,6 +808,10 @@ impl VulkanRenderer {
                 prerendered_mode: false,
                 particle_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
                 particle_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                particle_add_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+                particle_add_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                vfx_additive_mesh: None,
+                vfx_dynamic_lights: Vec::new(),
                 ui_desc_layout,
                 ui_desc_pool,
                 ui_sampler,

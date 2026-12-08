@@ -142,6 +142,19 @@ impl VulkanRenderer {
                     }
                 }
             }
+            for vl in &self.vfx_dynamic_lights {
+                gi_points.push(vl.clone());
+                world_local_lights.push(LocalLightEntry {
+                    pos: vl.position,
+                    radius: vl.radius,
+                    color: vl.color,
+                    intensity: vl.intensity,
+                    forward: glam::Vec3::NEG_Y,
+                    light_type: 0.0,
+                    spot_rect: [1.0, 0.0, 0.0, 0.0],
+                    cast_shadows: false,
+                });
+            }
             if has_any_directional && !found_active_directional {
                 self.settings.sun_intensity = 0.0;
                 sun_cast_shadows = false;
@@ -327,6 +340,16 @@ impl VulkanRenderer {
                     self.particle_vb.upload(&self.instance, self.physical_device, &self.device, pvb_bytes)?;
                     self.particle_ib.upload(&self.instance, self.physical_device, &self.device, pib_bytes)?;
                     particle_index_count = pm.indices.len() as u32;
+                }
+            }
+            let mut particle_add_index_count = 0u32;
+            if let Some(ref am) = self.vfx_additive_mesh {
+                if !am.vertices.is_empty() && !am.indices.is_empty() {
+                    let avb_bytes = bytemuck::cast_slice(&am.vertices);
+                    let aib_bytes = bytemuck::cast_slice(&am.indices);
+                    self.particle_add_vb.upload(&self.instance, self.physical_device, &self.device, avb_bytes)?;
+                    self.particle_add_ib.upload(&self.instance, self.physical_device, &self.device, aib_bytes)?;
+                    particle_add_index_count = am.indices.len() as u32;
                 }
             }
 
@@ -778,27 +801,65 @@ impl VulkanRenderer {
                 }
             }
 
-            // 1b. Draw Niagara Particle VFX billboards in 3D space
+            // 1b. Draw Niagara VFX Alpha Batch (Depth-Read-Only, Soft Smoke/Dust/Water/Decals)
+            let vfx_pc = ObjectPush {
+                model: Mat4::IDENTITY.to_cols_array_2d(),
+                base_color: [1.0, 1.0, 1.0, 1.0],
+                pbr_params: [0.0, 1.0, 1.0, 1.0],
+                emissive_flags: [0.0, 0.0, 0.0, 2.0],
+            };
             if let (Some(pvb), Some(pib)) = (self.particle_vb.raw(), self.particle_ib.raw()) {
                 if particle_index_count > 0 {
-                    let pc = ObjectPush {
-                        model: Mat4::IDENTITY.to_cols_array_2d(),
-                        base_color: [1.0, 1.0, 1.0, 1.0],
-                        pbr_params: [0.0, 1.0, 1.0, 1.0],
-                        emissive_flags: [0.0, 0.0, 0.0, 2.0],
-                    };
+                    self.device.cmd_bind_pipeline(
+                        cmd,
+                        vk::PipelineBindPoint::GRAPHICS,
+                        if self.settings.view_mode == ViewportMode::Wireframe {
+                            self.pipeline_wireframe
+                        } else {
+                            self.pipeline_vfx_alpha
+                        },
+                    );
                     self.device.cmd_push_constants(
                         cmd,
                         self.scene_pipeline_layout,
                         vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
                         0,
-                        bytemuck::bytes_of(&pc),
+                        bytemuck::bytes_of(&vfx_pc),
                     );
                     self.device.cmd_bind_vertex_buffers(cmd, 0, &[pvb], &[0]);
                     self.device.cmd_bind_index_buffer(cmd, pib, 0, vk::IndexType::UINT32);
                     self.device.cmd_draw_indexed(cmd, particle_index_count, 1, 0, 0, 0);
                     draw_calls += 1;
+                    state_binds += 1;
                     triangles += (particle_index_count / 3) as u64;
+                }
+            }
+
+            // 1c. Draw Niagara VFX Order-Independent Additive Batch (Fire, Sparks, Beams, Ribbons, Anime Auras & SDF Magic Circles)
+            if let (Some(avb), Some(aib)) = (self.particle_add_vb.raw(), self.particle_add_ib.raw()) {
+                if particle_add_index_count > 0 {
+                    self.device.cmd_bind_pipeline(
+                        cmd,
+                        vk::PipelineBindPoint::GRAPHICS,
+                        if self.settings.view_mode == ViewportMode::Wireframe {
+                            self.pipeline_wireframe
+                        } else {
+                            self.pipeline_vfx_additive
+                        },
+                    );
+                    self.device.cmd_push_constants(
+                        cmd,
+                        self.scene_pipeline_layout,
+                        vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                        0,
+                        bytemuck::bytes_of(&vfx_pc),
+                    );
+                    self.device.cmd_bind_vertex_buffers(cmd, 0, &[avb], &[0]);
+                    self.device.cmd_bind_index_buffer(cmd, aib, 0, vk::IndexType::UINT32);
+                    self.device.cmd_draw_indexed(cmd, particle_add_index_count, 1, 0, 0, 0);
+                    draw_calls += 1;
+                    state_binds += 1;
+                    triangles += (particle_add_index_count / 3) as u64;
                 }
             }
             ctx.profiler.set_render_batch_stats(draw_calls, triangles, state_binds, culled_entities);

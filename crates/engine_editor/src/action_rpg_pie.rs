@@ -170,6 +170,7 @@ pub struct MeleeComboState {
     pub buffered_next: bool,
     pub attack_instance_id: u64,
     pub hit_enemies_this_swing: HashSet<u64>,
+    pub prev_weapon_base: Option<Vec3>,
     pub prev_weapon_tip: Option<Vec3>,
     pub combat_stance_timer_s: f32,
     pub current_weapon_pos: Vec3,
@@ -227,6 +228,7 @@ impl MeleeComboState {
         self.buffered_next = false;
         self.attack_instance_id = self.attack_instance_id.wrapping_add(1);
         self.hit_enemies_this_swing.clear();
+        self.prev_weapon_base = None;
         self.prev_weapon_tip = None;
         self.combat_stance_timer_s = 4.5;
     }
@@ -239,6 +241,7 @@ impl MeleeComboState {
         if self.is_swinging() {
             self.elapsed_s += dt;
             if self.elapsed_s >= self.duration_s {
+                self.prev_weapon_base = None;
                 self.prev_weapon_tip = None;
                 if self.buffered_next {
                     let next = if self.step < 4 { self.step + 1 } else { 1 };
@@ -253,6 +256,55 @@ impl MeleeComboState {
             }
         }
         None
+    }
+}
+
+/// Project-specific data-driven VFX bindings loaded from `Content/Data/vfx_bindings.json` (`§2`, `§27`).
+/// Keeps `engine_editor` and `engine_render` 100% free of hardcoded game or anime franchise names!
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ProjectVfxBindings {
+    pub light_hit_vfx: String,
+    pub heavy_hit_vfx: String,
+    pub weapon_hit_vfx: String,
+    pub critical_hit_vfx: String,
+    pub weapon_trail_color: [f32; 4],
+    pub unarmed_trail_color: [f32; 4],
+    pub dodge_vfx: String,
+    pub parry_vfx: String,
+    pub block_vfx: String,
+    pub landing_vfx: String,
+    pub enemy_stun_vfx: String,
+    pub enemy_death_vfx: String,
+    pub skill_slot_vfx: Vec<String>,
+    pub vehicle_exhaust_vfx: String,
+    pub vehicle_drift_vfx: String,
+}
+
+impl Default for ProjectVfxBindings {
+    fn default() -> Self {
+        Self {
+            light_hit_vfx: "NS_Hit_Punch".into(),
+            heavy_hit_vfx: "NS_Hit_Kick".into(),
+            weapon_hit_vfx: "NS_Hit_Weapon".into(),
+            critical_hit_vfx: "NS_Hit_Shockwave".into(),
+            weapon_trail_color: [0.95, 0.25, 0.88, 0.95],
+            unarmed_trail_color: [0.18, 0.88, 1.0, 0.90],
+            dodge_vfx: "NS_Anime_Teleport".into(),
+            parry_vfx: "NS_Debris_MetalSparks".into(),
+            block_vfx: "NS_Anime_EnergyShield".into(),
+            landing_vfx: "NS_Hit_LandingDust".into(),
+            enemy_stun_vfx: "NS_Game_Stun".into(),
+            enemy_death_vfx: "NS_Anime_Dissolve".into(),
+            skill_slot_vfx: vec![
+                "NS_Anime_SonicWave".into(),
+                "NS_Anime_ElectricAura".into(),
+                "NS_Anime_DimensionSlash".into(),
+                "COMP_CinematicEnergyBlast".into(),
+            ],
+            vehicle_exhaust_vfx: "NS_Env_ExhaustSmoke".into(),
+            vehicle_drift_vfx: "NS_Env_TireSmoke".into(),
+        }
     }
 }
 
@@ -271,6 +323,7 @@ pub struct ActionRpgPieState {
     pub quest_completed: bool,
     pub abilities: Vec<AttackData>,
     pub cooldowns: HashMap<String, f32>,
+    pending_ability: Option<PendingAbility>,
     pub combo: ComboTracker,
     pub combo_total_damage: f32,
     pub combo_variety_score: f32,
@@ -333,6 +386,8 @@ pub struct ActionRpgPieState {
     pub portrait_icon_path: Option<PathBuf>,
     pub skill_icon_paths: HashMap<String, PathBuf>,
     pub skill_sfx: HashMap<String, engine_audio::StereoBuffer>,
+    pub vfx_bindings: ProjectVfxBindings,
+    pub vehicle_vfx_accum_s: f32,
     pub ui_scale: f32,
     portrait_tex: Option<egui::TextureHandle>,
     skill_tex: HashMap<String, egui::TextureHandle>,
@@ -342,11 +397,20 @@ pub struct ActionRpgPieState {
     rng_seed: u64,
 }
 
+#[derive(Debug, Clone)]
+struct PendingAbility {
+    attack: AttackData,
+    elapsed_s: f32,
+    hit_evaluated: bool,
+}
+
 impl Default for ActionRpgPieState {
     fn default() -> Self {
         Self {
             enabled: false,
-            player_entity_name: "Remy_Player".into(),
+            // Resolve the controlled actor through its generic Player tag in PIE.
+            // Project-specific character names belong to project content, not this state.
+            player_entity_name: String::new(),
             project_title: String::new(),
             protagonist_name: String::new(),
             protagonist_subtitle: String::new(),
@@ -359,6 +423,7 @@ impl Default for ActionRpgPieState {
             quest_completed: false,
             abilities: Vec::new(),
             cooldowns: HashMap::new(),
+            pending_ability: None,
             combo: ComboTracker::default(),
             combo_total_damage: 0.0,
             combo_variety_score: 0.0,
@@ -425,6 +490,8 @@ impl Default for ActionRpgPieState {
             portrait_icon_path: None,
             skill_icon_paths: HashMap::new(),
             skill_sfx: HashMap::new(),
+            vfx_bindings: ProjectVfxBindings::default(),
+            vehicle_vfx_accum_s: 0.0,
             ui_scale: 1.0,
             portrait_tex: None,
             skill_tex: HashMap::new(),
@@ -671,6 +738,12 @@ impl ActionRpgPieState {
                 }
             }
         }
+        let vfx_bind_path = data_dir.join("vfx_bindings.json");
+        if let Ok(txt) = std::fs::read_to_string(&vfx_bind_path) {
+            if let Ok(bindings) = serde_json::from_str::<ProjectVfxBindings>(&txt) {
+                self.vfx_bindings = bindings;
+            }
+        }
         let protag_path = data_dir.join("protagonist.json");
         if let Ok(txt) = std::fs::read_to_string(&protag_path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
@@ -747,8 +820,21 @@ impl ActionRpgPieState {
         player_fwd: Vec3,
         candidates: &[(u64, Vec3, bool)],
     ) -> Option<(AttackData, Vec<(u64, f32, Vec3)>)> {
+        if self.pending_ability.is_some() {
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "AbilitÃ  in corso", CombatTextKind::Blocked, 0.9);
+            return None;
+        }
         if self.active_vehicle_id.is_some() {
             self.spawn_fct(player_pos + Vec3::Y * 2.0, "Scendi dal veicolo!", CombatTextKind::Blocked, 0.9);
+            return None;
+        }
+        if !self.combat_ctrl.life_state.can_act()
+            || self.combat_ctrl.active_node_id.is_some()
+            || self.combat_ctrl.dodge_timer_s > 0.0
+            || self.combat_ctrl.defense != engine_gameplay::advanced_combat::DefenseActionState::None
+            || self.protagonist_hit_reaction.blocks_movement()
+        {
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Non puoi usare abilità ora", CombatTextKind::Blocked, 0.9);
             return None;
         }
         let ab = self.abilities.get(slot_index)?.clone();
@@ -769,11 +855,11 @@ impl ActionRpgPieState {
         self.progression.energy = (self.progression.energy - ab.energy_cost).max(0.0);
         self.combat_ctrl.stamina = (self.combat_ctrl.stamina - ab.stamina_cost).max(0.0);
         self.cooldowns.insert(ab.attack_id.clone(), ab.cooldown_s);
-        let hits = evaluate_attack_hits(player_pos, player_fwd, &ab, &mut self.combo, candidates);
-        if !hits.is_empty() {
-            let sum_d: f32 = hits.iter().map(|(_, d, _)| *d).sum();
-            self.record_combo_hit(&ab.attack_id, sum_d);
-        }
+        self.pending_ability = Some(PendingAbility {
+            attack: ab.clone(),
+            elapsed_s: 0.0,
+            hit_evaluated: false,
+        });
 
         // Major skill presentation banner (ONLY for skills [1]..[4], never basic melee!)
         if slot_index >= 1 {
@@ -791,7 +877,58 @@ impl ActionRpgPieState {
             4 => [0.95, 0.12, 0.85],
             _ => [0.20, 0.90, 1.0],
         };
-        Some((ab, hits))
+        // Casting starts presentation and pays costs, but hit evaluation is deferred to the
+        // active-window tick. Keep the existing return shape for callers that start VFX/audio.
+        let _ = (player_fwd, candidates);
+        Some((ab, Vec::new()))
+    }
+
+    /// Advances a cast and evaluates its hitbox once on the first frame interval overlapping
+    /// `[startup_s, startup_s + active_s)`. The pending cast remains locked through recovery.
+    pub fn tick_pending_ability(
+        &mut self,
+        dt_s: f32,
+        player_pos: Vec3,
+        player_fwd: Vec3,
+        candidates: &[(u64, Vec3, bool)],
+    ) -> Option<(AttackData, Vec<(u64, f32, Vec3)>)> {
+        let mut pending = self.pending_ability.take()?;
+        let frame_start = pending.elapsed_s;
+        let dt = if dt_s.is_finite() { dt_s.max(0.0) } else { 0.0 };
+        let frame_end = frame_start + dt;
+        let active_start = pending.attack.startup_s.max(0.0);
+        let active_end = active_start + pending.attack.active_s.max(0.0);
+        let overlaps_active = frame_end > active_start && frame_start < active_end;
+
+        let hit_event = if overlaps_active && !pending.hit_evaluated {
+            pending.hit_evaluated = true;
+            let attack = pending.attack.clone();
+            let hits = evaluate_attack_hits(player_pos, player_fwd, &attack, &mut self.combo, candidates);
+            if !hits.is_empty() {
+                let total_damage = hits.iter().map(|(_, damage, _)| *damage).sum();
+                self.record_combo_hit(&attack.attack_id, total_damage);
+            }
+            Some((attack, hits))
+        } else {
+            None
+        };
+
+        pending.elapsed_s = frame_end;
+        let total_duration = active_end + pending.attack.recovery_s.max(0.0);
+        if pending.elapsed_s < total_duration {
+            self.pending_ability = Some(pending);
+        }
+        hit_event
+    }
+
+    pub fn has_pending_ability(&self) -> bool {
+        self.pending_ability.is_some()
+    }
+
+    /// Cancels the current timed ability, for example when death or respawn interrupts gameplay.
+    /// Resource costs and cooldown already paid at cast start are intentionally retained.
+    pub fn cancel_pending_ability(&mut self) {
+        self.pending_ability = None;
     }
 
     pub fn edge_trigger(&mut self, idx: usize, down: bool) -> bool {
@@ -2044,6 +2181,115 @@ impl ActionRpgPieState {
 mod combo_project_tests {
     use super::*;
 
+    fn timed_test_ability() -> AttackData {
+        AttackData {
+            attack_id: "test.timed_slash".into(),
+            display_name: "Timed Slash".into(),
+            animation_tag: "anim.test".into(),
+            startup_s: 0.10,
+            active_s: 0.20,
+            recovery_s: 0.30,
+            base_damage: 25.0,
+            stamina_cost: 12.0,
+            energy_cost: 10.0,
+            cooldown_s: 1.0,
+            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep {
+                range_mm: 2400,
+                half_angle_deg: 60,
+            },
+            max_targets: 3,
+            knockback_impulse: 4.0,
+            launch_up_impulse: 0.0,
+            reaction: engine_gameplay::action_combat::HitReaction::Flinch,
+            hitstop_s: 0.04,
+            camera_shake: 0.2,
+            vfx_tag: None,
+            audio_tag: None,
+            next_combo_ids: Vec::new(),
+            cinematic_fov_deg: None,
+            cinematic_time_scale: None,
+        }
+    }
+
+    fn timed_test_state() -> ActionRpgPieState {
+        let mut state = ActionRpgPieState::default();
+        state.abilities.push(timed_test_ability());
+        state.progression.energy = 100.0;
+        state.combat_ctrl.stamina = 100.0;
+        state
+    }
+
+    fn timed_test_candidates() -> [(u64, Vec3, bool); 1] {
+        [(42, Vec3::new(0.0, 0.0, 1.5), true)]
+    }
+
+    #[test]
+    fn timed_ability_does_not_evaluate_hits_during_startup() {
+        let mut state = timed_test_state();
+        let candidates = timed_test_candidates();
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.tick_pending_ability(0.04, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state.tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert_eq!(state.combo.hit_count, 0);
+    }
+
+    #[test]
+    fn timed_ability_evaluates_hits_when_frame_overlaps_active_window() {
+        let mut state = timed_test_state();
+        let candidates = timed_test_candidates();
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.tick_pending_ability(0.09, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        let hit_event = state.tick_pending_ability(0.02, Vec3::ZERO, Vec3::Z, &candidates);
+        assert_eq!(hit_event.as_ref().map(|(_, hits)| hits.len()), Some(1));
+        assert_eq!(hit_event.unwrap().1[0].0, 42);
+    }
+
+    #[test]
+    fn timed_ability_finishes_only_after_recovery_and_blocks_another_cast() {
+        let mut state = timed_test_state();
+        let candidates = timed_test_candidates();
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.has_pending_ability());
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!((state.combat_ctrl.stamina - 88.0).abs() < 1e-4);
+        assert!((state.progression.energy - 90.0).abs() < 1e-4);
+        assert!(state.tick_pending_ability(0.10, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state.tick_pending_ability(0.20, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.has_pending_ability());
+        assert!(state.tick_pending_ability(0.30, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(!state.has_pending_ability());
+        state.tick_timers(1.1);
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+    }
+
+    #[test]
+    fn timed_ability_evaluates_its_active_window_only_once() {
+        let mut state = timed_test_state();
+        let candidates = timed_test_candidates();
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.tick_pending_ability(0.11, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        let hit_count_after_first_active_tick = state.combo.hit_count;
+        assert!(hit_count_after_first_active_tick > 0);
+        assert!(state.tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert_eq!(state.combo.hit_count, hit_count_after_first_active_tick);
+    }
+
+    #[test]
+    fn cancelling_pending_ability_releases_cast_lock() {
+        let mut state = timed_test_state();
+        let mut second_ability = timed_test_ability();
+        second_ability.attack_id = "test.timed_crush".into();
+        state.abilities.push(second_ability);
+        let candidates = timed_test_candidates();
+
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.has_pending_ability());
+        state.cancel_pending_ability();
+        assert!(!state.has_pending_ability());
+        assert!(state.try_cast_ability(1, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state.has_pending_ability());
+    }
+
     #[test]
     fn stopping_pickup_session_clears_held_state_but_preserves_authored_graphs() {
         let mut state = ActionRpgPieState::default();
@@ -2132,6 +2378,70 @@ mod combo_project_tests {
     }
 
     #[test]
+    fn ability_cast_rejects_combat_lockouts_without_spending_resources() {
+        let mut state = ActionRpgPieState::default();
+        state.abilities.push(AttackData {
+            attack_id: "test.lockout".into(),
+            display_name: "Test Lockout".into(),
+            animation_tag: "anim.test".into(),
+            startup_s: 0.08,
+            active_s: 0.12,
+            recovery_s: 0.16,
+            base_damage: 25.0,
+            stamina_cost: 12.0,
+            energy_cost: 10.0,
+            cooldown_s: 1.0,
+            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep { range_mm: 2400, half_angle_deg: 60 },
+            max_targets: 3,
+            knockback_impulse: 4.0,
+            launch_up_impulse: 0.0,
+            reaction: engine_gameplay::action_combat::HitReaction::Flinch,
+            hitstop_s: 0.04,
+            camera_shake: 0.2,
+            vfx_tag: None,
+            audio_tag: None,
+            next_combo_ids: Vec::new(),
+            cinematic_fov_deg: None,
+            cinematic_time_scale: None,
+        });
+        state.progression.energy = 100.0;
+        state.combat_ctrl.stamina = 100.0;
+
+        state.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Stunned;
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        state.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Alive;
+
+        state.combat_ctrl.active_node_id = Some("attack.light".into());
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        state.combat_ctrl.active_node_id = None;
+
+        state.combat_ctrl.dodge_timer_s = 0.2;
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        state.combat_ctrl.dodge_timer_s = 0.0;
+
+        assert!((state.combat_ctrl.stamina - 100.0).abs() < 1e-4);
+        assert!((state.progression.energy - 100.0).abs() < 1e-4);
+        assert!(!state.cooldowns.contains_key("test.lockout"));
+    }
+
+    #[test]
+    fn ability_cast_during_movement_blocking_hit_reaction_spends_nothing() {
+        let mut state = ActionRpgPieState::default();
+        state.abilities.push(timed_test_ability());
+        state.progression.energy = 100.0;
+        state.combat_ctrl.stamina = 100.0;
+        state.protagonist_hit_reaction.phase =
+            engine_animation::combat_reactions::ReactionPhase::Stagger;
+
+        assert!(state.protagonist_hit_reaction.blocks_movement());
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!((state.combat_ctrl.stamina - 100.0).abs() < 1e-4);
+        assert!((state.progression.energy - 100.0).abs() < 1e-4);
+        assert!(!state.cooldowns.contains_key("test.timed_slash"));
+        assert!(!state.has_pending_ability());
+    }
+
+    #[test]
     fn vehicle_camera_preset_uses_prefab_sockets_and_starts_on_chase() {
         let mut state = ActionRpgPieState::default();
         state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::UrbanBus);
@@ -2141,8 +2451,10 @@ mod combo_project_tests {
         assert_eq!(state.active_vehicle_camera().unwrap().id, "DriverCockpit");
 
         state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::Sedan);
-        assert_eq!(state.active_vehicle_cameras.len(), 5);
+        assert_eq!(state.active_vehicle_cameras.len(), 6);
         assert_eq!(state.active_vehicle_camera().unwrap().id, "CloseChase");
+        state.cycle_active_vehicle_camera();
+        assert_eq!(state.active_vehicle_camera().unwrap().id, "TopDownChase");
         assert_eq!(state.active_vehicle_cameras.iter().filter(|cam| cam.interior_view).count(), 2);
 
         state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::Boat);
@@ -2204,5 +2516,48 @@ mod combo_project_tests {
         assert_eq!(roles[0], crate::app::pie_loop::BoneRole::Hips);
         assert_eq!(roles[1], crate::app::pie_loop::BoneRole::LeftUpLeg);
         assert_eq!(roles[2], crate::app::pie_loop::BoneRole::Head);
+    }
+
+    #[test]
+    fn project_vfx_bindings_load_and_resolve_in_vfx_controller() {
+        let tmp = std::env::temp_dir().join("rde_vfx_bindings_fixture");
+        let data_dir = tmp.join("Content").join("Data");
+        let _ = std::fs::create_dir_all(&data_dir);
+        let sample = serde_json::to_string_pretty(&ProjectVfxBindings::default()).unwrap();
+        std::fs::write(data_dir.join("vfx_bindings.json"), sample).unwrap();
+
+        let mut state = ActionRpgPieState::default();
+        state.load_from_project_dir(&tmp, "GenericActionProject");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let ctrl = engine_render::niagara::VfxController::default();
+
+        for id in [
+            &state.vfx_bindings.light_hit_vfx,
+            &state.vfx_bindings.heavy_hit_vfx,
+            &state.vfx_bindings.weapon_hit_vfx,
+            &state.vfx_bindings.critical_hit_vfx,
+            &state.vfx_bindings.dodge_vfx,
+            &state.vfx_bindings.parry_vfx,
+            &state.vfx_bindings.block_vfx,
+            &state.vfx_bindings.landing_vfx,
+            &state.vfx_bindings.enemy_stun_vfx,
+            &state.vfx_bindings.enemy_death_vfx,
+            &state.vfx_bindings.vehicle_exhaust_vfx,
+            &state.vfx_bindings.vehicle_drift_vfx,
+        ] {
+            assert!(
+                ctrl.library.contains_key(id.as_str()),
+                "Bound VFX preset '{}' must exist in VfxController library",
+                id
+            );
+        }
+        assert_eq!(state.vfx_bindings.skill_slot_vfx.len(), 4);
+        for slot_id in &state.vfx_bindings.skill_slot_vfx {
+            if slot_id.starts_with("COMP_") {
+                assert!(ctrl.compositions.contains_key(slot_id.as_str()));
+            } else {
+                assert!(ctrl.library.contains_key(slot_id.as_str()));
+            }
+        }
     }
 }

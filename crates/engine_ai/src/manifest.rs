@@ -1032,6 +1032,66 @@ impl McpServer {
                     },
                     "required": ["name"]
                 }
+            },
+            {
+                "name": "engine.vfx_generate_from_prompt",
+                "description": "AI-assisted VFX generator: creates a validated multi-emitter NiagaraSystemAsset + 9-stage VfxGraph from a natural-language description (e.g. 'fuoco blu alto 2 metri con scintille e vento', 'aura energetica dorata con scariche elettriche') and optionally spawns it in the scene.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": { "type": "string" },
+                        "spawn": { "type": "boolean" },
+                        "position": { "type": "array", "items": { "type": "number" } }
+                    },
+                    "required": ["prompt"]
+                }
+            },
+            {
+                "name": "engine.vfx_optimize_budget",
+                "description": "Automatically optimizes a VFX preset or generated system for lower GPU/CPU cost while preserving optical coverage via sqrt area compensation and light consolidation.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "system_name": { "type": "string" },
+                        "reduction_01": { "type": "number" }
+                    },
+                    "required": ["system_name"]
+                }
+            },
+            {
+                "name": "engine.vfx_list_presets",
+                "description": "List all 115+ production VFX presets across the 8 categories (Fire, Water, Electricity, Smoke, Impacts, Anime Energy, Environmental, Gameplay Feedback).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "category": { "type": "string" }
+                    }
+                }
+            },
+            {
+                "name": "engine.vfx_spawn",
+                "description": "Spawn any VFX preset or composition at a 3D world location.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "system_name": { "type": "string" },
+                        "position": { "type": "array", "items": { "type": "number" } },
+                        "scale": { "type": "number" },
+                        "tag": { "type": "string" }
+                    },
+                    "required": ["system_name"]
+                }
+            },
+            {
+                "name": "engine.vfx_open_lab",
+                "description": "Open one of the 5 interactive VFX Laboratory scenes (vfx_laboratory | fire_laboratory | anime_combat_laboratory | physics_vfx_laboratory | vfx_stress_test).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lab": { "type": "string" }
+                    },
+                    "required": ["lab"]
+                }
             }
         ])
     }
