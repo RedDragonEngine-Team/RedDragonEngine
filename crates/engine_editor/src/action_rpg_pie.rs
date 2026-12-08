@@ -491,6 +491,21 @@ impl ActionRpgPieState {
         *self = Self::default();
     }
 
+    /// Clear transient held-item/combat state after restoring the editor scene.
+    /// Authored combo graphs and project configuration remain intact.
+    pub fn reset_pickup_session(&mut self) {
+        let entity_uid = self.combat_ctrl.entity_uid;
+        self.combat_ctrl = engine_gameplay::advanced_combat::CombatController::new(entity_uid);
+        self.guitar_entity_id = None;
+        self.weapon_equipped = false;
+        self.melee = MeleeComboState::default();
+        self.weapon_trail.clear();
+        self.active_prompt = None;
+        self.active_prompt_entity = None;
+        self.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+        self.key_was_down = [false; 24];
+    }
+
     pub fn next_rand_01(&mut self) -> f32 {
         self.rng_seed = self.rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((self.rng_seed >> 40) as f32) / ((1u64 << 24) as f32)
@@ -1909,6 +1924,24 @@ impl ActionRpgPieState {
 #[cfg(test)]
 mod combo_project_tests {
     use super::*;
+
+    #[test]
+    fn stopping_pickup_session_clears_held_state_but_preserves_authored_graphs() {
+        let mut state = ActionRpgPieState::default();
+        let entry = state.unarmed_combo.entry_light.clone();
+        state.unarmed_combo.nodes.get_mut(&entry).unwrap().animation_clip = "AuthoredClip".into();
+        state.guitar_entity_id = Some(engine_core::world::EntityId::new_v4());
+        state.weapon_equipped = true;
+        state.combat_ctrl.weapon_in_inventory = Some(engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat());
+        state.combat_ctrl.weapon_drawn_in_hand = true;
+        assert!(state.edge_trigger(6, true));
+        state.reset_pickup_session();
+        assert!(state.guitar_entity_id.is_none());
+        assert!(state.combat_ctrl.weapon_in_inventory.is_none());
+        assert!(!state.weapon_equipped);
+        assert!(state.edge_trigger(6, true));
+        assert_eq!(state.unarmed_combo.nodes[&entry].animation_clip, "AuthoredClip");
+    }
 
     #[test]
     fn project_load_restores_authored_combo_and_reports_corrupt_files() {

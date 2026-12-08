@@ -25,7 +25,7 @@ impl EditorApp {
         self.action_rpg.socket_bone_globals.clear();
     }
 
-    fn ensure_vehicle_collider(&mut self, entity: engine_core::world::EntityId) -> bool {
+    fn ensure_mesh_collider(&mut self, entity: engine_core::world::EntityId) -> bool {
         if self.physics.has_body(entity) { return true; }
         let collider = {
             let world = self.ctx.world.read();
@@ -41,6 +41,16 @@ impl EditorApp {
             engine_physics::BodyKind::Static,
         );
         self.physics.has_body(entity)
+    }
+
+    fn restore_pickup_collider(&mut self, entity: engine_core::world::EntityId, position: Vec3, rotation: Quat) {
+        if !self.physics.resume_body(entity, position, rotation) {
+            if self.physics.has_body(entity) {
+                self.physics.set_body_transform(entity, position, rotation);
+            } else {
+                self.ensure_mesh_collider(entity);
+            }
+        }
     }
 
     /// Forces `cached_obstacles` to rebuild on the next tick (call after any transform/rotation/scale edit!).
@@ -371,38 +381,52 @@ impl EditorApp {
                         ) {
                             match prompt.category.as_str() {
                                 "WeaponPickup" => {
-                                    // If already holding another weapon, drop the previous one on the ground!
-                                    if let Some(prev_gid) = self.action_rpg.guitar_entity_id {
-                                        if prev_gid != target_eid && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
-                                            if let Some(pe) = self.ctx.world.write().get_mut(prev_gid) {
-                                                pe.transform.position = p_pos + Vec3::new(-0.5, 0.45, 0.5);
-                                                pe.tags.insert("WeaponPickup".into());
+                                    let target_transform = self.ctx.world.read().get(target_eid).map(|e| e.transform);
+                                    let can_pick_up = target_transform.is_some_and(|t| {
+                                        !self.physics.has_body(target_eid)
+                                            || self.physics.suspend_body(target_eid, t.position, t.rotation)
+                                    });
+                                    if !can_pick_up {
+                                        self.action_rpg.notifications.push(
+                                            "pickup_unavailable", engine_ui::contextual_ui::NotificationKind::Info,
+                                            "Oggetto non disponibile", "Impossibile acquisire il corpo fisico", 5, 2.4,
+                                        );
+                                    } else {
+                                        if let Some(prev_gid) = self.action_rpg.guitar_entity_id {
+                                            if prev_gid != target_eid && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
+                                                let dropped = {
+                                                    let mut world = self.ctx.world.write();
+                                                    world.get_mut(prev_gid).map(|e| {
+                                                        e.transform.position = p_pos + Vec3::new(-0.5, 0.45, 0.5);
+                                                        e.tags.insert("WeaponPickup".into());
+                                                        e.tags.insert("Interactable".into());
+                                                        e.transform
+                                                    })
+                                                };
+                                                if let Some(t) = dropped { self.restore_pickup_collider(prev_gid, t.position, t.rotation); }
                                             }
                                         }
+                                        if let Some(we) = self.ctx.world.write().get_mut(target_eid) {
+                                            we.tags.remove("WeaponPickup");
+                                            we.tags.remove("Interactable");
+                                        }
+                                        let wpn_asset = if prompt.entity_name.to_lowercase().contains("bat") {
+                                            engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat()
+                                        } else {
+                                            engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
+                                                &prompt.entity_name, &prompt.entity_name,
+                                            )
+                                        };
+                                        self.action_rpg.guitar_entity_id = Some(target_eid);
+                                        self.action_rpg.combat_ctrl.weapon_in_inventory = Some(wpn_asset);
+                                        self.action_rpg.combat_ctrl.weapon_drawn_in_hand = true;
+                                        self.action_rpg.weapon_equipped = true;
+                                        self.action_rpg.notifications.push(
+                                            "pickup_wpn", engine_ui::contextual_ui::NotificationKind::Success,
+                                            format!("Equipaggiato: {}", prompt.entity_name),
+                                            "LMB/RMB: Attacca • [R]: Riponi • [G]: Lascia cadere", 6, 3.2,
+                                        );
                                     }
-                                    if let Some(we) = self.ctx.world.write().get_mut(target_eid) {
-                                        we.tags.remove("WeaponPickup");
-                                    }
-                                    let wpn_asset = if prompt.entity_name.to_lowercase().contains("bat") {
-                                        engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat()
-                                    } else {
-                                        engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
-                                            &prompt.entity_name,
-                                            &prompt.entity_name,
-                                        )
-                                    };
-                                    self.action_rpg.guitar_entity_id = Some(target_eid);
-                                    self.action_rpg.combat_ctrl.weapon_in_inventory = Some(wpn_asset);
-                                    self.action_rpg.combat_ctrl.weapon_drawn_in_hand = true;
-                                    self.action_rpg.weapon_equipped = true;
-                                    self.action_rpg.notifications.push(
-                                        "pickup_wpn",
-                                        engine_ui::contextual_ui::NotificationKind::Success,
-                                        format!("Equipaggiato: {}", prompt.entity_name),
-                                        "LMB/RMB: Attacca • [R]: Riponi • [G]: Lascia cadere",
-                                        6,
-                                        3.2,
-                                    );
                                 }
                                 "Vehicle" => {
                                     let (vpos, vrot, vyaw, vname_low) = {
@@ -414,7 +438,7 @@ impl EditorApp {
                                             })
                                             .unwrap_or((p_pos, Quat::IDENTITY, 0.0, String::new()))
                                     };
-                                    if !self.ensure_vehicle_collider(target_eid)
+                                    if !self.ensure_mesh_collider(target_eid)
                                         || !self.physics.begin_kinematic_control(target_eid, vpos, vrot)
                                     {
                                         self.action_rpg.notifications.push(
@@ -504,12 +528,17 @@ impl EditorApp {
                         if let Some(gid) = self.action_rpg.guitar_entity_id {
                             let drop_pos = p_pos + (self.player_ctrl.rotation() * Vec3::Z) * 0.85;
                             let fy = self.sample_scene_floor_y(drop_pos.x, drop_pos.z);
-                            if let Some(ge) = self.ctx.world.write().get_mut(gid) {
-                                ge.transform.position = Vec3::new(drop_pos.x, fy + 0.48, drop_pos.z);
-                                ge.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, self.player_ctrl.yaw, -0.25, 0.22);
-                                ge.tags.insert("WeaponPickup".into());
-                                ge.tags.insert("Interactable".into());
-                            }
+                            let dropped_transform = {
+                                let mut world = self.ctx.world.write();
+                                world.get_mut(gid).map(|ge| {
+                                    ge.transform.position = Vec3::new(drop_pos.x, fy + 0.48, drop_pos.z);
+                                    ge.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, self.player_ctrl.yaw, -0.25, 0.22);
+                                    ge.tags.insert("WeaponPickup".into());
+                                    ge.tags.insert("Interactable".into());
+                                    ge.transform
+                                })
+                            };
+                            if let Some(t) = dropped_transform { self.restore_pickup_collider(gid, t.position, t.rotation); }
                         }
                         self.action_rpg.notifications.push(
                             "drop_wpn",
