@@ -303,13 +303,19 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
                 .read_tex_coords(0)
                 .map(|t| t.into_f32().collect())
                 .unwrap_or_else(|| vec![[0.0, 0.0]; positions.len()]);
+            let colors: Option<Vec<[f32; 4]>> = reader
+                .read_colors(0)
+                .map(|c| c.into_rgba_f32().collect());
 
             let vertices: Vec<Vertex> = (0..positions.len())
                 .map(|i| Vertex {
                     position: positions[i],
                     normal: *normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]),
                     uv: *uvs.get(i).unwrap_or(&[0.0, 0.0]),
-                    color: [1.0; 4],
+                    color: colors
+                        .as_ref()
+                        .and_then(|c| c.get(i).copied())
+                        .unwrap_or([1.0; 4]),
                 })
                 .collect();
 

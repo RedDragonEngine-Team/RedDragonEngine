@@ -943,7 +943,8 @@ impl PhysicsWorld {
         let center_y_off = radius + half_h;
         let shape = Capsule::new_y(half_h, radius);
 
-        let is_ascending = desired_translation.y > 0.015;
+        // A displacement cutoff makes snap depend on frame rate near the apex.
+        let is_ascending = desired_translation.y > 0.0;
         let controller = KinematicCharacterController {
             up: Vector::y_axis(),
             offset: CharacterLength::Absolute(0.02),
@@ -1109,16 +1110,12 @@ impl PhysicsWorld {
             if !ent.active || ent.light.is_some() {
                 continue;
             }
-            if ent.name == "Remy_Player"
-                || ent.class_name == "PlayerStart"
+            if ent.class_name == "PlayerStart"
                 || ent.class_name == "NiagaraActor"
-                || ent.class_name == "BP_ZombieEnemy"
-                || ent.tags.contains("Player")
                 || ent.tags.contains("PlayerStart")
                 || ent.tags.contains("NiagaraVFX")
-                || ent.tags.contains("RemyPart")
-                || ent.tags.contains("ZombiePart")
-                || ent.tags.contains("Enemy")
+                || ent.tags.contains("CharacterRoot")
+                || ent.tags.contains("CharacterVisual")
                 || ent.tags.contains("Dead")
                 || ent.tags.contains("NoCollision")
                 || ent.tags.contains("Light")
@@ -2150,5 +2147,36 @@ mod tests {
         // 5. Camera spring-arm sphere-cast must pull forward in front of z=5.0 wall!
         let cam = phys.resolve_camera_spring_arm(Vec3::new(0.0, 1.5, 4.0), Vec3::new(0.0, 1.5, 9.0), 0.24, None);
         assert!(cam.z < 5.0, "Camera clipped behind building wall! cam.z={}", cam.z);
+    }
+
+    #[test]
+    fn static_collider_sync_uses_generic_character_collision_roles() {
+        use super::*;
+        use engine_core::world::Entity;
+
+        let ctx = EngineContext::new();
+        let mut physics = PhysicsWorld::default();
+        ctx.meshes.write().insert("role_test_cube".into(), MeshData::cube(1.0));
+        let (root_id, visual_id, wall_id) = {
+            let mut world = ctx.world.write();
+            let root = world.spawn(
+                Entity::new("FighterRoot")
+                    .with_mesh("role_test_cube", "default")
+                    .with_tag("CharacterRoot"),
+            );
+            let visual = world.spawn(
+                Entity::new("FighterMesh")
+                    .with_mesh("role_test_cube", "default")
+                    .with_tag("CharacterVisual"),
+            );
+            let wall = world.spawn(Entity::new("StoneWall").with_mesh("role_test_cube", "default"));
+            (root, visual, wall)
+        };
+
+        physics.sync_world_static_colliders(&ctx.world.read(), &ctx.meshes.read());
+
+        assert!(!physics.has_body(root_id), "character roots need their dedicated controller/body path");
+        assert!(!physics.has_body(visual_id), "skeletal render parts must not become duplicate static colliders");
+        assert!(physics.has_body(wall_id), "ordinary environment meshes still need colliders");
     }
 }

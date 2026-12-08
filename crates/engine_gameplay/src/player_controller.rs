@@ -509,4 +509,86 @@ mod tests {
         assert!(player.position.y < 1.9);
         assert_eq!(player.coyote_timer_s, 0.0);
     }
+
+    #[test]
+    fn jump_trajectory_is_stable_across_common_render_frame_rates() {
+        fn run_jump(frame_dt: f32) -> (f32, f32, bool, bool, bool) {
+            let mut player = PlayerController::default();
+            let mut camera = Camera::default();
+            let mut peak_y = player.position.y;
+            let mut elapsed = 0.0;
+            let mut saw_rise = false;
+            let mut saw_apex = false;
+            let mut saw_fall = false;
+
+            player.update(
+                PlayerInput {
+                    jump: true,
+                    ..Default::default()
+                },
+                frame_dt,
+                &mut camera,
+            );
+            peak_y = peak_y.max(player.position.y);
+            elapsed += frame_dt;
+            for _ in 0..180 {
+                player.update(
+                    PlayerInput {
+                        jump: true,
+                        ..Default::default()
+                    },
+                    frame_dt,
+                    &mut camera,
+                );
+                peak_y = peak_y.max(player.position.y);
+                elapsed += frame_dt;
+                saw_rise |= matches!(
+                    player.jump_state,
+                    JumpLifecycleState::JumpStart | JumpLifecycleState::Ascending
+                );
+                saw_apex |= player.jump_state == JumpLifecycleState::Apex;
+                saw_fall |= player.jump_state == JumpLifecycleState::Falling;
+                if player.grounded && elapsed > 0.1 {
+                    return (peak_y, elapsed, saw_rise, saw_apex, saw_fall);
+                }
+            }
+            panic!("jump did not land within the expected interval");
+        }
+
+        let baseline = run_jump(1.0 / 60.0);
+        assert!(
+            baseline.0 > 0.75 && baseline.0 < 1.2,
+            "unexpected jump height: {} m",
+            baseline.0
+        );
+        assert!(
+            baseline.1 > 0.35 && baseline.1 < 0.85,
+            "unexpected airtime: {} s",
+            baseline.1
+        );
+        assert!(
+            baseline.2 && baseline.3 && baseline.4,
+            "jump must report rise, apex, and fall phases"
+        );
+
+        for fps in [30.0_f32, 120.0, 144.0] {
+            let result = run_jump(1.0 / fps);
+            assert!(
+                (result.0 - baseline.0).abs() < 0.035,
+                "apex differs at {fps} FPS: {} m vs {} m",
+                result.0,
+                baseline.0
+            );
+            assert!(
+                (result.1 - baseline.1).abs() < 0.06,
+                "airtime differs at {fps} FPS: {} s vs {} s",
+                result.1,
+                baseline.1
+            );
+            assert!(
+                result.2 && result.3 && result.4,
+                "missing airborne phase at {fps} FPS"
+            );
+        }
+    }
 }

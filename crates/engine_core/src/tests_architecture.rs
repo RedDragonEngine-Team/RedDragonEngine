@@ -71,10 +71,20 @@ mod tests {
     fn test_engine_core_and_pie_are_game_agnostic() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
         let checked_files = [
+            "crates/engine_core/src/mesh.rs",
+            "crates/engine_gameplay/src/collision.rs",
+            "crates/engine_physics/src/lib.rs",
+            "crates/engine_physics/src/collision_system.rs",
             "crates/engine_editor/src/action_rpg_pie.rs",
             "crates/engine_world/src/cartography.rs",
-            "crates/engine_physics/src/lib.rs",
             "crates/engine_animation/src/combat_reactions.rs",
+            "crates/engine_render/src/niagara/preset_catalog.rs",
+            "crates/engine_render/src/niagara/sim.rs",
+            "crates/engine_render/src/niagara/soa_sim.rs",
+            "crates/engine_render/src/niagara/graph.rs",
+            "crates/engine_render/src/niagara/budget.rs",
+            "crates/engine_render/src/niagara/ai_authoring.rs",
+            "crates/engine_render/src/niagara/interop.rs",
         ];
         let forbidden = [
             "MetallariVsTruzzi",
@@ -82,6 +92,16 @@ mod tests {
             "mvt.guitar_strike",
             "La Battaglia della Noce",
             "osm_palermo_2026",
+            "Remy_Player",
+            "RemyPart",
+            "ZombiePart",
+            "BP_ZombieEnemy",
+            "MeshData::pistol",
+            "Dragon Ball",
+            "Naruto",
+            "Bleach",
+            "Jujutsu Kaisen",
+            "Demon Slayer",
         ];
         for rel in checked_files {
             let txt = std::fs::read_to_string(root.join(rel)).expect("Failed to read engine source file");

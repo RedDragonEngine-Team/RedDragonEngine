@@ -50,19 +50,15 @@ impl CharacterCollider {
             if !ent.active || ent.light.is_some() {
                 continue;
             }
-            if ent.name == "Remy_Player"
-                || ent.name == "Floor_Terrain"
+            if ent.name == "Floor_Terrain"
                 || ent.name == "Arena_Floor"
                 || ent.name.contains("Sponza")
                 || ent.class_name == "PlayerStart"
                 || ent.class_name == "NiagaraActor"
-                || ent.class_name == "BP_ZombieEnemy"
-                || ent.tags.contains("Player")
                 || ent.tags.contains("PlayerStart")
                 || ent.tags.contains("NiagaraVFX")
-                || ent.tags.contains("RemyPart")
-                || ent.tags.contains("ZombiePart")
-                || ent.tags.contains("Enemy")
+                || ent.tags.contains("CharacterRoot")
+                || ent.tags.contains("CharacterVisual")
                 || ent.tags.contains("Dead")
                 || ent.tags.contains("NoCollision")
                 || ent.tags.contains("Light")
@@ -296,24 +292,24 @@ mod tests {
     }
 
     #[test]
-    fn test_zombie_parts_and_dead_enemies_never_block_player() {
+    fn test_character_roles_and_dead_entities_never_block_player() {
         let mut world = World::default();
         let mut meshes = HashMap::new();
         meshes.insert("cube".into(), MeshData::cube(1.0));
 
         world.spawn(
-            engine_core::world::Entity::new("Zombie_Body")
+            engine_core::world::Entity::new("Fighter_Visual")
                 .with_class("StaticMeshActor")
-                .with_mesh("cube", "zombie_mat")
-                .with_tag("ZombiePart")
-                .with_tag("Enemy"),
+                .with_mesh("cube", "character_mat")
+                .with_tag("CharacterVisual"),
         );
         world.spawn(
             engine_core::world::Entity::new("Dead_Corpse")
-                .with_mesh("cube", "zombie_mat")
+                .with_mesh("cube", "character_mat")
+                .with_tag("CharacterRoot")
                 .with_tag("Dead"),
         );
         let obs = CharacterCollider::gather_world_obstacles(&world, &meshes);
-        assert!(obs.is_empty(), "ZombiePart / Enemy / Dead entities must never create static walls");
+        assert!(obs.is_empty(), "character roles and dead entities must not become static walls");
     }
 }

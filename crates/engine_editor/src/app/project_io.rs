@@ -45,11 +45,28 @@ pub(super) fn register_urban_detail_mesh(ctx: &engine_core::EngineContext, mesh:
 pub(super) fn hydrate_runtime_vehicle_parts(
     ctx: &engine_core::EngineContext,
     vehicle_id: engine_core::world::EntityId,
-    prefab: engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
+    mut prefab: engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
     mesh_key: &str,
     material_key: &str,
 ) {
-    let chassis = crate::vehicle_editor::build_prefab_chassis_mesh(&prefab);
+    // Auto-upgrade legacy saved `vehicle_001_automobile` instances that predate the open-cabin roof/pillars & racing cameras!
+    if prefab.base.id == "vehicle_001_automobile"
+        && !prefab.parts.iter().any(|part| part.id == "roof_panel")
+    {
+        let fresh = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
+        prefab.coachwork_profile = fresh.coachwork_profile;
+        prefab.cameras = fresh.cameras;
+        prefab.parts = fresh.parts;
+    }
+    let has_hd_cockpit = matches!(
+        prefab.base.spec.kind,
+        engine_gameplay::vehicle::VehicleKind::Sedan | engine_gameplay::vehicle::VehicleKind::CompactCar
+    ) && ctx.meshes.read().contains_key("mesh_racing_cockpit");
+    let chassis = if has_hd_cockpit {
+        crate::vehicle_editor::build_prefab_exterior_shell_mesh(&prefab)
+    } else {
+        crate::vehicle_editor::build_prefab_chassis_mesh(&prefab)
+    };
     ctx.meshes.write().insert(mesh_key.into(), chassis);
     let prefab_value = serde_json::to_value(&prefab).ok();
     {
@@ -63,6 +80,10 @@ pub(super) fn hydrate_runtime_vehicle_parts(
                 vehicle.components.insert("VehiclePrefabState".into(), value);
             }
         }
+    }
+
+    if has_hd_cockpit {
+        attach_hd_car_cockpit_children(ctx, vehicle_id);
     }
 
     for part in prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()) {
@@ -107,7 +128,8 @@ fn restore_saved_vehicle_prefabs(ctx: &engine_core::EngineContext) {
         if ctx.materials.read().get(&material_key).is_none() {
             let pbr = prefab.paint.evaluate_pbr(0.8);
             let mut mat = engine_core::material::Material::preset(&material_key, engine_core::material::PhysicalSurfaceType::Metal);
-            mat.base_color = pbr.base_color;
+            // Vertex colors already encode `pbr.base_color` on exterior panels and true colors on tires/lights/trim!
+            mat.base_color = [1.0, 1.0, 1.0, 1.0];
             mat.metallic = pbr.metallic;
             mat.roughness = pbr.roughness;
             if pbr.clear_coat > 0.1 {
@@ -116,6 +138,45 @@ fn restore_saved_vehicle_prefabs(ctx: &engine_core::EngineContext) {
             ctx.materials.write().insert(mat);
         }
         hydrate_runtime_vehicle_parts(ctx, id, prefab, &mesh_key, &material_key);
+    }
+}
+
+fn attach_hd_car_cockpit_children(
+    ctx: &engine_core::EngineContext,
+    vehicle_id: engine_core::world::EntityId,
+) {
+    let mut world = ctx.world.write();
+    let vname = world
+        .get(vehicle_id)
+        .map(|e| e.name.clone())
+        .unwrap_or_else(|| "Car".into());
+    let has_cockpit = world.entities.values().any(|e| {
+        e.parent == Some(vehicle_id) && e.tags.contains("VehicleCockpit")
+    });
+    if !has_cockpit {
+        let mut cockpit = Entity::new(format!("{vname}_CockpitInterior"));
+        cockpit.class_name = "StaticMeshActor".into();
+        cockpit.persistent = false;
+        cockpit.parent = Some(vehicle_id);
+        cockpit.mesh = Some("mesh_racing_cockpit".into());
+        cockpit.material = Some("mat_vehicle_cockpit_pbr".into());
+        cockpit.tags.extend(["VehicleCockpit".into(), "NoCollision".into(), "NoSave".into()]);
+        world.spawn(cockpit);
+    }
+    let has_wheel = world.entities.values().any(|e| {
+        e.parent == Some(vehicle_id) && e.tags.contains("VehicleSteeringWheel")
+    });
+    if !has_wheel {
+        let mut sw = Entity::new(format!("{vname}_SteeringWheel"));
+        sw.class_name = "StaticMeshActor".into();
+        sw.persistent = false;
+        sw.parent = Some(vehicle_id);
+        sw.mesh = Some("mesh_racing_steering_wheel".into());
+        sw.material = Some("mat_vehicle_cockpit_pbr".into());
+        sw.transform.position = Vec3::new(-0.36, 0.90, 0.40);
+        sw.transform.rotation = Quat::from_rotation_x(-0.32);
+        sw.tags.extend(["VehicleSteeringWheel".into(), "NoCollision".into(), "NoSave".into()]);
+        world.spawn(sw);
     }
 }
 
@@ -279,6 +340,23 @@ impl EditorApp {
             *self.ctx.world.write() = loaded_world;
         } else {
             self.ctx.world.write().level_name = manifest.level_name.clone();
+        }
+        // Migrate legacy project actor tags into engine-facing collision roles. The
+        // physics/gameplay crates consume only these generic roles, never game names.
+        {
+            let mut world = self.ctx.world.write();
+            for entity in world.entities.values_mut() {
+                let legacy_character_visual =
+                    entity.tags.contains("RemyPart") || entity.tags.contains("ZombiePart");
+                if legacy_character_visual {
+                    entity.tags.insert("CharacterVisual".into());
+                } else if entity.tags.contains("Player")
+                    || entity.tags.contains("Enemy")
+                    || entity.class_name == "BP_ZombieEnemy"
+                {
+                    entity.tags.insert("CharacterRoot".into());
+                }
+            }
         }
         let floor_id = self.ctx.world.read().entities.values()
             .find(|e| e.name.contains("Floor"))
@@ -476,10 +554,13 @@ impl EditorApp {
             let mixamo_dir = manifest.content_dir().join("Animations").join("Mixamo");
             if mixamo_dir.exists() {
                 let mappings: &[(&str, &str, bool)] = &[
-                    ("Jumping.fbx", "Jump", false),
-                    ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal", false),
-                    ("Guitar_Playing.fbx", "GuitarPlaying", true),
-                    ("Standing_React_Death_Backward.fbx", "DeathBackward", false),
+                    // Keep Remy's glTF-aligned procedural combat & jump animations active for PIE so Mixamo
+                    // Binary FBX root-space differences never tip or twist the character onto the ground;
+                    // preserve imported raw FBX assets under `*_FBX_Raw` for Asset Browser inspection.
+                    ("Jumping.fbx", "Jump_FBX_Raw", false),
+                    ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal_FBX_Raw", false),
+                    ("Guitar_Playing.fbx", "GuitarPlaying_FBX_Raw", true),
+                    ("Standing_React_Death_Backward.fbx", "DeathBackward_FBX_Raw", false),
                 ];
                 for &(fname, clip_key, looping) in mappings {
                     let fp = mixamo_dir.join(fname);
@@ -656,8 +737,44 @@ impl EditorApp {
             self.ctx.logger.error("ComboAsset", format!("Failed to load combo graph; default is in use: {error}"));
         }
         {
+            let mut cockpit_mat = engine_core::material::Material::preset(
+                "mat_vehicle_cockpit_pbr",
+                engine_core::material::PhysicalSurfaceType::Plastic,
+            );
+            cockpit_mat.base_color = [1.0, 1.0, 1.0, 1.0];
+            cockpit_mat.metallic = 0.16;
+            cockpit_mat.roughness = 0.34;
+            cockpit_mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
+            self.ctx.materials.write().insert(cockpit_mat);
+
             let mut meshes = self.ctx.meshes.write();
-            meshes.insert("mesh_v_guitar".into(), engine_world::urban_tile_importer::build_v_guitar_mesh());
+            let hd_guitar = meshes.get("mesh_v_guitar_p0").cloned().map(|mut md| {
+                md.name = "mesh_v_guitar".into();
+                md.material_name = "mat_guitar_explorer".into();
+                md
+            });
+            meshes.insert(
+                "mesh_v_guitar".into(),
+                hd_guitar.unwrap_or_else(engine_world::urban_tile_importer::build_v_guitar_mesh),
+            );
+            let hd_cockpit = meshes.get("mesh_racing_cockpit_p0").cloned().map(|mut md| {
+                md.name = "mesh_racing_cockpit".into();
+                md.material_name = "mat_vehicle_cockpit_pbr".into();
+                md
+            });
+            meshes.insert(
+                "mesh_racing_cockpit".into(),
+                hd_cockpit.unwrap_or_else(engine_world::urban_tile_importer::build_city_car_cockpit_fallback_mesh),
+            );
+            let hd_wheel = meshes.get("mesh_racing_steering_wheel_p0").cloned().map(|mut md| {
+                md.name = "mesh_racing_steering_wheel".into();
+                md.material_name = "mat_vehicle_cockpit_pbr".into();
+                md
+            });
+            meshes.insert(
+                "mesh_racing_steering_wheel".into(),
+                hd_wheel.unwrap_or_else(engine_world::urban_tile_importer::build_city_car_steering_wheel_fallback_mesh),
+            );
             meshes.insert("sky_dome".into(), engine_world::urban_tile_importer::build_sky_dome_mesh(560.0));
             meshes.insert("mesh_city_car".into(), engine_world::urban_tile_importer::build_city_car_mesh());
             meshes.insert("mesh_city_car_wheel".into(), engine_world::urban_tile_importer::build_city_car_wheel_mesh());
@@ -668,17 +785,22 @@ impl EditorApp {
             meshes.insert("mesh_bus_stop".into(), engine_world::gis_fusion::build_bus_stop_mesh());
         }
 
-        // Keep procedural urban vehicle wheels independently transformable for articulation.
+        // Keep procedural urban vehicle wheels & untinted 3D racing cockpits independently transformable.
         // The source scene stores only the chassis, so hydrate children without changing project assets.
-        {
+        let city_car_ids = {
             let mut world = self.ctx.world.write();
+            let mut car_ids = Vec::new();
             let vehicles = world.entities.values()
                 .filter_map(|entity| {
+                    let is_car = entity.mesh.as_deref() == Some("mesh_city_car");
                     let (wheel_mesh, radius, centers) = match entity.mesh.as_deref()? {
                         "mesh_city_car" => ("mesh_city_car_wheel", 0.34, &engine_world::urban_tile_importer::CITY_CAR_WHEEL_CENTERS[..]),
                         "mesh_city_scooter" => ("mesh_city_scooter_wheel", 0.125, &engine_world::urban_tile_importer::CITY_SCOOTER_WHEEL_CENTERS[..]),
                         _ => return None,
                     };
+                    if is_car {
+                        car_ids.push(entity.id);
+                    }
                     Some((entity.id, entity.name.clone(), wheel_mesh, radius, centers))
                 })
                 .collect::<Vec<_>>();
@@ -699,6 +821,10 @@ impl EditorApp {
                     world.spawn(wheel);
                 }
             }
+            car_ids
+        };
+        for car_id in city_car_ids {
+            attach_hd_car_cockpit_children(&self.ctx, car_id);
         }
 
         // Hydrate multi-source GIS procedural urban details (Sidewalks & 3D Balconies) if `gis_fusion_config.json` exists
@@ -954,10 +1080,11 @@ impl EditorApp {
             }
             if self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").is_none() {
                 let car_prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
-                let car_mesh = crate::vehicle_editor::build_prefab_chassis_mesh(&car_prefab);
+                let car_mesh = crate::vehicle_editor::build_prefab_exterior_shell_mesh(&car_prefab);
                 let car_pbr = car_prefab.paint.evaluate_pbr(0.8);
                 let mut car_mat = engine_core::material::Material::preset("MI_Paint_DemoCar", engine_core::material::PhysicalSurfaceType::Metal);
-                car_mat.base_color = car_pbr.base_color;
+                // Vertex colors already store `car_pbr.base_color` on exterior panels!
+                car_mat.base_color = [1.0, 1.0, 1.0, 1.0];
                 car_mat.metallic = car_pbr.metallic;
                 car_mat.roughness = car_pbr.roughness;
                 car_mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
@@ -972,11 +1099,19 @@ impl EditorApp {
                         .with_tag("Vehicle"),
                 );
             }
-            if let Some(car_id) = self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").map(|entity| entity.id) {
-                let prefab = self.ctx.world.read().get(car_id)
-                    .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
-                    .and_then(|value| serde_json::from_value(value).ok())
-                    .unwrap_or_else(engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile);
+            if let Some(m) = self.ctx.materials.write().get_mut("MI_Paint_DemoCar") {
+                m.base_color = [1.0, 1.0, 1.0, 1.0];
+            }
+            let demo_car_id = {
+                self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").map(|entity| entity.id)
+            };
+            if let Some(car_id) = demo_car_id {
+                let prefab = {
+                    self.ctx.world.read().get(car_id)
+                        .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
+                        .and_then(|value| serde_json::from_value(value).ok())
+                        .unwrap_or_else(engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile)
+                };
                 hydrate_runtime_vehicle_parts(
                     &self.ctx, car_id, prefab, "SM_DemoCar_HighPoly", "MI_Paint_DemoCar",
                 );

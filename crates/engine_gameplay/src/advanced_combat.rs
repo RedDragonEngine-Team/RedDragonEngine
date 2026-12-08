@@ -184,8 +184,8 @@ impl MeleeWeaponAsset {
             display_name: display_name.into(),
             grip_style: WeaponGripStyle::TwoHandedHeavy,
             socket_bone_hint: "RightHand".into(),
-            grip_local_offset: [0.04, 0.06, 0.12],
-            grip_local_euler_rad: [0.25, 1.32, 0.18],
+            grip_local_offset: [0.02, -0.44, 0.06],
+            grip_local_euler_rad: [0.18, 0.15, -0.12],
             mass_kg: 4.2,
             length_m: 1.15,
             reach_m: 2.25,
@@ -686,11 +686,12 @@ pub struct SweptHitResult {
     pub impact_point: Vec3,
 }
 
-/// Sweeps a capsule `[prev_tip .. curr_tip]` (plus weapon shaft `[curr_base .. curr_tip]`)
-/// against candidate hurtboxes, strictly excluding `attacker_id` and `already_hit_this_swing`,
-/// so fast weapons never tunnel and never double-damage a target across its multiple hurtboxes!
+/// Sweeps the complete weapon capsule from its previous pose to its current pose against
+/// candidate hurtboxes, strictly excluding `attacker_id` and `already_hit_this_swing`.
+/// Adaptive temporal samples cover the shaft's rotational arc as well as tip translation.
 pub fn evaluate_swept_capsule_hits(
     attacker_id: u64,
+    prev_base: Vec3,
     curr_base: Vec3,
     prev_tip: Vec3,
     curr_tip: Vec3,
@@ -700,6 +701,9 @@ pub fn evaluate_swept_capsule_hits(
     already_hit_this_swing: &mut HashSet<u64>,
 ) -> Vec<SweptHitResult> {
     let mut results = Vec::new();
+    let max_endpoint_travel = prev_base.distance(curr_base).max(prev_tip.distance(curr_tip));
+    let sample_spacing = (hitbox_radius.max(0.01) * 0.45).max(0.01);
+    let sample_steps = (max_endpoint_travel / sample_spacing).ceil().clamp(1.0, 96.0) as usize;
     for hb in hurtboxes {
         if already_hit_this_swing.len() >= max_targets {
             break;
@@ -709,14 +713,24 @@ pub fn evaluate_swept_capsule_hits(
         }
         let combined_r = hitbox_radius + hb.radius;
         let r_sq = combined_r * combined_r;
-        let (d_sweep_sq, pt_sweep) = segment_point_dist_sq(prev_tip, curr_tip, hb.center);
-        let (d_shaft_sq, pt_shaft) = segment_point_dist_sq(curr_base, curr_tip, hb.center);
-        if d_sweep_sq <= r_sq || d_shaft_sq <= r_sq {
+        let mut closest_dist_sq = f32::INFINITY;
+        let mut closest_point = curr_tip;
+        for sample in 0..=sample_steps {
+            let t = sample as f32 / sample_steps as f32;
+            let base = prev_base.lerp(curr_base, t);
+            let tip = prev_tip.lerp(curr_tip, t);
+            let (dist_sq, point) = segment_point_dist_sq(base, tip, hb.center);
+            if dist_sq < closest_dist_sq {
+                closest_dist_sq = dist_sq;
+                closest_point = point;
+            }
+        }
+        if closest_dist_sq <= r_sq {
             already_hit_this_swing.insert(hb.owner_id);
             results.push(SweptHitResult {
                 target_id: hb.owner_id,
                 zone: hb.zone,
-                impact_point: if d_sweep_sq <= d_shaft_sq { pt_sweep } else { pt_shaft },
+                impact_point: closest_point,
             });
         }
     }
@@ -772,6 +786,16 @@ impl CombatController {
     /// Resolve the active attack against the same graph used for combat timing.
     pub fn active_attack_node<'a>(&self, graph: &'a ComboGraphAsset) -> Option<&'a CombatAttackNode> {
         graph.nodes.get(self.active_node_id.as_ref()?)
+    }
+
+    /// Interrupts the current attack cleanly when an external state takes priority (for example
+    /// a stagger or knockdown reaction), dropping buffered inputs and this swing's hit budget.
+    pub fn interrupt_attack(&mut self) {
+        self.active_node_id = None;
+        self.node_elapsed_s = 0.0;
+        self.buffered_input = None;
+        self.hit_targets_this_swing.clear();
+        self.hit_confirmed = false;
     }
 
     pub fn new(entity_uid: u64) -> Self {
@@ -1150,6 +1174,7 @@ mod tests {
         let hits = evaluate_swept_capsule_hits(
             1,
             Vec3::new(0.0, 1.1, 0.2),
+            Vec3::new(0.0, 1.1, 0.2),
             Vec3::new(-1.2, 1.1, 1.2),
             Vec3::new(1.2, 1.1, 1.2),
             0.25,
@@ -1163,6 +1188,7 @@ mod tests {
         // Second frame of same swing must NOT damage target 2 again!
         let hits_frame_2 = evaluate_swept_capsule_hits(
             1,
+            Vec3::new(0.0, 1.1, 0.2),
             Vec3::new(0.0, 1.1, 0.2),
             Vec3::new(-0.5, 1.1, 1.2),
             Vec3::new(1.2, 1.1, 1.2),
@@ -1180,22 +1206,65 @@ mod tests {
         let target_a = CharacterHurtbox::humanoid_set(2, Vec3::new(-1.0, 0.0, 1.0));
         let target_b = CharacterHurtbox::humanoid_set(3, Vec3::new(1.0, 0.0, 1.0));
         let first = evaluate_swept_capsule_hits(
-            1, Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8),
+            1, Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8),
             Vec3::new(-1.0, 1.0, 1.0), 0.2, 1, &target_a, &mut hit_set,
         );
         assert_eq!(first.len(), 1);
         let second = evaluate_swept_capsule_hits(
-            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
+            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
             Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
         );
         assert!(second.is_empty(), "the target budget applies to the whole swing, not each frame");
         assert_eq!(hit_set.len(), 1);
         hit_set.clear(); // A new attack has its own budget.
         let next_swing = evaluate_swept_capsule_hits(
-            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
+            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
             Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
         );
         assert_eq!(next_swing.len(), 1);
+    }
+
+    #[test]
+    fn swept_weapon_capsule_detects_targets_along_rotational_arc() {
+        let mut hit_set = HashSet::new();
+        let target = CharacterHurtbox {
+            owner_id: 2,
+            zone: HurtboxZone::Torso,
+            center: Vec3::new(1.06, 1.1, 1.06),
+            radius: 0.10,
+        };
+        let hits = evaluate_swept_capsule_hits(
+            1,
+            Vec3::new(1.5, 1.1, 0.0),
+            Vec3::new(0.0, 1.1, 1.5),
+            Vec3::new(3.0, 1.1, 0.0),
+            Vec3::new(0.0, 1.1, 3.0),
+            0.08,
+            1,
+            &[target],
+            &mut hit_set,
+        );
+
+        assert_eq!(hits.len(), 1, "rotating shaft must hit a hurtbox on its swept arc");
+        assert_eq!(hits[0].target_id, 2);
+    }
+
+    #[test]
+    fn interrupt_attack_clears_combo_buffer_and_swing_hit_state() {
+        let mut controller = CombatController::new(1);
+        controller.active_node_id = Some("jab".into());
+        controller.node_elapsed_s = 0.3;
+        controller.buffered_input = Some((ComboInputKind::HeavyAttack, 0.2));
+        controller.hit_targets_this_swing.insert(2);
+        controller.hit_confirmed = true;
+
+        controller.interrupt_attack();
+
+        assert!(controller.active_node_id.is_none());
+        assert_eq!(controller.node_elapsed_s, 0.0);
+        assert!(controller.buffered_input.is_none());
+        assert!(controller.hit_targets_this_swing.is_empty());
+        assert!(!controller.hit_confirmed);
     }
 
     #[test]
@@ -1308,5 +1377,44 @@ mod tests {
         }
         let avg_frame = start.elapsed() / 10;
         assert!(avg_frame.as_micros() < 2_000, "100 combatants tick took {:?}", avg_frame);
+    }
+
+    #[test]
+    fn npc_vs_npc_and_group_combat_share_the_same_combat_framework() {
+        let unarmed = ComboGraphAsset::preset_unarmed_brawler();
+        let weapon = ComboGraphAsset::preset_heavy_weapon();
+        let mut npc_a = CombatController::new(101);
+        let mut npc_b = CombatController::new(202);
+        npc_b.weapon_in_inventory = Some(MeleeWeaponAsset::preset_two_handed_instrument_weapon("guitar", "Explorer"));
+        npc_b.weapon_drawn_in_hand = true;
+
+        // NPC A attacks NPC B using the exact same CombatController API (zero player controller!)
+        assert!(npc_a.request_attack(ComboInputKind::LightAttack, &unarmed).is_some());
+        npc_a.tick(0.12, &unarmed); // advance into active hitbox frames
+        let node = npc_a.active_attack_node(&unarmed).unwrap().clone();
+        assert!(node.is_hitbox_active(npc_a.node_elapsed_s));
+
+        let hurtboxes = CharacterHurtbox::humanoid_set(202, Vec3::new(0.0, 0.0, 1.1));
+        let hits = evaluate_swept_capsule_hits(
+            101,
+            Vec3::new(0.0, 1.1, 0.2),
+            Vec3::new(0.0, 1.1, 0.4),
+            Vec3::new(0.0, 1.1, 1.0),
+            Vec3::new(0.0, 1.1, 1.4),
+            0.35,
+            node.max_targets,
+            &hurtboxes,
+            &mut npc_a.hit_targets_this_swing,
+        );
+        assert_eq!(hits.len(), 1);
+        // NPC B blocks -> reduced damage via same defense resolver
+        npc_b.update_block(true, 0.25);
+        let (outcome, dmg) = npc_b.resolve_incoming_hit(node.base_damage);
+        assert_eq!(outcome, DefenseOutcome::BlockedReduced);
+        assert!(dmg < node.base_damage);
+
+        // NPC B counter-attacks with weapon combo
+        assert!(npc_b.request_attack(ComboInputKind::LightAttack, &weapon).is_some());
+        assert!(npc_b.active_attack_node(&weapon).is_some());
     }
 }

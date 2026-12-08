@@ -376,7 +376,11 @@ pub struct CollisionAuditIssue {
 pub fn validate_world_collisions(world: &World) -> Vec<CollisionAuditIssue> {
     let mut issues = Vec::new();
     for ent in world.entities.values() {
-        if ent.mesh.is_none() || ent.tags.iter().any(|t| t == "RemyPart" || t == "ZombiePart" || t == "PlayerStart") {
+        if ent.mesh.is_none()
+            || ent.tags.iter().any(|tag| {
+                tag == "CharacterVisual" || tag == "CharacterRoot" || tag == "PlayerStart" || tag == "NoCollision"
+            })
+        {
             continue;
         }
         let complexity = ent.components.get("collision_complexity").and_then(|v| v.as_str()).unwrap_or("SimpleAndComplex");
