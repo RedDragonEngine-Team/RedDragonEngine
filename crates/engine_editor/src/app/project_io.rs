@@ -878,6 +878,21 @@ impl EditorApp {
                         self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
                         self.horror_pistol_equipped = false;
                         self.horror_ammo = 0;
+                    } else {
+                        // If `HotelRoom_204` is already on disk but has no linked CameraActors yet,
+                        // install the 4 atmospheric Hotel Room cameras + triggers cleanly once (preserving future edits!).
+                        let needs_hotel_cams = {
+                            let w = self.ctx.world.read();
+                            w.level_name.eq_ignore_ascii_case("HotelRoom_204")
+                                && !w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                        };
+                        if needs_hotel_cams {
+                            crate::templates::hotel_room::spawn_hotel_room_204_cameras_and_triggers(&mut self.ctx.world.write());
+                            if let Ok(updated_json) = serde_json::to_string_pretty(&*self.ctx.world.read()) {
+                                let _ = write_atomic_str(&hotel_map_path, &updated_json);
+                                let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &updated_json);
+                            }
+                        }
                     }
                 }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects

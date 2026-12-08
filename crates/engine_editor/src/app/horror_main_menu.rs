@@ -1170,6 +1170,7 @@ impl crate::EditorApp {
                         }
                     }
                     self.re_fixed_camera_mode = false;
+                    self.scene_cam_director.reset();
                     self.horror_intro_cutscene
                         .start_hotel_wakeup(self.player_ctrl.position, self.player_ctrl.yaw);
                     self.set_pie_mouse_capture(false);
