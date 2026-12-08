@@ -18,3 +18,4 @@ blake3.workspace = true
 lz4_flex.workspace = true
 meshopt.workspace = true
 half.workspace = true
+flate2 = "1.1"

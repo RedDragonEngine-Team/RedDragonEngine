@@ -4,6 +4,7 @@
 //! Object/Transform animations, and UE5 Animation Blueprints (`abp`).
 
 pub mod abp;
+pub mod combat_reactions;
 pub mod horror_locomotion;
 pub mod ik_blend;
 pub mod motion_ai;

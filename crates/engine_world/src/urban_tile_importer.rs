@@ -72,6 +72,16 @@ pub fn import_urban_lidar_tiles(
     radius_m: f32,
     max_buildings: usize,
 ) -> Result<ImportedUrbanDistrict> {
+    import_urban_lidar_tiles_at(tile_jsons, center_xz, [0.0, 0.0], radius_m, max_buildings)
+}
+
+pub fn import_urban_lidar_tiles_at(
+    tile_jsons: &[String],
+    center_xz: [f32; 2],
+    viewer_local_xz: [f32; 2],
+    radius_m: f32,
+    max_buildings: usize,
+) -> Result<ImportedUrbanDistrict> {
     let mut parsed_tiles: Vec<Value> = Vec::with_capacity(tile_jsons.len());
     for tj in tile_jsons {
         if let Ok(v) = serde_json::from_str::<Value>(tj) {
@@ -232,8 +242,9 @@ pub fn import_urban_lidar_tiles(
                     r_idx.extend_from_slice(&[rbase + tri[0] as u32, rbase + tri[2] as u32, rbase + tri[1] as u32]);
                 }
             }
-            if dist < 130.0 {
-                building_footprints_2d.push(poly.clone());
+            building_footprints_2d.push(poly.clone());
+            let v_dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
+            if v_dist < 145.0 {
                 // Register exact same (poly, ground_off, h) into universal Architectural Building Generator!
                 if let Some((ab, rep)) = crate::building_arch::build_arch_building(
                     &format!("urban_bldg_{}", building_count),
@@ -310,9 +321,7 @@ pub fn import_urban_lidar_tiles(
                 rd_verts.push(Vertex { position: [b[0] + rx, yb, b[1] + rz], normal: [0.0, 1.0, 0.0], uv: [1.0, v_len], color: [1.0; 4] });
                 rd_verts.push(Vertex { position: [b[0] - rx, yb, b[1] - rz], normal: [0.0, 1.0, 0.0], uv: [0.0, v_len], color: [1.0; 4] });
                 rd_idx.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
-                if (mx * mx + mz * mz).sqrt() < 160.0 {
-                    road_segments_2d.push((a, b));
-                }
+                road_segments_2d.push((a, b));
                 added_any = true;
             }
             if added_any {
@@ -340,7 +349,7 @@ pub fn import_urban_lidar_tiles(
         arch_audit.invalid_footprints_repaired = invalid_fp_repaired;
     }
     let arch_components_mesh =
-        crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, [0.0, 0.0], 130.0);
+        crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, viewer_local_xz, 145.0);
 
     Ok(ImportedUrbanDistrict {
         terrain_mesh,
@@ -749,7 +758,7 @@ impl CityStreamingManager {
         // so player, enemies, vehicles, and props keep 100% consistent coordinates across the whole city!
         let dist_from_origin = viewer_local_xz[0].hypot(viewer_local_xz[1]);
         let eff_radius = self.stream_radius_m + dist_from_origin;
-        let district = import_urban_lidar_tiles(&jsons, self.origin_world_xz, eff_radius, self.max_buildings)?;
+        let district = import_urban_lidar_tiles_at(&jsons, self.origin_world_xz, viewer_local_xz, eff_radius, self.max_buildings)?;
         self.active_buildings_loaded = district.building_count;
         Ok(district)
     }

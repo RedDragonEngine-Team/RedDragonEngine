@@ -10,9 +10,86 @@ use engine_gameplay::action_combat::{
     evaluate_attack_hits, AttackData, CharacterProgression, CinematicAbilityState, ComboTracker,
     StyleRank, TargetingSystem,
 };
+use engine_world::cartography::{
+    AreaKind, CartographicMapData, GeographicLocation, GeographicLocationQuery, MapPoiKind,
+    RoadClass,
+};
 use glam::{Quat, Vec3, Vec4};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+
+use crate::ui_design_system::{
+    draw_angled_panel, draw_compact_boss_bar, draw_segmented_energy_bar, draw_slanted_health_bar,
+    MetalAnimePalette,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortraitMood {
+    Normal,
+    Combat,
+    Attack,
+    Damaged,
+    CriticalHp,
+    Skill,
+    Ultimate,
+    Victory,
+    Defeat,
+}
+
+impl PortraitMood {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "IN ESPLORAZIONE",
+            Self::Combat => "IN COMBATTIMENTO",
+            Self::Attack => "ATTACCO METAL",
+            Self::Damaged => "COLPITO",
+            Self::CriticalHp => "SALUTE CRITICA",
+            Self::Skill => "ABILITÀ ATTIVA",
+            Self::Ultimate => "ULTIMATE!",
+            Self::Victory => "VITTORIA",
+            Self::Defeat => "SCONFITTA",
+        }
+    }
+
+    pub fn border_color(self) -> egui::Color32 {
+        match self {
+            Self::Normal => MetalAnimePalette::ELECTRIC_PURPLE,
+            Self::Combat | Self::Attack => MetalAnimePalette::MAGENTA,
+            Self::Damaged | Self::CriticalHp | Self::Defeat => MetalAnimePalette::CRIMSON,
+            Self::Skill => MetalAnimePalette::CYAN,
+            Self::Ultimate | Self::Victory => MetalAnimePalette::GOLD,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FullMapState {
+    pub open: bool,
+    pub pan_xz: [f32; 2],
+    pub zoom_px_per_m: f32,
+    pub search_query: String,
+    pub show_buildings: bool,
+    pub show_roads: bool,
+    pub show_pois: bool,
+    pub show_non_playable: bool,
+    pub custom_waypoint_xz: Option<[f32; 2]>,
+}
+
+impl Default for FullMapState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            pan_xz: [0.0, 0.0],
+            zoom_px_per_m: 1.15,
+            search_query: String::new(),
+            show_buildings: true,
+            show_roads: true,
+            show_pois: true,
+            show_non_playable: true,
+            custom_waypoint_xz: None,
+        }
+    }
+}
 
 /// Visual category for World-Space Floating Combat Text palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +277,24 @@ pub struct ActionRpgPieState {
     pub melee: MeleeComboState,
     pub minimap_roads: Vec<([f32; 2], [f32; 2])>,
     pub minimap_buildings: Vec<Vec<[f32; 2]>>,
+    pub cartography: CartographicMapData,
+    pub geo_query: GeographicLocationQuery,
+    pub current_location: GeographicLocation,
+    pub last_district_banner: Option<(String, f32)>,
+    pub last_street_anim: f32,
+    pub debug_geo_overlay: bool,
+    pub minimap_square: bool,
+    pub minimap_rotate_with_player: bool,
+    pub minimap_zoom_m: f32,
+    pub full_map: FullMapState,
+    pub quest_waypoint_xz: Option<[f32; 2]>,
+    pub quest_banner: Option<(String, String, f32)>,
+    pub hp_trail_frac: f32,
+    pub boss_hp_trail_frac: f32,
+    pub last_damaged_timer_s: f32,
+    pub portrait_mood: PortraitMood,
+    pub protagonist_hit_reaction: engine_animation::combat_reactions::HitReactionController,
+    pub jump_phase: engine_animation::combat_reactions::JumpPhaseMachine,
     pub fct_pool: Vec<FloatingCombatText>,
     pub weapon_trail: Vec<WeaponTrailSample>,
     pub last_vfx_flash_s: f32,
@@ -242,6 +337,24 @@ impl Default for ActionRpgPieState {
             melee: MeleeComboState::default(),
             minimap_roads: Vec::new(),
             minimap_buildings: Vec::new(),
+            cartography: CartographicMapData::default(),
+            geo_query: GeographicLocationQuery::new(4.5),
+            current_location: GeographicLocation::default(),
+            last_district_banner: None,
+            last_street_anim: 0.0,
+            debug_geo_overlay: false,
+            minimap_square: false,
+            minimap_rotate_with_player: false,
+            minimap_zoom_m: 80.0,
+            full_map: FullMapState::default(),
+            quest_waypoint_xz: Some([0.0, 0.0]),
+            quest_banner: None,
+            hp_trail_frac: 1.0,
+            boss_hp_trail_frac: 1.0,
+            last_damaged_timer_s: 0.0,
+            portrait_mood: PortraitMood::Normal,
+            protagonist_hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
+            jump_phase: engine_animation::combat_reactions::JumpPhaseMachine::default(),
             fct_pool: vec![FloatingCombatText::default(); 48],
             weapon_trail: Vec::with_capacity(64),
             last_vfx_flash_s: 0.0,
@@ -539,6 +652,20 @@ impl ActionRpgPieState {
             *v = (*v - dt_s).max(0.0);
         }
         self.last_vfx_flash_s = (self.last_vfx_flash_s - dt_s).max(0.0);
+        self.last_damaged_timer_s = (self.last_damaged_timer_s - dt_s).max(0.0);
+        self.last_street_anim = (self.last_street_anim - dt_s * 1.4).max(0.0);
+        if let Some((_, ref mut t)) = self.last_district_banner {
+            *t -= dt_s;
+        }
+        if self.last_district_banner.as_ref().map_or(false, |(_, t)| *t <= 0.0) {
+            self.last_district_banner = None;
+        }
+        if let Some((_, _, ref mut t)) = self.quest_banner {
+            *t -= dt_s;
+        }
+        if self.quest_banner.as_ref().map_or(false, |(_, _, t)| *t <= 0.0) {
+            self.quest_banner = None;
+        }
         // Step pooled world-space Floating Combat Text
         for f in &mut self.fct_pool {
             if f.active {
@@ -683,45 +810,199 @@ impl ActionRpgPieState {
             painter.rect_stroke(vp.shrink(3.0), 0.0, egui::Stroke::new(5.0_f32, col));
         }
 
-        // 1. TOP-LEFT: Protagonist Portrait, Name, Salute, Furia Metal & Livello
-        let tl = vp.min + egui::vec2(16.0, 56.0);
-        let card = egui::Rect::from_min_size(tl, egui::vec2(336.0, 92.0));
-        painter.rect_filled(card, egui::Rounding::same(8.0), egui::Color32::from_rgba_unmultiplied(11, 9, 22, 232));
-        painter.rect_stroke(card, egui::Rounding::same(8.0), egui::Stroke::new(1.6_f32, egui::Color32::from_rgb(154, 48, 255)));
-
-        let port_r = egui::Rect::from_min_size(tl + egui::vec2(10.0, 10.0), egui::vec2(72.0, 72.0));
-        painter.rect_filled(port_r, egui::Rounding::same(6.0), egui::Color32::from_rgb(28, 14, 48));
-        if let Some(ref tex) = self.portrait_tex {
-            painter.image(tex.id(), port_r.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        // Keyboard shortcuts for Full Map (`M`), Debug Geo (`F3`), and Minimap Zoom (`+`/`-`)
+        let (m_pressed, f3_pressed, dt_ui) = ui_ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::M),
+                i.key_pressed(egui::Key::F3),
+                i.stable_dt.clamp(0.001, 0.05),
+            )
+        });
+        if m_pressed {
+            self.full_map.open = !self.full_map.open;
+            if self.full_map.open {
+                self.full_map.pan_xz = [player_pos.x, player_pos.z];
+            }
         }
-        painter.rect_stroke(port_r, egui::Rounding::same(6.0), egui::Stroke::new(1.8_f32, egui::Color32::from_rgb(255, 38, 132)));
-        let lvl_pill = egui::Rect::from_min_size(egui::pos2(port_r.left() + 4.0, port_r.bottom() - 15.0), egui::vec2(port_r.width() - 8.0, 16.0));
-        painter.rect_filled(lvl_pill, egui::Rounding::same(3.5), egui::Color32::from_rgb(138, 28, 230));
-        painter.text(lvl_pill.center(), egui::Align2::CENTER_CENTER, format!("LIV.{} • {} ESP", self.progression.level, self.progression.xp), egui::FontId::proportional(8.8), egui::Color32::WHITE);
+        if f3_pressed {
+            self.debug_geo_overlay = !self.debug_geo_overlay;
+        }
 
-        let p_name = if self.protagonist_name.is_empty() { "Protagonista" } else { &self.protagonist_name };
-        painter.text(tl + egui::vec2(90.0, 9.0), egui::Align2::LEFT_TOP, p_name, egui::FontId::proportional(13.0), egui::Color32::WHITE);
+        // Update live local Reverse Geocoding (District / Street / Piazza / Nearest POI)
+        let prev_street = self.current_location.street.clone();
+        let prev_district = self.current_location.district.clone();
+        if !self.cartography.roads.is_empty() || !self.cartography.areas.is_empty() {
+            self.current_location = self.geo_query.query_at(&self.cartography, [player_pos.x, player_pos.z]);
+            if !prev_street.is_empty() && self.current_location.street != prev_street {
+                self.last_street_anim = 1.0;
+            }
+            if !prev_district.is_empty() && self.current_location.district != prev_district {
+                self.last_district_banner = Some((self.current_location.district.clone(), 3.6));
+            }
+        }
 
+        // Update dynamic PortraitMood & delayed HP trail
         let hp_frac = (player_hp / self.progression.max_hp.max(1.0)).clamp(0.0, 1.0);
-        let hp_bg = egui::Rect::from_min_size(tl + egui::vec2(90.0, 29.0), egui::vec2(234.0, 19.0));
-        painter.rect_filled(hp_bg, egui::Rounding::same(4.0), egui::Color32::from_rgb(38, 12, 22));
-        if hp_frac > 0.005 {
-            painter.rect_filled(egui::Rect::from_min_size(hp_bg.min, egui::vec2(hp_bg.width() * hp_frac, hp_bg.height())), egui::Rounding::same(4.0), egui::Color32::from_rgb(232, 28, 62));
+        if self.hp_trail_frac < hp_frac {
+            self.hp_trail_frac = hp_frac;
+        } else {
+            if hp_frac + 0.02 < self.hp_trail_frac {
+                self.last_damaged_timer_s = 0.45;
+            }
+            self.hp_trail_frac = (self.hp_trail_frac - dt_ui * 0.28).max(hp_frac);
         }
-        painter.rect_stroke(hp_bg, egui::Rounding::same(4.0), egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(255, 90, 120)));
-        painter.text(hp_bg.center(), egui::Align2::CENTER_CENTER, format!("SALUTE   {:.0} / {:.0}", player_hp.max(0.0), self.progression.max_hp), egui::FontId::proportional(10.8), egui::Color32::WHITE);
+        let ult_ready = self.abilities.get(4).map_or(false, |u| {
+            self.progression.energy >= u.energy_cost
+                && self.cooldowns.get(&u.attack_id).copied().unwrap_or(0.0) <= 0.01
+        });
+        self.portrait_mood = if player_hp <= 0.0 {
+            PortraitMood::Defeat
+        } else if self.quest_completed {
+            PortraitMood::Victory
+        } else if self.cinematic.active {
+            if self.last_vfx_color[0] > 0.8 && self.last_vfx_color[2] > 0.7 {
+                PortraitMood::Ultimate
+            } else {
+                PortraitMood::Skill
+            }
+        } else if self.last_damaged_timer_s > 0.01 {
+            PortraitMood::Damaged
+        } else if hp_frac < 0.25 {
+            PortraitMood::CriticalHp
+        } else if self.melee.is_swinging() {
+            PortraitMood::Attack
+        } else if self.melee.combat_stance_timer_s > 0.1 || self.combo.hit_count > 0 {
+            PortraitMood::Combat
+        } else {
+            PortraitMood::Normal
+        };
 
+        // 1. TOP-LEFT: Heavy-Metal Anime Asymmetric Protagonist HUD
+        let s = (vp.width() / 1360.0).clamp(0.76, 1.25) * self.ui_scale;
+        let tl = vp.min + egui::vec2(14.0, 52.0);
+        let card = egui::Rect::from_min_size(tl, egui::vec2(356.0 * s, 102.0 * s));
+        draw_angled_panel(
+            &painter,
+            card,
+            18.0 * s,
+            16.0 * s,
+            MetalAnimePalette::CHARCOAL,
+            self.portrait_mood.border_color(),
+            1.8,
+        );
+        // Diagonal anime brushstroke slash behind header
+        painter.line_segment(
+            [tl + egui::vec2(86.0 * s, 26.0 * s), tl + egui::vec2(342.0 * s, 26.0 * s)],
+            egui::Stroke::new(2.0, egui::Color32::from_rgba_unmultiplied(156, 46, 255, 110)),
+        );
+
+        // Integrated asymmetric portrait frame
+        let port_r = egui::Rect::from_min_size(tl + egui::vec2(10.0 * s, 10.0 * s), egui::vec2(76.0 * s, 76.0 * s));
+        draw_angled_panel(
+            &painter,
+            port_r,
+            10.0 * s,
+            10.0 * s,
+            egui::Color32::from_rgb(28, 14, 48),
+            self.portrait_mood.border_color(),
+            2.0,
+        );
+        if let Some(ref tex) = self.portrait_tex {
+            let tint = match self.portrait_mood {
+                PortraitMood::Damaged => egui::Color32::from_rgb(255, 140, 140),
+                PortraitMood::CriticalHp => {
+                    let p = 0.72 + 0.28 * (t_now * 7.0).sin().abs();
+                    egui::Color32::from_rgb(255, (180.0 * p) as u8, (180.0 * p) as u8)
+                }
+                _ => egui::Color32::WHITE,
+            };
+            painter.image(
+                tex.id(),
+                port_r.shrink(2.0),
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                tint,
+            );
+        }
+        // Level badge integrated on bottom-left corner of portrait
+        let lvl_r = egui::Rect::from_min_size(
+            egui::pos2(port_r.left() + 2.0, port_r.bottom() - 16.0 * s),
+            egui::vec2(port_r.width() - 4.0, 17.0 * s),
+        );
+        draw_angled_panel(&painter, lvl_r, 4.0, 4.0, egui::Color32::from_rgb(138, 24, 232), MetalAnimePalette::MAGENTA, 1.1);
+        painter.text(
+            lvl_r.center(),
+            egui::Align2::CENTER_CENTER,
+            format!("LIV.{} • {} ESP", self.progression.level, self.progression.xp),
+            egui::FontId::proportional(8.8 * s),
+            MetalAnimePalette::WHITE,
+        );
+
+        let p_name = if self.protagonist_name.is_empty() { "PROTAGONISTA" } else { &self.protagonist_name };
+        painter.text(
+            tl + egui::vec2(96.0 * s, 9.0 * s),
+            egui::Align2::LEFT_TOP,
+            p_name.to_uppercase(),
+            egui::FontId::proportional(13.0 * s),
+            MetalAnimePalette::WHITE,
+        );
+        // Combat mood pill
+        painter.text(
+            egui::pos2(card.right() - 12.0 * s, tl.y + 10.0 * s),
+            egui::Align2::RIGHT_TOP,
+            self.portrait_mood.label(),
+            egui::FontId::proportional(8.6 * s),
+            self.portrait_mood.border_color(),
+        );
+
+        // Slanted Health Bar with delayed recent-damage trail + critical pulse
+        let crit_pulse = if hp_frac < 0.25 { (t_now * 6.5).sin().abs() } else { 0.0 };
+        let hp_bg = egui::Rect::from_min_size(tl + egui::vec2(94.0 * s, 31.0 * s), egui::vec2(242.0 * s, 18.0 * s));
+        draw_slanted_health_bar(
+            &painter,
+            hp_bg,
+            7.0,
+            hp_frac,
+            self.hp_trail_frac,
+            MetalAnimePalette::CRIMSON,
+            MetalAnimePalette::MAGENTA,
+            MetalAnimePalette::CRIMSON_DARK,
+            egui::Color32::from_rgb(255, 92, 130),
+            crit_pulse,
+        );
+        painter.text(
+            hp_bg.center(),
+            egui::Align2::CENTER_CENTER,
+            format!("HP  {:.0} / {:.0}  ({:.0}%)", player_hp.max(0.0), self.progression.max_hp, hp_frac * 100.0),
+            egui::FontId::proportional(10.0 * s),
+            MetalAnimePalette::WHITE,
+        );
+
+        // Segmented Cyan/Purple Energy Bar ("FURIA METAL") + Ultimate indicator
         let en_frac = (self.progression.energy / self.progression.max_energy.max(1.0)).clamp(0.0, 1.0);
-        let en_bg = egui::Rect::from_min_size(tl + egui::vec2(90.0, 53.0), egui::vec2(234.0, 14.0));
-        painter.rect_filled(en_bg, egui::Rounding::same(3.0), egui::Color32::from_rgb(22, 12, 44));
-        if en_frac > 0.005 {
-            painter.rect_filled(egui::Rect::from_min_size(en_bg.min, egui::vec2(en_bg.width() * en_frac, en_bg.height())), egui::Rounding::same(3.0), egui::Color32::from_rgb(154, 44, 255));
-        }
-        painter.rect_stroke(en_bg, egui::Rounding::same(3.0), egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(186, 108, 255)));
-        painter.text(en_bg.center(), egui::Align2::CENTER_CENTER, format!("FURIA METAL   {:.0}%", en_frac * 100.0), egui::FontId::proportional(9.2), egui::Color32::WHITE);
-        painter.text(tl + egui::vec2(90.0, 73.0), egui::Align2::LEFT_TOP, "WASD Muovi • Click Chitarra (4-Hit) • 1-4 Skill • F Aggancia", egui::FontId::proportional(8.8), egui::Color32::from_rgb(180, 190, 215));
+        let en_bg = egui::Rect::from_min_size(tl + egui::vec2(94.0 * s, 54.0 * s), egui::vec2(242.0 * s, 12.0 * s));
+        draw_segmented_energy_bar(&painter, en_bg, 5.0, en_frac, 8, ult_ready, t_now);
 
-        // 2. TOP-CENTER: Dedicated Boss / Locked Target Bar
+        let furia_lbl = if ult_ready {
+            format!("⚡ ULTIMATE PRONTA!  ({:.0}%)", en_frac * 100.0)
+        } else {
+            format!("FURIA METAL  {:.0}%", en_frac * 100.0)
+        };
+        painter.text(
+            tl + egui::vec2(94.0 * s, 70.0 * s),
+            egui::Align2::LEFT_TOP,
+            furia_lbl,
+            egui::FontId::proportional(8.8 * s),
+            if ult_ready { MetalAnimePalette::GOLD } else { MetalAnimePalette::CYAN },
+        );
+        painter.text(
+            tl + egui::vec2(94.0 * s, 84.0 * s),
+            egui::Align2::LEFT_TOP,
+            "LMB Chitarra • 1-4 Skill • M Mappa Palermo • F Aggancia",
+            egui::FontId::proportional(8.0 * s),
+            MetalAnimePalette::SILVER,
+        );
+
+        // 2. TOP-CENTER: Compact Boss / Target Bar (480x62 px scaled, never across whole screen!)
         let focused = self
             .targeting
             .locked_target
@@ -730,91 +1011,141 @@ impl ActionRpgPieState {
             .or_else(|| enemies.iter().find(|e| e.5));
         if let Some((_, ename, _, ehp, emax, _)) = focused {
             let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
-            let bw = 330.0;
-            let bx = vp.center().x - bw * 0.5;
-            let by = vp.top() + 56.0;
-            let accent = if is_boss { egui::Color32::from_rgb(255, 190, 40) } else { egui::Color32::from_rgb(255, 38, 138) };
-            let bar_card = egui::Rect::from_min_size(egui::pos2(bx - 10.0, by - 4.0), egui::vec2(bw + 20.0, 44.0));
-            painter.rect_filled(bar_card, egui::Rounding::same(6.0), egui::Color32::from_rgba_unmultiplied(15, 9, 25, 228));
-            painter.rect_stroke(bar_card, egui::Rounding::same(6.0), egui::Stroke::new(1.5_f32, accent));
-            painter.text(egui::pos2(bx, by + 2.0), egui::Align2::LEFT_TOP, if is_boss { format!("★ {}", ename) } else { format!("BERSAGLIO: {}", ename) }, egui::FontId::proportional(11.2), if is_boss { egui::Color32::from_rgb(255, 225, 115) } else { egui::Color32::from_rgb(255, 195, 232) });
-            painter.text(egui::pos2(bx + bw, by + 2.0), egui::Align2::RIGHT_TOP, format!("{:.0} / {:.0}", ehp.max(0.0), emax), egui::FontId::proportional(10.2), egui::Color32::from_rgb(215, 210, 230));
-            let e_bg = egui::Rect::from_min_size(egui::pos2(bx, by + 21.0), egui::vec2(bw, 12.0));
-            painter.rect_filled(e_bg, egui::Rounding::same(3.0), egui::Color32::from_rgb(44, 14, 28));
-            let frac = (*ehp / (*emax).max(1.0)).clamp(0.0, 1.0);
-            if frac > 0.005 {
-                painter.rect_filled(egui::Rect::from_min_size(e_bg.min, egui::vec2(bw * frac, 12.0)), egui::Rounding::same(3.0), egui::Color32::from_rgb(255, 42, 128));
+            let e_frac = (*ehp / (*emax).max(1.0)).clamp(0.0, 1.0);
+            if self.boss_hp_trail_frac < e_frac {
+                self.boss_hp_trail_frac = e_frac;
+            } else {
+                self.boss_hp_trail_frac = (self.boss_hp_trail_frac - dt_ui * 0.24).max(e_frac);
             }
+            draw_compact_boss_bar(
+                &painter,
+                vp,
+                s,
+                ename,
+                if is_boss { 5 } else { 1 },
+                is_boss,
+                *ehp,
+                *emax,
+                self.boss_hp_trail_frac,
+                1.0,
+            );
+        } else {
+            self.boss_hp_trail_frac = 1.0;
         }
 
-        // 3. TOP-RIGHT: Missione Attiva + Non-Invasive Stylized Combo UI (`D..SSS Legendary Metal`)
-        let q_w = 256.0;
-        let tr = egui::pos2(vp.right() - q_w - 16.0, vp.top() + 56.0);
-        let q_card = egui::Rect::from_min_size(tr, egui::vec2(q_w, 68.0));
-        painter.rect_filled(q_card, egui::Rounding::same(7.0), egui::Color32::from_rgba_unmultiplied(11, 11, 24, 228));
-        painter.rect_stroke(q_card, egui::Rounding::same(7.0), egui::Stroke::new(1.4_f32, egui::Color32::from_rgb(0, 220, 255)));
-        painter.text(tr + egui::vec2(10.0, 6.0), egui::Align2::LEFT_TOP, "MISSIONE ATTIVA", egui::FontId::proportional(8.8), egui::Color32::from_rgb(130, 215, 255));
-        painter.text(tr + egui::vec2(10.0, 18.0), egui::Align2::LEFT_TOP, if self.quest_title.is_empty() { "La Battaglia della Noce" } else { &self.quest_title }, egui::FontId::proportional(12.5), egui::Color32::WHITE);
+        // 3. TOP-RIGHT: Mission Tracker (Compact, Legible, Objective Distance + Combo Rank)
+        let q_w = 278.0 * s;
+        let tr = egui::pos2(vp.right() - q_w - 14.0, vp.top() + 52.0);
+        let q_card = egui::Rect::from_min_size(tr, egui::vec2(q_w, 96.0 * s));
+        draw_angled_panel(
+            &painter,
+            q_card,
+            12.0,
+            14.0,
+            MetalAnimePalette::CHARCOAL,
+            if self.quest_completed { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::CYAN },
+            1.5,
+        );
+        painter.text(
+            tr + egui::vec2(14.0, 7.0),
+            egui::Align2::LEFT_TOP,
+            "MISSIONE PRINCIPALE",
+            egui::FontId::proportional(8.6 * s),
+            MetalAnimePalette::GOLD,
+        );
+        let q_title = if self.quest_title.is_empty() { "LA BATTAGLIA DELLA NOCE" } else { &self.quest_title };
+        painter.text(
+            tr + egui::vec2(14.0, 20.0 * s),
+            egui::Align2::LEFT_TOP,
+            q_title.to_uppercase(),
+            egui::FontId::proportional(11.8 * s),
+            MetalAnimePalette::WHITE,
+        );
+        let wp = self.quest_waypoint_xz.unwrap_or([0.0, 0.0]);
+        let wp_dist = (player_pos.x - wp[0]).hypot(player_pos.z - wp[1]);
         let total = self.enemies_total.max(1);
-        painter.text(tr + egui::vec2(10.0, 36.0), egui::Align2::LEFT_TOP, if self.quest_completed { "COMPLETATA! (+250 ESP)".into() } else { format!("Truzzi sconfitti: {} / {}", self.enemies_defeated, total) }, egui::FontId::proportional(10.5), if self.quest_completed { egui::Color32::from_rgb(95, 255, 140) } else { egui::Color32::from_rgb(220, 228, 245) });
-        let qp_bg = egui::Rect::from_min_size(tr + egui::vec2(10.0, 53.0), egui::vec2(q_w - 20.0, 6.0));
-        painter.rect_filled(qp_bg, egui::Rounding::same(3.0), egui::Color32::from_rgb(22, 32, 52));
+        let obj1 = format!("• Raggiungi Piazza Noce — {:.0} m", wp_dist);
+        let obj2 = if self.quest_completed {
+            "✓ Truzzi sconfitti! (+250 ESP • Tracolla Borchiata)".to_string()
+        } else {
+            format!("• Sconfiggi i Truzzi — {} / {}", self.enemies_defeated, total)
+        };
+        painter.text(
+            tr + egui::vec2(14.0, 39.0 * s),
+            egui::Align2::LEFT_TOP,
+            obj1,
+            egui::FontId::proportional(9.8 * s),
+            if wp_dist < 22.0 { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::SILVER },
+        );
+        painter.text(
+            tr + egui::vec2(14.0, 56.0 * s),
+            egui::Align2::LEFT_TOP,
+            obj2,
+            egui::FontId::proportional(10.2 * s),
+            if self.quest_completed { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::WHITE },
+        );
+        let qp_bg = egui::Rect::from_min_size(tr + egui::vec2(14.0, 77.0 * s), egui::vec2(q_w - 28.0, 7.0));
         let q_frac = (self.enemies_defeated as f32 / total as f32).clamp(0.0, 1.0);
-        if q_frac > 0.005 {
-            painter.rect_filled(egui::Rect::from_min_size(qp_bg.min, egui::vec2(qp_bg.width() * q_frac, qp_bg.height())), egui::Rounding::same(3.0), egui::Color32::from_rgb(0, 224, 255));
-        }
+        draw_slanted_health_bar(
+            &painter,
+            qp_bg,
+            4.0,
+            q_frac,
+            q_frac,
+            MetalAnimePalette::CYAN,
+            MetalAnimePalette::ELECTRIC_PURPLE,
+            egui::Color32::from_rgb(20, 28, 48),
+            MetalAnimePalette::CYAN,
+            0.0,
+        );
 
         // Stylized Combo & Style Rank Panel (`D — WEAK` .. `SSS — LEGENDARY METAL`)
         if self.combo.hit_count > 0 {
             let (_, rank_lbl, rank_col) = self.style_rank_label();
-            let c_rect = egui::Rect::from_min_size(egui::pos2(vp.right() - 226.0, tr.y + 78.0), egui::vec2(210.0, 64.0));
-            painter.rect_filled(c_rect, egui::Rounding::same(6.0), egui::Color32::from_rgba_unmultiplied(16, 8, 28, 224));
-            painter.rect_stroke(c_rect, egui::Rounding::same(6.0), egui::Stroke::new(1.6_f32, rank_col));
-            painter.text(c_rect.min + egui::vec2(10.0, 6.0), egui::Align2::LEFT_TOP, format!("{} COLPI", self.combo.hit_count), egui::FontId::proportional(20.0), egui::Color32::WHITE);
-            painter.text(egui::pos2(c_rect.right() - 10.0, c_rect.top() + 10.0), egui::Align2::RIGHT_TOP, format!("{:.0} DANNO", self.combo_total_damage), egui::FontId::proportional(10.5), egui::Color32::from_rgb(255, 210, 120));
-            painter.text(c_rect.min + egui::vec2(10.0, 32.0), egui::Align2::LEFT_TOP, rank_lbl, egui::FontId::proportional(11.5), rank_col);
+            let c_rect = egui::Rect::from_min_size(egui::pos2(vp.right() - 232.0, tr.y + 106.0 * s), egui::vec2(218.0, 66.0));
+            draw_angled_panel(&painter, c_rect, 10.0, 10.0, MetalAnimePalette::CHARCOAL, rank_col, 1.6);
+            painter.text(c_rect.min + egui::vec2(12.0, 6.0), egui::Align2::LEFT_TOP, format!("{} COLPI", self.combo.hit_count), egui::FontId::proportional(20.0), MetalAnimePalette::WHITE);
+            painter.text(egui::pos2(c_rect.right() - 12.0, c_rect.top() + 10.0), egui::Align2::RIGHT_TOP, format!("{:.0} DANNO", self.combo_total_damage), egui::FontId::proportional(10.2), MetalAnimePalette::GOLD);
+            painter.text(c_rect.min + egui::vec2(12.0, 32.0), egui::Align2::LEFT_TOP, rank_lbl, egui::FontId::proportional(11.2), rank_col);
             let t_frac = (self.combo.decay_timer_s / 4.2).clamp(0.0, 1.0);
-            let tb = egui::Rect::from_min_size(c_rect.min + egui::vec2(10.0, 52.0), egui::vec2(190.0, 5.0));
+            let tb = egui::Rect::from_min_size(c_rect.min + egui::vec2(12.0, 52.0), egui::vec2(194.0, 5.0));
             painter.rect_filled(tb, egui::Rounding::same(2.0), egui::Color32::from_rgb(35, 24, 52));
             painter.rect_filled(egui::Rect::from_min_size(tb.min, egui::vec2(tb.width() * t_frac, 5.0)), egui::Rounding::same(2.0), rank_col);
         }
 
-        // 4. BOTTOM-CENTER: Compact MMORPG Action Bar (46x46 px Square Slots + Radial Cooldown + Hover Tooltips!)
+        // 4. BOTTOM-CENTER: Compact MMORPG Action Bar (46x46 px Square Slots + Radial Cooldown + Tooltips!)
         let skill_slots: Vec<(usize, &AttackData)> = self.abilities.iter().enumerate().skip(1).take(4).collect();
         if !skill_slots.is_empty() {
-            let icon_px = (46.0 * self.ui_scale).clamp(40.0, 54.0);
+            let icon_px = (46.0 * s).clamp(40.0, 54.0);
             let gap = 5.0;
-            let n_slots = 1 + skill_slots.len(); // [LMB] Melee + [1..4] Skills
-            let bar_w = n_slots as f32 * icon_px + (n_slots - 1) as f32 * gap + 16.0;
+            let n_slots = 1 + skill_slots.len();
+            let bar_w = n_slots as f32 * icon_px + (n_slots - 1) as f32 * gap + 18.0;
             let bar_h = icon_px + 14.0;
             let bar_rect = egui::Rect::from_min_size(
                 egui::pos2(vp.center().x - bar_w * 0.5, vp.bottom() - bar_h - 12.0),
                 egui::vec2(bar_w, bar_h),
             );
-            painter.rect_filled(bar_rect, egui::Rounding::same(6.0), egui::Color32::from_rgba_unmultiplied(10, 8, 20, 236));
-            painter.rect_stroke(bar_rect, egui::Rounding::same(6.0), egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(138, 52, 235)));
+            draw_angled_panel(&painter, bar_rect, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.5);
 
             let mut hovered_tooltip: Option<(egui::Pos2, String, String, f32, f32, f32, String)> = None;
 
-            // Slot 0: LMB 4-Hit Explorer Guitar Melee
-            let s0 = egui::Rect::from_min_size(bar_rect.min + egui::vec2(8.0, 7.0), egui::vec2(icon_px, icon_px));
+            let s0 = egui::Rect::from_min_size(bar_rect.min + egui::vec2(9.0, 7.0), egui::vec2(icon_px, icon_px));
             let s0_hov = pointer_pos.map(|p| s0.contains(p)).unwrap_or(false);
             painter.rect_filled(s0, egui::Rounding::same(4.0), egui::Color32::from_rgb(20, 14, 34));
             if let Some(tex) = self.skill_tex.get("mvt.guitar_strike") {
                 painter.image(tex.id(), s0.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::from_rgb(215, 210, 235));
             }
-            painter.rect_stroke(s0, egui::Rounding::same(4.0), egui::Stroke::new(if s0_hov { 2.0_f32 } else { 1.3_f32 }, egui::Color32::from_rgb(205, 195, 235)));
-            painter.text(s0.min + egui::vec2(3.0, 2.0), egui::Align2::LEFT_TOP, "LMB", egui::FontId::proportional(8.2), egui::Color32::from_rgb(255, 228, 120));
+            painter.rect_stroke(s0, egui::Rounding::same(4.0), egui::Stroke::new(if s0_hov { 2.0_f32 } else { 1.3_f32 }, MetalAnimePalette::SILVER));
+            painter.text(s0.min + egui::vec2(3.0, 2.0), egui::Align2::LEFT_TOP, "LMB", egui::FontId::proportional(8.2), MetalAnimePalette::GOLD);
             if self.melee.step > 0 {
-                painter.text(s0.max - egui::vec2(3.0, 2.0), egui::Align2::RIGHT_BOTTOM, format!("{}/4", self.melee.step), egui::FontId::proportional(9.0), egui::Color32::from_rgb(0, 235, 255));
+                painter.text(s0.max - egui::vec2(3.0, 2.0), egui::Align2::RIGHT_BOTTOM, format!("{}/4", self.melee.step), egui::FontId::proportional(9.0), MetalAnimePalette::CYAN);
             }
             if s0_hov {
-                hovered_tooltip = Some((s0.center_top(), "Combo Chitarra Explorer (4 Colpi)".into(), "Fendente Destro -> Rovescio -> Verticale -> Vortice Metal (Finisher critico)".into(), 24.0, 0.0, 0.0, "Click Sinistro / J".into()));
+                hovered_tooltip = Some((s0.center_top(), "Combo Chitarra Explorer (4 Colpi)".into(), "Fendente Destro -> Rovescio -> Verticale -> Vortice Metal".into(), 24.0, 0.0, 0.0, "Click Sinistro / J".into()));
             }
 
-            // Slots 1..4: Signature Skills (`[1]..[4]`) with radial cooldown sweep & tooltips
             for (vis_idx, (ab_idx, ab)) in skill_slots.iter().enumerate() {
-                let x = bar_rect.left() + 8.0 + (vis_idx + 1) as f32 * (icon_px + gap);
+                let x = bar_rect.left() + 9.0 + (vis_idx + 1) as f32 * (icon_px + gap);
                 let sr = egui::Rect::from_min_size(egui::pos2(x, bar_rect.top() + 7.0), egui::vec2(icon_px, icon_px));
                 let hov = pointer_pos.map(|p| sr.contains(p)).unwrap_or(false);
                 let cd = self.cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
@@ -822,12 +1153,11 @@ impl ActionRpgPieState {
                 let ready = cd <= 0.01 && enough_en;
                 let is_ult = *ab_idx == 4;
                 let accent = match *ab_idx {
-                    4 => egui::Color32::from_rgb(255, 42, 185),
-                    3 => egui::Color32::from_rgb(168, 60, 255),
-                    2 => egui::Color32::from_rgb(255, 58, 96),
-                    _ => egui::Color32::from_rgb(0, 220, 255),
+                    4 => MetalAnimePalette::MAGENTA,
+                    3 => MetalAnimePalette::ELECTRIC_PURPLE,
+                    2 => MetalAnimePalette::CRIMSON,
+                    _ => MetalAnimePalette::CYAN,
                 };
-
                 painter.rect_filled(sr, egui::Rounding::same(4.0), egui::Color32::from_rgb(18, 12, 32));
                 if let Some(tex) = self.skill_tex.get(&ab.attack_id) {
                     let tint = if ready {
@@ -839,8 +1169,6 @@ impl ActionRpgPieState {
                     };
                     painter.image(tex.id(), sr.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
                 }
-
-                // Radial/Pie Cooldown Sweep + Numeric Countdown
                 if cd > 0.01 && ab.cooldown_s > 0.01 {
                     let frac = (cd / ab.cooldown_s).clamp(0.0, 1.0);
                     let steps = 16usize;
@@ -855,9 +1183,8 @@ impl ActionRpgPieState {
                     }
                     let cp = painter.with_clip_rect(sr);
                     cp.add(egui::Shape::convex_polygon(pie, egui::Color32::from_rgba_unmultiplied(6, 5, 16, 185), egui::Stroke::NONE));
-                    painter.text(c, egui::Align2::CENTER_CENTER, format!("{:.1}", cd), egui::FontId::proportional(13.0), egui::Color32::from_rgb(255, 224, 115));
+                    painter.text(c, egui::Align2::CENTER_CENTER, format!("{:.1}", cd), egui::FontId::proportional(13.0), MetalAnimePalette::GOLD);
                 }
-
                 let border_w = if hov { 2.2_f32 } else if is_ult && ready { 2.0_f32 } else { 1.3_f32 };
                 let border_col = if ready {
                     if is_ult {
@@ -870,11 +1197,8 @@ impl ActionRpgPieState {
                     egui::Color32::from_rgb(72, 72, 92)
                 };
                 painter.rect_stroke(sr, egui::Rounding::same(4.0), egui::Stroke::new(border_w, border_col));
-
-                // Compact keybind badge
-                painter.text(sr.min + egui::vec2(3.5, 2.0), egui::Align2::LEFT_TOP, format!("{}", vis_idx + 1), egui::FontId::proportional(9.5), egui::Color32::WHITE);
-                painter.text(sr.max - egui::vec2(3.0, 1.5), egui::Align2::RIGHT_BOTTOM, format!("{:.0}", ab.energy_cost), egui::FontId::proportional(8.2), if enough_en { egui::Color32::from_rgb(190, 145, 255) } else { egui::Color32::from_rgb(255, 85, 110) });
-
+                painter.text(sr.min + egui::vec2(3.5, 2.0), egui::Align2::LEFT_TOP, format!("{}", vis_idx + 1), egui::FontId::proportional(9.5), MetalAnimePalette::WHITE);
+                painter.text(sr.max - egui::vec2(3.0, 1.5), egui::Align2::RIGHT_BOTTOM, format!("{:.0}", ab.energy_cost), egui::FontId::proportional(8.2), if enough_en { MetalAnimePalette::SILVER } else { MetalAnimePalette::CRIMSON });
                 if hov {
                     hovered_tooltip = Some((
                         sr.center_top(),
@@ -888,75 +1212,243 @@ impl ActionRpgPieState {
                 }
             }
 
-            // Dynamic Ability Tooltip directly from AttackData on hover!
             if let Some((anchor, title, desc, dmg, en, cd_s, key)) = hovered_tooltip {
-                let tw = 248.0;
+                let tw = 256.0;
                 let th = 78.0;
                 let tr_box = egui::Rect::from_min_size(
                     egui::pos2((anchor.x - tw * 0.5).clamp(vp.left() + 8.0, vp.right() - tw - 8.0), anchor.y - th - 10.0),
                     egui::vec2(tw, th),
                 );
-                painter.rect_filled(tr_box, egui::Rounding::same(6.0), egui::Color32::from_rgba_unmultiplied(12, 9, 24, 246));
-                painter.rect_stroke(tr_box, egui::Rounding::same(6.0), egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(176, 72, 255)));
-                painter.text(tr_box.min + egui::vec2(8.0, 6.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(11.8), egui::Color32::WHITE);
-                painter.text(egui::pos2(tr_box.right() - 8.0, tr_box.top() + 7.0), egui::Align2::RIGHT_TOP, key, egui::FontId::proportional(9.5), egui::Color32::from_rgb(255, 220, 110));
-                painter.text(tr_box.min + egui::vec2(8.0, 24.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(9.2), egui::Color32::from_rgb(185, 195, 220));
-                painter.text(tr_box.min + egui::vec2(8.0, 56.0), egui::Align2::LEFT_TOP, format!("DANNO {:.0}  •  FURIA {:.0}  •  CD {:.1}s", dmg, en, cd_s), egui::FontId::proportional(9.5), egui::Color32::from_rgb(0, 228, 255));
+                draw_angled_panel(&painter, tr_box, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.5);
+                painter.text(tr_box.min + egui::vec2(10.0, 6.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(11.8), MetalAnimePalette::WHITE);
+                painter.text(egui::pos2(tr_box.right() - 10.0, tr_box.top() + 7.0), egui::Align2::RIGHT_TOP, key, egui::FontId::proportional(9.5), MetalAnimePalette::GOLD);
+                painter.text(tr_box.min + egui::vec2(10.0, 24.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(9.2), MetalAnimePalette::SILVER);
+                painter.text(tr_box.min + egui::vec2(10.0, 56.0), egui::Align2::LEFT_TOP, format!("DANNO {:.0}  •  FURIA {:.0}  •  CD {:.1}s", dmg, en, cd_s), egui::FontId::proportional(9.5), MetalAnimePalette::CYAN);
             }
         }
 
-        // 5. BOTTOM-RIGHT: Urban Radar Minimap (Real Buildings + Streets + Compass + FOV Cone)
-        let mm_w = 180.0;
-        let mm_h = 198.0;
+        // 5. BOTTOM-RIGHT: Location UI Panel + Advanced Cartographic Minimap
+        let mm_w = 196.0;
+        let mm_h = 210.0;
         let mm_panel = egui::Rect::from_min_size(
-            egui::pos2(vp.right() - mm_w - 16.0, vp.bottom() - mm_h - 12.0),
+            egui::pos2(vp.right() - mm_w - 14.0, vp.bottom() - mm_h - 12.0),
             egui::vec2(mm_w, mm_h),
         );
-        painter.rect_filled(mm_panel, egui::Rounding::same(10.0), egui::Color32::from_rgba_unmultiplied(10, 10, 22, 236));
-        painter.rect_stroke(mm_panel, egui::Rounding::same(10.0), egui::Stroke::new(1.6_f32, egui::Color32::from_rgb(154, 48, 255)));
-        let map_title = if self.minimap_title.is_empty() { "PIAZZA NOCE — PALERMO" } else { &self.minimap_title };
-        painter.text(egui::pos2(mm_panel.center().x, mm_panel.top() + 6.0), egui::Align2::CENTER_TOP, map_title, egui::FontId::proportional(9.8), egui::Color32::from_rgb(225, 225, 245));
 
-        let radar_r = 71.0_f32;
-        let mm_c = egui::pos2(mm_panel.center().x, mm_panel.top() + 23.0 + radar_r);
-        let clip_rect = egui::Rect::from_center_size(mm_c, egui::vec2(radar_r * 2.0, radar_r * 2.0));
-        let map_painter = painter.with_clip_rect(clip_rect);
-        map_painter.circle_filled(mm_c, radar_r, egui::Color32::from_rgb(14, 15, 30));
-        for frac in [0.33_f32, 0.66_f32] {
-            map_painter.circle_stroke(mm_c, radar_r * frac, egui::Stroke::new(0.7_f32, egui::Color32::from_rgba_unmultiplied(85, 95, 145, 70)));
+        // Location UI directly above minimap
+        let loc_h = if self.debug_geo_overlay { 68.0 } else { 44.0 };
+        let loc_rect = egui::Rect::from_min_size(
+            egui::pos2(mm_panel.left(), mm_panel.top() - loc_h - 6.0),
+            egui::vec2(mm_w, loc_h),
+        );
+        draw_angled_panel(&painter, loc_rect, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::CYAN, 1.3);
+        let city_lbl = if self.current_location.city.is_empty() { "PALERMO" } else { &self.current_location.city };
+        let dist_lbl = if self.current_location.district.is_empty() { "NOCE" } else { &self.current_location.district };
+        let circ_lbl = if self.current_location.circoscrizione.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", self.current_location.circoscrizione)
+        };
+        painter.text(
+            loc_rect.min + egui::vec2(10.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            format!("{} — {}{}", city_lbl.to_uppercase(), dist_lbl.to_uppercase(), circ_lbl.to_uppercase()),
+            egui::FontId::proportional(8.8),
+            MetalAnimePalette::GOLD,
+        );
+        let st_lbl = if self.current_location.street.is_empty() {
+            "Piazza Noce".to_string()
+        } else if let Some(ref hn) = self.current_location.nearest_house_number {
+            format!("{} ({})", self.current_location.street, hn)
+        } else {
+            self.current_location.street.clone()
+        };
+        let st_col = if self.last_street_anim > 0.01 { MetalAnimePalette::CYAN } else { MetalAnimePalette::WHITE };
+        painter.text(
+            loc_rect.min + egui::vec2(10.0, 21.0),
+            egui::Align2::LEFT_TOP,
+            st_lbl,
+            egui::FontId::proportional(10.5),
+            st_col,
+        );
+        if self.debug_geo_overlay {
+            painter.text(
+                loc_rect.min + egui::vec2(10.0, 39.0),
+                egui::Align2::LEFT_TOP,
+                format!("WGS84: {:.5}, {:.5} | XZ: {:.0},{:.0}", self.current_location.wgs84_lat_lon[0], self.current_location.wgs84_lat_lon[1], player_pos.x, player_pos.z),
+                egui::FontId::proportional(7.8),
+                MetalAnimePalette::SILVER,
+            );
+            painter.text(
+                loc_rect.min + egui::vec2(10.0, 51.0),
+                egui::Align2::LEFT_TOP,
+                format!("Edifici 2D: {} | Strade: {}", self.cartography.buildings.len(), self.cartography.roads.len()),
+                egui::FontId::proportional(7.8),
+                MetalAnimePalette::CYAN,
+            );
         }
-        let zoom_m = 72.0_f32;
+
+        // Minimap Card
+        draw_angled_panel(&painter, mm_panel, 10.0, 10.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.6);
+        let radar_r = 78.0_f32;
+        let mm_c = egui::pos2(mm_panel.center().x, mm_panel.top() + 22.0 + radar_r);
+        let clip_rect = egui::Rect::from_center_size(mm_c, egui::vec2(radar_r * 2.0, radar_r * 2.0));
+
+        // Interactive header controls: [M] Map, [O/□] Shape, [N/R] Rotate, [+/-] Zoom
+        painter.text(egui::pos2(mm_panel.left() + 10.0, mm_panel.top() + 5.0), egui::Align2::LEFT_TOP, "[M] MAPPA", egui::FontId::proportional(8.8), MetalAnimePalette::CYAN);
+        let btn_rot = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 62.0, mm_panel.top() + 3.0), egui::vec2(18.0, 14.0));
+        let btn_shp = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 42.0, mm_panel.top() + 3.0), egui::vec2(18.0, 14.0));
+        let btn_zp = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 22.0, mm_panel.top() + 3.0), egui::vec2(16.0, 14.0));
+        for (br, lbl) in [
+            (btn_rot, if self.minimap_rotate_with_player { "R" } else { "N" }),
+            (btn_shp, if self.minimap_square { "□" } else { "○" }),
+            (btn_zp, "+"),
+        ] {
+            painter.rect_filled(br, egui::Rounding::same(2.0), MetalAnimePalette::ANTHRACITE_LIGHT);
+            painter.text(br.center(), egui::Align2::CENTER_CENTER, lbl, egui::FontId::proportional(8.5), MetalAnimePalette::WHITE);
+        }
+        if ui_ctx.input(|i| i.pointer.primary_clicked()) {
+            if let Some(p) = pointer_pos {
+                if btn_rot.contains(p) { self.minimap_rotate_with_player = !self.minimap_rotate_with_player; }
+                else if btn_shp.contains(p) { self.minimap_square = !self.minimap_square; }
+                else if btn_zp.contains(p) {
+                    self.minimap_zoom_m = if self.minimap_zoom_m > 55.0 { 48.0 } else { 110.0 };
+                } else if mm_panel.top() <= p.y && p.y <= mm_panel.top() + 20.0 && mm_panel.contains(p) {
+                    self.full_map.open = !self.full_map.open;
+                    self.full_map.pan_xz = [player_pos.x, player_pos.z];
+                }
+            }
+        }
+
+        let map_painter = painter.with_clip_rect(clip_rect);
+        if self.minimap_square {
+            map_painter.rect_filled(clip_rect, egui::Rounding::same(4.0), MetalAnimePalette::ANTHRACITE);
+        } else {
+            map_painter.circle_filled(mm_c, radar_r, MetalAnimePalette::ANTHRACITE);
+        }
+
+        let zoom_m = self.minimap_zoom_m.clamp(35.0, 180.0);
+        let rot_ang = if self.minimap_rotate_with_player { -player_yaw } else { 0.0 };
+        let (sin_r, cos_r) = rot_ang.sin_cos();
         let to_mm = |wx: f32, wz: f32| -> egui::Pos2 {
-            let rx = (wx - player_pos.x) / zoom_m;
-            let rz = -(wz - player_pos.z) / zoom_m;
+            let dx = wx - player_pos.x;
+            let dz = wz - player_pos.z;
+            let rx = (dx * cos_r - dz * sin_r) / zoom_m;
+            let rz = -(dx * sin_r + dz * cos_r) / zoom_m;
             egui::pos2(mm_c.x + rx * radar_r, mm_c.y + rz * radar_r)
         };
-        let b_fill = egui::Color32::from_rgba_unmultiplied(44, 46, 78, 215);
-        let b_stroke = egui::Stroke::new(0.8_f32, egui::Color32::from_rgb(92, 98, 146));
-        for poly in &self.minimap_buildings {
-            if poly.len() < 3 { continue; }
-            let pts: Vec<egui::Pos2> = poly.iter().map(|p| to_mm(p[0], p[1])).collect();
-            if pts.iter().any(|p| p.distance(mm_c) <= radar_r + 14.0) {
-                map_painter.add(egui::Shape::convex_polygon(pts, b_fill, b_stroke));
-            }
-        }
-        let road_outer = egui::Stroke::new(5.0_f32, egui::Color32::from_rgb(30, 32, 54));
-        let road_inner = egui::Stroke::new(2.8_f32, egui::Color32::from_rgb(104, 114, 158));
-        for &(a, b) in &self.minimap_roads {
-            let (pa, pb) = (to_mm(a[0], a[1]), to_mm(b[0], b[1]));
-            if pa.distance(mm_c) <= radar_r + 24.0 || pb.distance(mm_c) <= radar_r + 24.0 {
-                map_painter.line_segment([pa, pb], road_outer);
-                map_painter.line_segment([pa, pb], road_inner);
-            }
-        }
-        let cone_len = 26.0_f32;
-        let c_left = mm_c + egui::vec2((player_yaw - 0.44).sin(), -(player_yaw - 0.44).cos()) * cone_len;
-        let c_right = mm_c + egui::vec2((player_yaw + 0.44).sin(), -(player_yaw + 0.44).cos()) * cone_len;
-        map_painter.add(egui::Shape::convex_polygon(vec![mm_c, c_left, c_right], egui::Color32::from_rgba_unmultiplied(0, 224, 255, 42), egui::Stroke::NONE));
 
+        if self.cartography.buildings.is_empty() && self.minimap_buildings.is_empty() {
+            map_painter.text(mm_c, egui::Align2::CENTER_CENTER, "Nessun dato GIS\ncaricato", egui::FontId::proportional(9.5), MetalAnimePalette::GOLD);
+        } else {
+            // Draw Parks / Piazzas / Water first
+            for area in &self.cartography.areas {
+                if area.kind == AreaKind::District { continue; }
+                if area.bbox_max[0] < player_pos.x - zoom_m - 20.0
+                    || area.bbox_min[0] > player_pos.x + zoom_m + 20.0
+                    || area.bbox_max[1] < player_pos.z - zoom_m - 20.0
+                    || area.bbox_min[1] > player_pos.z + zoom_m + 20.0
+                {
+                    continue;
+                }
+                let col = match area.kind {
+                    AreaKind::Park => egui::Color32::from_rgba_unmultiplied(36, 82, 54, 150),
+                    AreaKind::Water => egui::Color32::from_rgba_unmultiplied(20, 52, 98, 175),
+                    _ => egui::Color32::from_rgba_unmultiplied(54, 52, 74, 140),
+                };
+                if area.polygon_xz.len() >= 3 {
+                    let mut pts: Vec<egui::Pos2> = area.polygon_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    pts.push(pts[0]);
+                    map_painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, col)));
+                }
+            }
+
+            // Draw Unified Roads (styled by RoadClass!)
+            if !self.cartography.roads.is_empty() {
+                for r in &self.cartography.roads {
+                    if r.bbox_max[0] < player_pos.x - zoom_m - 25.0
+                        || r.bbox_min[0] > player_pos.x + zoom_m + 25.0
+                        || r.bbox_max[1] < player_pos.z - zoom_m - 25.0
+                        || r.bbox_min[1] > player_pos.z + zoom_m + 25.0
+                    {
+                        continue;
+                    }
+                    let (w, col) = match r.class {
+                        RoadClass::Motorway | RoadClass::Primary => (4.5, egui::Color32::from_rgb(138, 148, 186)),
+                        RoadClass::Secondary | RoadClass::Tertiary => (3.2, egui::Color32::from_rgb(108, 118, 154)),
+                        RoadClass::Railway => (2.0, egui::Color32::from_rgb(185, 130, 82)),
+                        _ => (2.2, egui::Color32::from_rgb(82, 90, 122)),
+                    };
+                    let pts: Vec<egui::Pos2> = r.points_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    if pts.len() >= 2 {
+                        map_painter.add(egui::Shape::line(pts, egui::Stroke::new(w, col)));
+                    }
+                }
+            } else {
+                let road_stroke = egui::Stroke::new(3.0, egui::Color32::from_rgb(104, 114, 158));
+                for &(a, b) in &self.minimap_roads {
+                    map_painter.line_segment([to_mm(a[0], a[1]), to_mm(b[0], b[1])], road_stroke);
+                }
+            }
+
+            // Draw Pre-Triangulated Concave Buildings (ZERO missing buildings & ZERO concave glitches!)
+            let b_fill = egui::Color32::from_rgb(64, 68, 92);
+            let b_fill_vec = egui::Color32::from_rgba_unmultiplied(44, 46, 68, 140);
+            let b_stroke = egui::Stroke::new(0.85, egui::Color32::from_rgb(112, 118, 156));
+            let mut mesh = egui::Mesh::default();
+            for b in &self.cartography.buildings {
+                if b.bbox_max[0] < player_pos.x - zoom_m - 15.0
+                    || b.bbox_min[0] > player_pos.x + zoom_m + 15.0
+                    || b.bbox_max[1] < player_pos.z - zoom_m - 15.0
+                    || b.bbox_min[1] > player_pos.z + zoom_m + 15.0
+                {
+                    continue;
+                }
+                let col = if b.is_playable_3d { b_fill } else { b_fill_vec };
+                let base_v = mesh.vertices.len() as u32;
+                let mut pts: Vec<egui::Pos2> = Vec::with_capacity(b.polygon_xz.len() + 1);
+                for p in &b.polygon_xz {
+                    let sp = to_mm(p[0], p[1]);
+                    pts.push(sp);
+                    mesh.vertices.push(egui::epaint::Vertex { pos: sp, uv: egui::pos2(0.0, 0.0), color: col });
+                }
+                for &idx in &b.tri_indices {
+                    mesh.indices.push(base_v + idx);
+                }
+                if pts.len() >= 3 {
+                    pts.push(pts[0]);
+                    map_painter.add(egui::Shape::line(pts, b_stroke));
+                }
+            }
+            if !mesh.indices.is_empty() {
+                map_painter.add(egui::Shape::mesh(mesh));
+            }
+        }
+
+        // Playable area boundary ring
+        let play_r_px = (self.cartography.playable_radius_m / zoom_m) * radar_r;
+        if play_r_px > 4.0 && play_r_px < radar_r * 3.0 {
+            let play_c = to_mm(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
+            map_painter.circle_stroke(play_c, play_r_px, egui::Stroke::new(1.1, egui::Color32::from_rgba_unmultiplied(0, 226, 255, 110)));
+        }
+
+        // POIs, NPCs, Enemies, Boss, Quest Waypoint
+        for poi in &self.cartography.pois {
+            let p = to_mm(poi.xz[0], poi.xz[1]);
+            if p.distance(mm_c) <= radar_r - 3.0 {
+                let col = match poi.kind {
+                    MapPoiKind::TransitStop | MapPoiKind::TrainStation => MetalAnimePalette::CYAN,
+                    MapPoiKind::Landmark => MetalAnimePalette::GOLD,
+                    _ => egui::Color32::from_rgb(170, 185, 220),
+                };
+                map_painter.circle_filled(p, 2.2, col);
+            }
+        }
         for (_, npos) in npcs {
             let p = to_mm(npos.x, npos.z);
-            if p.distance(mm_c) <= radar_r - 4.0 { map_painter.circle_filled(p, 3.2, egui::Color32::from_rgb(0, 230, 255)); }
+            if p.distance(mm_c) <= radar_r - 4.0 {
+                map_painter.circle_filled(p, 3.2, MetalAnimePalette::CYAN);
+            }
         }
         for (eid, ename, epos, _, _, alive) in enemies {
             if !alive { continue; }
@@ -966,38 +1458,288 @@ impl ActionRpgPieState {
             let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
             if self.targeting.locked_target == Some(*eid) {
                 let pr = 6.2 + 2.0 * (t_now * 6.0).sin().abs();
-                map_painter.circle_stroke(p, pr, egui::Stroke::new(1.4_f32, egui::Color32::from_rgb(0, 240, 255)));
+                map_painter.circle_stroke(p, pr, egui::Stroke::new(1.4_f32, MetalAnimePalette::CYAN));
             }
             if is_boss {
-                let d = 5.2_f32;
-                map_painter.add(egui::Shape::convex_polygon(vec![p + egui::vec2(0.0, -d), p + egui::vec2(d, 0.0), p + egui::vec2(0.0, d), p + egui::vec2(-d, 0.0)], egui::Color32::from_rgb(255, 30, 155), egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(255, 225, 90))));
+                let d = 5.5_f32;
+                map_painter.add(egui::Shape::convex_polygon(vec![p + egui::vec2(0.0, -d), p + egui::vec2(d, 0.0), p + egui::vec2(0.0, d), p + egui::vec2(-d, 0.0)], MetalAnimePalette::CRIMSON, egui::Stroke::new(1.3_f32, MetalAnimePalette::GOLD)));
             } else {
-                map_painter.circle_filled(p, 3.6, egui::Color32::from_rgb(255, 52, 68));
+                map_painter.circle_filled(p, 3.5, MetalAnimePalette::CRIMSON);
             }
         }
-        let p_dir = egui::vec2(player_yaw.sin(), -player_yaw.cos());
+        // Waypoint marker (quest or custom)
+        let active_wp = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz);
+        if let Some(wp_xz) = active_wp {
+            let mut p = to_mm(wp_xz[0], wp_xz[1]);
+            let off = p - mm_c;
+            if off.length() > radar_r - 5.0 { p = mm_c + off.normalized() * (radar_r - 5.0); }
+            map_painter.circle_stroke(p, 5.2, egui::Stroke::new(1.8, MetalAnimePalette::GOLD));
+            map_painter.circle_filled(p, 2.4, MetalAnimePalette::ELECTRIC_PURPLE);
+        }
+
+        // Player arrow + FOV cone
+        let arrow_ang = if self.minimap_rotate_with_player { 0.0 } else { player_yaw };
+        let cone_len = 26.0_f32;
+        let c_left = mm_c + egui::vec2((arrow_ang - 0.44).sin(), -(arrow_ang - 0.44).cos()) * cone_len;
+        let c_right = mm_c + egui::vec2((arrow_ang + 0.44).sin(), -(arrow_ang + 0.44).cos()) * cone_len;
+        map_painter.add(egui::Shape::convex_polygon(vec![mm_c, c_left, c_right], egui::Color32::from_rgba_unmultiplied(0, 226, 255, 42), egui::Stroke::NONE));
+        let p_dir = egui::vec2(arrow_ang.sin(), -arrow_ang.cos());
         let p_perp = egui::vec2(-p_dir.y, p_dir.x);
-        map_painter.add(egui::Shape::convex_polygon(vec![mm_c + p_dir * 7.0, mm_c - p_dir * 4.2 + p_perp * 4.8, mm_c - p_dir * 4.2 - p_perp * 4.8], egui::Color32::from_rgb(255, 225, 65), egui::Stroke::new(1.1_f32, egui::Color32::from_rgb(18, 12, 28))));
+        map_painter.add(egui::Shape::convex_polygon(vec![mm_c + p_dir * 7.5, mm_c - p_dir * 4.2 + p_perp * 5.0, mm_c - p_dir * 4.2 - p_perp * 5.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.2_f32, MetalAnimePalette::CYAN)));
 
-        painter.circle_stroke(mm_c, radar_r, egui::Stroke::new(1.8_f32, egui::Color32::from_rgb(154, 48, 255)));
-        let n_pos = egui::pos2(mm_c.x, mm_c.y - radar_r);
-        painter.circle_filled(n_pos, 7.0, egui::Color32::from_rgb(230, 32, 68));
-        painter.text(n_pos, egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(9.0), egui::Color32::WHITE);
-        for (lbl, off) in [("S", egui::vec2(0.0, radar_r)), ("E", egui::vec2(radar_r, 0.0)), ("O", egui::vec2(-radar_r, 0.0))] {
-            let pos = mm_c + off;
-            painter.circle_filled(pos, 5.8, egui::Color32::from_rgb(26, 22, 46));
-            painter.text(pos, egui::Align2::CENTER_CENTER, lbl, egui::FontId::proportional(8.2), egui::Color32::from_rgb(190, 198, 230));
+        if self.minimap_square {
+            painter.rect_stroke(clip_rect, egui::Rounding::same(4.0), egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
+        } else {
+            painter.circle_stroke(mm_c, radar_r, egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
         }
-        if !self.minimap_subtitle.is_empty() {
-            painter.text(egui::pos2(mm_panel.center().x, mm_panel.bottom() - 7.0), egui::Align2::CENTER_BOTTOM, &self.minimap_subtitle, egui::FontId::proportional(8.8), egui::Color32::from_rgb(150, 210, 255));
-        }
+        let n_off = egui::vec2(sin_r * radar_r, -cos_r * radar_r);
+        let n_pos = mm_c + n_off;
+        painter.circle_filled(n_pos, 6.8, MetalAnimePalette::CRIMSON);
+        painter.text(n_pos, egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(8.8), MetalAnimePalette::WHITE);
 
-        // 6. CENTER-SCREEN: Stylized Skill Presentation Banner (manga brushstroke accent for skills [1]..[4]!)
+        // 6. CENTER-SCREEN: Stylized Skill / District / Quest Banner
         if self.cinematic.active {
             let ban = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.top() + vp.height() * 0.22), egui::vec2(440.0, 50.0));
-            painter.rect_filled(ban, egui::Rounding::same(4.0), egui::Color32::from_rgba_unmultiplied(20, 6, 42, 232));
-            painter.rect_stroke(ban, egui::Rounding::same(4.0), egui::Stroke::new(2.4_f32, egui::Color32::from_rgb(255, 36, 175)));
-            painter.text(ban.center(), egui::Align2::CENTER_CENTER, self.cinematic.ability_title.to_uppercase(), egui::FontId::proportional(22.0), egui::Color32::WHITE);
+            draw_angled_panel(&painter, ban, 16.0, 16.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::MAGENTA, 2.2);
+            painter.text(ban.center(), egui::Align2::CENTER_CENTER, self.cinematic.ability_title.to_uppercase(), egui::FontId::proportional(22.0), MetalAnimePalette::WHITE);
+        } else if let Some((ref dname, rem)) = self.last_district_banner {
+            let a = (rem.min(0.8) / 0.8 * 235.0) as u8;
+            let ban = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.top() + vp.height() * 0.18), egui::vec2(340.0, 54.0));
+            draw_angled_panel(&painter, ban, 14.0, 14.0, egui::Color32::from_rgba_unmultiplied(12, 10, 22, a), MetalAnimePalette::GOLD, 1.8);
+            painter.text(ban.center() - egui::vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, "PALERMO", egui::FontId::proportional(10.0), MetalAnimePalette::GOLD);
+            painter.text(ban.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, dname.to_uppercase(), egui::FontId::proportional(19.0), MetalAnimePalette::WHITE);
         }
+
+        // 7. FULL-SCREEN INTERACTIVE PALERMO MAP (`M` Key)
+        if self.full_map.open {
+            self.draw_full_palermo_map(ui_ctx, vp, player_pos, player_yaw, enemies);
+        }
+    }
+
+    fn draw_full_palermo_map(
+        &mut self,
+        ui_ctx: &egui::Context,
+        vp: egui::Rect,
+        player_pos: Vec3,
+        player_yaw: f32,
+        enemies: &[(u64, String, Vec3, f32, f32, bool)],
+    ) {
+        let map_rect = vp.shrink(28.0);
+        let painter = ui_ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            egui::Id::new("full_palermo_map_overlay"),
+        ));
+        draw_angled_panel(&painter, map_rect, 20.0, 20.0, egui::Color32::from_rgba_unmultiplied(12, 12, 22, 248), MetalAnimePalette::ELECTRIC_PURPLE, 2.2);
+
+        // Interactive Pan & Zoom inside map canvas
+        let canvas = egui::Rect::from_min_max(map_rect.min + egui::vec2(14.0, 48.0), map_rect.max - egui::vec2(230.0, 14.0));
+        let (scroll_y, drag_delta, right_click_pos) = ui_ctx.input(|i| {
+            let hov = i.pointer.hover_pos().map_or(false, |p| canvas.contains(p));
+            let sc = if hov { i.raw_scroll_delta.y } else { 0.0 };
+            let dd = if hov && i.pointer.primary_down() { i.pointer.delta() } else { egui::Vec2::ZERO };
+            let rc = if hov && i.pointer.secondary_clicked() { i.pointer.interact_pos() } else { None };
+            (sc, dd, rc)
+        });
+        if scroll_y.abs() > 0.1 {
+            let factor = if scroll_y > 0.0 { 1.15 } else { 0.87 };
+            self.full_map.zoom_px_per_m = (self.full_map.zoom_px_per_m * factor).clamp(0.08, 4.5);
+        }
+        if drag_delta != egui::Vec2::ZERO {
+            let z = self.full_map.zoom_px_per_m;
+            self.full_map.pan_xz[0] -= drag_delta.x / z;
+            self.full_map.pan_xz[1] += drag_delta.y / z;
+        }
+        let z = self.full_map.zoom_px_per_m;
+        let to_scr = |wx: f32, wz: f32| -> egui::Pos2 {
+            egui::pos2(
+                canvas.center().x + (wx - self.full_map.pan_xz[0]) * z,
+                canvas.center().y - (wz - self.full_map.pan_xz[1]) * z,
+            )
+        };
+        if let Some(rc) = right_click_pos {
+            let wx = self.full_map.pan_xz[0] + (rc.x - canvas.center().x) / z;
+            let wz = self.full_map.pan_xz[1] - (rc.y - canvas.center().y) / z;
+            self.full_map.custom_waypoint_xz = Some([wx, wz]);
+        }
+
+        // Header bar
+        painter.text(map_rect.min + egui::vec2(22.0, 14.0), egui::Align2::LEFT_TOP, "MAPPA DI PALERMO  —  RETE CARTOGRAFICA UNIFICATA", egui::FontId::proportional(15.0), MetalAnimePalette::WHITE);
+        painter.text(egui::pos2(canvas.right(), map_rect.top() + 17.0), egui::Align2::RIGHT_TOP, "Trascina: Pan • Rotella: Zoom • Click Destro: Waypoint • [M] Chiudi", egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
+
+        // Clip map rendering inside canvas
+        let mp = painter.with_clip_rect(canvas);
+        mp.rect_filled(canvas, egui::Rounding::same(4.0), MetalAnimePalette::ANTHRACITE);
+
+        let vis_half_w = canvas.width() * 0.5 / z + 40.0;
+        let vis_half_h = canvas.height() * 0.5 / z + 40.0;
+        let (cx, cz) = (self.full_map.pan_xz[0], self.full_map.pan_xz[1]);
+
+        // Areas (Parks, Water, Piazzas)
+        for a in &self.cartography.areas {
+            if a.kind == AreaKind::District { continue; }
+            if a.bbox_max[0] < cx - vis_half_w || a.bbox_min[0] > cx + vis_half_w || a.bbox_max[1] < cz - vis_half_h || a.bbox_min[1] > cz + vis_half_h {
+                continue;
+            }
+            let col = match a.kind {
+                AreaKind::Park => egui::Color32::from_rgba_unmultiplied(40, 88, 58, 175),
+                AreaKind::Water => egui::Color32::from_rgba_unmultiplied(18, 52, 98, 200),
+                AreaKind::Piazza => egui::Color32::from_rgba_unmultiplied(68, 64, 86, 150),
+                _ => egui::Color32::TRANSPARENT,
+            };
+            if a.polygon_xz.len() >= 3 {
+                let mut pts: Vec<egui::Pos2> = a.polygon_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
+                pts.push(pts[0]);
+                mp.add(egui::Shape::line(pts, egui::Stroke::new(2.0, col)));
+            }
+        }
+
+        // Roads with zoom-based LOD
+        if self.full_map.show_roads {
+            for r in &self.cartography.roads {
+                if z < 0.25 && !matches!(r.class, RoadClass::Motorway | RoadClass::Primary | RoadClass::Secondary) {
+                    continue;
+                }
+                if r.bbox_max[0] < cx - vis_half_w || r.bbox_min[0] > cx + vis_half_w || r.bbox_max[1] < cz - vis_half_h || r.bbox_min[1] > cz + vis_half_h {
+                    continue;
+                }
+                let (w, col) = match r.class {
+                    RoadClass::Motorway | RoadClass::Primary => ((3.5 * z).clamp(1.5, 6.0), egui::Color32::from_rgb(155, 165, 205)),
+                    RoadClass::Secondary | RoadClass::Tertiary => ((2.4 * z).clamp(1.0, 4.5), egui::Color32::from_rgb(112, 122, 160)),
+                    RoadClass::Railway => (1.8, egui::Color32::from_rgb(190, 138, 80)),
+                    _ => ((1.6 * z).clamp(0.8, 3.2), egui::Color32::from_rgb(76, 84, 115)),
+                };
+                let pts: Vec<egui::Pos2> = r.points_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
+                if pts.len() >= 2 {
+                    mp.add(egui::Shape::line(pts, egui::Stroke::new(w, col)));
+                }
+            }
+        }
+
+        // Buildings (playable 3D vs non-playable vector city!)
+        if self.full_map.show_buildings && z >= 0.28 {
+            let mut mesh = egui::Mesh::default();
+            for b in &self.cartography.buildings {
+                if !b.is_playable_3d && !self.full_map.show_non_playable {
+                    continue;
+                }
+                if b.bbox_max[0] < cx - vis_half_w || b.bbox_min[0] > cx + vis_half_w || b.bbox_max[1] < cz - vis_half_h || b.bbox_min[1] > cz + vis_half_h {
+                    continue;
+                }
+                let col = if b.is_playable_3d {
+                    egui::Color32::from_rgb(92, 98, 132)
+                } else {
+                    egui::Color32::from_rgba_unmultiplied(46, 48, 70, 145)
+                };
+                let base_v = mesh.vertices.len() as u32;
+                for p in &b.polygon_xz {
+                    mesh.vertices.push(egui::epaint::Vertex { pos: to_scr(p[0], p[1]), uv: egui::pos2(0.0, 0.0), color: col });
+                }
+                for &idx in &b.tri_indices {
+                    mesh.indices.push(base_v + idx);
+                }
+            }
+            if !mesh.indices.is_empty() {
+                mp.add(egui::Shape::mesh(mesh));
+            }
+        }
+
+        // Playable 3D area boundary highlight
+        let play_c = to_scr(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
+        let play_r = self.cartography.playable_radius_m * z;
+        mp.circle_stroke(play_c, play_r, egui::Stroke::new(2.0, MetalAnimePalette::CYAN));
+        mp.text(play_c + egui::vec2(0.0, -play_r - 12.0), egui::Align2::CENTER_BOTTOM, "AREA 3D GIOCABILE (NOCE)", egui::FontId::proportional(10.5), MetalAnimePalette::CYAN);
+
+        // District Labels
+        for a in self.cartography.areas.iter().filter(|a| a.kind == AreaKind::District) {
+            let sp = to_scr(a.centroid_xz[0], a.centroid_xz[1]);
+            if canvas.contains(sp) {
+                mp.text(sp, egui::Align2::CENTER_CENTER, a.name.to_uppercase(), egui::FontId::proportional(12.0), MetalAnimePalette::GOLD);
+            }
+        }
+
+        // POIs
+        if self.full_map.show_pois && z >= 0.45 {
+            for poi in &self.cartography.pois {
+                let sp = to_scr(poi.xz[0], poi.xz[1]);
+                if canvas.contains(sp) {
+                    let col = match poi.kind {
+                        MapPoiKind::TransitStop | MapPoiKind::TrainStation => MetalAnimePalette::CYAN,
+                        MapPoiKind::Landmark => MetalAnimePalette::GOLD,
+                        _ => MetalAnimePalette::SILVER,
+                    };
+                    mp.circle_filled(sp, 3.0, col);
+                    if z >= 1.1 {
+                        mp.text(sp + egui::vec2(5.0, 0.0), egui::Align2::LEFT_CENTER, &poi.name, egui::FontId::proportional(8.8), col);
+                    }
+                }
+            }
+        }
+
+        // Enemies, Waypoint & Player
+        for (_, ename, epos, _, _, alive) in enemies {
+            if !alive { continue; }
+            let p = to_scr(epos.x, epos.z);
+            let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
+            mp.circle_filled(p, if is_boss { 5.5 } else { 3.5 }, if is_boss { MetalAnimePalette::GOLD } else { MetalAnimePalette::CRIMSON });
+        }
+        if let Some(wp) = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz) {
+            let p = to_scr(wp[0], wp[1]);
+            mp.circle_stroke(p, 7.0, egui::Stroke::new(2.0, MetalAnimePalette::GOLD));
+        }
+        let pp = to_scr(player_pos.x, player_pos.z);
+        let p_dir = egui::vec2(player_yaw.sin(), -player_yaw.cos());
+        let p_perp = egui::vec2(-p_dir.y, p_dir.x);
+        mp.add(egui::Shape::convex_polygon(vec![pp + p_dir * 9.0, pp - p_dir * 5.0 + p_perp * 6.0, pp - p_dir * 5.0 - p_perp * 6.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.5, MetalAnimePalette::CYAN)));
+
+        // Right Side Search, Filter & Legend Panel
+        let side = egui::Rect::from_min_max(egui::pos2(canvas.right() + 12.0, canvas.top()), map_rect.max - egui::vec2(14.0, 14.0));
+        draw_angled_panel(&painter, side, 8.0, 8.0, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::ELECTRIC_PURPLE, 1.4);
+        egui::Area::new(egui::Id::new("full_map_side_controls"))
+            .fixed_pos(side.min + egui::vec2(10.0, 10.0))
+            .order(egui::Order::Tooltip)
+            .show(ui_ctx, |ui| {
+                ui.set_width(side.width() - 20.0);
+                ui.colored_label(MetalAnimePalette::GOLD, "FILTRI & RICERCA");
+                ui.text_edit_singleline(&mut self.full_map.search_query);
+                ui.checkbox(&mut self.full_map.show_buildings, "Edifici");
+                ui.checkbox(&mut self.full_map.show_roads, "Strade e Ferrovie");
+                ui.checkbox(&mut self.full_map.show_pois, "Fermate AMAT / POI");
+                ui.checkbox(&mut self.full_map.show_non_playable, "Aree vettoriali extra-3D");
+                if ui.button("Centra sul Giocatore").clicked() {
+                    self.full_map.pan_xz = [player_pos.x, player_pos.z];
+                    self.full_map.zoom_px_per_m = 1.15;
+                }
+                if !self.full_map.search_query.trim().is_empty() {
+                    let q = self.full_map.search_query.to_lowercase();
+                    ui.separator();
+                    let mut shown = 0usize;
+                    for r in &self.cartography.roads {
+                        if !r.name.is_empty() && r.name.to_lowercase().contains(&q) {
+                            if ui.small_button(&r.name).clicked() {
+                                let c = r.points_xz[r.points_xz.len() / 2];
+                                self.full_map.pan_xz = c;
+                                self.full_map.zoom_px_per_m = 1.6;
+                            }
+                            shown += 1;
+                            if shown >= 5 { break; }
+                        }
+                    }
+                    for p in &self.cartography.pois {
+                        if shown >= 8 { break; }
+                        if p.name.to_lowercase().contains(&q) {
+                            if ui.small_button(format!("📍 {}", p.name)).clicked() {
+                                self.full_map.pan_xz = p.xz;
+                                self.full_map.zoom_px_per_m = 1.8;
+                            }
+                            shown += 1;
+                        }
+                    }
+                }
+                ui.separator();
+                ui.colored_label(MetalAnimePalette::CYAN, format!("Edifici totali: {}", self.cartography.buildings.len()));
+                ui.colored_label(MetalAnimePalette::SILVER, format!("Strade: {} | POI: {}", self.cartography.roads.len(), self.cartography.pois.len()));
+                ui.label("— Bordo Ciano: Zona 3D");
+                ui.label("— Grigio Scuro: Vettoriale");
+            });
     }
 }

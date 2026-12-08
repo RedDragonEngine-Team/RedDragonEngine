@@ -658,18 +658,102 @@ pub fn build_batched_arch_components_mesh(
         if d > max_lod0_dist_m {
             continue;
         }
-        for c in &b.components {
+        let lod_far = d > 92.0;
+        let rail_palette = match b.seed % 3 {
+            0 => [0.11, 0.12, 0.15, 1.0], // Wrought iron black
+            1 => [0.11, 0.22, 0.16, 1.0], // Palermo dark green painted iron
+            _ => [0.19, 0.18, 0.20, 1.0], // Charcoal grey iron
+        };
+        let slab_palette = match (b.seed / 3) % 3 {
+            0 => [0.78, 0.74, 0.67, 1.0], // Warm limestone
+            1 => [0.72, 0.69, 0.65, 1.0], // Grey graniglia
+            _ => [0.82, 0.77, 0.69, 1.0], // Cream plaster slab
+        };
+
+        for (ci, c) in b.components.iter().enumerate() {
             let Some(f) = b.facades.get(c.anchor.facade_index) else { continue; };
             let rot = f.rotation();
             let pos = Vec3::from_array(c.anchor.world_pos);
             let he = Vec3::from_array(c.half_extents);
-            let col = match c.kind {
-                ArchComponentKind::BalconySlab => profile.slab_color,
-                ArchComponentKind::BalconyRailing => profile.railing_color,
-                ArchComponentKind::RoofCornice => profile.cornice_color,
-                _ => [0.22, 0.22, 0.28, 1.0],
-            };
-            push_arch_box(&mut v, &mut idx, pos, he, rot, col);
+            let comp_hash = b.seed.wrapping_add((ci as u64).wrapping_mul(2654435761));
+
+            match c.kind {
+                ArchComponentKind::BalconySlab => {
+                    // Main slab + molded outer lip
+                    push_arch_box(&mut v, &mut idx, pos, he, rot, slab_palette);
+                    let lip_pos = pos + rot * Vec3::new(0.0, -he.y * 0.35, he.z * 0.92);
+                    push_arch_box(&mut v, &mut idx, lip_pos, Vec3::new(he.x + 0.04, he.y * 0.65, 0.05), rot, profile.cornice_color);
+
+                    // Left & right stone corbels (mensole) under the slab anchored to facade
+                    for sx in [-1.0_f32, 1.0_f32] {
+                        let corbel_p = pos + rot * Vec3::new(sx * (he.x - 0.16).max(0.1), -he.y - 0.13, -he.z * 0.28);
+                        push_arch_box(&mut v, &mut idx, corbel_p, Vec3::new(0.08, 0.13, (he.z * 0.65).max(0.14)), rot, profile.cornice_color);
+                    }
+
+                    // Recessed French door + Sicilian shutters (persiane) flush against host facade
+                    if !lod_far {
+                        let door_p = pos + rot * Vec3::new(0.0, 1.08, -he.z + 0.03);
+                        push_arch_box(&mut v, &mut idx, door_p, Vec3::new(0.52, 1.04, 0.04), rot, [0.16, 0.12, 0.11, 1.0]);
+                        let shutter_col = if b.seed % 2 == 0 { [0.11, 0.25, 0.16, 1.0] } else { [0.28, 0.18, 0.12, 1.0] };
+                        for sx in [-1.0_f32, 1.0_f32] {
+                            let sh_p = pos + rot * Vec3::new(sx * 0.70, 1.08, -he.z + 0.05);
+                            push_arch_box(&mut v, &mut idx, sh_p, Vec3::new(0.20, 1.04, 0.035), rot, shutter_col);
+                        }
+                        // Deterministic awning (tenda da sole) on ~18% of balconies
+                        if comp_hash % 11 == 0 {
+                            let awn_p = pos + rot * Vec3::new(0.0, 2.15, 0.08);
+                            let awn_col = if b.seed % 2 == 0 { [0.68, 0.22, 0.18, 1.0] } else { [0.18, 0.34, 0.24, 1.0] };
+                            push_arch_box(&mut v, &mut idx, awn_p, Vec3::new(he.x * 0.85, 0.05, he.z * 0.95), rot * Quat::from_rotation_x(0.28), awn_col);
+                        }
+                        // Deterministic AC unit on ~16% of balconies
+                        if comp_hash % 13 == 3 {
+                            let ac_p = pos + rot * Vec3::new(he.x * 0.62, 0.32, -he.z * 0.35);
+                            push_arch_box(&mut v, &mut idx, ac_p, Vec3::new(0.28, 0.22, 0.14), rot, [0.84, 0.84, 0.86, 1.0]);
+                        }
+                    }
+                }
+                ArchComponentKind::BalconyRailing => {
+                    // Front handrail & bottom rail + side return rails
+                    let top_y = he.y - 0.02;
+                    let bot_y = -he.y + 0.08;
+                    let side_d = profile.balcony_depth_m.max(0.55);
+                    let front_z = he.z; // local Z center is already near front edge
+                    // Top handrail (front)
+                    push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, top_y, front_z), Vec3::new(he.x, 0.03, 0.03), rot, rail_palette);
+                    // Bottom rail (front)
+                    push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, bot_y, front_z), Vec3::new(he.x, 0.02, 0.02), rot, rail_palette);
+                    // Corner posts (montanti)
+                    for sx in [-1.0_f32, 1.0_f32] {
+                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, 0.0, front_z), Vec3::new(0.032, he.y, 0.032), rot, rail_palette);
+                        // Side return top & bottom rails back to facade
+                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, top_y, -side_d * 0.48), Vec3::new(0.025, 0.025, side_d * 0.5), rot, rail_palette);
+                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(sx * he.x, bot_y, -side_d * 0.48), Vec3::new(0.02, 0.02, side_d * 0.5), rot, rail_palette);
+                    }
+                    if !lod_far {
+                        // Decorative upper mid-bar
+                        push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(0.0, top_y - 0.14, front_z), Vec3::new(he.x, 0.014, 0.014), rot, rail_palette);
+                        // Modular vertical wrought-iron bars along front
+                        let span = (he.x * 2.0 - 0.16).max(0.2);
+                        let bars = ((span / 0.24).round() as usize).clamp(3, 14);
+                        for bi in 1..bars {
+                            let u = -he.x + (bi as f32 / bars as f32) * (he.x * 2.0);
+                            push_arch_box(&mut v, &mut idx, pos + rot * Vec3::new(u, 0.0, front_z), Vec3::new(0.012, he.y - 0.04, 0.012), rot, rail_palette);
+                        }
+                        // Deterministic terracotta flower planter (fioriera) + foliage on ~34% of balconies!
+                        if comp_hash % 3 == 0 {
+                            let f_p = pos + rot * Vec3::new(0.0, top_y - 0.08, front_z + 0.09);
+                            push_arch_box(&mut v, &mut idx, f_p, Vec3::new(0.32, 0.08, 0.09), rot, [0.68, 0.32, 0.20, 1.0]);
+                            push_arch_box(&mut v, &mut idx, f_p + rot * Vec3::new(0.0, 0.11, 0.0), Vec3::new(0.30, 0.07, 0.08), rot, [0.18, 0.46, 0.20, 1.0]);
+                        }
+                    }
+                }
+                ArchComponentKind::RoofCornice => {
+                    push_arch_box(&mut v, &mut idx, pos, he, rot, profile.cornice_color);
+                }
+                _ => {
+                    push_arch_box(&mut v, &mut idx, pos, he, rot, [0.24, 0.22, 0.28, 1.0]);
+                }
+            }
         }
     }
 

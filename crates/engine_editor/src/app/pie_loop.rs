@@ -88,6 +88,24 @@ impl EditorApp {
                     }
                     self.action_rpg.minimap_roads = district.road_segments_2d;
                     self.action_rpg.minimap_buildings = district.building_footprints_2d;
+                    self.action_rpg.cartography.sync_streamed_3d_district(
+                        &self.action_rpg.minimap_buildings,
+                        &self.action_rpg.minimap_roads,
+                        viewer_xz,
+                        self.city_streamer.stream_radius_m,
+                    );
+                    // Immediately re-register streamed building/terrain/road TriMeshes in Rapier3D PhysicsWorld (zero collider gap!)
+                    {
+                        let world_r = self.ctx.world.read();
+                        for ent in world_r.entities.values() {
+                            if let Some(mn) = ent.mesh.as_deref() {
+                                if invalid_names.iter().any(|x| x == mn) {
+                                    self.physics.remove_body(ent.id);
+                                }
+                            }
+                        }
+                        self.physics.sync_world_static_colliders(&world_r, &self.ctx.meshes.read());
+                    }
                     self.ctx.logger.info(
                         "CityStreaming",
                         format!(
@@ -138,18 +156,54 @@ impl EditorApp {
             self.player_ctrl.ground_y =
                 self.sample_scene_floor_y(self.player_ctrl.position.x, self.player_ctrl.position.z);
 
+            let prev_pos = self.player_ctrl.position;
             let speed = self.player_ctrl.update(input, dt, &mut self.camera);
-            let col = CharacterCollider::default().resolve_with_ground(
-                self.player_ctrl.position,
-                &self.cached_obstacles,
-                self.player_ctrl.ground_y,
-            );
-            self.player_ctrl.position = col.position;
-            self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
-            if col.grounded {
-                self.player_ctrl.grounded = true;
-                if self.player_ctrl.velocity_y < 0.0 {
-                    self.player_ctrl.velocity_y = 0.0;
+            let desired_delta = self.player_ctrl.position - prev_pos;
+
+            if self.physics.metrics().total_colliders > 0 {
+                let res = self.physics.move_character_capsule(
+                    prev_pos,
+                    desired_delta,
+                    0.36,
+                    1.75,
+                    0.42,
+                    46.0,
+                    dt,
+                    None,
+                );
+                self.player_ctrl.position = res.position;
+                if self.player_ctrl.position.y < self.player_ctrl.ground_y {
+                    self.player_ctrl.position.y = self.player_ctrl.ground_y;
+                    self.player_ctrl.grounded = true;
+                    if self.player_ctrl.velocity_y < 0.0 {
+                        self.player_ctrl.velocity_y = 0.0;
+                    }
+                } else if res.grounded {
+                    self.player_ctrl.grounded = true;
+                    if self.player_ctrl.velocity_y < 0.0 {
+                        self.player_ctrl.velocity_y = 0.0;
+                    }
+                }
+                let cam_pivot = self.player_ctrl.position + Vec3::Y * 1.48;
+                self.camera.position = self.physics.resolve_camera_spring_arm(
+                    cam_pivot,
+                    self.camera.position,
+                    0.24,
+                    None,
+                );
+            } else {
+                let col = CharacterCollider::default().resolve_with_ground(
+                    self.player_ctrl.position,
+                    &self.cached_obstacles,
+                    self.player_ctrl.ground_y,
+                );
+                self.player_ctrl.position = col.position;
+                self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
+                if col.grounded {
+                    self.player_ctrl.grounded = true;
+                    if self.player_ctrl.velocity_y < 0.0 {
+                        self.player_ctrl.velocity_y = 0.0;
+                    }
                 }
             }
             self.mannequin_speed = speed;
@@ -449,6 +503,25 @@ impl EditorApp {
                             base_dmg
                         };
                         self.player_hp = (self.player_hp - dmg).max(0.0);
+                        let attacker_pos = self.zombie_enemies[zi].loco.position;
+                        let _ = self.action_rpg.protagonist_hit_reaction.apply_hit(
+                            self.player_ctrl.position,
+                            self.player_ctrl.yaw,
+                            &engine_animation::combat_reactions::HitInfo {
+                                origin_world: attacker_pos,
+                                damage: dmg,
+                                posture_damage: dmg * 1.2,
+                                knockback_force: 4.0,
+                                is_critical: false,
+                                is_lethal: self.player_hp <= 0.0,
+                            },
+                        );
+                        self.action_rpg.spawn_fct(
+                            self.player_ctrl.position + Vec3::Y * 1.9,
+                            format!("-{:.0}", dmg),
+                            crate::action_rpg_pie::CombatTextKind::Heavy,
+                            1.05,
+                        );
                         if let Some(bp) = self.blueprints.write().graphs.get_mut("BP_ThirdPersonCharacter") {
                             bp.execute_event("TakeDamage", dt, &self.ctx);
                         }
@@ -466,6 +539,30 @@ impl EditorApp {
             } else if !self.pie_active {
                 for z in &mut self.zombie_enemies {
                     z.tick_editor_idle(&self.ctx, self.renderer.as_mut(), dt);
+                }
+            }
+
+            // Update physics-synced JumpPhaseMachine + Protagonist HitReaction knockback (resolved via PhysicsWorld!)
+            if self.action_rpg.enabled {
+                let _jp = self.action_rpg.jump_phase.tick(
+                    self.player_ctrl.position.y,
+                    self.player_ctrl.velocity_y,
+                    self.player_ctrl.grounded,
+                    dt,
+                );
+                let kb_disp = self.action_rpg.protagonist_hit_reaction.tick(dt);
+                if kb_disp.length_squared() > 1e-6 && self.physics.metrics().total_colliders > 0 {
+                    let res = self.physics.move_character_capsule(
+                        self.player_ctrl.position,
+                        kb_disp,
+                        0.36,
+                        1.75,
+                        0.42,
+                        46.0,
+                        dt,
+                        None,
+                    );
+                    self.player_ctrl.position = res.position;
                 }
             }
 
@@ -490,6 +587,31 @@ impl EditorApp {
                     &self.mannequin_skel,
                 );
                 poses = blend_layered_pose(&poses, &ov, &[0.0, 0.25, 1.0, 1.0, 1.0], self.upper_body_weight);
+            } else if self.action_rpg.enabled && self.action_rpg.cinematic.active {
+                if let Some(gc) = self.mannequin_clips.get("GuitarPlaying") {
+                    let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
+                    let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
+                    poses = blend_layered_pose(&poses, &ov, &[0.0, 0.45, 1.0, 1.0, 1.0], 0.92);
+                }
+            } else if self.action_rpg.enabled && self.action_rpg.melee.is_swinging() {
+                if let Some(mc) = self.mannequin_clips.get("MeleeHorizontal") {
+                    let t_norm = (self.action_rpg.melee.elapsed_s / self.action_rpg.melee.duration_s.max(0.1)).clamp(0.0, 1.0);
+                    let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
+                    poses = blend_layered_pose(&poses, &ov, &[0.0, 0.35, 1.0, 1.0, 1.0], 0.90);
+                }
+            }
+            if self.action_rpg.enabled {
+                let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
+                if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
+                    for (bi, b) in self.mannequin_skel.bones.iter().enumerate() {
+                        let n = b.name.to_lowercase();
+                        if n.contains("spine") || n.contains("neck") || n.contains("head") {
+                            if let Some(p) = poses.get_mut(bi) {
+                                p.rotation = (p.rotation * recoil_q).normalize();
+                            }
+                        }
+                    }
+                }
             }
             if self.horror_weapon_enabled && self.horror_aim_pitch.abs() > 1e-4 {
                 crate::app::survival_horror_anims::apply_aim_pitch_to_poses(

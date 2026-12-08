@@ -37,6 +37,7 @@ use engine_core::mesh::MeshData;
 use engine_core::world::EntityId;
 use engine_core::EngineContext;
 use glam::{Quat, Vec3};
+use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -135,6 +136,46 @@ pub struct RaycastHit {
     pub point: Vec3,
     pub normal: Vec3,
     pub distance: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterMoveResult {
+    pub position: Vec3,
+    pub grounded: bool,
+    pub hit_wall: bool,
+    pub hit_normal: Vec3,
+    pub is_sliding_down_slope: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PhysicsMetrics {
+    pub static_bodies: usize,
+    pub dynamic_bodies: usize,
+    pub kinematic_bodies: usize,
+    pub total_colliders: usize,
+    pub sensor_colliders: usize,
+    pub trimesh_triangles: usize,
+    pub queries_last_frame: usize,
+    pub last_move_ms: f32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CollisionValidationReport {
+    pub entities_checked: usize,
+    pub colliders_active: usize,
+    pub trimesh_triangles: usize,
+    pub missing_colliders_repaired: usize,
+    pub degenerate_tris_skipped: usize,
+    pub invalid_transforms: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DebugColliderAabb {
+    pub entity: Option<EntityId>,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub is_static: bool,
+    pub is_sensor: bool,
 }
 
 pub struct PhysicsWorld {
@@ -274,16 +315,29 @@ impl PhysicsWorld {
             return false;
         }
         self.remove_body(entity);
-        let verts: Vec<Point<Real>> = mesh
-            .vertices
-            .iter()
-            .map(|v| point![v.position[0] * scale.x, v.position[1] * scale.y, v.position[2] * scale.z])
-            .collect();
-        let tris: Vec<[u32; 3]> = mesh
-            .indices
-            .as_chunks::<3>().0.iter()
-            .map(|c| [c[0], c[1], c[2]])
-            .collect();
+        let mut verts: Vec<Point<Real>> = Vec::with_capacity(mesh.vertices.len());
+        for v in &mesh.vertices {
+            let p = [v.position[0] * scale.x, v.position[1] * scale.y, v.position[2] * scale.z];
+            if p[0].is_finite() && p[1].is_finite() && p[2].is_finite() {
+                verts.push(point![p[0], p[1], p[2]]);
+            } else {
+                verts.push(point![0.0, 0.0, 0.0]);
+            }
+        }
+        let n_v = verts.len() as u32;
+        let mut tris: Vec<[u32; 3]> = Vec::with_capacity(mesh.indices.len() / 3);
+        for c in mesh.indices.as_chunks::<3>().0 {
+            if c[0] >= n_v || c[1] >= n_v || c[2] >= n_v || c[0] == c[1] || c[1] == c[2] || c[2] == c[0] {
+                continue;
+            }
+            let a = verts[c[0] as usize];
+            let b = verts[c[1] as usize];
+            let d = verts[c[2] as usize];
+            let area2 = (b - a).cross(&(d - a)).norm_squared();
+            if area2 > 1e-10 {
+                tris.push([c[0], c[1], c[2]]);
+            }
+        }
         if tris.is_empty() {
             return false;
         }
@@ -566,6 +620,255 @@ impl PhysicsWorld {
         })
     }
 
+    /// Universal Rapier3D Kinematic Character Controller with Sweep-and-Slide, Autostep (sidewalks/stairs),
+    /// Slope Limit, Substepped Anti-Tunneling for dashes/sprints, and Depenetration!
+    #[allow(clippy::too_many_arguments)]
+    pub fn move_character_capsule(
+        &mut self,
+        current_foot_pos: Vec3,
+        desired_translation: Vec3,
+        radius: f32,
+        height: f32,
+        step_height: f32,
+        max_slope_deg: f32,
+        dt: f32,
+        ignore_entity: Option<EntityId>,
+    ) -> CharacterMoveResult {
+        self.refresh_queries();
+        let half_h = ((height - 2.0 * radius) * 0.5).max(0.15);
+        let center_y_off = radius + half_h;
+        let shape = Capsule::new_y(half_h, radius);
+
+        let controller = KinematicCharacterController {
+            up: Vector::y_axis(),
+            offset: CharacterLength::Absolute(0.02),
+            slide: true,
+            autostep: Some(CharacterAutostep {
+                max_height: CharacterLength::Absolute(step_height.max(0.05)),
+                min_width: CharacterLength::Absolute(radius * 0.65),
+                include_dynamic_bodies: false,
+            }),
+            max_slope_climb_angle: max_slope_deg.to_radians(),
+            min_slope_slide_angle: (max_slope_deg + 4.0).to_radians(),
+            snap_to_ground: Some(CharacterLength::Absolute(0.28)),
+            normal_nudge_factor: 1e-4,
+        };
+
+        let ignore_body = ignore_entity.and_then(|eid| self.entity_to_body.get(&eid).copied());
+        let mut filter = QueryFilter::default().exclude_sensors();
+        if let Some(bh) = ignore_body {
+            filter = filter.exclude_rigid_body(bh);
+        }
+
+        // Substep large displacements (> 0.25m) to prevent tunneling during fast dashes, sprints, or knockbacks!
+        let disp_len = desired_translation.length();
+        let substeps = ((disp_len / 0.25).ceil() as usize).clamp(1, 8);
+        let sub_disp = desired_translation / substeps as f32;
+        let sub_dt = (dt / substeps as f32).max(1.0 / 240.0);
+
+        let mut pos = current_foot_pos + Vec3::Y * center_y_off;
+        let mut grounded = false;
+        let mut hit_wall = false;
+        let mut hit_normal = Vec3::ZERO;
+        let mut sliding_slope = false;
+
+        for _ in 0..substeps {
+            let iso = Isometry::translation(pos.x, pos.y, pos.z);
+            let mut collisions = Vec::new();
+            let eff = controller.move_shape(
+                sub_dt,
+                &self.rigid_body_set,
+                &self.collider_set,
+                &self.query_pipeline,
+                &shape,
+                &iso,
+                vector![sub_disp.x, sub_disp.y, sub_disp.z],
+                filter,
+                |c| collisions.push(c),
+            );
+            pos += Vec3::new(eff.translation.x, eff.translation.y, eff.translation.z);
+            grounded = grounded || eff.grounded;
+            sliding_slope = sliding_slope || eff.is_sliding_down_slope;
+            for c in collisions {
+                let n = Vec3::new(c.hit.normal1.x, c.hit.normal1.y, c.hit.normal1.z);
+                if n.y.abs() < 0.45 {
+                    hit_wall = true;
+                    hit_normal = n;
+                }
+            }
+        }
+
+        CharacterMoveResult {
+            position: pos - Vec3::Y * center_y_off,
+            grounded,
+            hit_wall,
+            hit_normal,
+            is_sliding_down_slope: sliding_slope,
+        }
+    }
+
+    /// Rapier3D Sphere-Cast Camera Collision Avoidance: pulls a 3rd-person camera cleanly
+    /// in front of walls/buildings so it never clips inside city geometry!
+    pub fn resolve_camera_spring_arm(
+        &mut self,
+        pivot: Vec3,
+        desired_cam_pos: Vec3,
+        probe_radius: f32,
+        ignore_entity: Option<EntityId>,
+    ) -> Vec3 {
+        self.refresh_queries();
+        let dir_vec = desired_cam_pos - pivot;
+        let max_dist = dir_vec.length();
+        if max_dist < 0.05 {
+            return desired_cam_pos;
+        }
+        let dir = dir_vec / max_dist;
+        let shape = Ball::new(probe_radius.clamp(0.08, 0.45));
+        let iso = Isometry::translation(pivot.x, pivot.y, pivot.z);
+        let mut filter = QueryFilter::default().exclude_sensors();
+        if let Some(bh) = ignore_entity.and_then(|eid| self.entity_to_body.get(&eid).copied()) {
+            filter = filter.exclude_rigid_body(bh);
+        }
+        let opts = rapier3d::parry::query::ShapeCastOptions {
+            max_time_of_impact: max_dist,
+            target_distance: 0.02,
+            stop_at_penetration: true,
+            compute_impact_geometry_on_penetration: false,
+        };
+        if let Some((_, hit)) = self.query_pipeline.cast_shape(
+            &self.rigid_body_set,
+            &self.collider_set,
+            &iso,
+            &vector![dir.x, dir.y, dir.z],
+            &shape,
+            opts,
+            filter,
+        ) {
+            let safe_d = (hit.time_of_impact - 0.12).max(0.55);
+            return pivot + dir * safe_d;
+        }
+        desired_cam_pos
+    }
+
+    /// Synchronizes & validates ALL static world entities (including giant batched urban building TriMeshes,
+    /// terrain, roads, balconies, vehicles & props) into Rapier3D `PhysicsWorld`!
+    pub fn sync_world_static_colliders(
+        &mut self,
+        world: &engine_core::world::World,
+        meshes: &HashMap<String, MeshData>,
+    ) -> CollisionValidationReport {
+        let mut rep = CollisionValidationReport::default();
+        for ent in world.entities.values() {
+            if !ent.active || ent.light.is_some() {
+                continue;
+            }
+            if ent.name == "Remy_Player"
+                || ent.class_name == "PlayerStart"
+                || ent.class_name == "NiagaraActor"
+                || ent.class_name == "BP_ZombieEnemy"
+                || ent.tags.contains("Player")
+                || ent.tags.contains("PlayerStart")
+                || ent.tags.contains("NiagaraVFX")
+                || ent.tags.contains("RemyPart")
+                || ent.tags.contains("ZombiePart")
+                || ent.tags.contains("Enemy")
+                || ent.tags.contains("Dead")
+                || ent.tags.contains("NoCollision")
+                || ent.tags.contains("Light")
+                || ent.tags.contains("SkyDome")
+                || ent.name.contains("Sky")
+            {
+                continue;
+            }
+            rep.entities_checked += 1;
+            let Some(mname) = ent.mesh.as_deref() else { continue; };
+            let Some(mesh) = meshes.get(mname) else { continue; };
+
+            if !ent.transform.position.is_finite() || !ent.transform.scale.is_finite() {
+                rep.invalid_transforms += 1;
+                continue;
+            }
+
+            if !self.has_body(ent.id) {
+                let is_large_or_arch = mname.starts_with("urban_")
+                    || mname.contains("Terrain")
+                    || mname.contains("Sponza")
+                    || mesh.indices.len() >= 180;
+                let ok = if is_large_or_arch {
+                    self.add_trimesh_collider(
+                        ent.id,
+                        ent.transform.position,
+                        ent.transform.rotation,
+                        ent.transform.scale,
+                        mesh,
+                        0.75,
+                        0.05,
+                    )
+                } else {
+                    self.add_mesh_aabb_collider(
+                        ent.id,
+                        ent.transform.position,
+                        ent.transform.rotation,
+                        ent.transform.scale,
+                        mesh.aabb(),
+                        BodyKind::Static,
+                    );
+                    true
+                };
+                if ok {
+                    rep.missing_colliders_repaired += 1;
+                }
+            }
+        }
+        self.refresh_queries();
+        let metrics = self.metrics();
+        rep.colliders_active = metrics.total_colliders;
+        rep.trimesh_triangles = metrics.trimesh_triangles;
+        rep
+    }
+
+    pub fn metrics(&self) -> PhysicsMetrics {
+        let mut m = PhysicsMetrics::default();
+        for (_, b) in self.rigid_body_set.iter() {
+            if b.is_fixed() { m.static_bodies += 1; }
+            else if b.is_dynamic() { m.dynamic_bodies += 1; }
+            else { m.kinematic_bodies += 1; }
+        }
+        m.total_colliders = self.collider_set.len();
+        m.sensor_colliders = self.sensor_colliders.len();
+        for (_, c) in self.collider_set.iter() {
+            if let Some(tm) = c.shape().as_trimesh() {
+                m.trimesh_triangles += tm.num_triangles();
+            }
+        }
+        m
+    }
+
+    /// Collects nearby collider AABBs for the live `F4` Collision Debugger overlay.
+    pub fn debug_colliders_near(&self, center: Vec3, radius_m: f32, max_count: usize) -> Vec<DebugColliderAabb> {
+        let mut out = Vec::new();
+        for (ch, col) in self.collider_set.iter() {
+            let aabb = col.compute_aabb();
+            let min = Vec3::new(aabb.mins.x, aabb.mins.y, aabb.mins.z);
+            let max = Vec3::new(aabb.maxs.x, aabb.maxs.y, aabb.maxs.z);
+            let c = (min + max) * 0.5;
+            if c.distance(center) <= radius_m || (center.x >= min.x && center.x <= max.x && center.z >= min.z && center.z <= max.z) {
+                let is_static = col.parent().and_then(|bh| self.rigid_body_set.get(bh)).map_or(true, |b| b.is_fixed());
+                out.push(DebugColliderAabb {
+                    entity: self.collider_to_entity.get(&ch).copied(),
+                    min,
+                    max,
+                    is_static,
+                    is_sensor: col.is_sensor(),
+                });
+                if out.len() >= max_count {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     /// Step physics (with Time Scale & optional Water Buoyancy), sync transforms to `World`,
     /// and emit `physics.impact`, `physics.trigger_enter`, and `physics.trigger_exit` hooks.
     pub fn step(&mut self, ctx: &EngineContext, dt: f32) {
@@ -780,5 +1083,69 @@ mod tests {
         }
         let y = ctx.world.read().get(crate_id).unwrap().transform.position.y;
         assert!(y > 1.4, "Buoyancy should lift crate toward water_level=2.0, got y={}", y);
+    }
+
+    #[test]
+    fn test_advanced_character_sweep_slide_antitunnel_camera_and_urban_trimesh() {
+        use engine_core::mesh::MeshData;
+        use engine_core::world::Entity;
+
+        let ctx = EngineContext::new();
+        let mut phys = PhysicsWorld::default();
+
+        // 1. Large 60m x 60m batched urban building wall TriMesh (> 18m, which previously got skipped!)
+        // Wall slab spanning x in [-30..30], z in [5..8], y in [0..14]
+        let make_box_mesh = |name: &str, min: Vec3, max: Vec3| -> MeshData {
+            let mut m = MeshData::cube(1.0);
+            m.name = name.into();
+            let c = (min + max) * 0.5;
+            let s = max - min;
+            for v in &mut m.vertices {
+                v.position = [c.x + v.position[0] * s.x, c.y + v.position[1] * s.y, c.z + v.position[2] * s.z];
+            }
+            m
+        };
+        let wall_mesh = make_box_mesh("urban_buildings_test", Vec3::new(-30.0, 0.0, 5.0), Vec3::new(30.0, 14.0, 8.0));
+        let thin_wall_mesh = make_box_mesh("urban_thin_wall", Vec3::new(-10.0, 0.0, -5.25), Vec3::new(10.0, 6.0, -5.0));
+        let curb_mesh = make_box_mesh("urban_curb", Vec3::new(-4.0, 0.0, 1.5), Vec3::new(4.0, 0.22, 3.5));
+
+        {
+            let mut w = ctx.world.write();
+            let e1 = w.spawn(Entity::new("Edifici_Test").with_mesh("urban_buildings_test", "default"));
+            let e2 = w.spawn(Entity::new("ThinWall").with_mesh("urban_thin_wall", "default"));
+            let e3 = w.spawn(Entity::new("Curb").with_mesh("urban_curb", "default"));
+            let _ = (e1, e2, e3);
+        }
+        {
+            let mut ms = ctx.meshes.write();
+            ms.insert(wall_mesh.name.clone(), wall_mesh);
+            ms.insert(thin_wall_mesh.name.clone(), thin_wall_mesh);
+            ms.insert(curb_mesh.name.clone(), curb_mesh);
+        }
+
+        let rep = phys.sync_world_static_colliders(&ctx.world.read(), &ctx.meshes.read());
+        assert_eq!(rep.missing_colliders_repaired, 3);
+        assert!(rep.trimesh_triangles >= 36);
+
+        // 2. Walk straight into giant building wall at z=5.0 -> must stop cleanly outside z < 5.0 - radius!
+        let mut pos = Vec3::new(0.0, 0.0, 4.0);
+        for _ in 0..20 {
+            let r = phys.move_character_capsule(pos, Vec3::new(0.3, 0.0, 0.5), 0.36, 1.75, 0.42, 46.0, 1.0 / 60.0, None);
+            pos = r.position;
+        }
+        assert!(pos.z <= 4.70, "Character penetrated giant building wall! pos.z={}", pos.z);
+        assert!(pos.x > 1.0, "Character should wall-slide along +X!");
+
+        // 3. High-speed dash (4.5m in 1 frame) toward 0.25m thin wall at z=-5.0 -> anti-tunneling substeps must block!
+        let dash = phys.move_character_capsule(Vec3::new(0.0, 0.0, -3.5), Vec3::new(0.0, 0.0, -4.5), 0.36, 1.75, 0.42, 46.0, 1.0 / 60.0, None);
+        assert!(dash.position.z >= -5.05, "Dash tunneled through thin wall! z={}", dash.position.z);
+
+        // 4. Autostep onto 0.22m Palermo sidewalk curb
+        let step_res = phys.move_character_capsule(Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.2), 0.36, 1.75, 0.42, 46.0, 1.0 / 60.0, None);
+        assert!(step_res.position.y >= 0.18, "Character should autostep onto 0.22m curb, y={}", step_res.position.y);
+
+        // 5. Camera spring-arm sphere-cast must pull forward in front of z=5.0 wall!
+        let cam = phys.resolve_camera_spring_arm(Vec3::new(0.0, 1.5, 4.0), Vec3::new(0.0, 1.5, 9.0), 0.24, None);
+        assert!(cam.z < 5.0, "Camera clipped behind building wall! cam.z={}", cam.z);
     }
 }

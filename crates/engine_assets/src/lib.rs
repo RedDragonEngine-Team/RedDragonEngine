@@ -621,6 +621,7 @@ fn sample_quat(keys: Option<&Vec<(f32, Quat)>>, time: f32, fallback: Quat) -> Qu
     ks.last().unwrap().1
 }
 
+pub mod fbx_binary_anim;
 pub mod fbx_stl_loader;
 pub mod obj_loader;
 

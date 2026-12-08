@@ -637,5 +637,18 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GameApplyArmorDamage { .. } => "Calcola il danno finale agli HP combinando Danno Base, moltiplicatore Critico e riduzione Armatura (%).",
         GamePredictInterceptPos { .. } => "Calcola il punto di mira anticipato (lead target) per colpire un bersaglio in movimento con un proiettile.",
         GameHasGameplayTag { .. } => "Controlla se un Actor nel mondo possiede uno specifico Gameplay Tag (es. Player, Enemy, Locked, Poisoned).",
+        GetGeographicLocation => "Restituisce Città, Quartiere e Via correnti del giocatore tramite reverse geocoding locale.",
+        GetCurrentStreet => "Restituisce il nome della via o piazza corrente (con isteresi agli incroci).",
+        GetCurrentDistrict => "Restituisce il quartiere e la circoscrizione correnti.",
+        GetCurrentCity => "Restituisce il nome della città corrente.",
+        GetNearestAddress => "Restituisce l'indirizzo civico più vicino se attendibile.",
+        AddMapMarker { .. } => "Aggiunge un marker personalizzato sulla minimappa e sulla mappa generale.",
+        RemoveMapMarker { .. } => "Rimuove un marker dalla mappa tramite il suo ID.",
+        SetWaypoint { .. } => "Imposta il waypoint di navigazione attivo sulla minimappa e mappa generale.",
+        SetMinimapZoom { .. } => "Imposta il raggio di zoom della minimappa in metri.",
+        ShowLocationBanner { .. } => "Mostra un banner cinematografico con nome città/quartiere.",
+        ShowBossHud { .. } => "Mostra o nasconde la barra compatta del Boss.",
+        UpdateMissionTracker { .. } => "Aggiorna l'obiettivo e il progresso nel pannello Missioni.",
+        SetSurfaceMaterial { .. } => "Assegna dinamicamente un materiale urbano a una strada, piazza o edificio.",
     }
 }

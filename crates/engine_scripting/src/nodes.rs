@@ -1,4 +1,4 @@
-﻿//! Blueprint Typed Pins & 65+ Visual Scripting Node Definitions (PinType, PinDef, BlueprintNodeKind).
+//! Blueprint Typed Pins & 65+ Visual Scripting Node Definitions (PinType, PinDef, BlueprintNodeKind).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -138,6 +138,21 @@ pub enum BlueprintNodeKind {
     LoadGameSlot { slot_name: String },
     CameraShake { intensity: f32 },
     NotifyQuestEvent { event_key: String, amount: u32 },
+
+    // Geographic Location, Cartography, Action HUD & Surface Materials
+    GetGeographicLocation,
+    GetCurrentStreet,
+    GetCurrentDistrict,
+    GetCurrentCity,
+    GetNearestAddress,
+    AddMapMarker { marker_id: String, label: String, location: [f32; 3], category: String },
+    RemoveMapMarker { marker_id: String },
+    SetWaypoint { location: [f32; 3], label: String },
+    SetMinimapZoom { zoom_m: f32 },
+    ShowLocationBanner { title: String, subtitle: String },
+    ShowBossHud { boss_name: String, visible: bool },
+    UpdateMissionTracker { quest_id: String, objective_text: String, progress: u32, total: u32 },
+    SetSurfaceMaterial { target_id: String, material_name: String },
 
     // Audio, Niagara VFX, Animation Blueprint, Hooks & Persistence
     PlaySoundSurface { surface: String },
@@ -611,6 +626,31 @@ impl BlueprintNodeKind {
                     PinDef::new("location", "Location", Vec3),
                     PinDef::new("intensity", "Intensity", Float),
                 ],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::GetGeographicLocation => (
+                vec![],
+                vec![
+                    PinDef::new("city", "City", String),
+                    PinDef::new("district", "District", String),
+                    PinDef::new("street", "Street", String),
+                ],
+            ),
+            Self::GetCurrentStreet | Self::GetCurrentDistrict | Self::GetCurrentCity | Self::GetNearestAddress => (
+                vec![],
+                vec![PinDef::new("value", "Value", String)],
+            ),
+            Self::AddMapMarker { .. } | Self::SetWaypoint { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec), PinDef::new("location", "Location", Vec3)],
+                vec![PinDef::new("exec_out", "Out", Exec)],
+            ),
+            Self::RemoveMapMarker { .. }
+            | Self::SetMinimapZoom { .. }
+            | Self::ShowLocationBanner { .. }
+            | Self::ShowBossHud { .. }
+            | Self::UpdateMissionTracker { .. }
+            | Self::SetSurfaceMaterial { .. } => (
+                vec![PinDef::new("exec_in", "In", Exec)],
                 vec![PinDef::new("exec_out", "Out", Exec)],
             ),
             _ => crate::nodes_rust::rust_node_pins(self),
