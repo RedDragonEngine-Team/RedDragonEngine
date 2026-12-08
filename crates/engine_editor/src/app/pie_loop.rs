@@ -18,6 +18,17 @@ use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
 use winit::keyboard::KeyCode;
 
+/// Resolve the gameplay character by its semantic tag first. Names are retained only as
+/// compatibility fallbacks for older projects that predate the `Player` tag convention.
+fn resolve_player_entity(world: &engine_core::world::World) -> Option<&Entity> {
+    world
+        .find_by_tag("Player")
+        .into_iter()
+        .find(|entity| entity.active)
+        .or_else(|| world.find_by_name("Remy_Player"))
+        .or_else(|| world.find_by_name("SK_Mannequin_01"))
+}
+
 #[cfg(test)]
 fn preferred_articulated_vehicle_part(
     prefab: &engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
@@ -201,6 +212,7 @@ impl EditorApp {
         (self.mannequin_upper_body_mask, self.mannequin_full_body_mask) = Self::build_mannequin_masks(&skeleton);
         self.mannequin_bone_roles = Self::build_mannequin_bone_roles(&skeleton);
         self.mannequin_skel = skeleton;
+        self.character_debug.rebind_skeleton(&self.mannequin_skel);
         self.action_rpg.socket_bone_globals.clear();
     }
 
@@ -314,10 +326,7 @@ impl EditorApp {
         // Dynamic City-Wide Tile Streaming (works in BOTH Edit Mode & Play Mode as you explore the entire city!)
         if self.city_streamer.enabled {
             let viewer_xz = if self.pie_active {
-                self.ctx
-                    .world
-                    .read()
-                    .find_by_name("Remy_Player")
+                resolve_player_entity(&self.ctx.world.read())
                     .map(|e| [e.transform.position.x, e.transform.position.z])
                     .unwrap_or([self.camera.position.x, self.camera.position.z])
             } else {
@@ -402,13 +411,32 @@ impl EditorApp {
                     let engine_condition = self.action_rpg.active_vehicle_damage.engine_health.clamp(0.0, 1.0);
                     let wheel_condition = self.action_rpg.active_vehicle_damage.average_wheel_health().clamp(0.0, 1.0);
                     let hbrk = self.keys_held.contains(&KeyCode::Space);
+                    let mount_transitioning = self.character_debug.vehicle_ctrl.is_transitioning();
                     let v_input = engine_gameplay::vehicle::VehicleInput {
-                        throttle: gas * (0.25 + 0.75 * engine_condition),
-                        brake: brk,
-                        steer: str_in * (0.55 + 0.45 * wheel_condition),
-                        handbrake: hbrk,
-                        horn: self.keys_held.contains(&KeyCode::KeyH),
+                        throttle: if mount_transitioning { 0.0 } else { gas * (0.25 + 0.75 * engine_condition) },
+                        brake: if mount_transitioning { 1.0 } else { brk },
+                        steer: if mount_transitioning { 0.0 } else { str_in * (0.55 + 0.45 * wheel_condition) },
+                        handbrake: hbrk || mount_transitioning,
+                        horn: !mount_transitioning && self.keys_held.contains(&KeyCode::KeyH),
                     };
+                    // Interruptible vehicle approach / door-opening (§8): pressing Dodge cancels mount cleanly!
+                    if self.character_debug.vehicle_ctrl.is_interruptible()
+                        && (self.keys_held.contains(&KeyCode::ControlLeft)
+                            || self.keys_held.contains(&KeyCode::AltLeft))
+                    {
+                        if let Some(close_door) = self.character_debug.vehicle_ctrl.interrupt() {
+                            let _ = engine_gameplay::vehicle_hierarchy::set_world_vehicle_driver_door_open(
+                                &mut self.ctx.world.write(),
+                                vid,
+                                close_door,
+                            );
+                        }
+                        self.character_debug.last_vehicle_pose_targets = None;
+                        self.physics.end_kinematic_control(vid, Vec3::ZERO);
+                        self.action_rpg.active_vehicle_id = None;
+                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                        driving_active = false;
+                    }
                     if self.action_rpg.edge_trigger(12, v_input.horn) {
                         let horn_patch = engine_audio::MetaSoundPatch::preset_surface_impact(
                             engine_core::material::PhysicalSurfaceType::Metal,
@@ -670,12 +698,6 @@ impl EditorApp {
                         }
                     }
                     self.action_rpg.vehicle_contacted_characters = current_character_contacts;
-                    let driver_seat_local = self
-                        .action_rpg
-                        .active_vehicle_asset
-                        .driver_seat()
-                        .map(|seat| Vec3::from_array(seat.local_pos))
-                        .unwrap_or(Vec3::new(-0.36, 0.62, 0.12));
                     let suspension_compression = engine_gameplay::vehicle::sample_vehicle_suspension_from_physics(
                         &self.action_rpg.active_vehicle_asset,
                         vid,
@@ -746,6 +768,28 @@ impl EditorApp {
                                 sw.transform.rotation = sw_rot;
                             }
                         }
+                    }
+                    // Step Contextual Vehicle Approach -> Door Articulation -> Seat Entry -> Steering Wheel Hand IK & Pedal Foot IK (§8)
+                    let v_pose = self.character_debug.vehicle_ctrl.tick(
+                        next_vpos,
+                        v_rot,
+                        self.action_rpg.active_vehicle_state.steer_angle.clamp(-0.65, 0.65) * 2.35,
+                        v_input.throttle,
+                        (v_input.brake + if hbrk { 1.0 } else { 0.0 }).clamp(0.0, 1.0),
+                        dt,
+                    );
+                    self.character_debug.last_vehicle_pose_targets = Some(v_pose);
+                    self.character_debug.authority_mode =
+                        engine_gameplay::character_locomotion::MotionAuthorityMode::VehicleSeated;
+                    {
+                        let mut w = self.ctx.world.write();
+                        if let Some(open_door) = v_pose.request_door_open {
+                            let _ = engine_gameplay::vehicle_hierarchy::set_world_vehicle_driver_door_open(
+                                &mut w,
+                                vid,
+                                open_door,
+                            );
+                        }
                         let player_id = if self.action_rpg.player_entity_name.is_empty() {
                             w.entities
                                 .values()
@@ -756,9 +800,8 @@ impl EditorApp {
                         };
                         if let Some(pid) = player_id {
                             if let Some(pe) = w.get_mut(pid) {
-                                // Keep the character aligned to the selected vehicle's authored driver anchor.
-                                pe.transform.position = next_vpos + v_rot * driver_seat_local;
-                                pe.transform.rotation = v_rot;
+                                pe.transform.position = v_pose.character_world_pos;
+                                pe.transform.rotation = v_pose.character_world_rot;
                             }
                         }
                     }
@@ -884,6 +927,15 @@ impl EditorApp {
                         ) {
                             Ok(exit_pos) => {
                                 self.physics.end_kinematic_control(vid, Vec3::from_array(self.action_rpg.active_vehicle_state.velocity));
+                                let _ = engine_gameplay::vehicle_hierarchy::set_world_vehicle_driver_door_open(
+                                    &mut self.ctx.world.write(),
+                                    vid,
+                                    false,
+                                );
+                                self.character_debug.vehicle_ctrl.force_reset();
+                                self.character_debug.last_vehicle_pose_targets = None;
+                                self.character_debug.authority_mode =
+                                    engine_gameplay::character_locomotion::MotionAuthorityMode::PhysicsDrivenInPlace;
                                 self.player_ctrl.position = exit_pos;
                                 self.action_rpg.active_vehicle_id = None;
                                 self.action_rpg.active_vehicle_cameras.clear();
@@ -1279,6 +1331,21 @@ impl EditorApp {
                                             ..Default::default()
                                         };
                                         self.action_rpg.active_vehicle_id = Some(target_eid);
+                                        let enter_seat_local = self
+                                            .action_rpg
+                                            .active_vehicle_asset
+                                            .driver_seat()
+                                            .map(|seat| Vec3::from_array(seat.local_pos))
+                                            .unwrap_or(Vec3::new(-0.36, 0.62, 0.12));
+                                        self.character_debug.vehicle_ctrl.begin_enter(
+                                            target_eid,
+                                            vkind,
+                                            enter_seat_local,
+                                            p_pos,
+                                            self.player_ctrl.yaw,
+                                            vpos,
+                                            vrot,
+                                        );
                                         self.action_rpg.vehicle_cam_idx = 0;
                                         self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
                                         self.action_rpg.vehicle_hud.vehicle_name = prompt.entity_name.clone();
@@ -1612,49 +1679,202 @@ impl EditorApp {
             let target_pitch = if aiming_horror { raw_fwd * 0.42 } else { 0.0 };
             self.horror_aim_pitch += (target_pitch - self.horror_aim_pitch) * (dt * 12.0).clamp(0.0, 1.0);
 
-            // Sample true floor height under player (sculpted Terrain, Sponza courtyard, or flat floor)
+            // Sample true floor height under player (sculpted Terrain if present)
+            let has_floor_terrain = self.ctx.world.read().find_by_name("Floor_Terrain").is_some();
             self.player_ctrl.ground_y =
                 self.sample_scene_floor_y(self.player_ctrl.position.x, self.player_ctrl.position.z);
+            let has_rapier_colliders = self.physics.metrics().total_colliders > 0;
+            // Never clamp position.y to 0.0 inside PlayerController::update when Rapier colliders exist (e.g. LiDAR streets with y < 0!)
+            self.player_ctrl.use_flat_ground_clamp = !has_rapier_colliders;
+
+            // Lock-On Multidirectional Strafing (§1): face locked enemy when not sprinting!
+            self.player_ctrl.strafe_lock_yaw = if self.action_rpg.enabled && !input.sprint {
+                self.action_rpg.targeting.locked_target.and_then(|tid| {
+                    let w = self.ctx.world.read();
+                    w.entities
+                        .values()
+                        .find(|e| (e.id.as_u128() as u64) == tid && e.active && !e.tags.contains("Dead"))
+                        .and_then(|e| {
+                            let d = e.transform.position - self.player_ctrl.position;
+                            let flat = Vec3::new(d.x, 0.0, d.z);
+                            (flat.length_squared() > 0.04 && flat.length_squared() < 289.0)
+                                .then(|| flat.x.atan2(flat.z))
+                        })
+                })
+            } else {
+                None
+            };
+
+            let player_entity_id = {
+                let w = self.ctx.world.read();
+                resolve_player_entity(&w).map(|e| e.id)
+            };
+
+            // Crouch (with ceiling clearance check) & Sprint -> Power-Slide (§1)
+            let wants_crouch = player_can_act
+                && !self.horror_weapon_enabled
+                && self.keys_held.contains(&KeyCode::KeyC);
+            if wants_crouch && self.player_ctrl.grounded {
+                if !self.character_debug.crouched
+                    && self.character_debug.slide_timer_s <= 0.0
+                    && self.player_ctrl.velocity_xz.length() > 5.4
+                {
+                    self.character_debug.slide_timer_s = 0.52;
+                    self.character_debug.action_dir_world =
+                        self.player_ctrl.velocity_xz.normalize_or_zero();
+                }
+                self.character_debug.crouched = true;
+            } else if self.character_debug.crouched && self.character_debug.slide_timer_s <= 0.0 {
+                let can_uncrouch = !has_rapier_colliders
+                    || self.physics.has_ceiling_clearance(
+                        self.player_ctrl.position,
+                        self.character_debug.profile.capsule_radius_m,
+                        self.character_debug.profile.standing_height_m,
+                        player_entity_id,
+                    );
+                if can_uncrouch {
+                    self.character_debug.crouched = false;
+                }
+            }
+            if self.character_debug.slide_timer_s > 0.0 {
+                self.character_debug.slide_timer_s =
+                    (self.character_debug.slide_timer_s - dt).max(0.0);
+            }
+            let low_capsule = self.character_debug.crouched
+                || self.character_debug.slide_timer_s > 0.0
+                || (self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05);
+            self.character_debug.current_capsule_height_m = if low_capsule {
+                self.character_debug.profile.crouched_height_m
+            } else {
+                self.character_debug.profile.standing_height_m
+            };
 
             let prev_pos = self.player_ctrl.position;
+            let was_grounded = self.player_ctrl.grounded;
+            let pre_update_vy = self.player_ctrl.velocity_y;
             let trace_jump = std::env::var_os("RED_DRAGON_TRACE_JUMP").is_some()
                 && (input.jump || !self.player_ctrl.grounded);
-            self.player_ctrl.update(input, dt, &mut self.camera);
-            if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
-                // Apply responsive Dodge Roll burst displacement (§8)
-                self.player_ctrl.position += self.action_rpg.combat_ctrl.dodge_dir * (9.5 * dt);
-            }
-            let desired_delta = self.player_ctrl.position - prev_pos;
 
-            if self.physics.metrics().total_colliders > 0 {
-                let res = self.physics.move_character_capsule(
+            // Asymmetric Ballistic Gravity (§3): crisp ascent, athletic apex hang, weighty descent, variable short-hop!
+            if !was_grounded {
+                let prof = &self.character_debug.profile;
+                self.player_ctrl.gravity = if pre_update_vy > prof.apex_velocity_threshold_m_s {
+                    let hop_mult = if !input.jump { prof.short_hop_gravity_mult } else { 1.0 };
+                    -(prof.gravity_up_m_s2 * hop_mult)
+                } else if pre_update_vy.abs() <= prof.apex_velocity_threshold_m_s {
+                    -prof.gravity_apex_m_s2
+                } else {
+                    -prof.gravity_down_m_s2
+                };
+            } else {
+                self.player_ctrl.gravity = -self.character_debug.profile.gravity_up_m_s2;
+            }
+
+            self.player_ctrl.update(input, dt, &mut self.camera);
+            self.player_ctrl.velocity_y = self
+                .player_ctrl
+                .velocity_y
+                .max(-self.character_debug.profile.terminal_fall_speed_m_s);
+
+            if self.character_debug.crouched && self.character_debug.slide_timer_s <= 0.0 && was_grounded {
+                // Scale horizontal displacement smoothly to crouched gait speed
+                let crouch_ratio = (self.character_debug.profile.crouch_speed_m_s
+                    / self.player_ctrl.walk_speed.max(0.5))
+                .clamp(0.35, 0.85);
+                let horiz = (self.player_ctrl.position - prev_pos).with_y(0.0);
+                self.player_ctrl.position.x = prev_pos.x + horiz.x * crouch_ratio;
+                self.player_ctrl.position.z = prev_pos.z + horiz.z * crouch_ratio;
+            }
+            if self.character_debug.slide_timer_s > 0.0 {
+                let slide_u = (self.character_debug.slide_timer_s / 0.52).clamp(0.0, 1.0);
+                let slide_spd = self.character_debug.profile.slide_min_speed_m_s
+                    + (self.character_debug.profile.slide_initial_speed_m_s
+                        - self.character_debug.profile.slide_min_speed_m_s)
+                        * slide_u;
+                self.player_ctrl.position += self.character_debug.action_dir_world * (slide_spd * dt);
+            }
+            if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
+                // Apply responsive Dodge / Roll burst displacement (§1, §7)
+                self.player_ctrl.position += self.action_rpg.combat_ctrl.dodge_dir
+                    * (self.character_debug.profile.dodge_speed_m_s * dt);
+            }
+            let mut desired_delta = self.player_ctrl.position - prev_pos;
+
+            if has_rapier_colliders {
+                let res = self.physics.move_character_capsule_stateful(
                     prev_pos,
                     desired_delta,
-                    0.36,
-                    1.75,
-                    0.42,
-                    46.0,
+                    self.character_debug.profile.capsule_radius_m,
+                    self.character_debug.current_capsule_height_m,
+                    self.character_debug.profile.max_step_height_m,
+                    self.character_debug.profile.max_walkable_slope_deg,
+                    was_grounded,
                     dt,
-                    None,
+                    player_entity_id,
                 );
                 let mut resolved = res.position;
+                if res.hit_ceiling && self.player_ctrl.velocity_y > 0.0 {
+                    self.player_ctrl.velocity_y = 0.0;
+                }
+                // Moving Platform linear + yaw carry (§1)
+                let support_xform = res.support_entity.and_then(|sid| {
+                    self.ctx
+                        .world
+                        .read()
+                        .get(sid)
+                        .map(|e| (e.transform.position, e.transform.rotation))
+                });
+                let (plat_delta, plat_yaw) = crate::character_debug::compute_moving_platform_carry(
+                    &mut self.character_debug.platform_tracker,
+                    if res.grounded { res.support_entity } else { None },
+                    support_xform,
+                    resolved,
+                    dt,
+                );
+                if plat_delta.length_squared() > 1e-8 || plat_yaw.abs() > 1e-6 {
+                    resolved += plat_delta;
+                    self.player_ctrl.yaw += plat_yaw;
+                    desired_delta += plat_delta;
+                }
+
+                self.character_debug.last_ground_normal = res.ground_normal;
+                self.character_debug.last_slope_deg = res.slope_angle_deg;
+                self.character_debug.last_stepped_up_m = res.stepped_up_m;
+                self.character_debug.last_hit_ceiling = res.hit_ceiling;
+                self.character_debug.contact_points.clear();
+                if res.grounded {
+                    self.character_debug
+                        .contact_points
+                        .push((resolved, res.ground_normal));
+                }
+                if res.hit_wall {
+                    self.character_debug
+                        .contact_points
+                        .push((resolved + Vec3::Y * 0.85, res.hit_normal));
+                }
+
                 if trace_jump {
                     eprintln!(
-                        "PIE Jump input={} dt={dt:.4} start={:.4} desired={:.4} actual={:.4} floor={:.4} vy={:.4} supported={} phase={:?}",
-                        input.jump, prev_pos.y, desired_delta.y, res.position.y,
-                        self.player_ctrl.ground_y, self.player_ctrl.velocity_y,
-                        res.grounded, self.player_ctrl.jump_state,
+                        "PIE Jump input={} dt={dt:.4} start={:.4} desired={:.4} actual={:.4} vy={:.4} supported={} slope={:.1}",
+                        input.jump, prev_pos.y, desired_delta.y, resolved.y,
+                        self.player_ctrl.velocity_y, res.grounded, res.slope_angle_deg,
                     );
                 }
-                let floor_contact = resolved.y <= self.player_ctrl.ground_y + 0.002;
-                resolved.y = resolved.y.max(self.player_ctrl.ground_y);
-                self.player_ctrl.apply_collision_result(resolved, res.grounded || floor_contact);
+                let mut is_supported = res.grounded;
+                if has_floor_terrain && resolved.y <= self.player_ctrl.ground_y + 0.002 {
+                    resolved.y = resolved.y.max(self.player_ctrl.ground_y);
+                    is_supported = true;
+                }
+                if !was_grounded && is_supported {
+                    self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
+                }
+                self.player_ctrl.apply_collision_result(resolved, is_supported);
                 let cam_pivot = self.player_ctrl.position + Vec3::Y * 1.48;
                 self.camera.position = self.physics.resolve_camera_spring_arm(
                     cam_pivot,
                     self.camera.position,
                     0.24,
-                    None,
+                    player_entity_id,
                 );
             } else {
                 let col = CharacterCollider::default().resolve_with_ground(
@@ -1662,9 +1882,57 @@ impl EditorApp {
                     &self.cached_obstacles,
                     self.player_ctrl.ground_y,
                 );
+                if !was_grounded && col.grounded {
+                    self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
+                }
+                self.character_debug.last_ground_normal = Vec3::Y;
+                self.character_debug.last_slope_deg = 0.0;
                 self.player_ctrl.apply_collision_result(col.position, col.grounded);
                 self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
             }
+
+            // Update authoritative MovementDomain & 7-Phase Jump lifecycle (§1, §2, §3)
+            self.character_debug.authority_mode = if self.character_debug.ragdoll.state
+                == engine_physics::ragdoll::RagdollState::FullRagdoll
+            {
+                engine_gameplay::character_locomotion::MotionAuthorityMode::RagdollDriven
+            } else {
+                engine_gameplay::character_locomotion::MotionAuthorityMode::PhysicsDrivenInPlace
+            };
+            self.character_debug.domain = if !self.player_ctrl.grounded {
+                engine_gameplay::character_locomotion::MovementDomain::Airborne
+            } else if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
+                engine_gameplay::character_locomotion::MovementDomain::Dodging
+            } else if self.character_debug.slide_timer_s > 0.0 {
+                engine_gameplay::character_locomotion::MovementDomain::Sliding
+            } else if self.character_debug.crouched {
+                engine_gameplay::character_locomotion::MovementDomain::Crouching
+            } else {
+                engine_gameplay::character_locomotion::MovementDomain::Grounded
+            };
+            self.character_debug.jump_phase = match self.player_ctrl.jump_state {
+                engine_gameplay::player_controller::JumpLifecycleState::Grounded => {
+                    engine_gameplay::character_locomotion::JumpPhase7::Grounded
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::JumpStart => {
+                    engine_gameplay::character_locomotion::JumpPhase7::Anticipation
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::Ascending => {
+                    engine_gameplay::character_locomotion::JumpPhase7::Ascending
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::Apex => {
+                    engine_gameplay::character_locomotion::JumpPhase7::Apex
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::Falling => {
+                    engine_gameplay::character_locomotion::JumpPhase7::Descending
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::Landing => {
+                    engine_gameplay::character_locomotion::JumpPhase7::LightLanding
+                }
+                engine_gameplay::player_controller::JumpLifecycleState::HardLanding => {
+                    engine_gameplay::character_locomotion::JumpPhase7::HeavyLanding
+                }
+            };
             // Animation follows resolved horizontal displacement, including collision
             // and dodge movement, rather than the controller's requested speed.
             let resolved_velocity = if dt.is_finite() && dt > 1e-5 {
@@ -1884,16 +2152,6 @@ impl EditorApp {
                 };
                 self.abp.link_anim_class_layers(next_layer, 0.16);
             }
-            let cam_dist = self.camera.position.distance(self.player_ctrl.position);
-            let _ = self.abp.evaluate(
-                &self.mannequin_skel,
-                &self.mannequin_clips,
-                &self.abp_locomotion_data,
-                dt,
-                cam_dist,
-                true,
-                Some(&self.ctx),
-            );
 
             // Resident Evil Remake Locomotion State Machine (supports both Tank & Modern movement!)
             if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 && self.defensive_stab_timer <= 0.0 {
@@ -1922,68 +2180,81 @@ impl EditorApp {
                         (_, "TurnLeft") | (_, "TurnRight") => 0.12,
                         _ => 0.16,
                     };
-                    self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
-                    self.mannequin_sm.blend_elapsed = 0.0;
-                    self.mannequin_sm.blend_duration = blend_dur;
-                    self.mannequin_sm.current_state = desired_state.into();
-                    self.mannequin_sm.current_time = 0.0;
+                    self.mannequin_sm.transition_to(desired_state, blend_dur, 0.0);
                 }
             } else if !self.horror_weapon_enabled {
-                // Standard ThirdPerson / Action RPG locomotion: Death, Jump/Fall & Ground transitions!
+                // Physics-synchronized 7-phase Jump, Apex, Fall, Light/Heavy Landing & Death State Machine (§3, §4)!
                 let is_dead = self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying();
                 let airborne = !self.player_ctrl.grounded;
                 let cur_state = self.mannequin_sm.current_state.clone();
                 if is_dead {
                     if cur_state != "Death" && self.mannequin_sm.state_clips.contains_key("Death") {
-                        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
-                        self.mannequin_sm.blend_elapsed = 0.0;
-                        self.mannequin_sm.blend_duration = 0.10;
-                        self.mannequin_sm.current_state = "Death".into();
-                        self.mannequin_sm.current_time = 0.0;
+                        self.mannequin_sm.transition_to("Death", 0.10, 0.0);
                     }
                 } else if airborne {
-                    // Keep Jump animation within the 0.72s Remy-aligned airborne window so it never
-                    // plays past takeoff/apex into a ground-crouch pose while still in midair!
-                    if cur_state == "Jump" && self.mannequin_sm.current_time > 0.62 {
-                        self.mannequin_sm.current_time = 0.62;
-                    }
-                    let target_air = if self.player_ctrl.velocity_y < -2.2
-                        && (cur_state != "Jump" || self.mannequin_sm.current_time >= 0.42)
-                        && self.mannequin_sm.state_clips.contains_key("Fall")
-                    {
+                    let vy = self.player_ctrl.velocity_y;
+                    let apex_t = self.character_debug.profile.apex_velocity_threshold_m_s;
+                    let target_air = if vy > apex_t {
+                        if cur_state == "JumpStart" && self.mannequin_sm.current_time < 0.08 {
+                            "JumpStart"
+                        } else if self.mannequin_sm.state_clips.contains_key("Jump") {
+                            "Jump"
+                        } else {
+                            cur_state.as_str()
+                        }
+                    } else if vy.abs() <= apex_t && self.mannequin_sm.state_clips.contains_key("JumpApex") {
+                        "JumpApex"
+                    } else if self.mannequin_sm.state_clips.contains_key("Fall") {
                         "Fall"
-                    } else if cur_state != "Fall" && self.mannequin_sm.state_clips.contains_key("Jump") {
-                        "Jump"
                     } else {
                         cur_state.as_str()
                     };
                     if cur_state != target_air {
-                        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
-                        self.mannequin_sm.blend_elapsed = 0.0;
-                        self.mannequin_sm.blend_duration = 0.08;
-                        self.mannequin_sm.current_state = target_air.into();
-                        self.mannequin_sm.current_time = if target_air == "Jump" { 0.08 } else { 0.0 };
+                        self.mannequin_sm.transition_to(target_air, 0.09, 0.0);
                     }
-                } else if cur_state == "Jump" || cur_state == "Fall" || cur_state == "Death" {
-                    let land_target = if speed > 5.8 {
+                } else if matches!(
+                    cur_state.as_str(),
+                    "JumpStart" | "Jump" | "JumpApex" | "Fall" | "Death"
+                ) {
+                    let impact = self.character_debug.last_landing_impact_speed;
+                    let land_target = if speed < 0.8
+                        && impact >= self.character_debug.profile.heavy_landing_min_speed_m_s
+                        && self.mannequin_sm.state_clips.contains_key("LandHeavy")
+                    {
+                        "LandHeavy"
+                    } else if speed < 1.8
+                        && impact >= self.character_debug.profile.light_landing_min_speed_m_s
+                        && self.mannequin_sm.state_clips.contains_key("LandLight")
+                    {
+                        "LandLight"
+                    } else if speed > 5.8 {
                         "Run"
                     } else if speed > 0.25 {
                         "Walk"
                     } else {
                         "Idle"
                     };
-                    self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
-                    self.mannequin_sm.blend_elapsed = 0.0;
-                    self.mannequin_sm.blend_duration = 0.12;
-                    self.mannequin_sm.current_state = land_target.into();
-                    self.mannequin_sm.current_time = 0.0;
+                    self.mannequin_sm.transition_to(land_target, 0.10, 0.0);
+                } else if matches!(cur_state.as_str(), "LandLight" | "LandHeavy") {
+                    let clip_dur = self
+                        .mannequin_clips
+                        .get(&cur_state)
+                        .map(|c| c.duration)
+                        .unwrap_or(0.24);
+                    if speed > 1.2 || self.mannequin_sm.current_time >= clip_dur * 0.88 {
+                        let next_gait = if speed > 5.8 {
+                            "Run"
+                        } else if speed > 0.25 {
+                            "Walk"
+                        } else {
+                            "Idle"
+                        };
+                        self.mannequin_sm.transition_to(next_gait, 0.12, 0.0);
+                    }
                 }
             }
             let mut w = self.ctx.world.write();
-            let player_id = w
-                .find_by_name("Remy_Player")
-                .or_else(|| w.find_by_name("SK_Mannequin_01"))
-                .map(|e| e.id);
+            let player_id = resolve_player_entity(&w).map(|e| e.id);
             if let Some(pid) = player_id {
                 if let Some(e) = w.get_mut(pid) {
                     e.transform.position = self.player_ctrl.position;
@@ -2254,7 +2525,7 @@ impl EditorApp {
 
             // Update all BP_ZombieEnemy instances with reused scratch buffers (zero per-frame Vec reallocations!)
             if self.pie_active && !remake_inv_paused && self.engine_settings.ai_enabled {
-                let player_eid = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                let player_eid = resolve_player_entity(&self.ctx.world.read()).map(|e| e.id);
                 self.zombie_pos_scratch.clear();
                 {
                     let w = self.ctx.world.read();
@@ -2525,6 +2796,26 @@ impl EditorApp {
                                         is_lethal: self.player_hp <= 0.0,
                                     },
                                 );
+                                if self.character_debug.ragdoll_reactions_enabled {
+                                    let hit_vec = (self.player_ctrl.position - attacker_pos)
+                                        .with_y(0.15)
+                                        .normalize_or_zero();
+                                    if self.player_hp <= 0.0 {
+                                        self.character_debug.ragdoll.activate_full_ragdoll(
+                                            engine_physics::ragdoll::RagdollNodeId::Spine,
+                                            hit_vec * 85.0,
+                                            false,
+                                            1.0 / 60.0,
+                                        );
+                                    } else if other != engine_gameplay::advanced_combat::DefenseOutcome::BlockedReduced {
+                                        self.character_debug.ragdoll.activate_partial_limb_impact(
+                                            engine_physics::ragdoll::RagdollNodeId::RightShoulder,
+                                            hit_vec * (dmg * 1.4).clamp(18.0, 60.0),
+                                            0.55,
+                                            1.0 / 60.0,
+                                        );
+                                    }
+                                }
                                 let lbl = match other {
                                     engine_gameplay::advanced_combat::DefenseOutcome::BlockedReduced => format!("-{:.0} PARATO", dmg),
                                     engine_gameplay::advanced_combat::DefenseOutcome::GuardBroken => format!("-{:.0} GUARDIA ROTTA!", dmg),
@@ -2606,13 +2897,14 @@ impl EditorApp {
                 }
                 let kb_disp = self.action_rpg.protagonist_hit_reaction.tick(dt);
                 if kb_disp.length_squared() > 1e-6 && self.physics.metrics().total_colliders > 0 {
-                    let res = self.physics.move_character_capsule(
+                    let res = self.physics.move_character_capsule_stateful(
                         self.player_ctrl.position,
                         kb_disp,
-                        0.36,
-                        1.75,
-                        0.42,
-                        46.0,
+                        self.character_debug.profile.capsule_radius_m,
+                        self.character_debug.current_capsule_height_m,
+                        self.character_debug.profile.max_step_height_m,
+                        self.character_debug.profile.max_walkable_slope_deg,
+                        self.player_ctrl.grounded,
                         dt,
                         None,
                     );
@@ -2620,28 +2912,76 @@ impl EditorApp {
                 }
             }
 
-            // Live Multi-Core Skeletal Skinning for Remy (Zero-Stall In-Place Vulkan Upload!)
-            let sm_poses = self
-                .mannequin_sm
-                .update(dt, &self.mannequin_clips, &self.mannequin_skel, Some(&self.ctx));
-            let use_locomotion_blendspace = self.use_blendspace
-                && self.player_ctrl.grounded
-                && self.action_rpg.active_vehicle_id.is_none()
-                && !(self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying())
-                && matches!(self.mannequin_sm.current_state.as_str(), "Idle" | "Walk" | "Run");
-            let mut poses = if use_locomotion_blendspace {
-                self.mannequin_blendspace.evaluate(
-                    self.mannequin_speed,
-                    self.mannequin_sm.current_time,
-                    &self.mannequin_clips,
-                    &self.mannequin_skel,
-                )
-            } else {
-                sm_poses
+            // ─── Authoritative UnifiedAnimGraph + Foot IK + Two-Handed Grip IK + Vehicle IK + Ragdoll (§4–§10) ───
+            let (actor_pos, actor_rot) = {
+                let w = self.ctx.world.read();
+                resolve_player_entity(&w)
+                    .map(|e| (e.transform.position, e.transform.rotation))
+                    .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation()))
             };
-            let gameplay_pose_locked = self.action_rpg.enabled
-                && (self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
-                    || self.action_rpg.active_vehicle_id.is_some());
+            let local_vel_3 = actor_rot.inverse() * self.player_ctrl.velocity_xz;
+            self.character_debug.anim_graph.use_2d_locomotion_blend = self.use_blendspace
+                && !self.horror_weapon_enabled
+                && self.action_rpg.active_vehicle_id.is_none();
+
+            let (mut poses, rm_delta) = if self.character_debug.preview_active {
+                if let Some(pclip) = self.mannequin_clips.get(&self.character_debug.preview_clip_name) {
+                    self.character_debug.preview_time_s =
+                        (self.character_debug.preview_time_s + dt * self.character_debug.preview_speed)
+                            % pclip.duration.max(0.05);
+                    let mut p = Vec::with_capacity(self.mannequin_skel.bones.len());
+                    pclip.sample_pose_into(self.character_debug.preview_time_s, &self.mannequin_skel, &mut p);
+                    (p, engine_animation::root_motion::RootMotionDelta::default())
+                } else {
+                    self.character_debug.anim_graph.evaluate(
+                        &mut self.mannequin_sm,
+                        &self.mannequin_skel,
+                        &self.mannequin_clips,
+                        [local_vel_3.x, local_vel_3.z],
+                        self.player_ctrl.grounded,
+                        self.player_rig_scale,
+                        actor_rot,
+                        engine_animation::lod_scheduler::AnimLodTier::Lod0Full60Hz,
+                        dt,
+                        Some(&self.ctx),
+                    )
+                }
+            } else {
+                self.character_debug.anim_graph.evaluate(
+                    &mut self.mannequin_sm,
+                    &self.mannequin_skel,
+                    &self.mannequin_clips,
+                    [local_vel_3.x, local_vel_3.z],
+                    self.player_ctrl.grounded,
+                    self.player_rig_scale,
+                    actor_rot,
+                    engine_animation::lod_scheduler::AnimLodTier::Lod0Full60Hz,
+                    dt,
+                    Some(&self.ctx),
+                )
+            };
+            self.character_debug.last_root_motion_delta = rm_delta.world_translation;
+
+            let is_dead_or_dying =
+                self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying();
+            let in_vehicle = self.action_rpg.enabled && self.action_rpg.active_vehicle_id.is_some();
+            let gameplay_pose_locked = is_dead_or_dying || in_vehicle;
+
+            // Check if currently carrying a Two-Handed weapon (e.g. Explorer Electric Guitar / Heavy Bat)
+            let equipped_socket_spec = self
+                .action_rpg
+                .equipped_item_def_id
+                .as_ref()
+                .and_then(|id| self.action_rpg.item_defs.get(id))
+                .and_then(|d| d.socket_attachment.clone());
+            let holding_two_handed_drawn = self.action_rpg.enabled
+                && !gameplay_pose_locked
+                && self.action_rpg.combat_ctrl.weapon_drawn_in_hand
+                && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some()
+                && equipped_socket_spec.as_ref().is_some_and(|s| {
+                    s.grip_mode == engine_gameplay::equipment_attach::EquipmentGripMode::TwoHanded
+                });
+
             if let Some(layer_clip) = self.upper_body_layer.as_deref().filter(|_| !gameplay_pose_locked) {
                 let ov = sample_clip_normalized(
                     self.mannequin_clips.get(layer_clip),
@@ -2680,7 +3020,6 @@ impl EditorApp {
                     self.mannequin_clips.get(clip).map(|clip| (clip, t, w, legs))
                 }) {
                     let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
-                    // Foot attacks need their leg bones even while moving.
                     let mask = if self.mannequin_speed > 0.35 && !uses_legs {
                         &self.mannequin_upper_body_mask
                     } else {
@@ -2688,30 +3027,58 @@ impl EditorApp {
                     };
                     poses = blend_layered_pose(&poses, &ov, mask, weight);
                 }
+            } else if holding_two_handed_drawn {
+                // Blend natural two-handed instrument/weapon carry posture on upper body before Off-Hand IK!
+                if let Some(gclip) = self.mannequin_clips.get("GuitarCarryIdle") {
+                    let t_norm = (self.mannequin_sm.current_time / gclip.duration.max(0.1)).fract();
+                    let ov = sample_clip_normalized(Some(gclip), t_norm, &self.mannequin_skel);
+                    let carry_w = if self.mannequin_speed > 4.5 { 0.55 } else { 0.78 };
+                    poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, carry_w);
+                }
             }
-            if self.action_rpg.enabled && self.action_rpg.active_vehicle_id.is_some() {
-                // Zero-alloc procedural seated driving pose using cached BoneRole table
+
+            self.character_debug.left_hand_ik_target = None;
+            self.character_debug.right_hand_ik_target = None;
+            self.character_debug.primary_socket_pose = None;
+            self.character_debug.held_collider_world = None;
+
+            // Contextual Vehicle Seated Pose + Steering Wheel Hand IK + Pedal Foot IK (§8)
+            if in_vehicle {
                 let steer = self.action_rpg.active_vehicle_state.steer_angle.clamp(-0.65, 0.65);
-                let hide_head_cockpit = self.action_rpg.active_vehicle_camera()
+                let seat_w = self
+                    .character_debug
+                    .last_vehicle_pose_targets
+                    .map(|vt| vt.seated_blend_01)
+                    .unwrap_or(1.0);
+                let hide_head_cockpit = self
+                    .action_rpg
+                    .active_vehicle_camera()
                     .is_some_and(|camera| camera.interior_view);
                 for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
-                    let Some(p) = poses.get_mut(bi) else { continue; };
+                    let Some(p) = poses.get_mut(bi) else { continue };
                     match role {
-                        BoneRole::Hips => p.translation.y *= 0.72,
+                        BoneRole::Hips => p.translation.y *= 1.0 - 0.28 * seat_w,
                         BoneRole::LeftUpLeg | BoneRole::RightUpLeg => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(-1.35)).normalize();
+                            p.rotation = p
+                                .rotation
+                                .slerp((p.rotation * Quat::from_rotation_x(-1.35)).normalize(), seat_w);
                         }
                         BoneRole::LeftLeg | BoneRole::RightLeg => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(1.32)).normalize();
+                            p.rotation = p
+                                .rotation
+                                .slerp((p.rotation * Quat::from_rotation_x(1.32)).normalize(), seat_w);
                         }
                         BoneRole::LeftArm => {
-                            p.rotation = (p.rotation * Quat::from_euler(glam::EulerRot::XYZ, -0.95 + steer * 0.35, 0.25, -0.18)).normalize();
+                            let r = (p.rotation
+                                * Quat::from_euler(glam::EulerRot::XYZ, -0.82 + steer * 0.30, 0.22, -0.15))
+                            .normalize();
+                            p.rotation = p.rotation.slerp(r, seat_w);
                         }
                         BoneRole::RightArm => {
-                            p.rotation = (p.rotation * Quat::from_euler(glam::EulerRot::XYZ, -0.95 - steer * 0.35, -0.25, 0.18)).normalize();
-                        }
-                        BoneRole::LeftForeArm | BoneRole::RightForeArm => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(-0.35)).normalize();
+                            let r = (p.rotation
+                                * Quat::from_euler(glam::EulerRot::XYZ, -0.82 - steer * 0.30, -0.22, 0.15))
+                            .normalize();
+                            p.rotation = p.rotation.slerp(r, seat_w);
                         }
                         BoneRole::Head | BoneRole::Neck if hide_head_cockpit => {
                             p.scale = Vec3::ZERO;
@@ -2719,30 +3086,129 @@ impl EditorApp {
                         _ => {}
                     }
                 }
-            } else if self.action_rpg.enabled
-                && !gameplay_pose_locked
+                if let Some(vt) = self.character_debug.last_vehicle_pose_targets {
+                    if self.character_debug.hand_ik_enabled {
+                        if let Some((lh_pos, lh_rot, lh_w)) = vt.left_hand_ik {
+                            let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                &self.mannequin_skel,
+                                &mut poses,
+                                actor_pos,
+                                actor_rot,
+                                self.player_rig_scale,
+                                true,
+                                lh_pos,
+                                Some(lh_rot),
+                                Vec3::new(-0.34, -0.22, -0.20),
+                                lh_w,
+                            );
+                            self.character_debug.left_hand_ik_target = Some(lh_pos);
+                        }
+                        if let Some((rh_pos, rh_rot, rh_w)) = vt.right_hand_ik {
+                            let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                &self.mannequin_skel,
+                                &mut poses,
+                                actor_pos,
+                                actor_rot,
+                                self.player_rig_scale,
+                                false,
+                                rh_pos,
+                                Some(rh_rot),
+                                Vec3::new(0.34, -0.22, -0.20),
+                                rh_w,
+                            );
+                            self.character_debug.right_hand_ik_target = Some(rh_pos);
+                        }
+                    }
+                    if let Some((lf_p, _)) = vt.left_foot_ik {
+                        self.character_debug.left_foot_target = Some((lf_p, true));
+                    }
+                    if let Some((rf_p, _)) = vt.right_foot_ik {
+                        self.character_debug.right_foot_target = Some((rf_p, true));
+                    }
+                }
+            } else if !gameplay_pose_locked
                 && self.player_ctrl.grounded
-                && self.keys_held.contains(&KeyCode::KeyC)
+                && (self.character_debug.crouched || self.character_debug.slide_timer_s > 0.0)
             {
-                // Zero-alloc procedural crouch pose ([C]); Ctrl is reserved for dodge.
+                // Procedural crouch / power-slide pose ([C])
+                let slide_lean = if self.character_debug.slide_timer_s > 0.0 { -0.28 } else { 0.20 };
                 for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
-                    let Some(p) = poses.get_mut(bi) else { continue; };
+                    let Some(p) = poses.get_mut(bi) else { continue };
                     match role {
-                        BoneRole::Hips => p.translation.y *= 0.78,
+                        BoneRole::Hips => p.translation.y *= 0.76,
                         BoneRole::LeftUpLeg | BoneRole::RightUpLeg => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(-0.62)).normalize();
+                            p.rotation = (p.rotation * Quat::from_rotation_x(-0.65)).normalize();
                         }
                         BoneRole::LeftLeg | BoneRole::RightLeg => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(1.08)).normalize();
+                            p.rotation = (p.rotation * Quat::from_rotation_x(1.12)).normalize();
                         }
                         BoneRole::Spine => {
-                            p.rotation = (p.rotation * Quat::from_rotation_x(0.20)).normalize();
+                            p.rotation = (p.rotation * Quat::from_rotation_x(slide_lean)).normalize();
                         }
                         _ => {}
                     }
                 }
             }
-            if self.action_rpg.enabled && !gameplay_pose_locked {
+
+            // Ground-Adaptive Foot IK + Pelvis Lowering + Slope Ankle Alignment + Stance Anti-Slide Lock (§5)
+            if self.character_debug.foot_ik_enabled
+                && !gameplay_pose_locked
+                && !self.character_debug.preview_active
+                && !self.character_debug.foot_ik.legs.is_empty()
+            {
+                let actor_world = glam::Mat4::from_scale_rotation_translation(
+                    Vec3::splat(self.player_rig_scale),
+                    actor_rot,
+                    actor_pos,
+                );
+                let pre_foot_mats = engine_animation::procedural_ik::compute_world_bone_matrices(
+                    &self.mannequin_skel,
+                    &poses,
+                    actor_world,
+                );
+                let has_colliders = self.physics.metrics().total_colliders > 0;
+                let mut contacts = Vec::with_capacity(self.character_debug.foot_ik.legs.len());
+                for leg in &self.character_debug.foot_ik.legs {
+                    let foot_w = pre_foot_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+                    let probe_origin = Vec3::new(foot_w.x, actor_pos.y + 0.65, foot_w.z);
+                    let (gy, gn) = if has_colliders {
+                        self.physics
+                            .probe_ground_surface(probe_origin, 0.06, 1.25, None)
+                            .map(|hit| (hit.point.y, hit.normal))
+                            .unwrap_or((actor_pos.y, self.character_debug.last_ground_normal))
+                    } else {
+                        (actor_pos.y, Vec3::Y)
+                    };
+                    let stance = self.player_ctrl.grounded
+                        && (self.mannequin_speed < 0.25 || (foot_w.y - gy).abs() < 0.13);
+                    contacts.push(engine_animation::procedural_ik::FootGroundContact {
+                        ground_y: gy,
+                        ground_normal: gn,
+                        stance_phase: stance,
+                    });
+                }
+                let foot_ik_w = if self.player_ctrl.grounded
+                    && self.action_rpg.combat_ctrl.active_node_id.is_none()
+                {
+                    0.92
+                } else {
+                    0.0
+                };
+                self.character_debug.foot_ik.solve_onto_poses(
+                    &self.mannequin_skel,
+                    &mut poses,
+                    actor_pos,
+                    actor_rot,
+                    self.player_rig_scale,
+                    self.player_ctrl.grounded,
+                    &contacts,
+                    foot_ik_w,
+                    dt,
+                );
+            }
+
+            // Directional Hit Recoil & Articulated Ragdoll / Pose-Matched Get-Up (§7)
+            if self.action_rpg.enabled && !in_vehicle {
                 let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
                 if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
                     for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
@@ -2754,6 +3220,106 @@ impl EditorApp {
                     }
                 }
             }
+            if self.character_debug.ragdoll.state != engine_physics::ragdoll::RagdollState::Inactive {
+                let prev_rag_state = self.character_debug.ragdoll.state;
+                let anim_targets = crate::character_debug::CharacterDebugState::extract_ragdoll_targets_from_pose(
+                    &self.mannequin_skel,
+                    &poses,
+                    actor_pos,
+                    actor_rot,
+                    self.player_rig_scale,
+                );
+                let sim_nodes = self.character_debug.ragdoll.step(
+                    &anim_targets,
+                    actor_pos.y,
+                    Some(&mut self.physics),
+                    None,
+                    dt,
+                );
+                // Trigger pose-matched GetUpSupine / GetUpProne clip when ragdoll begins auto-recovery!
+                if prev_rag_state == engine_physics::ragdoll::RagdollState::FullRagdoll {
+                    match self.character_debug.ragdoll.state {
+                        engine_physics::ragdoll::RagdollState::RecoveringSupine => {
+                            self.player_ctrl.position = self.character_debug.ragdoll.recovery_root_pos;
+                            self.player_ctrl.yaw = self.character_debug.ragdoll.recovery_root_yaw;
+                            self.mannequin_sm.transition_to("GetUpSupine", 0.12, 0.0);
+                        }
+                        engine_physics::ragdoll::RagdollState::RecoveringProne => {
+                            self.player_ctrl.position = self.character_debug.ragdoll.recovery_root_pos;
+                            self.player_ctrl.yaw = self.character_debug.ragdoll.recovery_root_yaw;
+                            self.mannequin_sm.transition_to("GetUpProne", 0.12, 0.0);
+                        }
+                        _ => {}
+                    }
+                }
+                let blend = self.character_debug.ragdoll.global_blend;
+                if blend > 0.02 {
+                    if self.character_debug.hand_ik_enabled {
+                        let _ = engine_animation::procedural_ik::apply_hand_ik(
+                            &self.mannequin_skel,
+                            &mut poses,
+                            actor_pos,
+                            actor_rot,
+                            self.player_rig_scale,
+                            true,
+                            sim_nodes[engine_physics::ragdoll::RagdollNodeId::LeftHand as usize],
+                            None,
+                            Vec3::new(-0.35, -0.15, -0.25),
+                            blend * 0.85,
+                        );
+                        let _ = engine_animation::procedural_ik::apply_hand_ik(
+                            &self.mannequin_skel,
+                            &mut poses,
+                            actor_pos,
+                            actor_rot,
+                            self.player_rig_scale,
+                            false,
+                            sim_nodes[engine_physics::ragdoll::RagdollNodeId::RightHand as usize],
+                            None,
+                            Vec3::new(0.35, -0.15, -0.25),
+                            blend * 0.85,
+                        );
+                    }
+                }
+            }
+
+            // Head / Spine Look-At & Aim Offset toward locked enemy or nearby interactable (§5)
+            if self.character_debug.aim_look_at_enabled && !gameplay_pose_locked && !self.horror_weapon_enabled {
+                let look_target = self
+                    .action_rpg
+                    .targeting
+                    .locked_target
+                    .and_then(|tid| {
+                        self.ctx
+                            .world
+                            .read()
+                            .entities
+                            .values()
+                            .find(|e| (e.id.as_u128() as u64) == tid)
+                            .map(|e| e.transform.position + Vec3::Y * 1.45)
+                    })
+                    .or_else(|| {
+                        self.action_rpg
+                            .active_prompt
+                            .as_ref()
+                            .map(|pr| Vec3::from_array(pr.world_pos))
+                    });
+                if let Some(lt) = look_target {
+                    if lt.distance(actor_pos) < 15.0 {
+                        engine_animation::procedural_ik::apply_aim_offset_and_look_at(
+                            &self.mannequin_skel,
+                            &mut poses,
+                            actor_pos,
+                            actor_rot,
+                            self.player_rig_scale,
+                            0.0,
+                            0.0,
+                            Some(lt),
+                            0.55,
+                        );
+                    }
+                }
+            }
             if self.horror_weapon_enabled && self.horror_aim_pitch.abs() > 1e-4 {
                 crate::app::survival_horror_anims::apply_aim_pitch_to_poses(
                     &self.mannequin_skel,
@@ -2761,9 +3327,96 @@ impl EditorApp {
                     self.horror_aim_pitch,
                 );
             }
+
+            // Same-Frame Skeletal Socket Attachment + Two-Handed Off-Hand Guitar Neck IK + Wall Deflection (§6)!
+            if self.action_rpg.enabled && !in_vehicle {
+                if let (Some(gid), Some(spec)) =
+                    (self.action_rpg.equipped_item_entity_id, equipped_socket_spec.as_ref())
+                {
+                    if self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
+                        let desired_stance = if let Some(ref manual) =
+                            self.character_debug.manual_stance_override
+                        {
+                            manual.clone()
+                        } else if !self.action_rpg.combat_ctrl.weapon_drawn_in_hand {
+                            engine_gameplay::equipment_attach::EquipmentStance::Holstered
+                        } else if self.action_rpg.cinematic.active
+                            && self.action_rpg.cinematic_pose_clip.to_lowercase().contains("playing")
+                        {
+                            engine_gameplay::equipment_attach::EquipmentStance::Alternate("Playing".into())
+                        } else if self.action_rpg.combat_ctrl.active_node_id.is_some()
+                            || self.action_rpg.melee.is_swinging()
+                        {
+                            engine_gameplay::equipment_attach::EquipmentStance::ActiveUse
+                        } else if self.action_rpg.targeting.locked_target.is_some() {
+                            engine_gameplay::equipment_attach::EquipmentStance::CombatReady
+                        } else {
+                            engine_gameplay::equipment_attach::EquipmentStance::RestCarry
+                        };
+                        self.character_debug
+                            .attach_ctrl
+                            .set_stance(desired_stance, spec.transition_duration_s);
+
+                        let pre_hand_globals =
+                            self.mannequin_skel.compute_global_bone_matrices(&poses);
+                        let skel_ref = &self.mannequin_skel;
+                        let eval_attach = self.character_debug.attach_ctrl.evaluate(
+                            spec,
+                            actor_pos,
+                            actor_rot,
+                            self.player_rig_scale,
+                            |bname| {
+                                skel_ref
+                                    .find_socket_bone(bname)
+                                    .and_then(|i| pre_hand_globals.get(i).copied())
+                            },
+                            Some(&mut self.physics),
+                            Some(gid),
+                            dt,
+                        );
+                        self.action_rpg.melee.current_weapon_pos = eval_attach.world_pos;
+                        self.action_rpg.melee.current_weapon_rot = eval_attach.world_rot;
+                        self.action_rpg.melee.initialized_weapon_pose = true;
+                        self.character_debug.primary_socket_pose =
+                            Some((eval_attach.world_pos, eval_attach.world_rot));
+                        self.character_debug.held_collider_world = Some((
+                            eval_attach.collision_base_world,
+                            eval_attach.collision_tip_world,
+                            eval_attach.collision_radius_m,
+                            eval_attach.wall_deflection_01,
+                        ));
+                        if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                            ge.transform.position = eval_attach.world_pos;
+                            ge.transform.rotation = eval_attach.world_rot;
+                            ge.active = true;
+                        }
+                        if self.character_debug.hand_ik_enabled {
+                            if let Some((grip_pos, grip_rot, local_pole, ik_w)) =
+                                eval_attach.off_hand_world_target
+                            {
+                                let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                    &self.mannequin_skel,
+                                    &mut poses,
+                                    actor_pos,
+                                    actor_rot,
+                                    self.player_rig_scale,
+                                    true,
+                                    grip_pos,
+                                    Some(grip_rot),
+                                    local_pole,
+                                    ik_w,
+                                );
+                                self.character_debug.left_hand_ik_target = Some(grip_pos);
+                            }
+                        }
+                    }
+                }
+            }
+
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
-                self.action_rpg.socket_bone_globals = self.mannequin_skel.compute_global_bone_matrices(&poses);
+                self.action_rpg.socket_bone_globals =
+                    self.mannequin_skel.compute_global_bone_matrices(&poses);
             }
             let mut min_skinned_y = f32::INFINITY;
             if let Some(r) = self.renderer.as_mut() {
@@ -2779,28 +3432,33 @@ impl EditorApp {
                     r.update_mesh_vertices_in_place(mesh_key, &verts);
                 }
             }
-            // Ground-contact foot alignment: keep Remy's shoes planted firmly on the floor when grounded
-            // (eliminates any animation float or curved-sole air gap across Idle, Walk, and FastRun!)
-            let foot_alignment = if self.player_ctrl.grounded
-                && matches!(self.mannequin_sm.current_state.as_str(), "Idle" | "Walk" | "Run" | "WalkBack")
+            // Damped ground-contact sole alignment (smoothly fades to 0 in air so takeoff/landing NEVER snaps 8cm!)
+            let target_foot_align = if self.player_ctrl.grounded
+                && matches!(
+                    self.mannequin_sm.current_state.as_str(),
+                    "Idle" | "Walk" | "Run" | "WalkBack" | "LandLight" | "LandHeavy"
+                )
                 && self.action_rpg.combat_ctrl.active_node_id.is_none()
-                && self.action_rpg.active_vehicle_id.is_none()
+                && !in_vehicle
                 && min_skinned_y.is_finite()
             {
                 -min_skinned_y.clamp(-0.08, 0.08)
             } else {
                 0.0
             };
+            self.character_debug.smoothed_foot_align_y += (target_foot_align
+                - self.character_debug.smoothed_foot_align_y)
+                * (dt * 18.0).clamp(0.0, 1.0);
+            let foot_alignment = self.character_debug.smoothed_foot_align_y;
             {
                 let hide_player_cockpit = self.pie_active
-                    && self.action_rpg.enabled
-                    && self.action_rpg.active_vehicle_id.is_some()
+                    && in_vehicle
                     && self
                         .action_rpg
                         .active_vehicle_camera()
                         .is_some_and(|cam| cam.interior_view);
                 let mut world = self.ctx.world.write();
-                if let Some(root_id) = world.find_by_name("Remy_Player").map(|e| e.id) {
+                if let Some(root_id) = resolve_player_entity(&world).map(|e| e.id) {
                     for part in world.entities.values_mut().filter(|entity| {
                         entity.parent == Some(root_id)
                             && (entity.tags.contains("CharacterVisual") || entity.tags.contains("PlayerPart"))
@@ -2810,6 +3468,25 @@ impl EditorApp {
                     }
                 }
             }
+
+            // Capture 3D Debug Geometry & Crowd Animation LOD Telemetry (§9, §10)
+            self.character_debug.crowd_total_npcs = self.zombie_enemies.len();
+            self.character_debug.crowd_lod_counts = [0; 4];
+            self.character_debug.crowd_evaluated_this_frame = 0;
+            for z in &self.zombie_enemies {
+                self.character_debug.crowd_lod_counts[z.anim_lod_cache.tier as usize] += 1;
+                if z.anim_lod_cache.evaluated_this_frame {
+                    self.character_debug.crowd_evaluated_this_frame += 1;
+                }
+            }
+            self.character_debug.capture_3d_debug_snapshot(
+                &self.mannequin_skel,
+                &poses,
+                actor_pos,
+                actor_rot,
+                self.player_rig_scale,
+                dt,
+            );
 
             // Update 3D Pistol (`Remy_Pistol`) attached to Remy's `RightHand` bone socket + exact barrel muzzle tip
             if self.horror_weapon_enabled {
@@ -3085,8 +3762,7 @@ impl EditorApp {
             .position(|b| b.name.to_lowercase().contains("righthandmiddle1"));
         let global_bones = self.mannequin_skel.compute_global_bone_matrices(poses);
         let mut w = self.ctx.world.write();
-        let Some((player_tf, player_active)) = w
-            .find_by_name("Remy_Player")
+        let Some((player_tf, player_active)) = resolve_player_entity(&w)
             .map(|e| (e.transform, e.active))
         else {
             return;
@@ -3277,7 +3953,7 @@ impl EditorApp {
 
         let (player_pos, mut player_rot, player_scale) = {
             let w = self.ctx.world.read();
-            w.find_by_name("Remy_Player")
+            resolve_player_entity(&w)
                 .map(|e| (e.transform.position, e.transform.rotation, e.transform.scale.x))
                 .unwrap_or((self.player_ctrl.position, Quat::IDENTITY, self.player_rig_scale))
         };

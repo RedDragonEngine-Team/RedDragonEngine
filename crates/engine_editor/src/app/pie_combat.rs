@@ -286,16 +286,25 @@ impl EditorApp {
         self.set_player_visible_in_world(show_third_person_body);
 
         if let Some((mut pos, rot)) = start_tf {
-            let floor_y = self.sample_scene_floor_y(pos.x, pos.z);
-            if (pos.y - floor_y).abs() < 0.35 {
+            let floor_y = if self.physics.metrics().total_colliders > 0 {
+                self.physics
+                    .probe_ground_surface(Vec3::new(pos.x, pos.y + 0.9, pos.z), 0.12, 2.2, None)
+                    .map(|hit| hit.point.y)
+                    .unwrap_or(pos.y)
+            } else {
+                self.sample_scene_floor_y(pos.x, pos.z)
+            };
+            if (pos.y - floor_y).abs() < 0.45 {
                 pos.y = floor_y;
             }
             let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
             self.player_ctrl.ground_y = floor_y;
             self.player_ctrl.position = pos;
             self.player_ctrl.velocity_y = 0.0;
-            self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.02;
+            self.player_ctrl.velocity_xz = Vec3::ZERO;
+            self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.05;
             self.player_ctrl.yaw = yaw;
+            self.character_debug.reset_runtime_for_pie(pos);
             if self.player_ctrl.scheme == engine_gameplay::player_controller::ControlScheme::FirstPerson {
                 self.player_ctrl.cam_yaw = yaw;
                 self.player_ctrl.cam_pitch = 0.0;

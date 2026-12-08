@@ -13,6 +13,9 @@
 //!   `transfer_item_atomic`, stack split/merge, durability wear, pickup/drop, and `EquipmentComponent`.
 
 use crate::advanced_combat::{compute_bone_socket_transform, MeleeWeaponAsset};
+use crate::equipment_attach::{
+    AttachmentPoseSpec, EquipmentGripMode, HeldObjectColliderSpec, SecondaryHandGripSpec,
+};
 use crate::foundation::{
     ConditionContext, ConditionExpr, GameplayTagContainer, GameplayTagRegistry, Modifier,
 };
@@ -50,7 +53,7 @@ impl Default for ItemCapabilityFlags {
     }
 }
 
-/// Skeletal bone/socket attachment & 3D visual representation for equipped/holstered items (`§5`).
+/// Skeletal bone/socket attachment & 3D visual representation for equipped/holstered items (`§5`, `§6`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SocketAttachmentSpec {
     #[serde(default)]
@@ -61,6 +64,8 @@ pub struct SocketAttachmentSpec {
     pub material_name: Option<String>,
     #[serde(default = "default_unit_scale")]
     pub world_scale: [f32; 3],
+    #[serde(default)]
+    pub grip_mode: EquipmentGripMode,
     #[serde(default = "default_right_hand")]
     pub drawn_socket_bone: String,
     #[serde(default)]
@@ -73,6 +78,22 @@ pub struct SocketAttachmentSpec {
     pub holstered_local_offset: [f32; 3],
     #[serde(default)]
     pub holstered_local_euler_rad: [f32; 3],
+    /// Secondary off-hand IK grip point in item local space (e.g. guitar neck, rifle foregrip, greatsword hilt).
+    #[serde(default)]
+    pub off_hand_grip: Option<SecondaryHandGripSpec>,
+    /// Named alternate attachment stances (`"Rest"`, `"CombatReady"`, `"Playing"`, `"Aiming"`, `"HolsteredHip"`, etc.).
+    #[serde(default)]
+    pub alternate_poses: BTreeMap<String, AttachmentPoseSpec>,
+    /// Transition duration (`s`) when switching between Holstered, Rest, CombatReady, and ActiveUse.
+    #[serde(default = "default_attach_transition_s")]
+    pub transition_duration_s: f32,
+    /// Optional physical collision & swept-contact capsule for the held item.
+    #[serde(default)]
+    pub held_collision: Option<HeldObjectColliderSpec>,
+}
+
+fn default_attach_transition_s() -> f32 {
+    0.16
 }
 
 fn default_unit_scale() -> [f32; 3] {
@@ -90,12 +111,17 @@ impl Default for SocketAttachmentSpec {
             mesh_key: None,
             material_name: None,
             world_scale: [1.0, 1.0, 1.0],
+            grip_mode: EquipmentGripMode::OneHanded,
             drawn_socket_bone: "RightHand".into(),
             drawn_local_offset: [0.0, 0.0, 0.0],
             drawn_local_euler_rad: [0.0, 0.0, 0.0],
             holstered_socket_bone: Some("Spine2".into()),
             holstered_local_offset: [0.0, 0.12, -0.18],
             holstered_local_euler_rad: [0.0, 0.0, 0.65],
+            off_hand_grip: None,
+            alternate_poses: BTreeMap::new(),
+            transition_duration_s: 0.16,
+            held_collision: None,
         }
     }
 }

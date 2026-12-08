@@ -9,11 +9,13 @@ mod bench_camera;
 mod bench_collision;
 mod bench_env;
 mod bench_gameplay;
+mod bench_locomotion;
 mod bench_physics;
 mod bench_ui;
 mod bench_vfx;
 mod project_scaffold;
 mod validate_gameplay;
+mod validate_locomotion;
 mod validate_projects;
 
 use clap::{Parser, Subcommand};
@@ -268,6 +270,16 @@ enum Commands {
     },
     /// Run full Universal Gameplay Framework validation across user projects (all 11 §10 scenarios) + independent SciFiTacticalArena showcase.
     ValidateGameplay {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Release Character Controller, Locomotion, Compression, 4-Tier Crowd LOD/URO, IK & Ragdoll benchmark suite (§10).
+    BenchLocomotion {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run full Advanced Character Controller & Locomotion validation across 4 skeletons/profiles, Two-Handed Grip IK, Vehicle Wheel IK & Ragdoll (§11).
+    ValidateLocomotion {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -717,6 +729,12 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidateGameplay { out } => {
             validate_gameplay::run_gameplay_validation(out.as_deref())?;
+        }
+        Commands::BenchLocomotion { out } => {
+            bench_locomotion::run_locomotion_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidateLocomotion { out } => {
+            validate_locomotion::run_locomotion_validation(out.as_deref())?;
         }
     }
     Ok(())

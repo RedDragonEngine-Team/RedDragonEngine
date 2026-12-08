@@ -1,0 +1,989 @@
+//! Visual 3D Character Controller, Locomotion, IK, Ragdoll & Animation Runtime Debugger (`character_debug.rs`) — Mandate §9.
+//!
+//! Bridges all Advanced Character Controller & Locomotion subsystems into the Editor & PIE runtime
+//! and provides real-time 3D viewport overlays + interactive profile/stance/clip/ragdoll tooling:
+//! - Live 3D Skeleton & Joints (highlighting IK chains in gold/cyan)
+//! - Live 3D Socket Triads, Two-Handed Off-Hand IK target diamonds & Swept Held-Object Colliders
+//! - Live 3D Character Capsule (standing / crouched), Grounded Contact Ring & Slope Normal Arrow
+//! - Live 3D Velocity Vector, Root Motion Vector, Predicted Braking Stop Marker & 90-point Trajectory Trail
+//! - Live 3D Foot IK Ground Targets, Stance Lock Markers, Pelvis Lowering Offset & Knee/Elbow Poles
+//! - Live 3D Articulated Ragdoll Particles & XPBD Links (Partial Limb Impact & Full Knockdown / Get-Up)
+//! - Interactive Locomotion Profile Preset Switcher & Sliders, Equipment Stance Tester, Animation Clip Previewer,
+//!   and Crowd 4-Tier Animation LOD / URO Telemetry (`[F8]` or `Tools -> Character & Locomotion Debugger`).
+
+use egui::{Color32, FontId, Pos2, Rect, Stroke};
+use engine_animation::lod_scheduler::AnimLodTier;
+use engine_animation::procedural_ik::{compute_world_bone_matrices, FootPlacementIkSolver};
+use engine_animation::runtime_graph::{MontageLayerSlot, UnifiedAnimGraph};
+use engine_animation::{AnimStateMachine, AnimationClip, BoneTransform, Skeleton};
+use engine_core::camera::Camera;
+use engine_core::world::EntityId;
+use engine_gameplay::character_locomotion::{
+    CharacterMovementProfile, JumpPhase7, MotionAuthorityMode, MovementDomain, MovingPlatformTracker,
+};
+use engine_gameplay::equipment_attach::{EquipmentAttachmentController, EquipmentStance};
+use engine_gameplay::player_controller::PlayerController;
+use engine_gameplay::vehicle_interaction::ContextualVehicleController;
+use engine_physics::ragdoll::{ArticulatedRagdoll, RagdollNodeId, RagdollState};
+use glam::{Mat4, Quat, Vec3};
+use std::collections::{HashMap, VecDeque};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CharDebugTab {
+    MovementProfiles,
+    AnimGraphPreviewer,
+    IkSocketsVehicle,
+    RagdollAndCrowdLod,
+    ViewportGizmos,
+}
+
+pub struct CharacterDebugState {
+    // --- Window & 3D Viewport Gizmo Toggles (§9) ---
+    pub show_window: bool,
+    pub active_tab: CharDebugTab,
+    pub overlay_enabled: bool,
+    pub draw_skeleton: bool,
+    pub draw_sockets_and_colliders: bool,
+    pub draw_capsule_and_contacts: bool,
+    pub draw_ik_targets: bool,
+    pub draw_velocity_and_trajectory: bool,
+    pub draw_ragdoll: bool,
+    pub draw_state_badge: bool,
+
+    // --- Authoritative Character Locomotion & Animation Subsystems (§1–§8) ---
+    pub profile: CharacterMovementProfile,
+    pub profile_preset_idx: usize,
+    pub authority_mode: MotionAuthorityMode,
+    pub domain: MovementDomain,
+    pub jump_phase: JumpPhase7,
+    pub anim_graph: UnifiedAnimGraph,
+    pub foot_ik: FootPlacementIkSolver,
+    pub attach_ctrl: EquipmentAttachmentController,
+    pub vehicle_ctrl: ContextualVehicleController,
+    pub ragdoll: ArticulatedRagdoll,
+    pub platform_tracker: MovingPlatformTracker,
+
+    // --- Live Runtime State & Sub-Timers ---
+    pub last_synced_bp_sig: u64,
+    pub smoothed_foot_align_y: f32,
+    pub crouched: bool,
+    pub slide_timer_s: f32,
+    pub action_dir_world: Vec3,
+    pub current_capsule_height_m: f32,
+    pub last_ground_normal: Vec3,
+    pub last_slope_deg: f32,
+    pub last_stepped_up_m: f32,
+    pub last_hit_ceiling: bool,
+    pub last_landing_impact_speed: f32,
+    pub last_root_motion_delta: Vec3,
+
+    // --- Feature Toggles & Overrides ---
+    pub foot_ik_enabled: bool,
+    pub hand_ik_enabled: bool,
+    pub aim_look_at_enabled: bool,
+    pub ragdoll_reactions_enabled: bool,
+    pub manual_stance_override: Option<EquipmentStance>,
+
+    // --- Animation Clip Previewer (§9) ---
+    pub preview_active: bool,
+    pub preview_clip_name: String,
+    pub preview_time_s: f32,
+    pub preview_speed: f32,
+
+    // --- Captured Per-Frame 3D World Debug Geometry ---
+    pub last_actor_pos: Vec3,
+    pub last_actor_rot: Quat,
+    pub posed_bone_segments: Vec<(Vec3, Vec3, bool)>, // (parent_world, child_world, is_ik_bone)
+    pub posed_joint_positions: Vec<Vec3>,
+    pub left_foot_target: Option<(Vec3, bool)>,  // (world_pos, stance_locked)
+    pub right_foot_target: Option<(Vec3, bool)>, // (world_pos, stance_locked)
+    pub foot_poles_world: Vec<Vec3>,
+    pub left_hand_ik_target: Option<Vec3>,
+    pub right_hand_ik_target: Option<Vec3>,
+    pub last_vehicle_pose_targets:
+        Option<engine_gameplay::vehicle_interaction::VehicleCharacterPoseTargets>,
+    pub primary_socket_pose: Option<(Vec3, Quat)>,
+    pub held_collider_world: Option<(Vec3, Vec3, f32, f32)>, // (base, tip, radius, wall_deflection)
+    pub active_hitbox_spheres: Vec<(Vec3, f32)>,
+    pub contact_points: Vec<(Vec3, Vec3)>, // (point, normal)
+    pub trajectory_trail: VecDeque<Vec3>,
+    pub trail_sample_accum_s: f32,
+
+    // --- Crowd 4-Tier Animation LOD Telemetry (§10) ---
+    pub crowd_lod_counts: [usize; 4],
+    pub crowd_evaluated_this_frame: usize,
+    pub crowd_total_npcs: usize,
+}
+
+impl CharacterDebugState {
+    pub fn new(skel: &Skeleton) -> Self {
+        let mut anim_graph = UnifiedAnimGraph::default();
+        anim_graph.bind_skeleton(skel);
+        let foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+        let profile = CharacterMovementProfile::preset_humanoid_athletic();
+        let h = profile.standing_height_m;
+        Self {
+            show_window: false,
+            active_tab: CharDebugTab::MovementProfiles,
+            overlay_enabled: false,
+            draw_skeleton: true,
+            draw_sockets_and_colliders: true,
+            draw_capsule_and_contacts: true,
+            draw_ik_targets: true,
+            draw_velocity_and_trajectory: true,
+            draw_ragdoll: true,
+            draw_state_badge: true,
+            profile,
+            profile_preset_idx: 0,
+            authority_mode: MotionAuthorityMode::PhysicsDrivenInPlace,
+            domain: MovementDomain::Grounded,
+            jump_phase: JumpPhase7::Grounded,
+            anim_graph,
+            foot_ik,
+            attach_ctrl: EquipmentAttachmentController::default(),
+            vehicle_ctrl: ContextualVehicleController::default(),
+            ragdoll: ArticulatedRagdoll::new_humanoid(Vec3::ZERO, 1.80),
+            platform_tracker: MovingPlatformTracker::default(),
+            last_synced_bp_sig: 0,
+            smoothed_foot_align_y: 0.0,
+            crouched: false,
+            slide_timer_s: 0.0,
+            action_dir_world: Vec3::Z,
+            current_capsule_height_m: h,
+            last_ground_normal: Vec3::Y,
+            last_slope_deg: 0.0,
+            last_stepped_up_m: 0.0,
+            last_hit_ceiling: false,
+            last_landing_impact_speed: 0.0,
+            last_root_motion_delta: Vec3::ZERO,
+            foot_ik_enabled: true,
+            hand_ik_enabled: true,
+            aim_look_at_enabled: true,
+            ragdoll_reactions_enabled: true,
+            manual_stance_override: None,
+            preview_active: false,
+            preview_clip_name: "Idle".into(),
+            preview_time_s: 0.0,
+            preview_speed: 1.0,
+            last_actor_pos: Vec3::ZERO,
+            last_actor_rot: Quat::IDENTITY,
+            posed_bone_segments: Vec::with_capacity(68),
+            posed_joint_positions: Vec::with_capacity(68),
+            left_foot_target: None,
+            right_foot_target: None,
+            foot_poles_world: Vec::with_capacity(4),
+            left_hand_ik_target: None,
+            right_hand_ik_target: None,
+            last_vehicle_pose_targets: None,
+            primary_socket_pose: None,
+            held_collider_world: None,
+            active_hitbox_spheres: Vec::new(),
+            contact_points: Vec::new(),
+            trajectory_trail: VecDeque::with_capacity(96),
+            trail_sample_accum_s: 0.0,
+            crowd_lod_counts: [0; 4],
+            crowd_evaluated_this_frame: 0,
+            crowd_total_npcs: 0,
+        }
+    }
+
+    pub fn rebind_skeleton(&mut self, skel: &Skeleton) {
+        self.anim_graph.bind_skeleton(skel);
+        self.foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+    }
+
+    /// Synchronizes `self.profile` parameters directly onto `PlayerController`.
+    pub fn apply_profile_to_controller(&self, ctrl: &mut PlayerController) {
+        ctrl.walk_speed = self.profile.run_speed_m_s.max(0.5);
+        ctrl.sprint_multiplier =
+            (self.profile.sprint_speed_m_s / self.profile.run_speed_m_s.max(0.5)).clamp(1.0, 3.5);
+        ctrl.jump_speed = self.profile.jump_velocity_m_s;
+        ctrl.gravity = -self.profile.gravity_up_m_s2.abs();
+        ctrl.air_control = self.profile.air_control;
+        ctrl.coyote_time_max_s = self.profile.coyote_time_s;
+        ctrl.jump_buffer_max_s = self.profile.jump_buffer_s;
+        ctrl.max_jumps = self.profile.max_jumps;
+        ctrl.ground_accel = self.profile.ground_accel_m_s2;
+        ctrl.ground_decel = self.profile.ground_decel_m_s2;
+        ctrl.max_turn_rate_deg_s = self.profile.max_turn_rate_deg_s;
+    }
+
+    pub fn reset_runtime_for_pie(&mut self, spawn_pos: Vec3) {
+        self.domain = MovementDomain::Grounded;
+        self.jump_phase = JumpPhase7::Grounded;
+        self.authority_mode = MotionAuthorityMode::PhysicsDrivenInPlace;
+        self.crouched = false;
+        self.slide_timer_s = 0.0;
+        self.current_capsule_height_m = self.profile.standing_height_m;
+        self.smoothed_foot_align_y = 0.0;
+        self.platform_tracker = MovingPlatformTracker::default();
+        self.vehicle_ctrl.force_reset();
+        self.last_vehicle_pose_targets = None;
+        self.ragdoll = ArticulatedRagdoll::new_humanoid(spawn_pos, self.profile.standing_height_m);
+        self.trajectory_trail.clear();
+        self.preview_active = false;
+    }
+
+    /// Extracts 15 anatomical world-space targets from the posed skeleton to feed `ArticulatedRagdoll`.
+    pub fn extract_ragdoll_targets_from_pose(
+        skel: &Skeleton,
+        poses: &[BoneTransform],
+        actor_pos: Vec3,
+        actor_rot: Quat,
+        rig_scale: f32,
+    ) -> [Vec3; RagdollNodeId::COUNT] {
+        let actor_world =
+            Mat4::from_scale_rotation_translation(Vec3::splat(rig_scale), actor_rot, actor_pos);
+        let world_mats = compute_world_bone_matrices(skel, poses, actor_world);
+        let find = |primary: &str, fallback_local: Vec3| -> Vec3 {
+            skel.find_socket_bone(primary)
+                .and_then(|bi| world_mats.get(bi))
+                .map(|m| m.transform_point3(Vec3::ZERO))
+                .unwrap_or_else(|| actor_pos + actor_rot * fallback_local)
+        };
+        [
+            find("Hips", Vec3::new(0.0, 0.95, 0.0)),
+            find("Spine2", Vec3::new(0.0, 1.32, 0.0)),
+            find("Head", Vec3::new(0.0, 1.66, 0.0)),
+            find("LeftArm", Vec3::new(-0.20, 1.42, 0.0)),
+            find("LeftForeArm", Vec3::new(-0.36, 1.16, 0.0)),
+            find("LeftHand", Vec3::new(-0.46, 0.90, 0.0)),
+            find("RightArm", Vec3::new(0.20, 1.42, 0.0)),
+            find("RightForeArm", Vec3::new(0.36, 1.16, 0.0)),
+            find("RightHand", Vec3::new(0.46, 0.90, 0.0)),
+            find("LeftUpLeg", Vec3::new(-0.11, 0.92, 0.0)),
+            find("LeftLeg", Vec3::new(-0.12, 0.50, 0.0)),
+            find("LeftFoot", Vec3::new(-0.12, 0.08, 0.0)),
+            find("RightUpLeg", Vec3::new(0.11, 0.92, 0.0)),
+            find("RightLeg", Vec3::new(0.12, 0.50, 0.0)),
+            find("RightFoot", Vec3::new(0.12, 0.08, 0.0)),
+        ]
+    }
+
+    /// Captures posed 3D world skeleton segments, IK targets, socket axes, and trajectory trail for §9 overlays.
+    pub fn capture_3d_debug_snapshot(
+        &mut self,
+        skel: &Skeleton,
+        poses: &[BoneTransform],
+        actor_pos: Vec3,
+        actor_rot: Quat,
+        rig_scale: f32,
+        dt: f32,
+    ) {
+        self.last_actor_pos = actor_pos;
+        self.last_actor_rot = actor_rot;
+
+        self.trail_sample_accum_s += dt.max(0.0);
+        if self.trail_sample_accum_s >= 0.045 {
+            self.trail_sample_accum_s = 0.0;
+            let foot_pt = actor_pos + Vec3::Y * 0.04;
+            if self
+                .trajectory_trail
+                .back()
+                .map(|p| p.distance_squared(foot_pt) > 0.0025)
+                .unwrap_or(true)
+            {
+                if self.trajectory_trail.len() >= 90 {
+                    self.trajectory_trail.pop_front();
+                }
+                self.trajectory_trail.push_back(foot_pt);
+            }
+        }
+
+        if !self.overlay_enabled && !self.show_window {
+            return;
+        }
+
+        let actor_world =
+            Mat4::from_scale_rotation_translation(Vec3::splat(rig_scale), actor_rot, actor_pos);
+        let world_mats = compute_world_bone_matrices(skel, poses, actor_world);
+        self.posed_bone_segments.clear();
+        self.posed_joint_positions.clear();
+        for (bi, bone) in skel.bones.iter().enumerate() {
+            let p_child = world_mats[bi].transform_point3(Vec3::ZERO);
+            let nl = bone.name.to_ascii_lowercase();
+            let is_finger = nl.contains("thumb")
+                || nl.contains("index")
+                || nl.contains("middle")
+                || nl.contains("ring")
+                || nl.contains("pinky");
+            if !is_finger {
+                self.posed_joint_positions.push(p_child);
+            }
+            if let Some(pi) = bone.parent {
+                if !is_finger {
+                    let p_parent = world_mats[pi].transform_point3(Vec3::ZERO);
+                    let is_ik = nl.contains("leg")
+                        || nl.contains("foot")
+                        || nl.contains("arm")
+                        || nl.contains("hand");
+                    self.posed_bone_segments.push((p_parent, p_child, is_ik));
+                }
+            }
+        }
+
+        self.foot_poles_world.clear();
+        if let Some(leg_l) = self.foot_ik.legs.first() {
+            self.left_foot_target = Some((leg_l.last_target_world, leg_l.locked_world_xz.is_some()));
+            self.foot_poles_world.push(leg_l.last_pole_world);
+        }
+        if let Some(leg_r) = self.foot_ik.legs.get(1) {
+            self.right_foot_target =
+                Some((leg_r.last_target_world, leg_r.locked_world_xz.is_some()));
+            self.foot_poles_world.push(leg_r.last_pole_world);
+        }
+    }
+
+    /// Draws all active 3D screen-projected debug overlays directly onto the viewport (§9).
+    pub fn draw_viewport_3d_overlays(
+        &self,
+        painter: &egui::Painter,
+        vp: Rect,
+        camera: &Camera,
+        ctrl: &PlayerController,
+    ) {
+        if !self.overlay_enabled || vp.width() < 32.0 || vp.height() < 32.0 {
+            return;
+        }
+        let proj = |p: Vec3| -> Option<Pos2> {
+            camera
+                .project_to_screen(p, vp.width(), vp.height())
+                .map(|[sx, sy]| Pos2::new(vp.min.x + sx, vp.min.y + sy))
+        };
+        let draw_line_3d = |a: Vec3, b: Vec3, stroke: Stroke| {
+            if let (Some(pa), Some(pb)) = (proj(a), proj(b)) {
+                if vp.expand(80.0).contains(pa) || vp.expand(80.0).contains(pb) {
+                    painter.line_segment([pa, pb], stroke);
+                }
+            }
+        };
+        let draw_arrow_3d = |a: Vec3, b: Vec3, color: Color32, width: f32| {
+            if let (Some(pa), Some(pb)) = (proj(a), proj(b)) {
+                painter.line_segment([pa, pb], Stroke::new(width, color));
+                let dir = (pb - pa).normalized();
+                if dir.length_sq() > 0.1 {
+                    let perp = egui::vec2(-dir.y, dir.x);
+                    let head1 = pb - dir * 8.0 + perp * 4.5;
+                    let head2 = pb - dir * 8.0 - perp * 4.5;
+                    painter.line_segment([pb, head1], Stroke::new(width, color));
+                    painter.line_segment([pb, head2], Stroke::new(width, color));
+                }
+            }
+        };
+
+        let root = self.last_actor_pos;
+
+        // 1. Capsule, Grounded Contact Ring & Slope Normal Arrow
+        if self.draw_capsule_and_contacts {
+            let cap_col = if ctrl.grounded {
+                Color32::from_rgb(72, 238, 128)
+            } else if ctrl.coyote_timer_s > 0.0 {
+                Color32::from_rgb(255, 186, 56)
+            } else {
+                Color32::from_rgb(82, 188, 255)
+            };
+            let r = self.profile.capsule_radius_m;
+            let h = self.current_capsule_height_m.max(r * 2.1);
+            let y_bot = root.y + r;
+            let y_top = root.y + h - r;
+            let segs = 16usize;
+            for ring_y in [root.y + 0.02, y_bot, y_top] {
+                for i in 0..segs {
+                    let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                    let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+                    let p0 = Vec3::new(root.x + a0.cos() * r, ring_y, root.z + a0.sin() * r);
+                    let p1 = Vec3::new(root.x + a1.cos() * r, ring_y, root.z + a1.sin() * r);
+                    draw_line_3d(p0, p1, Stroke::new(1.4_f32, cap_col));
+                }
+            }
+            for i in 0..4 {
+                let a = (i as f32 / 4.0) * std::f32::consts::TAU;
+                let dx = a.cos() * r;
+                let dz = a.sin() * r;
+                draw_line_3d(
+                    Vec3::new(root.x + dx, y_bot, root.z + dz),
+                    Vec3::new(root.x + dx, y_top, root.z + dz),
+                    Stroke::new(1.4_f32, cap_col),
+                );
+            }
+            // Ground surface normal arrow
+            draw_arrow_3d(
+                root + Vec3::Y * 0.03,
+                root + Vec3::Y * 0.03 + self.last_ground_normal * 0.65,
+                Color32::from_rgb(130, 255, 160),
+                2.2,
+            );
+            for &(cp, cn) in &self.contact_points {
+                draw_arrow_3d(cp, cp + cn * 0.38, Color32::from_rgb(255, 198, 64), 2.0);
+            }
+        }
+
+        // 2. Posed 3D Skeleton Hierarchy & Joint Markers
+        if self.draw_skeleton {
+            for &(a, b, is_ik) in &self.posed_bone_segments {
+                let col = if is_ik {
+                    Color32::from_rgb(255, 212, 72)
+                } else {
+                    Color32::from_rgb(64, 224, 255)
+                };
+                draw_line_3d(a, b, Stroke::new(if is_ik { 2.2_f32 } else { 1.6_f32 }, col));
+            }
+            for &jp in &self.posed_joint_positions {
+                if let Some(sp) = proj(jp) {
+                    if vp.contains(sp) {
+                        painter.circle_filled(sp, 2.6, Color32::WHITE);
+                    }
+                }
+            }
+        }
+
+        // 3. Foot IK Targets, Stance Lock Diamonds, Knee Poles & Hand IK Targets
+        if self.draw_ik_targets {
+            for (ft_opt, label) in [(self.left_foot_target, "IK_L"), (self.right_foot_target, "IK_R")]
+            {
+                if let Some((tp, locked)) = ft_opt {
+                    if let Some(sp) = proj(tp) {
+                        let col = if locked {
+                            Color32::from_rgb(64, 255, 138)
+                        } else {
+                            Color32::from_rgb(255, 164, 56)
+                        };
+                        painter.circle_stroke(sp, 6.5, Stroke::new(2.0_f32, col));
+                        painter.text(
+                            sp + egui::vec2(8.0, -6.0),
+                            egui::Align2::LEFT_CENTER,
+                            if locked {
+                                format!("{label} [LOCK]")
+                            } else {
+                                label.to_string()
+                            },
+                            FontId::monospace(10.0),
+                            col,
+                        );
+                    }
+                }
+            }
+            for &pole in &self.foot_poles_world {
+                if let Some(sp) = proj(pole) {
+                    painter.rect_stroke(
+                        Rect::from_center_size(sp, egui::vec2(6.0, 6.0)),
+                        1.0,
+                        Stroke::new(1.5_f32, Color32::from_rgb(198, 132, 255)),
+                    );
+                }
+            }
+            for (h_opt, h_lbl) in [
+                (self.left_hand_ik_target, "HandIK_L"),
+                (self.right_hand_ik_target, "HandIK_R"),
+            ] {
+                if let Some(hp) = h_opt {
+                    if let Some(sp) = proj(hp) {
+                        let col = Color32::from_rgb(255, 84, 218);
+                        painter.circle_filled(sp, 4.5, col);
+                        painter.circle_stroke(sp, 8.0, Stroke::new(1.8_f32, Color32::WHITE));
+                        painter.text(
+                            sp + egui::vec2(9.0, -7.0),
+                            egui::Align2::LEFT_CENTER,
+                            h_lbl,
+                            FontId::monospace(10.5),
+                            col,
+                        );
+                    }
+                }
+            }
+        }
+
+        // 4. Primary Socket Axis Triad, Swept Held-Object Collider & Active Melee Hitboxes
+        if self.draw_sockets_and_colliders {
+            if let Some((s_pos, s_rot)) = self.primary_socket_pose {
+                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::X * 0.22, Color32::from_rgb(255, 72, 72), 2.2);
+                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::Y * 0.22, Color32::from_rgb(72, 255, 96), 2.2);
+                draw_arrow_3d(s_pos, s_pos + s_rot * Vec3::Z * 0.22, Color32::from_rgb(80, 156, 255), 2.2);
+            }
+            if let Some((base, tip, rad, deflect)) = self.held_collider_world {
+                let col = if deflect > 0.05 {
+                    Color32::from_rgb(255, 92, 64)
+                } else {
+                    Color32::from_rgb(255, 224, 92)
+                };
+                draw_line_3d(base, tip, Stroke::new(2.6_f32, col));
+                for end_p in [base, tip] {
+                    if let Some(sp) = proj(end_p) {
+                        painter.circle_stroke(sp, (rad * 65.0).clamp(5.0, 22.0), Stroke::new(1.6_f32, col));
+                    }
+                }
+            }
+            for &(hb_c, hb_r) in &self.active_hitbox_spheres {
+                if let Some(sp) = proj(hb_c) {
+                    painter.circle_stroke(
+                        sp,
+                        (hb_r * 48.0).clamp(10.0, 64.0),
+                        Stroke::new(2.2_f32, Color32::from_rgb(255, 58, 76)),
+                    );
+                }
+            }
+        }
+
+        // 5. Velocity Vector, Root Motion Vector, Predicted Stop Point & Trajectory Breadcrumb Trail
+        if self.draw_velocity_and_trajectory {
+            let chest = root + Vec3::Y * 1.0;
+            let vel3 = Vec3::new(ctrl.velocity_xz.x, ctrl.velocity_y, ctrl.velocity_xz.z);
+            if vel3.length_squared() > 0.01 {
+                draw_arrow_3d(
+                    chest,
+                    chest + vel3 * 0.28,
+                    Color32::from_rgb(255, 232, 58),
+                    2.6,
+                );
+            }
+            // Predicted braking stop position on ground
+            let speed_xz = ctrl.velocity_xz.length();
+            if speed_xz > 0.25 {
+                let decel = ctrl.ground_decel.max(4.0);
+                let stop_dist = (speed_xz * speed_xz) / (2.0 * decel);
+                let stop_pt = root + ctrl.velocity_xz.normalize_or_zero() * stop_dist + Vec3::Y * 0.05;
+                draw_line_3d(
+                    root + Vec3::Y * 0.05,
+                    stop_pt,
+                    Stroke::new(1.6_f32, Color32::from_rgb(255, 148, 52)),
+                );
+                if let Some(sp) = proj(stop_pt) {
+                    painter.circle_stroke(sp, 5.5, Stroke::new(2.0_f32, Color32::from_rgb(255, 148, 52)));
+                }
+            }
+            // Historical breadcrumb trail
+            let mut prev_opt: Option<Vec3> = None;
+            for &pt in &self.trajectory_trail {
+                if let Some(prev) = prev_opt {
+                    draw_line_3d(prev, pt, Stroke::new(1.8_f32, Color32::from_rgba_unmultiplied(86, 214, 255, 190)));
+                }
+                prev_opt = Some(pt);
+            }
+        }
+
+        // 6. Articulated Ragdoll Particles & XPBD Distance Links
+        if self.draw_ragdoll && self.ragdoll.state != RagdollState::Inactive {
+            let rag_col = Color32::from_rgb(255, 96, 132);
+            for link in &self.ragdoll.links {
+                let pa = self.ragdoll.nodes[link.a].pos;
+                let pb = self.ragdoll.nodes[link.b].pos;
+                draw_line_3d(pa, pb, Stroke::new(2.2_f32, rag_col));
+            }
+            for node in &self.ragdoll.nodes {
+                if let Some(sp) = proj(node.pos) {
+                    let r_px = (node.radius * 44.0).clamp(3.5, 12.0);
+                    painter.circle_stroke(sp, r_px, Stroke::new(1.8_f32, rag_col));
+                }
+            }
+        }
+
+        // 7. World-Space Floating Character Locomotion & AnimGraph Telemetry Badge
+        if self.draw_state_badge {
+            if let Some(head_sp) = proj(root + Vec3::Y * (self.current_capsule_height_m + 0.30)) {
+                let snap = &self.anim_graph.debug;
+                let montage_txt = snap
+                    .active_montage
+                    .as_ref()
+                    .map(|(n, _, w)| format!(" | Mtg:{n}({w:.2})"))
+                    .unwrap_or_default();
+                let badge = format!(
+                    "{:?} | {:?} | Anim:{} ({:.0}%){}\nVel:{:.2} m/s (Vy:{:+.2}) | Slope:{:.1}° | FootIK:{:.2}m",
+                    self.domain,
+                    self.jump_phase,
+                    snap.active_state,
+                    snap.crossfade_alpha * 100.0,
+                    montage_txt,
+                    ctrl.velocity_xz.length(),
+                    ctrl.velocity_y,
+                    self.last_slope_deg,
+                    self.foot_ik.pelvis_offset_y,
+                );
+                let rect = Rect::from_center_size(head_sp, egui::vec2(380.0, 38.0));
+                painter.rect_filled(rect, 5.0, Color32::from_rgba_unmultiplied(12, 16, 24, 215));
+                painter.rect_stroke(
+                    rect,
+                    5.0,
+                    Stroke::new(1.2_f32, Color32::from_rgb(76, 194, 255)),
+                );
+                painter.text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    badge,
+                    FontId::monospace(10.5),
+                    Color32::from_rgb(232, 244, 255),
+                );
+            }
+        }
+    }
+
+    /// Renders the interactive Character Controller, Locomotion Profile, IK, Ragdoll & AnimGraph Window (§9).
+    pub fn show_window(
+        &mut self,
+        ctx: &egui::Context,
+        ctrl: &mut PlayerController,
+        skel: &Skeleton,
+        clips: &HashMap<String, AnimationClip>,
+        sm: &mut AnimStateMachine,
+    ) {
+        if !self.show_window {
+            return;
+        }
+        let mut open = self.show_window;
+        egui::Window::new("Character Controller, Locomotion, IK & Animation Debugger [F8]")
+            .open(&mut open)
+            .default_size([560.0, 620.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.overlay_enabled, "3D Viewport Debug Gizmos");
+                    ui.separator();
+                    for (tab, title) in [
+                        (CharDebugTab::MovementProfiles, "Movement & Profiles"),
+                        (CharDebugTab::AnimGraphPreviewer, "AnimGraph & Preview"),
+                        (CharDebugTab::IkSocketsVehicle, "IK, Grip & Vehicle"),
+                        (CharDebugTab::RagdollAndCrowdLod, "Ragdoll & Crowd LOD"),
+                        (CharDebugTab::ViewportGizmos, "Gizmo Layers"),
+                    ] {
+                        ui.selectable_value(&mut self.active_tab, tab, title);
+                    }
+                });
+                ui.separator();
+
+                match self.active_tab {
+                    CharDebugTab::MovementProfiles => {
+                        ui.heading("Configurable Movement Profile & Authority");
+                        ui.label(format!(
+                            "Authority: {:?} | Domain: {:?} | 7-Phase Jump: {:?} | Grounded: {} (Slope {:.1}°)",
+                            self.authority_mode,
+                            self.domain,
+                            self.jump_phase,
+                            ctrl.grounded,
+                            self.last_slope_deg
+                        ));
+                        ui.horizontal(|ui| {
+                            ui.label("Preset:");
+                            let presets = [
+                                "Humanoid Athletic",
+                                "Heavy Brawler",
+                                "Agile Parkour",
+                                "Tactical Strafe",
+                                "Quadruped Beast",
+                            ];
+                            for (idx, lbl) in presets.iter().enumerate() {
+                                if ui.selectable_label(self.profile_preset_idx == idx, *lbl).clicked() {
+                                    self.profile_preset_idx = idx;
+                                    self.profile = match idx {
+                                        1 => CharacterMovementProfile::preset_heavy_brawler(),
+                                        2 => CharacterMovementProfile::preset_agile_parkour(),
+                                        3 => CharacterMovementProfile::preset_tactical_strafe(),
+                                        4 => CharacterMovementProfile::preset_quadruped_creature(),
+                                        _ => CharacterMovementProfile::preset_humanoid_athletic(),
+                                    };
+                                    self.apply_profile_to_controller(ctrl);
+                                }
+                            }
+                        });
+                        ui.separator();
+                        let mut changed = false;
+                        egui::Grid::new("char_profile_grid")
+                            .num_columns(2)
+                            .spacing([12.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.label("Run Speed (m/s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.run_speed_m_s, 1.0..=12.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Sprint Speed (m/s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.sprint_speed_m_s, 2.0..=18.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Ground Accel (m/s²)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.ground_accel_m_s2, 5.0..=90.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Ground Decel (m/s²)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.ground_decel_m_s2, 5.0..=90.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Max Turn Rate (°/s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.max_turn_rate_deg_s, 120.0..=1440.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Jump Velocity (m/s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.jump_velocity_m_s, 3.0..=14.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Gravity Up (m/s²)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.gravity_up_m_s2, 9.8..=45.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Air Control (0..1)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.air_control, 0.0..=1.0))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Coyote Time (s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.coyote_time_s, 0.0..=0.35))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Jump Buffer (s)");
+                                changed |= ui
+                                    .add(egui::Slider::new(&mut self.profile.jump_buffer_s, 0.0..=0.35))
+                                    .changed();
+                                ui.end_row();
+
+                                ui.label("Max Jumps");
+                                let mut mj = self.profile.max_jumps as u32;
+                                if ui.add(egui::Slider::new(&mut mj, 1..=3)).changed() {
+                                    self.profile.max_jumps = mj as u8;
+                                    changed = true;
+                                }
+                                ui.end_row();
+                            });
+                        if changed {
+                            self.apply_profile_to_controller(ctrl);
+                        }
+                        ui.separator();
+                        ui.label("Controls in PIE: WASD Move | Shift Sprint | Space Jump | C Crouch / Slide | Alt/LeftCtrl Dodge / Roll | E Vehicle / Interact");
+                    }
+
+                    CharDebugTab::AnimGraphPreviewer => {
+                        let snap = &self.anim_graph.debug;
+                        ui.heading("Unified Animation Runtime Graph");
+                        ui.label(format!(
+                            "State: '{}' (t = {:.2}s) | Crossfade From: {:?} ({:.0}%) | SyncPhase: {:.2}",
+                            snap.active_state,
+                            snap.state_time_s,
+                            snap.blend_from_state,
+                            snap.crossfade_alpha * 100.0,
+                            snap.sync_group_phase
+                        ));
+                        if !snap.blend_weights.is_empty() {
+                            ui.label("Locomotion Blend Tree Weights:");
+                            for (clip_k, w) in &snap.blend_weights {
+                                ui.add(
+                                    egui::ProgressBar::new(*w)
+                                        .text(format!("{clip_k}: {:.1}%", w * 100.0)),
+                                );
+                            }
+                        }
+                        if let Some((m_clip, m_slot, m_w)) = &snap.active_montage {
+                            ui.colored_label(
+                                Color32::from_rgb(255, 206, 86),
+                                format!("Active Montage: {m_clip} [{m_slot:?}] weight={m_w:.2}"),
+                            );
+                        }
+                        if !snap.recent_events.is_empty() {
+                            ui.label(format!(
+                                "Recent Anim Events: {}",
+                                snap.recent_events.join(", ")
+                            ));
+                        }
+                        ui.separator();
+                        ui.heading("Animation Clip & Montage Previewer");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.preview_active, "Override with Clip Preview");
+                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.1..=2.0).text("Rate"));
+                        });
+                        let mut clip_names: Vec<String> = clips.keys().cloned().collect();
+                        clip_names.sort();
+                        egui::ComboBox::from_label("Select Clip")
+                            .selected_text(&self.preview_clip_name)
+                            .show_ui(ui, |ui| {
+                                for cn in &clip_names {
+                                    ui.selectable_value(&mut self.preview_clip_name, cn.clone(), cn);
+                                }
+                            });
+                        if let Some(c) = clips.get(&self.preview_clip_name) {
+                            ui.add(
+                                egui::Slider::new(&mut self.preview_time_s, 0.0..=c.duration.max(0.05))
+                                    .text("Scrub (s)"),
+                            );
+                            ui.horizontal(|ui| {
+                                if ui.button("Trigger UpperBody Montage").clicked() {
+                                    self.anim_graph.play_montage(
+                                        self.preview_clip_name.clone(),
+                                        MontageLayerSlot::UpperBody,
+                                        c.duration,
+                                        0.08,
+                                        0.12,
+                                        1.0,
+                                        false,
+                                    );
+                                }
+                                if ui.button("Transition StateMachine").clicked() {
+                                    sm.state_clips
+                                        .insert(self.preview_clip_name.clone(), self.preview_clip_name.clone());
+                                    sm.transition_to(&self.preview_clip_name, 0.15, 0.0);
+                                }
+                            });
+                        }
+                        ui.label(format!(
+                            "Skeleton: '{}' ({} bones)",
+                            skel.name,
+                            skel.bones.len()
+                        ));
+                    }
+
+                    CharDebugTab::IkSocketsVehicle => {
+                        ui.heading("Procedural IK, Two-Handed Attachment & Vehicle IK");
+                        ui.checkbox(&mut self.foot_ik_enabled, "Ground-Adaptive Foot IK + Pelvis Lowering + Stance Lock");
+                        ui.checkbox(&mut self.hand_ik_enabled, "Two-Bone Hand IK (Off-Hand Guitar Neck / Steering Wheel / Door Handle)");
+                        ui.checkbox(&mut self.aim_look_at_enabled, "Spine / Neck / Head Aim Offset & Look-At");
+                        ui.separator();
+                        ui.label(format!(
+                            "Pelvis Lowering Offset: {:+.3} m | Equipment Stance: {:?}",
+                            self.foot_ik.pelvis_offset_y, self.attach_ctrl.current_stance
+                        ));
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Stance Override:");
+                            if ui.selectable_label(self.manual_stance_override.is_none(), "Auto").clicked() {
+                                self.manual_stance_override = None;
+                            }
+                            for (lbl, st) in [
+                                ("RestCarry", EquipmentStance::RestCarry),
+                                ("CombatReady", EquipmentStance::CombatReady),
+                                ("ActiveUse", EquipmentStance::ActiveUse),
+                                ("Playing", EquipmentStance::Alternate("Playing".into())),
+                                ("Holstered", EquipmentStance::Holstered),
+                            ] {
+                                let active = self.manual_stance_override.as_ref() == Some(&st);
+                                if ui.selectable_label(active, lbl).clicked() {
+                                    self.attach_ctrl.set_stance(st.clone(), 0.22);
+                                    self.manual_stance_override = Some(st);
+                                }
+                            }
+                        });
+                        if let Some((_, _, _, deflect)) = self.held_collider_world {
+                            ui.label(format!("Held-Object Wall Deflection: {:.0}%", deflect * 100.0));
+                        }
+                        ui.separator();
+                        ui.label(format!(
+                            "Contextual Vehicle Phase: {:?} (Hand IK L:{} R:{})",
+                            self.vehicle_ctrl.phase,
+                            self.left_hand_ik_target.is_some(),
+                            self.right_hand_ik_target.is_some()
+                        ));
+                    }
+
+                    CharDebugTab::RagdollAndCrowdLod => {
+                        ui.heading("Articulated Ragdoll, Physical Animation & Get-Up (§7)");
+                        ui.checkbox(&mut self.ragdoll_reactions_enabled, "Enable Physical Hit Impulses & Ragdoll");
+                        ui.label(format!(
+                            "Ragdoll State: {:?} | Global Blend: {:.2}",
+                            self.ragdoll.state, self.ragdoll.global_blend
+                        ));
+                        ui.horizontal(|ui| {
+                            if ui.button("Test Left-Arm Partial Hit").clicked() {
+                                self.ragdoll.activate_partial_limb_impact(
+                                    RagdollNodeId::LeftElbow,
+                                    Vec3::new(-45.0, 12.0, -35.0),
+                                    0.80,
+                                    1.0 / 60.0,
+                                );
+                            }
+                            if ui.button("Test Full Knockdown + Auto Get-Up").clicked() {
+                                self.ragdoll.activate_full_ragdoll(
+                                    RagdollNodeId::Spine,
+                                    Vec3::new(0.0, 28.0, -95.0),
+                                    true,
+                                    1.0 / 60.0,
+                                );
+                            }
+                            if ui.button("Reset Ragdoll").clicked() {
+                                self.ragdoll.state = RagdollState::Inactive;
+                                self.ragdoll.global_blend = 0.0;
+                            }
+                        });
+                        ui.separator();
+                        ui.heading("4-Tier Crowd Animation LOD & URO (§10)");
+                        ui.label(format!(
+                            "Total NPCs: {} | Evaluated This Frame: {}",
+                            self.crowd_total_npcs, self.crowd_evaluated_this_frame
+                        ));
+                        ui.label(format!(
+                            "LOD0 (60Hz Full): {} | LOD1 (30Hz): {} | LOD2 (15Hz Core-Bones): {} | LOD3 (Culled): {}",
+                            self.crowd_lod_counts[AnimLodTier::Lod0Full60Hz as usize],
+                            self.crowd_lod_counts[AnimLodTier::Lod1Medium30Hz as usize],
+                            self.crowd_lod_counts[AnimLodTier::Lod2Reduced15Hz as usize],
+                            self.crowd_lod_counts[AnimLodTier::Lod3Culled as usize],
+                        ));
+                    }
+
+                    CharDebugTab::ViewportGizmos => {
+                        ui.heading("3D Viewport Overlay Layers");
+                        ui.checkbox(&mut self.overlay_enabled, "Master Enable 3D Overlays");
+                        ui.checkbox(&mut self.draw_skeleton, "Skeleton Hierarchy & Joints");
+                        ui.checkbox(&mut self.draw_capsule_and_contacts, "Character Capsule, Grounded Normal & Contacts");
+                        ui.checkbox(&mut self.draw_ik_targets, "Foot IK, Stance Locks, Knee Poles & Hand IK");
+                        ui.checkbox(&mut self.draw_sockets_and_colliders, "Weapon Sockets, Swept Held Collider & Hitboxes");
+                        ui.checkbox(&mut self.draw_velocity_and_trajectory, "Velocity Vector, Braking Stop & Trajectory Trail");
+                        ui.checkbox(&mut self.draw_ragdoll, "Articulated Ragdoll Nodes & XPBD Links");
+                        ui.checkbox(&mut self.draw_state_badge, "World-Space Locomotion & AnimGraph HUD Badge");
+                    }
+                }
+            });
+        self.show_window = open;
+    }
+}
+
+/// Computes linear + yaw carry delta when standing on a moving platform entity (`§1`).
+pub fn compute_moving_platform_carry(
+    tracker: &mut MovingPlatformTracker,
+    support_entity: Option<EntityId>,
+    support_transform: Option<(Vec3, Quat)>,
+    character_pos: Vec3,
+    dt: f32,
+) -> (Vec3, f32) {
+    let Some(eid) = support_entity else {
+        *tracker = MovingPlatformTracker::default();
+        return (Vec3::ZERO, 0.0);
+    };
+    let Some((plat_pos, plat_rot)) = support_transform else {
+        *tracker = MovingPlatformTracker::default();
+        return (Vec3::ZERO, 0.0);
+    };
+    let fwd = plat_rot * Vec3::Z;
+    let plat_yaw = fwd.x.atan2(fwd.z);
+    if tracker.entity != Some(eid) {
+        tracker.entity = Some(eid);
+        tracker.last_pos = plat_pos;
+        tracker.last_yaw = plat_yaw;
+        tracker.last_linear_velocity = Vec3::ZERO;
+        return (Vec3::ZERO, 0.0);
+    }
+    let linear_delta = plat_pos - tracker.last_pos;
+    let mut yaw_delta = plat_yaw - tracker.last_yaw;
+    while yaw_delta > std::f32::consts::PI {
+        yaw_delta -= std::f32::consts::TAU;
+    }
+    while yaw_delta < -std::f32::consts::PI {
+        yaw_delta += std::f32::consts::TAU;
+    }
+    let rel = character_pos - plat_pos;
+    let rot_rel = Quat::from_rotation_y(yaw_delta) * rel;
+    let total_delta = linear_delta + (rot_rel - rel);
+    if dt > 1e-4 {
+        tracker.last_linear_velocity = total_delta / dt;
+    }
+    tracker.last_pos = plat_pos;
+    tracker.last_yaw = plat_yaw;
+    (total_delta, yaw_delta)
+}

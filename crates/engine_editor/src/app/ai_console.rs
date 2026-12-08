@@ -599,6 +599,207 @@ impl EditorApp {
                     let play = act.get("playing").and_then(|v| v.as_bool()).unwrap_or(true);
                     self.sequencer.playing = play;
                 }
+                Some("locomotion_control") => {
+                    let op = act.get("op").and_then(|v| v.as_str()).unwrap_or("");
+                    match op {
+                        "debugger" => {
+                            let win = act.get("window").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let ov = act.get("overlay").and_then(|v| v.as_bool()).unwrap_or(true);
+                            self.character_debug.show_window = win;
+                            self.character_debug.overlay_enabled = ov;
+                        }
+                        "jump" => {
+                            self.player_ctrl.velocity_y = act
+                                .get("velocity_y")
+                                .and_then(|v| v.as_f64())
+                                .map(|v| v as f32)
+                                .unwrap_or(self.player_ctrl.jump_speed);
+                            self.player_ctrl.grounded = false;
+                            self.player_ctrl.jump_state =
+                                engine_gameplay::player_controller::JumpLifecycleState::Ascending;
+                            self.mannequin_sm.transition_to("Jump", 0.08, 0.0);
+                        }
+                        "teleport" => {
+                            if let Some(arr) = act.get("position").and_then(|v| v.as_array()).filter(|a| a.len() >= 3) {
+                                let p = Vec3::new(
+                                    arr[0].as_f64().unwrap_or(0.0) as f32,
+                                    arr[1].as_f64().unwrap_or(0.0) as f32,
+                                    arr[2].as_f64().unwrap_or(0.0) as f32,
+                                );
+                                self.player_ctrl.position = p;
+                            }
+                            if let Some(yaw) = act.get("yaw").and_then(|v| v.as_f64()) {
+                                self.player_ctrl.yaw = yaw as f32;
+                            }
+                        }
+                        "equip_nearest_weapon" => {
+                            let p_pos = self.player_ctrl.position;
+                            let found = {
+                                let w = self.ctx.world.read();
+                                w.entities
+                                    .values()
+                                    .filter(|e| e.active && (e.tags.contains("WeaponPickup") || e.tags.contains("Weapon")))
+                                    .min_by(|a, b| {
+                                        a.transform
+                                            .position
+                                            .distance(p_pos)
+                                            .partial_cmp(&b.transform.position.distance(p_pos))
+                                            .unwrap_or(std::cmp::Ordering::Equal)
+                                    })
+                                    .map(|e| (e.id, e.name.clone(), e.transform))
+                            };
+                            if let Some((target_eid, ename, tf)) = found {
+                                let _ = self.physics.suspend_body(target_eid, tf.position, tf.rotation);
+                                let bound_id = self
+                                    .action_rpg
+                                    .world_item_bindings
+                                    .get(&target_eid)
+                                    .cloned()
+                                    .or_else(|| {
+                                        self.ctx
+                                            .world
+                                            .read()
+                                            .get(target_eid)
+                                            .and_then(|e| e.components.get("ItemDefinitionId"))
+                                            .and_then(|v| v.as_str())
+                                            .map(String::from)
+                                    });
+                                let wpn_asset = if let Some(idef) = bound_id
+                                    .as_ref()
+                                    .and_then(|id| self.action_rpg.item_defs.get(id))
+                                    .cloned()
+                                {
+                                    self.action_rpg.equipped_item_def_id = Some(idef.id.clone());
+                                    idef.melee_weapon_profile.unwrap_or_else(|| {
+                                        engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
+                                            &idef.id,
+                                            &idef.name,
+                                        )
+                                    })
+                                } else {
+                                    engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
+                                        &ename,
+                                        &ename,
+                                    )
+                                };
+                                if let Some(ge) = self.ctx.world.write().get_mut(target_eid) {
+                                    ge.tags.remove("WeaponPickup");
+                                    ge.tags.remove("Interactable");
+                                    ge.active = true;
+                                }
+                                self.action_rpg.equipped_item_entity_id = Some(target_eid);
+                                self.action_rpg.combat_ctrl.weapon_in_inventory = Some(wpn_asset.clone());
+                                self.action_rpg.combat_ctrl.weapon_drawn_in_hand = true;
+                                self.action_rpg.player_combatant.equip_melee_weapon(wpn_asset);
+                                self.action_rpg.weapon_equipped = true;
+                            }
+                        }
+                        "attack" => {
+                            self.pie_lmb_attack_queued = true;
+                        }
+                        "enter_nearest_vehicle" => {
+                            let p_pos = self.player_ctrl.position;
+                            let found = {
+                                let w = self.ctx.world.read();
+                                w.entities
+                                    .values()
+                                    .filter(|e| e.active && (e.class_name == "VehicleActor" || e.tags.contains("Vehicle")))
+                                    .min_by(|a, b| {
+                                        a.transform
+                                            .position
+                                            .distance(p_pos)
+                                            .partial_cmp(&b.transform.position.distance(p_pos))
+                                            .unwrap_or(std::cmp::Ordering::Equal)
+                                    })
+                                    .map(|e| {
+                                        let fwd = e.transform.rotation * Vec3::Z;
+                                        (e.id, e.name.clone(), e.transform.position, e.transform.rotation, fwd.x.atan2(fwd.z))
+                                    })
+                            };
+                            if let Some((vid, vname, vpos, vrot, vyaw)) = found {
+                                let _ = self.physics.begin_kinematic_control(vid, vpos, vrot);
+                                let vkind = engine_gameplay::vehicle::VehicleKind::Sedan;
+                                self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
+                                self.action_rpg.active_vehicle_asset =
+                                    engine_gameplay::vehicle::VehicleAsset::from_preset("pie_car", vkind);
+                                self.action_rpg.set_active_vehicle_camera_preset(vkind);
+                                self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
+                                    position: vpos.to_array(),
+                                    yaw: vyaw,
+                                    occupied: true,
+                                    ..Default::default()
+                                };
+                                self.action_rpg.active_vehicle_id = Some(vid);
+                                self.action_rpg.vehicle_cam_idx = act.get("cam_idx").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                                self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::InVehicle;
+                                self.action_rpg.vehicle_hud.vehicle_name = vname;
+                                let seat_local = self
+                                    .action_rpg
+                                    .active_vehicle_asset
+                                    .driver_seat()
+                                    .map(|s| Vec3::from_array(s.local_pos))
+                                    .unwrap_or(Vec3::new(-0.36, 0.62, 0.12));
+                                self.character_debug.vehicle_ctrl.begin_enter(
+                                    vid,
+                                    vkind,
+                                    seat_local,
+                                    p_pos,
+                                    self.player_ctrl.yaw,
+                                    vpos,
+                                    vrot,
+                                );
+                            }
+                        }
+                        "steer" => {
+                            let ang = act.get("angle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                            self.action_rpg.active_vehicle_state.steer_angle = ang.clamp(-0.65, 0.65);
+                            if let Some(ci) = act.get("cam_idx").and_then(|v| v.as_u64()) {
+                                self.action_rpg.vehicle_cam_idx = ci as usize;
+                            }
+                        }
+                        "exit_vehicle" => {
+                            if let Some(vid) = self.action_rpg.active_vehicle_id.take() {
+                                let vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
+                                self.physics.end_kinematic_control(vid, Vec3::ZERO);
+                                let _ = engine_gameplay::vehicle_hierarchy::set_world_vehicle_driver_door_open(
+                                    &mut self.ctx.world.write(),
+                                    vid,
+                                    false,
+                                );
+                                self.character_debug.vehicle_ctrl.force_reset();
+                                self.character_debug.last_vehicle_pose_targets = None;
+                                self.player_ctrl.position = vpos + Vec3::new(-1.65, 0.05, 0.15);
+                                self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                            }
+                        }
+                        "ragdoll" => {
+                            match act.get("mode").and_then(|v| v.as_str()).unwrap_or("partial") {
+                                "knockdown" => {
+                                    self.character_debug.ragdoll.activate_full_ragdoll(
+                                        engine_physics::ragdoll::RagdollNodeId::Spine,
+                                        Vec3::new(0.0, 22.0, -90.0),
+                                        true,
+                                        1.0 / 60.0,
+                                    );
+                                }
+                                "reset" => {
+                                    self.character_debug.ragdoll.state =
+                                        engine_physics::ragdoll::RagdollState::Inactive;
+                                    self.character_debug.ragdoll.global_blend = 0.0;
+                                }
+                                _ => {
+                                    self.character_debug.ragdoll.activate_partial_limb_impact(
+                                        engine_physics::ragdoll::RagdollNodeId::LeftElbow,
+                                        Vec3::new(-42.0, 14.0, -35.0),
+                                        0.80,
+                                        1.0 / 60.0,
+                                    );
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 Some("project_save") => {
                     // Defer save cleanly after releasing `renderer` borrow via toast + log
                     self.ctx.logger.info("AI-MCP", "Project save queued via MCP");

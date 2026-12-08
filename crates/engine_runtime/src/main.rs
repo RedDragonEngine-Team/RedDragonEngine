@@ -1132,9 +1132,29 @@ impl ApplicationHandler for StandaloneGame {
                         sprint: self.keys.contains(&KeyCode::ShiftLeft),
                         jump: self.keys.contains(&KeyCode::Space),
                     };
+                    let prev_pos = self.player_ctrl.position;
+                    let was_grounded = self.player_ctrl.grounded;
+                    let has_rapier = self.physics.metrics().total_colliders > 0;
+                    self.player_ctrl.use_flat_ground_clamp = !has_rapier;
                     let speed = self.player_ctrl.update(inp, dt, &mut self.camera);
-                    // Resolve 3D capsule wall sliding & stair step-up against world obstacles
-                    {
+                    // Resolve 3D capsule wall sliding & stair step-up via stateful Rapier sweep (or AABB fallback)
+                    if has_rapier {
+                        let res = self.physics.move_character_capsule_stateful(
+                            prev_pos,
+                            self.player_ctrl.position - prev_pos,
+                            0.36,
+                            1.78,
+                            0.40,
+                            46.0,
+                            was_grounded,
+                            dt,
+                            remy_id,
+                        );
+                        if res.hit_ceiling && self.player_ctrl.velocity_y > 0.0 {
+                            self.player_ctrl.velocity_y = 0.0;
+                        }
+                        self.player_ctrl.apply_collision_result(res.position, res.grounded);
+                    } else {
                         let obstacles = engine_gameplay::collision::CharacterCollider::gather_world_obstacles(
                             &self.ctx.world.read(),
                             &self.ctx.meshes.read(),
@@ -1220,6 +1240,10 @@ impl ApplicationHandler for StandaloneGame {
                         if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
                             let target_state = if self.shoot_anim_timer > 0.0 && self.remy_clips.contains_key("Shooting") {
                                 "Shooting"
+                            } else if !self.player_ctrl.grounded && self.player_ctrl.velocity_y < -1.5 && self.remy_clips.contains_key("Fall") {
+                                "Fall"
+                            } else if !self.player_ctrl.grounded && self.remy_clips.contains_key("Jump") {
+                                "Jump"
                             } else if self.horror_pistol_equipped
                                 && self.mouse_down
                                 && self.remy_clips.contains_key("PistolIdle")
@@ -1233,15 +1257,44 @@ impl ApplicationHandler for StandaloneGame {
                                 "Idle"
                             };
                             if self.remy_clips.contains_key(target_state) {
-                                sm.current_state = target_state.into();
+                                sm.state_clips.entry(target_state.into()).or_insert_with(|| target_state.into());
+                                sm.transition_to(target_state, 0.14, 0.0);
                             }
                             if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
-                                let norm_t = if sm.current_state == "Shooting" {
-                                    (self.shoot_anim_elapsed / clip.duration.max(0.1)).clamp(0.0, 0.99)
+                                sm.current_time += dt;
+                                let sample_t = if clip.looping && clip.duration > 0.0 {
+                                    sm.current_time % clip.duration
                                 } else {
-                                    (self.elapsed / clip.duration.max(0.1)).fract()
+                                    sm.current_time.min(clip.duration.max(0.0))
                                 };
-                                let pose = sample_clip_normalized(Some(clip), norm_t, skel);
+                                let mut pose = Vec::with_capacity(skel.bones.len());
+                                clip.sample_pose_into(sample_t, skel, &mut pose);
+                                if let Some(ref prev_st) = sm.blend_from_state {
+                                    sm.blend_elapsed += dt;
+                                    let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01)).clamp(0.0, 1.0);
+                                    if alpha < 1.0 {
+                                        if let Some(pclip) = self.remy_clips.get(prev_st) {
+                                            let pt = if pclip.looping && pclip.duration > 0.0 {
+                                                (sm.blend_from_time + sm.blend_elapsed) % pclip.duration
+                                            } else {
+                                                (sm.blend_from_time + sm.blend_elapsed).min(pclip.duration)
+                                            };
+                                            let mut p_from = Vec::with_capacity(skel.bones.len());
+                                            pclip.sample_pose_into(pt, skel, &mut p_from);
+                                            for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
+                                                *dst = src.lerp(*dst, alpha);
+                                            }
+                                        }
+                                    } else {
+                                        sm.blend_from_state = None;
+                                    }
+                                }
+                                engine_animation::root_motion::lock_root_bone_in_place(
+                                    skel,
+                                    &mut pose,
+                                    true,
+                                    !self.player_ctrl.grounded,
+                                );
                                 let skin_mats = skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     for (mname, base_md) in &self.remy_parts {

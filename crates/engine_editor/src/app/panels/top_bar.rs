@@ -1071,6 +1071,13 @@ impl EditorApp {
                                         self.show_anim_window = !self.show_anim_window;
                                         ui.close_menu();
                                     }
+                                    if draw_menu_row(ui, MenuIcon::Animation, Color32::from_rgb(72, 212, 255), "Character, Locomotion & IK Debugger", Some("F8"), "Profili movimento, AnimGraph, Foot/Hand IK, Ragdoll e Gizmo 3D") {
+                                        self.character_debug.show_window = !self.character_debug.show_window;
+                                        if self.character_debug.show_window {
+                                            self.character_debug.overlay_enabled = true;
+                                        }
+                                        ui.close_menu();
+                                    }
                                     if draw_menu_row(ui, MenuIcon::Vehicle, Color32::from_rgb(86, 174, 238), "Veicoli & Banco di Prova", None, "Sospensioni, ruote e telemetria veicoli") {
                                         self.vehicle_editor.open = !self.vehicle_editor.open;
                                         ui.close_menu();

@@ -1,0 +1,98 @@
+{
+  "contextual_vehicle_door_and_steering_wheel_ik": {
+    "door_open_articulated": true,
+    "interruptible_approach": true,
+    "left_hand_wheel_ik_error_cm": 4.810400009155273,
+    "pedal_foot_ik_active": true,
+    "right_hand_wheel_ik_error_cm": 4.5790510177612305
+  },
+  "jump_and_lidar_valley_physics": {
+    "airtime_s": 0.7166666388511658,
+    "jump_apex_above_floor_m": 1.1780755519866943,
+    "monotonic_ascent": true,
+    "phases_verified": [
+      "Ascending",
+      "Apex",
+      "Descending",
+      "GroundedLanding"
+    ],
+    "valley_floor_y_m": -1.8,
+    "zero_mid_air_snap": true
+  },
+  "ragdoll_and_pose_matched_get_up": {
+    "auto_get_up_completed": true,
+    "min_particle_y_m": 0.05999999865889549
+  },
+  "status": "ALL_LOCOMOTION_VALIDATIONS_PASSED",
+  "two_handed_project_attachments_and_off_hand_ik": [
+    {
+      "item_id": "wpn.heavy_metal_guitar",
+      "item_name": "Chitarra Elettrica Explorer",
+      "off_hand_ik_error_cm": 1.1075937747955322,
+      "off_hand_world_grip": [
+        -0.07395163178443909,
+        1.2013335227966309,
+        0.17248408496379852
+      ],
+      "primary_socket": "RightHand",
+      "project": "MetallariVsTruzzi",
+      "solved_left_hand_world": [
+        -0.0690637081861496,
+        1.191667914390564,
+        0.174799382686615
+      ]
+    },
+    {
+      "item_id": "wpn.heavy_bat",
+      "item_name": "Mazza da Piazza",
+      "off_hand_ik_error_cm": 3.3320009151793784e-6,
+      "off_hand_world_grip": [
+        -0.15246886014938354,
+        1.108745813369751,
+        0.07780007272958755
+      ],
+      "primary_socket": "RightHand",
+      "project": "MetallariVsTruzzi",
+      "solved_left_hand_world": [
+        -0.15246884524822235,
+        1.108745813369751,
+        0.07780004292726517
+      ]
+    }
+  ],
+  "validated_character_skeletons_and_profiles": [
+    {
+      "bones": 67,
+      "foot_ik_legs": 2,
+      "height_m": 1.8,
+      "id": "humanoid_remy_athletic",
+      "profile": "humanoid_athletic"
+    },
+    {
+      "bones": 65,
+      "foot_ik_legs": 2,
+      "heights_m": [
+        1.82,
+        1.98
+      ],
+      "id": "humanoid_mixamorig5_brawler_and_boss",
+      "profile": "heavy_brawler",
+      "retargeted_tracks_from_67_bone": 65
+    },
+    {
+      "bones": 67,
+      "height_m": 1.52,
+      "id": "humanoid_compact_parkour",
+      "parkour_vault_verified": true,
+      "profile": "agile_parkour"
+    },
+    {
+      "bones": 19,
+      "foot_ik_legs": 4,
+      "front_paw_solved_y_m": 0.17965401709079742,
+      "front_paw_step_target_y_m": 0.16,
+      "id": "non_humanoid_quadruped_creature",
+      "profile": "quadruped_creature"
+    }
+  ]
+}

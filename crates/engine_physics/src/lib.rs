@@ -22,6 +22,7 @@ pub mod materials;
 pub mod precision;
 pub mod prefab;
 pub mod queries;
+pub mod ragdoll;
 pub mod simulation;
 pub mod structural_destruction;
 pub mod vehicle;
@@ -164,6 +165,20 @@ pub struct CharacterMoveResult {
     pub hit_wall: bool,
     pub hit_normal: Vec3,
     pub is_sliding_down_slope: bool,
+    #[serde(default = "default_up_normal")]
+    pub ground_normal: Vec3,
+    #[serde(default)]
+    pub slope_angle_deg: f32,
+    #[serde(default)]
+    pub support_entity: Option<EntityId>,
+    #[serde(default)]
+    pub stepped_up_m: f32,
+    #[serde(default)]
+    pub hit_ceiling: bool,
+}
+
+fn default_up_normal() -> Vec3 {
+    Vec3::Y
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -942,33 +957,65 @@ impl PhysicsWorld {
         dt: f32,
         ignore_entity: Option<EntityId>,
     ) -> CharacterMoveResult {
-        self.refresh_queries();
-        let half_h = ((height - 2.0 * radius) * 0.5).max(0.15);
-        let center_y_off = radius + half_h;
-        let shape = Capsule::new_y(half_h, radius);
+        // Default stateless path assumes grounded only when vertical translation is tiny (walking flat/downslope).
+        let likely_grounded = desired_translation.y <= 0.0 && desired_translation.y >= -0.06;
+        self.move_character_capsule_stateful(
+            current_foot_pos,
+            desired_translation,
+            radius,
+            height,
+            step_height,
+            max_slope_deg,
+            likely_grounded,
+            dt,
+            ignore_entity,
+        )
+    }
 
-        // A displacement cutoff makes snap depend on frame rate near the apex.
-        let is_ascending = desired_translation.y > 0.0;
+    /// Stateful Rapier3D Character Capsule sweep that strictly gates `snap_to_ground` and `autostep`
+    /// on `was_grounded && desired_translation.y <= 0.001` so airborne falling/apex frames NEVER
+    /// snap prematurely by 24cm onto floors or ledges, while also reporting exact ground normal,
+    /// slope angle, ceiling head-bump, stair step-up height, and dynamic/moving support entity.
+    #[allow(clippy::too_many_arguments)]
+    pub fn move_character_capsule_stateful(
+        &mut self,
+        current_foot_pos: Vec3,
+        desired_translation: Vec3,
+        radius: f32,
+        height: f32,
+        step_height: f32,
+        max_slope_deg: f32,
+        was_grounded: bool,
+        dt: f32,
+        ignore_entity: Option<EntityId>,
+    ) -> CharacterMoveResult {
+        self.refresh_queries();
+        let r = radius.max(0.08);
+        let h = height.max(r * 2.1);
+        let half_h = ((h - 2.0 * r) * 0.5).max(0.05);
+        let center_y_off = r + half_h;
+        let shape = Capsule::new_y(half_h, r);
+
+        let keep_ground_glue = was_grounded && desired_translation.y <= 0.001;
         let controller = KinematicCharacterController {
             up: Vector::y_axis(),
             offset: CharacterLength::Absolute(0.02),
             slide: true,
-            autostep: if is_ascending {
-                None
-            } else {
+            autostep: if keep_ground_glue && step_height > 0.01 {
                 Some(CharacterAutostep {
-                    max_height: CharacterLength::Absolute(step_height.max(0.05)),
-                    min_width: CharacterLength::Absolute(radius * 0.65),
+                    max_height: CharacterLength::Absolute(step_height),
+                    min_width: CharacterLength::Absolute(r * 0.60),
                     include_dynamic_bodies: false,
                 })
+            } else {
+                None
             },
             max_slope_climb_angle: max_slope_deg.to_radians(),
             min_slope_slide_angle: (max_slope_deg + 4.0).to_radians(),
-            // CRITICAL: Disable ground-snapping while jumping upward so Rapier never pulls takeoff back down!
-            snap_to_ground: if is_ascending {
-                None
+            snap_to_ground: if keep_ground_glue {
+                Some(CharacterLength::Absolute(0.20))
             } else {
-                Some(CharacterLength::Absolute(0.24))
+                None
             },
             normal_nudge_factor: 1e-4,
         };
@@ -979,7 +1026,6 @@ impl PhysicsWorld {
             filter = filter.exclude_rigid_body(bh);
         }
 
-        // Substep large displacements (> 0.25m) to prevent tunneling during fast dashes, sprints, or knockbacks!
         let disp_len = desired_translation.length();
         let substeps = ((disp_len / 0.25).ceil() as usize).clamp(1, 8);
         let sub_disp = desired_translation / substeps as f32;
@@ -988,7 +1034,10 @@ impl PhysicsWorld {
         let mut pos = current_foot_pos + Vec3::Y * center_y_off;
         let mut grounded = false;
         let mut hit_wall = false;
+        let mut hit_ceiling = false;
         let mut hit_normal = Vec3::ZERO;
+        let mut ground_normal = Vec3::Y;
+        let mut support_entity = None;
         let mut sliding_slope = false;
 
         for _ in 0..substeps {
@@ -1009,21 +1058,122 @@ impl PhysicsWorld {
             grounded = grounded || eff.grounded;
             sliding_slope = sliding_slope || eff.is_sliding_down_slope;
             for c in collisions {
-                let n = Vec3::new(c.hit.normal1.x, c.hit.normal1.y, c.hit.normal1.z);
-                if n.y.abs() < 0.45 {
+                let n = Vec3::new(c.hit.normal1.x, c.hit.normal1.y, c.hit.normal1.z).normalize_or_zero();
+                if n.y > 0.45 {
+                    ground_normal = n;
+                    if let Some(eid) = self.collider_to_entity.get(&c.handle).copied() {
+                        support_entity = Some(eid);
+                    }
+                } else if n.y < -0.55 {
+                    hit_ceiling = true;
+                } else if n.length_squared() > 0.25 {
                     hit_wall = true;
                     hit_normal = n;
                 }
             }
         }
 
+        let resolved_foot = pos - Vec3::Y * center_y_off;
+        // Downward support probe when grounded to capture exact floor normal & moving platform entity
+        if grounded && support_entity.is_none() {
+            if let Some(probe) = self.probe_ground_surface(resolved_foot, r * 0.65, 0.28, ignore_entity) {
+                ground_normal = probe.normal;
+                support_entity = probe.entity;
+            }
+        }
+        let slope_angle_deg = ground_normal.dot(Vec3::Y).clamp(-1.0, 1.0).acos().to_degrees();
+        let stepped_up_m = if keep_ground_glue {
+            (resolved_foot.y - (current_foot_pos.y + desired_translation.y)).max(0.0)
+        } else {
+            0.0
+        };
+
         CharacterMoveResult {
-            position: pos - Vec3::Y * center_y_off,
+            position: resolved_foot,
             grounded,
             hit_wall,
             hit_normal,
             is_sliding_down_slope: sliding_slope,
+            ground_normal,
+            slope_angle_deg,
+            support_entity,
+            stepped_up_m,
+            hit_ceiling,
         }
+    }
+
+    /// Sphere-cast downward probe from inside the character capsule down to `max_drop_m` below `foot_pos`.
+    /// Works accurately across uneven LiDAR TriMeshes (including `y < 0`), stairs, ramps, and moving platforms.
+    pub fn probe_ground_surface(
+        &mut self,
+        foot_pos: Vec3,
+        probe_radius: f32,
+        max_drop_m: f32,
+        ignore_entity: Option<EntityId>,
+    ) -> Option<RaycastHit> {
+        self.refresh_queries();
+        let r = probe_radius.clamp(0.04, 0.45);
+        let start_y = foot_pos.y + r + 0.35;
+        let max_toi = (0.35 + max_drop_m.max(0.05)).max(0.1);
+        let ball = Ball::new(r);
+        let start_iso = Isometry::translation(foot_pos.x, start_y, foot_pos.z);
+        let dir = vector![0.0, -1.0, 0.0];
+        let ignore_body = ignore_entity.and_then(|eid| self.entity_to_body.get(&eid).copied());
+        let mut filter = QueryFilter::default().exclude_sensors();
+        if let Some(bh) = ignore_body {
+            filter = filter.exclude_rigid_body(bh);
+        }
+        if let Some((handle, hit)) = self.query_pipeline.cast_shape(
+            &self.rigid_body_set,
+            &self.collider_set,
+            &start_iso,
+            &dir,
+            &ball,
+            rapier3d::parry::query::ShapeCastOptions {
+                max_time_of_impact: max_toi,
+                target_distance: 0.0,
+                stop_at_penetration: false,
+                compute_impact_geometry_on_penetration: true,
+            },
+            filter,
+        ) {
+            let n = Vec3::new(hit.normal1.x, hit.normal1.y, hit.normal1.z).normalize_or_zero();
+            let normal = if n.length_squared() > 0.25 { n } else { Vec3::Y };
+            let contact_y = start_y - hit.time_of_impact - r;
+            return Some(RaycastHit {
+                entity: self.collider_to_entity.get(&handle).copied(),
+                point: Vec3::new(foot_pos.x, contact_y, foot_pos.z),
+                normal,
+                distance: (foot_pos.y - contact_y).abs(),
+            });
+        }
+        None
+    }
+
+    /// Checks whether a character standing at `foot_pos` can expand its capsule up to `target_height`
+    /// without intersecting overhead ceilings/geometry (used for uncrouch & traversal clearance).
+    pub fn has_ceiling_clearance(
+        &mut self,
+        foot_pos: Vec3,
+        radius: f32,
+        target_height: f32,
+        ignore_entity: Option<EntityId>,
+    ) -> bool {
+        self.refresh_queries();
+        let r = (radius * 0.90).max(0.06);
+        let h = target_height.max(r * 2.2);
+        let half_h = ((h - 2.0 * r) * 0.5).max(0.05);
+        let center = foot_pos + Vec3::Y * (r + half_h + 0.03);
+        let shape = Capsule::new_y(half_h, r);
+        let iso = Isometry::translation(center.x, center.y, center.z);
+        let ignore_body = ignore_entity.and_then(|eid| self.entity_to_body.get(&eid).copied());
+        let mut filter = QueryFilter::default().exclude_sensors();
+        if let Some(bh) = ignore_body {
+            filter = filter.exclude_rigid_body(bh);
+        }
+        self.query_pipeline
+            .intersection_with_shape(&self.rigid_body_set, &self.collider_set, &iso, &shape, filter)
+            .is_none()
     }
 
     /// Rapier3D Sphere-Cast Camera Collision Avoidance: pulls a 3rd-person camera cleanly

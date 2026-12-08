@@ -686,6 +686,14 @@ impl ApplicationHandler for EditorApp {
                             self.active_widget_name = "WBP_Inventory".into();
                             self.set_pie_mouse_capture(false);
                         }
+                    } else if code == KeyCode::F8 {
+                        self.character_debug.show_window = !self.character_debug.show_window;
+                        self.character_debug.overlay_enabled = self.character_debug.show_window;
+                        self.show_toast(if self.character_debug.show_window {
+                            "Character, Locomotion & IK 3D Debugger: ATTIVO [F8]"
+                        } else {
+                            "Character, Locomotion & IK 3D Debugger: CHIUSO [F8]"
+                        });
                     } else if code == KeyCode::Escape && self.pie_active {
                         if self.active_widget_name == "WBP_Inventory" && self.ui_widgets.contains_key("WBP_MainHUD") {
                             self.active_widget_name = "WBP_MainHUD".into();
