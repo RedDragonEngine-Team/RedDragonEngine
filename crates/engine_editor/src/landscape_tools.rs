@@ -165,6 +165,7 @@ pub fn apply_viewport_brush(
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy)]
 enum ModeIcon {
     Select,
@@ -303,42 +304,7 @@ fn draw_mode_pill(
 pub fn draw_landscape_controls(ui: &mut egui::Ui, state: &mut LandscapeToolState, terrain: &mut Terrain, ctx: &EngineContext) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
-        if draw_mode_pill(
-            ui,
-            ModeIcon::Select,
-            "Select",
-            state.mode == LandscapeMode::Off,
-            theme::UE5_ACCENT,
-            egui::Color32::from_rgb(198, 206, 220),
-            "Selection Mode (Standard Object Editing)",
-        ) {
-            state.mode = LandscapeMode::Off;
-        }
-        if draw_mode_pill(
-            ui,
-            ModeIcon::Sculpt,
-            "Sculpt",
-            state.mode == LandscapeMode::Sculpt,
-            egui::Color32::from_rgb(44, 134, 198),
-            egui::Color32::from_rgb(104, 192, 245),
-            "Landscape Sculpting Mode (Click & Drag on Terrain)",
-        ) {
-            state.mode = LandscapeMode::Sculpt;
-        }
-        if draw_mode_pill(
-            ui,
-            ModeIcon::Foliage,
-            "Foliage",
-            state.mode == LandscapeMode::Foliage,
-            theme::UE5_ADD_GREEN,
-            egui::Color32::from_rgb(84, 208, 108),
-            "Foliage Painting Mode (Click on Terrain to Paint Trees/Bushes/Rocks)",
-        ) {
-            state.mode = LandscapeMode::Foliage;
-        }
-
         if state.mode == LandscapeMode::Sculpt {
-            ui.separator();
             let brush_col = egui::Color32::from_rgb(52, 146, 212);
             if draw_mode_pill(ui, ModeIcon::Raise, "Raise", state.brush == TerrainBrush::Raise, brush_col, egui::Color32::from_rgb(112, 204, 255), "Raise Terrain Brush") {
                 state.brush = TerrainBrush::Raise;
@@ -358,8 +324,8 @@ pub fn draw_landscape_controls(ui: &mut egui::Ui, state: &mut LandscapeToolState
                 terrain.heights.fill(0.0);
                 ctx.meshes.write().insert("terrain".into(), terrain.to_mesh());
             }
-        } else if state.mode == LandscapeMode::Foliage {
             ui.separator();
+        } else if state.mode == LandscapeMode::Foliage {
             let fol_col = theme::UE5_ADD_GREEN;
             if draw_mode_pill(ui, ModeIcon::Pine, "Pine", state.foliage_kind == FoliageKind::PineTree, fol_col, egui::Color32::from_rgb(88, 212, 112), "Paint Evergreen Pine Trees") {
                 state.foliage_kind = FoliageKind::PineTree;
@@ -374,16 +340,5 @@ pub fn draw_landscape_controls(ui: &mut egui::Ui, state: &mut LandscapeToolState
             ui.add(egui::DragValue::new(&mut state.foliage_density).range(1..=8).prefix("N:"));
             ui.add(egui::DragValue::new(&mut state.foliage_scale).speed(0.05).range(0.3..=3.0).prefix("S:"));
         }
-
-        ui.separator();
-        ui.menu_button("World Demos", |ui| {
-            for kind in engine_world::landscape_demos::LandscapeDemoKind::all() {
-                if ui.button(kind.display_name()).clicked() {
-                    let msg = engine_world::landscape_demos::spawn_landscape_demo_into_world(kind, ctx);
-                    ctx.logger.info("Landscape", msg);
-                    ui.close_menu();
-                }
-            }
-        });
     });
 }

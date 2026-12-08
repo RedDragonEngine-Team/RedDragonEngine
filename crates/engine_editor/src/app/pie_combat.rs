@@ -263,6 +263,7 @@ impl EditorApp {
             }
             self.invalidate_collision_cache();
         }
+        self.scene_cam_director.reset();
 
         let start_tf = {
             let mut w = self.ctx.world.write();
@@ -311,11 +312,26 @@ impl EditorApp {
                 format!("Spawned Remy_Player at PlayerStart ({:.2}, {:.2}, {:.2})", pos.x, pos.y, pos.z),
             );
         }
+
+        // In Survival Horror projects, start Play-In-Editor on the evocative Resident Evil Main Menu!
+        if self.current_project.template == "SurvivalHorror" {
+            self.load_horror_saves_and_options();
+            self.horror_main_menu.open_title();
+            self.set_pie_mouse_capture(false);
+        }
     }
 
     /// Called when exiting Play-In-Editor (PIE): fully restores the pre-PIE World snapshot,
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
+        self.horror_main_menu.close();
+        self.horror_intro_cutscene.stop();
+        self.scene_cam_director.reset();
+        if let Some(r) = self.renderer.as_mut() {
+            if !self.prerendered_bg.enabled {
+                r.prerendered_mode = false;
+            }
+        }
         if let Some(vehicle) = self.action_rpg.active_vehicle_id.take() {
             self.physics.end_kinematic_control(vehicle, Vec3::ZERO);
         }

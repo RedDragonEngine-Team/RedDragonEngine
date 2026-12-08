@@ -2,5 +2,6 @@
 
 pub mod icons;
 pub mod overlay;
+pub mod textures;
 
 pub use overlay::draw_remake_inventory_overlay;

@@ -17,28 +17,70 @@ impl EditorApp {
                 self.show_bottom_drawer = !self.show_bottom_drawer;
             }
 
-            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float)
+            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float + Drag-to-Dock!)
             let dock_mode_id = egui::Id::new("ue5_content_drawer_dock_mode");
             // 0 = Drawer (UE5 overlay), 1 = DockedBottom, 2 = DockedSidebar, 3 = Floating
+            let cb_zone = self.dock_layout.zone(crate::docking::DockPanelId::ContentBrowser);
             let mut dock_mode: u8 = ui_ctx.data(|d| {
                 d.get_temp::<u8>(dock_mode_id)
                     .unwrap_or(if self.content_floating { 3 } else { 1 })
             });
+            match cb_zone {
+                crate::docking::DockZone::Floating => dock_mode = 3,
+                crate::docking::DockZone::Left | crate::docking::DockZone::LeftSidebar => dock_mode = 2,
+                crate::docking::DockZone::Bottom if dock_mode != 0 => dock_mode = 1,
+                _ => {}
+            }
             if self.content_floating && dock_mode != 3 {
                 dock_mode = 3;
             }
 
-            if self.show_bottom_drawer {
+            let cb_slide_t = ue5_panels::animate_panel_slide(
+                ui_ctx,
+                "ue5_content_drawer_slide",
+                self.show_bottom_drawer && !self.pie_active,
+                0.24,
+            );
+            if self.show_bottom_drawer || (dock_mode == 1 && cb_slide_t > 0.01) {
                 let mut next_dock_mode = dock_mode;
+                let mut cb_start_drag = false;
                 let mut draw_content_browser = |ui: &mut egui::Ui| {
                     egui::Frame::none()
                         .fill(theme::UE5_BG_DARKEST)
                         .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.colored_label(theme::UE5_FOLDER_GOLD, "■");
                                 let title = if next_dock_mode == 0 { "Content Drawer" } else { "Content Browser" };
-                                ui.label(egui::RichText::new(title).size(12.0).strong().color(Color32::from_rgb(232, 234, 238)));
+                                let (grip_rect, grip_resp) =
+                                    ui.allocate_exact_size(egui::vec2(142.0, 18.0), egui::Sense::click_and_drag());
+                                ui.painter().text(
+                                    grip_rect.left_center(),
+                                    egui::Align2::LEFT_CENTER,
+                                    "⋮⋮",
+                                    egui::FontId::proportional(11.0),
+                                    if grip_resp.hovered() { Color32::WHITE } else { Color32::from_rgb(115, 122, 136) },
+                                );
+                                ui.painter().text(
+                                    grip_rect.left_center() + egui::vec2(14.0, 0.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    "■",
+                                    egui::FontId::proportional(11.0),
+                                    theme::UE5_FOLDER_GOLD,
+                                );
+                                ui.painter().text(
+                                    grip_rect.left_center() + egui::vec2(26.0, 0.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    title,
+                                    egui::FontId::proportional(12.0),
+                                    Color32::from_rgb(232, 234, 238),
+                                );
+                                if grip_resp.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                                }
+                                if grip_resp.drag_started() || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5) {
+                                    cb_start_drag = true;
+                                }
+                                grip_resp.on_hover_text("Trascina per staccare/agganciare il Content Browser");
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
                                     if ui
@@ -89,6 +131,9 @@ impl EditorApp {
                     {
                             ui.horizontal(|ui| {
                                 let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
+                                let add_pos_id = egui::Id::new("ue5_cb_add_menu_x");
+                                let add_frame_id = egui::Id::new("ue5_cb_add_menu_opened_frame");
+                                let cur_pass = ui_ctx.cumulative_pass_nr();
                                 let mut add_open = ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
                                 let add_btn_resp = ui
                                     .add(
@@ -101,13 +146,18 @@ impl EditorApp {
                                     );
                                 if add_btn_resp.clicked() {
                                     add_open = !add_open;
-                                    ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, add_open));
+                                    ui_ctx.data_mut(|d| {
+                                        d.insert_temp(add_popup_id, add_open);
+                                        d.insert_temp(add_pos_id, add_btn_resp.rect.left());
+                                        d.insert_temp(add_frame_id, cur_pass);
+                                    });
                                 }
                                 if add_open {
                                     let screen = ui_ctx.screen_rect();
-                                    let menu_h = (screen.height() - 96.0).clamp(420.0, 760.0);
-                                    let anchor_x = add_btn_resp.rect.left().min(screen.right() - 290.0).max(screen.left() + 8.0);
-                                    let anchor_y = (add_btn_resp.rect.top() - menu_h - 6.0).max(screen.top() + 42.0);
+                                    let menu_h = (screen.height() - 104.0).clamp(420.0, 740.0);
+                                    let req_x = ui_ctx.data(|d| d.get_temp::<f32>(add_pos_id).unwrap_or(add_btn_resp.rect.left()));
+                                    let anchor_x = req_x.clamp(screen.left() + 8.0, (screen.right() - 290.0).max(screen.left() + 8.0));
+                                    let anchor_y = (screen.top() + 58.0).min((add_btn_resp.rect.top() - 460.0).max(screen.top() + 48.0));
                                     let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
                                         .order(egui::Order::Foreground)
                                         .fixed_pos(egui::pos2(anchor_x, anchor_y))
@@ -122,16 +172,29 @@ impl EditorApp {
                                                     self.draw_ue5_content_context_menu(ui);
                                                 });
                                         });
-                                    // Close when clicking outside (and not on the + Add button or open submenus) or pressing Escape
-                                    let clicked_outside = ui_ctx.input(|i| {
-                                        i.pointer.primary_pressed()
-                                            && i.pointer.interact_pos().map(|p| {
-                                                !area_resp.response.rect.contains(p)
-                                                    && !add_btn_resp.rect.contains(p)
-                                                    && p.x < area_resp.response.rect.right()
-                                            }).unwrap_or(false)
+                                    // Close immediately when clicking anywhere outside the menu/submenus or pressing Escape
+                                    let opened_pass = ui_ctx.data(|d| d.get_temp::<u64>(add_frame_id).unwrap_or(0));
+                                    let just_opened = cur_pass <= opened_pass.saturating_add(1);
+                                    let (any_pressed, press_pos, esc_pressed) = ui_ctx.input(|i| {
+                                        (
+                                            i.pointer.primary_pressed() || i.pointer.secondary_pressed(),
+                                            i.pointer.interact_pos(),
+                                            i.key_pressed(egui::Key::Escape),
+                                        )
                                     });
-                                    if clicked_outside || ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                    let clicked_outside = !just_opened
+                                        && any_pressed
+                                        && press_pos
+                                            .map(|p| {
+                                                let in_main = area_resp.response.rect.contains(p);
+                                                let in_btn = add_btn_resp.rect.contains(p);
+                                                let in_submenu = ui_ctx
+                                                    .layer_id_at(p)
+                                                    .is_some_and(|l| l.order == egui::Order::Foreground);
+                                                !in_main && !in_btn && !in_submenu
+                                            })
+                                            .unwrap_or(false);
+                                    if clicked_outside || esc_pressed {
                                         ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
                                     }
                                 }
@@ -416,9 +479,15 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                        tree_bg_resp.context_menu(|ui| {
-                                            self.draw_ue5_content_context_menu(ui);
-                                        });
+                                        if tree_bg_resp.secondary_clicked() {
+                                            let click_x = tree_bg_resp.interact_pointer_pos().map(|p| p.x).unwrap_or(200.0);
+                                            let pass = ui_ctx.cumulative_pass_nr();
+                                            ui_ctx.data_mut(|d| {
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_open"), true);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_x"), click_x);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_opened_frame"), pass);
+                                            });
+                                        }
                                     });
                                 });
                                 ui.separator();
@@ -590,7 +659,8 @@ impl EditorApp {
                                                     for cdef in reg.classes.values() {
                                                         if cdef.category == engine_core::actor_class::ClassCategory::Custom {
                                                             let parent = cdef.parent.clone().unwrap_or_else(|| "Actor".into());
-                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), "BP", theme::UE5_ASSET_BP, cdef.placeable));
+                                                            let accent = ue5_panels::blueprint_class_accent(&parent);
+                                                            bp_items.push((cdef.name.clone(), format!("BP ({})", parent), "BP", accent, cdef.placeable));
                                                         }
                                                     }
                                                 }
@@ -1496,11 +1566,77 @@ impl EditorApp {
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
                                             }
                                             "Characters" => {
+                                                // 1) Expose all Character Blueprints of this project (e.g. `BP_HorrorSurvivor`, `BP_ZombieEnemy`,
+                                                //    `BP_ThirdPersonCharacter`, `BP_FirstPersonCharacter`, `BP_StarterCharacter`) directly inside `Characters`!
+                                                let mut char_bps: Vec<(String, String)> = Vec::new();
+                                                {
+                                                    let reg = self.ctx.classes.read();
+                                                    let lib = self.blueprints.read();
+                                                    for (gname, g) in &lib.graphs {
+                                                        let is_char_cls = reg
+                                                            .get(gname)
+                                                            .and_then(|c| c.parent.as_deref())
+                                                            .map(|p| p == "Character" || p == "Pawn")
+                                                            .unwrap_or(false);
+                                                        let lower_g = gname.to_lowercase();
+                                                        if g.parent_class == "Character"
+                                                            || g.parent_class == "Pawn"
+                                                            || is_char_cls
+                                                            || lower_g.contains("character")
+                                                            || lower_g.contains("survivor")
+                                                            || lower_g.contains("zombie")
+                                                        {
+                                                            let role = if lower_g.contains("survivor")
+                                                                || lower_g.contains("thirdperson")
+                                                                || lower_g.contains("firstperson")
+                                                                || lower_g.contains("startercharacter")
+                                                            {
+                                                                "Playable Character BP"
+                                                            } else if lower_g.contains("zombie") || lower_g.contains("enemy") {
+                                                                "AI Character BP"
+                                                            } else {
+                                                                "Character Blueprint"
+                                                            };
+                                                            char_bps.push((gname.clone(), role.to_string()));
+                                                        }
+                                                    }
+                                                }
+                                                char_bps.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                let mut open_char_bp: Option<String> = None;
                                                 let sks = crate::app::panels::animation::skeletal_mesh::discover_project_skeletal_meshes(
                                                     &self.current_project.content_dir(),
                                                 );
                                                 let mut open_sk: Option<crate::app::panels::animation::skeletal_mesh::SkeletalMeshAsset> = None;
                                                 ui.horizontal_wrapped(|ui| {
+                                                    for (bp_name, role_sub) in &char_bps {
+                                                        if !q.is_empty() && !bp_name.to_lowercase().contains(&q) {
+                                                            continue;
+                                                        }
+                                                        let selected = self.selected_asset_name.as_deref() == Some(bp_name.as_str());
+                                                        let accent = ue5_panels::blueprint_class_accent("Character");
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            bp_name,
+                                                            role_sub,
+                                                            "BP",
+                                                            accent,
+                                                            None,
+                                                            selected,
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(bp_name.clone());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            open_char_bp = Some(bp_name.clone());
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("📘 Apri Character Blueprint Editor").clicked() {
+                                                                open_char_bp = Some(bp_name.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
+                                                    }
                                                     for sk in &sks {
                                                         if !q.is_empty() && !sk.name.to_lowercase().contains(&q) { continue; }
                                                         let selected = self.selected_asset_name.as_deref() == Some(sk.name.as_str());
@@ -1521,6 +1657,14 @@ impl EditorApp {
                                                         }
                                                     }
                                                 });
+                                                if let Some(bp) = open_char_bp {
+                                                    self.active_blueprint_name = bp.clone();
+                                                    let tab = crate::app::editor_tabs::EditorTab::Blueprint(bp);
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                }
                                                 if let Some(sk) = open_sk {
                                                     let st_id = egui::Id::new(crate::app::panels::animation::ANIM_SUITE_STATE_ID);
                                                     let mut st: crate::app::panels::animation::AnimSuiteState =
@@ -1531,7 +1675,7 @@ impl EditorApp {
                                                     self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
                                                     self.show_toast(format!("🧍 Aperta Skeletal Mesh '{}'", sk.name));
                                                 }
-                                                ui.small("Doppio click su una Skeletal Mesh per aprirla nello Skeletal Mesh & Animation Editor.");
+                                                ui.small("Doppio click su un Character Blueprint (BP) per modificarne logica, variabili e componenti 3D | Doppio click su una Skeletal Mesh (SKM) per l'Animation Editor.");
                                             }
                                             "Animations" => {
                                                 let mut open_abp_tab = false;
@@ -2005,9 +2149,15 @@ impl EditorApp {
                                         if rem.y > 2.0 {
                                             ui.allocate_space(egui::vec2(rem.x.max(1.0), rem.y));
                                         }
-                                        cb_bg_resp.context_menu(|ui| {
-                                            self.draw_ue5_content_context_menu(ui);
-                                        });
+                                        if cb_bg_resp.secondary_clicked() {
+                                            let click_x = cb_bg_resp.interact_pointer_pos().map(|p| p.x).unwrap_or(420.0);
+                                            let pass = ui_ctx.cumulative_pass_nr();
+                                            ui_ctx.data_mut(|d| {
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_open"), true);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_x"), click_x);
+                                                d.insert_temp(egui::Id::new("ue5_cb_add_menu_opened_frame"), pass);
+                                            });
+                                        }
                                     });
                                 });
                             });
@@ -2052,7 +2202,7 @@ impl EditorApp {
                     }
                     3 => {
                         let (cb_t, cb_frame) = ue5_panels::animate_window_open(ui_ctx, "content_browser_float", true);
-                        egui::Window::new("Content Browser")
+                        let win_resp = egui::Window::new("Content Browser")
                             .frame(cb_frame)
                             .default_size([780.0, 290.0])
                             .resizable(true)
@@ -2060,21 +2210,60 @@ impl EditorApp {
                                 ui.multiply_opacity(cb_t);
                                 draw_content_browser(ui);
                             });
+                        if let Some(ir) = win_resp {
+                            if ir.response.dragged() {
+                                cb_start_drag = true;
+                            }
+                        }
                     }
                     _ => {
-                        // Default (1): Docked cleanly in layout under Viewport
-                        egui::TopBottomPanel::bottom("ue5_content_browser")
-                            .default_height(205.0)
-                            .min_height(110.0)
-                            .resizable(true)
-                            .frame(
-                                egui::Frame::none()
-                                    .fill(theme::UE5_PANEL)
-                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                    .inner_margin(egui::Margin::same(4.0)),
-                            )
-                            .show(ui_ctx, draw_content_browser);
+                        // Default (1): Docked cleanly under Viewport with smooth UE5 slide-up / slide-down animation!
+                        let h_id = egui::Id::new("ue5_cb_saved_height");
+                        let saved_h = ui_ctx.data(|d| d.get_temp::<f32>(h_id).unwrap_or(215.0));
+                        let slide_t = cb_slide_t;
+                        if slide_t > 0.01 {
+                            let panel = if slide_t < 0.995 {
+                                egui::TopBottomPanel::bottom("ue5_content_browser")
+                                    .exact_height((saved_h * slide_t).max(8.0))
+                                    .resizable(false)
+                            } else {
+                                egui::TopBottomPanel::bottom("ue5_content_browser")
+                                    .default_height(saved_h)
+                                    .min_height(110.0)
+                                    .resizable(true)
+                            };
+                            let resp = panel
+                                .frame(
+                                    egui::Frame::none()
+                                        .fill(theme::UE5_PANEL)
+                                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                        .inner_margin(egui::Margin::same(4.0)),
+                                )
+                                .show(ui_ctx, |ui| {
+                                    ui.multiply_opacity(slide_t);
+                                    draw_content_browser(ui);
+                                });
+                            if slide_t >= 0.995 {
+                                let cur_h = resp.response.rect.height();
+                                if cur_h >= 110.0 {
+                                    ui_ctx.data_mut(|d| d.insert_temp(h_id, cur_h));
+                                }
+                            }
+                        }
                     }
+                }
+                if cb_start_drag {
+                    next_dock_mode = 3;
+                    self.content_floating = true;
+                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, crate::docking::DockZone::Floating);
+                    self.dock_layout.dragging_panel = Some(crate::docking::DockPanelId::ContentBrowser);
+                } else if next_dock_mode != dock_mode {
+                    let nz = match next_dock_mode {
+                        2 => crate::docking::DockZone::LeftSidebar,
+                        3 => crate::docking::DockZone::Floating,
+                        _ => crate::docking::DockZone::Bottom,
+                    };
+                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, nz);
                 }
                 ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
             }

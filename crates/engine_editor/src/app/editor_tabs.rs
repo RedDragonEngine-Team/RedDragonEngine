@@ -23,7 +23,7 @@ pub(crate) enum EditorTab {
 impl EditorTab {
     pub(crate) fn title(&self, level_name: &str) -> String {
         match self {
-            Self::Level => format!("● {}", level_name),
+            Self::Level => level_name.to_string(),
             Self::Blueprint(name) => format!("📘 {}", name),
             Self::WidgetBlueprint(name) => format!("🖼 {}", name),
             Self::EngineSettings => "⚙ Project Settings".into(),
@@ -139,13 +139,34 @@ impl EditorApp {
         self.viewport_rect_logical = egui::Rect::NOTHING;
         let current_tab = self.active_tab.clone();
 
+        let tab_key = format!("{:?}", current_tab);
+        let tab_t = crate::ue5_panels::animate_tab_transition(ui_ctx, &tab_key);
+
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
                     .fill(theme::UE5_BG_DARK)
                     .inner_margin(egui::Margin::same(8.0)),
             )
-            .show(ui_ctx, |ui| match current_tab {
+            .show(ui_ctx, |ui| {
+                ui.multiply_opacity(tab_t);
+                // Subtle UE5 top accent sweep bar while tab fades in
+                if tab_t < 0.99 {
+                    let r = ui.max_rect();
+                    let sweep_w = r.width() * tab_t;
+                    let alpha = ((1.0 - tab_t) * 220.0).clamp(0.0, 220.0) as u8;
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_size(r.min, egui::vec2(sweep_w, 2.0)),
+                        0.0,
+                        egui::Color32::from_rgba_unmultiplied(
+                            theme::UE5_ACCENT.r(),
+                            theme::UE5_ACCENT.g(),
+                            theme::UE5_ACCENT.b(),
+                            alpha,
+                        ),
+                    );
+                }
+                match current_tab {
                 EditorTab::Level => {}
                 EditorTab::Blueprint(ref bp_name) => {
                     if self.active_blueprint_name != *bp_name {
@@ -183,6 +204,11 @@ impl EditorApp {
                         blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
                     }
                     drop(lib);
+                    if self.bp_state.save_requested {
+                        self.bp_state.save_requested = false;
+                        self.save_current_project();
+                        self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
+                    }
                     if let Some(next_bp) = switched_to {
                         self.open_editor_tab(EditorTab::Blueprint(next_bp));
                     }
@@ -332,6 +358,7 @@ impl EditorApp {
                 EditorTab::BehaviorTree => {
                     self.draw_behavior_tree_editor_body(ui);
                 }
+            }
             });
     }
 }

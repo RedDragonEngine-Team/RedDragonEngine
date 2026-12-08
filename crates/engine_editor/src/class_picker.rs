@@ -399,17 +399,10 @@ fn draw_common_class_card(
     p.rect_filled(rect, Rounding::same(4.0), bg);
     p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, border));
 
-    // Left colored class icon badge
-    let badge_col = Color32::from_rgb(cdef.color[0], cdef.color[1], cdef.color[2]);
+    // Left distinctive UE5 Blueprint Class Vector Icon
+    let badge_col = crate::ue5_panels::blueprint_class_accent(&cdef.name);
     let icon_rect = Rect::from_min_size(rect.min + Vec2::new(8.0, 9.0), Vec2::new(36.0, 36.0));
-    p.rect_filled(icon_rect, Rounding::same(4.0), badge_col);
-    p.text(
-        icon_rect.center(),
-        egui::Align2::CENTER_CENTER,
-        &cdef.icon,
-        egui::FontId::proportional(15.0),
-        Color32::WHITE,
-    );
+    crate::ue5_panels::paint_blueprint_class_icon(p, icon_rect, &cdef.name, badge_col);
 
     // Title + parent pill
     let text_x = icon_rect.right() + 10.0;
@@ -461,12 +454,13 @@ fn draw_class_tree_recursive(
     for child in children {
         let sub_children = reg.children_of(Some(&child.name));
         let is_selected = *selected_parent == child.name;
-        let badge = Color32::from_rgb(child.color[0], child.color[1], child.color[2]);
 
         if sub_children.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(16.0);
-                ui.colored_label(badge, format!("[{}]", child.icon));
+                let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                let accent = crate::ue5_panels::blueprint_class_accent(&child.name);
+                crate::ue5_panels::paint_blueprint_class_icon(ui.painter(), ir, &child.name, accent);
                 let resp = ui.selectable_label(is_selected, &child.name);
                 if resp.clicked() {
                     *selected_parent = child.name.clone();
@@ -485,7 +479,9 @@ fn draw_class_tree_recursive(
                 matches!(child.name.as_str(), "Object" | "Actor" | "Pawn"),
             )
             .show_header(ui, |ui| {
-                ui.colored_label(badge, format!("[{}]", child.icon));
+                let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                let accent = crate::ue5_panels::blueprint_class_accent(&child.name);
+                crate::ue5_panels::paint_blueprint_class_icon(ui.painter(), ir, &child.name, accent);
                 let resp = ui.selectable_label(is_selected, &child.name);
                 if resp.clicked() {
                     *selected_parent = child.name.clone();

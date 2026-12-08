@@ -269,9 +269,47 @@ impl EditorApp {
             }
         }
 
-        let remake_inv_paused = self.pie_active
+        let remake_inv_paused = (self.pie_active
             && self.horror_weapon_enabled
-            && self.active_widget_name == "WBP_Inventory";
+            && self.active_widget_name == "WBP_Inventory")
+            || self.horror_main_menu.is_open()
+            || self.horror_intro_cutscene.active;
+
+        // Step Opening Survival Horror Wake-Up Cutscene (`RE_WakeUpFromFloor` + Cinematic Camera + Fade)
+        if self.pie_active && (self.horror_intro_cutscene.active || self.horror_intro_cutscene.post_fade_alpha > 0.0) {
+            let was_active = self.horror_intro_cutscene.active;
+            let finished = self.horror_intro_cutscene.tick(dt);
+            if self.horror_intro_cutscene.active {
+                let (cpos, ctgt, cfov) = self.horror_intro_cutscene.sample_camera();
+                self.camera.position = cpos;
+                self.camera.target = ctgt;
+                self.camera.fov_degrees = cfov;
+                if self.mannequin_clips.contains_key("RE_WakeUpFromFloor") {
+                    self.mannequin_sm
+                        .state_clips
+                        .insert("WakeUpFromFloor".into(), "RE_WakeUpFromFloor".into());
+                    self.mannequin_sm.current_state = "WakeUpFromFloor".into();
+                    self.mannequin_sm.current_time = self.horror_intro_cutscene.elapsed.min(4.58);
+                    self.mannequin_sm.blend_from_state = None;
+                }
+            } else if finished && was_active {
+                self.mannequin_sm.current_state = "Idle".into();
+                self.mannequin_sm.current_time = 0.0;
+                self.set_pie_mouse_capture(true);
+            }
+        }
+
+        // Track Survival Horror session playtime + quick shortcuts: [F5] Typewriter Save, [M] Main Menu
+        if self.pie_active && self.current_project.template == "SurvivalHorror" && !remake_inv_paused {
+            self.horror_main_menu.session_playtime_secs += dt.clamp(0.0, 0.1);
+            if self.action_rpg.edge_trigger(14, self.keys_held.contains(&KeyCode::F5)) {
+                self.horror_main_menu.open_typewriter_save();
+                self.set_pie_mouse_capture(false);
+            } else if self.action_rpg.edge_trigger(15, self.keys_held.contains(&KeyCode::KeyM)) {
+                self.horror_main_menu.open_title();
+                self.set_pie_mouse_capture(false);
+            }
+        }
 
         // Dynamic City-Wide Tile Streaming (works in BOTH Edit Mode & Play Mode as you explore the entire city!)
         if self.city_streamer.enabled {
@@ -1350,32 +1388,14 @@ impl EditorApp {
                                     }
                                 }
                                 "SaveTypewriter" => {
-                                    let used_ribbon = self
-                                        .remake_inventory
-                                        .consume_one(plugin_survival_horror::RemakeItemKind::InkRibbon);
-                                    let save_path = self.current_project.saved_dir().join("SaveGames/slot1.json");
-                                    if let Some(parent) = save_path.parent() {
-                                        let _ = std::fs::create_dir_all(parent);
-                                    }
-                                    let _ = self.ctx.persistence.read().save_to_file(&save_path);
                                     self.ctx.hooks.do_action(
                                         engine_core::hooks::core_hooks::PERSISTENCE_SAVE,
                                         "save_station",
-                                        &serde_json::json!({ "slot": "slot1", "path": save_path }),
+                                        &serde_json::json!({ "ui": "typewriter_menu" }),
                                     );
                                     self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
-                                    self.action_rpg.notifications.push(
-                                        "horror_typewriter_save",
-                                        engine_ui::contextual_ui::NotificationKind::Info,
-                                        "💾 Progresso di Gioco Salvato",
-                                        if used_ribbon {
-                                            "Consumato 1 Ink Ribbon — Slot salvataggio aggiornato su disco"
-                                        } else {
-                                            "Salvataggio rapido completato (Saved/SaveGames/slot1.json)"
-                                        },
-                                        6,
-                                        3.2,
-                                    );
+                                    self.horror_main_menu.open_typewriter_save();
+                                    self.set_pie_mouse_capture(false);
                                 }
                                 "HorrorNote" => {
                                     self.remake_inventory.active_tab = plugin_survival_horror::RemakeTab::Files;
@@ -1698,23 +1718,149 @@ impl EditorApp {
                 self.camera.shake_intensity = self.camera.shake_intensity.max(max_step_shake);
             }
 
-            // Survival Horror Tactical Flashlight [F] toggle & real-time SpotLight follow
-            if self.horror_weapon_enabled {
+            // Live Player Character Blueprint Component Sync (Flashlight + any custom SpotLight/PointLight components!)
+            // Reads the exact Location, Rotation°, Color, Intensity, Radius, Cone Angle & Visibility edited inside
+            // `BP_HorrorSurvivor` (or `BP_ThirdPersonCharacter` / `BP_FirstPersonCharacter` / `BP_StarterCharacter`)
+            // so any rotation or tweak made in the Blueprint Editor Viewport/Details takes effect 1:1 in-game!
+            {
                 let fl_id = egui::Id::new("ue5_horror_flashlight_on");
                 let mut fl_on = self.egui_ctx.data(|d| d.get_temp::<bool>(fl_id).unwrap_or(true));
-                if self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyF)) {
+                if self.horror_weapon_enabled
+                    && self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyF))
+                {
                     fl_on = !fl_on;
                     self.egui_ctx.data_mut(|d| d.insert_temp(fl_id, fl_on));
                     self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                 }
-                let fl_pos = self.player_ctrl.position + Vec3::Y * 1.38 + fwd_vec * 0.28;
-                let fl_rot = self.player_ctrl.rotation();
+
+                let player_bp_lights: Vec<engine_scripting::BlueprintComponent> = {
+                    let bps = self.blueprints.read();
+                    let player_bp = match self.current_project.template.as_str() {
+                        "SurvivalHorror" => bps.graphs.get("BP_HorrorSurvivor"),
+                        "FirstPerson" => bps.graphs.get("BP_FirstPersonCharacter"),
+                        "ThirdPerson" => bps.graphs.get("BP_ThirdPersonCharacter"),
+                        "StarterBase" => bps.graphs.get("BP_StarterCharacter"),
+                        _ => None,
+                    }
+                    .or_else(|| bps.graphs.get("BP_HorrorSurvivor"))
+                    .or_else(|| bps.graphs.get("BP_FirstPersonCharacter"))
+                    .or_else(|| bps.graphs.get("BP_ThirdPersonCharacter"))
+                    .or_else(|| bps.graphs.get("BP_StarterCharacter"));
+
+                    player_bp
+                        .map(|bp| {
+                            bp.components
+                                .iter()
+                                .filter(|c| {
+                                    matches!(
+                                        c.kind,
+                                        engine_scripting::BlueprintComponentKind::SpotLight
+                                            | engine_scripting::BlueprintComponentKind::PointLight
+                                    )
+                                })
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+
+                let player_pos = self.player_ctrl.position;
+                let player_rot = self.player_ctrl.rotation();
+                let comp_world_xform = |c: &engine_scripting::BlueprintComponent| -> (Vec3, Quat) {
+                    let local_pos = Vec3::from_array(c.location);
+                    let local_rot = Quat::from_euler(
+                        glam::EulerRot::YXZ,
+                        c.rotation_deg[1].to_radians(),
+                        c.rotation_deg[0].to_radians(),
+                        c.rotation_deg[2].to_radians(),
+                    );
+                    (player_pos + player_rot * local_pos, player_rot * local_rot)
+                };
+
                 let mut w = self.ctx.world.write();
-                if let Some(fl_ent) = w.entities.values_mut().find(|e| e.name == "SpotLight_Flashlight") {
-                    fl_ent.transform.position = fl_pos;
-                    fl_ent.transform.rotation = fl_rot;
-                    if let Some(lc) = fl_ent.light.as_mut() {
-                        lc.intensity = if fl_on { 9.5 } else { 0.0 };
+                let mut primary_flashlight_comp_id: Option<u64> = None;
+
+                // 1) Sync `SpotLight_Flashlight` in Survival Horror directly from the Blueprint's primary SpotLight component
+                if self.horror_weapon_enabled {
+                    let fl_comp = player_bp_lights
+                        .iter()
+                        .find(|c| {
+                            c.kind == engine_scripting::BlueprintComponentKind::SpotLight
+                                && c.name.to_lowercase().contains("flashlight")
+                        })
+                        .or_else(|| {
+                            player_bp_lights
+                                .iter()
+                                .find(|c| c.kind == engine_scripting::BlueprintComponentKind::SpotLight)
+                        });
+                    if let Some(fc) = fl_comp {
+                        primary_flashlight_comp_id = Some(fc.id);
+                    }
+                    if let Some(fl_ent) = w.entities.values_mut().find(|e| e.name == "SpotLight_Flashlight") {
+                        if let Some(fc) = fl_comp {
+                            let (wp, wr) = comp_world_xform(fc);
+                            fl_ent.transform.position = wp;
+                            fl_ent.transform.rotation = wr;
+                            fl_ent.active = fc.visible;
+                            if let Some(lc) = fl_ent.light.as_mut() {
+                                lc.color = fc.color;
+                                lc.radius = fc.radius.max(1.0);
+                                let outer = (fc.fov_degrees * 0.5).clamp(5.0, 85.0);
+                                lc.outer_cone_deg = outer;
+                                lc.inner_cone_deg = (outer * 0.55).clamp(2.0, outer - 1.0);
+                                lc.intensity = if fl_on && fc.visible { fc.intensity } else { 0.0 };
+                            }
+                        } else {
+                            // Fallback if user deleted the SpotLight component from the Blueprint
+                            fl_ent.transform.position = player_pos + Vec3::Y * 1.38 + fwd_vec * 0.28;
+                            fl_ent.transform.rotation = player_rot * Quat::from_rotation_y(std::f32::consts::PI);
+                            if let Some(lc) = fl_ent.light.as_mut() {
+                                lc.intensity = if fl_on { 9.5 } else { 0.0 };
+                            }
+                        }
+                    }
+                }
+
+                // 2) Sync ANY additional SpotLight / PointLight components added to the player Blueprint
+                let mut active_extra_names: Vec<String> = Vec::new();
+                for c in &player_bp_lights {
+                    if primary_flashlight_comp_id == Some(c.id) {
+                        continue;
+                    }
+                    let ename = format!("BP_PlayerLight_{}", c.id);
+                    active_extra_names.push(ename.clone());
+                    let (wp, wr) = comp_world_xform(c);
+                    let outer = (c.fov_degrees * 0.5).clamp(5.0, 85.0);
+                    let inner = (outer * 0.55).clamp(2.0, outer - 1.0);
+                    let light_comp = match c.kind {
+                        engine_scripting::BlueprintComponentKind::SpotLight => {
+                            engine_core::world::LightComponent::spot(c.color, c.intensity, c.radius.max(1.0), inner, outer)
+                        }
+                        _ => engine_core::world::LightComponent::point(c.color, c.intensity, c.radius.max(1.0)),
+                    };
+                    if let Some(ent) = w.entities.values_mut().find(|e| e.name == ename) {
+                        ent.transform.position = wp;
+                        ent.transform.rotation = wr;
+                        ent.active = c.visible;
+                        ent.light = Some(light_comp);
+                    } else {
+                        let mut ent = engine_core::world::Entity::new(ename)
+                            .with_class("SpotLightActor")
+                            .with_transform(engine_core::world::Transform {
+                                position: wp,
+                                rotation: wr,
+                                scale: Vec3::ONE,
+                            })
+                            .with_light(light_comp)
+                            .with_tag("BP_PlayerComponentLight");
+                        ent.active = c.visible;
+                        w.spawn(ent);
+                    }
+                }
+                // Deactivate any previously spawned extra player component lights that were removed
+                for ent in w.entities.values_mut() {
+                    if ent.tags.contains("BP_PlayerComponentLight") && !active_extra_names.contains(&ent.name) {
+                        ent.active = false;
                     }
                 }
             }
@@ -1750,7 +1896,7 @@ impl EditorApp {
             );
 
             // Resident Evil Remake Locomotion State Machine (supports both Tank & Modern movement!)
-            if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 {
+            if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 && self.defensive_stab_timer <= 0.0 {
                 let is_tank = self.engine_settings.movement_mode == engine_core::settings::MovementMode::Tank;
                 let moving_modern = !is_tank && (raw_fwd.abs() > 0.1 || raw_right.abs() > 0.1);
                 let desired_state = if self.quick_turn_remaining > 0.01 {
@@ -1898,6 +2044,99 @@ impl EditorApp {
                     self.mannequin_sm.blend_duration = 0.14;
                     self.mannequin_sm.current_state = next_state.into();
                     self.mannequin_sm.current_time = 0.0;
+                }
+            }
+
+            // Step Resident Evil Remake Defensive Dagger Counter-Stab (`RE_DefensiveStab`, 1.05s)
+            if self.defensive_stab_timer > 0.0 {
+                self.defensive_stab_timer = (self.defensive_stab_timer - dt).max(0.0);
+                let elapsed = (1.05 - self.defensive_stab_timer).clamp(0.0, 1.05);
+
+                // Keep target zombie pinned right in front of Remy during grapple & blade plunge (0.0..0.42s)
+                if let Some(zi) = self.defensive_stab_target {
+                    if let Some(z) = self.zombie_enemies.get_mut(zi) {
+                        if z.alive && elapsed < 0.40 {
+                            let to_z = z.loco.position - self.player_ctrl.position;
+                            let flat = Vec3::new(to_z.x, 0.0, to_z.z);
+                            let dir = if flat.length_squared() > 1e-4 {
+                                flat.normalize()
+                            } else {
+                                (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero()
+                            };
+                            self.player_ctrl.yaw = dir.x.atan2(dir.z);
+                            z.loco.position = self.player_ctrl.position + dir * 1.02;
+                            z.loco.turn_solver.root_yaw_deg = (-dir.x).atan2(-dir.z).to_degrees();
+                        }
+                    }
+
+                    // Peak blade plunge impact at 0.38s: blood Niagara burst, flesh stab SFX, 65 critical dmg & shove knockback!
+                    if !self.defensive_stab_impact_done && elapsed >= 0.38 {
+                        self.defensive_stab_impact_done = true;
+                        self.camera.shake_intensity = 0.22;
+                        let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
+                        let stab_sfx = engine_audio::MetaSoundPatch::preset_surface_impact(
+                            engine_core::material::PhysicalSurfaceType::Flesh,
+                        );
+                        let _ = self.audio_mixer.play_patch_pitched(
+                            &stab_sfx,
+                            &std::collections::HashMap::new(),
+                            0.95,
+                            1.12,
+                            0.45,
+                        );
+                        if zi < self.zombie_enemies.len() && self.zombie_enemies[zi].alive {
+                            let z_pos = self.zombie_enemies[zi].loco.position;
+                            let attacker_name = self.zombie_enemies[zi].display_name.clone();
+                            let _ = self.niagara.vfx.trigger_surface_impact(
+                                &engine_render::niagara::VfxImpactEvent {
+                                    location: z_pos + Vec3::Y * 1.46,
+                                    normal: -fwd,
+                                    surface: engine_core::material::PhysicalSurfaceType::Flesh,
+                                    intensity: 1.35,
+                                },
+                            );
+                            let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
+                                &self.ctx,
+                                65.0,
+                                fwd,
+                                self.player_ctrl.position,
+                                &mut self.combat_coordinator,
+                            );
+                            self.action_rpg.spawn_fct(
+                                z_pos + Vec3::Y * 1.85,
+                                if died {
+                                    "🗡 ACCOLTELLATO! (ELIMINATO)".to_string()
+                                } else {
+                                    "🗡 CONTRATTACCO PUGNALE! (-65)".to_string()
+                                },
+                                crate::action_rpg_pie::CombatTextKind::Critical,
+                                1.25,
+                            );
+                            if died {
+                                self.show_toast(format!(
+                                    "🗡 Pugnale Difensivo — {} ELIMINATO!",
+                                    attacker_name
+                                ));
+                            } else {
+                                self.show_toast(format!(
+                                    "🗡 Pugnale Difensivo! {} respinto ({:.0} HP)",
+                                    attacker_name, rem_hp
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                if self.defensive_stab_timer <= 0.0 {
+                    self.defensive_stab_target = None;
+                    self.defensive_stab_impact_done = false;
+                    if self.mannequin_sm.current_state == "DefensiveStab" {
+                        self.mannequin_sm.blend_from_state = Some("DefensiveStab".into());
+                        self.mannequin_sm.blend_elapsed = 0.0;
+                        self.mannequin_sm.blend_duration = 0.16;
+                        self.mannequin_sm.current_state = "Idle".into();
+                        self.mannequin_sm.current_time = 0.0;
+                    }
                 }
             }
             if self.muzzle_flash_timer > 0.0 {
@@ -2170,24 +2409,32 @@ impl EditorApp {
                     }
                 }
                 if let Some((zi, attacker, combat_damage)) = attacker_hit {
-                    // Check Resident Evil Remake Defensive Item Auto-Counter (Dagger / Flash Grenade)!
-                    if let Some(def_item) = self.horror_weapon_enabled
+                    // Invulnerable while already executing a Defensive Dagger counter-stab!
+                    if self.defensive_stab_timer > 0.0 {
+                        // Ignore incoming hit during counter-stab i-frames
+                    } else if let Some(def_item) = self.horror_weapon_enabled
                         .then(|| self.remake_inventory.trigger_defensive_counter())
                         .flatten()
                     {
-                        self.camera.shake_intensity = 0.16;
-                        let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
-                        let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
-                            &self.ctx,
-                            55.0,
-                            fwd,
-                            self.player_ctrl.position,
-                            &mut self.combat_coordinator,
-                        );
-                        if died {
-                            self.show_toast(format!("DEFENSIVE COUNTER ({}) — {} ELIMINATED!", def_item.display_name(), attacker));
+                        if def_item == plugin_survival_horror::RemakeItemKind::DefenseDagger {
+                            // Launch full 67-bone `RE_DefensiveStab` counter-stab animation + 3D Defense Dagger!
+                            self.start_defensive_dagger_stab(zi);
                         } else {
-                            self.show_toast(format!("DEFENSIVE COUNTER ({})! {} pushed back ({:.0} HP)", def_item.display_name(), attacker, rem_hp));
+                            // Flash Grenade counter
+                            self.camera.shake_intensity = 0.18;
+                            let fwd = (self.player_ctrl.rotation() * Vec3::Z).normalize_or_zero();
+                            let (rem_hp, died) = self.zombie_enemies[zi].take_damage(
+                                &self.ctx,
+                                55.0,
+                                fwd,
+                                self.player_ctrl.position,
+                                &mut self.combat_coordinator,
+                            );
+                            if died {
+                                self.show_toast(format!("DEFENSIVE COUNTER ({}) — {} ELIMINATED!", def_item.display_name(), attacker));
+                            } else {
+                                self.show_toast(format!("DEFENSIVE COUNTER ({})! {} pushed back ({:.0} HP)", def_item.display_name(), attacker, rem_hp));
+                            }
                         }
                     } else if self.action_rpg.active_vehicle_id.is_none()
                         && !self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
@@ -2730,7 +2977,13 @@ impl EditorApp {
                     }
                 }
             }
-        } else if self.re_fixed_camera_mode && self.pie_active {
+        } else if self.pie_active
+            && !self.horror_intro_cutscene.active
+            && !self.horror_main_menu.is_open()
+            && self.step_scene_camera_director(dt)
+        {
+            // Driven live by placed `TriggerVolume` -> `CameraActor` links (Fixed / Semi-Movente / Pre-Rendered + Depth Map!)
+        } else if self.re_fixed_camera_mode && self.pie_active && !self.horror_intro_cutscene.active {
             // Dynamic 3-Zone Resident Evil Fixed Security Cameras along the Mansion Hallway
             let pz = self.player_ctrl.position.z;
             let (cam_pos, cam_fov) = if pz > 1.0 {
@@ -2799,11 +3052,17 @@ impl EditorApp {
     /// places the 3D `Remy_Pistol` squarely in his hand (pointing outward along the fingers in Idle, never
     /// clipping into the forearm!), hides it when unarmed, and caches exact barrel muzzle tip + direction.
     fn update_attached_pistol_socket(&mut self, poses: &[engine_animation::BoneTransform]) {
-        if !self.horror_pistol_equipped {
+        let stabbing = self.defensive_stab_timer > 0.0;
+        if !self.horror_pistol_equipped && !stabbing {
             let mut w = self.ctx.world.write();
             if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
                 if let Some(pe) = w.get_mut(pid) {
                     pe.active = false;
+                }
+            }
+            if let Some(did) = w.find_by_name("Remy_DefenseDagger").map(|e| e.id) {
+                if let Some(de) = w.get_mut(did) {
+                    de.active = false;
                 }
             }
             self.pistol_muzzle_pos = None;
@@ -2882,9 +3141,109 @@ impl EditorApp {
                 pe.transform.position = pistol_pos;
                 pe.transform.rotation = pistol_rot;
                 pe.transform.scale = Vec3::ONE;
-                pe.active = player_active && self.horror_pistol_equipped;
+                pe.active = player_active && self.horror_pistol_equipped && !stabbing;
             }
         }
+        if let Some(did) = w.find_by_name("Remy_DefenseDagger").map(|e| e.id) {
+            if let Some(de) = w.get_mut(did) {
+                // Align dagger blade (+Z) cleanly along Mixamo RightHand thrust axis during counter-stab!
+                let dagger_rot = if let Some(idx) = rh_idx {
+                    let (_, hand_rot, _) = (player_world * global_bones[idx]).to_scale_rotation_translation();
+                    hand_rot * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+                } else {
+                    player_tf.rotation
+                };
+                de.transform.position = pistol_pos;
+                de.transform.rotation = dagger_rot;
+                de.transform.scale = Vec3::splat(1.15);
+                de.active = player_active && stabbing;
+            }
+        }
+    }
+
+    /// Starts the synchronized 67-bone `RE_DefensiveStab` counter-attack animation on `zombie_enemies[zi]`.
+    pub(crate) fn start_defensive_dagger_stab(&mut self, zi: usize) {
+        self.ensure_player_pistol_attached();
+        if !self.mannequin_sm.state_clips.contains_key("DefensiveStab")
+            && self.mannequin_clips.contains_key("RE_DefensiveStab")
+        {
+            self.mannequin_sm
+                .state_clips
+                .insert("DefensiveStab".into(), "RE_DefensiveStab".into());
+        }
+        if let Some(z) = self.zombie_enemies.get_mut(zi) {
+            let to_z = z.loco.position - self.player_ctrl.position;
+            let flat = Vec3::new(to_z.x, 0.0, to_z.z);
+            if flat.length_squared() > 1e-4 {
+                let dir = flat.normalize();
+                self.player_ctrl.yaw = dir.x.atan2(dir.z);
+                z.loco.turn_solver.root_yaw_deg = (-dir.x).atan2(-dir.z).to_degrees();
+            }
+            z.combat_ctrl.active_node_id = None;
+            z.combat_ctrl.node_elapsed_s = 0.0;
+        }
+        self.shoot_anim_timer = 0.0;
+        self.defensive_stab_timer = 1.05;
+        self.defensive_stab_target = Some(zi);
+        self.defensive_stab_impact_done = false;
+        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+        self.mannequin_sm.blend_elapsed = 0.0;
+        self.mannequin_sm.blend_duration = 0.08;
+        self.mannequin_sm.current_state = "DefensiveStab".into();
+        self.mannequin_sm.current_time = 0.0;
+    }
+
+    /// Manual Defensive Dagger / Knife counter-stab (`[V]` key in Survival Horror PIE when a zombie is within 2.5m).
+    pub(crate) fn try_manual_defensive_dagger_stab(&mut self) {
+        if self.defensive_stab_timer > 0.0 {
+            return;
+        }
+        // Find nearest alive zombie within 2.5m grapple range
+        let mut nearest: Option<(usize, f32)> = None;
+        for (zi, z) in self.zombie_enemies.iter().enumerate() {
+            if !z.alive {
+                continue;
+            }
+            let d = (z.loco.position - self.player_ctrl.position).length();
+            if d <= 2.5 && nearest.map(|(_, best)| d < best).unwrap_or(true) {
+                nearest = Some((zi, d));
+            }
+        }
+        let Some((zi, _)) = nearest else {
+            self.show_toast("🗡 Avvicinati a uno Zombie (< 2.5m) per accoltellarlo con l'Arma Difensiva [V]!");
+            return;
+        };
+        // Consume 1 DefenseDagger if equipped/available (or allow free stab if CombatKnife is carried)
+        let has_knife = self
+            .remake_inventory
+            .slots
+            .iter()
+            .flatten()
+            .any(|it| it.kind == plugin_survival_horror::RemakeItemKind::CombatKnife);
+        let consumed_dagger = {
+            let mut used = false;
+            for (si, slot) in self.remake_inventory.slots.iter_mut().enumerate() {
+                if let Some(it) = slot {
+                    if it.kind == plugin_survival_horror::RemakeItemKind::DefenseDagger && it.quantity > 0 {
+                        it.quantity -= 1;
+                        used = true;
+                        if it.quantity == 0 {
+                            *slot = None;
+                            if self.remake_inventory.equipped_defensive_slot == Some(si) {
+                                self.remake_inventory.equipped_defensive_slot = None;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            used
+        };
+        if !consumed_dagger && !has_knife {
+            self.show_toast("✕ Nessun Pugnale Difensivo (Dagger) nell'inventario!");
+            return;
+        }
+        self.start_defensive_dagger_stab(zi);
     }
 
     /// Steps generic data-driven Action RPG combat, skills (`[1]..[4]`, `J/Q/E/R`), Lock-On (`F`),
@@ -3574,5 +3933,226 @@ mod runtime_vehicle_articulation_tests {
             let half = glam::Vec3::from_array(spec.collision_half_extents_m);
             assert!(half.is_finite() && half.min_element() > 0.0);
         }
+    }
+}
+
+impl EditorApp {
+    /// Evaluates all placed `TriggerVolume` -> `CameraActor` links in the active World during PIE:
+    /// - Exact OBB trigger overlap detection with priority, hysteresis, one-shot & revert-on-exit
+    /// - Supports both `Fixed` (static Resident Evil angle) and `LookAtPlayer` (semi-moving tracking with yaw/pitch clamp)
+    /// - Smoothly blends (`blend_time_sec`) or hard-cuts (`0.0s`)
+    /// - Automatically loads/unloads each camera's Pre-Rendered 2D Background Plate + Depth Map!
+    /// Returns `true` when an entity-placed `CameraActor` is actively driving `self.camera`.
+    pub(crate) fn step_scene_camera_director(&mut self, dt: f32) -> bool {
+        use engine_core::world::{CameraComponent, EntityId, SceneCameraMode};
+
+        let player_p = self.player_ctrl.position + Vec3::new(0.0, 0.90, 0.0);
+
+        // 1. Scan all active camera triggers & initial cameras in the World
+        let (winning_trigger, initial_cam_name, has_any_linked_system) = {
+            let w = self.ctx.world.read();
+            let mut best_trig: Option<(i32, EntityId, String, bool, bool)> = None; // (priority, tid, cam_name, revert, one_shot)
+            let mut best_init: Option<(i32, String)> = None;
+            let mut has_system = false;
+
+            for ent in w.entities.values() {
+                if !ent.active {
+                    continue;
+                }
+                if let Some(ref cam) = ent.camera {
+                    if cam.is_initial_camera {
+                        has_system = true;
+                        if best_init.as_ref().map(|(p, _)| cam.priority > *p).unwrap_or(true) {
+                            best_init = Some((cam.priority, ent.name.clone()));
+                        }
+                    }
+                }
+                if let Some(ref trig) = ent.trigger {
+                    let Some(ref linked_cam) = trig.linked_camera else {
+                        continue;
+                    };
+                    if linked_cam.is_empty() {
+                        continue;
+                    }
+                    has_system = true;
+                    if trig.one_shot && self.scene_cam_director.fired_one_shots.contains(&ent.id) {
+                        continue;
+                    }
+                    // Exact OBB containment check in TriggerVolume's local space
+                    let half = ent.transform.scale.abs().max(Vec3::splat(0.6)) * 0.5;
+                    let is_current = self.scene_cam_director.active_trigger_id == Some(ent.id);
+                    let margin = if is_current { trig.hysteresis_margin.max(0.0) } else { 0.0 };
+                    let local_p = ent.transform.rotation.inverse() * (player_p - ent.transform.position);
+                    let inside = local_p.x.abs() <= half.x + margin
+                        && local_p.y.abs() <= half.y + margin + 0.5
+                        && local_p.z.abs() <= half.z + margin;
+                    if inside && best_trig.as_ref().map(|(p, _, _, _, _)| trig.priority >= *p).unwrap_or(true) {
+                        best_trig = Some((trig.priority, ent.id, linked_cam.clone(), trig.revert_on_exit, trig.one_shot));
+                    }
+                }
+            }
+            (best_trig, best_init.map(|(_, n)| n), has_system)
+        };
+
+        if !has_any_linked_system {
+            return false;
+        }
+
+        // 2. Resolve active camera name transitions
+        let mut switched_cam = false;
+        if let Some((_, tid, cam_name, _, one_shot)) = winning_trigger {
+            if self.scene_cam_director.active_camera_name.as_deref() != Some(cam_name.as_str()) {
+                self.scene_cam_director.previous_camera_name = self.scene_cam_director.active_camera_name.clone();
+                self.scene_cam_director.active_camera_name = Some(cam_name);
+                switched_cam = true;
+            }
+            self.scene_cam_director.active_trigger_id = Some(tid);
+            if one_shot {
+                self.scene_cam_director.fired_one_shots.insert(tid);
+            }
+        } else {
+            // Player is outside all camera triggers: check if exited trigger had `revert_on_exit`
+            if let Some(prev_tid) = self.scene_cam_director.active_trigger_id.take() {
+                let should_revert = self
+                    .ctx
+                    .world
+                    .read()
+                    .get(prev_tid)
+                    .and_then(|e| e.trigger.as_ref())
+                    .map(|t| t.revert_on_exit)
+                    .unwrap_or(false);
+                if should_revert {
+                    if let Some(prev_cam) = self.scene_cam_director.previous_camera_name.take() {
+                        self.scene_cam_director.active_camera_name = Some(prev_cam);
+                        switched_cam = true;
+                    } else {
+                        self.scene_cam_director.active_camera_name = None;
+                        if let Some(r) = self.renderer.as_mut() {
+                            r.prerendered_mode = false;
+                        }
+                        self.scene_cam_director.loaded_plate_key = None;
+                        return false;
+                    }
+                }
+            }
+            if self.scene_cam_director.active_camera_name.is_none() {
+                if let Some(init_name) = initial_cam_name {
+                    self.scene_cam_director.active_camera_name = Some(init_name);
+                    switched_cam = true;
+                }
+            }
+        }
+
+        let Some(active_name) = self.scene_cam_director.active_camera_name.clone() else {
+            return false;
+        };
+
+        // 3. Read active CameraActor transform & CameraComponent
+        let cam_snapshot: Option<(Vec3, Quat, CameraComponent)> = {
+            let w = self.ctx.world.read();
+            w.entities
+                .values()
+                .find(|e| e.name == active_name)
+                .map(|e| (e.transform.position, e.transform.rotation, e.camera.clone().unwrap_or_default()))
+        };
+        let Some((cam_pos, base_rot, cam_c)) = cam_snapshot else {
+            return false;
+        };
+
+        // 4. Handle smooth blend start & Pre-Rendered Plate + Depth Map switching
+        if switched_cam {
+            if cam_c.blend_time_sec > 0.01 {
+                self.scene_cam_director.blend_from = Some((self.camera.position, self.camera.target, self.camera.fov_degrees));
+                self.scene_cam_director.blend_elapsed = 0.0;
+                self.scene_cam_director.blend_duration = cam_c.blend_time_sec;
+            } else {
+                self.scene_cam_director.blend_from = None;
+                self.scene_cam_director.blend_duration = 0.0;
+            }
+            self.scene_cam_director.current_rot = Some(base_rot);
+        }
+
+        let desired_plate_key = if cam_c.use_prerendered && !cam_c.prerendered_plate_path.trim().is_empty() {
+            Some(format!("{}|{}", cam_c.prerendered_plate_path.trim(), cam_c.depth_map_path.trim()))
+        } else {
+            None
+        };
+        if self.scene_cam_director.loaded_plate_key != desired_plate_key {
+            self.scene_cam_director.loaded_plate_key = desired_plate_key.clone();
+            if let Some(r) = self.renderer.as_mut() {
+                if cam_c.use_prerendered && !cam_c.prerendered_plate_path.trim().is_empty() {
+                    let ws = crate::packager::resolve_workspace_root();
+                    let pp = {
+                        let p = std::path::PathBuf::from(cam_c.prerendered_plate_path.trim());
+                        if p.is_absolute() { p } else { ws.join(p) }
+                    };
+                    let dp = if cam_c.depth_map_path.trim().is_empty() {
+                        None
+                    } else {
+                        let p = std::path::PathBuf::from(cam_c.depth_map_path.trim());
+                        Some(if p.is_absolute() { p } else { ws.join(p) })
+                    };
+                    r.prerendered_mode = true;
+                    let _ = r.load_prerendered_plate(&pp, dp.as_deref());
+                } else {
+                    r.prerendered_mode = false;
+                }
+            }
+        }
+
+        // 5. Compute desired Camera target (`Fixed` vs `LookAtPlayer` semi-moving rotation)
+        let desired_rot = match cam_c.mode {
+            SceneCameraMode::Fixed => base_rot,
+            SceneCameraMode::LookAtPlayer => {
+                let aim_pt = self.player_ctrl.position + Vec3::new(0.0, cam_c.target_offset_y, 0.0);
+                let to_player = (aim_pt - cam_pos).normalize_or_zero();
+                if to_player.length_squared() > 1e-4 {
+                    // Convert world direction into camera's base local frame so yaw/pitch clamp works at any angle!
+                    let local_dir = (base_rot.inverse() * to_player).normalize_or_zero();
+                    let rel_yaw = (-local_dir.x).atan2(-local_dir.z);
+                    let rel_pitch = local_dir.y.clamp(-0.999, 0.999).asin();
+                    let max_y = cam_c.max_yaw_deg.clamp(1.0, 180.0).to_radians();
+                    let max_p = cam_c.max_pitch_deg.clamp(1.0, 85.0).to_radians();
+                    let clamped_rel = Quat::from_euler(
+                        glam::EulerRot::YXZ,
+                        rel_yaw.clamp(-max_y, max_y),
+                        rel_pitch.clamp(-max_p, max_p),
+                        0.0,
+                    );
+                    let target_q = (base_rot * clamped_rel).normalize();
+                    let prev_q = self.scene_cam_director.current_rot.unwrap_or(base_rot);
+                    let alpha = (1.0 - (-cam_c.tracking_speed.max(0.5) * dt.clamp(0.0, 0.1)).exp()).clamp(0.0, 1.0);
+                    let smoothed = prev_q.slerp(target_q, alpha).normalize();
+                    self.scene_cam_director.current_rot = Some(smoothed);
+                    smoothed
+                } else {
+                    base_rot
+                }
+            }
+        };
+
+        let fwd = (desired_rot * -Vec3::Z).normalize_or_zero();
+        let target_pos = cam_pos;
+        let target_look = cam_pos + fwd * 5.0;
+        let target_fov = cam_c.fov_degrees.clamp(20.0, 110.0);
+
+        // 6. Apply transition blend (or instant cut)
+        if let Some((from_p, from_t, from_fov)) = self.scene_cam_director.blend_from {
+            self.scene_cam_director.blend_elapsed += dt.clamp(0.0, 0.1);
+            let u = (self.scene_cam_director.blend_elapsed / self.scene_cam_director.blend_duration.max(0.01)).clamp(0.0, 1.0);
+            let ease = u * u * (3.0 - 2.0 * u);
+            self.camera.position = from_p.lerp(target_pos, ease);
+            self.camera.target = from_t.lerp(target_look, ease);
+            self.camera.fov_degrees = from_fov + (target_fov - from_fov) * ease;
+            if u >= 1.0 {
+                self.scene_cam_director.blend_from = None;
+            }
+        } else {
+            self.camera.position = target_pos;
+            self.camera.target = target_look;
+            self.camera.fov_degrees = target_fov;
+        }
+
+        true
     }
 }

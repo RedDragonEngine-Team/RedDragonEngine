@@ -98,6 +98,122 @@ fn draw_section_header(ui: &mut egui::Ui, title: &str) {
     });
 }
 
+fn paint_menu_asset_icon(p: &egui::Painter, rect: egui::Rect, badge: &str, accent: Color32, label: &str) {
+    let s = rect.width().min(rect.height());
+    let c = rect.center();
+    let fg = Color32::WHITE;
+    let st = egui::Stroke::new(1.25_f32, fg);
+    let accent_st = egui::Stroke::new(1.25_f32, accent);
+
+    // Blueprint / Gameplay / UI classes reuse the exact unified UE5 Blueprint class icon renderer!
+    if matches!(
+        badge,
+        "BP" | "BFL" | "BPI" | "BML" | "ENU" | "STR" | "EUB" | "EUW" | "GM" | "GI" | "GIS" | "PC" | "AIC" | "CHR" | "CMP" | "WBP"
+    ) {
+        let hint = match badge {
+            "GM" => "GameModeBase",
+            "GI" | "GIS" => "GameInstance",
+            "PC" => "PlayerController",
+            "AIC" => "AIController",
+            "CHR" => "Character",
+            "CMP" => "ActorComponent",
+            "BPI" => "Interface",
+            "BFL" => "FunctionLibrary",
+            "STR" => "Struct",
+            "ENU" => "Enum",
+            "WBP" | "EUW" => "Widget",
+            _ => label,
+        };
+        crate::ue5_panels::paint_blueprint_class_icon(p, rect, hint, accent);
+        return;
+    }
+
+    // Rounded dark icon container with subtle accent border
+    p.rect_filled(rect, Rounding::same(3.5), Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 44));
+    p.rect_stroke(rect, Rounding::same(3.5), egui::Stroke::new(1.0_f32, accent));
+
+    match badge {
+        "IMP" => {
+            // Downward import arrow + tray
+            p.line_segment([c + Vec2::new(0.0, -s * 0.28), c + Vec2::new(0.0, s * 0.14)], st);
+            p.line_segment([c + Vec2::new(-s * 0.18, -s * 0.02), c + Vec2::new(0.0, s * 0.15)], st);
+            p.line_segment([c + Vec2::new(s * 0.18, -s * 0.02), c + Vec2::new(0.0, s * 0.15)], st);
+            p.line_segment([c + Vec2::new(-s * 0.24, s * 0.26), c + Vec2::new(s * 0.24, s * 0.26)], st);
+        }
+        "PLG" => {
+            // Plugin block / puzzle piece
+            let b = egui::Rect::from_center_size(c + Vec2::new(0.0, s * 0.04), Vec2::new(s * 0.48, s * 0.36));
+            p.rect_stroke(b, Rounding::same(2.0), st);
+            p.circle_filled(c + Vec2::new(0.0, -s * 0.16), s * 0.10, fg);
+        }
+        "DIR" => {
+            // Golden Folder with top tab
+            let tab = egui::Rect::from_min_max(c + Vec2::new(-s * 0.30, -s * 0.26), c + Vec2::new(-s * 0.02, -s * 0.12));
+            let body = egui::Rect::from_min_max(c + Vec2::new(-s * 0.30, -s * 0.15), c + Vec2::new(s * 0.30, s * 0.24));
+            p.rect_filled(tab, Rounding::same(1.5), accent);
+            p.rect_filled(body, Rounding::same(2.0), accent);
+        }
+        "MAP" => {
+            // UE5 Mountain Level peaks
+            let m1 = vec![c + Vec2::new(-s * 0.30, s * 0.24), c + Vec2::new(-s * 0.06, -s * 0.22), c + Vec2::new(s * 0.16, s * 0.24)];
+            let m2 = vec![c + Vec2::new(-s * 0.02, s * 0.24), c + Vec2::new(s * 0.16, -s * 0.10), c + Vec2::new(s * 0.32, s * 0.24)];
+            p.add(egui::Shape::convex_polygon(m1, fg, egui::Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(m2, Color32::from_rgba_unmultiplied(255, 255, 255, 170), egui::Stroke::NONE));
+        }
+        "SEQ" => {
+            // Cinema clapperboard
+            let body = egui::Rect::from_center_size(c + Vec2::new(0.0, s * 0.06), Vec2::new(s * 0.56, s * 0.40));
+            p.rect_stroke(body, Rounding::same(1.5), st);
+            p.line_segment([egui::pos2(body.left(), body.top() + s * 0.12), egui::pos2(body.right(), body.top() + s * 0.12)], st);
+            p.line_segment([c + Vec2::new(-s * 0.10, body.top() - c.y), c + Vec2::new(-s * 0.02, body.top() - c.y + s * 0.12)], accent_st);
+            p.line_segment([c + Vec2::new(s * 0.08, body.top() - c.y), c + Vec2::new(s * 0.16, body.top() - c.y + s * 0.12)], accent_st);
+        }
+        "MAT" | "MI" => {
+            // Shaded Material PBR Sphere + specular glint
+            p.circle_filled(c, s * 0.27, accent);
+            p.circle_filled(c + Vec2::new(-s * 0.09, -s * 0.09), s * 0.08, Color32::from_rgba_unmultiplied(255, 255, 255, 195));
+            p.circle_stroke(c, s * 0.27, egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 140)));
+        }
+        "FX" | "NS" => {
+            // Niagara VFX 4-point star + sparks
+            let r = s * 0.28;
+            p.line_segment([c + Vec2::new(0.0, -r), c + Vec2::new(0.0, r)], st);
+            p.line_segment([c + Vec2::new(-r, 0.0), c + Vec2::new(r, 0.0)], st);
+            p.circle_filled(c, s * 0.09, fg);
+            p.circle_filled(c + Vec2::new(s * 0.20, -s * 0.20), s * 0.055, accent);
+            p.circle_filled(c + Vec2::new(-s * 0.20, s * 0.18), s * 0.055, accent);
+        }
+        "ABP" | "AM" | "BS" | "SKM" => {
+            // Animation Skeleton / Runner icon
+            p.circle_filled(c + Vec2::new(0.0, -s * 0.22), s * 0.10, fg);
+            p.line_segment([c + Vec2::new(0.0, -s * 0.11), c + Vec2::new(0.0, s * 0.08)], st);
+            p.line_segment([c + Vec2::new(-s * 0.18, -s * 0.02), c + Vec2::new(s * 0.18, -s * 0.06)], st);
+            p.line_segment([c + Vec2::new(0.0, s * 0.08), c + Vec2::new(-s * 0.14, s * 0.26)], st);
+            p.line_segment([c + Vec2::new(0.0, s * 0.08), c + Vec2::new(s * 0.16, s * 0.24)], st);
+        }
+        "BT" | "BB" => {
+            // AI Behavior Tree branching nodes
+            let top = c + Vec2::new(0.0, -s * 0.20);
+            let bl = c + Vec2::new(-s * 0.18, s * 0.18);
+            let br = c + Vec2::new(s * 0.18, s * 0.18);
+            p.line_segment([top, bl], st);
+            p.line_segment([top, br], st);
+            p.circle_filled(top, s * 0.09, fg);
+            p.circle_filled(bl, s * 0.08, accent);
+            p.circle_filled(br, s * 0.08, accent);
+        }
+        "MS" | "MSP" | "CUE" | "ATT" | "MIX" | "SUB" => {
+            // Audio / MetaSound Waveform bars
+            for (dx, h) in [(-0.22, 0.12), (-0.08, 0.26), (0.08, 0.20), (0.22, 0.14)] {
+                p.line_segment([c + Vec2::new(s * dx, -s * h), c + Vec2::new(s * dx, s * h)], egui::Stroke::new(1.5_f32, fg));
+            }
+        }
+        _ => {
+            p.text(c, egui::Align2::CENTER_CENTER, badge, egui::FontId::monospace(8.0), fg);
+        }
+    }
+}
+
 fn draw_ue5_menu_row(
     ui: &mut egui::Ui,
     badge: &str,
@@ -105,7 +221,7 @@ fn draw_ue5_menu_row(
     label: &str,
 ) -> egui::Response {
     let w = ui.available_width().max(210.0);
-    let (row_rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), egui::Sense::click());
+    let (row_rect, resp) = ui.allocate_exact_size(Vec2::new(w, 24.0), egui::Sense::click());
     let hovered = resp.hovered();
     let p = ui.painter();
 
@@ -114,25 +230,13 @@ fn draw_ue5_menu_row(
     }
 
     let icon_rect = egui::Rect::from_min_size(
-        egui::pos2(row_rect.left() + 4.0, row_rect.center().y - 9.0),
-        Vec2::new(22.0, 18.0),
+        egui::pos2(row_rect.left() + 5.0, row_rect.center().y - 9.0),
+        Vec2::new(18.0, 18.0),
     );
-    p.rect_filled(icon_rect, Rounding::same(2.0), Color32::from_rgb(20, 22, 27));
-    let bar = egui::Rect::from_min_max(
-        egui::pos2(icon_rect.left(), icon_rect.bottom() - 3.0),
-        icon_rect.right_bottom(),
-    );
-    p.rect_filled(bar, Rounding::ZERO, accent);
-    p.text(
-        icon_rect.center() - Vec2::new(0.0, 1.0),
-        egui::Align2::CENTER_CENTER,
-        badge,
-        egui::FontId::proportional(8.5),
-        Color32::from_rgb(232, 236, 244),
-    );
+    paint_menu_asset_icon(p, icon_rect, badge, accent, label);
 
     p.text(
-        egui::pos2(icon_rect.right() + 8.0, row_rect.center().y),
+        egui::pos2(icon_rect.right() + 9.0, row_rect.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(12.0),
@@ -144,6 +248,21 @@ fn draw_ue5_menu_row(
     );
 
     resp
+}
+
+fn draw_ue5_category_menu(
+    ui: &mut egui::Ui,
+    badge: &str,
+    accent: Color32,
+    title: &str,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+        paint_menu_asset_icon(ui.painter(), ir, badge, accent, title);
+        ui.menu_button(title, add_contents);
+    });
 }
 
 impl EditorApp {
@@ -256,7 +375,7 @@ impl EditorApp {
                 .id_salt("ue5_cb_ctx_cats_scroll")
                 .max_height(cats_max_h)
                 .show(ui, |ui| {
-                    ui.menu_button("Animation", |ui| {
+                    draw_ue5_category_menu(ui, "ABP", Color32::from_rgb(232, 142, 42), "Animation", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "ANIMATION");
                         if draw_ue5_menu_row(ui, "ABP", Color32::from_rgb(232, 142, 42), "Animation Blueprint").clicked() {
@@ -273,7 +392,7 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("Artificial Intelligence", |ui| {
+                    draw_ue5_category_menu(ui, "BT", Color32::from_rgb(168, 92, 224), "Artificial Intelligence", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "ARTIFICIAL INTELLIGENCE");
                         if draw_ue5_menu_row(ui, "BT", Color32::from_rgb(168, 92, 224), "Behavior Tree").clicked() {
@@ -287,7 +406,7 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("Audio", |ui| {
+                    draw_ue5_category_menu(ui, "MS", theme::UE5_ASSET_AUDIO, "Audio", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "METASOUND & AUDIO");
                         if draw_ue5_menu_row(ui, "MS", theme::UE5_ASSET_AUDIO, "MetaSound Source").clicked() {
@@ -310,7 +429,7 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("Blueprint", |ui| {
+                    draw_ue5_category_menu(ui, "BP", theme::UE5_ASSET_BP, "Blueprint", |ui| {
                         ui.set_min_width(220.0);
                         draw_section_header(ui, "BASIC");
                         if draw_ue5_menu_row(ui, "BP", theme::UE5_ASSET_BP, "Blueprint Class").clicked() {
@@ -343,7 +462,7 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("Cinematics", |ui| {
+                    draw_ue5_category_menu(ui, "SEQ", Color32::from_rgb(212, 68, 86), "Cinematics", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "CINEMATICS");
                         if draw_ue5_menu_row(ui, "SEQ", Color32::from_rgb(212, 68, 86), "Level Sequence").clicked() {
@@ -351,7 +470,7 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("FX", |ui| {
+                    draw_ue5_category_menu(ui, "FX", theme::UE5_ASSET_VFX, "FX", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "NIAGARA & VFX");
                         if draw_ue5_menu_row(ui, "NS", theme::UE5_ASSET_VFX, "Niagara System").clicked() {
@@ -359,30 +478,30 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("Gameplay", |ui| {
+                    draw_ue5_category_menu(ui, "GM", Color32::from_rgb(54, 198, 122), "Gameplay", |ui| {
                         ui.set_min_width(220.0);
                         draw_section_header(ui, "GAMEPLAY CLASSES");
-                        if draw_ue5_menu_row(ui, "GM", Color32::from_rgb(210, 78, 78), "Game Mode Base").clicked() {
+                        if draw_ue5_menu_row(ui, "GM", Color32::from_rgb(54, 198, 122), "Game Mode Base").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("GameModeBase"));
                         }
-                        if draw_ue5_menu_row(ui, "GI", Color32::from_rgb(46, 184, 168), "Game Instance (Global)").clicked() {
+                        if draw_ue5_menu_row(ui, "GI", Color32::from_rgb(236, 170, 52), "Game Instance (Global)").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("GameInstance"));
                         }
-                        if draw_ue5_menu_row(ui, "GIS", Color32::from_rgb(72, 162, 224), "Game Instance Subsystem").clicked() {
+                        if draw_ue5_menu_row(ui, "GIS", Color32::from_rgb(236, 170, 52), "Game Instance Subsystem").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("GameInstanceSubsystem"));
                         }
-                        if draw_ue5_menu_row(ui, "PC", theme::UE5_ASSET_BP, "Player Controller").clicked() {
+                        if draw_ue5_menu_row(ui, "PC", Color32::from_rgb(94, 126, 248), "Player Controller").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("PlayerController"));
                         }
-                        if draw_ue5_menu_row(ui, "CHR", theme::UE5_ASSET_BP, "Character Class").clicked() {
+                        if draw_ue5_menu_row(ui, "CHR", Color32::from_rgb(56, 168, 250), "Character Class").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("Character"));
                         }
-                        if draw_ue5_menu_row(ui, "CMP", Color32::from_rgb(72, 168, 214), "Actor Component").clicked() {
+                        if draw_ue5_menu_row(ui, "CMP", Color32::from_rgb(234, 140, 58), "Actor Component").clicked() {
                             chosen = Some(MenuAction::BlueprintClass("ActorComponent"));
                         }
                     });
 
-                    ui.menu_button("Material", |ui| {
+                    draw_ue5_category_menu(ui, "MAT", Color32::from_rgb(56, 186, 86), "Material", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "MATERIALS");
                         if draw_ue5_menu_row(ui, "MAT", Color32::from_rgb(56, 186, 86), "Material").clicked() {
@@ -393,10 +512,10 @@ impl EditorApp {
                         }
                     });
 
-                    ui.menu_button("User Interface", |ui| {
+                    draw_ue5_category_menu(ui, "WBP", Color32::from_rgb(228, 100, 150), "User Interface", |ui| {
                         ui.set_min_width(210.0);
                         draw_section_header(ui, "USER INTERFACE (UMG)");
-                        if draw_ue5_menu_row(ui, "WBP", Color32::from_rgb(208, 164, 48), "Widget Blueprint").clicked() {
+                        if draw_ue5_menu_row(ui, "WBP", Color32::from_rgb(228, 100, 150), "Widget Blueprint").clicked() {
                             chosen = Some(MenuAction::WidgetBlueprint);
                         }
                     });

@@ -17,6 +17,7 @@ mod blueprint_palette;
 mod blueprint_viewport;
 mod class_picker;
 mod combat_editor;
+mod docking;
 mod export_dialog;
 mod gizmo;
 mod import_dialog;
@@ -92,6 +93,112 @@ enum BottomTab {
     AiAgents,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SceneCameraDirectorState {
+    pub active_camera_name: Option<String>,
+    pub previous_camera_name: Option<String>,
+    pub active_trigger_id: Option<EntityId>,
+    pub fired_one_shots: std::collections::HashSet<EntityId>,
+    pub current_rot: Option<Quat>,
+    pub blend_from: Option<(Vec3, Vec3, f32)>,
+    pub blend_elapsed: f32,
+    pub blend_duration: f32,
+    pub loaded_plate_key: Option<String>,
+}
+
+impl SceneCameraDirectorState {
+    pub fn reset(&mut self) {
+        self.active_camera_name = None;
+        self.previous_camera_name = None;
+        self.active_trigger_id = None;
+        self.fired_one_shots.clear();
+        self.current_rot = None;
+        self.blend_from = None;
+        self.blend_elapsed = 0.0;
+        self.blend_duration = 0.0;
+        self.loaded_plate_key = None;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceActorKind {
+    CameraActor,
+    TriggerVolume,
+    PlayerStart,
+    HorrorSurvivor,
+    ZombieEnemy,
+    Cube,
+    Sphere,
+    Stairs,
+    DirectionalLight,
+    PointLight,
+    SpotLight,
+    RectLight,
+    SkyLight,
+    NiagaraEmitter,
+    AmbientSound,
+    EmptyActor,
+    PalermoGeoJson,
+}
+
+impl PlaceActorKind {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::CameraActor => "Camera Actor",
+            Self::TriggerVolume => "Trigger Volume",
+            Self::PlayerStart => "Player Start",
+            Self::HorrorSurvivor => "BP_HorrorSurvivor",
+            Self::ZombieEnemy => "BP_ZombieEnemy",
+            Self::Cube => "Static Mesh (Cube)",
+            Self::Sphere => "Sphere",
+            Self::Stairs => "Blockout Stairs",
+            Self::DirectionalLight => "Directional Light",
+            Self::PointLight => "Point Light",
+            Self::SpotLight => "Spot Light",
+            Self::RectLight => "Rect Light",
+            Self::SkyLight => "Sky Light",
+            Self::NiagaraEmitter => "Niagara Emitter",
+            Self::AmbientSound => "Ambient Sound",
+            Self::EmptyActor => "Empty Actor",
+            Self::PalermoGeoJson => "Palermo GeoJSON",
+        }
+    }
+
+    pub(crate) fn icon_and_color(self) -> (ue5_panels::ActorIconKind, egui::Color32) {
+        use egui::Color32;
+        use ue5_panels::ActorIconKind;
+        match self {
+            Self::CameraActor => (ActorIconKind::Camera, Color32::from_rgb(76, 174, 248)),
+            Self::TriggerVolume => (ActorIconKind::Volume, Color32::from_rgb(168, 120, 246)),
+            Self::PlayerStart => (ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN),
+            Self::HorrorSurvivor => (ActorIconKind::Character, Color32::from_rgb(56, 168, 250)),
+            Self::ZombieEnemy => (ActorIconKind::Enemy, theme::UE5_BRAND_RED),
+            Self::Cube => (ActorIconKind::Cube, Color32::from_rgb(205, 210, 220)),
+            Self::Sphere => (ActorIconKind::Sphere, theme::UE5_ASSET_MESH),
+            Self::Stairs => (ActorIconKind::Stairs, Color32::from_rgb(170, 178, 192)),
+            Self::DirectionalLight => (ActorIconKind::DirectionalLight, Color32::from_rgb(245, 205, 72)),
+            Self::PointLight => (ActorIconKind::PointLight, Color32::from_rgb(248, 192, 68)),
+            Self::SpotLight => (ActorIconKind::SpotLight, Color32::from_rgb(245, 175, 80)),
+            Self::RectLight => (ActorIconKind::RectLight, Color32::from_rgb(138, 198, 245)),
+            Self::SkyLight => (ActorIconKind::SkyLight, Color32::from_rgb(96, 178, 246)),
+            Self::NiagaraEmitter => (ActorIconKind::Niagara, theme::UE5_ASSET_VFX),
+            Self::AmbientSound => (ActorIconKind::Audio, Color32::from_rgb(176, 120, 245)),
+            Self::EmptyActor => (ActorIconKind::EmptyActor, Color32::from_rgb(118, 174, 232)),
+            Self::PalermoGeoJson => (ActorIconKind::GeoCity, theme::UE5_ASSET_PROP),
+        }
+    }
+
+    pub(crate) fn spawn_y_offset(self) -> f32 {
+        match self {
+            Self::CameraActor | Self::PointLight | Self::SpotLight | Self::RectLight | Self::AmbientSound => 1.8,
+            Self::DirectionalLight | Self::SkyLight => 5.5,
+            Self::TriggerVolume | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
+            Self::Cube | Self::Sphere => 0.5,
+            Self::PlayerStart | Self::HorrorSurvivor | Self::ZombieEnemy | Self::Stairs | Self::PalermoGeoJson => 0.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 enum DraggedAsset {
     Blueprint(String),
@@ -99,6 +206,7 @@ enum DraggedAsset {
     Material(String),
     Prefab(String),
     Particle(String),
+    PlaceActor(PlaceActorKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -194,10 +302,16 @@ pub(crate) struct EditorApp {
     horror_pistol_equipped: bool,
     horror_ammo: u32,
     remake_inventory: plugin_survival_horror::RemakeInventory,
+    horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState,
+    horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
+    scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
     cached_obstacles_entity_count: usize,
     shoot_anim_timer: f32,
+    defensive_stab_timer: f32,
+    defensive_stab_target: Option<usize>,
+    defensive_stab_impact_done: bool,
     muzzle_flash_timer: f32,
     horror_aim_pitch: f32,
     quick_turn_remaining: f32,
@@ -290,6 +404,7 @@ pub(crate) struct EditorApp {
     details_floating: bool,
     outliner_floating: bool,
     content_floating: bool,
+    pub(crate) dock_layout: docking::DockLayoutState,
     show_sequencer_window: bool,
     show_quests_window: bool,
     show_ui_designer_window: bool,
@@ -335,6 +450,7 @@ pub(crate) struct EditorApp {
     import_dialog: import_dialog::ImportDialogState,
     pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
+    pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     last_frame: Instant,
 }
 
@@ -764,10 +880,16 @@ impl EditorApp {
             horror_pistol_equipped: false,
             horror_ammo: 12,
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
+            horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
+            horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
+            scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),
             cached_obstacles_entity_count: 0,
             shoot_anim_timer: 0.0,
+            defensive_stab_timer: 0.0,
+            defensive_stab_target: None,
+            defensive_stab_impact_done: false,
             muzzle_flash_timer: 0.0,
             horror_aim_pitch: 0.0,
             quick_turn_remaining: 0.0,
@@ -864,6 +986,7 @@ impl EditorApp {
             details_floating: false,
             outliner_floating: false,
             content_floating: false,
+            dock_layout: docking::DockLayoutState::default(),
             show_sequencer_window: false,
             show_quests_window: false,
             show_ui_designer_window: false,
@@ -916,6 +1039,7 @@ impl EditorApp {
             import_dialog: import_dialog::ImportDialogState::default(),
             action_rpg: action_rpg_pie::ActionRpgPieState::default(),
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
+            universal_undo: app::universal_undo::UniversalUndoManager::default(),
             last_frame: Instant::now(),
         };
         let args: Vec<String> = std::env::args().collect();
@@ -987,6 +1111,7 @@ impl EditorApp {
                 self.details_floating = false;
                 self.outliner_floating = false;
                 self.content_floating = false;
+                self.dock_layout = docking::DockLayoutState::default();
             }
         }
     }
@@ -1072,10 +1197,124 @@ impl EditorApp {
             let t = -origin.y / dir.y;
             if t > 0.0 && t < 120.0 {
                 let hit = origin + dir * t;
-                return Vec3::new(hit.x.clamp(-30.0, 30.0), 0.0, hit.z.clamp(-30.0, 30.0));
+                return Vec3::new(hit.x.clamp(-60.0, 60.0), 0.0, hit.z.clamp(-60.0, 60.0));
             }
         }
         Vec3::new(0.0, 0.0, 2.0)
+    }
+
+    /// Smart UE5 surface raycast for Drag-and-Drop: snaps onto the top surface of any underlying
+    /// scene mesh (floors, stairs, tables, platforms) under the cursor, falling back cleanly to `y = 0`.
+    pub(crate) fn screen_to_surface_drop(&self, mouse: egui::Pos2) -> Vec3 {
+        let vp = self.viewport_rect_logical;
+        let (origin, dir) = self.camera.screen_ray(
+            mouse.x - vp.left(),
+            mouse.y - vp.top(),
+            vp.width().max(1.0),
+            vp.height().max(1.0),
+        );
+        let world = self.ctx.world.read();
+        let meshes = self.ctx.meshes.read();
+        let mut best_hit: Option<(f32, Vec3)> = None;
+
+        for ent in world.entities.values() {
+            if !ent.active
+                || ent.tags.contains("ZombiePart")
+                || ent.tags.contains("RemyPart")
+                || ent.tags.contains("PlayerPart")
+                || ent.tags.contains("InvisibleWall")
+            {
+                continue;
+            }
+            let Some(m) = ent.mesh.as_deref().and_then(|n| meshes.get(n)) else {
+                continue;
+            };
+            let mut aabb = m.aabb();
+            let ext = aabb.extents();
+            let pad = Vec3::new(
+                if ext.x < 0.04 { 0.04 } else { 0.0 },
+                if ext.y < 0.04 { 0.04 } else { 0.0 },
+                if ext.z < 0.04 { 0.04 } else { 0.0 },
+            );
+            aabb.min -= pad;
+            aabb.max += pad;
+
+            let mat = world.world_matrix(ent.id);
+            let inv = mat.inverse();
+            let lo = inv.transform_point3(origin);
+            let ld = inv.transform_vector3(dir);
+            if ld.length_squared() < 1e-10 {
+                continue;
+            }
+            let mut tmin = 0.0_f32;
+            let mut tmax = f32::INFINITY;
+            let mut hit = true;
+            for axis in 0..3 {
+                let o = lo[axis];
+                let d = ld[axis];
+                if d.abs() < 1e-6 {
+                    if o < aabb.min[axis] || o > aabb.max[axis] {
+                        hit = false;
+                        break;
+                    }
+                } else {
+                    let inv_d = 1.0 / d;
+                    let mut t1 = (aabb.min[axis] - o) * inv_d;
+                    let mut t2 = (aabb.max[axis] - o) * inv_d;
+                    if t1 > t2 {
+                        std::mem::swap(&mut t1, &mut t2);
+                    }
+                    tmin = tmin.max(t1);
+                    tmax = tmax.min(t2);
+                    if tmin > tmax {
+                        hit = false;
+                        break;
+                    }
+                }
+            }
+            if hit && tmax >= 0.0 {
+                let hit_w = mat.transform_point3(lo + ld * tmin);
+                let dist = (hit_w - origin).length();
+                if dist > 0.25 && dist < 120.0 && best_hit.map(|(bd, _)| dist < bd).unwrap_or(true) {
+                    best_hit = Some((dist, hit_w));
+                }
+            }
+        }
+        if let Some((_, p)) = best_hit {
+            p
+        } else {
+            self.screen_to_ground(mouse)
+        }
+    }
+
+    /// Spawns a clean UE5 non-mesh helper Actor (Camera, TriggerVolume, AmbientSound, EmptyActor)
+    /// represented in the 3D Viewport by its crisp clickable UE5 Billboard Sprite (no dummy cube!).
+    pub(crate) fn spawn_billboard_actor(
+        &mut self,
+        name: &str,
+        class_name: &str,
+        pos: Vec3,
+        rot: Quat,
+        scale: Vec3,
+        tag: &str,
+    ) -> EntityId {
+        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+        let mut ent = Entity::new(name)
+            .with_class(class_name)
+            .with_transform(Transform {
+                position: pos,
+                rotation: rot,
+                scale,
+            })
+            .with_tag(tag);
+        if class_name == "CameraActor" {
+            ent.camera = Some(engine_core::world::CameraComponent::default());
+        } else if class_name == "TriggerVolume" {
+            ent.trigger = Some(engine_core::world::TriggerComponent::default());
+        }
+        let id = self.ctx.world.write().spawn(ent);
+        self.selected_entity = Some(id);
+        id
     }
 
     /// Generic asset directory resolver (works via `cargo run`, standalone `.exe`, or `CARGO_MANIFEST_DIR`).

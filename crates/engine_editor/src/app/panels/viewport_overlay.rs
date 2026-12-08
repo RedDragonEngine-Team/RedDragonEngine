@@ -1,10 +1,11 @@
 //! Central 3D Viewport Overlay: Perspective/Lit/GI/Landscape Pills, 3D Gizmos, Corner Axes, Project Browser & Toast.
 
-use crate::{gizmo, landscape_tools, project_browser, theme, ui_designer, DraggedAsset, EditorApp, GizmoTool};
+use crate::{gizmo, landscape_tools, project_browser, theme, ue5_panels, ui_designer, DraggedAsset, EditorApp, GizmoTool, PlaceActorKind};
 use egui::Color32;
-use engine_render::particles::ParticleEmitterConfig;
+use engine_core::world::LightComponent;
 use engine_render::view_mode::ViewportMode;
-use glam::Vec3;
+use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
+use glam::{Quat, Vec3};
 
 impl EditorApp {
     pub(crate) fn draw_viewport_overlay_and_modals(&mut self, ui_ctx: &egui::Context) {
@@ -113,13 +114,15 @@ impl EditorApp {
                                         ui.checkbox(&mut app.show_gizmo, "Transform Gizmos");
                                         ui.checkbox(&mut app.show_hud_overlay, "UMG HUD");
                                     });
-                                    ui.separator();
-                                    landscape_tools::draw_landscape_controls(
-                                        ui,
-                                        &mut app.landscape_state,
-                                        &mut app.terrain,
-                                        &app.ctx,
-                                    );
+                                    if app.landscape_state.mode != landscape_tools::LandscapeMode::Off {
+                                        ui.separator();
+                                        landscape_tools::draw_landscape_controls(
+                                            ui,
+                                            &mut app.landscape_state,
+                                            &mut app.terrain,
+                                            &app.ctx,
+                                        );
+                                    }
                                 });
                             });
                         };
@@ -278,10 +281,19 @@ impl EditorApp {
                         }
                     });
 
-                    // UE5 3D Scene Visualizers (Trigger Volumes, Pre-Rendered Camera Zones, Lights, Cameras, PlayerStart)
+                    // UE5 3D Scene Visualizers + UE5 Glowing Orange Selection Outline
                     let painter = ui.painter_at(vp_rect);
                     if !self.pie_active {
                         let world_ro = self.ctx.world.read();
+                        let meshes_ro = self.ctx.meshes.read();
+                        crate::viewport_helpers::draw_ue5_selection_outline(
+                            &painter,
+                            &self.camera,
+                            vp_rect,
+                            &world_ro,
+                            &meshes_ro,
+                            self.selected_entity,
+                        );
                         crate::viewport_helpers::draw_ue5_scene_visualizers(
                             &painter,
                             &self.camera,
@@ -386,9 +398,11 @@ impl EditorApp {
                                     .collect()
                             };
                             let dt_ui = ui_ctx.input(|i| i.unstable_dt).clamp(0.001, 0.05);
+                            let content_dir = self.current_project.content_dir();
                             let (inv_action, play_tick_sfx) = crate::app::remake_inventory_ui::draw_remake_inventory_overlay(
                                 ui,
                                 vp_rect,
+                                &content_dir,
                                 &mut self.remake_inventory,
                                 self.player_hp,
                                 self.player_ctrl.position,
@@ -457,7 +471,7 @@ impl EditorApp {
                                 }
                                 plugin_survival_horror::RemakeInventoryAction::None => {}
                             }
-                        } else {
+                        } else if self.current_project.template != "SurvivalHorror" && !self.horror_weapon_enabled {
                             let clicked_hook = if let Some(tree) = self.ui_widgets.get(&self.active_widget_name) {
                                 ui_designer::render_ui_tree_overlay(ui, vp_rect, tree, &self.ctx)
                             } else {
@@ -471,36 +485,96 @@ impl EditorApp {
                         }
                     }
 
-                    // UE5 Content Browser -> 3D Viewport Drag-and-Drop Visual Feedback & Drop Handler
+                    // UE5 Content Browser & Place Actors -> 3D Viewport Drag-and-Drop Visual Feedback & Drop Handler
                     if let Some(dragged) = self.dragged_asset.clone() {
-                        if let Some(ptr) = ui_ctx.input(|i| i.pointer.hover_pos()) {
+                        if ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            self.dragged_asset = None;
+                        } else if let Some(ptr) = ui_ctx.input(|i| i.pointer.hover_pos()) {
                             let over_vp = vp_rect.contains(ptr);
-                            if over_vp {
-                                painter.rect_stroke(vp_rect.shrink(2.0), 4.0, egui::Stroke::new(2.5_f32, theme::UE5_ACCENT));
-                            }
-                            let (badge, name, col) = match &dragged {
-                                DraggedAsset::Mesh(n) => ("3D", n.as_str(), theme::UE5_ASSET_MESH),
-                                DraggedAsset::Blueprint(n) => ("BP", n.as_str(), theme::UE5_ASSET_BP),
-                                DraggedAsset::Material(n) => ("MAT", n.as_str(), theme::UE5_ASSET_MAT),
-                                DraggedAsset::Prefab(n) => ("PF", n.as_str(), theme::UE5_ASSET_PROP),
-                                DraggedAsset::Particle(n) => ("VFX", n.as_str(), theme::UE5_ASSET_VFX),
+                            let drop_pos = if over_vp { self.screen_to_surface_drop(ptr) } else { Vec3::ZERO };
+
+                            let (badge, name, col, actor_icon_opt, y_off) = match &dragged {
+                                DraggedAsset::Mesh(n) => ("3D", n.as_str(), theme::UE5_ASSET_MESH, None, 0.5_f32),
+                                DraggedAsset::Blueprint(n) => ("BP", n.as_str(), theme::UE5_ASSET_BP, None, 0.5_f32),
+                                DraggedAsset::Material(n) => ("MAT", n.as_str(), theme::UE5_ASSET_MAT, None, 0.0_f32),
+                                DraggedAsset::Prefab(n) => ("PF", n.as_str(), theme::UE5_ASSET_PROP, None, 0.0_f32),
+                                DraggedAsset::Particle(n) => ("VFX", n.as_str(), theme::UE5_ASSET_VFX, Some(ue5_panels::ActorIconKind::Niagara), 0.8_f32),
+                                DraggedAsset::PlaceActor(k) => {
+                                    let (ico, c) = k.icon_and_color();
+                                    ("ACTOR", k.label(), c, Some(ico), k.spawn_y_offset())
+                                }
                             };
+
+                            if over_vp {
+                                painter.rect_stroke(vp_rect.shrink(2.0), 4.0, egui::Stroke::new(2.0_f32, col));
+                                // Live 3D Drop Target Reticle on surface + vertical guide + 3D Billboard preview!
+                                let spawn_pos = drop_pos + Vec3::Y * y_off;
+                                let proj_vp = |p: Vec3| -> Option<egui::Pos2> {
+                                    self.camera
+                                        .project_to_screen(p, vp_rect.width(), vp_rect.height())
+                                        .map(|[x, y]| egui::Pos2::new(vp_rect.left() + x, vp_rect.top() + y))
+                                };
+                                // Ground/surface target ring
+                                let segs = 24;
+                                for ring_r in [0.22_f32, 0.48_f32] {
+                                    let mut prev = None;
+                                    for i in 0..=segs {
+                                        let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
+                                        let cur = proj_vp(drop_pos + Vec3::new(a.cos() * ring_r, 0.02, a.sin() * ring_r));
+                                        if let (Some(p0), Some(p1)) = (prev, cur) {
+                                            painter.line_segment(
+                                                [p0, p1],
+                                                egui::Stroke::new(if ring_r < 0.3 { 2.0_f32 } else { 1.2_f32 }, col),
+                                            );
+                                        }
+                                        prev = cur;
+                                    }
+                                }
+                                if let (Some(p_ground), Some(p_spawn)) = (proj_vp(drop_pos), proj_vp(spawn_pos)) {
+                                    if y_off > 0.05 {
+                                        painter.line_segment(
+                                            [p_ground, p_spawn],
+                                            egui::Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 185)),
+                                        );
+                                    }
+                                    // Live 3D Billboard preview medallion at spawn height
+                                    if let Some(ico) = actor_icon_opt {
+                                        painter.circle_filled(p_spawn, 18.0, Color32::from_rgba_unmultiplied(18, 22, 28, 220));
+                                        painter.circle_stroke(p_spawn, 18.0, egui::Stroke::new(1.8_f32, col));
+                                        let irec = egui::Rect::from_center_size(p_spawn, egui::vec2(24.0, 24.0));
+                                        ue5_panels::paint_actor_vector_icon(&painter, irec, ico, col);
+                                    }
+                                    painter.text(
+                                        p_ground + egui::vec2(0.0, 14.0),
+                                        egui::Align2::CENTER_TOP,
+                                        format!("({:.1}, {:.1}, {:.1})", spawn_pos.x, spawn_pos.y, spawn_pos.z),
+                                        egui::FontId::monospace(10.0),
+                                        Color32::from_rgb(236, 240, 248),
+                                    );
+                                }
+                            }
+
                             egui::Area::new(egui::Id::new("ue5_cb_drag_ghost"))
-                                .fixed_pos(ptr + egui::vec2(14.0, 14.0))
+                                .fixed_pos(ptr + egui::vec2(16.0, 14.0))
                                 .order(egui::Order::Tooltip)
                                 .interactable(false)
                                 .show(ui_ctx, |ui| {
                                     egui::Frame::none()
-                                        .fill(Color32::from_rgba_unmultiplied(24, 28, 36, 235))
+                                        .fill(Color32::from_rgba_unmultiplied(22, 26, 34, 240))
                                         .stroke(egui::Stroke::new(1.5_f32, col))
                                         .rounding(egui::Rounding::same(5.0))
-                                        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+                                        .inner_margin(egui::Margin::symmetric(8.0, 5.0))
                                         .show(ui, |ui| {
                                             ui.horizontal(|ui| {
-                                                ui.colored_label(col, format!("[{}]", badge));
+                                                if let Some(ico) = actor_icon_opt {
+                                                    let (ir, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                                                    ue5_panels::paint_actor_vector_icon(ui.painter(), ir, ico, col);
+                                                } else {
+                                                    ui.colored_label(col, format!("[{}]", badge));
+                                                }
                                                 ui.strong(name);
                                                 if over_vp {
-                                                    ui.colored_label(theme::UE5_PLAY_GREEN, "-> Drop in 3D");
+                                                    ui.colored_label(theme::UE5_PLAY_GREEN, "· Rilascia in scena");
                                                 }
                                             });
                                         });
@@ -508,10 +582,94 @@ impl EditorApp {
 
                             if !ui_ctx.input(|i| i.pointer.primary_down()) {
                                 if over_vp {
-                                    let drop_pos = self.screen_to_ground(ptr);
+                                    let spawn_pos = drop_pos + Vec3::Y * y_off;
                                     match dragged {
+                                        DraggedAsset::PlaceActor(kind) => {
+                                            let n = self.ctx.world.read().entities.len() + 1;
+                                            match kind {
+                                                PlaceActorKind::CameraActor => {
+                                                    self.spawn_billboard_actor(&format!("CameraActor_{}", n), "CameraActor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Camera");
+                                                }
+                                                PlaceActorKind::TriggerVolume => {
+                                                    self.spawn_billboard_actor(&format!("TriggerVolume_{}", n), "TriggerVolume", spawn_pos, Quat::IDENTITY, Vec3::splat(2.0), "Trigger");
+                                                }
+                                                PlaceActorKind::PlayerStart => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_player_start(drop_pos, Quat::IDENTITY);
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::HorrorSurvivor => {
+                                                    let mut w = self.ctx.world.write();
+                                                    if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                                                        if let Some(pe) = w.get_mut(pid) {
+                                                            pe.transform.position = drop_pos;
+                                                            pe.active = true;
+                                                        }
+                                                        self.selected_entity = Some(pid);
+                                                    }
+                                                }
+                                                PlaceActorKind::ZombieEnemy => {
+                                                    if let Some(id) = self.spawn_zombie_enemy_at(drop_pos) {
+                                                        self.selected_entity = Some(id);
+                                                    }
+                                                }
+                                                PlaceActorKind::Cube => {
+                                                    self.spawn_actor(&format!("SM_Cube_{}", n), "cube", "plastic", spawn_pos, "StaticMesh");
+                                                }
+                                                PlaceActorKind::Sphere => {
+                                                    self.spawn_actor(&format!("SM_Sphere_{}", n), "sphere", "metal", spawn_pos, "StaticMesh");
+                                                }
+                                                PlaceActorKind::Stairs => {
+                                                    self.spawn_actor(&format!("Blockout_Stairs_{}", n), "stairs", "iron", drop_pos, "Blockout");
+                                                }
+                                                PlaceActorKind::DirectionalLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.6, -0.8, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("DirectionalLight_{}", n), spawn_pos, rot, LightComponent::directional());
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::PointLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_light_actor(&format!("PointLight_{}", n), spawn_pos, Quat::IDENTITY, LightComponent::point([1.0, 0.86, 0.65], 3.5, 10.0));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::SpotLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.75, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("SpotLight_{}", n), spawn_pos, rot, LightComponent::spot([1.0, 0.94, 0.82], 5.5, 14.0, 20.0, 36.0));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::RectLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let rot = Quat::from_euler(glam::EulerRot::YXZ, 0.0, -0.45, 0.0);
+                                                    let id = self.spawn_light_actor(&format!("RectLight_{}", n), spawn_pos, rot, LightComponent::rect([0.92, 0.96, 1.0], 3.5, 12.0, 2.5, 1.4));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::SkyLight => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let id = self.spawn_light_actor(&format!("SkyLight_{}", n), spawn_pos, Quat::IDENTITY, LightComponent::sky_light([0.34, 0.54, 0.84], 0.85));
+                                                    self.selected_entity = Some(id);
+                                                }
+                                                PlaceActorKind::NiagaraEmitter => {
+                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                    let vname = format!("NS_Emitter_{}", self.niagara.emitters.len() + 1);
+                                                    self.spawn_niagara_actor(vname, spawn_pos, None);
+                                                }
+                                                PlaceActorKind::AmbientSound => {
+                                                    self.spawn_billboard_actor(&format!("AmbientSound_{}", n), "AmbientSound", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Audio");
+                                                }
+                                                PlaceActorKind::EmptyActor => {
+                                                    self.spawn_billboard_actor(&format!("Actor_{}", n), "Actor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "Actor");
+                                                }
+                                                PlaceActorKind::PalermoGeoJson => {
+                                                    let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &self.ctx);
+                                                    self.quests.notify_event("geojson_imported", 1, &self.ctx);
+                                                }
+                                            }
+                                            self.show_toast(format!("✓ Posizionato '{}' in ({:.1}, {:.1}, {:.1})", kind.label(), spawn_pos.x, spawn_pos.y, spawn_pos.z));
+                                        }
                                         DraggedAsset::Mesh(mn) => {
-                                            self.spawn_actor(&mn, &mn, "metal", drop_pos + Vec3::Y * 0.75, "StaticMeshActor");
+                                            self.spawn_actor(&mn, &mn, "metal", spawn_pos, "StaticMeshActor");
                                             self.ctx.logger.info("DragDrop", format!("Placed 3D Mesh '{}' at ({:.1}, {:.1})", mn, drop_pos.x, drop_pos.z));
                                         }
                                         DraggedAsset::Blueprint(bp) => {
@@ -521,13 +679,13 @@ impl EditorApp {
                                                 }
                                             } else {
                                                 let n = self.ctx.world.read().entities.len();
-                                                let inst = self.ctx.classes.read().instantiate_entity(&bp, format!("{}_{}", bp, n), drop_pos + Vec3::Y * 0.75);
+                                                let inst = self.ctx.classes.read().instantiate_entity(&bp, format!("{}_{}", bp, n), spawn_pos);
                                                 if let Ok(ent) = inst {
                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                                     let id = self.ctx.world.write().spawn(ent);
                                                     self.selected_entity = Some(id);
                                                 } else {
-                                                    self.spawn_actor(&bp, "cube", "plastic", drop_pos + Vec3::Y * 0.75, "Blueprint");
+                                                    self.spawn_billboard_actor(&format!("{}_{}", bp, n), &bp, spawn_pos, Quat::IDENTITY, Vec3::ONE, "Blueprint");
                                                 }
                                             }
                                             self.ctx.logger.info("DragDrop", format!("Dropped Blueprint '{}' into Level", bp));
@@ -543,11 +701,7 @@ impl EditorApp {
                                             }
                                         }
                                         DraggedAsset::Particle(vfx_name) => {
-                                            self.niagara.add_emitter(ParticleEmitterConfig {
-                                                name: format!("{}_{}", vfx_name, self.niagara.emitters.len()),
-                                                position: drop_pos + Vec3::Y * 0.6,
-                                                ..Default::default()
-                                            });
+                                            self.spawn_niagara_actor(format!("{}_{}", vfx_name, self.niagara.emitters.len() + 1), spawn_pos, None);
                                             self.ctx.logger.info("DragDrop", format!("Dropped Niagara VFX '{}' into Level", vfx_name));
                                         }
                                         DraggedAsset::Material(mat_name) => {
@@ -568,8 +722,14 @@ impl EditorApp {
                         }
                     }
 
-                    // 7b. GENERIC STYLIZED ANIME ACTION RPG HUD OVERLAY (Active in PIE when project ships Content/Data/abilities.json)
-                    if self.pie_active && self.action_rpg.enabled && !self.project_browser.open {
+                    // 7b. ACTION RPG HUD OVERLAY (Active in PIE when project ships Content/Data/abilities.json; disabled in pure Survival Horror for zero-HUD immersion!)
+                    let is_pure_horror =
+                        self.current_project.template == "SurvivalHorror" || self.horror_weapon_enabled;
+                    if self.pie_active
+                        && self.action_rpg.enabled
+                        && !is_pure_horror
+                        && !self.project_browser.open
+                    {
                         let (p_pos, p_yaw) = {
                             let w = self.ctx.world.read();
                             w.find_by_tag("Player")
@@ -605,128 +765,89 @@ impl EditorApp {
                         );
                     }
 
-                    // 7c. SURVIVAL HORROR TACTICAL HUD STRIP + VICTORY / GAME OVER OVERLAYS (Independent of Action RPG!)
+                    // 7b-horror. Pure Survival Horror: ZERO on-screen HUD! Show ONLY Victory / Game Over modals when triggered in PIE.
                     if self.pie_active
-                        && self.horror_weapon_enabled
+                        && is_pure_horror
                         && self.plugins.is_enabled("genre.survival_horror")
                         && !self.project_browser.open
+                        && !self.horror_main_menu.is_open()
+                        && !self.horror_intro_cutscene.active
                     {
-                        {
-                            let has_key = self
-                                .remake_inventory
-                                .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
-                            let fl_on = ui_ctx
-                                .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_flashlight_on")).unwrap_or(true));
-                            let obj_text = if has_key {
-                                "Obiettivo: Usa la Sword Key sulla Porta Principale [E]"
-                            } else {
-                                "Obiettivo: Trova la Sword Key sul piedistallo in fondo al corridoio"
-                            };
-                            egui::Area::new(egui::Id::new("ue5_horror_hud_strip"))
-                                .fixed_pos(egui::pos2(vp_rect.left() + 14.0, vp_rect.bottom() - 48.0))
+                        // Victory Overlay ("MANSION ESCAPED")
+                        let escaped = ui_ctx
+                            .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_escaped")).unwrap_or(false));
+                        if escaped {
+                            egui::Area::new(egui::Id::new("ue5_horror_victory_overlay"))
+                                .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
                                 .order(egui::Order::Foreground)
-                                .interactable(false)
                                 .show(ui_ctx, |ui| {
                                     egui::Frame::none()
-                                        .fill(Color32::from_rgba_unmultiplied(12, 14, 18, 205))
-                                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(86, 48, 48)))
-                                        .rounding(egui::Rounding::same(4.0))
-                                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                                        .fill(Color32::from_rgba_unmultiplied(14, 24, 18, 238))
+                                        .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(92, 214, 128)))
+                                        .rounding(egui::Rounding::same(8.0))
+                                        .inner_margin(egui::Margin::same(20.0))
                                         .show(ui, |ui| {
-                                            ui.horizontal(|ui| {
+                                            ui.vertical_centered(|ui| {
                                                 ui.label(
-                                                    egui::RichText::new(obj_text)
-                                                        .small()
+                                                    egui::RichText::new("FUGA DALLA MAGIONE RIUSCITA")
+                                                        .size(20.0)
                                                         .strong()
-                                                        .color(if has_key {
-                                                            Color32::from_rgb(112, 232, 142)
-                                                        } else {
-                                                            Color32::from_rgb(248, 204, 88)
-                                                        }),
+                                                        .color(Color32::from_rgb(122, 236, 148)),
                                                 );
-                                                ui.separator();
-                                                ui.label(
-                                                    egui::RichText::new(format!(
-                                                        "🔫 {}/15  |  🔦 {}  |  [E] Interagisci · [F] Torcia · [TAB] Inventario",
-                                                        self.horror_ammo,
-                                                        if fl_on { "ON" } else { "OFF" }
-                                                    ))
-                                                    .small()
-                                                    .color(Color32::from_rgb(206, 212, 224)),
-                                                );
+                                                ui.add_space(6.0);
+                                                ui.label("Hai recuperato la Sword Key e sbloccato l'uscita della Spencer Mansion.");
+                                                ui.add_space(12.0);
+                                                ui.horizontal(|ui| {
+                                                    if ui.button("Continua Esplorazione").clicked() {
+                                                        ui_ctx.data_mut(|d| {
+                                                            d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
+                                                        });
+                                                    }
+                                                    if ui.button("Torna all'Editor").clicked() {
+                                                        ui_ctx.data_mut(|d| {
+                                                            d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
+                                                        });
+                                                        self.pie_active = false;
+                                                        self.show_hud_overlay = false;
+                                                        self.set_pie_mouse_capture(false);
+                                                        self.exit_pie_restore_player_start();
+                                                    }
+                                                });
                                             });
                                         });
                                 });
+                        }
 
-                            // Victory Overlay ("MANSION ESCAPED")
-                            let escaped = ui_ctx
-                                .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_escaped")).unwrap_or(false));
-                            if escaped {
-                                egui::Area::new(egui::Id::new("ue5_horror_victory_overlay"))
-                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
-                                    .order(egui::Order::Foreground)
-                                    .show(ui_ctx, |ui| {
-                                        egui::Frame::none()
-                                            .fill(Color32::from_rgba_unmultiplied(14, 24, 18, 238))
-                                            .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(92, 214, 128)))
-                                            .rounding(egui::Rounding::same(8.0))
-                                            .inner_margin(egui::Margin::same(20.0))
-                                            .show(ui, |ui| {
-                                                ui.vertical_centered(|ui| {
-                                                    ui.label(
-                                                        egui::RichText::new("FUGA DALLA MAGIONE RIUSCITA")
-                                                            .size(20.0)
-                                                            .strong()
-                                                            .color(Color32::from_rgb(122, 236, 148)),
-                                                    );
-                                                    ui.add_space(6.0);
-                                                    ui.label("Hai recuperato la Sword Key e sbloccato l'uscita della Spencer Mansion.");
-                                                    ui.add_space(12.0);
-                                                    ui.horizontal(|ui| {
-                                                        if ui.button("Continua Esplorazione").clicked() {
-                                                            ui_ctx.data_mut(|d| {
-                                                                d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
-                                                            });
-                                                        }
-                                                        if ui.button("Torna all'Editor").clicked() {
-                                                            ui_ctx.data_mut(|d| {
-                                                                d.insert_temp(egui::Id::new("ue5_horror_escaped"), false);
-                                                            });
-                                                            self.pie_active = false;
-                                                            self.show_hud_overlay = false;
-                                                            self.set_pie_mouse_capture(false);
-                                                            self.exit_pie_restore_player_start();
-                                                        }
-                                                    });
-                                                });
-                                            });
-                                    });
-                            }
-
-                            // Game Over Overlay ("YOU DIED")
-                            if self.player_hp <= 0.0 {
-                                egui::Area::new(egui::Id::new("ue5_horror_gameover_overlay"))
-                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
-                                    .order(egui::Order::Foreground)
-                                    .show(ui_ctx, |ui| {
-                                        egui::Frame::none()
-                                            .fill(Color32::from_rgba_unmultiplied(28, 10, 10, 240))
-                                            .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(208, 46, 46)))
-                                            .rounding(egui::Rounding::same(8.0))
-                                            .inner_margin(egui::Margin::same(22.0))
-                                            .show(ui, |ui| {
-                                                ui.vertical_centered(|ui| {
-                                                    ui.label(
-                                                        egui::RichText::new("YOU DIED")
-                                                            .size(26.0)
-                                                            .strong()
-                                                            .color(Color32::from_rgb(232, 54, 54)),
-                                                    );
-                                                    ui.add_space(8.0);
+                        // Game Over Overlay ("YOU DIED")
+                        if self.player_hp <= 0.0 {
+                            egui::Area::new(egui::Id::new("ue5_horror_gameover_overlay"))
+                                .anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0])
+                                .order(egui::Order::Foreground)
+                                .show(ui_ctx, |ui| {
+                                    egui::Frame::none()
+                                        .fill(Color32::from_rgba_unmultiplied(28, 10, 10, 240))
+                                        .stroke(egui::Stroke::new(2.0_f32, Color32::from_rgb(208, 46, 46)))
+                                        .rounding(egui::Rounding::same(8.0))
+                                        .inner_margin(egui::Margin::same(22.0))
+                                        .show(ui, |ui| {
+                                            ui.vertical_centered(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new("YOU DIED")
+                                                        .size(26.0)
+                                                        .strong()
+                                                        .color(Color32::from_rgb(232, 54, 54)),
+                                                );
+                                                ui.add_space(8.0);
+                                                ui.horizontal(|ui| {
+                                                    let reset_hp = if self.action_rpg.enabled {
+                                                        self.action_rpg.player_combatant.max_health()
+                                                    } else {
+                                                        100.0
+                                                    };
                                                     if ui
                                                         .add(
                                                             egui::Button::new(
-                                                                egui::RichText::new("Riprova dal PlayerStart")
+                                                                egui::RichText::new("Carica Partita")
                                                                     .strong()
                                                                     .color(Color32::WHITE),
                                                             )
@@ -734,17 +855,66 @@ impl EditorApp {
                                                         )
                                                         .clicked()
                                                     {
-                                                        self.player_hp = if self.action_rpg.enabled {
-                                                            self.action_rpg.player_combatant.max_health()
-                                                        } else {
-                                                            100.0
-                                                        };
-                                                        self.enter_pie_at_player_start();
+                                                        self.player_hp = reset_hp;
+                                                        self.horror_main_menu.open_load_from_gameover();
+                                                        self.set_pie_mouse_capture(false);
+                                                    }
+                                                    if ui
+                                                        .add(
+                                                            egui::Button::new(
+                                                                egui::RichText::new("Menu Principale")
+                                                                    .color(Color32::WHITE),
+                                                            )
+                                                            .fill(Color32::from_rgb(56, 32, 36)),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        self.player_hp = reset_hp;
+                                                        self.horror_main_menu.open_title();
+                                                        self.set_pie_mouse_capture(false);
                                                     }
                                                 });
                                             });
-                                    });
-                            }
+                                        });
+                                });
+                        }
+                    }
+
+                    // 7c. EVOCATIVE RESIDENT EVIL MAIN MENU, LOADING SCREEN, TYPEWRITER SAVE/LOAD & OPTIONS OVERLAY
+                    if self.horror_main_menu.is_open() && !self.project_browser.open {
+                        if self.pie_mouse_captured {
+                            self.set_pie_mouse_capture(false);
+                        }
+                        let start_map = self.resolve_horror_start_map_name();
+                        let ink_ribbons = self.count_ink_ribbons();
+                        let pname = self.project_name.clone();
+                        let dt = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                        let content_dir = self.current_project.content_dir();
+                        let menu_action = crate::app::horror_main_menu::draw_horror_main_menu(
+                            ui_ctx,
+                            vp_rect,
+                            &content_dir,
+                            &mut self.horror_main_menu,
+                            self.ui_widgets.get("WBP_MainMenu"),
+                            &pname,
+                            &start_map,
+                            ink_ribbons,
+                            dt,
+                        );
+                        self.handle_horror_menu_action(menu_action);
+                    }
+
+                    // 7d. OPENING SURVIVAL HORROR WAKE-UP CUTSCENE (Letterbox + "Dove mi trovo?" + Fade to Black)
+                    if self.pie_active && !self.project_browser.open && !self.horror_main_menu.is_open() {
+                        let skipped = crate::app::horror_intro_cutscene::draw_horror_intro_cutscene_overlay(
+                            ui_ctx,
+                            vp_rect,
+                            &mut self.horror_intro_cutscene,
+                        );
+                        if skipped {
+                            self.mannequin_sm.current_state = "Idle".into();
+                            self.mannequin_sm.current_time = 0.0;
+                            self.set_pie_mouse_capture(true);
                         }
                     }
 

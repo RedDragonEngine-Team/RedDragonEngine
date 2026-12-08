@@ -1438,6 +1438,11 @@ impl ApplicationHandler for StandaloneGame {
                         let ammo = self.horror_ammo;
                         let inv_open = self.inventory_open;
                         let inv_ref = &mut self.remake_inventory;
+                        let runtime_content_dir = if self.base_dir.join("Content").is_dir() {
+                            self.base_dir.join("Content")
+                        } else {
+                            self.base_dir.clone()
+                        };
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
                             if inv_open {
@@ -1447,6 +1452,7 @@ impl ApplicationHandler for StandaloneGame {
                                         let (act, sfx) = remake_inventory::overlay::draw_remake_inventory_overlay(
                                             ui,
                                             scr,
+                                            &runtime_content_dir,
                                             inv_ref,
                                             player_hp,
                                             player_pos,
