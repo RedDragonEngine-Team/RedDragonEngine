@@ -495,6 +495,102 @@ pub fn draw_place_actor_card(ui: &mut Ui, icon: &str, title: &str, subtitle: &st
 /// Draw a UE5 Content Browser folder tile with customizable tint color, returning `egui::Response`
 /// so callers can attach right-click context menus (Rename, Set Color, Favorite, Show in Explorer, Delete).
 pub fn draw_ue5_folder_tile_colored(ui: &mut Ui, name: &str, color: Color32, selected: bool) -> egui::Response {
+    let view_mode = ui
+        .ctx()
+        .data(|d| d.get_temp::<ContentViewMode>(egui::Id::new(CB_VIEW_MODE_ID)).unwrap_or_default());
+
+    match view_mode {
+        ContentViewMode::List => {
+            let size = Vec2::new(235.0, 26.0);
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+            let p = ui.painter();
+            let bg = if selected {
+                Color32::from_rgb(32, 62, 100)
+            } else if resp.hovered() {
+                Color32::from_rgb(42, 46, 55)
+            } else {
+                Color32::from_rgb(28, 31, 37)
+            };
+            p.rect_filled(rect, Rounding::same(4.0), bg);
+            p.rect_stroke(
+                rect,
+                Rounding::same(4.0),
+                Stroke::new(1.0_f32, if selected { theme::UE5_ACCENT } else { theme::UE5_BORDER }),
+            );
+            let stripe = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
+            p.rect_filled(stripe, Rounding { nw: 4.0, sw: 4.0, ne: 0.0, se: 0.0 }, color);
+            // Mini folder icon
+            let f_body = Rect::from_min_size(rect.min + Vec2::new(10.0, 8.0), Vec2::new(16.0, 11.0));
+            let f_tab = Rect::from_min_size(rect.min + Vec2::new(10.0, 5.0), Vec2::new(7.0, 4.0));
+            p.rect_filled(f_tab, 1.0, color.linear_multiply(0.8));
+            p.rect_filled(f_body, 2.0, color);
+            p.text(
+                Pos2::new(f_body.right() + 8.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                name,
+                egui::FontId::proportional(11.0),
+                Color32::WHITE,
+            );
+            p.text(
+                Pos2::new(rect.right() - 6.0, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                "Folder",
+                egui::FontId::proportional(9.5),
+                Color32::from_gray(155),
+            );
+            return resp;
+        }
+        ContentViewMode::Columns => {
+            let row_w = ui.available_width().max(420.0);
+            let size = Vec2::new(row_w, 24.0);
+            let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+            let p = ui.painter();
+            let bg = if selected {
+                Color32::from_rgb(32, 62, 100)
+            } else if resp.hovered() {
+                Color32::from_rgb(42, 46, 56)
+            } else {
+                Color32::from_rgb(25, 28, 33)
+            };
+            p.rect_filled(rect, Rounding::same(2.0), bg);
+            p.line_segment(
+                [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)),
+            );
+            // Column 1: Folder Badge
+            let badge_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
+            p.rect_filled(badge_r, Rounding::same(3.0), color);
+            p.text(
+                badge_r.center(),
+                egui::Align2::CENTER_CENTER,
+                "DIR",
+                egui::FontId::monospace(9.5),
+                Color32::from_rgb(20, 22, 26),
+            );
+            // Column 2: Folder Name
+            p.text(
+                Pos2::new(rect.left() + 60.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                name,
+                egui::FontId::proportional(11.5),
+                Color32::WHITE,
+            );
+            // Column 3: Type
+            let col3_x = rect.left() + (row_w * 0.56).max(240.0);
+            p.text(
+                Pos2::new(col3_x, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                "Folder",
+                egui::FontId::proportional(10.5),
+                Color32::from_rgb(218, 192, 118),
+            );
+            // Column 4: Color Dot
+            p.circle_filled(Pos2::new(rect.right() - 16.0, rect.center().y), 4.0, color);
+            return resp;
+        }
+        ContentViewMode::Grid => {}
+    }
+
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(78.0, 72.0), Sense::click());
     let p = ui.painter();
     if selected || resp.hovered() {
