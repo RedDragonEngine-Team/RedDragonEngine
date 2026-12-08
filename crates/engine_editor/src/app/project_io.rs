@@ -67,7 +67,7 @@ pub(super) fn hydrate_runtime_vehicle_parts(
 
     for part in prefab.parts.iter().filter(|part| part.attached && part.articulation.is_some()) {
         let part_mesh = crate::vehicle_editor::build_articulated_vehicle_part_mesh(&prefab, part);
-        let part_mesh_key = part_mesh.name.clone();
+        let part_mesh_key = format!("{}_{}", part_mesh.name, vehicle_id);
         ctx.meshes.write().insert(part_mesh_key.clone(), part_mesh);
         let exists = ctx.world.read().entities.values().any(|entity| {
             entity.parent == Some(vehicle_id)
@@ -99,10 +99,10 @@ fn restore_saved_vehicle_prefabs(ctx: &engine_core::EngineContext) {
         let prefab = serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(
             entity.components.get("VehiclePrefabState")?.clone(),
         ).ok()?;
-        Some((entity.id, entity.mesh.clone(), entity.material.clone(), prefab))
+        Some((entity.id, entity.material.clone(), prefab))
     }).collect::<Vec<_>>();
-    for (id, mesh, material, prefab) in saved {
-        let mesh_key = mesh.unwrap_or_else(|| format!("SM_{}_Runtime_LOD0", prefab.base.id));
+    for (id, material, prefab) in saved {
+        let mesh_key = format!("SM_VehicleRuntime_{}", id);
         let material_key = material.unwrap_or_else(|| format!("MI_Paint_{}", prefab.base.id));
         if ctx.materials.read().get(&material_key).is_none() {
             let pbr = prefab.paint.evaluate_pbr(0.8);
@@ -1540,9 +1540,29 @@ mod urban_layer_tests {
         let id = ctx.world.write().spawn(entity);
         restore_saved_vehicle_prefabs(&ctx);
         restore_saved_vehicle_prefabs(&ctx);
-        assert!(ctx.meshes.read().contains_key("saved_bus_mesh"));
+        assert!(ctx.meshes.read().contains_key(&format!("SM_VehicleRuntime_{}", id)));
         assert!(ctx.materials.read().get("saved_bus_paint").is_some());
         let world = ctx.world.read();
         assert_eq!(world.entities.values().filter(|e| e.parent == Some(id) && e.tags.contains("VehiclePart")).count(), 4);
+    }
+
+    #[test]
+    fn restored_instances_do_not_share_mutable_geometry() {
+        let ctx = engine_core::EngineContext::new();
+        let original = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
+        let mut modified = original.clone();
+        modified.parts.iter_mut().find(|p| p.id == "door_front_left").unwrap().dimensions[2] *= 0.5;
+        let ids = [original, modified].map(|prefab| {
+            let mut entity = Entity::new("car").with_mesh("shared_old_mesh", "paint");
+            entity.components.insert("VehiclePrefabState".into(), serde_json::to_value(prefab).unwrap());
+            ctx.world.write().spawn(entity)
+        });
+        restore_saved_vehicle_prefabs(&ctx);
+        let world = ctx.world.read();
+        assert_ne!(world.get(ids[0]).unwrap().mesh, world.get(ids[1]).unwrap().mesh);
+        let door_mesh = |id| world.entities.values().find(|e| e.parent == Some(id)
+            && e.components.get("VehiclePartId").and_then(serde_json::Value::as_str) == Some("door_front_left"))
+            .unwrap().mesh.clone();
+        assert_ne!(door_mesh(ids[0]), door_mesh(ids[1]));
     }
 }
