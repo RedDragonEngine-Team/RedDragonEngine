@@ -1,5 +1,6 @@
 //! UE5 Modular Side Panels: Place Actors (Left), World Outliner (Far-Right) & Details Inspector (Inner-Right).
 
+use crate::docking::{self, DockPanelId, DockZone};
 use crate::{theme, ue5_panels, DetachablePanel, EditorApp, EditorMode};
 use egui::Color32;
 use engine_core::prefab::Prefab;
@@ -12,16 +13,310 @@ use glam::{Quat, Vec3};
 use serde_json::json;
 
 impl EditorApp {
+    fn is_dock_panel_visible(&self, panel: DockPanelId) -> bool {
+        match panel {
+            DockPanelId::PlaceActors => self.show_place_actors && !self.is_panel_external(DetachablePanel::PlaceActors),
+            DockPanelId::Outliner => self.show_outliner && !self.is_panel_external(DetachablePanel::Outliner),
+            DockPanelId::Details => self.show_details && !self.is_panel_external(DetachablePanel::Details),
+            DockPanelId::ContentBrowser => false, // Managed by bottom_drawer.rs
+        }
+    }
+
+    fn apply_dock_tab_action(&mut self, panel: DockPanelId, act: docking::DockTabAction) {
+        if act.hide_panel {
+            match panel {
+                DockPanelId::PlaceActors => self.show_place_actors = false,
+                DockPanelId::Outliner => self.show_outliner = false,
+                DockPanelId::Details => self.show_details = false,
+                DockPanelId::ContentBrowser => self.show_bottom_drawer = false,
+            }
+        }
+        if act.pop_out_os {
+            let dp = match panel {
+                DockPanelId::PlaceActors => Some(DetachablePanel::PlaceActors),
+                DockPanelId::Outliner => Some(DetachablePanel::Outliner),
+                DockPanelId::Details => Some(DetachablePanel::Details),
+                DockPanelId::ContentBrowser => None,
+            };
+            if let Some(dp) = dp {
+                self.pending_popouts.push(dp);
+            }
+        }
+        if act.toggle_sidebar {
+            self.dock_layout.toggle_sidebar(panel);
+            let z = self.dock_layout.zone(panel);
+            self.sync_legacy_floating_flag(panel, z == DockZone::Floating);
+            self.show_toast(format!("📌 '{}' -> {:?}", panel.label(), z));
+        }
+        if let Some(nz) = act.new_zone {
+            self.dock_layout.set_zone(panel, nz);
+            self.sync_legacy_floating_flag(panel, nz == DockZone::Floating);
+            self.show_toast(format!("⚓ '{}' -> {:?}", panel.label(), nz));
+        }
+        if act.start_drag {
+            if self.dock_layout.zone(panel) != DockZone::Floating {
+                self.dock_layout.set_zone(panel, DockZone::Floating);
+                self.sync_legacy_floating_flag(panel, true);
+            }
+            self.dock_layout.dragging_panel = Some(panel);
+        }
+    }
+
+    fn sync_legacy_floating_flag(&mut self, panel: DockPanelId, floating: bool) {
+        match panel {
+            DockPanelId::PlaceActors => self.place_actors_floating = floating,
+            DockPanelId::Outliner => self.outliner_floating = floating,
+            DockPanelId::Details => self.details_floating = floating,
+            DockPanelId::ContentBrowser => self.content_floating = floating,
+        }
+    }
+
+    fn draw_dock_panel_body(&mut self, ui: &mut egui::Ui, panel: DockPanelId, level_name: &str) {
+        match panel {
+            DockPanelId::PlaceActors => self.draw_place_actors_contents(ui),
+            DockPanelId::Outliner => self.draw_outliner_contents(ui, level_name),
+            DockPanelId::Details => self.draw_details_contents(ui),
+            DockPanelId::ContentBrowser => {}
+        }
+    }
+
     pub(crate) fn draw_side_panels(&mut self, ui_ctx: &egui::Context, level_name: &str) {
-            // 4. LEFT PANEL: UE5 "Place Actors" (Modular: Docked, Floating, OS Pop-Out, or Hidden!)
-            if self.show_place_actors && !self.is_panel_external(DetachablePanel::PlaceActors) {
-                let is_floating = self.place_actors_floating;
-                let mut pop_os = false;
-                let mut draw_place_actors = |ui: &mut egui::Ui| {
-                    let title = if self.editor_mode == EditorMode::Landscape { "Landscape" } else { "Place Actors" };
-                    if ue5_panels::draw_modular_panel_header(ui, title, &mut self.place_actors_floating, &mut self.show_place_actors) {
-                        pop_os = true;
+        let side_panels = [DockPanelId::PlaceActors, DockPanelId::Outliner, DockPanelId::Details];
+
+        // 1. LEFT & RIGHT UE5 VERTICAL SIDEBAR RAILS (for pinned/auto-hide panels!)
+        let left_pinned: Vec<DockPanelId> = side_panels
+            .iter()
+            .copied()
+            .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::LeftSidebar)
+            .collect();
+        let right_pinned: Vec<DockPanelId> = side_panels
+            .iter()
+            .copied()
+            .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::RightSidebar)
+            .collect();
+
+        let mut active_l = self.dock_layout.active_left_drawer.filter(|p| left_pinned.contains(p));
+        let mut active_r = self.dock_layout.active_right_drawer.filter(|p| right_pinned.contains(p));
+        docking::draw_ue5_sidebar_rail(ui_ctx, true, &left_pinned, &mut active_l, &mut self.dock_layout);
+        docking::draw_ue5_sidebar_rail(ui_ctx, false, &right_pinned, &mut active_r, &mut self.dock_layout);
+        self.dock_layout.active_left_drawer = active_l;
+        self.dock_layout.active_right_drawer = active_r;
+
+        // 2. DYNAMIC LEFT DOCK (1, 2, or 3 panels with draggable horizontal splitter!)
+        let left_docked: Vec<DockPanelId> = side_panels
+            .iter()
+            .copied()
+            .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::Left)
+            .collect();
+        if !left_docked.is_empty() {
+            egui::SidePanel::left("ue5_left_dock")
+                .default_width(235.0)
+                .min_width(190.0)
+                .max_width(420.0)
+                .frame(
+                    egui::Frame::none()
+                        .fill(theme::UE5_PANEL)
+                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                        .inner_margin(egui::Margin::same(4.0)),
+                )
+                .show(ui_ctx, |ui| {
+                    let avail = ui.available_size();
+                    if left_docked.len() == 1 {
+                        self.draw_dock_panel_body(ui, left_docked[0], level_name);
+                    } else if left_docked.len() == 2 {
+                        let top_h = (avail.y * self.dock_layout.left_split_ratio)
+                            .clamp(140.0, (avail.y - 160.0).max(140.0));
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(avail.x, top_h),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_clip_rect(ui.max_rect());
+                                self.draw_dock_panel_body(ui, left_docked[0], level_name);
+                            },
+                        );
+                        docking::draw_draggable_h_splitter(ui, "left_dock_split", &mut self.dock_layout.left_split_ratio, avail.y);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(avail.x, ui.available_height().max(80.0)),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_clip_rect(ui.max_rect());
+                                self.draw_dock_panel_body(ui, left_docked[1], level_name);
+                            },
+                        );
+                    } else {
+                        let each_h = (avail.y / left_docked.len() as f32).max(110.0);
+                        for (idx, &pid) in left_docked.iter().enumerate() {
+                            if idx > 0 {
+                                ui.separator();
+                            }
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(avail.x, each_h - 4.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_clip_rect(ui.max_rect());
+                                    self.draw_dock_panel_body(ui, pid, level_name);
+                                },
+                            );
+                        }
                     }
+                });
+        }
+
+        // 3. DYNAMIC RIGHT DOCK (Outliner + Details or any dragged panel, with draggable splitter!)
+        let right_docked: Vec<DockPanelId> = side_panels
+            .iter()
+            .copied()
+            .filter(|&p| self.is_dock_panel_visible(p) && self.dock_layout.zone(p) == DockZone::Right)
+            .collect();
+        if !right_docked.is_empty() {
+            egui::SidePanel::right("ue5_right_dock")
+                .default_width(305.0)
+                .min_width(245.0)
+                .max_width(500.0)
+                .frame(
+                    egui::Frame::none()
+                        .fill(theme::UE5_PANEL)
+                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                        .inner_margin(egui::Margin::same(4.0)),
+                )
+                .show(ui_ctx, |ui| {
+                    let avail = ui.available_size();
+                    if right_docked.len() == 1 {
+                        self.draw_dock_panel_body(ui, right_docked[0], level_name);
+                    } else if right_docked.len() == 2 {
+                        let top_h = (avail.y * self.dock_layout.right_split_ratio)
+                            .clamp(140.0, (avail.y - 160.0).max(140.0));
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(avail.x, top_h),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_clip_rect(ui.max_rect());
+                                self.draw_dock_panel_body(ui, right_docked[0], level_name);
+                            },
+                        );
+                        docking::draw_draggable_h_splitter(ui, "right_dock_split", &mut self.dock_layout.right_split_ratio, avail.y);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(avail.x, ui.available_height().max(80.0)),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_clip_rect(ui.max_rect());
+                                self.draw_dock_panel_body(ui, right_docked[1], level_name);
+                            },
+                        );
+                    } else {
+                        let each_h = (avail.y / right_docked.len() as f32).max(110.0);
+                        for (idx, &pid) in right_docked.iter().enumerate() {
+                            if idx > 0 {
+                                ui.separator();
+                            }
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(avail.x, each_h - 4.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_clip_rect(ui.max_rect());
+                                    self.draw_dock_panel_body(ui, pid, level_name);
+                                },
+                            );
+                        }
+                    }
+                });
+        }
+
+        // 4. SLIDE-OUT SIDEBAR OVERLAY DRAWERS (UE5 Auto-Hide Sidebar Panels!)
+        let screen = ui_ctx.screen_rect();
+        if let Some(lpid) = self.dock_layout.active_left_drawer {
+            let drawer_h = (screen.height() - 105.0).max(240.0);
+            egui::Area::new(egui::Id::new("ue5_left_sidebar_drawer"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(egui::pos2(screen.left() + 30.0, screen.top() + 72.0))
+                .show(ui_ctx, |ui| {
+                    egui::Frame::none()
+                        .fill(theme::UE5_PANEL)
+                        .stroke(egui::Stroke::new(1.4_f32, theme::UE5_ACCENT))
+                        .rounding(egui::Rounding::same(4.0))
+                        .shadow(egui::epaint::Shadow {
+                            offset: egui::vec2(4.0, 4.0),
+                            blur: 14.0,
+                            spread: 0.0,
+                            color: Color32::from_rgba_unmultiplied(0, 0, 0, 140),
+                        })
+                        .inner_margin(egui::Margin::same(5.0))
+                        .show(ui, |ui| {
+                            ui.set_min_size(egui::vec2(265.0, drawer_h));
+                            ui.set_max_size(egui::vec2(290.0, drawer_h));
+                            self.draw_dock_panel_body(ui, lpid, level_name);
+                        });
+                });
+        }
+        if let Some(rpid) = self.dock_layout.active_right_drawer {
+            let drawer_w = 310.0_f32;
+            let drawer_h = (screen.height() - 105.0).max(240.0);
+            egui::Area::new(egui::Id::new("ue5_right_sidebar_drawer"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(egui::pos2(screen.right() - drawer_w - 30.0, screen.top() + 72.0))
+                .show(ui_ctx, |ui| {
+                    egui::Frame::none()
+                        .fill(theme::UE5_PANEL)
+                        .stroke(egui::Stroke::new(1.4_f32, theme::UE5_ACCENT))
+                        .rounding(egui::Rounding::same(4.0))
+                        .shadow(egui::epaint::Shadow {
+                            offset: egui::vec2(-4.0, 4.0),
+                            blur: 14.0,
+                            spread: 0.0,
+                            color: Color32::from_rgba_unmultiplied(0, 0, 0, 140),
+                        })
+                        .inner_margin(egui::Margin::same(5.0))
+                        .show(ui, |ui| {
+                            ui.set_min_size(egui::vec2(drawer_w, drawer_h));
+                            ui.set_max_size(egui::vec2(drawer_w, drawer_h));
+                            self.draw_dock_panel_body(ui, rpid, level_name);
+                        });
+                });
+        }
+
+        // 5. FLOATING DETACHED WINDOWS (with smooth open animation & Drag-to-Dock!)
+        for &pid in &side_panels {
+            if self.is_dock_panel_visible(pid) && self.dock_layout.zone(pid) == DockZone::Floating {
+                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, pid.short_tag(), true);
+                let def_sz = match pid {
+                    DockPanelId::PlaceActors => [245.0, 440.0],
+                    DockPanelId::Outliner => [290.0, 420.0],
+                    _ => [310.0, 480.0],
+                };
+                let win_resp = egui::Window::new(pid.label())
+                    .id(egui::Id::new(("ue5_float_win", pid.short_tag())))
+                    .frame(frame)
+                    .default_size(def_sz)
+                    .resizable(true)
+                    .show(ui_ctx, |ui| {
+                        ui.multiply_opacity(t);
+                        self.draw_dock_panel_body(ui, pid, level_name);
+                    });
+                // Dragging the floating window's native egui titlebar also activates UE5 edge Drop-Zones!
+                if let Some(ir) = win_resp {
+                    if ir.response.dragged() {
+                        self.dock_layout.dragging_panel = Some(pid);
+                    }
+                }
+            }
+        }
+
+        // 6. GLOWING UE5 BLUE DROP-ZONE OVERLAYS WHEN DRAGGING ANY PANEL!
+        if let Some((pid, target_zone)) = docking::draw_ue5_dock_drop_zones(ui_ctx, &mut self.dock_layout) {
+            self.sync_legacy_floating_flag(pid, target_zone == DockZone::Floating);
+            self.show_toast(format!("⚓ '{}' agganciato in {:?}", pid.label(), target_zone));
+        }
+    }
+
+    fn draw_place_actors_contents(&mut self, ui: &mut egui::Ui) {
+                    let title = if self.editor_mode == EditorMode::Landscape { "Landscape" } else { "Place Actors" };
+                    let act = docking::draw_ue5_dock_tab_header(
+                        ui,
+                        DockPanelId::PlaceActors,
+                        Some(title),
+                        self.dock_layout.zone(DockPanelId::PlaceActors),
+                    );
+                    self.apply_dock_tab_action(DockPanelId::PlaceActors, act);
 
                     if self.editor_mode == EditorMode::Blockout {
                         ui.small("BLOCKOUT & GEOMETRY OPS");
@@ -340,123 +635,16 @@ impl EditorApp {
                             }
                         });
                     }
-                };
-
-                let (pa_t, pa_frame) = ue5_panels::animate_window_open(ui_ctx, "place_actors_float", is_floating);
-                if is_floating {
-                    egui::Window::new("Place Actors")
-                        .frame(pa_frame)
-                        .default_size([230.0, 420.0])
-                        .resizable(true)
-                        .show(ui_ctx, |ui| {
-                            ui.multiply_opacity(pa_t);
-                            draw_place_actors(ui);
-                        });
-                } else {
-                    egui::SidePanel::left("ue5_place_actors")
-                        .default_width(225.0)
-                        .min_width(185.0)
-                        .max_width(340.0)
-                        .frame(
-                            egui::Frame::none()
-                                .fill(theme::UE5_PANEL)
-                                .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                .inner_margin(egui::Margin::same(4.0)),
-                        )
-                        .show(ui_ctx, draw_place_actors);
-                }
-                if pop_os {
-                    self.pending_popouts.push(DetachablePanel::PlaceActors);
-                }
-            }
-
-            // 5 & 6. UNIFIED RIGHT DOCK: Outliner (Top) + Details (Bottom), matching UE5 / OrangeEngine!
-            let show_ol = self.show_outliner && !self.is_panel_external(DetachablePanel::Outliner);
-            let show_dt = self.show_details && !self.is_panel_external(DetachablePanel::Details);
-            let dock_ol = show_ol && !self.outliner_floating;
-            let dock_dt = show_dt && !self.details_floating;
-
-            let mut ol_pop_os = false;
-            let mut dt_pop_os = false;
-
-            if dock_ol || dock_dt {
-                egui::SidePanel::right("ue5_right_dock")
-                    .default_width(305.0)
-                    .min_width(250.0)
-                    .max_width(480.0)
-                    .frame(
-                        egui::Frame::none()
-                            .fill(theme::UE5_PANEL)
-                            .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                            .inner_margin(egui::Margin::same(4.0)),
-                    )
-                    .show(ui_ctx, |ui| {
-                        let avail = ui.available_size();
-                        if dock_ol && dock_dt {
-                            let top_h = (avail.y * 0.42).clamp(150.0, (avail.y - 180.0).max(150.0));
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(avail.x, top_h),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_clip_rect(ui.max_rect());
-                                    self.draw_outliner_contents(ui, level_name, &mut ol_pop_os);
-                                },
-                            );
-                            // Crisp dark horizontal splitter bar between Outliner and Details
-                            let (div_rect, _) = ui.allocate_exact_size(egui::vec2(avail.x, 4.0), egui::Sense::hover());
-                            ui.painter().rect_filled(div_rect, 0.0, theme::UE5_BG_DARKEST);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(avail.x, ui.available_height().max(80.0)),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_clip_rect(ui.max_rect());
-                                    self.draw_details_contents(ui, &mut dt_pop_os);
-                                },
-                            );
-                        } else if dock_ol {
-                            self.draw_outliner_contents(ui, level_name, &mut ol_pop_os);
-                        } else if dock_dt {
-                            self.draw_details_contents(ui, &mut dt_pop_os);
-                        }
-                    });
-            }
-
-            if show_ol && self.outliner_floating {
-                let (ol_t, ol_frame) = ue5_panels::animate_window_open(ui_ctx, "outliner_float", true);
-                egui::Window::new("Outliner")
-                    .frame(ol_frame)
-                    .default_size([280.0, 400.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(ol_t);
-                        self.draw_outliner_contents(ui, level_name, &mut ol_pop_os);
-                    });
-            }
-
-            if show_dt && self.details_floating {
-                let (dt_t, dt_frame) = ue5_panels::animate_window_open(ui_ctx, "details_float", true);
-                egui::Window::new("Details")
-                    .frame(dt_frame)
-                    .default_size([300.0, 460.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(dt_t);
-                        self.draw_details_contents(ui, &mut dt_pop_os);
-                    });
-            }
-
-            if ol_pop_os {
-                self.pending_popouts.push(DetachablePanel::Outliner);
-            }
-            if dt_pop_os {
-                self.pending_popouts.push(DetachablePanel::Details);
-            }
     }
 
-    fn draw_outliner_contents(&mut self, ui: &mut egui::Ui, level_name: &str, pop_os: &mut bool) {
-                    if ue5_panels::draw_modular_panel_header(ui, "Outliner", &mut self.outliner_floating, &mut self.show_outliner) {
-                        *pop_os = true;
-                    }
+    fn draw_outliner_contents(&mut self, ui: &mut egui::Ui, level_name: &str) {
+                    let act = docking::draw_ue5_dock_tab_header(
+                        ui,
+                        DockPanelId::Outliner,
+                        None,
+                        self.dock_layout.zone(DockPanelId::Outliner),
+                    );
+                    self.apply_dock_tab_action(DockPanelId::Outliner, act);
                     ui.add_sized(
                         [ui.available_width(), 22.0],
                         egui::TextEdit::singleline(&mut self.outliner_search).hint_text("Search..."),
@@ -692,10 +880,14 @@ impl EditorApp {
                     );
     }
 
-    fn draw_details_contents(&mut self, ui: &mut egui::Ui, pop_os: &mut bool) {
-                    if ue5_panels::draw_modular_panel_header(ui, "Details", &mut self.details_floating, &mut self.show_details) {
-                        *pop_os = true;
-                    }
+    fn draw_details_contents(&mut self, ui: &mut egui::Ui) {
+                    let act = docking::draw_ue5_dock_tab_header(
+                        ui,
+                        DockPanelId::Details,
+                        None,
+                        self.dock_layout.zone(DockPanelId::Details),
+                    );
+                    self.apply_dock_tab_action(DockPanelId::Details, act);
 
                     if let Some(sel_id) = self.selected_entity {
                         let mut sync_sun_dir: Option<Vec3> = None;

@@ -17,6 +17,7 @@ mod blueprint_palette;
 mod blueprint_viewport;
 mod class_picker;
 mod combat_editor;
+mod docking;
 mod export_dialog;
 mod gizmo;
 mod import_dialog;
@@ -290,6 +291,7 @@ pub(crate) struct EditorApp {
     details_floating: bool,
     outliner_floating: bool,
     content_floating: bool,
+    pub(crate) dock_layout: docking::DockLayoutState,
     show_sequencer_window: bool,
     show_quests_window: bool,
     show_ui_designer_window: bool,
@@ -335,6 +337,7 @@ pub(crate) struct EditorApp {
     import_dialog: import_dialog::ImportDialogState,
     pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
+    pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     last_frame: Instant,
 }
 
@@ -864,6 +867,7 @@ impl EditorApp {
             details_floating: false,
             outliner_floating: false,
             content_floating: false,
+            dock_layout: docking::DockLayoutState::default(),
             show_sequencer_window: false,
             show_quests_window: false,
             show_ui_designer_window: false,
@@ -916,6 +920,7 @@ impl EditorApp {
             import_dialog: import_dialog::ImportDialogState::default(),
             action_rpg: action_rpg_pie::ActionRpgPieState::default(),
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
+            universal_undo: app::universal_undo::UniversalUndoManager::default(),
             last_frame: Instant::now(),
         };
         let args: Vec<String> = std::env::args().collect();
@@ -987,6 +992,7 @@ impl EditorApp {
                 self.details_floating = false;
                 self.outliner_floating = false;
                 self.content_floating = false;
+                self.dock_layout = docking::DockLayoutState::default();
             }
         }
     }

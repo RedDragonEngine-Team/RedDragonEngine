@@ -17,28 +17,64 @@ impl EditorApp {
                 self.show_bottom_drawer = !self.show_bottom_drawer;
             }
 
-            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float)
+            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float + Drag-to-Dock!)
             let dock_mode_id = egui::Id::new("ue5_content_drawer_dock_mode");
             // 0 = Drawer (UE5 overlay), 1 = DockedBottom, 2 = DockedSidebar, 3 = Floating
+            let cb_zone = self.dock_layout.zone(crate::docking::DockPanelId::ContentBrowser);
             let mut dock_mode: u8 = ui_ctx.data(|d| {
                 d.get_temp::<u8>(dock_mode_id)
                     .unwrap_or(if self.content_floating { 3 } else { 1 })
             });
+            match cb_zone {
+                crate::docking::DockZone::Floating => dock_mode = 3,
+                crate::docking::DockZone::Left | crate::docking::DockZone::LeftSidebar => dock_mode = 2,
+                crate::docking::DockZone::Bottom if dock_mode != 0 => dock_mode = 1,
+                _ => {}
+            }
             if self.content_floating && dock_mode != 3 {
                 dock_mode = 3;
             }
 
             if self.show_bottom_drawer {
                 let mut next_dock_mode = dock_mode;
+                let mut cb_start_drag = false;
                 let mut draw_content_browser = |ui: &mut egui::Ui| {
                     egui::Frame::none()
                         .fill(theme::UE5_BG_DARKEST)
                         .inner_margin(egui::Margin::symmetric(6.0, 3.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.colored_label(theme::UE5_FOLDER_GOLD, "■");
                                 let title = if next_dock_mode == 0 { "Content Drawer" } else { "Content Browser" };
-                                ui.label(egui::RichText::new(title).size(12.0).strong().color(Color32::from_rgb(232, 234, 238)));
+                                let (grip_rect, grip_resp) =
+                                    ui.allocate_exact_size(egui::vec2(142.0, 18.0), egui::Sense::click_and_drag());
+                                ui.painter().text(
+                                    grip_rect.left_center(),
+                                    egui::Align2::LEFT_CENTER,
+                                    "⋮⋮",
+                                    egui::FontId::proportional(11.0),
+                                    if grip_resp.hovered() { Color32::WHITE } else { Color32::from_rgb(115, 122, 136) },
+                                );
+                                ui.painter().text(
+                                    grip_rect.left_center() + egui::vec2(14.0, 0.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    "■",
+                                    egui::FontId::proportional(11.0),
+                                    theme::UE5_FOLDER_GOLD,
+                                );
+                                ui.painter().text(
+                                    grip_rect.left_center() + egui::vec2(26.0, 0.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    title,
+                                    egui::FontId::proportional(12.0),
+                                    Color32::from_rgb(232, 234, 238),
+                                );
+                                if grip_resp.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                                }
+                                if grip_resp.drag_started() || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5) {
+                                    cb_start_drag = true;
+                                }
+                                grip_resp.on_hover_text("Trascina per staccare/agganciare il Content Browser");
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
                                     if ui
@@ -2052,7 +2088,7 @@ impl EditorApp {
                     }
                     3 => {
                         let (cb_t, cb_frame) = ue5_panels::animate_window_open(ui_ctx, "content_browser_float", true);
-                        egui::Window::new("Content Browser")
+                        let win_resp = egui::Window::new("Content Browser")
                             .frame(cb_frame)
                             .default_size([780.0, 290.0])
                             .resizable(true)
@@ -2060,6 +2096,11 @@ impl EditorApp {
                                 ui.multiply_opacity(cb_t);
                                 draw_content_browser(ui);
                             });
+                        if let Some(ir) = win_resp {
+                            if ir.response.dragged() {
+                                cb_start_drag = true;
+                            }
+                        }
                     }
                     _ => {
                         // Default (1): Docked cleanly in layout under Viewport
@@ -2075,6 +2116,19 @@ impl EditorApp {
                             )
                             .show(ui_ctx, draw_content_browser);
                     }
+                }
+                if cb_start_drag {
+                    next_dock_mode = 3;
+                    self.content_floating = true;
+                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, crate::docking::DockZone::Floating);
+                    self.dock_layout.dragging_panel = Some(crate::docking::DockPanelId::ContentBrowser);
+                } else if next_dock_mode != dock_mode {
+                    let nz = match next_dock_mode {
+                        2 => crate::docking::DockZone::LeftSidebar,
+                        3 => crate::docking::DockZone::Floating,
+                        _ => crate::docking::DockZone::Bottom,
+                    };
+                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, nz);
                 }
                 ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
             }
