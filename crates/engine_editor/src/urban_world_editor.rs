@@ -10,6 +10,7 @@ use engine_world::urban_model::{
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum UrbanSelectionKind {
     Building(UrbanId),
     Road(UrbanId),

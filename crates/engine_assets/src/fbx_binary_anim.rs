@@ -36,6 +36,7 @@ pub struct FbxAnimationImportReport {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 enum FbxProp {
     I16(i16),
     Bool(bool),
@@ -235,6 +236,7 @@ pub fn normalize_bone_name(name: &str) -> String {
 
 #[derive(Debug, Default)]
 struct FbxBoneInfo {
+    #[allow(dead_code)]
     id: i64,
     name: String,
     lcl_t: [f32; 3],
@@ -252,6 +254,7 @@ struct FbxCurveData {
 
 #[derive(Debug, Default)]
 struct FbxCurveNodeInfo {
+    #[allow(dead_code)]
     kind: String, // "T", "R", "S"
     default_xyz: [f32; 3],
 }

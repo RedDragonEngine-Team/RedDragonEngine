@@ -12,6 +12,25 @@ use engine_gameplay::player_controller::PlayerInput;
 use glam::{Mat4, Quat, Vec3};
 use winit::keyboard::KeyCode;
 
+/// Pre-classified anatomical bone role cached once per skeleton so the hot per-frame
+/// skinning loop performs zero heap `String::to_lowercase()` allocations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoneRole {
+    Other,
+    Hips,
+    LeftUpLeg,
+    RightUpLeg,
+    LeftLeg,
+    RightLeg,
+    LeftArm,
+    RightArm,
+    LeftForeArm,
+    RightForeArm,
+    Spine,
+    Neck,
+    Head,
+}
+
 impl EditorApp {
     pub(crate) fn build_mannequin_masks(skeleton: &engine_animation::Skeleton) -> (Vec<f32>, Vec<f32>) {
         let upper = upper_body_bone_mask(skeleton);
@@ -19,8 +38,46 @@ impl EditorApp {
         (upper, full)
     }
 
+    pub(crate) fn build_mannequin_bone_roles(skeleton: &engine_animation::Skeleton) -> Vec<BoneRole> {
+        skeleton
+            .bones
+            .iter()
+            .map(|b| {
+                let nl = b.name.to_lowercase();
+                if nl.contains("hips") || nl.contains("pelvis") {
+                    BoneRole::Hips
+                } else if nl.contains("leftupleg") {
+                    BoneRole::LeftUpLeg
+                } else if nl.contains("rightupleg") {
+                    BoneRole::RightUpLeg
+                } else if nl.contains("leftleg") {
+                    BoneRole::LeftLeg
+                } else if nl.contains("rightleg") {
+                    BoneRole::RightLeg
+                } else if nl.contains("leftforearm") {
+                    BoneRole::LeftForeArm
+                } else if nl.contains("rightforearm") {
+                    BoneRole::RightForeArm
+                } else if nl.contains("leftarm") {
+                    BoneRole::LeftArm
+                } else if nl.contains("rightarm") {
+                    BoneRole::RightArm
+                } else if nl.contains("spine") {
+                    BoneRole::Spine
+                } else if nl.contains("neck") {
+                    BoneRole::Neck
+                } else if nl.contains("head") {
+                    BoneRole::Head
+                } else {
+                    BoneRole::Other
+                }
+            })
+            .collect()
+    }
+
     pub(crate) fn set_mannequin_skeleton(&mut self, skeleton: engine_animation::Skeleton) {
         (self.mannequin_upper_body_mask, self.mannequin_full_body_mask) = Self::build_mannequin_masks(&skeleton);
+        self.mannequin_bone_roles = Self::build_mannequin_bone_roles(&skeleton);
         self.mannequin_skel = skeleton;
         self.action_rpg.socket_bone_globals.clear();
     }
@@ -222,13 +279,23 @@ impl EditorApp {
                             ve.transform.position = next_vpos;
                             ve.transform.rotation = v_rot;
                         }
-                        if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                        if let Some(pid) = w.find_by_name(&self.action_rpg.player_entity_name).map(|e| e.id) {
                             if let Some(pe) = w.get_mut(pid) {
-                                // Seat character inside driver seat relative to vehicle transform!
-                                pe.transform.position = next_vpos + v_rot * Vec3::new(-0.38, 0.32, 0.10);
+                                // Seat character cleanly in the sculpted driver bucket seat!
+                                pe.transform.position = next_vpos + v_rot * Vec3::new(-0.36, 0.24, -0.04);
                                 pe.transform.rotation = v_rot;
                             }
                         }
+                    }
+                    // Immediately stop walking/running locomotion while seated in a vehicle!
+                    self.mannequin_speed = 0.0;
+                    self.mannequin_sm.set_param("Speed", 0.0);
+                    if self.mannequin_sm.current_state != "Idle" {
+                        self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
+                        self.mannequin_sm.blend_elapsed = 0.0;
+                        self.mannequin_sm.blend_duration = 0.10;
+                        self.mannequin_sm.current_state = "Idle".into();
+                        self.mannequin_sm.current_time = 0.0;
                     }
                     self.player_ctrl.position = next_vpos;
                     self.player_ctrl.yaw = self.action_rpg.active_vehicle_state.yaw;
@@ -246,10 +313,10 @@ impl EditorApp {
                     let v_fwd = (v_rot * Vec3::Z).normalize_or_zero();
                     match self.action_rpg.vehicle_cam_idx {
                         1 => {
-                            // Driver 1st-Person Cockpit Camera
-                            let eye = next_vpos + v_rot * Vec3::new(-0.38, 1.18, 0.08);
+                            // Driver 1st-Person Cockpit Camera (clear view over steering wheel & dashboard gauges)
+                            let eye = next_vpos + v_rot * Vec3::new(-0.36, 1.14, 0.14);
                             self.camera.position = eye;
-                            self.camera.target = eye + v_fwd * 12.0 - Vec3::Y * 0.4;
+                            self.camera.target = eye + v_fwd * 14.0 - Vec3::Y * 0.22;
                         }
                         2 => {
                             // Hood Camera
@@ -324,22 +391,28 @@ impl EditorApp {
                         let mut best: Option<(f32, engine_core::world::EntityId, engine_ui::contextual_ui::ContextualPromptModel)> = None;
                         for ent in w.entities.values() {
                             if !ent.active { continue; }
-                            let (cat, act_lbl) = if ent.tags.contains("WeaponPickup") {
-                                ("WeaponPickup", "Raccogli ed Equipaggia")
+                            let is_held_weapon = self.action_rpg.guitar_entity_id == Some(ent.id)
+                                && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some();
+                            let (cat, act_lbl, max_dist) = if !is_held_weapon
+                                && (ent.tags.contains("WeaponPickup")
+                                    || ent.class_name == "WeaponActor"
+                                    || ent.tags.contains("Weapon"))
+                            {
+                                ("WeaponPickup", "Raccogli ed Equipaggia", 3.6_f32)
                             } else if ent.class_name == "VehicleActor" || ent.tags.contains("Vehicle") {
-                                ("Vehicle", "Entra nel veicolo")
+                                ("Vehicle", "Entra nel veicolo", 4.6_f32)
                             } else if ent.class_name == "NpcActor" || ent.tags.contains("NPC") {
-                                ("NPC", "Parla")
+                                ("NPC", "Parla", 3.6_f32)
                             } else if ent.class_name == "DoorActor" || ent.tags.contains("Door") {
-                                ("Door", "Apri / Chiudi")
+                                ("Door", "Apri / Chiudi", 3.4_f32)
                             } else if ent.tags.contains("Interactable") {
-                                ("Object", "Interagisci")
+                                ("Object", "Interagisci", 3.4_f32)
                             } else {
                                 continue;
                             };
-                            let available = matches!(cat, "WeaponPickup" | "Vehicle");
+                            let available = matches!(cat, "WeaponPickup" | "Vehicle" | "NPC" | "Door");
                             let d = ent.transform.position.distance(p_pos);
-                            if d <= 3.8 && best.as_ref().map_or(true, |(bd, _, _)| d < *bd) {
+                            if d <= max_dist && best.as_ref().map_or(true, |(bd, _, _)| d < *bd) {
                                 best = Some((
                                     d,
                                     ent.id,
@@ -453,7 +526,7 @@ impl EditorApp {
                                             engine_gameplay::vehicle::VehicleKind::UrbanBus
                                         } else if vname_low.contains("scooter") {
                                             engine_gameplay::vehicle::VehicleKind::ElectricScooter
-                                        } else if vname_low.contains("moto") {
+                                        } else if vname_low.contains("moto") || vname_low.contains("vespa") {
                                             engine_gameplay::vehicle::VehicleKind::Motorcycle
                                         } else {
                                             engine_gameplay::vehicle::VehicleKind::Sedan
@@ -472,6 +545,7 @@ impl EditorApp {
                                         self.action_rpg.vehicle_hud.integrity_norm = 1.0;
                                         self.action_rpg.vehicle_hud.gear = 1;
                                         driving_active = true;
+                                        self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                                         self.action_rpg.notifications.push(
                                             "vehicle_enter",
                                             engine_ui::contextual_ui::NotificationKind::Success,
@@ -481,6 +555,44 @@ impl EditorApp {
                                             3.2,
                                         );
                                     }
+                                }
+                                "NPC" => {
+                                    self.action_rpg.notifications.push(
+                                        "npc_talk",
+                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                        format!("{}: «Ehi metallaro!»", prompt.entity_name),
+                                        "«I Truzzi si sono radunati in Piazza Noce: prepara la chitarra!»",
+                                        5,
+                                        3.8,
+                                    );
+                                }
+                                "Door" => {
+                                    let opened = {
+                                        let mut w = self.ctx.world.write();
+                                        if let Some(de) = w.get_mut(target_eid) {
+                                            let is_open = de.tags.contains("DoorOpen");
+                                            if is_open {
+                                                de.tags.remove("DoorOpen");
+                                                de.transform.rotation = de.transform.rotation * Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                                                false
+                                            } else {
+                                                de.tags.insert("DoorOpen".into());
+                                                de.transform.rotation = de.transform.rotation * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+                                                true
+                                            }
+                                        } else {
+                                            false
+                                        }
+                                    };
+                                    self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Wood);
+                                    self.action_rpg.notifications.push(
+                                        "door_toggle",
+                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                        if opened { format!("Aperta: {}", prompt.entity_name) } else { format!("Chiusa: {}", prompt.entity_name) },
+                                        "Premi [E] per aprire o chiudere",
+                                        4,
+                                        2.0,
+                                    );
                                 }
                                 _ => {
                                     self.action_rpg.notifications.push(
@@ -758,8 +870,13 @@ impl EditorApp {
                         self.mannequin_sm.current_time = 0.0;
                     }
                 } else if airborne {
-                    let target_air = if self.player_ctrl.velocity_y < -1.5
-                        && (cur_state != "Jump" || self.mannequin_sm.current_time > 0.35)
+                    // Keep Jump animation within Mixamo's airborne window (0.45..1.02s) so it never
+                    // plays the baked landing crouch while still in midair!
+                    if cur_state == "Jump" && self.mannequin_sm.current_time > 1.02 {
+                        self.mannequin_sm.current_time = 1.02;
+                    }
+                    let target_air = if self.player_ctrl.velocity_y < -2.2
+                        && (cur_state != "Jump" || self.mannequin_sm.current_time >= 0.78)
                         && self.mannequin_sm.state_clips.contains_key("Fall")
                     {
                         "Fall"
@@ -771,10 +888,10 @@ impl EditorApp {
                     if cur_state != target_air {
                         self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
                         self.mannequin_sm.blend_elapsed = 0.0;
-                        self.mannequin_sm.blend_duration = 0.10;
+                        self.mannequin_sm.blend_duration = 0.09;
                         self.mannequin_sm.current_state = target_air.into();
-                        // Skip Mixamo's slow 0.45s pre-crouch windup so takeoff is instant and crisp (§2.5)!
-                        self.mannequin_sm.current_time = if target_air == "Jump" { 0.42 } else { 0.0 };
+                        // Skip Mixamo's 0.45s pre-crouch windup so takeoff is crisp and upright!
+                        self.mannequin_sm.current_time = if target_air == "Jump" { 0.45 } else { 0.0 };
                     }
                 } else if cur_state == "Jump" || cur_state == "Fall" || cur_state == "Death" {
                     let land_target = if speed > 5.8 {
@@ -1056,12 +1173,26 @@ impl EditorApp {
 
             // Update physics-synced JumpPhaseMachine + Protagonist HitReaction knockback (resolved via PhysicsWorld!)
             if self.action_rpg.enabled {
-                let _jp = self.action_rpg.jump_phase.tick(
+                let prev_jp = self.action_rpg.jump_phase.phase;
+                let jp = self.action_rpg.jump_phase.tick(
                     self.player_ctrl.position.y,
                     self.player_ctrl.velocity_y,
                     self.player_ctrl.grounded,
                     dt,
                 );
+                if prev_jp != jp {
+                    match jp {
+                        engine_animation::combat_reactions::JumpPhase::Landing => {
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(0.035);
+                            self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Dirt);
+                        }
+                        engine_animation::combat_reactions::JumpPhase::HardLanding => {
+                            self.camera.shake_intensity = self.camera.shake_intensity.max(0.14);
+                            self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Rock);
+                        }
+                        _ => {}
+                    }
+                }
                 let kb_disp = self.action_rpg.protagonist_hit_reaction.tick(dt);
                 if kb_disp.length_squared() > 1e-6 && self.physics.metrics().total_colliders > 0 {
                     let res = self.physics.move_character_capsule(
@@ -1137,12 +1268,41 @@ impl EditorApp {
                     poses = blend_layered_pose(&poses, &ov, mask, weight);
                 }
             }
+            if self.action_rpg.enabled && self.action_rpg.active_vehicle_id.is_some() {
+                // Zero-alloc procedural seated driving pose using cached BoneRole table
+                let steer = self.action_rpg.active_vehicle_state.steer_angle.clamp(-0.65, 0.65);
+                let hide_head_cockpit = self.action_rpg.vehicle_cam_idx == 1;
+                for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
+                    let Some(p) = poses.get_mut(bi) else { continue; };
+                    match role {
+                        BoneRole::Hips => p.translation.y *= 0.72,
+                        BoneRole::LeftUpLeg | BoneRole::RightUpLeg => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(-1.35)).normalize();
+                        }
+                        BoneRole::LeftLeg | BoneRole::RightLeg => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(1.32)).normalize();
+                        }
+                        BoneRole::LeftArm => {
+                            p.rotation = (p.rotation * Quat::from_euler(glam::EulerRot::XYZ, -0.95 + steer * 0.35, 0.25, -0.18)).normalize();
+                        }
+                        BoneRole::RightArm => {
+                            p.rotation = (p.rotation * Quat::from_euler(glam::EulerRot::XYZ, -0.95 - steer * 0.35, -0.25, 0.18)).normalize();
+                        }
+                        BoneRole::LeftForeArm | BoneRole::RightForeArm => {
+                            p.rotation = (p.rotation * Quat::from_rotation_x(-0.35)).normalize();
+                        }
+                        BoneRole::Head | BoneRole::Neck if hide_head_cockpit => {
+                            p.scale = Vec3::ZERO;
+                        }
+                        _ => {}
+                    }
+                }
+            }
             if self.action_rpg.enabled {
                 let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
                 if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
-                    for (bi, b) in self.mannequin_skel.bones.iter().enumerate() {
-                        let n = b.name.to_lowercase();
-                        if n.contains("spine") || n.contains("neck") || n.contains("head") {
+                    for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
+                        if matches!(role, BoneRole::Spine | BoneRole::Neck | BoneRole::Head) {
                             if let Some(p) = poses.get_mut(bi) {
                                 p.rotation = (p.rotation * recoil_q).normalize();
                             }

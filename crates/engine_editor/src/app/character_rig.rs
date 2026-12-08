@@ -18,6 +18,35 @@ pub(crate) type LoadedCharacterRig = (
 );
 
 impl EditorApp {
+    /// Applies anime-oriented PBR surface tuning to character materials so Mixamo/glTF exports
+    /// never suffer from glossy plastic sheen on skin, hair, or clothing.
+    pub(crate) fn tune_character_anime_material(mat: &mut engine_core::material::Material) {
+        let lower = mat.name.to_lowercase();
+        if lower.contains("eye") && !lower.contains("eyelash") {
+            mat.metallic = 0.0;
+            mat.roughness = 0.14;
+        } else if lower.contains("body") || lower.contains("skin") || lower.contains("face") {
+            mat.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
+            mat.metallic = 0.0;
+            mat.roughness = 0.72;
+        } else if lower.contains("hair") {
+            mat.metallic = 0.02;
+            mat.roughness = 0.56;
+        } else if lower.contains("top")
+            || lower.contains("bottom")
+            || lower.contains("cloth")
+            || lower.contains("shirt")
+            || lower.contains("pants")
+            || lower.contains("jacket")
+        {
+            mat.metallic = 0.0;
+            mat.roughness = 0.84;
+        } else if lower.contains("shoe") || lower.contains("boot") {
+            mat.metallic = 0.04;
+            mat.roughness = 0.68;
+        }
+    }
+
     /// Loads Remy (`assets/characters/remy/Remy.glb`) with his Mixamo skeleton, materials, and `Idle`/`Walking`
     /// animations; falls back gracefully to the procedural mannequin rig if `Remy.glb` is not present.
     pub(crate) fn load_remy_or_fallback_rig(ctx: &EngineContext) -> LoadedCharacterRig {
@@ -28,7 +57,9 @@ impl EditorApp {
                     {
                         let mut mats = ctx.materials.write();
                         for m in &bundle.materials {
-                            mats.insert(m.clone());
+                            let mut tuned = m.clone();
+                            Self::tune_character_anime_material(&mut tuned);
+                            mats.insert(tuned);
                         }
                     }
                     let mut min_y = f32::INFINITY;
@@ -520,6 +551,7 @@ impl EditorApp {
                     let alb_opt = diff.exists().then_some(diff);
                     let norm_opt = norm.exists().then_some(norm);
                     if let Some(mat) = mats.get_mut(&mname) {
+                        Self::tune_character_anime_material(mat);
                         if let Some(ref p) = alb_opt {
                             mat.albedo_texture = Some(p.to_string_lossy().to_string());
                         }

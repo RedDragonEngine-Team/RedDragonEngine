@@ -210,4 +210,30 @@ mod tests {
         bad.mass_override_kg = Some(-10.0);
         assert!(bad.validate().is_err());
     }
+
+    #[test]
+    fn vehicle_wheelbase_comes_from_steering_and_rear_axles() {
+        let car = VehicleConfig::default();
+        assert!((car.wheelbase_m() - 2.65).abs() < 1e-4);
+
+        let mut bus = car.clone();
+        bus.wheels = vec![
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(-1.1, 0.5, 3.25), steerable: true, ..car.wheels[0].clone() },
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(1.1, 0.5, 3.25), steerable: true, ..car.wheels[0].clone() },
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(-1.1, 0.5, -2.6), steerable: false, ..car.wheels[0].clone() },
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(1.1, 0.5, -2.6), steerable: false, ..car.wheels[0].clone() },
+        ];
+        assert!((bus.wheelbase_m() - 5.85).abs() < 1e-4);
+
+        let mut scooter = car.clone();
+        scooter.wheels = vec![
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(0.0, 0.125, 0.43), steerable: true, ..car.wheels[0].clone() },
+            crate::vehicle::WheelSpec { local_anchor: Vec3::new(0.0, 0.125, -0.43), steerable: false, ..car.wheels[0].clone() },
+        ];
+        assert!((scooter.wheelbase_m() - 0.86).abs() < 1e-4);
+
+        let mut malformed = car;
+        malformed.wheels.clear();
+        assert!((malformed.wheelbase_m() - 2.65).abs() < 1e-4);
+    }
 }

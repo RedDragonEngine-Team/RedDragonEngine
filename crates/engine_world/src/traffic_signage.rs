@@ -272,9 +272,88 @@ pub fn generate_signage_for_road(
     (signs, markings)
 }
 
+/// Explicit provenance of every road sign / rule (never presenting procedural signs as official data).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SignProvenance {
+    RealOsm,
+    DerivedFromRule,
+    ProceduralPlausible,
+    ManualEditor,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParsedOsmSign {
+    pub kind: TrafficSignKind,
+    pub provenance: SignProvenance,
+    pub raw_code: String,
+}
+
+/// Parses OpenStreetMap tags (`traffic_sign`, `highway=*`, `maxspeed`, `oneway`, `parking:*`,
+/// `junction=roundabout`, `busway`, `cycleway`) including Italian national codes (`IT:*`)
+/// while strictly separating physically documented signs (`RealOsm`) from rule-derived signs (`DerivedFromRule`).
+pub fn parse_osm_traffic_sign_tags(tags: &[(&str, &str)]) -> Vec<ParsedOsmSign> {
+    let mut out = Vec::new();
+    for &(k, v) in tags {
+        match (k, v) {
+            ("traffic_sign" | "traffic_sign:forward" | "traffic_sign:backward", raw) => {
+                for tok in raw.split(&[';', ','][..]).map(str::trim) {
+                    let up = tok.to_ascii_uppercase();
+                    if up.contains("IT:B6") || up == "STOP" {
+                        out.push(ParsedOsmSign { kind: TrafficSignKind::Stop, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                    } else if up.contains("IT:B5") || up.contains("GIVE_WAY") {
+                        out.push(ParsedOsmSign { kind: TrafficSignKind::Yield, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                    } else if up.contains("IT:C2") || up.contains("NO_ENTRY") {
+                        out.push(ParsedOsmSign { kind: TrafficSignKind::NoEntry, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                    } else if up.contains("MAXSPEED") || up.contains("IT:C14") {
+                        let digits: String = tok.chars().filter(|c| c.is_ascii_digit()).collect();
+                        let lim = digits.parse::<u16>().unwrap_or(50).clamp(10, 130);
+                        out.push(ParsedOsmSign { kind: TrafficSignKind::SpeedLimit(lim), provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                    } else if up.contains("IT:E1") || up.contains("PARKING") {
+                        out.push(ParsedOsmSign { kind: TrafficSignKind::PaidParkingBlue, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                    }
+                }
+            }
+            ("highway", "stop") => out.push(ParsedOsmSign { kind: TrafficSignKind::Stop, provenance: SignProvenance::RealOsm, raw_code: "highway=stop".into() }),
+            ("highway", "give_way") => out.push(ParsedOsmSign { kind: TrafficSignKind::Yield, provenance: SignProvenance::RealOsm, raw_code: "highway=give_way".into() }),
+            ("highway", "crossing") => out.push(ParsedOsmSign { kind: TrafficSignKind::Crosswalk, provenance: SignProvenance::RealOsm, raw_code: "highway=crossing".into() }),
+            ("highway", "traffic_signals") => out.push(ParsedOsmSign { kind: TrafficSignKind::TrafficLightPole, provenance: SignProvenance::RealOsm, raw_code: "highway=traffic_signals".into() }),
+            ("maxspeed", spd) => {
+                if let Ok(lim) = spd.trim().parse::<u16>() {
+                    out.push(ParsedOsmSign { kind: TrafficSignKind::SpeedLimit(lim), provenance: SignProvenance::DerivedFromRule, raw_code: format!("maxspeed={}", lim) });
+                }
+            }
+            ("oneway", "yes" | "1" | "true") => out.push(ParsedOsmSign { kind: TrafficSignKind::OneWay, provenance: SignProvenance::DerivedFromRule, raw_code: "oneway=yes".into() }),
+            ("busway" | "bus:lanes", _) => out.push(ParsedOsmSign { kind: TrafficSignKind::BusLane, provenance: SignProvenance::DerivedFromRule, raw_code: format!("{}={}", k, v) }),
+            (pk, pv) if pk.starts_with("parking:") && (pv.contains("fee") || pv.contains("ticket")) => {
+                out.push(ParsedOsmSign { kind: TrafficSignKind::PaidParkingBlue, provenance: SignProvenance::DerivedFromRule, raw_code: format!("{}={}", pk, pv) });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_osm_italian_sign_codes_and_provenance() {
+        let parsed = parse_osm_traffic_sign_tags(&[
+            ("traffic_sign", "IT:B6;IT:C14[30]"),
+            ("oneway", "yes"),
+            ("parking:both:fee", "ticket"),
+            ("highway", "crossing"),
+        ]);
+        assert_eq!(parsed.len(), 5);
+        assert_eq!(parsed[0].kind, TrafficSignKind::Stop);
+        assert_eq!(parsed[0].provenance, SignProvenance::RealOsm);
+        assert_eq!(parsed[2].kind, TrafficSignKind::OneWay);
+        assert_eq!(parsed[2].provenance, SignProvenance::DerivedFromRule);
+        assert_eq!(parsed[3].kind, TrafficSignKind::PaidParkingBlue);
+        assert_eq!(parsed[4].kind, TrafficSignKind::Crosswalk);
+        assert_eq!(parsed[4].provenance, SignProvenance::RealOsm);
+    }
 
     #[test]
     fn test_generate_signage_for_road() {

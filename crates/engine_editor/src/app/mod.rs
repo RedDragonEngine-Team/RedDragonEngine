@@ -10,7 +10,7 @@ pub(crate) mod editor_tabs;
 mod events;
 pub(crate) mod panels;
 mod pie_combat;
-mod pie_loop;
+pub(crate) mod pie_loop;
 mod project_io;
 pub(crate) mod remake_inventory;
 pub(crate) use remake_inventory as remake_inventory_ui;

@@ -781,6 +781,153 @@ pub fn dist_to_polyline(p: [f32; 2], pts: &[[f32; 2]]) -> f32 {
     best
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CartographySearchResult {
+    pub kind: String, // "Street" | "POI" | "District"
+    pub name: String,
+    pub xz: [f32; 2],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpsRoute {
+    pub waypoints_xz: Vec<[f32; 2]>,
+    pub street_names: Vec<String>,
+    pub total_distance_m: f32,
+}
+
+impl CartographicMapData {
+    /// Instant case-insensitive search across streets, POIs, and districts (works even for unloaded 3D regions!).
+    pub fn search_streets_and_pois(&self, query: &str, limit: usize) -> Vec<CartographySearchResult> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for a in &self.areas {
+            if a.name.to_lowercase().contains(&q) {
+                out.push(CartographySearchResult { kind: "District".into(), name: a.name.clone(), xz: a.centroid_xz });
+                if out.len() >= limit { return out; }
+            }
+        }
+        for p in &self.pois {
+            if p.name.to_lowercase().contains(&q) {
+                out.push(CartographySearchResult { kind: "POI".into(), name: p.name.clone(), xz: p.xz });
+                if out.len() >= limit { return out; }
+            }
+        }
+        for r in &self.roads {
+            if !r.name.is_empty() && r.name.to_lowercase().contains(&q) {
+                let mid = r.points_xz[r.points_xz.len() / 2];
+                out.push(CartographySearchResult { kind: "Street".into(), name: r.name.clone(), xz: mid });
+                if out.len() >= limit { return out; }
+            }
+        }
+        out
+    }
+
+    /// Computes a shortest-path GPS route over the shared cartographic road network using A*.
+    pub fn compute_gps_route(&self, start_xz: [f32; 2], goal_xz: [f32; 2]) -> Option<GpsRoute> {
+        if self.roads.is_empty() {
+            return None;
+        }
+        // Build quantized road-vertex graph (2m snapping connects intersections cleanly)
+        let quant = |p: [f32; 2]| -> (i32, i32) { ((p[0] * 0.5).round() as i32, (p[1] * 0.5).round() as i32) };
+        let mut nodes: Vec<[f32; 2]> = Vec::new();
+        let mut node_map: HashMap<(i32, i32), usize> = HashMap::new();
+        let mut adj: Vec<Vec<(usize, f32, String)>> = Vec::new();
+
+        for r in &self.roads {
+            for win in r.points_xz.windows(2) {
+                let a = win[0];
+                let b = win[1];
+                let ia = *node_map.entry(quant(a)).or_insert_with(|| {
+                    let id = nodes.len();
+                    nodes.push(a);
+                    adj.push(Vec::new());
+                    id
+                });
+                let ib = *node_map.entry(quant(b)).or_insert_with(|| {
+                    let id = nodes.len();
+                    nodes.push(b);
+                    adj.push(Vec::new());
+                    id
+                });
+                if ia != ib {
+                    let d = (b[0] - a[0]).hypot(b[1] - a[1]).max(0.1);
+                    adj[ia].push((ib, d, r.name.clone()));
+                    adj[ib].push((ia, d, r.name.clone()));
+                }
+            }
+        }
+        if nodes.is_empty() {
+            return None;
+        }
+        let nearest = |target: [f32; 2]| -> usize {
+            nodes
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| {
+                    let da = (a[0] - target[0]).hypot(a[1] - target[1]);
+                    let db = (b[0] - target[0]).hypot(b[1] - target[1]);
+                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .map(|(i, _)| i)
+                .unwrap_or(0)
+        };
+        let s_idx = nearest(start_xz);
+        let g_idx = nearest(goal_xz);
+        let goal_p = nodes[g_idx];
+
+        let mut dist = vec![f32::INFINITY; nodes.len()];
+        let mut prev: Vec<Option<(usize, String)>> = vec![None; nodes.len()];
+        let mut open: Vec<(f32, usize)> = vec![(0.0, s_idx)];
+        dist[s_idx] = 0.0;
+
+        while let Some((pos, _)) = open
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+        {
+            let (_, u) = open.swap_remove(pos);
+            if u == g_idx {
+                break;
+            }
+            let du = dist[u];
+            for (v, w, sname) in &adj[u] {
+                let nd = du + *w;
+                if nd < dist[*v] {
+                    dist[*v] = nd;
+                    prev[*v] = Some((u, sname.clone()));
+                    let h = (nodes[*v][0] - goal_p[0]).hypot(nodes[*v][1] - goal_p[1]);
+                    open.push((nd + h, *v));
+                }
+            }
+        }
+
+        if !dist[g_idx].is_finite() {
+            return None;
+        }
+        let mut waypoints = Vec::new();
+        let mut streets = Vec::new();
+        let mut cur = g_idx;
+        waypoints.push(nodes[cur]);
+        while let Some((p, ref sname)) = prev[cur] {
+            if !sname.is_empty() && streets.last().map(String::as_str) != Some(sname.as_str()) {
+                streets.push(sname.clone());
+            }
+            cur = p;
+            waypoints.push(nodes[cur]);
+        }
+        waypoints.reverse();
+        streets.reverse();
+        Some(GpsRoute {
+            waypoints_xz: waypoints,
+            street_names: streets,
+            total_distance_m: dist[g_idx],
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -595,12 +595,23 @@ impl VehicleAsset {
     }
 
     pub fn try_enter(&mut self, character_id: u64) -> Option<usize> {
+        if let Some(existing) = self.seats.iter().position(|s| s.occupant_id == Some(character_id)) {
+            return Some(existing);
+        }
         if let Some((idx, seat)) = self.seats.iter_mut().enumerate().find(|(_, s)| s.occupant_id.is_none()) {
             seat.occupant_id = Some(character_id);
             Some(idx)
         } else {
             None
         }
+    }
+
+    pub fn is_occupied_by(&self, character_id: u64) -> bool {
+        self.seats.iter().any(|s| s.occupant_id == Some(character_id))
+    }
+
+    pub fn driver_id(&self) -> Option<u64> {
+        self.seats.first().and_then(|s| s.occupant_id)
     }
 
     pub fn try_exit(&mut self, character_id: u64) -> Option<[f32; 3]> {
@@ -857,5 +868,22 @@ mod tests {
         }
         let elapsed = start.elapsed();
         assert!(elapsed.as_millis() < 20, "1000-vehicle SimLOD step took {:?}", elapsed);
+    }
+
+    #[test]
+    fn try_enter_is_idempotent_and_tracks_driver() {
+        let mut car = VehicleAsset::from_preset("sedan", VehicleKind::Sedan);
+        assert_eq!(car.driver_id(), None);
+        assert!(!car.is_occupied_by(42));
+
+        assert_eq!(car.try_enter(42), Some(0));
+        assert_eq!(car.try_enter(42), Some(0)); // idempotent: doesn't take a second seat
+        assert!(car.is_occupied_by(42));
+        assert_eq!(car.driver_id(), Some(42));
+
+        assert_eq!(car.try_enter(99), Some(1)); // second character gets passenger seat
+        assert!(car.try_exit(42).is_some());
+        assert!(!car.is_occupied_by(42));
+        assert_eq!(car.driver_id(), None);
     }
 }
