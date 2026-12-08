@@ -42,6 +42,15 @@ pub enum MaterialKind {
     Snow,
     Ice,
     Water,
+    StructuralSteel,
+    HighStrengthSteel,
+    LaminatedGlass,
+    CarbonFiber,
+    Fiberglass,
+    Polycarbonate,
+    Leather,
+    FoamPadding,
+    TireRubber,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +132,15 @@ impl PhysicalMaterial {
             MaterialKind::Snow => mk("Snow", 400.0, 0.30, 0.20, 0.04, 0.140, 0.30, 1.0, 40.0, 0.35, 0.92, SnowPuff),
             MaterialKind::Ice => mk("Ice", 917.0, 0.09, 0.04, 0.22, 0.004, 0.01, 6.0, 95.0, 0.90, 0.30, GlassShatter),
             MaterialKind::Water => mk("Water", WATER_DENSITY_KG_M3, 0.02, 0.01, 0.0, 0.0, 0.40, 0.0, 0.0, 0.0, 0.98, WaterSplash),
+            MaterialKind::StructuralSteel => mk("Structural Steel", 7850.0, 0.74, 0.57, 0.32, 0.005, 0.02, 355.0, 6200.0, 0.08, 0.28, MetalSparks),
+            MaterialKind::HighStrengthSteel => mk("High-Strength Steel", 7860.0, 0.75, 0.58, 0.34, 0.005, 0.02, 690.0, 8800.0, 0.12, 0.24, MetalSparks),
+            MaterialKind::LaminatedGlass => mk("Laminated Safety Glass", 2520.0, 0.42, 0.28, 0.30, 0.006, 0.08, 95.0, 380.0, 0.72, 0.48, GlassShatter),
+            MaterialKind::CarbonFiber => mk("Carbon Fiber Composite", 1600.0, 0.55, 0.42, 0.35, 0.007, 0.04, 600.0, 3400.0, 0.65, 0.38, WoodSplinters),
+            MaterialKind::Fiberglass => mk("Fiberglass Composite", 1850.0, 0.52, 0.40, 0.32, 0.009, 0.05, 310.0, 2100.0, 0.58, 0.42, WoodSplinters),
+            MaterialKind::Polycarbonate => mk("Polycarbonate", 1200.0, 0.45, 0.35, 0.44, 0.010, 0.06, 65.0, 950.0, 0.18, 0.52, SoftThud),
+            MaterialKind::Leather => mk("Leather Upholstery", 860.0, 0.65, 0.52, 0.08, 0.050, 0.22, 18.0, 240.0, 0.08, 0.80, SoftThud),
+            MaterialKind::FoamPadding => mk("Polyurethane Foam", 85.0, 0.70, 0.58, 0.12, 0.120, 0.45, 0.8, 110.0, 0.04, 0.94, SoftThud),
+            MaterialKind::TireRubber => mk("Automotive Tire Rubber", 1180.0, 1.15, 0.96, 0.62, 0.011, 0.14, 22.0, 850.0, 0.04, 0.42, SoftThud),
         }
     }
 }

@@ -1,0 +1,1054 @@
+//! Universal Data-Driven 3D Combat, Combo Graph, Swept Hitbox/Hurtbox, Defense/Parry,
+//! Character Lifecycle States, Configurable Weapons & Tactical Combat AI (`engine_gameplay`).
+//!
+//! 100% game-agnostic: zero hardcoded game weapons, characters, factions, or storylines.
+//! Builds cleanly on `action_combat` and `engine_physics::materials::MaterialKind`.
+
+use engine_physics::materials::{MaterialInteractionMatrix, MaterialKind};
+use glam::{Quat, Vec3};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+// ============================================================================
+// 1. CHARACTER LIFECYCLE & DEATH STATES (§2.3)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CharacterLifeState {
+    #[default]
+    Alive,
+    Injured,
+    Stunned,
+    KnockedDown,
+    Recovering,
+    Dying,
+    Dead,
+}
+
+impl CharacterLifeState {
+    pub fn can_act(self) -> bool {
+        matches!(self, Self::Alive | Self::Injured)
+    }
+
+    pub fn is_dead_or_dying(self) -> bool {
+        matches!(self, Self::Dying | Self::Dead)
+    }
+}
+
+// ============================================================================
+// 2. DIRECTIONAL & ZONAL HIT REACTIONS (§2.4)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HurtboxZone {
+    Head,
+    Torso,
+    Legs,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DirectionalHitReaction {
+    FrontLight,
+    BackLight,
+    LeftLight,
+    RightLight,
+    HeadSnap,
+    TorsoFold,
+    LegSweepKnockdown,
+    HeavyStagger,
+    KnockbackSlide,
+    KnockdownFall,
+    AirLaunch,
+    DeathFront,
+    DeathBack,
+}
+
+pub fn classify_directional_reaction(
+    victim_pos: Vec3,
+    victim_yaw: f32,
+    attacker_pos: Vec3,
+    zone: HurtboxZone,
+    damage: f32,
+    knockback_force: f32,
+    launch_up: f32,
+    lethal: bool,
+) -> DirectionalHitReaction {
+    let fwd = Vec3::new(victim_yaw.sin(), 0.0, victim_yaw.cos());
+    let right = Vec3::new(fwd.z, 0.0, -fwd.x);
+    let to_atk = Vec3::new(attacker_pos.x - victim_pos.x, 0.0, attacker_pos.z - victim_pos.z).normalize_or_zero();
+    let f_dot = fwd.dot(to_atk);
+    let r_dot = right.dot(to_atk);
+
+    if lethal {
+        return if f_dot >= 0.0 {
+            DirectionalHitReaction::DeathBack // Hit from front -> falls backward (`DeathBackward`)
+        } else {
+            DirectionalHitReaction::DeathFront
+        };
+    }
+    if launch_up >= 4.5 {
+        return DirectionalHitReaction::AirLaunch;
+    }
+    if zone == HurtboxZone::Legs && knockback_force >= 5.0 {
+        return DirectionalHitReaction::LegSweepKnockdown;
+    }
+    if knockback_force >= 8.5 || damage >= 55.0 {
+        return DirectionalHitReaction::KnockdownFall;
+    }
+    if damage >= 30.0 {
+        return match zone {
+            HurtboxZone::Head => DirectionalHitReaction::HeadSnap,
+            HurtboxZone::Torso => DirectionalHitReaction::HeavyStagger,
+            HurtboxZone::Legs => DirectionalHitReaction::LegSweepKnockdown,
+        };
+    }
+    if f_dot >= 0.45 {
+        if zone == HurtboxZone::Head {
+            DirectionalHitReaction::HeadSnap
+        } else {
+            DirectionalHitReaction::FrontLight
+        }
+    } else if f_dot <= -0.45 {
+        DirectionalHitReaction::BackLight
+    } else if r_dot >= 0.0 {
+        DirectionalHitReaction::RightLight
+    } else {
+        DirectionalHitReaction::LeftLight
+    }
+}
+
+// ============================================================================
+// 3. CONFIGURABLE MELEE WEAPON & PROP ASSETS (§2.2, §3.2)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WeaponGripStyle {
+    UnarmedFist,
+    UnarmedKick,
+    OneHandedRight,
+    TwoHandedHeavy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeleeWeaponAsset {
+    pub id: String,
+    pub display_name: String,
+    pub grip_style: WeaponGripStyle,
+    pub socket_bone_hint: String,
+    pub grip_local_offset: [f32; 3],
+    pub grip_local_euler_rad: [f32; 3],
+    pub mass_kg: f32,
+    pub length_m: f32,
+    pub reach_m: f32,
+    pub base_damage: f32,
+    pub attack_speed_mult: f32,
+    pub stamina_cost: f32,
+    pub material: MaterialKind,
+    pub durability: f32,
+    pub max_durability: f32,
+    pub breakable: bool,
+    pub primary_anim_clip: String,
+    pub combo_graph_id: String,
+}
+
+impl MeleeWeaponAsset {
+    pub fn preset_unarmed_martial() -> Self {
+        Self {
+            id: "wpn_unarmed_martial".into(),
+            display_name: "Bare Hands & Kicks".into(),
+            grip_style: WeaponGripStyle::UnarmedFist,
+            socket_bone_hint: "RightHand".into(),
+            grip_local_offset: [0.0, 0.0, 0.0],
+            grip_local_euler_rad: [0.0, 0.0, 0.0],
+            mass_kg: 1.0,
+            length_m: 0.65,
+            reach_m: 1.45,
+            base_damage: 16.0,
+            attack_speed_mult: 1.25,
+            stamina_cost: 7.0,
+            material: MaterialKind::Leather,
+            durability: 100.0,
+            max_durability: 100.0,
+            breakable: false,
+            primary_anim_clip: "MeleeHorizontal".into(),
+            combo_graph_id: "combo_unarmed_brawler".into(),
+        }
+    }
+
+    /// Generic configurable two-handed heavy blunt/blade weapon (used by game projects for guitars, bats, axes, swords).
+    pub fn preset_two_handed_instrument_weapon(id: impl Into<String>, display_name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            display_name: display_name.into(),
+            grip_style: WeaponGripStyle::TwoHandedHeavy,
+            socket_bone_hint: "RightHand".into(),
+            grip_local_offset: [0.04, 0.06, 0.12],
+            grip_local_euler_rad: [0.25, 1.32, 0.18],
+            mass_kg: 4.2,
+            length_m: 1.15,
+            reach_m: 2.25,
+            base_damage: 32.0,
+            attack_speed_mult: 1.0,
+            stamina_cost: 12.0,
+            material: MaterialKind::WoodHard,
+            durability: 180.0,
+            max_durability: 180.0,
+            breakable: false,
+            primary_anim_clip: "MeleeHorizontal".into(),
+            combo_graph_id: "combo_heavy_weapon".into(),
+        }
+    }
+
+    pub fn preset_wooden_club_or_bat() -> Self {
+        Self {
+            id: "wpn_heavy_bat".into(),
+            display_name: "Heavy Bat".into(),
+            grip_style: WeaponGripStyle::TwoHandedHeavy,
+            socket_bone_hint: "RightHand".into(),
+            grip_local_offset: [0.02, 0.04, 0.08],
+            grip_local_euler_rad: [0.15, 1.25, 0.10],
+            mass_kg: 1.8,
+            length_m: 0.92,
+            reach_m: 1.95,
+            base_damage: 26.0,
+            attack_speed_mult: 1.12,
+            stamina_cost: 10.0,
+            material: MaterialKind::WoodHard,
+            durability: 80.0,
+            max_durability: 80.0,
+            breakable: true,
+            primary_anim_clip: "MeleeHorizontal".into(),
+            combo_graph_id: "combo_heavy_weapon".into(),
+        }
+    }
+}
+
+// ============================================================================
+// 4. ATTACK TIMELINE, FRAME WINDOWS & NODE-BASED COMBO GRAPH (§4, §5)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AttackPhase {
+    Startup,
+    Anticipation,
+    Active,
+    Impact,
+    Recovery,
+    Exit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ComboInputKind {
+    LightAttack,
+    HeavyAttack,
+    KickOrSpecial,
+    DodgeCounter,
+    AirAttack,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombatAttackNode {
+    pub node_id: String,
+    pub display_name: String,
+    pub animation_clip: String,
+    pub socket_bone: String,
+    pub total_duration_s: f32,
+    pub hitbox_start_s: f32,
+    pub hitbox_end_s: f32,
+    pub combo_window_start_s: f32,
+    pub combo_window_end_s: f32,
+    pub dodge_cancel_start_s: f32,
+    pub super_armor: bool,
+    pub base_damage: f32,
+    pub stamina_cost: f32,
+    pub knockback_force: f32,
+    pub launch_up: f32,
+    pub hitstop_s: f32,
+    pub camera_shake: f32,
+    pub max_targets: usize,
+    pub target_zone: HurtboxZone,
+    /// Transitions: `input_kind -> (next_node_id, requires_hit_confirm)`
+    pub transitions: HashMap<ComboInputKind, (String, bool)>,
+}
+
+impl CombatAttackNode {
+    pub fn phase_at(&self, t: f32) -> AttackPhase {
+        if t < self.hitbox_start_s * 0.5 {
+            AttackPhase::Startup
+        } else if t < self.hitbox_start_s {
+            AttackPhase::Anticipation
+        } else if t <= self.hitbox_end_s {
+            let mid = (self.hitbox_start_s + self.hitbox_end_s) * 0.5;
+            if (t - mid).abs() <= (self.hitbox_end_s - self.hitbox_start_s) * 0.25 {
+                AttackPhase::Impact
+            } else {
+                AttackPhase::Active
+            }
+        } else if t < self.total_duration_s {
+            AttackPhase::Recovery
+        } else {
+            AttackPhase::Exit
+        }
+    }
+
+    pub fn is_hitbox_active(&self, t: f32) -> bool {
+        t >= self.hitbox_start_s && t <= self.hitbox_end_s
+    }
+
+    pub fn is_combo_window_open(&self, t: f32) -> bool {
+        t >= self.combo_window_start_s && t <= self.combo_window_end_s
+    }
+
+    pub fn can_dodge_cancel(&self, t: f32) -> bool {
+        t >= self.dodge_cancel_start_s
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ComboGraphAsset {
+    pub id: String,
+    pub entry_light: String,
+    pub entry_heavy: String,
+    pub nodes: HashMap<String, CombatAttackNode>,
+}
+
+impl ComboGraphAsset {
+    /// Default unarmed martial arts / street-brawler branching combo graph:
+    /// Light -> Light -> Heavy (Jab -> Cross -> Uppercut) OR Light -> Heavy (Jab -> Roundhouse Kick)!
+    pub fn preset_unarmed_brawler() -> Self {
+        let mut nodes = HashMap::new();
+        let mut t1 = HashMap::new();
+        t1.insert(ComboInputKind::LightAttack, ("unarmed_cross".into(), false));
+        t1.insert(ComboInputKind::HeavyAttack, ("unarmed_roundhouse_kick".into(), false));
+        nodes.insert(
+            "unarmed_jab".into(),
+            CombatAttackNode {
+                node_id: "unarmed_jab".into(),
+                display_name: "Direct Jab".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "LeftHand".into(),
+                total_duration_s: 0.36,
+                hitbox_start_s: 0.08,
+                hitbox_end_s: 0.20,
+                combo_window_start_s: 0.14,
+                combo_window_end_s: 0.34,
+                dodge_cancel_start_s: 0.16,
+                super_armor: false,
+                base_damage: 14.0,
+                stamina_cost: 6.0,
+                knockback_force: 2.2,
+                launch_up: 0.0,
+                hitstop_s: 0.025,
+                camera_shake: 0.07,
+                max_targets: 2,
+                target_zone: HurtboxZone::Head,
+                transitions: t1,
+            },
+        );
+
+        let mut t2 = HashMap::new();
+        t2.insert(ComboInputKind::LightAttack, ("unarmed_roundhouse_kick".into(), false));
+        t2.insert(ComboInputKind::HeavyAttack, ("unarmed_uppercut_launch".into(), false));
+        nodes.insert(
+            "unarmed_cross".into(),
+            CombatAttackNode {
+                node_id: "unarmed_cross".into(),
+                display_name: "Right Cross Hook".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.42,
+                hitbox_start_s: 0.10,
+                hitbox_end_s: 0.24,
+                combo_window_start_s: 0.18,
+                combo_window_end_s: 0.40,
+                dodge_cancel_start_s: 0.18,
+                super_armor: false,
+                base_damage: 19.0,
+                stamina_cost: 8.0,
+                knockback_force: 3.6,
+                launch_up: 0.0,
+                hitstop_s: 0.035,
+                camera_shake: 0.11,
+                max_targets: 2,
+                target_zone: HurtboxZone::Torso,
+                transitions: t2,
+            },
+        );
+
+        nodes.insert(
+            "unarmed_roundhouse_kick".into(),
+            CombatAttackNode {
+                node_id: "unarmed_roundhouse_kick".into(),
+                display_name: "Spinning Roundhouse Kick".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightFoot".into(),
+                total_duration_s: 0.56,
+                hitbox_start_s: 0.14,
+                hitbox_end_s: 0.34,
+                combo_window_start_s: 0.28,
+                combo_window_end_s: 0.52,
+                dodge_cancel_start_s: 0.24,
+                super_armor: true,
+                base_damage: 31.0,
+                stamina_cost: 14.0,
+                knockback_force: 8.8,
+                launch_up: 0.0,
+                hitstop_s: 0.055,
+                camera_shake: 0.20,
+                max_targets: 4,
+                target_zone: HurtboxZone::Legs,
+                transitions: HashMap::new(),
+            },
+        );
+
+        nodes.insert(
+            "unarmed_uppercut_launch".into(),
+            CombatAttackNode {
+                node_id: "unarmed_uppercut_launch".into(),
+                display_name: "Rising Uppercut Finisher".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.54,
+                hitbox_start_s: 0.12,
+                hitbox_end_s: 0.28,
+                combo_window_start_s: 0.24,
+                combo_window_end_s: 0.50,
+                dodge_cancel_start_s: 0.22,
+                super_armor: true,
+                base_damage: 36.0,
+                stamina_cost: 16.0,
+                knockback_force: 5.5,
+                launch_up: 5.2,
+                hitstop_s: 0.065,
+                camera_shake: 0.24,
+                max_targets: 2,
+                target_zone: HurtboxZone::Head,
+                transitions: HashMap::new(),
+            },
+        );
+
+        Self {
+            id: "combo_unarmed_brawler".into(),
+            entry_light: "unarmed_jab".into(),
+            entry_heavy: "unarmed_roundhouse_kick".into(),
+            nodes,
+        }
+    }
+
+    /// Two-handed melee weapon branching combo graph using the sword/horizontal slash animation (`MeleeHorizontal`)!
+    pub fn preset_heavy_weapon() -> Self {
+        let mut nodes = HashMap::new();
+        let mut t1 = HashMap::new();
+        t1.insert(ComboInputKind::LightAttack, ("wpn_reverse_cleave".into(), false));
+        t1.insert(ComboInputKind::HeavyAttack, ("wpn_overhead_slam".into(), false));
+        nodes.insert(
+            "wpn_horizontal_slash".into(),
+            CombatAttackNode {
+                node_id: "wpn_horizontal_slash".into(),
+                display_name: "Horizontal Wide Slash".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.52,
+                hitbox_start_s: 0.12,
+                hitbox_end_s: 0.34,
+                combo_window_start_s: 0.22,
+                combo_window_end_s: 0.49,
+                dodge_cancel_start_s: 0.20,
+                super_armor: false,
+                base_damage: 32.0,
+                stamina_cost: 11.0,
+                knockback_force: 4.8,
+                launch_up: 0.0,
+                hitstop_s: 0.04,
+                camera_shake: 0.14,
+                max_targets: 4,
+                target_zone: HurtboxZone::Torso,
+                transitions: t1,
+            },
+        );
+
+        let mut t2 = HashMap::new();
+        t2.insert(ComboInputKind::LightAttack, ("wpn_whirlwind_finisher".into(), false));
+        t2.insert(ComboInputKind::HeavyAttack, ("wpn_overhead_slam".into(), false));
+        nodes.insert(
+            "wpn_reverse_cleave".into(),
+            CombatAttackNode {
+                node_id: "wpn_reverse_cleave".into(),
+                display_name: "Reverse Backhand Cleave".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.54,
+                hitbox_start_s: 0.12,
+                hitbox_end_s: 0.35,
+                combo_window_start_s: 0.24,
+                combo_window_end_s: 0.50,
+                dodge_cancel_start_s: 0.20,
+                super_armor: false,
+                base_damage: 38.0,
+                stamina_cost: 13.0,
+                knockback_force: 6.2,
+                launch_up: 0.0,
+                hitstop_s: 0.045,
+                camera_shake: 0.16,
+                max_targets: 4,
+                target_zone: HurtboxZone::Torso,
+                transitions: t2,
+            },
+        );
+
+        nodes.insert(
+            "wpn_overhead_slam".into(),
+            CombatAttackNode {
+                node_id: "wpn_overhead_slam".into(),
+                display_name: "Crushing Overhead Slam".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.68,
+                hitbox_start_s: 0.18,
+                hitbox_end_s: 0.42,
+                combo_window_start_s: 0.38,
+                combo_window_end_s: 0.64,
+                dodge_cancel_start_s: 0.32,
+                super_armor: true,
+                base_damage: 56.0,
+                stamina_cost: 20.0,
+                knockback_force: 10.5,
+                launch_up: 0.0,
+                hitstop_s: 0.075,
+                camera_shake: 0.28,
+                max_targets: 5,
+                target_zone: HurtboxZone::Head,
+                transitions: HashMap::new(),
+            },
+        );
+
+        nodes.insert(
+            "wpn_whirlwind_finisher".into(),
+            CombatAttackNode {
+                node_id: "wpn_whirlwind_finisher".into(),
+                display_name: "360° Cyclone Finisher".into(),
+                animation_clip: "MeleeHorizontal".into(),
+                socket_bone: "RightHand".into(),
+                total_duration_s: 0.66,
+                hitbox_start_s: 0.12,
+                hitbox_end_s: 0.48,
+                combo_window_start_s: 0.44,
+                combo_window_end_s: 0.62,
+                dodge_cancel_start_s: 0.30,
+                super_armor: true,
+                base_damage: 62.0,
+                stamina_cost: 22.0,
+                knockback_force: 11.0,
+                launch_up: 4.8,
+                hitstop_s: 0.08,
+                camera_shake: 0.30,
+                max_targets: 8,
+                target_zone: HurtboxZone::Torso,
+                transitions: HashMap::new(),
+            },
+        );
+
+        Self {
+            id: "combo_heavy_weapon".into(),
+            entry_light: "wpn_horizontal_slash".into(),
+            entry_heavy: "wpn_overhead_slam".into(),
+            nodes,
+        }
+    }
+}
+
+// ============================================================================
+// 5. SWEPT HITBOX / HURTBOX SOLVER (ANTI-TUNNELING & ANTI-DOUBLE-HIT, §6)
+// ============================================================================
+
+#[derive(Debug, Clone)]
+pub struct CharacterHurtbox {
+    pub owner_id: u64,
+    pub zone: HurtboxZone,
+    pub center: Vec3,
+    pub radius: f32,
+}
+
+impl CharacterHurtbox {
+    /// Generates Head, Torso, and Legs hurtboxes for a humanoid at `foot_pos`.
+    pub fn humanoid_set(owner_id: u64, foot_pos: Vec3) -> [Self; 3] {
+        [
+            Self { owner_id, zone: HurtboxZone::Head, center: foot_pos + Vec3::Y * 1.58, radius: 0.28 },
+            Self { owner_id, zone: HurtboxZone::Torso, center: foot_pos + Vec3::Y * 1.05, radius: 0.42 },
+            Self { owner_id, zone: HurtboxZone::Legs, center: foot_pos + Vec3::Y * 0.48, radius: 0.36 },
+        ]
+    }
+}
+
+/// Closest distance squared between 3D line segment `a..b` and point `p`.
+pub fn segment_point_dist_sq(a: Vec3, b: Vec3, p: Vec3) -> (f32, Vec3) {
+    let ab = b - a;
+    let len_sq = ab.length_squared();
+    if len_sq < 1e-8 {
+        return ((p - a).length_squared(), a);
+    }
+    let t = ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    let closest = a + ab * t;
+    ((p - closest).length_squared(), closest)
+}
+
+#[derive(Debug, Clone)]
+pub struct SweptHitResult {
+    pub target_id: u64,
+    pub zone: HurtboxZone,
+    pub impact_point: Vec3,
+}
+
+/// Sweeps a capsule `[prev_tip .. curr_tip]` (plus weapon shaft `[curr_base .. curr_tip]`)
+/// against candidate hurtboxes, strictly excluding `attacker_id` and `already_hit_this_swing`,
+/// so fast weapons never tunnel and never double-damage a target across its multiple hurtboxes!
+pub fn evaluate_swept_capsule_hits(
+    attacker_id: u64,
+    curr_base: Vec3,
+    prev_tip: Vec3,
+    curr_tip: Vec3,
+    hitbox_radius: f32,
+    max_targets: usize,
+    hurtboxes: &[CharacterHurtbox],
+    already_hit_this_swing: &mut HashSet<u64>,
+) -> Vec<SweptHitResult> {
+    let mut results = Vec::new();
+    for hb in hurtboxes {
+        if results.len() >= max_targets {
+            break;
+        }
+        if hb.owner_id == attacker_id || already_hit_this_swing.contains(&hb.owner_id) {
+            continue;
+        }
+        let combined_r = hitbox_radius + hb.radius;
+        let r_sq = combined_r * combined_r;
+        let (d_sweep_sq, pt_sweep) = segment_point_dist_sq(prev_tip, curr_tip, hb.center);
+        let (d_shaft_sq, pt_shaft) = segment_point_dist_sq(curr_base, curr_tip, hb.center);
+        if d_sweep_sq <= r_sq || d_shaft_sq <= r_sq {
+            already_hit_this_swing.insert(hb.owner_id);
+            results.push(SweptHitResult {
+                target_id: hb.owner_id,
+                zone: hb.zone,
+                impact_point: if d_sweep_sq <= d_shaft_sq { pt_sweep } else { pt_shaft },
+            });
+        }
+    }
+    results
+}
+
+// ============================================================================
+// 6. DEFENSE, PARRY, DODGE & RUNTIME COMBAT CONTROLLER (§7, §8)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DefenseActionState {
+    #[default]
+    None,
+    Blocking,
+    PerfectParryWindow,
+    DodgeInvulnerable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DefenseOutcome {
+    DirectHit,
+    BlockedReduced,
+    GuardBroken,
+    PerfectParryCounter,
+    PerfectDodgeEvaded,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombatController {
+    pub entity_uid: u64,
+    pub life_state: CharacterLifeState,
+    pub stamina: f32,
+    pub max_stamina: f32,
+    pub posture: f32,
+    pub max_posture: f32,
+    pub defense: DefenseActionState,
+    pub block_held_time_s: f32,
+    pub dodge_timer_s: f32,
+    pub dodge_dir: Vec3,
+    pub death_timer_s: f32,
+    pub stun_timer_s: f32,
+    pub active_node_id: Option<String>,
+    pub node_elapsed_s: f32,
+    pub hit_confirmed: bool,
+    pub buffered_input: Option<(ComboInputKind, f32)>,
+    pub hit_targets_this_swing: HashSet<u64>,
+    pub weapon_in_inventory: Option<MeleeWeaponAsset>,
+    pub weapon_drawn_in_hand: bool,
+}
+
+impl CombatController {
+    pub fn new(entity_uid: u64) -> Self {
+        Self {
+            entity_uid,
+            life_state: CharacterLifeState::Alive,
+            stamina: 100.0,
+            max_stamina: 100.0,
+            posture: 100.0,
+            max_posture: 100.0,
+            defense: DefenseActionState::None,
+            block_held_time_s: 0.0,
+            dodge_timer_s: 0.0,
+            dodge_dir: Vec3::ZERO,
+            death_timer_s: 0.0,
+            stun_timer_s: 0.0,
+            active_node_id: None,
+            node_elapsed_s: 0.0,
+            hit_confirmed: false,
+            buffered_input: None,
+            hit_targets_this_swing: HashSet::new(),
+            weapon_in_inventory: None,
+            weapon_drawn_in_hand: false,
+        }
+    }
+
+    pub fn active_weapon_or_unarmed(&self) -> MeleeWeaponAsset {
+        if self.weapon_drawn_in_hand {
+            if let Some(ref w) = self.weapon_in_inventory {
+                return w.clone();
+            }
+        }
+        MeleeWeaponAsset::preset_unarmed_martial()
+    }
+
+    pub fn request_attack(&mut self, input: ComboInputKind, graph: &ComboGraphAsset) -> Option<String> {
+        if !self.life_state.can_act() || self.dodge_timer_s > 0.05 {
+            return None;
+        }
+        if let Some(ref cur_id) = self.active_node_id {
+            if let Some(node) = graph.nodes.get(cur_id) {
+                if node.is_combo_window_open(self.node_elapsed_s) {
+                    if let Some((next_id, need_hit)) = node.transitions.get(&input) {
+                        if !*need_hit || self.hit_confirmed {
+                            return self.start_node(next_id, graph);
+                        }
+                    }
+                }
+                // Buffer input for 0.22s until combo window opens!
+                self.buffered_input = Some((input, 0.22));
+                return None;
+            }
+        }
+        let entry = match input {
+            ComboInputKind::HeavyAttack => &graph.entry_heavy,
+            _ => &graph.entry_light,
+        };
+        self.start_node(entry, graph)
+    }
+
+    fn start_node(&mut self, node_id: &str, graph: &ComboGraphAsset) -> Option<String> {
+        let node = graph.nodes.get(node_id)?;
+        if self.stamina < node.stamina_cost * 0.4 {
+            return None;
+        }
+        self.stamina = (self.stamina - node.stamina_cost).max(0.0);
+        self.active_node_id = Some(node_id.to_string());
+        self.node_elapsed_s = 0.0;
+        self.hit_confirmed = false;
+        self.buffered_input = None;
+        self.hit_targets_this_swing.clear();
+        Some(node_id.to_string())
+    }
+
+    pub fn try_dodge(&mut self, move_dir: Vec3, facing_fwd: Vec3, graph: &ComboGraphAsset) -> bool {
+        if !self.life_state.can_act() || self.dodge_timer_s > 0.0 || self.stamina < 15.0 {
+            return false;
+        }
+        if let Some(ref cur_id) = self.active_node_id {
+            if let Some(node) = graph.nodes.get(cur_id) {
+                if !node.can_dodge_cancel(self.node_elapsed_s) {
+                    return false;
+                }
+            }
+        }
+        self.active_node_id = None;
+        self.stamina = (self.stamina - 15.0).max(0.0);
+        self.dodge_timer_s = 0.36;
+        self.dodge_dir = if move_dir.length_squared() > 0.01 {
+            move_dir.normalize()
+        } else {
+            -facing_fwd
+        };
+        self.defense = DefenseActionState::DodgeInvulnerable;
+        true
+    }
+
+    pub fn update_block(&mut self, block_held: bool, dt: f32) {
+        if !self.life_state.can_act() || self.dodge_timer_s > 0.0 || self.active_node_id.is_some() {
+            if self.dodge_timer_s <= 0.0 {
+                self.defense = DefenseActionState::None;
+                self.block_held_time_s = 0.0;
+            }
+            return;
+        }
+        if block_held && self.stamina > 4.0 {
+            self.block_held_time_s += dt;
+            // First 0.18s of raising guard is the Perfect Parry window!
+            self.defense = if self.block_held_time_s <= 0.18 {
+                DefenseActionState::PerfectParryWindow
+            } else {
+                DefenseActionState::Blocking
+            };
+        } else {
+            self.defense = DefenseActionState::None;
+            self.block_held_time_s = 0.0;
+        }
+    }
+
+    pub fn resolve_incoming_hit(&mut self, raw_damage: f32) -> (DefenseOutcome, f32) {
+        if self.life_state.is_dead_or_dying() {
+            return (DefenseOutcome::DirectHit, 0.0);
+        }
+        match self.defense {
+            DefenseActionState::DodgeInvulnerable => (DefenseOutcome::PerfectDodgeEvaded, 0.0),
+            DefenseActionState::PerfectParryWindow => {
+                self.stamina = (self.stamina + 18.0).min(self.max_stamina);
+                (DefenseOutcome::PerfectParryCounter, 0.0)
+            }
+            DefenseActionState::Blocking => {
+                let stam_drain = raw_damage * 0.65;
+                if self.stamina >= stam_drain {
+                    self.stamina -= stam_drain;
+                    (DefenseOutcome::BlockedReduced, raw_damage * 0.15)
+                } else {
+                    self.stamina = 0.0;
+                    self.life_state = CharacterLifeState::Stunned;
+                    self.stun_timer_s = 0.95;
+                    self.defense = DefenseActionState::None;
+                    (DefenseOutcome::GuardBroken, raw_damage * 0.55)
+                }
+            }
+            DefenseActionState::None => (DefenseOutcome::DirectHit, raw_damage),
+        }
+    }
+
+    pub fn trigger_death(&mut self) {
+        self.life_state = CharacterLifeState::Dying;
+        self.active_node_id = None;
+        self.buffered_input = None;
+        self.defense = DefenseActionState::None;
+        self.dodge_timer_s = 0.0;
+        self.death_timer_s = 2.6;
+    }
+
+    pub fn tick(&mut self, dt: f32, graph: &ComboGraphAsset) -> Option<String> {
+        if self.life_state == CharacterLifeState::Dying {
+            self.death_timer_s = (self.death_timer_s - dt).max(0.0);
+            if self.death_timer_s <= 0.0 {
+                self.life_state = CharacterLifeState::Dead;
+            }
+            return None;
+        }
+        if self.life_state == CharacterLifeState::Dead {
+            return None;
+        }
+        if self.stun_timer_s > 0.0 {
+            self.stun_timer_s = (self.stun_timer_s - dt).max(0.0);
+            if self.stun_timer_s <= 0.0 {
+                self.life_state = CharacterLifeState::Alive;
+            }
+        }
+        if self.dodge_timer_s > 0.0 {
+            self.dodge_timer_s = (self.dodge_timer_s - dt).max(0.0);
+            if self.dodge_timer_s <= 0.08 && self.defense == DefenseActionState::DodgeInvulnerable {
+                self.defense = DefenseActionState::None;
+            }
+        }
+        if self.active_node_id.is_none() && self.defense == DefenseActionState::None && self.dodge_timer_s <= 0.0 {
+            self.stamina = (self.stamina + 22.0 * dt).min(self.max_stamina);
+        }
+
+        if let Some((inp, mut rem)) = self.buffered_input.take() {
+            rem -= dt;
+            if rem > 0.0 {
+                self.buffered_input = Some((inp, rem));
+            }
+        }
+
+        let mut chained = None;
+        if let Some(cur_id) = self.active_node_id.clone() {
+            self.node_elapsed_s += dt;
+            if let Some(node) = graph.nodes.get(&cur_id) {
+                if let Some((buf_in, _)) = self.buffered_input {
+                    if node.is_combo_window_open(self.node_elapsed_s) {
+                        if let Some((next_id, need_hit)) = node.transitions.get(&buf_in) {
+                            if !*need_hit || self.hit_confirmed {
+                                let next_owned = next_id.clone();
+                                chained = self.start_node(&next_owned, graph);
+                            }
+                        }
+                    }
+                }
+                if chained.is_none() && self.node_elapsed_s >= node.total_duration_s {
+                    self.active_node_id = None;
+                    self.node_elapsed_s = 0.0;
+                    self.hit_targets_this_swing.clear();
+                }
+            } else {
+                self.active_node_id = None;
+            }
+        }
+        chained
+    }
+}
+
+/// Evaluates material-coupled physical impact audio/VFX scale between weapon material and target surface.
+pub fn compute_material_combat_feedback(
+    weapon_mat: MaterialKind,
+    target_mat: MaterialKind,
+    matrix: &MaterialInteractionMatrix,
+) -> (f32, &'static str) {
+    let inter = matrix.resolve(weapon_mat, target_mat);
+    let hardness_boost = (1.15 - inter.impact_absorption * 0.5).clamp(0.5, 1.3);
+    let tag = match inter.effect {
+        engine_physics::materials::ImpactEffectProfile::MetalSparks => "metal_clash_sparks",
+        engine_physics::materials::ImpactEffectProfile::WoodSplinters => "wood_crack_splinters",
+        engine_physics::materials::ImpactEffectProfile::GlassShatter => "glass_shatter_burst",
+        engine_physics::materials::ImpactEffectProfile::StoneDust => "heavy_stone_dust",
+        _ => "flesh_blunt_impact",
+    };
+    (hardness_boost, tag)
+}
+
+/// Computes exact 3D world transform of an equipped weapon attached to a skeletal bone socket.
+pub fn compute_bone_socket_transform(
+    character_pos: Vec3,
+    character_rot: Quat,
+    rig_scale: f32,
+    bone_model_matrix: Option<glam::Mat4>,
+    grip_offset: [f32; 3],
+    grip_euler_rad: [f32; 3],
+) -> (Vec3, Quat) {
+    let grip_rot = Quat::from_euler(
+        glam::EulerRot::YXZ,
+        grip_euler_rad[1],
+        grip_euler_rad[0],
+        grip_euler_rad[2],
+    );
+    if let Some(bm) = bone_model_matrix {
+        let (_, bone_rot, bone_trans) = bm.to_scale_rotation_translation();
+        let socket_world_pos = character_pos + character_rot * (bone_trans * rig_scale);
+        let socket_world_rot = (character_rot * bone_rot * grip_rot).normalize();
+        let final_pos = socket_world_pos + socket_world_rot * Vec3::from_array(grip_offset);
+        (final_pos, socket_world_rot)
+    } else {
+        let fallback_pos = character_pos + character_rot * Vec3::new(0.34, 1.05, 0.28);
+        (fallback_pos, (character_rot * grip_rot).normalize())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera::Camera;
+    use crate::player_controller::{PlayerController, PlayerInput};
+
+    #[test]
+    fn test_swept_hitbox_no_double_hit_and_excludes_owner() {
+        let mut hit_set = HashSet::new();
+        let mut hbs = Vec::new();
+        hbs.extend(CharacterHurtbox::humanoid_set(1, Vec3::ZERO)); // attacker
+        hbs.extend(CharacterHurtbox::humanoid_set(2, Vec3::new(0.0, 0.0, 1.2))); // enemy
+
+        let hits = evaluate_swept_capsule_hits(
+            1,
+            Vec3::new(0.0, 1.1, 0.2),
+            Vec3::new(-1.2, 1.1, 1.2),
+            Vec3::new(1.2, 1.1, 1.2),
+            0.25,
+            4,
+            &hbs,
+            &mut hit_set,
+        );
+        assert_eq!(hits.len(), 1, "Must hit enemy exactly once across its 3 hurtboxes and ignore owner");
+        assert_eq!(hits[0].target_id, 2);
+
+        // Second frame of same swing must NOT damage target 2 again!
+        let hits_frame_2 = evaluate_swept_capsule_hits(
+            1,
+            Vec3::new(0.0, 1.1, 0.2),
+            Vec3::new(-0.5, 1.1, 1.2),
+            Vec3::new(1.2, 1.1, 1.2),
+            0.25,
+            4,
+            &hbs,
+            &mut hit_set,
+        );
+        assert!(hits_frame_2.is_empty(), "Single attack swing must not multi-hit same enemy");
+    }
+
+    #[test]
+    fn test_combo_input_buffering_parry_dodge_and_death_lockout() {
+        let graph = ComboGraphAsset::preset_heavy_weapon();
+        let mut ctrl = CombatController::new(1);
+
+        let started = ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        assert_eq!(started.as_deref(), Some("wpn_horizontal_slash"));
+
+        // Buffer next LightAttack early at t=0.05s (before combo_window_start_s = 0.22s)
+        ctrl.tick(0.05, &graph);
+        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        assert!(ctrl.buffered_input.is_some());
+
+        // Advance into combo window -> buffered input automatically chains to `wpn_reverse_cleave`!
+        let chained = ctrl.tick(0.20, &graph);
+        assert_eq!(chained.as_deref(), Some("wpn_reverse_cleave"));
+
+        // Death locks out all attacks & dodges
+        ctrl.trigger_death();
+        assert!(ctrl.life_state.is_dead_or_dying());
+        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        assert!(!ctrl.try_dodge(Vec3::Z, Vec3::Z, &graph));
+    }
+
+    #[test]
+    fn test_jump_apex_consistency_across_30_60_120_144_fps() {
+        let measure_apex = |fps: f32| -> f32 {
+            let mut pc = PlayerController::default();
+            let mut cam = Camera::default();
+            let dt = 1.0 / fps;
+            let mut max_y = 0.0_f32;
+            for frame in 0..(fps as usize * 2) {
+                let input = PlayerInput {
+                    forward: 0.0,
+                    right: 0.0,
+                    jump: frame < (fps as usize / 2), // hold Space for 0.5s: must jump ONCE, never fly!
+                    sprint: false,
+                };
+                pc.update(input, dt, &mut cam);
+                max_y = max_y.max(pc.position.y);
+            }
+            max_y
+        };
+
+        let h30 = measure_apex(30.0);
+        let h60 = measure_apex(60.0);
+        let h120 = measure_apex(120.0);
+        let h144 = measure_apex(144.0);
+
+        assert!(h60 > 0.8 && h60 < 1.35, "Natural jump height expected (~1.0m), got {h60}");
+        assert!((h30 - h144).abs() < 0.02, "Jump height must match across 30..144 FPS: 30={h30}, 144={h144}");
+        assert!((h60 - h120).abs() < 0.01, "60={h60}, 120={h120}");
+    }
+
+    #[test]
+    fn test_100_combatants_benchmark() {
+        let graph = ComboGraphAsset::preset_unarmed_brawler();
+        let mut fighters: Vec<CombatController> = (0..100).map(CombatController::new).collect();
+        for f in &mut fighters {
+            f.request_attack(ComboInputKind::LightAttack, &graph);
+        }
+        let start = std::time::Instant::now();
+        for _ in 0..10 {
+            for f in &mut fighters {
+                f.tick(1.0 / 60.0, &graph);
+            }
+        }
+        let avg_frame = start.elapsed() / 10;
+        assert!(avg_frame.as_micros() < 2_000, "100 combatants tick took {:?}", avg_frame);
+    }
+}

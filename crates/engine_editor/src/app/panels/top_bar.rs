@@ -564,6 +564,18 @@ impl EditorApp {
                                             self.show_sequencer_window = !self.show_sequencer_window;
                                             ui.close_menu();
                                         }
+                                        if ui.button("Urban World Editor").clicked() {
+                                            self.urban_world_editor.open = !self.urban_world_editor.open;
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Vehicle Editor & Test Bench").clicked() {
+                                            self.vehicle_editor.open = !self.vehicle_editor.open;
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("Combat, Combo & Character PBR Editor").clicked() {
+                                            self.combat_editor.open = !self.combat_editor.open;
+                                            ui.close_menu();
+                                        }
                                         if ui.button("Quests & Gameplay").clicked() {
                                             self.show_quests_window = !self.show_quests_window;
                                             ui.close_menu();

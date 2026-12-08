@@ -1,4 +1,4 @@
-﻿//! Floating UE5 Editor Windows (Sequencer, Quests, UI Designer, Dialogue, Animation, Persistence, NavMesh, Blueprint, MetaSound, Material, Physics).
+//! Floating UE5 Editor Windows (Sequencer, Quests, UI Designer, Dialogue, Animation, Persistence, NavMesh, Blueprint, MetaSound, Material, Physics).
 
 use crate::{class_picker, import_dialog, theme, ue5_panels, EditorApp};
 use engine_core::material::PhysicalSurfaceType;
@@ -11,6 +11,65 @@ use std::path::Path;
 
 impl EditorApp {
     pub(crate) fn draw_floating_tool_windows(&mut self, ui_ctx: &egui::Context) {
+            self.urban_world_editor.draw_window(ui_ctx);
+            self.vehicle_editor.draw_window(ui_ctx);
+            self.combat_editor.draw_window(
+                ui_ctx,
+                &self.ctx,
+                &mut self.action_rpg,
+                &mut self.player_ctrl,
+                self.player_hp,
+            );
+            if self.vehicle_editor.pending_viewport_spawn {
+                self.vehicle_editor.pending_viewport_spawn = false;
+                let mesh = crate::vehicle_editor::build_prefab_mesh(
+                    &self.vehicle_editor.prefab,
+                    self.vehicle_editor.selected_lod,
+                    self.vehicle_editor.xray_hide_coachwork,
+                );
+                let pbr = self.vehicle_editor.prefab.paint.evaluate_pbr(0.8);
+                let mesh_key = format!(
+                    "SM_{}_LOD{}{}",
+                    self.vehicle_editor.prefab.base.id,
+                    self.vehicle_editor.selected_lod,
+                    if self.vehicle_editor.xray_hide_coachwork { "_XRay" } else { "" }
+                );
+                let mat_key = format!("MI_Paint_{}", self.vehicle_editor.prefab.base.id);
+                let mut mat = engine_core::material::Material::preset(&mat_key, PhysicalSurfaceType::Metal);
+                mat.base_color = pbr.base_color;
+                mat.metallic = pbr.metallic;
+                mat.roughness = pbr.roughness;
+                if pbr.clear_coat > 0.1 {
+                    mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
+                }
+                self.ctx.meshes.write().insert(mesh_key.clone(), mesh);
+                self.ctx.materials.write().insert(mat);
+                let cam_fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+                let spawn_pos = self.camera.position + cam_fwd * 6.5;
+                let ground_pos = Vec3::new(spawn_pos.x, 0.0, spawn_pos.z);
+                let eid = self.ctx.world.write().spawn(
+                    Entity::new(format!("BP_{}", self.vehicle_editor.prefab.base.id))
+                        .with_class("VehicleActor")
+                        .with_transform(Transform::from_xyz(ground_pos.x, ground_pos.y, ground_pos.z))
+                        .with_mesh(&mesh_key, &mat_key)
+                        .with_tag("Vehicle"),
+                );
+                self.physics.add_body(
+                    eid,
+                    ground_pos + Vec3::new(0.0, 0.75, 0.0),
+                    Quat::IDENTITY,
+                    &RigidBodyDesc {
+                        kind: BodyKind::Dynamic,
+                        mass: self.vehicle_editor.prefab.base.mass_kg,
+                        shape: ColliderShapeDesc::Box { half_extents: [0.92, 0.72, 2.2] },
+                        ..Default::default()
+                    },
+                );
+                self.vehicle_editor.status_line = format!(
+                    "Spawned '{}' in 3D Viewport at ({:.1}, {:.1}, {:.1})",
+                    mesh_key, ground_pos.x, ground_pos.y, ground_pos.z
+                );
+            }
             // 6b. FLOATING UE5 SEQUENCER / CUTSCENE TIMELINE WINDOW
             let (seq_t, seq_frame) = ue5_panels::animate_window_open(ui_ctx, "sequencer", self.show_sequencer_window);
             if self.show_sequencer_window {

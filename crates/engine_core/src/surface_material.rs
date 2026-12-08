@@ -480,6 +480,136 @@ pub fn validate_graph_acyclic(edges: &[(u32, u32)]) -> Result<(), String> {
     Ok(())
 }
 
+/// Universal automotive & industrial surface finishes resolved into `PbrVisualProps`
+/// without shader variant explosion or texture duplication.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AutomotiveFinishKind {
+    GlossClearCoat,
+    MetallicFlake,
+    Matte,
+    Satin,
+    Pearlescent,
+    Iridescent,
+    Chrome,
+    BrushedMetal,
+    CarbonWeave,
+    UnpaintedBody,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AutomotivePaintProfile {
+    pub finish: AutomotiveFinishKind,
+    pub base_color: [f32; 4],
+    pub secondary_pearl_color: [f32; 3],
+    pub flake_density: f32,
+    pub flake_size_um: f32,
+    pub clear_coat_strength: f32,
+    pub clear_coat_roughness: f32,
+    pub micro_scratch_wear: f32,
+    pub dirt_amount: f32,
+    pub wetness: f32,
+}
+
+impl AutomotivePaintProfile {
+    pub fn preset(finish: AutomotiveFinishKind, rgb: [f32; 3]) -> Self {
+        Self {
+            finish,
+            base_color: [rgb[0], rgb[1], rgb[2], 1.0],
+            secondary_pearl_color: [rgb[2], rgb[0], (rgb[1] + 0.25).min(1.0)],
+            flake_density: if matches!(finish, AutomotiveFinishKind::MetallicFlake | AutomotiveFinishKind::Pearlescent) { 0.72 } else { 0.0 },
+            flake_size_um: 35.0,
+            clear_coat_strength: match finish {
+                AutomotiveFinishKind::GlossClearCoat
+                | AutomotiveFinishKind::MetallicFlake
+                | AutomotiveFinishKind::Pearlescent
+                | AutomotiveFinishKind::Iridescent
+                | AutomotiveFinishKind::CarbonWeave => 1.0,
+                AutomotiveFinishKind::Satin => 0.35,
+                _ => 0.0,
+            },
+            clear_coat_roughness: 0.04,
+            micro_scratch_wear: 0.0,
+            dirt_amount: 0.0,
+            wetness: 0.0,
+        }
+    }
+
+    /// Evaluates physically coherent PBR parameters incorporating finish, wear, dirt, and rain wetness.
+    pub fn evaluate_pbr(&self, view_angle_cos: f32) -> PbrVisualProps {
+        let fresnel_shift = (1.0 - view_angle_cos.clamp(0.0, 1.0)).powi(3);
+        let mut col = self.base_color;
+        if matches!(self.finish, AutomotiveFinishKind::Pearlescent | AutomotiveFinishKind::Iridescent) {
+            let t = (fresnel_shift * 0.65).clamp(0.0, 1.0);
+            col[0] = col[0] * (1.0 - t) + self.secondary_pearl_color[0] * t;
+            col[1] = col[1] * (1.0 - t) + self.secondary_pearl_color[1] * t;
+            col[2] = col[2] * (1.0 - t) + self.secondary_pearl_color[2] * t;
+        }
+        // Dirt desaturates toward earthy dusty tone
+        let dirt = self.dirt_amount.clamp(0.0, 1.0);
+        let dust_rgb = [0.36, 0.32, 0.27];
+        col[0] = col[0] * (1.0 - dirt * 0.7) + dust_rgb[0] * (dirt * 0.7);
+        col[1] = col[1] * (1.0 - dirt * 0.7) + dust_rgb[1] * (dirt * 0.7);
+        col[2] = col[2] * (1.0 - dirt * 0.7) + dust_rgb[2] * (dirt * 0.7);
+
+        let (base_metal, base_rough, aniso) = match self.finish {
+            AutomotiveFinishKind::GlossClearCoat => (0.05, 0.14, 0.0),
+            AutomotiveFinishKind::MetallicFlake => (0.68 + 0.2 * self.flake_density.clamp(0.0, 1.0), 0.24, 0.0),
+            AutomotiveFinishKind::Matte => (0.08, 0.74, 0.0),
+            AutomotiveFinishKind::Satin => (0.22, 0.42, 0.0),
+            AutomotiveFinishKind::Pearlescent => (0.55, 0.20, 0.0),
+            AutomotiveFinishKind::Iridescent => (0.75, 0.18, 0.15),
+            AutomotiveFinishKind::Chrome => (1.0, 0.03, 0.0),
+            AutomotiveFinishKind::BrushedMetal => (0.96, 0.28, 0.78),
+            AutomotiveFinishKind::CarbonWeave => (0.18, 0.32, 0.45),
+            AutomotiveFinishKind::UnpaintedBody => (0.85, 0.52, 0.10),
+        };
+
+        let wear = self.micro_scratch_wear.clamp(0.0, 1.0);
+        let wet = self.wetness.clamp(0.0, 1.0);
+        let rough = ((base_rough + wear * 0.25 + dirt * 0.35) * (1.0 - wet * 0.65)).clamp(0.02, 0.98);
+        let cc_rough = ((self.clear_coat_roughness + wear * 0.22 + dirt * 0.30) * (1.0 - wet * 0.70)).clamp(0.01, 0.95);
+
+        PbrVisualProps {
+            base_color: col,
+            metallic: (base_metal * (1.0 - dirt * 0.6)).clamp(0.0, 1.0),
+            roughness: rough,
+            clear_coat: (self.clear_coat_strength * (1.0 - dirt * 0.5)).clamp(0.0, 1.0),
+            clear_coat_roughness: cc_rough,
+            anisotropy: aniso,
+            ior: 1.52,
+            ..Default::default()
+        }
+    }
+}
+
+/// Realistic transparent glass optical profile (windshield, side windows, headlight lens, mirrors).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GlassOpticalProfile {
+    pub tint_rgb: [f32; 3],
+    pub transmission: f32,
+    pub ior: f32,
+    pub thickness_mm: f32,
+    pub dirt: f32,
+    pub condensation: f32,
+    pub rain_droplets: f32,
+    pub crack_density: f32,
+}
+
+impl GlassOpticalProfile {
+    pub fn automotive_windshield() -> Self {
+        Self {
+            tint_rgb: [0.88, 0.94, 0.92],
+            transmission: 0.88,
+            ior: 1.52,
+            thickness_mm: 4.96,
+            dirt: 0.0,
+            condensation: 0.0,
+            rain_droplets: 0.0,
+            crack_density: 0.0,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

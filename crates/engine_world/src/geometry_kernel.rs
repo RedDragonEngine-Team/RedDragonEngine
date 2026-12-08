@@ -516,6 +516,123 @@ pub fn snap_socket_transform(
     (child_pos, child_rot)
 }
 
+// ============================================================================
+// 4. UNIVERSAL LOFT & REVOLVE SURFACE MODELING (§5)
+// ============================================================================
+
+/// Cross-section station along a longitudinal Z spine for smooth curved body lofting
+/// (used for curved vehicle coachwork, hulls, fairings, seats, dashboards, airfoils).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct LoftStation {
+    pub z: f32,
+    pub center_y: f32,
+    pub half_width: f32,
+    pub half_height: f32,
+    /// Superellipse corner roundness exponent (`2.0` = ellipse, `3.5` = beveled automotive curve, `6.0` = chamfered box).
+    pub superellipse_power: f32,
+}
+
+/// Lofts a sequence of `LoftStation` profiles into a smooth, watertight, curved `MeshData`
+/// with smooth analytical surface normals and UVs.
+pub fn loft_superellipse_body(
+    name: impl Into<String>,
+    stations: &[LoftStation],
+    ring_segments: usize,
+    color: [f32; 4],
+) -> MeshData {
+    let segs = ring_segments.max(8);
+    if stations.len() < 2 {
+        return MeshData::new(name, Vec::new(), Vec::new());
+    }
+    let mut verts = Vec::with_capacity(stations.len() * (segs + 1));
+    let mut indices = Vec::with_capacity((stations.len() - 1) * segs * 6 + segs * 6);
+
+    let z_min = stations.first().map(|s| s.z).unwrap_or(0.0);
+    let z_span = (stations.last().map(|s| s.z).unwrap_or(1.0) - z_min).abs().max(0.001);
+
+    for st in stations {
+        let p = st.superellipse_power.clamp(1.2, 8.0);
+        let inv_p = 2.0 / p;
+        let v_coord = (st.z - z_min) / z_span;
+        for s in 0..=segs {
+            let u_coord = s as f32 / segs as f32;
+            let theta = u_coord * std::f32::consts::TAU;
+            let ct = theta.cos();
+            let st_sin = theta.sin();
+            let x = ct.signum() * ct.abs().powf(inv_p) * st.half_width;
+            let y = st.center_y + st_sin.signum() * st_sin.abs().powf(inv_p) * st.half_height;
+            let nx = ct / st.half_width.max(0.01);
+            let ny = st_sin / st.half_height.max(0.01);
+            let n = Vec3::new(nx, ny, 0.0).normalize_or_zero();
+            verts.push(Vertex {
+                position: [x, y, st.z],
+                normal: n.to_array(),
+                uv: [u_coord, v_coord],
+                color,
+            });
+        }
+    }
+
+    let stride = (segs + 1) as u32;
+    for i in 0..(stations.len() - 1) as u32 {
+        for s in 0..segs as u32 {
+            let a = i * stride + s;
+            let b = a + 1;
+            let c = (i + 1) * stride + s;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+    MeshData::new(name, verts, indices)
+}
+
+/// Revolves a 2D `(radius, axial_x)` profile around the X axis to generate high-poly
+/// wheels, multi-contour tires, brake discs, rims, steering wheels, or headlights.
+pub fn revolve_profile_x(
+    name: impl Into<String>,
+    profile_rx: &[(f32, f32)],
+    radial_segments: usize,
+    offset: [f32; 3],
+    color: [f32; 4],
+) -> MeshData {
+    let segs = radial_segments.max(8);
+    if profile_rx.len() < 2 {
+        return MeshData::new(name, Vec::new(), Vec::new());
+    }
+    let mut verts = Vec::with_capacity(profile_rx.len() * (segs + 1));
+    let mut indices = Vec::with_capacity((profile_rx.len() - 1) * segs * 6);
+
+    for (pi, &(r, ax)) in profile_rx.iter().enumerate() {
+        let v_coord = pi as f32 / (profile_rx.len() - 1) as f32;
+        for s in 0..=segs {
+            let u_coord = s as f32 / segs as f32;
+            let theta = u_coord * std::f32::consts::TAU;
+            let cy = theta.cos();
+            let sz = theta.sin();
+            let pos = [offset[0] + ax, offset[1] + r * cy, offset[2] + r * sz];
+            let n = Vec3::new(0.0, cy, sz).normalize_or_zero();
+            verts.push(Vertex {
+                position: pos,
+                normal: n.to_array(),
+                uv: [u_coord, v_coord],
+                color,
+            });
+        }
+    }
+
+    let stride = (segs + 1) as u32;
+    for i in 0..(profile_rx.len() - 1) as u32 {
+        for s in 0..segs as u32 {
+            let a = i * stride + s;
+            let b = a + 1;
+            let c = (i + 1) * stride + s;
+            let d = c + 1;
+            indices.extend_from_slice(&[a, b, c, b, d, c]);
+        }
+    }
+    MeshData::new(name, verts, indices)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

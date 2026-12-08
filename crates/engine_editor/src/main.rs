@@ -16,6 +16,7 @@ mod blueprint_minimap;
 mod blueprint_palette;
 mod blueprint_viewport;
 mod class_picker;
+mod combat_editor;
 mod export_dialog;
 mod gizmo;
 mod import_dialog;
@@ -29,6 +30,8 @@ mod templates;
 mod theme;
 mod ue5_panels;
 mod ui_designer;
+mod urban_world_editor;
+mod vehicle_editor;
 mod viewport_helpers;
 
 use engine_ai::{McpServer, MultiAgentCoordinator};
@@ -222,6 +225,9 @@ pub(crate) struct EditorApp {
     widget_graphs: std::collections::BTreeMap<String, BlueprintGraph>,
     active_widget_name: String,
     ui_designer_state: ui_designer::UiDesignerState,
+    pub(crate) urban_world_editor: urban_world_editor::UrbanWorldEditorState,
+    pub(crate) vehicle_editor: vehicle_editor::VehicleEditorState,
+    pub(crate) combat_editor: combat_editor::CombatEditorState,
     widget_bp_state: blueprint_editor::BlueprintEditorState,
     class_picker: class_picker::ClassPickerState,
     mat_editor_state: material_editor::MaterialEditorState,
@@ -710,6 +716,9 @@ impl EditorApp {
             widget_graphs,
             active_widget_name: "WBP_MainHUD".into(),
             ui_designer_state: ui_designer::UiDesignerState::default(),
+            urban_world_editor: urban_world_editor::UrbanWorldEditorState::default(),
+            vehicle_editor: vehicle_editor::VehicleEditorState::default(),
+            combat_editor: combat_editor::CombatEditorState::default(),
             widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
             class_picker: class_picker::ClassPickerState::default(),
             mat_editor_state: material_editor::MaterialEditorState::default(),

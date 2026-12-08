@@ -589,19 +589,25 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let hdv = max(dot(h, v), 0.0);
 
     // Physical Cook-Torrance GGX Microfacet Direct Sun Lighting (in true Linear HDR space!)
-    let f0 = mix(vec3<f32>(0.04), base_albedo, metallic);
+    // Human skin (shading_model == 3 Subsurface) uses dielectric F0 = 0.028 (IOR ~1.40) and natural micro-roughness floor!
+    let is_skin = shading_model == 3u;
+    let eff_roughness = select(roughness, max(roughness, 0.58), is_skin);
+    let f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
     let f_sun = f_schlick(hdv, f0);
-    let d_term = d_ggx(ndh, roughness);
-    let g_term = g_smith(ndv, max(ndl, 0.001), roughness);
+    let d_term = d_ggx(ndh, eff_roughness);
+    let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
     let spec_sun = (d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
     var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;
 
-    // Subsurface Scattering wrap lighting (shading_model == 3)
-    if (shading_model == 3u) {
-        let wrap = max((dot(n, l) + 0.45) / 1.45, 0.0);
-        let back_scatter = pow(max(dot(v, -l), 0.0), 3.0) * 0.35;
-        diff_sun = kd_sun * base_albedo * (1.0 / PI) * (wrap + back_scatter);
+    // Subsurface Scattering dermis wrap & warm blood-scatter terminator (shading_model == 3)
+    if (is_skin) {
+        let raw_ndl = dot(n, l);
+        let wrap = max((raw_ndl + 0.42) / 1.42, 0.0);
+        let terminator = smoothstep(-0.38, 0.12, raw_ndl) * (1.0 - smoothstep(0.08, 0.55, raw_ndl));
+        let sss_warm = vec3<f32>(0.96, 0.32, 0.20) * terminator * 0.28;
+        let back_scatter = pow(max(dot(v, -l), 0.0), 3.0) * vec3<f32>(0.92, 0.28, 0.18) * 0.22;
+        diff_sun = kd_sun * base_albedo * (1.0 / PI) * (vec3<f32>(wrap) + sss_warm + back_scatter);
     }
 
     let tm_id = u32(floor(max(scene.sun_color_sh.w, 0.0) / 10.0));
@@ -703,7 +709,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let p_ndh = max(dot(n, p_h), 0.0);
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
-                let eff_r = select(roughness, max(roughness, 0.22), ltype == 2u);
+                let eff_r = select(eff_roughness, max(eff_roughness, 0.22), ltype == 2u);
                 let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f)
                     / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
                 let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);
@@ -749,15 +755,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
 
     // 6-Axis Directional Irradiance (in Linear space, balanced so shadows have deep dramatic relief!)
-    let f_ibl = f_schlick_roughness(ndv, f0, roughness);
+    let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
     let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * 0.58;
     let ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao;
 
     let refl = reflect(-v, n);
     let ibl_env = srgb_to_linear(sample_ambient_cube(refl));
-    let ibl_sun = pow(max(dot(refl, l), 0.0), mix(64.0, 4.0, roughness)) * scene.sun_dir_int.w * 0.35;
-    let ibl_spec = (ibl_env * 0.85 + vec3<f32>(ibl_sun)) * f_ibl * (1.0 - roughness * 0.72) * scene.sky_gi.w * spec_occ;
+    let smooth_factor = (1.0 - eff_roughness) * (1.0 - eff_roughness);
+    let ibl_sun = pow(max(dot(refl, l), 0.0), mix(64.0, 3.0, eff_roughness)) * scene.sun_dir_int.w * 0.35 * smooth_factor;
+    let ibl_spec = (ibl_env * 0.85 * smooth_factor + vec3<f32>(ibl_sun)) * f_ibl * scene.sky_gi.w * spec_occ;
 
     // 6 = GI & Indirect Only Debug View (UE5 Lumen Overview!)
     if (mode == 6u) {
