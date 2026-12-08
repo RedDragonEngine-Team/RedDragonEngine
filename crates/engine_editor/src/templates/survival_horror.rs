@@ -46,6 +46,11 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             app.blueprints.write().insert(ctrl_bp);
         }
         app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+        // Leave slots 5..8 free in the Mansion Hallway template so the player explores to pick up Sword Key, Herbs & Ink Ribbon!
+        app.remake_inventory.slots[5] = None;
+        app.remake_inventory.slots[7] = None;
+        app.remake_inventory.equipped_weapon_slot = Some(0);
+        app.horror_pistol_equipped = true;
         app.active_widget_name = "WBP_MainHUD".into();
 
         if let Some(r) = app.renderer.as_mut() {
@@ -56,7 +61,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             r.settings.gi_intensity = 0.45;
         }
 
-        // Mansion Hallway 3D Architecture (Floor, Side Walls, Back Wall, Pillars, Locked Door, Table)
+        // Mansion Hallway 3D Architecture with real Physics Colliders (Walls, Ceiling, Beams, Pillars, Carpet, Furniture)
         let floor = app.ctx.world.write().spawn(
             Entity::new("Mansion_Floor")
                 .with_class("StaticMeshActor")
@@ -74,26 +79,205 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             },
         );
 
+        // Register crimson carpet & golden brass materials for Spencer Mansion atmosphere
+        {
+            let mut carpet = engine_core::material::Material::preset(
+                "mansion_carpet",
+                engine_core::material::PhysicalSurfaceType::Wood,
+            );
+            carpet.base_color = [0.42, 0.06, 0.08, 1.0];
+            carpet.roughness = 0.88;
+            app.ctx.materials.write().insert(carpet);
+
+            let mut brass = engine_core::material::Material::preset(
+                "mansion_gold",
+                engine_core::material::PhysicalSurfaceType::Metal,
+            );
+            brass.base_color = [0.95, 0.78, 0.28, 1.0];
+            brass.metallic = 0.92;
+            brass.roughness = 0.25;
+            app.ctx.materials.write().insert(brass);
+
+            let mut herb_mat = engine_core::material::Material::preset(
+                "herb_green",
+                engine_core::material::PhysicalSurfaceType::Dirt,
+            );
+            herb_mat.base_color = [0.16, 0.78, 0.28, 1.0];
+            herb_mat.roughness = 0.65;
+            app.ctx.materials.write().insert(herb_mat);
+        }
+
+        // Static collidable architecture pieces: (name, pos, scale, material, add_collider)
         let arch_pieces = [
-            ("Mansion_Wall_Left", Vec3::new(-5.2, 2.5, 0.0), Vec3::new(0.4, 5.0, 14.0), "stone"),
-            ("Mansion_Wall_Right", Vec3::new(5.2, 2.5, 0.0), Vec3::new(0.4, 5.0, 14.0), "stone"),
-            ("Mansion_Wall_Back", Vec3::new(0.0, 2.5, -6.8), Vec3::new(10.8, 5.0, 0.4), "stone"),
-            ("Locked_Mansion_Door", Vec3::new(0.0, 1.4, -6.55), Vec3::new(1.8, 2.8, 0.18), "wood"),
-            ("Mansion_Pillar_FL", Vec3::new(-4.5, 2.5, 2.8), Vec3::new(0.65, 5.0, 0.65), "stone"),
-            ("Mansion_Pillar_FR", Vec3::new(4.5, 2.5, 2.8), Vec3::new(0.65, 5.0, 0.65), "stone"),
-            ("Mansion_Pillar_BL", Vec3::new(-4.5, 2.5, -3.2), Vec3::new(0.65, 5.0, 0.65), "stone"),
-            ("Mansion_Pillar_BR", Vec3::new(4.5, 2.5, -3.2), Vec3::new(0.65, 5.0, 0.65), "stone"),
-            ("Hallway_Table", Vec3::new(-3.4, 0.45, -1.2), Vec3::new(1.1, 0.9, 1.8), "wood"),
-            ("Old_Save_Typewriter", Vec3::new(-3.4, 1.02, -1.2), Vec3::new(0.45, 0.25, 0.4), "iron"),
+            ("Mansion_Wall_Left", Vec3::new(-5.2, 2.5, 0.0), Vec3::new(0.4, 5.0, 14.0), "stone", true),
+            ("Mansion_Wall_Right", Vec3::new(5.2, 2.5, 0.0), Vec3::new(0.4, 5.0, 14.0), "stone", true),
+            ("Mansion_Wall_Back", Vec3::new(0.0, 2.5, -6.8), Vec3::new(10.8, 5.0, 0.4), "stone", true),
+            ("Mansion_Wall_Front", Vec3::new(0.0, 2.5, 6.8), Vec3::new(10.8, 5.0, 0.4), "stone", true),
+            ("Mansion_Ceiling", Vec3::new(0.0, 5.05, 0.0), Vec3::new(10.8, 0.25, 14.0), "wood", false),
+            ("Mansion_Beam_1", Vec3::new(0.0, 4.75, 2.8), Vec3::new(10.2, 0.35, 0.42), "wood", false),
+            ("Mansion_Beam_2", Vec3::new(0.0, 4.75, -0.2), Vec3::new(10.2, 0.35, 0.42), "wood", false),
+            ("Mansion_Beam_3", Vec3::new(0.0, 4.75, -3.2), Vec3::new(10.2, 0.35, 0.42), "wood", false),
+            ("Mansion_Carpet_Runner", Vec3::new(0.0, 0.015, 0.0), Vec3::new(2.3, 0.02, 12.6), "mansion_carpet", false),
+            ("Mansion_Pillar_FL", Vec3::new(-4.5, 2.5, 2.8), Vec3::new(0.65, 5.0, 0.65), "stone", true),
+            ("Mansion_Pillar_FR", Vec3::new(4.5, 2.5, 2.8), Vec3::new(0.65, 5.0, 0.65), "stone", true),
+            ("Mansion_Pillar_BL", Vec3::new(-4.5, 2.5, -3.2), Vec3::new(0.65, 5.0, 0.65), "stone", true),
+            ("Mansion_Pillar_BR", Vec3::new(4.5, 2.5, -3.2), Vec3::new(0.65, 5.0, 0.65), "stone", true),
+            ("Hallway_Table", Vec3::new(-3.4, 0.45, -1.2), Vec3::new(1.1, 0.9, 1.8), "wood", true),
+            ("Hallway_Bookshelf", Vec3::new(4.3, 1.45, -1.0), Vec3::new(0.85, 2.9, 2.2), "wood", true),
+            ("Key_Pedestal", Vec3::new(3.6, 0.55, -5.2), Vec3::new(0.7, 1.1, 0.7), "stone", true),
+            ("Supply_Crate", Vec3::new(-3.8, 0.4, 3.6), Vec3::new(0.85, 0.8, 0.85), "wood", true),
         ];
-        for (name, pos, scale, mat) in arch_pieces {
-            app.ctx.world.write().spawn(
+        for (name, pos, scale, mat, add_col) in arch_pieces {
+            let eid = app.ctx.world.write().spawn(
                 Entity::new(name)
                     .with_class("StaticMeshActor")
                     .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale })
                     .with_mesh("cube", mat),
             );
+            if add_col {
+                app.physics.add_body(
+                    eid,
+                    pos,
+                    Quat::IDENTITY,
+                    &RigidBodyDesc {
+                        kind: BodyKind::Static,
+                        shape: ColliderShapeDesc::Box {
+                            half_extents: [scale.x * 0.5, scale.y * 0.5, scale.z * 0.5],
+                        },
+                        ..Default::default()
+                    },
+                );
+            }
         }
+
+        // Interactive Survival Horror World Entities (Press [E] in PIE!)
+        let door_id = app.ctx.world.write().spawn(
+            Entity::new("Locked_Mansion_Door")
+                .with_class("DoorActor")
+                .with_transform(Transform {
+                    position: Vec3::new(0.0, 1.4, -6.55),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(1.8, 2.8, 0.18),
+                })
+                .with_mesh("cube", "wood")
+                .with_tag("LockedMansionDoor")
+                .with_tag("Interactable"),
+        );
+        app.physics.add_body(
+            door_id,
+            Vec3::new(0.0, 1.4, -6.55),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [0.9, 1.4, 0.12] },
+                ..Default::default()
+            },
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Old_Save_Typewriter")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(-3.4, 1.02, -1.2),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(0.45, 0.25, 0.4),
+                })
+                .with_mesh("cube", "iron")
+                .with_tag("SaveTypewriter")
+                .with_tag("Interactable"),
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Key_MansionExit")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(3.6, 1.22, -5.2),
+                    rotation: Quat::from_rotation_y(0.6),
+                    scale: Vec3::new(0.22, 0.08, 0.36),
+                })
+                .with_mesh("cube", "mansion_gold")
+                .with_tag("HorrorPickup")
+                .with_tag("Item:MansionKey")
+                .with_tag("Interactable"),
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Pickup_GreenHerb")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(-3.8, 0.96, 3.6),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(0.28, 0.32, 0.28),
+                })
+                .with_mesh("cube", "herb_green")
+                .with_tag("HorrorPickup")
+                .with_tag("Item:GreenHerb")
+                .with_tag("Interactable"),
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Pickup_HandgunAmmo")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(3.8, 0.15, 2.2),
+                    rotation: Quat::from_rotation_y(0.35),
+                    scale: Vec3::new(0.28, 0.18, 0.22),
+                })
+                .with_mesh("cube", "mansion_carpet")
+                .with_tag("HorrorPickup")
+                .with_tag("Item:HandgunAmmo")
+                .with_tag("Interactable"),
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Pickup_InkRibbon")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(-3.4, 0.98, -0.55),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(0.20, 0.12, 0.20),
+                })
+                .with_mesh("cube", "iron")
+                .with_tag("HorrorPickup")
+                .with_tag("Item:InkRibbon")
+                .with_tag("Interactable"),
+        );
+
+        app.ctx.world.write().spawn(
+            Entity::new("Lore_CaretakerDiary")
+                .with_class("StaticMeshActor")
+                .with_transform(Transform {
+                    position: Vec3::new(-3.2, 0.94, -1.8),
+                    rotation: Quat::from_rotation_y(-0.25),
+                    scale: Vec3::new(0.30, 0.04, 0.38),
+                })
+                .with_mesh("cube", "wood")
+                .with_tag("HorrorNote")
+                .with_tag("Interactable"),
+        );
+
+        // Tactical Player Flashlight SpotLight (follows Remy in PIE, toggleable with [F]!)
+        app.spawn_light_actor(
+            "SpotLight_Flashlight",
+            Vec3::new(0.0, 1.35, 2.0),
+            Quat::IDENTITY,
+            LightComponent::spot([1.0, 0.96, 0.88], 9.5, 16.0, 16.0, 32.0),
+        );
+
+        // Subtle golden gleam above the Mansion Key pedestal
+        app.spawn_light_actor(
+            "PointLight_KeyGleam",
+            Vec3::new(3.6, 1.8, -5.2),
+            Quat::IDENTITY,
+            LightComponent::point([1.0, 0.82, 0.36], 2.2, 5.5),
+        );
+
+        // Atmospheric floating dust motes in the Mansion Hallway
+        app.niagara.add_emitter(engine_render::particles::ParticleEmitterConfig {
+            name: "NS_MansionDust".into(),
+            position: Vec3::new(0.0, 2.2, -1.0),
+            ..Default::default()
+        });
 
         // Player Character rig (hidden in Editor; spawns at UE5 `PlayerStart` on Play-In-Editor!)
         let (parts, rscale, skel, clips, sm) = EditorApp::load_remy_or_fallback_rig(&app.ctx);

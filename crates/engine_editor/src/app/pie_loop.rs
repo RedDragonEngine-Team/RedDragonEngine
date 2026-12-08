@@ -415,6 +415,14 @@ impl EditorApp {
                                 ("Vehicle", "Entra nel veicolo", 4.6_f32)
                             } else if ent.class_name == "NpcActor" || ent.tags.contains("NPC") {
                                 ("NPC", "Parla", 3.6_f32)
+                            } else if ent.tags.contains("HorrorPickup") {
+                                ("HorrorPickup", "Raccogli Oggetto", 2.9_f32)
+                            } else if ent.tags.contains("SaveTypewriter") {
+                                ("SaveTypewriter", "Salva alla Macchina da Scrivere", 2.9_f32)
+                            } else if ent.tags.contains("HorrorNote") {
+                                ("HorrorNote", "Leggi Diario del Custode", 2.9_f32)
+                            } else if ent.tags.contains("LockedMansionDoor") {
+                                ("LockedMansionDoor", "Apri Porta Principale", 3.2_f32)
                             } else if ent.class_name == "DoorActor" || ent.tags.contains("Door") {
                                 ("Door", "Apri / Chiudi", 3.4_f32)
                             } else if ent.tags.contains("Interactable") {
@@ -422,7 +430,17 @@ impl EditorApp {
                             } else {
                                 continue;
                             };
-                            let available = matches!(cat, "WeaponPickup" | "Vehicle" | "NPC" | "Door");
+                            let available = matches!(
+                                cat,
+                                "WeaponPickup"
+                                    | "Vehicle"
+                                    | "NPC"
+                                    | "Door"
+                                    | "HorrorPickup"
+                                    | "SaveTypewriter"
+                                    | "HorrorNote"
+                                    | "LockedMansionDoor"
+                            );
                             let d = ent.transform.position.distance(p_pos);
                             if d <= max_dist && best.as_ref().map_or(true, |(bd, _, _)| d < *bd) {
                                 best = Some((
@@ -578,6 +596,121 @@ impl EditorApp {
                                         5,
                                         3.8,
                                     );
+                                }
+                                "HorrorPickup" => {
+                                    let (kind, qty) = {
+                                        let w = self.ctx.world.read();
+                                        let tags = w.get(target_eid).map(|e| e.tags.clone()).unwrap_or_default();
+                                        if tags.contains("Item:MansionKey") {
+                                            (plugin_survival_horror::RemakeItemKind::MansionKey, 1)
+                                        } else if tags.contains("Item:HandgunAmmo") {
+                                            (plugin_survival_horror::RemakeItemKind::HandgunAmmo, 10)
+                                        } else if tags.contains("Item:InkRibbon") {
+                                            (plugin_survival_horror::RemakeItemKind::InkRibbon, 2)
+                                        } else if tags.contains("Item:RedHerb") {
+                                            (plugin_survival_horror::RemakeItemKind::RedHerb, 1)
+                                        } else {
+                                            (plugin_survival_horror::RemakeItemKind::GreenHerb, 1)
+                                        }
+                                    };
+                                    if self.remake_inventory.add_pickup(kind, qty) {
+                                        if let Some(pe) = self.ctx.world.write().get_mut(target_eid) {
+                                            pe.active = false;
+                                            pe.tags.remove("Interactable");
+                                        }
+                                        self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Glass);
+                                        self.action_rpg.notifications.push(
+                                            "horror_pickup",
+                                            engine_ui::contextual_ui::NotificationKind::Info,
+                                            format!("Raccolto: {} (x{})", kind.display_name(), qty),
+                                            "Premi [TAB] per aprire l'Inventario REmake",
+                                            6,
+                                            3.2,
+                                        );
+                                    } else {
+                                        self.action_rpg.notifications.push(
+                                            "horror_inv_full",
+                                            engine_ui::contextual_ui::NotificationKind::Warning,
+                                            "Inventario pieno (8/8 slot)",
+                                            "Premi [TAB] per combinare o usare un oggetto",
+                                            6,
+                                            3.0,
+                                        );
+                                    }
+                                }
+                                "SaveTypewriter" => {
+                                    let used_ribbon = self
+                                        .remake_inventory
+                                        .consume_one(plugin_survival_horror::RemakeItemKind::InkRibbon);
+                                    self.save_current_project();
+                                    self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
+                                    self.action_rpg.notifications.push(
+                                        "horror_typewriter_save",
+                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                        "💾 Progresso Salvato alla Macchina da Scrivere",
+                                        if used_ribbon {
+                                            "Consumato 1 Ink Ribbon — Spencer Mansion salvata su disco"
+                                        } else {
+                                            "Salvataggio rapido completato (raccogli Ink Ribbon sul tavolo)"
+                                        },
+                                        6,
+                                        3.2,
+                                    );
+                                }
+                                "HorrorNote" => {
+                                    self.remake_inventory.active_tab = plugin_survival_horror::RemakeTab::Files;
+                                    self.remake_inventory.focus_zone = plugin_survival_horror::RemakeFocusZone::Files;
+                                    self.remake_inventory.selected_file = 0;
+                                    self.remake_inventory.selected_file_page = 0;
+                                    self.active_widget_name = "WBP_Inventory".into();
+                                    self.show_hud_overlay = true;
+                                    self.set_pie_mouse_capture(false);
+                                    self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Wood);
+                                }
+                                "LockedMansionDoor" => {
+                                    let already_open = self
+                                        .ctx
+                                        .world
+                                        .read()
+                                        .get(target_eid)
+                                        .map(|e| e.tags.contains("DoorOpen"))
+                                        .unwrap_or(false);
+                                    if already_open {
+                                        self.egui_ctx.data_mut(|d| {
+                                            d.insert_temp(egui::Id::new("ue5_horror_escaped"), true);
+                                        });
+                                    } else if self
+                                        .remake_inventory
+                                        .consume_one(plugin_survival_horror::RemakeItemKind::MansionKey)
+                                    {
+                                        if let Some(de) = self.ctx.world.write().get_mut(target_eid) {
+                                            de.tags.insert("DoorOpen".into());
+                                            de.transform.rotation *= Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+                                            de.transform.position.x += 0.85;
+                                        }
+                                        self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Wood);
+                                        self.egui_ctx.data_mut(|d| {
+                                            d.insert_temp(egui::Id::new("ue5_horror_escaped"), true);
+                                        });
+                                        self.action_rpg.notifications.push(
+                                            "horror_door_unlocked",
+                                            engine_ui::contextual_ui::NotificationKind::Info,
+                                            "🔓 Porta della Magione Sbloccata con la Sword Key!",
+                                            "Sei riuscito a fuggire dal corridoio della Spencer Mansion!",
+                                            8,
+                                            4.5,
+                                        );
+                                    } else {
+                                        self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
+                                        self.action_rpg.notifications.push(
+                                            "horror_door_locked",
+                                            engine_ui::contextual_ui::NotificationKind::Warning,
+                                            "🔒 La porta è chiusa a chiave",
+                                            "Cerca la Sword Key dorata sul piedistallo in fondo al corridoio!",
+                                            6,
+                                            3.5,
+                                        );
+                                    }
                                 }
                                 "Door" => {
                                     let opened = {
@@ -804,6 +937,27 @@ impl EditorApp {
             }
             if max_step_shake > 0.0 {
                 self.camera.shake_intensity = self.camera.shake_intensity.max(max_step_shake);
+            }
+
+            // Survival Horror Tactical Flashlight [F] toggle & real-time SpotLight follow
+            if self.horror_weapon_enabled {
+                let fl_id = egui::Id::new("ue5_horror_flashlight_on");
+                let mut fl_on = self.egui_ctx.data(|d| d.get_temp::<bool>(fl_id).unwrap_or(true));
+                if self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyF)) {
+                    fl_on = !fl_on;
+                    self.egui_ctx.data_mut(|d| d.insert_temp(fl_id, fl_on));
+                    self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
+                }
+                let fl_pos = self.player_ctrl.position + Vec3::Y * 1.38 + fwd_vec * 0.28;
+                let fl_rot = self.player_ctrl.rotation();
+                let mut w = self.ctx.world.write();
+                if let Some(fl_ent) = w.entities.values_mut().find(|e| e.name == "SpotLight_Flashlight") {
+                    fl_ent.transform.position = fl_pos;
+                    fl_ent.transform.rotation = fl_rot;
+                    if let Some(lc) = fl_ent.light.as_mut() {
+                        lc.intensity = if fl_on { 9.5 } else { 0.0 };
+                    }
+                }
             }
 
             // Sync live gameplay state into `BPI_AnimationData` (`LocomotionData`) & Thread-Safe `AnimationBlueprint`!
@@ -1413,9 +1567,18 @@ impl EditorApp {
                 }
             }
         } else if self.re_fixed_camera_mode && self.pie_active {
-            self.camera.position = Vec3::new(3.8, 3.1, 6.2);
+            // Dynamic 3-Zone Resident Evil Fixed Security Cameras along the Mansion Hallway
+            let pz = self.player_ctrl.position.z;
+            let (cam_pos, cam_fov) = if pz > 1.0 {
+                (Vec3::new(3.8, 3.1, 6.0), 46.0)
+            } else if pz > -2.6 {
+                (Vec3::new(-4.1, 2.9, 2.4), 48.0)
+            } else {
+                (Vec3::new(4.0, 2.8, -1.6), 46.0)
+            };
+            self.camera.position = cam_pos;
             self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
-            self.camera.fov_degrees = 46.0;
+            self.camera.fov_degrees = cam_fov;
         } else {
             self.sequencer.update(dt, &mut self.camera, &self.ctx);
         }

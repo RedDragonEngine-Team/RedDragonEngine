@@ -338,6 +338,47 @@ impl RemakeInventory {
         self.slots.get(self.selected_slot).and_then(|s| s.as_ref())
     }
 
+    /// Adds a world pickup into an existing stack (for stackable ammo/ink/daggers) or the first empty slot.
+    /// Returns `true` if added, `false` if inventory is full.
+    pub fn add_pickup(&mut self, kind: RemakeItemKind, qty: u32) -> bool {
+        if kind.shows_quantity() {
+            for item in self.slots.iter_mut().flatten() {
+                if item.kind == kind {
+                    item.quantity = item.quantity.saturating_add(qty);
+                    return true;
+                }
+            }
+        }
+        for slot in &mut self.slots {
+            if slot.is_none() {
+                *slot = Some(InventoryItem::new(kind, qty));
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns true if the player currently carries at least one item of `kind`.
+    pub fn has_kind(&self, kind: RemakeItemKind) -> bool {
+        self.slots.iter().flatten().any(|i| i.kind == kind && i.quantity > 0)
+    }
+
+    /// Consumes 1 unit of `kind` from inventory (removes slot when quantity reaches 0).
+    pub fn consume_one(&mut self, kind: RemakeItemKind) -> bool {
+        for slot in &mut self.slots {
+            if let Some(item) = slot {
+                if item.kind == kind && item.quantity > 0 {
+                    item.quantity -= 1;
+                    if item.quantity == 0 {
+                        *slot = None;
+                    }
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub fn equipped_weapon(&self) -> Option<&InventoryItem> {
         self.equipped_weapon_slot
             .and_then(|idx| self.slots.get(idx))
