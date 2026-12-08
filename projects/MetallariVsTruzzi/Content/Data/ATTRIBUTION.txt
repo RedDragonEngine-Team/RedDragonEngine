@@ -1,0 +1,19 @@
+# ASSET & ANIMATION LICENSE ATTRIBUTION — Metallari vs Truzzi
+
+All character rigs, skeletal animations, 3D props, vehicles, audio synthesis patches, and urban cartographic assets used by this project comply with royalty-free commercial/redistribution terms:
+
+1. **Humanoid Character Rigs & Base Skeletal Clips (`assets/characters/remy/`, `assets/characters/zombie/`, `Content/Animations/Mixamo/`)**
+   - Source: Adobe Mixamo (`Remy.glb`, `Zombie.glb`, `Idle.glb`, `Walking.glb`, `FastRun.glb`, `PistolIdle.glb`, `Shooting.glb`, `ZombieIdle.glb`, `ZombieWalk.glb`, `ZombieAttack.glb`, `ZombieDeath.glb`, `GuitarPlaying.fbx`, `Jumping.fbx`, `MeleeHorizontal.fbx`, `DeathBackward.fbx`).
+   - License: Adobe Mixamo Royalty-Free License (permitted for use and redistribution inside interactive games and real-time engine builds; raw standalone resale as an animation pack prohibited).
+
+2. **Engine-Synthesized Procedural & Pose-Space Skeletal Animations (`RedDragonEngine`)**
+   - Generated in-house at load time directly in target bind-pose space (`JumpStart`, `Jump`, `JumpApex`, `Fall`, `LandLight`, `LandHeavy`, `Knockdown`, `GetUpSupine`, `GetUpProne`, `GuitarCarryIdle`, `PunchLeft`, `PunchRight`, `KickRight`, `UppercutRight`, `GuitarSlashRight`, `GuitarBackhand`, `GuitarOverheadSlam`).
+   - License: First-party RedDragonEngine code (100% original procedural synthesis, zero third-party restriction).
+
+3. **3D Props & Procedural High-Fidelity Vehicles (`Content/Models/heavy_metal_guitar.glb`, `assets/vehicles/vehicle_001..004.json`)**
+   - Source: First-party procedural/authored RedDragonEngine assets.
+   - License: First-party RedDragonEngine project content.
+
+4. **Urban Cartography & Elevation Data (Quartiere Noce — Palermo)**
+   - Source: OpenStreetMap contributors (ODbL) & Italian Open Elevation / LiDAR public datasets.
+   - Attribution: © OpenStreetMap contributors, licensed under ODbL 1.0.

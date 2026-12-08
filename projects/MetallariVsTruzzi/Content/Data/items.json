@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "equipment_slots": [
+    "MainHand",
+    "OffHand",
+    "Head",
+    "Body",
+    "Accessory1",
+    "Accessory2"
+  ],
+  "items": [
+    {
+      "id": "wpn.heavy_metal_guitar",
+      "name": "Chitarra Elettrica Explorer",
+      "category": "Weapon",
+      "weight_kg": 4.2,
+      "grid_size": [2, 4],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": true,
+        "carriable": true,
+        "interactable": true,
+        "destructible": true
+      },
+      "equip_slot": "MainHand",
+      "compatible_slots": ["MainHand"],
+      "max_durability": 240.0,
+      "durability_wear_per_use": 0.5,
+      "destructible_health": 300.0,
+      "equip_modifiers": [
+        [
+          "Strength",
+          {
+            "id": "mod.guitar_strength",
+            "source_id": "equip::wpn.heavy_metal_guitar",
+            "op": "Add",
+            "magnitude": 14.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ],
+        [
+          "MaxEnergy",
+          {
+            "id": "mod.guitar_max_energy",
+            "source_id": "equip::wpn.heavy_metal_guitar",
+            "op": "Add",
+            "magnitude": 25.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ]
+      ],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": ["mvt.guitar_strike"],
+      "consumable_effects": [],
+      "socket_attachment": {
+        "mesh_asset_path": "Content/Models/heavy_metal_guitar.glb",
+        "mesh_key": "mesh_v_guitar",
+        "material_name": "mat_guitar_explorer",
+        "world_scale": [1.0, 1.0, 1.0],
+        "grip_mode": "TwoHanded",
+        "transition_duration_s": 0.22,
+        "drawn_socket_bone": "RightHand",
+        "drawn_local_offset": [0.04, -0.05, 0.10],
+        "drawn_local_euler_rad": [2.25, 0.35, -0.65],
+        "holstered_socket_bone": "Spine2",
+        "holstered_local_offset": [0.04, 0.16, -0.20],
+        "holstered_local_euler_rad": [0.15, 0.0, 0.72],
+        "off_hand_grip": {
+          "off_hand_bone": "LeftHand",
+          "local_grip_offset": [0.0, 0.44, 0.02],
+          "local_grip_euler_rad": [0.0, 0.0, 0.0],
+          "elbow_pole_character_local": [0.36, -0.20, -0.24],
+          "ik_weight": 0.96
+        },
+        "alternate_poses": {
+          "Rest": {
+            "socket_bone": "RightHand",
+            "local_offset": [0.04, -0.05, 0.10],
+            "local_euler_rad": [2.25, 0.35, -0.65],
+            "pose_anim_clip": "GuitarCarryIdle",
+            "pose_anim_weight": 0.78,
+            "off_hand_ik_weight": 0.96
+          },
+          "CombatReady": {
+            "socket_bone": "RightHand",
+            "local_offset": [0.04, -0.05, 0.12],
+            "local_euler_rad": [2.28, 0.30, -0.68],
+            "pose_anim_clip": "GuitarCarryIdle",
+            "pose_anim_weight": 0.85,
+            "off_hand_ik_weight": 1.0
+          },
+          "ActiveUse": {
+            "socket_bone": "RightHand",
+            "local_offset": [0.02, 0.05, 0.14],
+            "local_euler_rad": [0.22, 1.57, -0.35],
+            "pose_anim_clip": null,
+            "pose_anim_weight": 0.0,
+            "off_hand_ik_weight": 0.45
+          },
+          "Playing": {
+            "socket_bone": "RightHand",
+            "local_offset": [0.05, -0.04, 0.12],
+            "local_euler_rad": [2.32, 0.32, -0.72],
+            "pose_anim_clip": "GuitarPlaying",
+            "pose_anim_weight": 0.92,
+            "off_hand_ik_weight": 1.0
+          }
+        },
+        "held_collision": {
+          "capsule_radius_m": 0.11,
+          "local_base": [0.0, -0.30, 0.0],
+          "local_tip": [0.0, 0.94, 0.0],
+          "prevent_wall_penetration": true
+        }
+      },
+      "melee_weapon_profile": {
+        "id": "wpn.heavy_metal_guitar",
+        "display_name": "Chitarra Elettrica Explorer",
+        "grip_style": "TwoHandedHeavy",
+        "socket_bone_hint": "RightHand",
+        "grip_local_offset": [0.02, 0.05, 0.14],
+        "grip_local_euler_rad": [0.22, 1.57, -0.35],
+        "mass_kg": 4.2,
+        "length_m": 1.18,
+        "reach_m": 2.35,
+        "base_damage": 34.0,
+        "attack_speed_mult": 1.05,
+        "stamina_cost": 11.0,
+        "material": "WoodHard",
+        "durability": 240.0,
+        "max_durability": 240.0,
+        "breakable": false,
+        "primary_anim_clip": "GuitarSlashRight",
+        "combo_graph_id": "mvt_guitar_weapon"
+      },
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "brand": "Noce Custom Custom-V",
+        "pickup_output": "HighGainActive",
+        "tuning": "Drop-C"
+      }
+    },
+    {
+      "id": "wpn.heavy_bat",
+      "name": "Mazza da Piazza",
+      "category": "Weapon",
+      "weight_kg": 1.8,
+      "grid_size": [1, 3],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": true,
+        "carriable": true,
+        "interactable": true,
+        "destructible": true
+      },
+      "equip_slot": "MainHand",
+      "compatible_slots": ["MainHand"],
+      "max_durability": 90.0,
+      "durability_wear_per_use": 1.0,
+      "destructible_health": 110.0,
+      "equip_modifiers": [
+        [
+          "Strength",
+          {
+            "id": "mod.bat_strength",
+            "source_id": "equip::wpn.heavy_bat",
+            "op": "Add",
+            "magnitude": 6.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ]
+      ],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [],
+      "socket_attachment": {
+        "mesh_asset_path": null,
+        "mesh_key": "cylinder",
+        "material_name": "wood",
+        "world_scale": [0.08, 0.92, 0.08],
+        "grip_mode": "TwoHanded",
+        "transition_duration_s": 0.18,
+        "drawn_socket_bone": "RightHand",
+        "drawn_local_offset": [0.03, -0.04, 0.08],
+        "drawn_local_euler_rad": [2.25, 0.30, -0.55],
+        "holstered_socket_bone": "Spine2",
+        "holstered_local_offset": [-0.08, 0.12, -0.18],
+        "holstered_local_euler_rad": [0.0, 0.0, -0.55],
+        "off_hand_grip": {
+          "off_hand_bone": "LeftHand",
+          "local_grip_offset": [0.0, 0.28, 0.04],
+          "local_grip_euler_rad": [0.0, 0.0, 0.0],
+          "elbow_pole_character_local": [0.32, -0.22, -0.22],
+          "ik_weight": 1.0
+        },
+        "held_collision": {
+          "capsule_radius_m": 0.07,
+          "local_base": [0.0, -0.15, 0.0],
+          "local_tip": [0.0, 0.78, 0.0],
+          "prevent_wall_penetration": true
+        }
+      },
+      "melee_weapon_profile": {
+        "id": "wpn.heavy_bat",
+        "display_name": "Mazza da Piazza",
+        "grip_style": "TwoHandedHeavy",
+        "socket_bone_hint": "RightHand",
+        "grip_local_offset": [0.02, 0.04, 0.08],
+        "grip_local_euler_rad": [0.15, 1.25, 0.10],
+        "mass_kg": 1.8,
+        "length_m": 0.92,
+        "reach_m": 1.95,
+        "base_damage": 26.0,
+        "attack_speed_mult": 1.12,
+        "stamina_cost": 10.0,
+        "material": "WoodHard",
+        "durability": 90.0,
+        "max_durability": 90.0,
+        "breakable": true,
+        "primary_anim_clip": "MeleeHorizontal",
+        "combo_graph_id": "mvt_guitar_weapon"
+      },
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "origin": "Via Lancia di Brolo"
+      }
+    },
+    {
+      "id": "equip.tracolla_borchiata_noce",
+      "name": "Tracolla Borchiata della Noce",
+      "category": "Accessory",
+      "weight_kg": 0.45,
+      "grid_size": [1, 2],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": true,
+        "carriable": true,
+        "interactable": true,
+        "destructible": false
+      },
+      "equip_slot": "Accessory1",
+      "compatible_slots": ["Accessory1", "Accessory2"],
+      "max_durability": null,
+      "durability_wear_per_use": 0.0,
+      "destructible_health": null,
+      "equip_modifiers": [
+        [
+          "Defense",
+          {
+            "id": "mod.strap_def",
+            "source_id": "equip::equip.tracolla_borchiata_noce",
+            "op": "Add",
+            "magnitude": 8.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ],
+        [
+          "MaxStamina",
+          {
+            "id": "mod.strap_stam",
+            "source_id": "equip::equip.tracolla_borchiata_noce",
+            "op": "Add",
+            "magnitude": 20.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ]
+      ],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [],
+      "socket_attachment": null,
+      "melee_weapon_profile": null,
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "quest_reward": true
+      }
+    },
+    {
+      "id": "cons.energy_tonic_noce",
+      "name": "Tonico Energetico Underground",
+      "category": "Consumable",
+      "weight_kg": 0.35,
+      "grid_size": [1, 1],
+      "max_stack": 5,
+      "capabilities": {
+        "usable": true,
+        "equippable": false,
+        "carriable": true,
+        "interactable": true,
+        "destructible": false
+      },
+      "equip_slot": null,
+      "compatible_slots": [],
+      "max_durability": null,
+      "durability_wear_per_use": 0.0,
+      "destructible_health": null,
+      "equip_modifiers": [],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [
+        {
+          "id": "eff.tonic_heal_and_energy",
+          "duration": "Instant",
+          "stacking": "Independent",
+          "priority": 0,
+          "base_deltas": [
+            ["Health", 50.0],
+            ["Energy", 35.0],
+            ["Stamina", 40.0]
+          ],
+          "ongoing_modifiers": [],
+          "granted_tags": [],
+          "immunity_tags": [],
+          "application_query": {
+            "require_all": [],
+            "require_any": [],
+            "forbid_any": ["State.Dead"]
+          },
+          "removal_query": null,
+          "dispel_tags_on_apply": [],
+          "resistance_attribute": null,
+          "source_scale": null
+        }
+      ],
+      "socket_attachment": null,
+      "melee_weapon_profile": null,
+      "ranged_weapon_profile": null,
+      "metadata": {}
+    }
+  ],
+  "world_placements": [
+    {
+      "entity_name": "Protagonist_ElectricGuitar",
+      "item_def_id": "wpn.heavy_metal_guitar",
+      "position": [0.85, 0.52, 2.15],
+      "euler_rad": [-0.22, 0.35, 0.18],
+      "relative_to_player_start": true,
+      "quantity": 1
+    },
+    {
+      "entity_name": "Prop_HeavyBat",
+      "item_def_id": "wpn.heavy_bat",
+      "position": [-1.35, 0.42, 2.35],
+      "euler_rad": [0.0, 0.0, 0.28],
+      "relative_to_player_start": true,
+      "quantity": 1
+    }
+  ]
+}

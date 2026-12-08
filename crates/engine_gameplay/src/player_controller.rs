@@ -97,7 +97,27 @@ pub struct PlayerController {
     prev_jump_held: bool,
     #[serde(default)]
     airborne_vel_xz: Vec3,
+    /// Current horizontal velocity (`m/s`) with smooth ground acceleration, deceleration & pivot inertia.
+    #[serde(default)]
+    pub velocity_xz: Vec3,
+    /// When `false` (i.e. Rapier `PhysicsWorld` colliders are active), skips the legacy `position.y <= ground_y`
+    /// floor clamp inside `update()` so uneven LiDAR valleys (`y < 0`) and elevated platforms never fight Rapier!
+    #[serde(default = "default_true_flag")]
+    pub use_flat_ground_clamp: bool,
+    #[serde(default = "default_ground_accel")]
+    pub ground_accel: f32,
+    #[serde(default = "default_ground_decel")]
+    pub ground_decel: f32,
+    #[serde(default = "default_turn_rate_deg")]
+    pub max_turn_rate_deg_s: f32,
+    #[serde(default)]
+    pub strafe_lock_yaw: Option<f32>,
 }
+
+fn default_true_flag() -> bool { true }
+fn default_ground_accel() -> f32 { 38.0 }
+fn default_ground_decel() -> f32 { 44.0 }
+fn default_turn_rate_deg() -> f32 { 640.0 }
 
 fn default_air_control() -> f32 { 0.65 }
 fn default_coyote() -> f32 { 0.12 }
@@ -150,6 +170,12 @@ impl Default for PlayerController {
             last_fall_damage: 0.0,
             prev_jump_held: false,
             airborne_vel_xz: Vec3::ZERO,
+            velocity_xz: Vec3::ZERO,
+            use_flat_ground_clamp: true,
+            ground_accel: 38.0,
+            ground_decel: 44.0,
+            max_turn_rate_deg_s: 640.0,
+            strafe_lock_yaw: None,
         }
     }
 }
@@ -236,7 +262,7 @@ impl PlayerController {
                 horiz_move = fwd * (input.forward * move_speed);
             }
             MovementMode::Modern => {
-                // Camera-relative 360° directional movement (works for ThirdPerson, FirstPerson, and FixedCamera!)
+                // Camera-relative 360° directional movement with smooth yaw rotation & ground inertia!
                 let mut cam_fwd = camera.target - camera.position;
                 cam_fwd.y = 0.0;
                 cam_fwd = cam_fwd.normalize_or_zero();
@@ -245,11 +271,43 @@ impl PlayerController {
                 }
                 let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
                 let wish = (cam_fwd * input.forward + cam_right * input.right).normalize_or_zero();
+                let max_turn = self.max_turn_rate_deg_s.max(90.0).to_radians() * dt.clamp(0.0, 0.1);
+                let rotate_towards = |cur: f32, tgt: f32, step: f32| -> f32 {
+                    let mut diff = tgt - cur;
+                    while diff > std::f32::consts::PI { diff -= std::f32::consts::TAU; }
+                    while diff < -std::f32::consts::PI { diff += std::f32::consts::TAU; }
+                    if diff.abs() <= step { tgt } else { cur + diff.signum() * step }
+                };
+                if let Some(lock_yaw) = self.strafe_lock_yaw {
+                    self.yaw = rotate_towards(self.yaw, lock_yaw, max_turn * 1.35);
+                } else if wish.length_squared() > 0.01 && self.camera_mode != GameplayCameraMode::FirstPerson {
+                    let target_yaw = wish.x.atan2(wish.z);
+                    let turn_mult = if self.grounded { 1.0 } else { self.air_control.clamp(0.25, 1.0) };
+                    self.yaw = rotate_towards(self.yaw, target_yaw, max_turn * turn_mult);
+                }
                 if wish.length_squared() > 0.01 {
-                    if self.camera_mode != GameplayCameraMode::FirstPerson {
-                        self.yaw = wish.x.atan2(wish.z);
+                    let target_v = wish * speed;
+                    if self.grounded {
+                        let reversing = self.velocity_xz.length_squared() > 0.25
+                            && self.velocity_xz.normalize_or_zero().dot(wish) < -0.35;
+                        let acc = self.ground_accel.max(10.0) * if reversing { 1.85 } else { 1.0 };
+                        let delta = target_v - self.velocity_xz;
+                        let max_step = acc * dt.clamp(0.0, 0.1);
+                        self.velocity_xz = if delta.length() <= max_step {
+                            target_v
+                        } else {
+                            self.velocity_xz + delta.normalize_or_zero() * max_step
+                        };
                     }
-                    horiz_move = wish * speed;
+                    horiz_move = if self.grounded { self.velocity_xz } else { target_v };
+                } else if self.grounded {
+                    let step = self.ground_decel.max(12.0) * dt.clamp(0.0, 0.1);
+                    if self.velocity_xz.length() <= step {
+                        self.velocity_xz = Vec3::ZERO;
+                    } else {
+                        self.velocity_xz -= self.velocity_xz.normalize_or_zero() * step;
+                    }
+                    horiz_move = self.velocity_xz;
                 }
             }
         }
@@ -315,7 +373,7 @@ impl PlayerController {
             self.velocity_y = (self.velocity_y + base_grav * grav_mult * sub_dt).max(-38.0);
             self.position.y += self.velocity_y * sub_dt;
 
-            if self.position.y <= self.ground_y {
+            if self.use_flat_ground_clamp && self.position.y <= self.ground_y {
                 let impact_speed = -self.velocity_y;
                 self.position.y = self.ground_y;
                 self.velocity_y = 0.0;

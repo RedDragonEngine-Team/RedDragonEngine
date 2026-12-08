@@ -21,6 +21,13 @@ impl EditorApp {
                 self.player_hp,
                 &self.mannequin_clips,
             );
+            self.character_debug.show_window(
+                ui_ctx,
+                &mut self.player_ctrl,
+                &self.mannequin_skel,
+                &self.mannequin_clips,
+                &mut self.mannequin_sm,
+            );
             if self.vehicle_editor.pending_viewport_spawn {
                 self.vehicle_editor.pending_viewport_spawn = false;
                 let prefab = self.vehicle_editor.prefab.clone();

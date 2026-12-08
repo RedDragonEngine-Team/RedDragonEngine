@@ -15,6 +15,7 @@ mod blueprint_editor;
 mod blueprint_minimap;
 mod blueprint_palette;
 mod blueprint_viewport;
+mod character_debug;
 mod class_picker;
 mod combat_editor;
 mod docking;
@@ -37,7 +38,7 @@ mod viewport_helpers;
 
 use engine_ai::{McpServer, MultiAgentCoordinator};
 use engine_animation::{
-    AnimStateMachine, AnimationClip, BlendSpace1D, Skeleton,
+    AnimStateMachine, AnimationClip, Skeleton,
 };
 use engine_audio::LiveAudioMixer;
 use engine_core::hooks::core_hooks;
@@ -330,7 +331,6 @@ pub(crate) struct EditorApp {
     mannequin_bone_roles: Vec<crate::app::pie_loop::BoneRole>,
     mannequin_clips: std::collections::HashMap<String, AnimationClip>,
     mannequin_sm: AnimStateMachine,
-    mannequin_blendspace: BlendSpace1D,
     use_blendspace: bool,
     upper_body_layer: Option<String>,
     upper_body_weight: f32,
@@ -449,6 +449,7 @@ pub(crate) struct EditorApp {
     landscape_state: landscape_tools::LandscapeToolState,
     import_dialog: import_dialog::ImportDialogState,
     pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
+    pub(crate) character_debug: character_debug::CharacterDebugState,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
     pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     last_frame: Instant,
@@ -705,6 +706,7 @@ impl EditorApp {
             ("niagara.surface_impact", "niagara_surface_impact"),
             ("vfx.register_generated", "vfx_register_generated"),
             ("vfx.open_lab", "vfx_open_lab"),
+            ("locomotion.control", "locomotion_control"),
         ] {
             let coord_h = Arc::clone(&ai_coord);
             ctx.hooks.add_action(hook_name, 10, act_name, move |_, payload| {
@@ -817,11 +819,6 @@ impl EditorApp {
             Self::load_remy_or_fallback_rig(&ctx);
         let (mannequin_upper_body_mask, mannequin_full_body_mask) = Self::build_mannequin_masks(&mannequin_skel);
         let mannequin_bone_roles = Self::build_mannequin_bone_roles(&mannequin_skel);
-        let mut mannequin_blendspace = BlendSpace1D::new("BS_Locomotion", "Speed");
-        mannequin_blendspace.add_sample(0.0, "Idle");
-        let walk_key = if mannequin_clips.contains_key("Walking") { "Walking" } else { "Walk" };
-        mannequin_blendspace.add_sample(1.8, walk_key);
-        mannequin_blendspace.add_sample(4.5, if mannequin_clips.contains_key("Run") { "Run" } else { walk_key });
 
         Self::spawn_player_character_into_world(&ctx, &player_rig_parts, player_rig_scale, Vec3::new(0.0, 0.0, 2.5));
         ctx.world.write().spawn(
@@ -844,6 +841,7 @@ impl EditorApp {
         let egui_ctx = egui::Context::default();
         theme::apply_ue5_theme(&egui_ctx);
 
+        let character_debug = character_debug::CharacterDebugState::new(&mannequin_skel);
         let mut app = Self {
             window: None,
             renderer: None,
@@ -907,8 +905,7 @@ impl EditorApp {
             mannequin_bone_roles,
             mannequin_clips,
             mannequin_sm,
-            mannequin_blendspace,
-            use_blendspace: false,
+            use_blendspace: true,
             upper_body_layer: None,
             upper_body_weight: 0.85,
             mannequin_speed: 0.8,
@@ -1038,6 +1035,7 @@ impl EditorApp {
             landscape_state: landscape_tools::LandscapeToolState::default(),
             import_dialog: import_dialog::ImportDialogState::default(),
             action_rpg: action_rpg_pie::ActionRpgPieState::default(),
+            character_debug,
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             last_frame: Instant::now(),

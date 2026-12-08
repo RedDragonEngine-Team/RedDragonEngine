@@ -6,10 +6,15 @@
 pub mod abp;
 pub mod character_systems;
 pub mod combat_reactions;
+pub mod compression;
 pub mod horror_locomotion;
 pub mod ik_blend;
+pub mod lod_scheduler;
 pub mod motion_ai;
+pub mod procedural_ik;
 pub mod retarget;
+pub mod root_motion;
+pub mod runtime_graph;
 pub mod skinning;
 #[cfg(test)]
 mod tests_advanced;
@@ -173,6 +178,7 @@ pub struct AnimationClip {
 }
 
 impl AnimationClip {
+    /// `O(log K)` binary-search keyframe sampling (`partition_point`) instead of `O(K)` linear scan.
     pub fn sample_bone(&self, bone_idx: usize, time: f32, fallback: BoneTransform) -> BoneTransform {
         let Some(keys) = self.tracks.get(&bone_idx) else {
             return fallback;
@@ -183,14 +189,26 @@ impl AnimationClip {
         if keys.len() == 1 || time <= keys[0].time {
             return keys[0].transform;
         }
-        for w in keys.windows(2) {
-            if time >= w[0].time && time <= w[1].time {
-                let span = (w[1].time - w[0].time).max(1e-5);
-                let alpha = (time - w[0].time) / span;
-                return w[0].transform.lerp(w[1].transform, alpha);
-            }
+        let last = keys.last().unwrap();
+        if time >= last.time {
+            return last.transform;
         }
-        keys.last().unwrap().transform
+        let upper = keys.partition_point(|k| k.time <= time);
+        let i1 = upper.min(keys.len() - 1);
+        let i0 = i1.saturating_sub(1);
+        let k0 = &keys[i0];
+        let k1 = &keys[i1];
+        let span = (k1.time - k0.time).max(1e-5);
+        let alpha = ((time - k0.time) / span).clamp(0.0, 1.0);
+        k0.transform.lerp(k1.transform, alpha)
+    }
+
+    /// Zero-allocation pose sampling directly into `out_poses`.
+    pub fn sample_pose_into(&self, time: f32, skeleton: &Skeleton, out_poses: &mut Vec<BoneTransform>) {
+        out_poses.resize(skeleton.bones.len(), BoneTransform::default());
+        for (bi, b) in skeleton.bones.iter().enumerate() {
+            out_poses[bi] = self.sample_bone(bi, time, b.local_bind_pose);
+        }
     }
 }
 
@@ -213,8 +231,12 @@ pub struct AnimStateMachine {
     pub float_params: HashMap<String, f32>,
     pub current_time: f32,
     pub blend_from_state: Option<String>,
+    #[serde(default)]
+    pub blend_from_time: f32,
     pub blend_elapsed: f32,
     pub blend_duration: f32,
+    #[serde(skip)]
+    pub last_fired_events: Vec<String>,
 }
 
 impl AnimStateMachine {
@@ -226,13 +248,29 @@ impl AnimStateMachine {
             float_params: HashMap::new(),
             current_time: 0.0,
             blend_from_state: None,
+            blend_from_time: 0.0,
             blend_elapsed: 0.0,
             blend_duration: 0.0,
+            last_fired_events: Vec::new(),
         }
     }
 
     pub fn set_param(&mut self, name: impl Into<String>, value: f32) {
         self.float_params.insert(name.into(), value);
+    }
+
+    /// Smoothly transitions to `target_state` over `blend_duration_s` while preserving `blend_from_time`.
+    pub fn transition_to(&mut self, target_state: impl Into<String>, blend_duration_s: f32, start_time_s: f32) {
+        let tgt = target_state.into();
+        if self.current_state == tgt {
+            return;
+        }
+        self.blend_from_state = Some(self.current_state.clone());
+        self.blend_from_time = self.current_time;
+        self.current_state = tgt;
+        self.blend_elapsed = 0.0;
+        self.blend_duration = blend_duration_s.max(0.01);
+        self.current_time = start_time_s;
     }
 
     pub fn update(
@@ -242,20 +280,23 @@ impl AnimStateMachine {
         skeleton: &Skeleton,
         ctx: Option<&EngineContext>,
     ) -> Vec<BoneTransform> {
-        let prev_time = self.current_time;
+        let mut prev_time = self.current_time;
         self.current_time += dt;
+        self.last_fired_events.clear();
 
-        // Evaluate transitions
+        // Evaluate transitions (preserving `blend_from_time` so cross-fades never snap `from_clip` back to t=0!)
         for tr in &self.transitions {
             if tr.from_state == self.current_state {
                 let val = self.float_params.get(&tr.condition_param).copied().unwrap_or(0.0);
                 let ok = if tr.greater_than { val > tr.threshold } else { val < tr.threshold };
                 if ok {
                     self.blend_from_state = Some(self.current_state.clone());
+                    self.blend_from_time = prev_time;
                     self.current_state = tr.to_state.clone();
                     self.blend_elapsed = 0.0;
                     self.blend_duration = tr.blend_duration.max(0.01);
                     self.current_time = 0.0;
+                    prev_time = 0.0;
                     break;
                 }
             }
@@ -270,22 +311,34 @@ impl AnimStateMachine {
             .or_else(|| clips.values().next());
 
         if let Some(clip) = current_clip {
+            let mut looped_wrap = false;
             if clip.duration > 0.0 {
                 if clip.looping {
-                    self.current_time %= clip.duration;
+                    if self.current_time >= clip.duration {
+                        self.current_time %= clip.duration;
+                        looped_wrap = true;
+                    }
                 } else {
                     self.current_time = self.current_time.min(clip.duration);
                 }
             }
-            // Fire animation notifies via WordPress-style hooks
-            if let Some(ctx) = ctx {
+            // Fire animation notifies (supporting loop wrap-around cleanly!)
+            if dt > 0.0 {
                 for n in &clip.notifies {
-                    if n.time > prev_time && n.time <= self.current_time {
-                        ctx.hooks.do_action(
-                            &n.hook_name,
-                            "engine_animation",
-                            &json!({ "clip": clip.name, "payload": n.payload }),
-                        );
+                    let crossed = if looped_wrap {
+                        n.time > prev_time || n.time <= self.current_time
+                    } else {
+                        n.time > prev_time && n.time <= self.current_time
+                    };
+                    if crossed {
+                        self.last_fired_events.push(format!("{}@{}", n.hook_name, clip.name));
+                        if let Some(ctx) = ctx {
+                            ctx.hooks.do_action(
+                                &n.hook_name,
+                                "engine_animation",
+                                &json!({ "clip": clip.name, "payload": n.payload }),
+                            );
+                        }
                     }
                 }
             }
@@ -302,14 +355,24 @@ impl AnimStateMachine {
             })
             .collect();
 
-        // Cross-fade blend if transitioning
+        // Cross-fade blend if transitioning, advancing `blend_from_time` smoothly!
         if let Some(from_state) = &self.blend_from_state {
             self.blend_elapsed += dt;
-            let alpha = (self.blend_elapsed / self.blend_duration).clamp(0.0, 1.0);
+            self.blend_from_time += dt;
+            let alpha = (self.blend_elapsed / self.blend_duration.max(0.01)).clamp(0.0, 1.0);
             if let Some(from_clip) = self.state_clips.get(from_state).and_then(|c| clips.get(c)) {
+                let ft = if from_clip.duration > 0.0 {
+                    if from_clip.looping {
+                        self.blend_from_time % from_clip.duration
+                    } else {
+                        self.blend_from_time.min(from_clip.duration)
+                    }
+                } else {
+                    0.0
+                };
                 for (i, pose) in poses.iter_mut().enumerate() {
                     let from_pose =
-                        from_clip.sample_bone(i, self.current_time, skeleton.bones[i].local_bind_pose);
+                        from_clip.sample_bone(i, ft, skeleton.bones[i].local_bind_pose);
                     *pose = from_pose.lerp(*pose, alpha);
                 }
             }
@@ -322,9 +385,51 @@ impl AnimStateMachine {
     }
 }
 
-/// High-performance multi-core (`rayon`) CPU linear-blend skinning returning only the transformed
-/// `Vec<Vertex>` — avoids cloning `indices` and `skin_weights` every frame and pairs with
-/// `VulkanRenderer::update_mesh_vertices_in_place` for zero-stall 120+ FPS animation.
+/// Fast sequential 4-joint Linear Blend Skinning into a reusable output buffer `out_vertices` (zero thread-wake overhead).
+pub fn apply_cpu_skinning_sequential(
+    base_mesh: &MeshData,
+    skin_matrices: &[Mat4],
+    out_vertices: &mut Vec<engine_core::mesh::Vertex>,
+) {
+    if base_mesh.skin_weights.len() != base_mesh.vertices.len() || skin_matrices.is_empty() {
+        out_vertices.clear();
+        out_vertices.extend_from_slice(&base_mesh.vertices);
+        return;
+    }
+    out_vertices.resize(base_mesh.vertices.len(), engine_core::mesh::Vertex {
+        position: [0.0; 3],
+        normal: [0.0, 1.0, 0.0],
+        uv: [0.0; 2],
+        color: [1.0; 4],
+    });
+    for ((out_v, v), sw) in out_vertices
+        .iter_mut()
+        .zip(base_mesh.vertices.iter())
+        .zip(base_mesh.skin_weights.iter())
+    {
+        let mut mat = Mat4::ZERO;
+        for k in 0..4 {
+            let w = sw.weights[k];
+            if w > 0.0 {
+                let j = sw.joints[k] as usize;
+                if j < skin_matrices.len() {
+                    mat += skin_matrices[j] * w;
+                }
+            }
+        }
+        let pos = mat.transform_point3(Vec3::from_array(v.position));
+        let norm = mat.transform_vector3(Vec3::from_array(v.normal)).normalize_or_zero();
+        *out_v = engine_core::mesh::Vertex {
+            position: pos.to_array(),
+            normal: norm.to_array(),
+            uv: v.uv,
+            color: v.color,
+        };
+    }
+}
+
+/// Adaptive CPU linear-blend skinning: uses tight sequential loop on small meshes (< 1,024 verts, avoiding
+/// rayon thread-pool wake overhead!) and multi-core `rayon` data-parallelism on high-poly hero sub-meshes.
 pub fn apply_cpu_skinning_vertices(
     base_mesh: &MeshData,
     skin_matrices: &[Mat4],
@@ -332,6 +437,11 @@ pub fn apply_cpu_skinning_vertices(
     use rayon::prelude::*;
     if base_mesh.skin_weights.len() != base_mesh.vertices.len() || skin_matrices.is_empty() {
         return base_mesh.vertices.clone();
+    }
+    if base_mesh.vertices.len() < 1_024 {
+        let mut out = Vec::with_capacity(base_mesh.vertices.len());
+        apply_cpu_skinning_sequential(base_mesh, skin_matrices, &mut out);
+        return out;
     }
     base_mesh
         .vertices
@@ -471,27 +581,9 @@ pub fn upper_body_bone_mask(skeleton: &Skeleton) -> Vec<f32> {
     }).collect()
 }
 
-/// Analytical 2-Bone Inverse Kinematics solver (for Foot Placement on terrain/stairs or Hand Reaching).
+/// Analytical 2-Bone Inverse Kinematics solver (delegates to unified `ik_blend::solve_two_bone_ik`).
 pub fn solve_two_bone_ik(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole_hint: Vec3) -> (Vec3, Vec3) {
-    let l1 = (b - a).length().max(1e-4);
-    let l2 = (c - b).length().max(1e-4);
-    let to_target = target - a;
-    let dist = to_target.length().clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
-    let dir = to_target.normalize_or_zero();
-
-    let cos_angle = ((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)).clamp(-1.0, 1.0);
-    let sin_angle = (1.0 - cos_angle * cos_angle).max(0.0).sqrt();
-
-    let mut bend_axis = (pole_hint - a) - dir * (pole_hint - a).dot(dir);
-    if bend_axis.length_squared() < 1e-5 {
-        bend_axis = if dir.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
-        bend_axis = bend_axis - dir * bend_axis.dot(dir);
-    }
-    let bend_dir = bend_axis.normalize_or_zero();
-
-    let new_b = a + dir * (l1 * cos_angle) + bend_dir * (l1 * sin_angle);
-    let new_c = a + dir * dist;
-    (new_b, new_c)
+    ik_blend::solve_two_bone_ik(a, b, c, target, pole_hint)
 }
 
 /// Build a ready-to-animate procedural skinned character (5-bone rig + Idle/Walk/Run/Jump/Attack clips + AnimNotifies + State Machine).

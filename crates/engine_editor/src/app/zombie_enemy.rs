@@ -133,6 +133,10 @@ pub(crate) struct ZombieEnemyRig {
     pub universal_combatant: engine_gameplay::unified_combat::UniversalCombatant,
     pub granted_ability_ids: Vec<String>,
     pub ability_cast_cooldown_s: f32,
+    pub anim_lod_cache: engine_animation::lod_scheduler::CharacterAnimLodCache,
+    pub core_bone_mask: Vec<bool>,
+    pub last_distance_m: f32,
+    pub ragdoll: engine_physics::ragdoll::ArticulatedRagdoll,
 }
 
 impl ZombieEnemyRig {
@@ -308,6 +312,12 @@ impl ZombieEnemyRig {
             2,
             &mut npc_tag_reg,
         );
+        let anim_lod_cache = engine_animation::lod_scheduler::CharacterAnimLodCache::new(
+            &cached.skel,
+            instance_idx as u32,
+        );
+        let core_bone_mask = engine_animation::lod_scheduler::build_core_bone_lod_mask(&cached.skel);
+        let ragdoll = engine_physics::ragdoll::ArticulatedRagdoll::new_humanoid(spawn_pos, 1.82);
         let mut rig = Self {
             entity_id: root_id,
             display_name,
@@ -329,6 +339,10 @@ impl ZombieEnemyRig {
             universal_combatant,
             granted_ability_ids: Vec::new(),
             ability_cast_cooldown_s: 1.5,
+            anim_lod_cache,
+            core_bone_mask,
+            last_distance_m: 0.0,
+            ragdoll,
         };
         {
             let mut w = ctx.world.write();
@@ -415,19 +429,60 @@ impl ZombieEnemyRig {
                 self.loco.position = e.transform.position;
             }
         }
-        let mut poses = self.sm.update(dt, &self.clips, &self.skel, Some(ctx));
+
+        // Step localized partial/full ragdoll impulses when active (§7)
+        if self.ragdoll.state != engine_physics::ragdoll::RagdollState::Inactive && dt > 0.0 {
+            let root = self.loco.position;
+            let mut targets = [root; engine_physics::ragdoll::RagdollNodeId::COUNT];
+            for (i, slot) in targets.iter_mut().enumerate() {
+                *slot = root + Vec3::new(0.0, 0.10 + (i as f32) * 0.10, 0.0);
+            }
+            let _ = self.ragdoll.step(&targets, root.y, None, Some(self.entity_id), dt);
+        }
+
+        // 4-Tier Animation LOD & Update Rate Optimization (URO — §10):
+        // Force immediate 60Hz evaluation on spawn/reset (`dt == 0.0`), active attacks, hit reactions, or death transitions.
+        let force_lod0 = dt <= 0.0
+            || !self.alive
+            || self.attack_anim_timer > 0.0
+            || self.hit_reaction.phase != engine_animation::combat_reactions::ReactionPhase::None
+            || self.ragdoll.state != engine_physics::ragdoll::RagdollState::Inactive;
+        let lod_cfg = engine_animation::lod_scheduler::AnimLodConfig::default();
+        let eval_dt = if force_lod0 {
+            self.anim_lod_cache.tier = engine_animation::lod_scheduler::AnimLodTier::Lod0Full60Hz;
+            self.anim_lod_cache.evaluated_this_frame = true;
+            dt
+        } else {
+            match self.anim_lod_cache.begin_frame(&lod_cfg, self.last_distance_m, true, false, dt) {
+                Some(eff_dt) => eff_dt,
+                None => return,
+            }
+        };
+
+        let mut poses = self.sm.update(eval_dt, &self.clips, &self.skel, Some(ctx));
+        if self.anim_lod_cache.tier == engine_animation::lod_scheduler::AnimLodTier::Lod2Reduced15Hz {
+            for (bi, b) in self.skel.bones.iter().enumerate() {
+                if !self.core_bone_mask.get(bi).copied().unwrap_or(true) {
+                    poses[bi] = b.local_bind_pose;
+                }
+            }
+        }
         let recoil_q = self.hit_reaction.spine_recoil_quat();
-        if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
+        if recoil_q.angle_between(Quat::IDENTITY) > 0.002 || self.ragdoll.global_blend > 0.02 {
+            let rag_pitch = (self.ragdoll.global_blend * 0.28).clamp(0.0, 0.45);
+            let extra_rag_q = Quat::from_rotation_x(rag_pitch);
             for (bi, b) in self.skel.bones.iter().enumerate() {
                 let n = b.name.to_lowercase();
                 if n.contains("spine") || n.contains("neck") || n.contains("head") {
                     if let Some(p) = poses.get_mut(bi) {
-                        p.rotation = (p.rotation * recoil_q).normalize();
+                        p.rotation = (p.rotation * recoil_q * extra_rag_q).normalize();
                     }
                 }
             }
         }
         let skin_mats = self.skel.compute_skin_matrices(&poses);
+        self.anim_lod_cache.curr_pose = poses;
+        self.anim_lod_cache.cached_skin_matrices = skin_mats.clone();
         if let Some(r) = renderer.as_mut() {
             for (mesh_key, base_mesh, _) in &self.parts {
                 let verts = engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
@@ -486,6 +541,7 @@ impl ZombieEnemyRig {
         if !is_active {
             return false;
         }
+        self.last_distance_m = self_pos.distance(player_pos);
         let stimuli = std::mem::take(&mut self.pending_stimuli);
         let cmd = self.ai.tick(
             dt,
@@ -619,6 +675,8 @@ impl ZombieEnemyRig {
         self.universal_combatant.melee = CombatController::new(self.entity_id.as_u128() as u64);
         self.ability_cast_cooldown_s = 1.5;
         self.hit_reaction = engine_animation::combat_reactions::HitReactionController::default();
+        self.ragdoll = engine_physics::ragdoll::ArticulatedRagdoll::new_humanoid(self.loco.position, 1.82);
+        self.last_distance_m = 0.0;
         self.pending_stimuli.clear();
         self.ai = EnemyAIController::new(self.ai.config.clone());
         self.sm.current_state = "Idle".into();
@@ -680,10 +738,26 @@ impl ZombieEnemyRig {
             }
             let mut kb = hit_dir;
             kb.y = 0.0;
+            let kb_norm = if kb.length_squared() > 0.01 { kb.normalize() } else { Vec3::Z };
             if kb.length_squared() > 0.01 {
                 let push_dist = (dmg * 0.012).clamp(0.22, 0.85);
-                e.transform.position += kb.normalize() * push_dist;
+                e.transform.position += kb_norm * push_dist;
                 self.loco.position = e.transform.position;
+            }
+            if died {
+                self.ragdoll.activate_full_ragdoll(
+                    engine_physics::ragdoll::RagdollNodeId::Spine,
+                    kb_norm * (dmg * 1.8).clamp(35.0, 140.0),
+                    false,
+                    1.0 / 60.0,
+                );
+            } else {
+                self.ragdoll.activate_partial_limb_impact(
+                    engine_physics::ragdoll::RagdollNodeId::Spine,
+                    kb_norm * (dmg * 1.2).clamp(18.0, 85.0),
+                    0.58,
+                    1.0 / 60.0,
+                );
             }
             if died {
                 self.alive = false;

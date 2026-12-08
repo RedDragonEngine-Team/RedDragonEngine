@@ -1,0 +1,69 @@
+{
+  "benchmark_suite": "locomotion_and_animation_baseline_before",
+  "captured_on_branch": "modifiche-marco",
+  "base_commit": "6951827",
+  "character_scaling_test_l": [
+    {
+      "bones_per_char": 24,
+      "characters": 1,
+      "cpu_dqs_ms": 0.0255,
+      "cpu_lbs_ms": 0.7719,
+      "pose_eval_ms": 0.0092,
+      "two_bone_ik_ms": 0.0038
+    },
+    {
+      "bones_per_char": 24,
+      "characters": 10,
+      "cpu_dqs_ms": 0.1204,
+      "cpu_lbs_ms": 0.2952,
+      "pose_eval_ms": 0.0277,
+      "two_bone_ik_ms": 0.0005
+    },
+    {
+      "bones_per_char": 24,
+      "characters": 50,
+      "cpu_dqs_ms": 0.4622,
+      "cpu_lbs_ms": 1.0972,
+      "pose_eval_ms": 0.1066,
+      "two_bone_ik_ms": 0.0015
+    },
+    {
+      "bones_per_char": 24,
+      "characters": 100,
+      "cpu_dqs_ms": 0.8917,
+      "cpu_lbs_ms": 2.932,
+      "pose_eval_ms": 0.2042,
+      "two_bone_ik_ms": 0.0033
+    },
+    {
+      "bones_per_char": 24,
+      "characters": 500,
+      "cpu_dqs_ms": 4.5109,
+      "cpu_lbs_ms": 8.7727,
+      "pose_eval_ms": 1.1495,
+      "two_bone_ik_ms": 0.0154
+    },
+    {
+      "bones_per_char": 24,
+      "characters": 1000,
+      "cpu_dqs_ms": 8.2649,
+      "cpu_lbs_ms": 18.6151,
+      "pose_eval_ms": 2.2195,
+      "two_bone_ik_ms": 0.0294
+    }
+  ],
+  "ik_and_motion_matching": {
+    "fabrik_1000_solves_ms": 0.2452,
+    "fabrik_max_err_mm": 0.4947,
+    "motion_db_poses": 5000,
+    "motion_match_query_avg_us": 19.123
+  },
+  "architectural_defects_identified": [
+    "Rapier move_character_capsule enabled snap_to_ground (0.24m) and autostep (0.42m) while airborne whenever desired_translation.y <= 0, causing 24cm mid-air ground snaps",
+    "PIE sample_scene_floor_y clamped ground_y = 0.0 when Floor_Terrain was absent, conflicting with LiDAR terrain valleys (< 0) and elevated platforms",
+    "sync_character_blueprint_to_controller overwrote Gravity (-18.0) and CameraDistance every frame",
+    "Procedural Jump clip mutated Mixamo Hips local Y translation (+0.14 * sin(pi*u)), dropping visual mesh downward during physical ascent",
+    "Three parallel animation evaluators ticked per frame (abp.evaluate discarded, hero_loco discarded, mannequin_sm used)",
+    "No Animation LOD/URO or clip compression active on crowd characters (1000-char LBS = 18.62ms > 16.6ms budget)"
+  ]
+}

@@ -485,6 +485,13 @@ impl EditorApp {
                         }
                     }
 
+                    self.character_debug.draw_viewport_3d_overlays(
+                        ui.painter(),
+                        vp_rect,
+                        &self.camera,
+                        &self.player_ctrl,
+                    );
+
                     // UE5 Content Browser & Place Actors -> 3D Viewport Drag-and-Drop Visual Feedback & Drop Handler
                     if let Some(dragged) = self.dragged_asset.clone() {
                         if ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

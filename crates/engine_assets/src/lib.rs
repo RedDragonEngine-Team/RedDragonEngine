@@ -523,13 +523,20 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
     })
 }
 
-fn normalize_bone_name(name: &str) -> String {
+pub fn normalize_bone_name(name: &str) -> String {
     let lower = name.to_lowercase();
-    let stripped = lower
-        .strip_prefix("mixamorig:")
-        .or_else(|| lower.strip_prefix("mixamorig_"))
-        .or_else(|| lower.strip_prefix("mixamorig"))
+    // Strip any armature/namespace prefix before `:` or `|` (handles `mixamorig:`, `mixamorig5:`, `Armature|`, etc.)
+    let after_ns = lower
+        .rsplit_once(':')
+        .map(|(_, tail)| tail)
+        .or_else(|| lower.rsplit_once('|').map(|(_, tail)| tail))
         .unwrap_or(&lower);
+    let stripped = after_ns
+        .strip_prefix("mixamorig_")
+        .or_else(|| after_ns.strip_prefix("mixamorig"))
+        .or_else(|| after_ns.strip_prefix("bip01_"))
+        .or_else(|| after_ns.strip_prefix("valvebiped.bip01_"))
+        .unwrap_or(after_ns);
     stripped.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
 }
 

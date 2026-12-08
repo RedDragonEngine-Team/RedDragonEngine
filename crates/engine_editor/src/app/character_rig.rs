@@ -150,14 +150,23 @@ impl EditorApp {
                     sm.state_clips.insert("Idle".into(), idle_name);
                     sm.state_clips.insert("Walk".into(), walk_name);
                     sm.state_clips.insert("Run".into(), run_name);
-                    if clips.contains_key("Jump") {
-                        sm.state_clips.insert("Jump".into(), "Jump".into());
-                    }
-                    if clips.contains_key("Fall") {
-                        sm.state_clips.insert("Fall".into(), "Fall".into());
-                    }
-                    if clips.contains_key("Shooting") {
-                        sm.state_clips.insert("Shooting".into(), "Shooting".into());
+                    for (state_key, clip_key) in [
+                        ("JumpStart", "JumpStart"),
+                        ("Jump", "Jump"),
+                        ("JumpApex", "JumpApex"),
+                        ("Fall", "Fall"),
+                        ("LandLight", "LandLight"),
+                        ("LandHeavy", "LandHeavy"),
+                        ("Death", "DeathBackward"),
+                        ("Knockdown", "Knockdown"),
+                        ("GetUpSupine", "GetUpSupine"),
+                        ("GetUpProne", "GetUpProne"),
+                        ("GuitarCarryIdle", "GuitarCarryIdle"),
+                        ("Shooting", "Shooting"),
+                    ] {
+                        if clips.contains_key(clip_key) {
+                            sm.state_clips.insert(state_key.into(), clip_key.into());
+                        }
                     }
                     sm.transitions.push(engine_animation::AnimTransition {
                         from_state: "Idle".into(),
@@ -265,10 +274,10 @@ impl EditorApp {
             v.instance_editable = true;
             bp.add_variable(v);
         };
-        add_var("WalkSpeed", PinType::Float, json!(4.5), "Movement", "Base walking speed (m/s) — synced live to PlayerController");
-        add_var("SprintMultiplier", PinType::Float, json!(1.75), "Movement", "Speed multiplier while holding Shift");
-        add_var("JumpVelocity", PinType::Float, json!(6.2), "Movement", "Initial vertical jump velocity (m/s)");
-        add_var("Gravity", PinType::Float, json!(-18.0), "Movement", "Gravity acceleration (m/s^2)");
+        add_var("WalkSpeed", PinType::Float, json!(4.8), "Movement", "Base walking speed (m/s) — synced live to PlayerController");
+        add_var("SprintMultiplier", PinType::Float, json!(1.70), "Movement", "Speed multiplier while holding Shift");
+        add_var("JumpVelocity", PinType::Float, json!(7.2), "Movement", "Initial vertical jump velocity (m/s)");
+        add_var("Gravity", PinType::Float, json!(-24.5), "Movement", "Gravity acceleration (m/s^2)");
         add_var("CameraDistance", PinType::Float, json!(4.8), "Camera", "Third-person spring arm boom length (m)");
         add_var("Health", PinType::Float, json!(100.0), "Combat", "Current character health points");
         add_var("MaxHealth", PinType::Float, json!(100.0), "Combat", "Maximum character health points");
@@ -511,10 +520,10 @@ impl EditorApp {
             "CharacterMovementComponent".into(),
         ];
         cls.properties = vec![
-            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(4.5), "Base walking speed (m/s)"),
-            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.75), "Sprint speed multiplier"),
-            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(6.2), "Jump velocity (m/s)"),
-            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-18.0), "Gravity acceleration (m/s^2)"),
+            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(4.8), "Base walking speed (m/s)"),
+            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.70), "Sprint speed multiplier"),
+            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(7.2), "Jump velocity (m/s)"),
+            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-24.5), "Gravity acceleration (m/s^2)"),
             engine_core::actor_class::PropertyDef::new("CameraDistance", "Camera", json!(4.8), "Third-person camera boom distance"),
             engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
         ];
@@ -557,9 +566,9 @@ impl EditorApp {
         ];
         cls.properties = vec![
             engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(5.0), "Base walking speed (m/s)"),
-            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.75), "Sprint speed multiplier"),
-            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(6.2), "Jump velocity (m/s)"),
-            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-18.0), "Gravity acceleration (m/s^2)"),
+            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.70), "Sprint speed multiplier"),
+            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(7.2), "Jump velocity (m/s)"),
+            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-24.5), "Gravity acceleration (m/s^2)"),
             engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
         ];
         self.ctx.classes.write().classes.insert("BP_FirstPersonCharacter".into(), cls);
@@ -592,17 +601,47 @@ impl EditorApp {
                 .find(|v| v.name == name)
                 .and_then(|v| v.default_value.as_bool())
         };
+        // Compute a signature of exposed Blueprint variables so we ONLY overwrite `player_ctrl`
+        // when the Blueprint graph's defaults actually changed (preserving mouse-wheel zoom & live
+        // Character Movement Profile edits during PIE!).
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        bp.name.hash(&mut hasher);
+        for k in [
+            "WalkSpeed",
+            "SprintMultiplier",
+            "JumpVelocity",
+            "Gravity",
+            "TankTurnSpeedDeg",
+            "CameraDistance",
+            "FixedCameraMode",
+        ] {
+            if let Some(v) = bp.var_defs.iter().find(|v| v.name == k) {
+                v.default_value.to_string().hash(&mut hasher);
+            }
+        }
+        let sig = hasher.finish();
+        if self.character_debug.last_synced_bp_sig == sig {
+            return;
+        }
+        self.character_debug.last_synced_bp_sig = sig;
+
         if let Some(v) = get_f32("WalkSpeed") {
             self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
+            self.character_debug.profile.run_speed_m_s = self.player_ctrl.walk_speed;
         }
         if let Some(v) = get_f32("SprintMultiplier") {
             self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0);
+            self.character_debug.profile.sprint_speed_m_s =
+                self.player_ctrl.walk_speed * self.player_ctrl.sprint_multiplier;
         }
         if let Some(v) = get_f32("JumpVelocity") {
             self.player_ctrl.jump_speed = v.clamp(1.0, 25.0);
+            self.character_debug.profile.jump_velocity_m_s = self.player_ctrl.jump_speed;
         }
         if let Some(v) = get_f32("Gravity") {
             self.player_ctrl.gravity = v.clamp(-60.0, -1.0);
+            self.character_debug.profile.gravity_up_m_s2 = self.player_ctrl.gravity.abs();
         }
         if let Some(deg) = get_f32("TankTurnSpeedDeg") {
             self.player_ctrl.tank_turn_speed = deg.clamp(30.0, 360.0).to_radians();

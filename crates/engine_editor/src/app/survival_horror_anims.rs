@@ -45,8 +45,9 @@ fn relaxed_upper_pose(
     base_pose
 }
 
-/// Generates expressive `Jump` and `Fall` locomotion clips directly on Remy's 67-bone Mixamo skeleton
-/// from his real imported `Idle` / `FastRun` clips so jumping never falls back to a T-pose in any template.
+/// Generates expressive 7-phase `JumpStart`, `Jump` (ascent), `JumpApex`, `Fall`, `LandLight`, `LandHeavy`,
+/// `Knockdown`, `GetUpSupine`, `GetUpProne`, and `GuitarCarryIdle` locomotion clips directly on Remy's
+/// 67-bone Mixamo skeleton from his real imported `Idle` / `FastRun` clips without any mid-air Hips Y drop!
 pub fn install_locomotion_jump_and_fall_clips(
     skel: &Skeleton,
     clips: &mut HashMap<String, AnimationClip>,
@@ -57,48 +58,84 @@ pub fn install_locomotion_jump_and_fall_clips(
         .cloned();
     let Some(idle) = idle_clip else { return };
     let run_clip = clips.get("FastRun").cloned().unwrap_or_else(|| idle.clone());
+    let aim_clip = clips.get("PistolIdle").cloned().unwrap_or_else(|| idle.clone());
     let bone_lowers: Vec<String> = skel.bones.iter().map(|b| b.name.to_lowercase()).collect();
 
-    // 1. `Jump` (non-looping, 0.72s): anticipation crouch -> dynamic launch & knee tuck -> landing prep
-    let dur = 0.72f32;
-    let steps = 24usize;
+    // 0. `JumpStart` (0.14s, non-looping): Coiled athletic anticipation crouch + arm backswing
+    {
+        let dur = 0.14f32;
+        let steps = 8usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let crouch = (u * std::f32::consts::PI).sin();
+                let mut pose = base_p;
+                if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.22)).normalize();
+                } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-crouch * 0.48)).normalize();
+                } else if nl.contains("leftleg") || nl.contains("rightleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.78)).normalize();
+                } else if nl.contains("leftarm") || nl.contains("rightarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.40)).normalize();
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            "JumpStart".into(),
+            AnimationClip {
+                name: "JumpStart".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: vec![engine_animation::AnimNotify {
+                    time: 0.05,
+                    hook_name: "anim.jump_takeoff".into(),
+                    payload: serde_json::json!({}),
+                }],
+            },
+        );
+    }
+
+    // 1. `Jump` (0.48s, non-looping): Crisp upward ascent pose — ZERO Hips.translation.y drop so physics
+    // cleanly owns vertical height without the visual mesh dipping mid-ascent!
+    let dur = 0.48f32;
+    let steps = 18usize;
     let mut jump_tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
     for (bi, b) in skel.bones.iter().enumerate() {
         let nl = &bone_lowers[bi];
         let mut keys = Vec::with_capacity(steps + 1);
+        let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+        let run_p = sample_or_bind(Some(&run_clip), bi, run_clip.duration * 0.22, b.local_bind_pose);
         for s in 0..=steps {
             let u = s as f32 / steps as f32;
             let t = u * dur;
-            // Blend from Idle into an athletic mid-stride Run pose at apex, then back toward ready stance
-            let arc = (u * std::f32::consts::PI).sin(); // 0 -> 1 -> 0
-            let crouch = if u < 0.22 { (u / 0.22 * std::f32::consts::PI).sin() } else { 0.0 };
-            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
-            let run_p = sample_or_bind(Some(&run_clip), bi, run_clip.duration * 0.22, b.local_bind_pose);
-            let mut pose = base_p.lerp(run_p, arc * 0.55);
+            // Monotonically rising athletic drive (0 -> 1 smoothly, never dropping back down during ascent!)
+            let drive = (u * std::f32::consts::FRAC_PI_2).sin();
+            let mut pose = base_p.lerp(run_p, drive * 0.45);
 
-            if nl.contains("hips") {
-                pose.translation.y += arc * 0.14 - crouch * 0.08;
+            if nl.contains("hips") || nl.contains("pelvis") {
+                pose.translation = base_p.translation;
             } else if nl.contains("spine") {
-                let lean = crouch * 0.18 - arc * 0.08;
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(lean)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.07)).normalize();
             } else if nl.contains("leftupleg") {
-                let flex = -(crouch * 0.45 + arc * 0.85);
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(flex)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.78)).normalize();
             } else if nl.contains("leftleg") {
-                let knee = crouch * 0.75 + arc * 1.15;
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(drive * 1.05)).normalize();
             } else if nl.contains("rightupleg") {
-                let flex = -(crouch * 0.45 + arc * 0.35);
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(flex)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.28)).normalize();
             } else if nl.contains("rightleg") {
-                let knee = crouch * 0.75 + arc * 0.55;
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(knee)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(drive * 0.45)).normalize();
             } else if nl.contains("leftarm") {
-                let swing = crouch * 0.35 - arc * 0.65;
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(swing) * Quat::from_rotation_z(-arc * 0.28)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.55) * Quat::from_rotation_z(-drive * 0.24)).normalize();
             } else if nl.contains("rightarm") {
-                let swing = crouch * 0.35 - arc * 0.50;
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(swing) * Quat::from_rotation_z(arc * 0.28)).normalize();
+                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.45) * Quat::from_rotation_z(drive * 0.24)).normalize();
             }
             keys.push(Keyframe { time: t, transform: pose });
         }
@@ -112,12 +149,56 @@ pub fn install_locomotion_jump_and_fall_clips(
             looping: false,
             tracks: jump_tracks,
             notifies: vec![engine_animation::AnimNotify {
-                time: 0.06,
+                time: 0.04,
                 hook_name: "anim.jump_takeoff".into(),
                 payload: serde_json::json!({}),
             }],
         },
     );
+
+    // 1b. `JumpApex` (0.34s, non-looping): Weightless apex suspension bridging ascent -> descent
+    {
+        let apex_dur = 0.34f32;
+        let apex_steps = 12usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(apex_steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=apex_steps {
+                let u = s as f32 / apex_steps as f32;
+                let mut pose = base_p;
+                let relax = 1.0 - u * 0.35;
+                if nl.contains("hips") || nl.contains("pelvis") {
+                    pose.translation = base_p.translation;
+                } else if nl.contains("leftupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.62 * relax)).normalize();
+                } else if nl.contains("leftleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.85 * relax)).normalize();
+                } else if nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.26)).normalize();
+                } else if nl.contains("rightleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.45)).normalize();
+                } else if nl.contains("leftarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(-0.38)).normalize();
+                } else if nl.contains("rightarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(0.38)).normalize();
+                }
+                keys.push(Keyframe { time: u * apex_dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            "JumpApex".into(),
+            AnimationClip {
+                name: "JumpApex".into(),
+                duration: apex_dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
+    }
 
     // 2. `Fall` (looping airborne hover/descent pose so long falls never freeze or T-pose)
     let fall_dur = 0.8f32;
@@ -158,6 +239,147 @@ pub fn install_locomotion_jump_and_fall_clips(
             notifies: Vec::new(),
         },
     );
+
+    // 3. `LandLight` (0.24s) & `LandHeavy` (0.52s): Shock-absorbing knee flex + torso brace -> stand recovery
+    for (land_name, land_dur, flex_scale, hook_name) in [
+        ("LandLight", 0.24f32, 0.48f32, "anim.land_light"),
+        ("LandHeavy", 0.52f32, 1.05f32, "anim.land_heavy"),
+    ] {
+        let l_steps = 14usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(l_steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=l_steps {
+                let u = s as f32 / l_steps as f32;
+                let impact = if u <= 0.28 {
+                    (u / 0.28 * std::f32::consts::FRAC_PI_2).sin()
+                } else {
+                    ((1.0 - u) / 0.72 * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+                };
+                let mut pose = base_p;
+                if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.24 * flex_scale * impact)).normalize();
+                } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.62 * flex_scale * impact)).normalize();
+                } else if nl.contains("leftleg") || nl.contains("rightleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.02 * flex_scale * impact)).normalize();
+                } else if nl.contains("leftarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(-0.26 * flex_scale * impact)).normalize();
+                } else if nl.contains("rightarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(0.26 * flex_scale * impact)).normalize();
+                }
+                keys.push(Keyframe { time: u * land_dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            land_name.into(),
+            AnimationClip {
+                name: land_name.into(),
+                duration: land_dur,
+                looping: false,
+                tracks,
+                notifies: vec![engine_animation::AnimNotify {
+                    time: 0.02,
+                    hook_name: hook_name.into(),
+                    payload: serde_json::json!({"heavy": flex_scale > 0.8}),
+                }],
+            },
+        );
+    }
+
+    // 4. `Knockdown` (0.68s), `GetUpSupine` (0.65s), `GetUpProne` (0.65s): Smooth grounded knockdown & pose-matched recovery
+    for (rec_name, rec_dur, is_getup, is_prone) in [
+        ("Knockdown", 0.68f32, false, false),
+        ("GetUpSupine", 0.65f32, true, false),
+        ("GetUpProne", 0.65f32, true, true),
+    ] {
+        let r_steps = 16usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(r_steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=r_steps {
+                let u = s as f32 / r_steps as f32;
+                let down_w = if is_getup {
+                    1.0 - (u * u * (3.0 - 2.0 * u))
+                } else {
+                    u * u * (3.0 - 2.0 * u)
+                };
+                let pitch_sign = if is_prone { 1.0f32 } else { -1.0f32 };
+                let mut pose = base_p;
+                if nl.contains("hips") || nl.contains("pelvis") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch_sign * 1.38 * down_w)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-pitch_sign * 0.25 * (down_w * std::f32::consts::PI).sin())).normalize();
+                } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
+                    let tuck = (down_w * std::f32::consts::PI).sin();
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.65 * tuck)).normalize();
+                } else if nl.contains("leftleg") || nl.contains("rightleg") {
+                    let tuck = (down_w * std::f32::consts::PI).sin();
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.05 * tuck)).normalize();
+                }
+                keys.push(Keyframe { time: u * rec_dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            rec_name.into(),
+            AnimationClip {
+                name: rec_name.into(),
+                duration: rec_dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
+    }
+
+    // 5. `GuitarCarryIdle` (1.6s, looping): Two-handed low-ready Explorer guitar / heavy weapon carry stance
+    {
+        let g_dur = idle.duration.max(1.4);
+        let g_steps = 24usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(g_steps + 1);
+            for s in 0..=g_steps {
+                let u = s as f32 / g_steps as f32;
+                let t = u * g_dur;
+                let mut pose = sample_or_bind(Some(&idle), bi, t, b.local_bind_pose);
+                let aim_p = sample_or_bind(Some(&aim_clip), bi, t, b.local_bind_pose);
+                let groove = (u * std::f32::consts::TAU).sin() * 0.03;
+                if nl.contains("spine1") || nl.contains("spine2") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.04 + groove)).normalize();
+                } else if nl.contains("rightarm") || nl.contains("rightforearm") {
+                    pose = pose.lerp(aim_p, 0.34);
+                    if nl.contains("rightarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(0.28)).normalize();
+                    }
+                } else if nl.contains("leftarm") || nl.contains("leftforearm") {
+                    pose = pose.lerp(aim_p, 0.42);
+                    if nl.contains("leftarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(0.18) * Quat::from_rotation_z(-0.14)).normalize();
+                    }
+                }
+                keys.push(Keyframe { time: t, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            "GuitarCarryIdle".into(),
+            AnimationClip {
+                name: "GuitarCarryIdle".into(),
+                duration: g_dur,
+                looping: true,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
+    }
 
     install_combat_melee_clips(skel, clips);
 }

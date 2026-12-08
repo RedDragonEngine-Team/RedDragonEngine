@@ -793,17 +793,24 @@ impl EditorApp {
                             ),
                         );
                         self.mannequin_clips.insert(clip_key.to_string(), clip);
-                        if clip_key == "DeathBackward" {
-                            self.mannequin_sm.state_clips.insert("Death".into(), "DeathBackward".into());
-                        } else if clip_key == "Jump" {
-                            self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
-                        } else if clip_key == "MeleeHorizontal" {
-                            self.mannequin_sm.state_clips.insert("MeleeHorizontal".into(), "MeleeHorizontal".into());
-                        }
                     }
                 }
-                if self.mannequin_clips.contains_key("Jump") {
-                    self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
+                for (state_key, clip_name) in [
+                    ("JumpStart", "JumpStart"),
+                    ("Jump", "Jump"),
+                    ("JumpApex", "JumpApex"),
+                    ("Fall", "Fall"),
+                    ("LandLight", "LandLight"),
+                    ("LandHeavy", "LandHeavy"),
+                    ("Death", "DeathBackward"),
+                    ("Knockdown", "Knockdown"),
+                    ("GetUpSupine", "GetUpSupine"),
+                    ("GetUpProne", "GetUpProne"),
+                    ("GuitarCarryIdle", "GuitarCarryIdle"),
+                ] {
+                    if self.mannequin_clips.contains_key(clip_name) {
+                        self.mannequin_sm.state_clips.insert(state_key.into(), clip_name.into());
+                    }
                 }
             }
             if let Some(r) = self.renderer.as_mut() {
@@ -1652,7 +1659,11 @@ impl EditorApp {
                     let names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
                     for mname in names {
                         let low = mname.to_lowercase();
-                        if low.contains("zombie") || low.contains("parasite") || low.contains("enemy") {
+                        if low.contains("zombie")
+                            || low.contains("parasite")
+                            || low.contains("enemy")
+                            || low.contains("ch10")
+                        {
                             if let Some(m) = mats.get_mut(&mname) {
                                 if let Some(arr) = et["base_color"].as_array() {
                                     if arr.len() >= 4 {

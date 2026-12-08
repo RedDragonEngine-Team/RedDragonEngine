@@ -1075,6 +1075,35 @@ pub fn toggle_world_vehicle_part(
     None
 }
 
+/// Explicitly sets the preferred articulated driver door (`door_front_left` / `door_front_double`) open or closed (§8).
+pub fn set_world_vehicle_driver_door_open(
+    world: &mut engine_core::world::World,
+    vehicle_id: engine_core::world::EntityId,
+    open: bool,
+) -> bool {
+    let (entities, typed) = world.split_entities_and_typed();
+    let Some(vehicle) = entities.get_mut(&vehicle_id) else {
+        return false;
+    };
+    let Some(prefab) = typed.get_or_hydrate_mut::<HighFidelityVehiclePrefab>(
+        vehicle_id,
+        &vehicle.components,
+        "VehiclePrefabState",
+    ) else {
+        return false;
+    };
+    let Some(part_id) = preferred_articulated_vehicle_part(prefab).map(str::to_owned) else {
+        return false;
+    };
+    if prefab.set_part_open(&part_id, open) {
+        if let Ok(value) = serde_json::to_value(&*prefab) {
+            vehicle.components.insert("VehiclePrefabState".into(), value);
+        }
+        return true;
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
