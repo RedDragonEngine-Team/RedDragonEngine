@@ -822,9 +822,14 @@ pub fn draw_ue5_asset_tile(
             p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, if selected { theme::UE5_ACCENT } else { theme::UE5_BORDER }));
             let stripe = Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
             p.rect_filled(stripe, Rounding { nw: 4.0, sw: 4.0, ne: 0.0, se: 0.0 }, swatch_preview.unwrap_or(stripe_color));
-            let badge_r = Rect::from_min_size(rect.min + Vec2::new(8.0, 4.0), Vec2::new(34.0, 18.0));
-            p.rect_filled(badge_r, Rounding::same(3.0), Color32::from_rgba_unmultiplied(stripe_color.r(), stripe_color.g(), stripe_color.b(), 65));
-            p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+            let is_bp = matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP");
+            let badge_r = Rect::from_min_size(rect.min + Vec2::new(8.0, 4.0), Vec2::new(if is_bp { 20.0 } else { 34.0 }, 18.0));
+            if is_bp {
+                paint_blueprint_class_icon(p, badge_r, asset_type, stripe_color);
+            } else {
+                p.rect_filled(badge_r, Rounding::same(3.0), Color32::from_rgba_unmultiplied(stripe_color.r(), stripe_color.g(), stripe_color.b(), 65));
+                p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+            }
             p.text(
                 Pos2::new(badge_r.right() + 7.0, rect.center().y),
                 Align2::LEFT_CENTER,
@@ -859,10 +864,23 @@ pub fn draw_ue5_asset_tile(
                 [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 68, 76, 80)),
             );
-            // Column 1: Colored Badge
+            // Column 1: Colored Badge or Blueprint Vector Icon
+            let is_bp = matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP");
             let badge_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 3.0), Vec2::new(40.0, 18.0));
-            p.rect_filled(badge_r, Rounding::same(3.0), swatch_preview.unwrap_or(stripe_color));
-            p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+            if is_bp {
+                let ico_r = Rect::from_min_size(rect.min + Vec2::new(6.0, 2.0), Vec2::new(20.0, 20.0));
+                paint_blueprint_class_icon(p, ico_r, asset_type, stripe_color);
+                p.text(
+                    Pos2::new(ico_r.right() + 4.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    icon,
+                    FontId::monospace(8.5),
+                    Color32::from_rgb(185, 205, 230),
+                );
+            } else {
+                p.rect_filled(badge_r, Rounding::same(3.0), swatch_preview.unwrap_or(stripe_color));
+                p.text(badge_r.center(), Align2::CENTER_CENTER, icon, FontId::monospace(9.5), Color32::WHITE);
+            }
             // Column 2: Asset Name
             let col2_x = rect.left() + 60.0;
             p.text(
@@ -927,6 +945,30 @@ pub fn draw_ue5_asset_tile(
             Color32::from_rgba_unmultiplied(255, 255, 255, 75),
         );
         p.circle_stroke(thumb_rect.center(), 20.0, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 50)));
+    } else if matches!(icon, "BP" | "BPI" | "BFL" | "STR" | "ENM" | "WBP") {
+        // Subtle UE5 blueprint grid inside thumbnail
+        let grid_col = Color32::from_rgba_unmultiplied(stripe_color.r(), stripe_color.g(), stripe_color.b(), 22);
+        let step = 12.0;
+        let mut gx = thumb_rect.left() + step;
+        while gx < thumb_rect.right() {
+            p.line_segment([Pos2::new(gx, thumb_rect.top()), Pos2::new(gx, thumb_rect.bottom())], Stroke::new(1.0_f32, grid_col));
+            gx += step;
+        }
+        let mut gy = thumb_rect.top() + step;
+        while gy < thumb_rect.bottom() {
+            p.line_segment([Pos2::new(thumb_rect.left(), gy), Pos2::new(thumb_rect.right(), gy)], Stroke::new(1.0_f32, grid_col));
+            gy += step;
+        }
+        let ico_rect = Rect::from_center_size(thumb_rect.center(), Vec2::new(42.0, 42.0));
+        paint_blueprint_class_icon(p, ico_rect, asset_type, stripe_color);
+        // Tiny corner tag (BP / BPI / BFL / STR / ENM / WBP)
+        p.text(
+            Pos2::new(thumb_rect.right() - 4.0, thumb_rect.top() + 3.0),
+            egui::Align2::RIGHT_TOP,
+            icon,
+            egui::FontId::monospace(8.5),
+            Color32::from_rgba_unmultiplied(215, 228, 245, 175),
+        );
     } else {
         // Crisp geometric icon badge
         let badge_rect = Rect::from_center_size(thumb_rect.center(), Vec2::new(36.0, 36.0));
@@ -1122,4 +1164,224 @@ pub fn animate_tab_transition(ui_ctx: &egui::Context, tab_key: &str) -> f32 {
         ui_ctx.request_repaint();
     }
     1.0 - (1.0 - u).powi(3)
+}
+
+/// Signature UE5 accent color for every Blueprint parent class & asset type.
+pub fn blueprint_class_accent(class_hint: &str) -> Color32 {
+    let h = class_hint.to_ascii_lowercase();
+    if h.contains("character") {
+        Color32::from_rgb(56, 168, 250) // Sky Blue (Character)
+    } else if h.contains("pawn") {
+        Color32::from_rgb(46, 186, 184) // Teal-Cyan (Pawn)
+    } else if h.contains("playercontroller") {
+        Color32::from_rgb(94, 126, 248) // Indigo (PlayerController)
+    } else if h.contains("aicontroller") || h.contains("behavior") {
+        Color32::from_rgb(156, 94, 246) // Purple (AIController)
+    } else if h.contains("gamemode") {
+        Color32::from_rgb(54, 198, 122) // Emerald (GameModeBase)
+    } else if h.contains("gameinstance") {
+        Color32::from_rgb(236, 170, 52) // Gold (Global GameInstance)
+    } else if h.contains("playerstart") {
+        Color32::from_rgb(68, 220, 124) // Bright Green (PlayerStart)
+    } else if h.contains("component") {
+        Color32::from_rgb(234, 140, 58) // Orange-Amber (ActorComponent / SceneComponent)
+    } else if h.contains("camera") {
+        Color32::from_rgb(56, 192, 242) // Cyan (Camera)
+    } else if h.contains("light") {
+        Color32::from_rgb(246, 200, 70) // Warm Gold (Light)
+    } else if h.contains("trigger") || h.contains("volume") {
+        Color32::from_rgb(168, 102, 246) // Violet (Trigger / Volume)
+    } else if h.contains("interface") || h.contains("bpi") {
+        Color32::from_rgb(56, 198, 214) // Aqua (Blueprint Interface)
+    } else if h.contains("function") || h.contains("bfl") {
+        Color32::from_rgb(74, 156, 192) // Slate Teal (Function Library)
+    } else if h.contains("struct") || h.contains("str") {
+        Color32::from_rgb(96, 134, 202) // Blue-Grey (Struct)
+    } else if h.contains("enum") || h.contains("enm") {
+        Color32::from_rgb(72, 186, 134) // Mint (Enum)
+    } else if h.contains("widget") || h.contains("wbp") {
+        Color32::from_rgb(228, 100, 150) // Coral-Pink (Widget Blueprint)
+    } else if h.contains("staticmesh") {
+        Color32::from_rgb(94, 154, 214) // Steel Blue (StaticMeshActor)
+    } else if h.contains("object") {
+        Color32::from_rgb(122, 138, 162) // Soft Slate (UObject)
+    } else {
+        Color32::from_rgb(44, 132, 224) // Classic UE5 Actor Blue
+    }
+}
+
+/// Paints a crisp, distinctive UE5-style vector icon for any Blueprint class type
+/// (used in Pick Parent Class cards, Class Inheritance Tree, and Content Browser Grid/List/Columns!).
+pub fn paint_blueprint_class_icon(p: &egui::Painter, rect: Rect, class_hint: &str, accent: Color32) {
+    let s = rect.width().min(rect.height());
+    let c = rect.center();
+    let rnd = (s * 0.20).clamp(3.0, 8.0);
+
+    // Rich rounded badge background with subtle inner highlight
+    let bg = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 54);
+    p.rect_filled(rect, Rounding::same(rnd), bg);
+    p.rect_stroke(rect, Rounding::same(rnd), Stroke::new((s * 0.045).clamp(1.0, 1.6), accent));
+
+    let fg = Color32::WHITE;
+    let soft = Color32::from_rgba_unmultiplied(255, 255, 255, 165);
+    let sw = (s * 0.065).clamp(1.1, 2.2);
+    let st = Stroke::new(sw, fg);
+    let h = class_hint.to_ascii_lowercase();
+
+    if h.contains("character") {
+        // Stylized Humanoid Character silhouette (head + torso + arms + legs)
+        let hr = s * 0.12;
+        p.circle_filled(c + Vec2::new(0.0, -s * 0.24), hr, fg);
+        p.line_segment([c + Vec2::new(0.0, -s * 0.11), c + Vec2::new(0.0, s * 0.10)], Stroke::new(sw * 1.4, fg));
+        p.line_segment([c + Vec2::new(-s * 0.21, -s * 0.03), c + Vec2::new(s * 0.21, -s * 0.07)], st);
+        p.line_segment([c + Vec2::new(0.0, s * 0.09), c + Vec2::new(-s * 0.16, s * 0.30)], st);
+        p.line_segment([c + Vec2::new(0.0, s * 0.09), c + Vec2::new(s * 0.17, s * 0.28)], st);
+    } else if h.contains("pawn") {
+        // Classic Chess Pawn silhouette (head + collar + flared body + pedestal)
+        p.circle_filled(c + Vec2::new(0.0, -s * 0.22), s * 0.125, fg);
+        p.line_segment([c + Vec2::new(-s * 0.13, -s * 0.07), c + Vec2::new(s * 0.13, -s * 0.07)], st);
+        let body = vec![
+            c + Vec2::new(-s * 0.08, -s * 0.05),
+            c + Vec2::new(s * 0.08, -s * 0.05),
+            c + Vec2::new(s * 0.18, s * 0.20),
+            c + Vec2::new(-s * 0.18, s * 0.20),
+        ];
+        p.add(egui::Shape::convex_polygon(body, fg, Stroke::NONE));
+        let base = Rect::from_min_max(c + Vec2::new(-s * 0.23, s * 0.20), c + Vec2::new(s * 0.23, s * 0.30));
+        p.rect_filled(base, Rounding::same(2.0), fg);
+    } else if h.contains("playercontroller") {
+        // Gamepad Controller (shell + D-pad + 2 action buttons)
+        let body = Rect::from_center_size(c, Vec2::new(s * 0.62, s * 0.36));
+        p.rect_stroke(body, Rounding::same(s * 0.14), st);
+        // D-pad left
+        let dp = c + Vec2::new(-s * 0.14, 0.0);
+        p.line_segment([dp + Vec2::new(-s * 0.07, 0.0), dp + Vec2::new(s * 0.07, 0.0)], st);
+        p.line_segment([dp + Vec2::new(0.0, -s * 0.07), dp + Vec2::new(0.0, s * 0.07)], st);
+        // Action buttons right
+        p.circle_filled(c + Vec2::new(s * 0.11, -s * 0.05), (s * 0.048).max(1.4), fg);
+        p.circle_filled(c + Vec2::new(s * 0.19, s * 0.04), (s * 0.048).max(1.4), accent);
+    } else if h.contains("aicontroller") || h.contains("behavior") {
+        // AI Neural Hub (central core + 4 connected satellite nodes)
+        let pts = [
+            c + Vec2::new(-s * 0.22, -s * 0.18),
+            c + Vec2::new(s * 0.22, -s * 0.18),
+            c + Vec2::new(-s * 0.22, s * 0.20),
+            c + Vec2::new(s * 0.22, s * 0.20),
+        ];
+        for pt in &pts {
+            p.line_segment([c, *pt], Stroke::new(sw * 0.8, soft));
+            p.circle_filled(*pt, (s * 0.065).max(1.6), fg);
+        }
+        p.circle_filled(c, (s * 0.11).max(2.2), accent);
+        p.circle_stroke(c, (s * 0.11).max(2.2), Stroke::new(sw * 0.9, fg));
+    } else if h.contains("gamemode") {
+        // GameMode Trophy / Crown
+        let cup = vec![
+            c + Vec2::new(-s * 0.22, -s * 0.22),
+            c + Vec2::new(s * 0.22, -s * 0.22),
+            c + Vec2::new(s * 0.14, s * 0.08),
+            c + Vec2::new(-s * 0.14, s * 0.08),
+        ];
+        p.add(egui::Shape::convex_polygon(cup, fg, Stroke::NONE));
+        p.line_segment([c + Vec2::new(0.0, s * 0.08), c + Vec2::new(0.0, s * 0.22)], Stroke::new(sw * 1.3, fg));
+        p.line_segment([c + Vec2::new(-s * 0.16, s * 0.24), c + Vec2::new(s * 0.16, s * 0.24)], Stroke::new(sw * 1.4, fg));
+    } else if h.contains("gameinstance") {
+        // Global Persistent Singleton Globe (circle + equator + meridian)
+        let r = s * 0.28;
+        p.circle_stroke(c, r, st);
+        p.line_segment([c + Vec2::new(-r, 0.0), c + Vec2::new(r, 0.0)], Stroke::new(sw * 0.85, soft));
+        p.line_segment([c + Vec2::new(0.0, -r), c + Vec2::new(0.0, r)], Stroke::new(sw * 0.85, soft));
+        p.circle_stroke(c, r * 0.52, Stroke::new(sw * 0.75, accent));
+    } else if h.contains("playerstart") {
+        // Start Flag / Beacon
+        p.line_segment([c + Vec2::new(-s * 0.14, -s * 0.26), c + Vec2::new(-s * 0.14, s * 0.26)], Stroke::new(sw * 1.2, fg));
+        let flag = vec![
+            c + Vec2::new(-s * 0.12, -s * 0.26),
+            c + Vec2::new(s * 0.24, -s * 0.14),
+            c + Vec2::new(-s * 0.12, -s * 0.02),
+        ];
+        p.add(egui::Shape::convex_polygon(flag, fg, Stroke::NONE));
+        p.line_segment([c + Vec2::new(-s * 0.24, s * 0.26), c + Vec2::new(s * 0.12, s * 0.26)], st);
+    } else if h.contains("component") {
+        // Modular Gear / Cog Component
+        let r = s * 0.18;
+        p.circle_stroke(c, r, Stroke::new(sw * 1.3, fg));
+        for i in 0..6 {
+            let a = (i as f32 / 6.0) * std::f32::consts::TAU;
+            let dir = Vec2::new(a.cos(), a.sin());
+            p.line_segment([c + dir * (r * 0.9), c + dir * (r * 1.55)], Stroke::new(sw * 1.3, fg));
+        }
+        p.circle_filled(c, s * 0.06, accent);
+    } else if h.contains("camera") {
+        // Cinema Camera (body + lens triangle)
+        let body = Rect::from_center_size(c + Vec2::new(-s * 0.08, 0.0), Vec2::new(s * 0.36, s * 0.26));
+        p.rect_filled(body, Rounding::same(2.0), fg);
+        let lens = vec![
+            c + Vec2::new(s * 0.10, 0.0),
+            c + Vec2::new(s * 0.28, -s * 0.14),
+            c + Vec2::new(s * 0.28, s * 0.14),
+        ];
+        p.add(egui::Shape::convex_polygon(lens, soft, Stroke::NONE));
+    } else if h.contains("light") {
+        // Sunburst / Light Bulb
+        p.circle_filled(c, s * 0.14, fg);
+        for i in 0..8 {
+            let a = (i as f32 / 8.0) * std::f32::consts::TAU;
+            let dir = Vec2::new(a.cos(), a.sin());
+            p.line_segment([c + dir * (s * 0.20), c + dir * (s * 0.30)], st);
+        }
+    } else if h.contains("trigger") || h.contains("volume") {
+        // Trigger Volume Wireframe Box + Center Diamond
+        let b = Rect::from_center_size(c, Vec2::splat(s * 0.52));
+        p.rect_stroke(b, Rounding::same(2.0), st);
+        let d = s * 0.12;
+        let dia = vec![c + Vec2::new(0.0, -d), c + Vec2::new(d, 0.0), c + Vec2::new(0.0, d), c + Vec2::new(-d, 0.0)];
+        p.add(egui::Shape::convex_polygon(dia, fg, Stroke::NONE));
+    } else if h.contains("interface") || h.contains("bpi") {
+        // Blueprint Interface (two interlocking rings)
+        p.circle_stroke(c + Vec2::new(-s * 0.10, 0.0), s * 0.16, st);
+        p.circle_stroke(c + Vec2::new(s * 0.10, 0.0), s * 0.16, Stroke::new(sw, accent));
+    } else if h.contains("function") || h.contains("bfl") {
+        // Function Library `f(x)` glyph
+        p.text(c, egui::Align2::CENTER_CENTER, "f(x)", egui::FontId::monospace((s * 0.36).clamp(8.5, 16.0)), fg);
+    } else if h.contains("struct") || h.contains("str") {
+        // Struct: 3 stacked data bars
+        for (i, col) in [( -0.16, fg ), ( 0.0, soft ), ( 0.16, accent )] {
+            let r = Rect::from_center_size(c + Vec2::new(0.0, s * i), Vec2::new(s * 0.48, s * 0.09));
+            p.rect_filled(r, Rounding::same(1.5), col);
+        }
+    } else if h.contains("enum") || h.contains("enm") {
+        // Enum: 3 bulleted rows
+        for i in [-0.16_f32, 0.0, 0.16] {
+            p.circle_filled(c + Vec2::new(-s * 0.18, s * i), (s * 0.045).max(1.3), fg);
+            p.line_segment([c + Vec2::new(-s * 0.08, s * i), c + Vec2::new(s * 0.22, s * i)], st);
+        }
+    } else if h.contains("widget") || h.contains("wbp") {
+        // Widget UI Frame with header bar & button
+        let f = Rect::from_center_size(c, Vec2::new(s * 0.56, s * 0.44));
+        p.rect_stroke(f, Rounding::same(2.5), st);
+        p.line_segment([Pos2::new(f.left(), f.top() + s * 0.12), Pos2::new(f.right(), f.top() + s * 0.12)], Stroke::new(sw * 0.9, soft));
+        let btn = Rect::from_center_size(c + Vec2::new(0.0, s * 0.08), Vec2::new(s * 0.26, s * 0.11));
+        p.rect_filled(btn, Rounding::same(2.0), fg);
+    } else if h.contains("object") {
+        // Base UObject Sphere with highlight glint
+        p.circle_stroke(c, s * 0.25, st);
+        p.circle_filled(c + Vec2::new(-s * 0.08, -s * 0.08), (s * 0.06).max(1.5), soft);
+    } else {
+        // Classic UE5 3D Isometric Cube (Actor / StaticMeshActor / Default Blueprint)
+        let r = s * 0.28;
+        let top = c + Vec2::new(0.0, -r);
+        let mid = c;
+        let bot = c + Vec2::new(0.0, r);
+        let ul = c + Vec2::new(-r * 0.88, -r * 0.46);
+        let ur = c + Vec2::new(r * 0.88, -r * 0.46);
+        let ll = c + Vec2::new(-r * 0.88, r * 0.46);
+        let lr = c + Vec2::new(r * 0.88, r * 0.46);
+        // Subtle lit top face
+        p.add(egui::Shape::convex_polygon(vec![top, ur, mid, ul], Color32::from_rgba_unmultiplied(255, 255, 255, 75), Stroke::NONE));
+        // Outer hexagon + inner Y-edges
+        for (a, b) in [(top, ur), (ur, lr), (lr, bot), (bot, ll), (ll, ul), (ul, top), (ul, mid), (ur, mid), (mid, bot)] {
+            p.line_segment([a, b], st);
+        }
+    }
 }
