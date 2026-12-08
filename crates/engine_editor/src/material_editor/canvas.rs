@@ -815,6 +815,12 @@ pub(super) fn draw_material_details_panel(
                     ui.small("Acoustic:");
                     ui.text_edit_singleline(&mut m.physical.acoustic_tag);
                 });
+                ui.separator();
+                ui.label("Structural Response (SI / gameplay approximation)");
+                ui.add(egui::Slider::new(&mut m.structural.yield_strength_mpa, 0.0..=800.0).text("Yield MPa"));
+                ui.add(egui::Slider::new(&mut m.structural.fracture_energy_j, 0.0..=10000.0).text("Fracture Energy J"));
+                ui.add(egui::Slider::new(&mut m.structural.brittleness, 0.0..=1.0).text("Brittleness"));
+                ui.add(egui::Slider::new(&mut m.structural.energy_absorption, 0.0..=1.0).text("Energy Absorption"));
             });
 
             egui::CollapsingHeader::new("Texture Maps").default_open(false).show(ui, |ui| {

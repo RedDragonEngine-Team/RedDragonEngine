@@ -40,6 +40,14 @@ e invia un MetaSound con gain/pitch scalati dalla velocita relativa. La
 verifica corrente copre collegamento a build e mappatura del mixer; una sessione
 PIE registrata e un controllo uditivo comparativo restano da fare.
 
+Il Material Editor espone yield MPa, energia di frattura, fragilità e assorbimento
+energetico in `StructuralMaterialProperties`; i documenti senza il nuovo campo
+continuano a caricarsi con valori di default. `PhysicalMaterial::from_core_material`
+trasferisce le impostazioni al profilo SI. Le collisioni Rapier pubblicano ora
+`physics.impact_report`, accumulano `ImpactDamage` e `LastImpactOutcome` sulle
+entità e inviano `physics.fracture` quando la classificazione è shatter. I due
+hook di report/frattura sono inoltrati anche ai Blueprint tramite Event On Hook.
+
 ## Verifica di questa tranche
 
 - Test mirati dei profili aggiunti e della sweep veicolo contro un muro:
@@ -47,6 +55,9 @@ PIE registrata e un controllo uditivo comparativo restano da fare.
 - Test `engine_physics::test_gravity_and_impact`: geometria/materiali, stima
   dell'impulso e flusso di forza verificati su una collisione reale.
 - Test dei preset core/SI e della massa rame da volume: superati.
+- Test di compatibilità dei materiali salvati e override dell'energia di
+  frattura, snervamento e assorbimento energetico nell'analisi: superati.
+- `physics.impact_report` e persistenza danno verificati su un contatto Rapier.
 - `cargo check -p engine_gameplay -p engine_editor`: superato.
 - Il test conferma densità relative e modelli meccanici; non pretende di
   validare deformazione o rottura runtime.
@@ -56,10 +67,11 @@ PIE registrata e un controllo uditivo comparativo restano da fare.
 - I profili sono preset del `MaterialLibrary`, ma non hanno ancora un pannello
   di calibrazione SI dedicato o preview di danno/frattura.
 - La corrispondenza tra `MaterialKind` e `PhysicalSurfaceType` ora copre i
-  preset core; i parametri strutturali SI (snervamento, energia di frattura,
-  fragilità) non sono ancora trasferiti automaticamente ai componenti runtime.
-- Le proprietà strutturali non sono tutte esposte come campi simulati; molti
-  effetti visivi e audio dipendono da profili discreti.
+  preset core; i campi strutturali authorabili guidano l'analisi d'impatto,
+  ma la soglia di snervamento non produce ancora deformazione geometrica e
+  `physics.fracture` notifica la rottura senza generare frammenti da solo.
+- Proprietà avanzate quali resistenza a trazione/taglio/flessione, umidità e
+  usura non sono ancora implementate come parametri runtime.
 - La matrice è estendibile con override via codice, ma non è ancora caricata da
   un catalogo di asset modificabile senza ricompilare.
 - L'analisi impatti e il danno veicolo non sono ancora connessi a tutte le

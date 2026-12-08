@@ -732,7 +732,50 @@ impl MaterialGraph {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StructuralMaterialProperties {
+    /// Approximate yield strength in MPa; used by deformation and damage models.
+    pub yield_strength_mpa: f32,
+    /// Impact energy in joules at which fracture behavior begins.
+    pub fracture_energy_j: f32,
+    /// 0 = ductile/elastic, 1 = brittle.
+    pub brittleness: f32,
+    /// Fraction of impact energy absorbed instead of returned to the other body.
+    pub energy_absorption: f32,
+}
+
+impl Default for StructuralMaterialProperties {
+    fn default() -> Self {
+        Self { yield_strength_mpa: 40.0, fracture_energy_j: 220.0, brittleness: 0.3, energy_absorption: 0.45 }
+    }
+}
+
+impl StructuralMaterialProperties {
+    fn preset(surface: PhysicalSurfaceType) -> Self {
+        let (yield_strength_mpa, fracture_energy_j, brittleness, energy_absorption) = match surface {
+            PhysicalSurfaceType::Metal => (250.0, 4500.0, 0.10, 0.25),
+            PhysicalSurfaceType::Iron => (210.0, 3200.0, 0.25, 0.30),
+            PhysicalSurfaceType::Copper => (70.0, 1300.0, 0.12, 0.32),
+            PhysicalSurfaceType::Wood => (50.0, 420.0, 0.40, 0.50),
+            PhysicalSurfaceType::Plastic => (40.0, 220.0, 0.30, 0.45),
+            PhysicalSurfaceType::SoftPlastic => (12.0, 180.0, 0.12, 0.68),
+            PhysicalSurfaceType::Paper => (4.0, 18.0, 0.35, 0.88),
+            PhysicalSurfaceType::Cardboard => (7.0, 45.0, 0.40, 0.82),
+            PhysicalSurfaceType::Dirt => (4.0, 120.0, 0.60, 0.82),
+            PhysicalSurfaceType::Fluid => (0.0, 0.0, 0.0, 0.98),
+            PhysicalSurfaceType::Rock => (45.0, 1400.0, 0.78, 0.50),
+            PhysicalSurfaceType::Glass => (33.0, 35.0, 0.98, 0.15),
+            PhysicalSurfaceType::Flesh => (18.0, 250.0, 0.10, 0.80),
+            PhysicalSurfaceType::Rubber => (15.0, 600.0, 0.05, 0.35),
+            PhysicalSurfaceType::Custom => (40.0, 220.0, 0.30, 0.45),
+        };
+        Self { yield_strength_mpa, fracture_energy_j, brittleness, energy_absorption }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "MaterialSerde")]
 pub struct Material {
     pub id: Uuid,
     pub name: String,
@@ -760,11 +803,75 @@ pub struct Material {
     pub emissive_texture: Option<String>,
     /// Physical & functional properties beyond visual PBR.
     pub physical: PhysicalSurfaceProperties,
+    /// Structural response profile used by SI impact and destruction systems.
+    #[serde(default)]
+    pub structural: StructuralMaterialProperties,
     /// Optional retro PS1 material override (e.g. nearest filtering / affine feel).
     pub retro_nearest_filter: bool,
     /// Interactive UE5 Material Expression Graph.
     #[serde(default)]
     pub graph: MaterialGraph,
+}
+
+#[derive(Deserialize)]
+struct MaterialSerde {
+    id: Uuid,
+    name: String,
+    base_color: [f32; 4],
+    metallic: f32,
+    roughness: f32,
+    emissive: [f32; 3],
+    emissive_strength: f32,
+    ambient_occlusion: f32,
+    opacity: f32,
+    double_sided: bool,
+    #[serde(default)]
+    blend_mode: MaterialBlendMode,
+    #[serde(default)]
+    shading_model: MaterialShadingModel,
+    #[serde(default)]
+    parent_material: Option<String>,
+    albedo_texture: Option<String>,
+    normal_texture: Option<String>,
+    metallic_roughness_texture: Option<String>,
+    emissive_texture: Option<String>,
+    physical: PhysicalSurfaceProperties,
+    #[serde(default)]
+    structural: Option<StructuralMaterialProperties>,
+    retro_nearest_filter: bool,
+    #[serde(default)]
+    graph: MaterialGraph,
+}
+
+impl From<MaterialSerde> for Material {
+    fn from(value: MaterialSerde) -> Self {
+        let structural = value
+            .structural
+            .unwrap_or_else(|| StructuralMaterialProperties::preset(value.physical.surface_type));
+        Self {
+            id: value.id,
+            name: value.name,
+            base_color: value.base_color,
+            metallic: value.metallic,
+            roughness: value.roughness,
+            emissive: value.emissive,
+            emissive_strength: value.emissive_strength,
+            ambient_occlusion: value.ambient_occlusion,
+            opacity: value.opacity,
+            double_sided: value.double_sided,
+            blend_mode: value.blend_mode,
+            shading_model: value.shading_model,
+            parent_material: value.parent_material,
+            albedo_texture: value.albedo_texture,
+            normal_texture: value.normal_texture,
+            metallic_roughness_texture: value.metallic_roughness_texture,
+            emissive_texture: value.emissive_texture,
+            physical: value.physical,
+            structural,
+            retro_nearest_filter: value.retro_nearest_filter,
+            graph: value.graph,
+        }
+    }
 }
 
 impl Material {
@@ -864,6 +971,7 @@ impl Material {
         roughness: f32,
         physical: PhysicalSurfaceProperties,
     ) -> Self {
+        let structural = StructuralMaterialProperties::preset(physical.surface_type);
         Self {
             id: Uuid::new_v4(),
             name,
@@ -887,6 +995,7 @@ impl Material {
             metallic_roughness_texture: None,
             emissive_texture: None,
             physical,
+            structural,
             retro_nearest_filter: false,
             graph: MaterialGraph::default(),
         }
@@ -999,6 +1108,17 @@ mod tests {
             assert_eq!(material.physical.surface_type, surface);
             assert_eq!(material.physical.density_kg_m3, density);
         }
+    }
+
+    #[test]
+    fn older_material_documents_load_with_structural_defaults() {
+        let material = Material::preset("legacy", PhysicalSurfaceType::Glass);
+        let expected_structural = material.structural.clone();
+        let mut serialized = serde_json::to_value(material).unwrap();
+        serialized.as_object_mut().unwrap().remove("structural");
+        let restored: Material = serde_json::from_value(serialized).unwrap();
+        assert_eq!(restored.structural, expected_structural);
+        assert_eq!(restored.structural.brittleness, 0.98);
     }
 
     #[test]

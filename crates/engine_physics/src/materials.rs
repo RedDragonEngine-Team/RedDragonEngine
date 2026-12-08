@@ -91,6 +91,41 @@ pub struct PhysicalMaterial {
 }
 
 impl PhysicalMaterial {
+    /// Resolve editor-authored visual/physical material data into the SI impact profile.
+    /// Core values remain authoritative where the editor exposes them; SI preset
+    /// properties provide structural values until a material overrides them.
+    pub fn from_core_material(material: &engine_core::material::Material) -> Self {
+        let kind = MaterialKind::from_surface_type(material.physical.surface_type)
+            .unwrap_or(MaterialKind::Plastic);
+        let mut profile = Self::preset(kind);
+        profile.name = material.name.clone();
+        if material.physical.density_kg_m3.is_finite() && material.physical.density_kg_m3 > 0.0 {
+            profile.density_kg_m3 = material.physical.density_kg_m3;
+        }
+        if material.physical.friction.is_finite() {
+            let friction = material.physical.friction.clamp(0.0, 2.0);
+            profile.static_friction = friction;
+            profile.dynamic_friction = friction;
+        }
+        if material.physical.restitution.is_finite() {
+            profile.restitution = material.physical.restitution.clamp(0.0, 1.0);
+        }
+        let structural = &material.structural;
+        if structural.yield_strength_mpa.is_finite() {
+            profile.yield_strength_mpa = structural.yield_strength_mpa.max(0.0);
+        }
+        if structural.fracture_energy_j.is_finite() {
+            profile.fracture_energy_j = structural.fracture_energy_j.max(0.0);
+        }
+        if structural.brittleness.is_finite() {
+            profile.brittleness = structural.brittleness.clamp(0.0, 1.0);
+        }
+        if structural.energy_absorption.is_finite() {
+            profile.energy_absorption = structural.energy_absorption.clamp(0.0, 1.0);
+        }
+        profile
+    }
+
     pub fn preset(kind: MaterialKind) -> Self {
         let mk = |name: &str, d, sf, df, r, rr, damp, ys, fe, brit, ea, fx| Self {
             kind,
@@ -337,5 +372,22 @@ mod tests {
             assert_eq!(core.physical.density_kg_m3, PhysicalMaterial::preset(kind).density_kg_m3);
             assert_eq!(core.physical.restitution, PhysicalMaterial::preset(kind).restitution);
         }
+    }
+
+    #[test]
+    fn editor_structural_overrides_reach_the_si_impact_profile() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let mut glass = Material::preset("custom_glass", PhysicalSurfaceType::Glass);
+        glass.physical.density_kg_m3 = 2440.0;
+        glass.structural.fracture_energy_j = 52.0;
+        glass.structural.brittleness = 0.91;
+        glass.structural.energy_absorption = 0.23;
+        let profile = PhysicalMaterial::from_core_material(&glass);
+        assert_eq!(profile.kind, MaterialKind::Glass);
+        assert_eq!(profile.density_kg_m3, 2440.0);
+        assert_eq!(profile.fracture_energy_j, 52.0);
+        assert_eq!(profile.brittleness, 0.91);
+        assert_eq!(profile.energy_absorption, 0.23);
     }
 }
