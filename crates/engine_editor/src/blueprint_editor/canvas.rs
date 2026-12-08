@@ -529,7 +529,22 @@ pub(super) fn draw_bp_canvas(
             );
         }
 
-        // UE5-style inline value pill at bottom of node (shows selected Level, Key, Actor, Delay, Var, etc.!)
+        // UE5-style inline value pill at bottom of node (shows selected Level, Key, Actor, Delay, Var, Color swatch, etc.!)
+        if let BlueprintNodeKind::SetTargetProperty { property_name, default_value, .. } = &kind {
+            if property_name.to_lowercase().contains("color") {
+                if let Some(arr) = default_value.as_array() {
+                    let r = (arr.first().and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.0, 1.0) * 255.0) as u8;
+                    let g = (arr.get(1).and_then(|v| v.as_f64()).unwrap_or(0.85).clamp(0.0, 1.0) * 255.0) as u8;
+                    let b = (arr.get(2).and_then(|v| v.as_f64()).unwrap_or(0.55).clamp(0.0, 1.0) * 255.0) as u8;
+                    let swatch = Rect::from_min_max(
+                        Pos2::new(nrect.right() - 44.0 * zoom, nrect.bottom() - 19.0 * zoom),
+                        Pos2::new(nrect.right() - 8.0 * zoom, nrect.bottom() - 6.0 * zoom),
+                    );
+                    painter.rect_filled(swatch, Rounding::same(3.0 * zoom), Color32::from_rgb(r, g, b));
+                    painter.rect_stroke(swatch, Rounding::same(3.0 * zoom), Stroke::new(1.0_f32, Color32::WHITE));
+                }
+            }
+        }
         if let Some(ref badge) = inline_badge {
             let pill_rect = Rect::from_min_max(
                 Pos2::new(nrect.left() + 7.0 * zoom, nrect.bottom() - 21.0 * zoom),
@@ -1006,12 +1021,18 @@ pub(super) fn draw_bp_canvas(
                                     let mut reflected_actions: Vec<(String, BlueprintNodeKind)> = Vec::new();
 
                                     let push_prop_pair = |target: &str, prop: &str, label: &str, ty: PinType, out: &mut Vec<(String, BlueprintNodeKind)>| {
+                                        let def_v = if prop.to_lowercase().contains("color") {
+                                            serde_json::json!([1.0, 0.85, 0.55])
+                                        } else {
+                                            engine_scripting::BlueprintVariable::default_value_for(ty)
+                                        };
                                         out.push((
                                             format!("Set {}", label),
                                             BlueprintNodeKind::SetTargetProperty {
                                                 target_name: target.to_string(),
                                                 property_name: prop.to_string(),
                                                 value_type: ty,
+                                                default_value: def_v,
                                             },
                                         ));
                                         out.push((

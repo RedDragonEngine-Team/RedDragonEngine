@@ -1074,12 +1074,108 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::SetShowMouseCursor { show } => {
             ui.checkbox(show, "Show Mouse Cursor");
         }
-        BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. }
-        | BlueprintNodeKind::SetTargetProperty { target_name, property_name, .. } => {
+        BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
             draw_ue5_picker(ui, "bp_pk_prop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
             ui.horizontal(|ui| {
                 ui.small("Property:");
                 ui.text_edit_singleline(property_name);
+            });
+        }
+        BlueprintNodeKind::SetTargetProperty { target_name, property_name, value_type, default_value } => {
+            draw_ue5_picker(ui, "bp_pk_sprop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
+            ui.horizontal(|ui| {
+                ui.small("Property:");
+                ui.text_edit_singleline(property_name);
+            });
+            ui.separator();
+            let prop_l = property_name.to_lowercase();
+            if prop_l.contains("color") || prop_l.contains("tint") || prop_l.contains("emissive") {
+                let mut rgb = default_value
+                    .as_array()
+                    .map(|a| [
+                        a.first().and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                        a.get(1).and_then(|v| v.as_f64()).unwrap_or(0.85) as f32,
+                        a.get(2).and_then(|v| v.as_f64()).unwrap_or(0.55) as f32,
+                    ])
+                    .unwrap_or([1.0, 0.85, 0.55]);
+                ui.horizontal(|ui| {
+                    ui.strong("🎨 Colore:");
+                    if ui.color_edit_button_rgb(&mut rgb).changed() {
+                        *default_value = serde_json::json!([rgb[0], rgb[1], rgb[2]]);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    let mut ch = false;
+                    ch |= ui.add(egui::DragValue::new(&mut rgb[0]).speed(0.01).range(0.0..=1.0).prefix("R:")).changed();
+                    ch |= ui.add(egui::DragValue::new(&mut rgb[1]).speed(0.01).range(0.0..=1.0).prefix("G:")).changed();
+                    ch |= ui.add(egui::DragValue::new(&mut rgb[2]).speed(0.01).range(0.0..=1.0).prefix("B:")).changed();
+                    if ch {
+                        *default_value = serde_json::json!([rgb[0], rgb[1], rgb[2]]);
+                    }
+                });
+            } else {
+                match *value_type {
+                    PinType::Bool => {
+                        let mut b = default_value.as_bool().unwrap_or(true);
+                        if ui.checkbox(&mut b, "New Value").changed() {
+                            *default_value = serde_json::json!(b);
+                        }
+                    }
+                    PinType::Float | PinType::Int => {
+                        let mut f = default_value.as_f64().unwrap_or(1.0) as f32;
+                        ui.horizontal(|ui| {
+                            ui.small("New Value:");
+                            if ui.add(egui::DragValue::new(&mut f).speed(0.1)).changed() {
+                                *default_value = serde_json::json!(f);
+                            }
+                        });
+                    }
+                    PinType::Vec3 | PinType::Rotator => {
+                        let mut v = default_value
+                            .as_array()
+                            .map(|a| [
+                                a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                                a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                            ])
+                            .unwrap_or([0.0; 3]);
+                        ui.horizontal(|ui| {
+                            let mut ch = false;
+                            ch |= ui.add(egui::DragValue::new(&mut v[0]).speed(0.1).prefix("X:")).changed();
+                            ch |= ui.add(egui::DragValue::new(&mut v[1]).speed(0.1).prefix("Y:")).changed();
+                            ch |= ui.add(egui::DragValue::new(&mut v[2]).speed(0.1).prefix("Z:")).changed();
+                            if ch {
+                                *default_value = serde_json::json!([v[0], v[1], v[2]]);
+                            }
+                        });
+                    }
+                    PinType::String => {
+                        let mut s = default_value.as_str().unwrap_or("").to_string();
+                        ui.horizontal(|ui| {
+                            ui.small("New Value:");
+                            if ui.text_edit_singleline(&mut s).changed() {
+                                *default_value = serde_json::json!(s);
+                            }
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        BlueprintNodeKind::SetVfxColor { instance_tag, rgba } => {
+            ui.horizontal(|ui| {
+                ui.small("VFX Tag:");
+                ui.text_edit_singleline(instance_tag);
+            });
+            ui.horizontal(|ui| {
+                ui.strong("🎨 Colore VFX:");
+                let mut rgb = [rgba[0], rgba[1], rgba[2]];
+                if ui.color_edit_button_rgb(&mut rgb).changed() {
+                    rgba[0] = rgb[0];
+                    rgba[1] = rgb[1];
+                    rgba[2] = rgb[2];
+                }
+                ui.add(egui::DragValue::new(&mut rgba[3]).speed(0.01).range(0.0..=1.0).prefix("A:"));
             });
         }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
