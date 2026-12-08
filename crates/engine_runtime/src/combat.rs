@@ -3,7 +3,6 @@
 use crate::StandaloneGame;
 use engine_animation::BoneTransform;
 use engine_core::material::{Material, PhysicalSurfaceType};
-use engine_core::mesh::MeshData;
 use engine_core::world::{Entity, LightComponent, Transform};
 use glam::{Mat4, Quat, Vec3};
 use std::collections::HashMap;
@@ -14,14 +13,14 @@ impl StandaloneGame {
         self.toast = Some((msg.into(), Instant::now()));
     }
 
-    /// Registers `MeshData::pistol()` and `pistol_metal` material, and ensures the `Remy_Pistol`
+    /// Registers the survival-horror pistol content mesh and `pistol_metal` material, and ensures the `Remy_Pistol`
     /// entity exists in the runtime World.
     pub(crate) fn ensure_pistol_entity(&self) {
         {
             let mut meshes = self.ctx.meshes.write();
             meshes
                 .entry("Remy_Pistol".into())
-                .or_insert_with(MeshData::pistol);
+                .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
         }
         {
             let mut mats = self.ctx.materials.write();
@@ -40,6 +39,7 @@ impl StandaloneGame {
                 .with_transform(Transform::from_xyz(0.0, 1.1, 0.0))
                 .with_mesh("Remy_Pistol", "pistol_metal")
                 .with_tag("RemyPart")
+                .with_tag("NoCollision")
                 .with_tag("Weapon");
             pistol.active = self.horror_pistol_equipped;
             w.spawn(pistol);
@@ -118,7 +118,7 @@ impl StandaloneGame {
             (pos, rot)
         };
 
-        let muzzle_pos = pistol_pos + pistol_rot * MeshData::PISTOL_MUZZLE_LOCAL;
+        let muzzle_pos = pistol_pos + pistol_rot * plugin_survival_horror::weapons::TACTICAL_PISTOL_MUZZLE_LOCAL;
         let muzzle_dir = (pistol_rot * Vec3::Z).normalize_or_zero();
         self.pistol_muzzle_pos = Some(muzzle_pos);
         self.pistol_muzzle_dir = Some(muzzle_dir);

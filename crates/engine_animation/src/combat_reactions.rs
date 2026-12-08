@@ -367,12 +367,16 @@ mod tests {
         });
         assert_eq!(inten2, HitIntensity::Knockdown);
         assert_eq!(hrc.phase, ReactionPhase::KnockdownFall);
+        assert!(hrc.blocks_movement());
         for _ in 0..45 { hrc.tick(0.02); }
         assert_eq!(hrc.phase, ReactionPhase::GroundedDown);
+        assert!(hrc.blocks_movement());
         for _ in 0..45 { hrc.tick(0.02); }
         assert_eq!(hrc.phase, ReactionPhase::GetUpSupine);
+        assert!(hrc.blocks_movement());
         for _ in 0..35 { hrc.tick(0.02); }
         assert_eq!(hrc.phase, ReactionPhase::None);
+        assert!(!hrc.blocks_movement());
 
         // Jump state machine phases
         let mut jsm = JumpPhaseMachine::default();

@@ -3,6 +3,7 @@
 //! plug cleanly into the core Engine via WordPress-style hooks without polluting `engine_core`.
 
 pub mod inventory;
+pub mod weapons;
 
 use engine_core::hooks::core_hooks;
 use engine_core::plugin::{EnginePlugin, PluginManifest};

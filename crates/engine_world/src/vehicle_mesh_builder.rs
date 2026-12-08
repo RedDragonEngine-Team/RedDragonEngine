@@ -35,6 +35,8 @@ pub enum SubPartShape {
     Box,
     Seat,
     HandrailFrame,
+    SteeringWheel,
+    WindowFrame,
 }
 
 fn append_mesh(
@@ -200,6 +202,70 @@ fn append_seat_mesh(
         true,
         lod_level,
     );
+}
+
+/// Z-facing tilted 3-spoke sport steering wheel so cockpit views look directly at the round
+/// wheel rim, brushed silver Y-spokes, and center hub (instead of X-revolved wheel profiles).
+fn append_steering_wheel_mesh(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    center: [f32; 3],
+    dimensions: [f32; 3],
+    rim_color: [f32; 4],
+    lod_level: u8,
+) {
+    let radius = (dimensions[0].max(dimensions[1]) * 0.48).max(0.08);
+    let tube_r = (radius * 0.12).clamp(0.012, 0.028);
+    let segs = if lod_level == 0 { 28 } else if lod_level == 1 { 20 } else { 12 };
+    let tilt = Quat::from_rotation_x(-0.32);
+    let c = Vec3::from_array(center);
+    let silver = [0.84, 0.87, 0.92, 1.0];
+    let hub_dark = [0.13, 0.14, 0.17, 1.0];
+    let badge_blue = [0.08, 0.72, 1.0, 1.0];
+
+    for i in 0..segs {
+        let a0 = std::f32::consts::TAU * i as f32 / segs as f32;
+        let a1 = std::f32::consts::TAU * (i + 1) as f32 / segs as f32;
+        let p0 = c + tilt * Vec3::new(a0.cos() * radius, a0.sin() * radius, 0.0);
+        let p1 = c + tilt * Vec3::new(a1.cos() * radius, a1.sin() * radius, 0.0);
+        append_tube_between(verts, indices, p0, p1, tube_r, 8, rim_color);
+    }
+    for spoke_end in [
+        Vec3::new(-radius * 0.92, -0.01, 0.0),
+        Vec3::new(radius * 0.92, -0.01, 0.0),
+        Vec3::new(0.0, -radius * 0.92, 0.0),
+    ] {
+        append_tube_between(
+            verts,
+            indices,
+            c + tilt * (spoke_end * 0.18),
+            c + tilt * spoke_end,
+            tube_r * 0.62,
+            6,
+            silver,
+        );
+    }
+    append_colored_box(verts, indices, center, [radius * 0.56, radius * 0.48, tube_r * 1.9], hub_dark, true, lod_level);
+    let badge_c = c + tilt * Vec3::new(0.0, 0.0, -tube_r * 1.05);
+    append_colored_box(verts, indices, badge_c.to_array(), [radius * 0.24, radius * 0.24, 0.008], badge_blue, false, lod_level);
+}
+
+/// Perimeter rubber/chrome window frame leaving the center 100% open & transparent
+/// so opaque vehicle materials never turn windshields into solid walls!
+fn append_window_frame_mesh(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    center: [f32; 3],
+    dimensions: [f32; 3],
+    lod_level: u8,
+) {
+    let [w, h, d] = dimensions.map(|v| v.max(0.012));
+    let border = 0.032_f32.min(w * 0.12).min(h * 0.12);
+    let seal = [0.10, 0.11, 0.14, 1.0];
+    append_colored_box(verts, indices, [center[0], center[1] + (h - border) * 0.5, center[2]], [w, border, d.max(0.024)], seal, false, lod_level);
+    append_colored_box(verts, indices, [center[0], center[1] - (h - border) * 0.5, center[2]], [w, border, d.max(0.024)], seal, false, lod_level);
+    append_colored_box(verts, indices, [center[0] - (w - border) * 0.5, center[1], center[2]], [border, h, d.max(0.024)], seal, false, lod_level);
+    append_colored_box(verts, indices, [center[0] + (w - border) * 0.5, center[1], center[2]], [border, h, d.max(0.024)], seal, false, lod_level);
 }
 
 /// Adds a lightweight alloy rim, hub and five spokes to a tire mesh. The wheel
@@ -425,6 +491,21 @@ pub fn synthesize_curved_assembly_mesh(
                     [0.0; 3],
                     part.dimensions,
                     part.color,
+                    lod_level,
+                ),
+                SubPartShape::SteeringWheel => append_steering_wheel_mesh(
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
+                    part.dimensions,
+                    part.color,
+                    lod_level,
+                ),
+                SubPartShape::WindowFrame => append_window_frame_mesh(
+                    &mut part_verts,
+                    &mut part_indices,
+                    [0.0; 3],
+                    part.dimensions,
                     lod_level,
                 ),
             }

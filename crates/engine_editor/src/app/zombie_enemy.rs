@@ -16,6 +16,7 @@ use engine_core::EngineContext;
 use engine_gameplay::enemy_ai::{
     CombatCoordinator, EnemyAIConfig, EnemyAIController, PerceptionStimulus, StimulusKind,
 };
+use engine_gameplay::advanced_combat::{CombatController, ComboGraphAsset, ComboInputKind};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
 use glam::{Quat, Vec3};
@@ -125,6 +126,7 @@ pub(crate) struct ZombieEnemyRig {
     pub attack_anim_timer: f32,
     pub death_anim_timer: f32,
     pub ai: EnemyAIController,
+    pub combat_ctrl: CombatController,
     pub loco: HorrorLocomotionController,
     pub hit_reaction: engine_animation::combat_reactions::HitReactionController,
     pub pending_stimuli: Vec<PerceptionStimulus>,
@@ -228,6 +230,9 @@ impl ZombieEnemyRig {
             // Re-bind child mesh keys to this instance's skinned meshes, or spawn them if
             // this entity was created from a lightweight data-driven project spec.
             let mut w = ctx.world.write();
+            if let Some(root) = w.get_mut(eid) {
+                root.tags.insert("CharacterRoot".into());
+            }
             let children: Vec<EntityId> = w
                 .entities
                 .values()
@@ -238,6 +243,7 @@ impl ZombieEnemyRig {
                 if let Some(root) = w.get_mut(eid) {
                     root.mesh = None;
                     root.material = None;
+                    root.tags.insert("CharacterRoot".into());
                     // Apply Mixamo rig scale (e.g. ~0.01 for cm->m) preserving any boss scale multiplier.
                     if root.transform.scale.y > 0.25 {
                         root.transform.scale *= cached.rig_scale;
@@ -248,7 +254,8 @@ impl ZombieEnemyRig {
                         .with_class("StaticMeshActor")
                         .with_mesh(mesh_key.clone(), mat_name.clone())
                         .with_tag("Enemy")
-                        .with_tag("ZombiePart");
+                        .with_tag("ZombiePart")
+                        .with_tag("CharacterVisual");
                     child.parent = Some(eid);
                     w.spawn(child);
                 }
@@ -257,6 +264,7 @@ impl ZombieEnemyRig {
                     if let Some(ch) = w.get_mut(cid) {
                         ch.mesh = Some(mkey.clone());
                         ch.material = Some(mname.clone());
+                        ch.tags.insert("CharacterVisual".into());
                     }
                 }
             }
@@ -272,6 +280,7 @@ impl ZombieEnemyRig {
                         scale: Vec3::splat(cached.rig_scale),
                     })
                     .with_tag("Enemy")
+                    .with_tag("CharacterRoot")
                     .with_tag("Zombie"),
             );
             for (mesh_key, _, mat_name) in &parts {
@@ -279,7 +288,8 @@ impl ZombieEnemyRig {
                     .with_class("StaticMeshActor")
                     .with_mesh(mesh_key.clone(), mat_name.clone())
                     .with_tag("Enemy")
-                    .with_tag("ZombiePart");
+                    .with_tag("ZombiePart")
+                    .with_tag("CharacterVisual");
                 child.parent = Some(rid);
                 w.spawn(child);
             }
@@ -300,6 +310,7 @@ impl ZombieEnemyRig {
             attack_anim_timer: 0.0,
             death_anim_timer: 0.0,
             ai: EnemyAIController::new(EnemyAIConfig::melee_zombie()),
+            combat_ctrl: CombatController::new(root_id.as_u128() as u64),
             loco: HorrorLocomotionController::new(LocomotionProfile::zombie_shambler(), spawn_pos, 0.0),
             hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
             pending_stimuli: Vec::new(),
@@ -316,6 +327,16 @@ impl ZombieEnemyRig {
         }
         rig.apply_pose_to_meshes(ctx, None, 0.0);
         Some(rig)
+    }
+
+    /// Requests a melee node from this NPC's shared combat controller using the caller's graph.
+    /// The caller remains responsible for advancing the controller and resolving active hitboxes.
+    pub(crate) fn request_melee_attack(
+        &mut self,
+        input: ComboInputKind,
+        graph: &ComboGraphAsset,
+    ) -> Option<String> {
+        request_npc_melee_attack(&mut self.combat_ctrl, self.alive, input, graph)
     }
 
     /// Writes this unique Enemy instance's custom HP, Damage & AI Config onto its `Entity.components`
@@ -567,6 +588,8 @@ impl ZombieEnemyRig {
         }
         self.attack_anim_timer = 0.0;
         self.death_anim_timer = 0.0;
+        self.combat_ctrl = CombatController::new(self.entity_id.as_u128() as u64);
+        self.hit_reaction = engine_animation::combat_reactions::HitReactionController::default();
         self.pending_stimuli.clear();
         self.ai = EnemyAIController::new(self.ai.config.clone());
         self.sm.current_state = "Idle".into();
@@ -621,6 +644,7 @@ impl ZombieEnemyRig {
             if dmg >= 22.0 {
                 // Heavy hit interrupts active enemy attack windup (§2.4)
                 self.attack_anim_timer = 0.0;
+                self.combat_ctrl.interrupt_attack();
             }
             let mut kb = hit_dir;
             kb.y = 0.0;
@@ -632,6 +656,7 @@ impl ZombieEnemyRig {
             if died {
                 self.alive = false;
                 self.attack_anim_timer = 0.0;
+                self.combat_ctrl.trigger_death();
                 e.tags.insert("Dead".into());
                 self.ai.on_death(self.entity_id, coordinator);
                 if self.sm.state_clips.contains_key("Death") {
@@ -657,6 +682,53 @@ impl ZombieEnemyRig {
             }
         }
         (self.hp, died)
+    }
+}
+
+fn request_npc_melee_attack(
+    controller: &mut CombatController,
+    alive: bool,
+    input: ComboInputKind,
+    graph: &ComboGraphAsset,
+) -> Option<String> {
+    if !alive {
+        return None;
+    }
+    controller.request_attack(input, graph)
+}
+
+#[cfg(test)]
+mod combat_controller_tests {
+    use super::*;
+
+    #[test]
+    fn npc_melee_attack_uses_shared_controller_and_respects_liveness() {
+        let graph = ComboGraphAsset::preset_unarmed_brawler();
+        let mut controller = CombatController::new(42);
+        let stamina_before = controller.stamina;
+
+        let node = request_npc_melee_attack(
+            &mut controller,
+            true,
+            ComboInputKind::LightAttack,
+            &graph,
+        );
+
+        assert_eq!(node.as_deref(), Some("unarmed_jab"));
+        assert_eq!(controller.active_node_id.as_deref(), Some("unarmed_jab"));
+        assert!(controller.stamina < stamina_before);
+
+        let active_node = controller.active_node_id.clone();
+        assert_eq!(
+            request_npc_melee_attack(
+                &mut controller,
+                false,
+                ComboInputKind::HeavyAttack,
+                &graph,
+            ),
+            None,
+        );
+        assert_eq!(controller.active_node_id, active_node);
     }
 }
 

@@ -663,9 +663,9 @@ pub fn build_explorer_guitar_mesh() -> MeshData {
         [-0.18, 0.14],  // left upper bevel
         [-0.12, 0.26],  // left shoulder
     ];
-    let half_t = 0.026_f32;
-    let body_col = [0.06, 0.06, 0.09, 1.0]; // glossy obsidian black finish
-    let edge_col = [0.16, 0.14, 0.22, 1.0]; // metallic dark steel bevel edge
+    let half_t = 0.028_f32;
+    let body_col = [0.26, 0.04, 0.10, 1.0]; // deep metallic crimson-obsidian heavy metal finish
+    let edge_col = [0.92, 0.14, 0.34, 1.0]; // high-contrast anime neon-crimson bevel trim
 
     // Triangulate front & back Explorer body faces with earcutr
     let mut flat = Vec::with_capacity(body_poly.len() * 2);
@@ -910,9 +910,6 @@ pub fn build_city_car_mesh() -> MeshData {
     let body = [1.0, 1.0, 1.0, 1.0];
     let trim = [0.11, 0.11, 0.14, 1.0];
     let cabin_dark = [0.16, 0.17, 0.21, 1.0];
-    let seat_col = [0.24, 0.22, 0.28, 1.0];
-    let dash_col = [0.14, 0.15, 0.19, 1.0];
-    let gauge_glow = [0.15, 0.88, 1.0, 1.0];
 
     // 1. Floorpan & lower rocker sills (open cabin above y = 0.34)
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.28, 0.0), Vec3::new(0.86, 0.08, 1.92), id, trim);
@@ -960,41 +957,13 @@ pub fn build_city_car_mesh() -> MeshData {
         // Exterior side mirrors
         push_colored_box(&mut v, &mut idx, Vec3::new(sx * 0.92, 0.88, 0.62), Vec3::new(0.09, 0.05, 0.06), id, body);
     }
-    // Top windshield header + rear-view mirror
+    // Top windshield header
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.38, 0.60), Vec3::new(0.72, 0.035, 0.04), id, trim);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.29, 0.56), Vec3::new(0.11, 0.032, 0.02), id, trim);
 
-    // 3. Full 3D Cockpit Interior (visible in 1st-person cockpit AND through open windows!)
-    // Dashboard & glowing instrument cluster
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.76, 0.68), Vec3::new(0.72, 0.16, 0.22), id, dash_col);
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.92, 0.64), Vec3::new(0.22, 0.06, 0.14), id, trim);
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.91, 0.56), Vec3::new(0.18, 0.035, 0.015), id, gauge_glow);
-    // Center infotainment screen & console + gear shifter
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.84, 0.56), Vec3::new(0.11, 0.07, 0.02), id, [0.12, 0.65, 0.95, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.48, 0.18), Vec3::new(0.13, 0.14, 0.54), id, cabin_dark);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.68, 0.26), Vec3::new(0.025, 0.09, 0.025), glam::Quat::from_rotation_x(-0.18), [0.75, 0.77, 0.82, 1.0]);
-    // Steering column + steering wheel at driver position (-0.36, 0.88, 0.42)
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.84, 0.52), Vec3::new(0.035, 0.035, 0.12), glam::Quat::from_rotation_x(-0.28), trim);
-    let wheel_c = Vec3::new(-0.36, 0.88, 0.41);
-    let wheel_r = 0.165_f32;
-    let wheel_tilt = glam::Quat::from_rotation_x(-0.32);
-    push_colored_box(&mut v, &mut idx, wheel_c, Vec3::new(0.05, 0.05, 0.025), wheel_tilt, trim);
-    for i in 0..8 {
-        let a = (i as f32 / 8.0) * std::f32::consts::TAU;
-        let off = wheel_tilt * Vec3::new(a.cos() * wheel_r, a.sin() * wheel_r, 0.0);
-        push_colored_box(&mut v, &mut idx, wheel_c + off, Vec3::new(0.022, 0.022, 0.022), wheel_tilt, [0.12, 0.12, 0.15, 1.0]);
-    }
-    // Driver & Passenger sculpted bucket seats (cushion + backrest + headrest)
-    for sx in [-0.36_f32, 0.36_f32] {
-        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.42, -0.02), Vec3::new(0.24, 0.08, 0.26), id, seat_col);
-        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.74, -0.24), Vec3::new(0.23, 0.28, 0.07), glam::Quat::from_rotation_x(-0.16), seat_col);
-        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 1.08, -0.30), Vec3::new(0.11, 0.09, 0.055), id, seat_col);
-    }
-    // Rear bench seat
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.44, -0.78), Vec3::new(0.66, 0.10, 0.24), id, seat_col);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.78, -0.98), Vec3::new(0.66, 0.28, 0.08), glam::Quat::from_rotation_x(-0.14), seat_col);
-
-    // 4. Glowing warm headlights, crimson taillights & license plate
+    // 3. Glowing warm headlights, crimson taillights & license plate
+    // (Note: the 3D Sport Cockpit Interior & Live-Rotating Steering Wheel are spawned as untinted
+    // child entities via `mesh_racing_cockpit` / `mesh_racing_steering_wheel` so body paint color
+    // `mat_car_red` / `mat_car_blue` / `mat_car_yellow` NEVER tints the interior dashboard or wheel!)
     push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.66, -1.91), Vec3::new(0.18, 0.09, 0.03), id, [0.95, 0.10, 0.14, 1.0]);
@@ -1003,6 +972,83 @@ pub fn build_city_car_mesh() -> MeshData {
 
     let mut m = MeshData::new("mesh_city_car", v, idx);
     m.material_name = "mat_car_red".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Procedural fallback 3D Sport Cockpit Interior (`mesh_racing_cockpit`) used when no custom `.glb`
+/// cockpit asset is present in `Content/Models/`.
+pub fn build_city_car_cockpit_fallback_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    let trim = [0.11, 0.11, 0.14, 1.0];
+    let cabin_dark = [0.16, 0.17, 0.21, 1.0];
+    let seat_col = [0.18, 0.19, 0.24, 1.0];
+    let dash_col = [0.12, 0.13, 0.17, 1.0];
+    let gauge_glow = [0.12, 0.86, 1.0, 1.0];
+    let sport_blue = [0.07, 0.46, 0.94, 1.0];
+    let ice_white = [0.88, 0.91, 0.96, 1.0];
+    let leather_tan = [0.58, 0.34, 0.18, 1.0];
+    let brushed_silver = [0.82, 0.85, 0.90, 1.0];
+    let amber_led = [1.0, 0.60, 0.14, 1.0];
+
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.30, 0.52), Vec3::new(0.11, 0.032, 0.02), id, trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.74, 0.66), Vec3::new(0.73, 0.15, 0.20), id, dash_col);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.90, 0.70), Vec3::new(0.72, 0.035, 0.18), id, sport_blue);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.77, 0.51), Vec3::new(0.70, 0.055, 0.06), id, ice_white);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.92, 0.62), Vec3::new(0.22, 0.085, 0.10), id, sport_blue);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.91, 0.57), Vec3::new(0.18, 0.068, 0.012), id, [0.04, 0.06, 0.12, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.44, 0.91, 0.556), Vec3::new(0.05, 0.042, 0.006), id, gauge_glow);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.28, 0.91, 0.556), Vec3::new(0.05, 0.042, 0.006), id, gauge_glow);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.10, 0.96, 0.58), Vec3::new(0.15, 0.085, 0.016), glam::Quat::from_rotation_y(-0.14), trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.10, 0.96, 0.566), Vec3::new(0.135, 0.070, 0.006), glam::Quat::from_rotation_y(-0.14), [0.10, 0.68, 0.98, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.06, 0.70, 0.45), Vec3::new(0.14, 0.038, 0.02), glam::Quat::from_rotation_x(-0.22), trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.06, 0.60, 0.42), Vec3::new(0.13, 0.040, 0.02), glam::Quat::from_rotation_x(-0.22), trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.06, 0.60, 0.40), Vec3::new(0.06, 0.014, 0.006), glam::Quat::from_rotation_x(-0.22), amber_led);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.48, 0.08), Vec3::new(0.14, 0.14, 0.48), id, ice_white);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.68, 0.25), Vec3::new(0.020, 0.10, 0.020), glam::Quat::from_rotation_x(-0.16), brushed_silver);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.76, 0.24), Vec3::new(0.032, 0.028, 0.038), id, leather_tan);
+    for px in [-0.46_f32, -0.36_f32, -0.26_f32] {
+        push_colored_box(&mut v, &mut idx, Vec3::new(px, 0.41, 0.65), Vec3::new(0.028, 0.056, 0.012), glam::Quat::from_rotation_x(-0.40), brushed_silver);
+    }
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.87, 0.49), Vec3::new(0.036, 0.036, 0.10), glam::Quat::from_rotation_x(-0.30), cabin_dark);
+    for sx in [-0.36_f32, 0.36_f32] {
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.42, -0.12), Vec3::new(0.23, 0.07, 0.25), id, seat_col);
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.74, -0.34), Vec3::new(0.22, 0.27, 0.065), glam::Quat::from_rotation_x(-0.18), seat_col);
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 1.07, -0.41), Vec3::new(0.11, 0.085, 0.05), id, ice_white);
+    }
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.45, -0.82), Vec3::new(0.64, 0.08, 0.24), id, seat_col);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.78, -1.02), Vec3::new(0.64, 0.26, 0.07), glam::Quat::from_rotation_x(-0.14), seat_col);
+
+    let mut m = MeshData::new("mesh_racing_cockpit", v, idx);
+    m.recalculate_normals();
+    m
+}
+
+/// Procedural fallback centered Z-facing Sport Steering Wheel (`mesh_racing_steering_wheel`).
+pub fn build_city_car_steering_wheel_fallback_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    let trim = [0.13, 0.14, 0.17, 1.0];
+    let sport_blue = [0.08, 0.68, 1.0, 1.0];
+    let leather_tan = [0.58, 0.34, 0.18, 1.0];
+    let brushed_silver = [0.84, 0.87, 0.92, 1.0];
+    let wheel_r = 0.175_f32;
+
+    push_colored_box(&mut v, &mut idx, Vec3::ZERO, Vec3::new(0.060, 0.054, 0.024), id, trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.0, -0.024), Vec3::new(0.026, 0.026, 0.006), id, sport_blue);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.09, 0.0, 0.0), Vec3::new(0.08, 0.018, 0.012), id, brushed_silver);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.09, 0.0, 0.0), Vec3::new(0.08, 0.018, 0.012), id, brushed_silver);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, -0.09, 0.0), Vec3::new(0.024, 0.085, 0.012), id, brushed_silver);
+    for i in 0..24 {
+        let a = (i as f32 / 24.0) * std::f32::consts::TAU;
+        let off = Vec3::new(a.cos() * wheel_r, a.sin() * wheel_r, 0.0);
+        push_colored_box(&mut v, &mut idx, off, Vec3::new(0.018, 0.028, 0.020), glam::Quat::from_rotation_z(a), leather_tan);
+    }
+
+    let mut m = MeshData::new("mesh_racing_steering_wheel", v, idx);
     m.recalculate_normals();
     m
 }
@@ -1420,19 +1466,28 @@ mod tests {
     #[test]
     fn test_city_car_mesh_has_open_cabin_and_interior() {
         let m = build_city_car_mesh();
+        let cockpit = build_city_car_cockpit_fallback_mesh();
+        let sw = build_city_car_steering_wheel_fallback_mesh();
         assert_eq!(m.name, "mesh_city_car");
-        assert!(m.vertices.len() > 350, "expected detailed open-cabin car mesh, got {} verts", m.vertices.len());
+        assert_eq!(cockpit.name, "mesh_racing_cockpit");
+        assert_eq!(sw.name, "mesh_racing_steering_wheel");
+        assert!(
+            m.vertices.len() + cockpit.vertices.len() + sw.vertices.len() > 350,
+            "expected detailed open-cabin car + cockpit + wheel assembly"
+        );
         assert_eq!(m.indices.len() % 3, 0);
-        // Verify glowing gauge vertices exist inside the driver cockpit around (-0.36, 0.91, 0.56)
-        let has_gauges = m.vertices.iter().any(|v| {
+        assert_eq!(cockpit.indices.len() % 3, 0);
+        assert_eq!(sw.indices.len() % 3, 0);
+        // Verify glowing gauge vertices exist inside the untinted driver cockpit around (-0.44..-0.28, 0.91, 0.56)
+        let has_gauges = cockpit.vertices.iter().any(|v| {
             v.position[0] < -0.15 && v.position[1] > 0.85 && v.position[1] < 0.98 && v.position[2] > 0.50 && v.color[2] > 0.9
         });
-        assert!(has_gauges, "city car interior should include glowing dashboard gauges");
+        assert!(has_gauges, "city car cockpit should include glowing dashboard gauges");
         // Verify driver seat vertices exist around x = -0.36, y = 0.42
-        let has_driver_seat = m.vertices.iter().any(|v| {
-            (v.position[0] + 0.36).abs() < 0.30 && v.position[1] > 0.34 && v.position[1] < 0.52 && v.position[2].abs() < 0.35
+        let has_driver_seat = cockpit.vertices.iter().any(|v| {
+            (v.position[0] + 0.36).abs() < 0.30 && v.position[1] > 0.34 && v.position[1] < 0.52 && v.position[2].abs() < 0.40
         });
-        assert!(has_driver_seat, "city car interior should include sculpted driver seat");
+        assert!(has_driver_seat, "city car cockpit should include sculpted driver seat");
         assert!(m.vertices.iter().all(|v| v.position[1] >= 0.19), "rolling wheels belong to articulated children, not the fixed chassis mesh");
         let wheels = build_city_car_wheel_mesh();
         assert_eq!(wheels.name, "mesh_city_car_wheel");

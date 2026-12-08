@@ -132,11 +132,60 @@ pub fn vehicle_local_bounds(prefab: &HighFidelityVehiclePrefab) -> Option<(glam:
     found.then_some((min, max))
 }
 
+fn part_display_color(category: VehiclePartCategory, body_color: [f32; 4]) -> [f32; 4] {
+    match category {
+        VehiclePartCategory::WheelTire | VehiclePartCategory::Wiper => [0.11, 0.11, 0.13, 1.0],
+        VehiclePartCategory::BrakeDisc
+        | VehiclePartCategory::EngineBlock
+        | VehiclePartCategory::ChainDrive
+        | VehiclePartCategory::GearShifter
+        | VehiclePartCategory::Pedal
+        | VehiclePartCategory::Handrail
+        | VehiclePartCategory::Handlebar => [0.82, 0.85, 0.90, 1.0],
+        VehiclePartCategory::WindowGlass => [0.10, 0.11, 0.14, 1.0],
+        VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => [0.98, 0.95, 0.80, 1.0],
+        VehiclePartCategory::Taillight => [0.95, 0.12, 0.15, 1.0],
+        VehiclePartCategory::SteeringWheel => [0.58, 0.34, 0.17, 1.0],
+        VehiclePartCategory::Dashboard => [0.07, 0.44, 0.92, 1.0],
+        VehiclePartCategory::InstrumentCluster => [0.10, 0.84, 1.00, 1.0],
+        VehiclePartCategory::InfotainmentDisplay => [0.08, 0.56, 0.96, 1.0],
+        VehiclePartCategory::Seat => [0.16, 0.17, 0.22, 1.0],
+        VehiclePartCategory::Mirror => [0.22, 0.25, 0.30, 1.0],
+        _ => body_color,
+    }
+}
+
+fn part_shape_for_category(category: VehiclePartCategory) -> SubPartShape {
+    match category {
+        VehiclePartCategory::Seat => SubPartShape::Seat,
+        VehiclePartCategory::Handrail => SubPartShape::HandrailFrame,
+        VehiclePartCategory::SteeringWheel => SubPartShape::SteeringWheel,
+        VehiclePartCategory::WindowGlass => SubPartShape::WindowFrame,
+        _ => SubPartShape::Box,
+    }
+}
+
+/// Builds the static coachwork/exterior mesh for a runtime vehicle actor when a dedicated
+/// high-poly 3D cockpit & animated steering wheel child assembly is attached!
+pub fn build_prefab_exterior_shell_mesh(prefab: &HighFidelityVehiclePrefab) -> MeshData {
+    build_prefab_mesh_with_options(prefab, 0, false, true, true)
+}
+
 fn build_prefab_mesh_filtered(
     prefab: &HighFidelityVehiclePrefab,
     lod: u8,
     xray_hide_coachwork: bool,
     exclude_articulated: bool,
+) -> MeshData {
+    build_prefab_mesh_with_options(prefab, lod, xray_hide_coachwork, exclude_articulated, false)
+}
+
+fn build_prefab_mesh_with_options(
+    prefab: &HighFidelityVehiclePrefab,
+    lod: u8,
+    xray_hide_coachwork: bool,
+    exclude_articulated: bool,
+    exclude_cockpit_parts: bool,
 ) -> MeshData {
     let stations: Vec<LoftStation> = prefab
         .coachwork_profile
@@ -155,32 +204,29 @@ fn build_prefab_mesh_filtered(
     let mut subparts: Vec<SubPartMeshDesc> = visible
         .into_iter()
         .filter(|part| !exclude_articulated || part.articulation.is_none())
+        .filter(|part| {
+            !exclude_cockpit_parts
+                || !matches!(
+                    part.category,
+                    VehiclePartCategory::Dashboard
+                        | VehiclePartCategory::SteeringWheel
+                        | VehiclePartCategory::InstrumentCluster
+                        | VehiclePartCategory::InfotainmentDisplay
+                        | VehiclePartCategory::GearShifter
+                        | VehiclePartCategory::Pedal
+                        | VehiclePartCategory::Seat
+                )
+        })
         .map(|p| {
-            let color = match p.category {
-                VehiclePartCategory::WheelTire => [0.11, 0.11, 0.12, 1.0],
-                VehiclePartCategory::BrakeDisc | VehiclePartCategory::EngineBlock | VehiclePartCategory::ChainDrive => [0.68, 0.70, 0.73, 1.0],
-                VehiclePartCategory::WindowGlass => [
-                    prefab.glass.tint_rgb[0],
-                    prefab.glass.tint_rgb[1],
-                    prefab.glass.tint_rgb[2],
-                    0.42,
-                ],
-                VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => [0.98, 0.95, 0.80, 1.0],
-                VehiclePartCategory::Seat | VehiclePartCategory::Dashboard | VehiclePartCategory::SteeringWheel => [0.18, 0.17, 0.19, 1.0],
-                _ => pbr.base_color,
-            };
+            let color = part_display_color(p.category, pbr.base_color);
             SubPartMeshDesc {
                 local_offset: p.local_offset,
                 dimensions: p.dimensions,
                 color,
                 bevel: !matches!(p.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
                 is_wheel: p.category == VehiclePartCategory::WheelTire,
-                is_ring: matches!(p.category, VehiclePartCategory::SteeringWheel | VehiclePartCategory::BrakeDisc),
-                shape: match p.category {
-                    VehiclePartCategory::Seat => SubPartShape::Seat,
-                    VehiclePartCategory::Handrail => SubPartShape::HandrailFrame,
-                    _ => SubPartShape::Box,
-                },
+                is_ring: p.category == VehiclePartCategory::BrakeDisc,
+                shape: part_shape_for_category(p.category),
                 articulation: p.articulation.as_ref().map(|art| SubPartArticulation {
                     axis: art.axis,
                     pivot: articulation_pivot(p),
@@ -223,26 +269,15 @@ pub fn build_articulated_vehicle_part_mesh(
     part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode,
 ) -> MeshData {
     let pbr = prefab.paint.evaluate_pbr(0.8);
-    let color = match part.category {
-        VehiclePartCategory::WheelTire => [0.11, 0.11, 0.12, 1.0],
-        VehiclePartCategory::BrakeDisc | VehiclePartCategory::EngineBlock | VehiclePartCategory::ChainDrive => [0.68, 0.70, 0.73, 1.0],
-        VehiclePartCategory::WindowGlass => [prefab.glass.tint_rgb[0], prefab.glass.tint_rgb[1], prefab.glass.tint_rgb[2], 0.42],
-        VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => [0.98, 0.95, 0.80, 1.0],
-        VehiclePartCategory::Seat | VehiclePartCategory::Dashboard | VehiclePartCategory::SteeringWheel => [0.18, 0.17, 0.19, 1.0],
-        _ => pbr.base_color,
-    };
+    let color = part_display_color(part.category, pbr.base_color);
     let desc = SubPartMeshDesc {
         local_offset: [0.0; 3],
         dimensions: part.dimensions,
         color,
         bevel: !matches!(part.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
         is_wheel: part.category == VehiclePartCategory::WheelTire,
-        is_ring: matches!(part.category, VehiclePartCategory::SteeringWheel | VehiclePartCategory::BrakeDisc),
-        shape: match part.category {
-            VehiclePartCategory::Seat => SubPartShape::Seat,
-            VehiclePartCategory::Handrail => SubPartShape::HandrailFrame,
-            _ => SubPartShape::Box,
-        },
+        is_ring: part.category == VehiclePartCategory::BrakeDisc,
+        shape: part_shape_for_category(part.category),
         articulation: None,
     };
     synthesize_curved_assembly_mesh(

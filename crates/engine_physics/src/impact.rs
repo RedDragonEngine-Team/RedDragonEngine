@@ -460,4 +460,48 @@ mod tests {
         assert_eq!(default_report.outcome_a, ImpactOutcome::Rebound);
         assert_eq!(softened_report.outcome_a, ImpactOutcome::PlasticDent);
     }
+
+    #[test]
+    fn vehicle_and_material_interaction_matrix_differentiate_impacts() {
+        let matrix = MaterialInteractionMatrix::default();
+        let dry = matrix.resolve(MaterialKind::Rubber, MaterialKind::Asphalt);
+        let wet = matrix.resolve(MaterialKind::Rubber, MaterialKind::AsphaltWet);
+        assert!(dry.dynamic_friction > wet.dynamic_friction, "wet asphalt must reduce rubber grip");
+
+        // High-speed Metal vs Glass -> Glass shatters
+        let glass_hit = analyze_impact(&ImpactInput {
+            entity_a: None,
+            entity_b: None,
+            mass_a_kg: 1200.0,
+            mass_b_kg: 8.0,
+            vel_a: Vec3::new(0.0, 0.0, 14.0),
+            vel_b: Vec3::ZERO,
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::NEG_Z,
+            material_a: MaterialKind::Steel,
+            material_b: MaterialKind::Glass,
+            existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
+        });
+        assert_eq!(glass_hit.outcome_b, ImpactOutcome::FractureShatter);
+        assert!(glass_hit.kinetic_energy_j > 500.0);
+
+        // Vehicle (1300kg Steel, 12m/s) vs Concrete wall -> significant kinetic energy & vehicle damage
+        let wall_hit = analyze_impact(&ImpactInput {
+            entity_a: None,
+            entity_b: None,
+            mass_a_kg: 1300.0,
+            mass_b_kg: 0.0,
+            vel_a: Vec3::new(0.0, 0.0, 12.0),
+            vel_b: Vec3::ZERO,
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::NEG_Z,
+            material_a: MaterialKind::Steel,
+            material_b: MaterialKind::Concrete,
+            existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
+        });
+        assert!(wall_hit.kinetic_energy_j > 50_000.0);
+        assert!(wall_hit.normal_impulse_n_s > 10_000.0);
+    }
 }

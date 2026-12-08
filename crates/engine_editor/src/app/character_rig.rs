@@ -236,13 +236,15 @@ impl EditorApp {
                     rotation: Quat::IDENTITY,
                     scale: Vec3::splat(rig_scale),
                 })
-                .with_tag("Player"),
+                .with_tag("Player")
+                .with_tag("CharacterRoot"),
         );
         for (mesh_key, _, mat_name) in parts {
             let mut child = Entity::new(mesh_key.clone())
                 .with_class("StaticMeshActor")
                 .with_mesh(mesh_key.clone(), mat_name.clone())
-                .with_tag("RemyPart");
+                .with_tag("RemyPart")
+                .with_tag("CharacterVisual");
             child.parent = Some(root_id);
             w.spawn(child);
         }
@@ -570,14 +572,14 @@ impl EditorApp {
         }
     }
 
-    /// Registers the procedural 3D tactical pistol mesh (`MeshData::pistol()`) and gunmetal PBR material,
+    /// Registers the Survival Horror kit's procedural tactical pistol and gunmetal PBR material,
     /// and spawns the `Remy_Pistol` entity attached to `Remy_Player`'s RightHand socket.
     pub(crate) fn ensure_player_pistol_attached(&self) {
         {
             let mut meshes = self.ctx.meshes.write();
             meshes
                 .entry("Remy_Pistol".into())
-                .or_insert_with(engine_core::mesh::MeshData::pistol);
+                .or_insert_with(plugin_survival_horror::weapons::procedural_tactical_pistol_mesh);
         }
         {
             let mut mats = self.ctx.materials.write();
@@ -607,6 +609,7 @@ impl EditorApp {
                 })
                 .with_mesh("Remy_Pistol", "pistol_metal")
                 .with_tag("RemyPart")
+                .with_tag("NoCollision")
                 .with_tag("Weapon");
             pistol.active = player_active && self.horror_pistol_equipped;
             w.spawn(pistol);

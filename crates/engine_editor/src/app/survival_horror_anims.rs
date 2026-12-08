@@ -158,6 +158,325 @@ pub fn install_locomotion_jump_and_fall_clips(
             notifies: Vec::new(),
         },
     );
+
+    install_combat_melee_clips(skel, clips);
+}
+
+/// Synthesizes upright, snappy, Remy-bind-pose-exact glTF-space unarmed & weapon combat clips
+/// (`PunchLeft`, `PunchRight`, `KickRight`, `UppercutRight`, `GuitarSlashRight`, `MeleeHorizontal`,
+/// `GuitarBackhand`, `GuitarOverheadSlam`, `GuitarPlaying`, `DeathBackward`) so combat NEVER relies
+/// on unaligned raw FBX Hips tracks that tip the character onto the ground!
+pub fn install_combat_melee_clips(
+    skel: &Skeleton,
+    clips: &mut HashMap<String, AnimationClip>,
+) {
+    let idle_clip = clips
+        .get("Idle")
+        .or_else(|| clips.iter().find(|(k, _)| k.to_lowercase().contains("idle") && !k.to_lowercase().contains("pistol")).map(|(_, v)| v))
+        .cloned();
+    let Some(idle) = idle_clip else { return };
+    let aim_clip = clips.get("PistolIdle").cloned().unwrap_or_else(|| idle.clone());
+    let shoot_clip = clips.get("Shooting").cloned().unwrap_or_else(|| aim_clip.clone());
+    let bone_lowers: Vec<String> = skel.bones.iter().map(|b| b.name.to_lowercase()).collect();
+
+    // Smooth strike envelope: quick explosive windup -> peak extension at `peak_u` -> clean recovery
+    let strike_env = |u: f32, peak_u: f32| -> f32 {
+        if u <= peak_u {
+            (u / peak_u.max(0.05) * std::f32::consts::FRAC_PI_2).sin()
+        } else {
+            ((1.0 - u) / (1.0 - peak_u).max(0.05) * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+        }
+    };
+
+    // 1. `PunchLeft` (0.34s): Snappy Left Jab + Right Guard
+    {
+        let dur = 0.34_f32;
+        let steps = 16usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
+            let guard_p = sample_or_bind(Some(&aim_clip), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let w = strike_env(u, 0.35);
+                let mut pose = base_p;
+                if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(-0.28 * w) * Quat::from_rotation_x(0.08 * w)).normalize();
+                } else if nl.contains("leftshoulder") || nl.contains("leftarm") || nl.contains("leftforearm") || nl.contains("lefthand") {
+                    pose = base_p.lerp(shoot_p, (0.20 + 0.80 * w).clamp(0.0, 1.0));
+                    if nl.contains("leftarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.22 * w)).normalize();
+                    }
+                } else if nl.contains("rightarm") || nl.contains("rightforearm") {
+                    pose = base_p.lerp(guard_p, 0.55 * w);
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("PunchLeft".into(), AnimationClip { name: "PunchLeft".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
+
+    // 2. `PunchRight` (0.40s): Power Right Cross with Hip & Torso Twist
+    {
+        let dur = 0.40_f32;
+        let steps = 18usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
+            let guard_p = sample_or_bind(Some(&aim_clip), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let w = strike_env(u, 0.38);
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.18 * w)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.34 * w) * Quat::from_rotation_x(0.12 * w)).normalize();
+                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
+                    pose = base_p.lerp(shoot_p, (0.18 + 0.82 * w).clamp(0.0, 1.0));
+                    if nl.contains("rightarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.26 * w)).normalize();
+                    }
+                } else if nl.contains("leftarm") || nl.contains("leftforearm") {
+                    pose = base_p.lerp(guard_p, 0.55 * w);
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("PunchRight".into(), AnimationClip { name: "PunchRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
+
+    // 3. `KickRight` (0.48s): Athletic Roundhouse Kick (Planted Left Leg, High Whipping Right Kick)
+    {
+        let dur = 0.48_f32;
+        let steps = 20usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let guard_p = sample_or_bind(Some(&aim_clip), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let w = strike_env(u, 0.42);
+                let chamber = if u < 0.28 { (u / 0.28 * std::f32::consts::PI).sin() } else { 0.0 };
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.46 * w)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.18 * w) * Quat::from_rotation_y(0.22 * w)).normalize();
+                } else if nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-1.32 * w) * Quat::from_rotation_z(-0.36 * w)).normalize();
+                } else if nl.contains("rightleg") {
+                    let knee = chamber * 1.10 + (1.0 - w) * 0.12;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(knee * w.max(chamber))).normalize();
+                } else if nl.contains("leftarm") || nl.contains("rightarm") || nl.contains("leftforearm") || nl.contains("rightforearm") {
+                    pose = base_p.lerp(guard_p, 0.65 * w);
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("KickRight".into(), AnimationClip { name: "KickRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
+
+    // 4. `UppercutRight` (0.56s): Crouch Dip -> Explosive Rising Metal Uppercut
+    {
+        let dur = 0.56_f32;
+        let steps = 20usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let dip = if u < 0.25 { (u / 0.25 * std::f32::consts::PI).sin() } else { 0.0 };
+                let rise = strike_env((u - 0.14).max(0.0) / 0.86, 0.36);
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.translation.y += rise * 0.08 - dip * 0.09;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.28 * rise)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(dip * 0.18 - rise * 0.14) * Quat::from_rotation_y(0.36 * rise)).normalize();
+                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") {
+                    pose = base_p.lerp(shoot_p, rise.clamp(0.0, 1.0));
+                    if nl.contains("rightarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.55 * rise)).normalize();
+                    } else if nl.contains("rightforearm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.45 * rise)).normalize();
+                    }
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("UppercutRight".into(), AnimationClip { name: "UppercutRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
+
+    // Helper for sweeping weapon attacks (`dir = +1.0` Forehand Right-to-Left, `dir = -1.0` Backhand Left-to-Right)
+    let build_weapon_sweep = |name: &str, dur: f32, dir: f32| -> AnimationClip {
+        let steps = 20usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                // Wind up (-0.55*dir) -> whip across (+0.85*dir) -> settle back (0.0)
+                let sweep = if u < 0.22 {
+                    -(u / 0.22) * 0.52 * dir
+                } else if u < 0.58 {
+                    let k = (u - 0.22) / 0.36;
+                    (-0.52 + k * 1.40) * dir
+                } else {
+                    let k = 1.0 - (u - 0.58) / 0.42;
+                    0.88 * k * dir
+                };
+                let arm_up = strike_env(u, 0.42);
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.30)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.48) * Quat::from_rotation_x(0.10 * arm_up)).normalize();
+                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
+                    pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_up).clamp(0.0, 1.0));
+                    if nl.contains("rightarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.45) * Quat::from_rotation_x(-0.18 * arm_up)).normalize();
+                    }
+                } else if nl.contains("leftarm") || nl.contains("leftforearm") {
+                    pose = base_p.lerp(shoot_p, 0.45 * arm_up);
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        AnimationClip { name: name.into(), duration: dur, looping: false, tracks, notifies: Vec::new() }
+    };
+
+    let slash_r = build_weapon_sweep("GuitarSlashRight", 0.44, 1.0);
+    let mut melee_horiz = slash_r.clone();
+    melee_horiz.name = "MeleeHorizontal".into();
+    clips.insert("GuitarSlashRight".into(), slash_r);
+    clips.insert("MeleeHorizontal".into(), melee_horiz);
+    clips.insert("GuitarBackhand".into(), build_weapon_sweep("GuitarBackhand", 0.48, -1.0));
+
+    // 5. `GuitarOverheadSlam` (0.62s): High Two-Handed Overhead Raise -> Crushing Downward Power-Chord Smash!
+    {
+        let dur = 0.62_f32;
+        let steps = 22usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let arm_w = strike_env(u, 0.45);
+                // Pitch: negative leans/raises up during windup (u < 0.34), positive slams downward (0.34..0.68)
+                let pitch = if u < 0.34 {
+                    -(u / 0.34 * std::f32::consts::FRAC_PI_2).sin() * 0.65
+                } else if u < 0.65 {
+                    let k = (u - 0.34) / 0.31;
+                    -0.65 + k * 1.25
+                } else {
+                    (1.0 - (u - 0.65) / 0.35) * 0.60
+                };
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.translation.y -= pitch.max(0.0) * 0.10;
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch * 0.34)).normalize();
+                } else if nl.contains("rightarm") || nl.contains("leftarm") || nl.contains("rightforearm") || nl.contains("leftforearm") {
+                    pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_w).clamp(0.0, 1.0));
+                    if nl.contains("rightarm") || nl.contains("leftarm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch * 0.75)).normalize();
+                    }
+                } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-pitch.max(0.0) * 0.40)).normalize();
+                } else if nl.contains("leftleg") || nl.contains("rightleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch.max(0.0) * 0.65)).normalize();
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("GuitarOverheadSlam".into(), AnimationClip { name: "GuitarOverheadSlam".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
+
+    // 6. `GuitarPlaying` (1.0s looping): Upright Metal Riff Strumming + Headbanging for Skill Cinematics
+    {
+        let dur = 1.0_f32;
+        let steps = 20usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            let guard_p = sample_or_bind(Some(&aim_clip), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let strum = (u * std::f32::consts::TAU * 3.0).sin();
+                let headbang = (u * std::f32::consts::TAU * 2.0).sin();
+                let mut pose = base_p;
+                if nl.contains("head") || nl.contains("neck") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(headbang * 0.24)).normalize();
+                } else if nl.contains("spine") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.08 + headbang * 0.06)).normalize();
+                } else if nl.contains("leftarm") || nl.contains("leftforearm") {
+                    pose = base_p.lerp(guard_p, 0.72);
+                } else if nl.contains("rightarm") || nl.contains("rightforearm") {
+                    pose = base_p.lerp(guard_p, 0.58);
+                    if nl.contains("rightforearm") {
+                        pose.rotation = (pose.rotation * Quat::from_rotation_x(strum * 0.28)).normalize();
+                    }
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("GuitarPlaying".into(), AnimationClip { name: "GuitarPlaying".into(), duration: dur, looping: true, tracks, notifies: Vec::new() });
+    }
+
+    // 7. `DeathBackward` (1.05s): Clean glTF-aligned knockdown onto the ground
+    {
+        let dur = 1.05_f32;
+        let steps = 18usize;
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                let fall = (u * std::f32::consts::FRAC_PI_2).sin();
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    pose.translation.y -= fall * 0.82;
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-fall * 1.42)).normalize();
+                } else if nl.contains("leftarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(-fall * 0.55)).normalize();
+                } else if nl.contains("rightarm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_z(fall * 0.55)).normalize();
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert("DeathBackward".into(), AnimationClip { name: "DeathBackward".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+    }
 }
 
 /// Generates and inserts all Survival Horror REmake animation clips into `clips`:
