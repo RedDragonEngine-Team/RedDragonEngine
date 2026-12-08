@@ -6,6 +6,7 @@
 
 mod abp_editor;
 pub(crate) mod ai_agents_hub;
+mod anim_assets;
 mod bottom_drawer;
 mod content_context_menu;
 pub(crate) mod engine_settings_window;

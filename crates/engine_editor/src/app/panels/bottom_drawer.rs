@@ -1325,13 +1325,29 @@ impl EditorApp {
                                                                 continue;
                                                             }
                                                             let is_level = fname.ends_with(".scene.json");
+                                                            let is_abp = fname.ends_with(".abp.json");
+                                                            let is_montage = fname.ends_with(".montage.json");
+                                                            let is_bs = fname.ends_with(".blendspace.json");
+                                                            let is_anim = is_abp || is_montage || is_bs;
                                                             let display = if is_level {
                                                                 fname.trim_end_matches(".scene.json").to_string()
+                                                            } else if is_abp {
+                                                                fname.trim_end_matches(".abp.json").to_string()
+                                                            } else if is_montage {
+                                                                fname.trim_end_matches(".montage.json").to_string()
+                                                            } else if is_bs {
+                                                                fname.trim_end_matches(".blendspace.json").to_string()
                                                             } else {
                                                                 fname.trim_end_matches(".json").to_string()
                                                             };
                                                             let (sub, badge, col) = if is_level {
                                                                 ("Level Map", "MAP", theme::UE5_ASSET_MAP)
+                                                            } else if is_abp {
+                                                                ("Anim Blueprint", "ABP", Color32::from_rgb(232, 142, 42))
+                                                            } else if is_montage {
+                                                                ("Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
+                                                            } else if is_bs {
+                                                                ("Blend Space", "BS", Color32::from_rgb(198, 148, 52))
                                                             } else {
                                                                 ("Asset", "FILE", Color32::from_rgb(86, 168, 214))
                                                             };
@@ -1347,7 +1363,9 @@ impl EditorApp {
                                                             if resp.clicked() {
                                                                 self.selected_asset_name = Some(display.clone());
                                                             }
-                                                            if resp.double_clicked() && is_level {
+                                                            if resp.double_clicked() && is_anim {
+                                                                self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                            } else if resp.double_clicked() && is_level {
                                                                 if let Ok(loaded) = World::load_from_file(fpath) {
                                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                                                     *self.ctx.world.write() = loaded;
@@ -1357,6 +1375,10 @@ impl EditorApp {
                                                                 }
                                                             }
                                                             resp.context_menu(|ui| {
+                                                                if is_anim && ui.button("🦴 Open in Animation Editor").clicked() {
+                                                                    self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                                    ui.close_menu();
+                                                                }
                                                                 if is_level && ui.button("📂 Open Level").clicked() {
                                                                     if let Ok(loaded) = World::load_from_file(fpath) {
                                                                         self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
