@@ -761,11 +761,43 @@ impl VehicleAsset {
                 vec![
                     [-1.12, 0.52, 3.25],
                     [1.12, 0.52, 3.25],
+                    [-1.12, 0.52, -1.15],
+                    [1.12, 0.52, -1.15],
                     [-1.12, 0.52, -2.60],
                     [1.12, 0.52, -2.60],
                 ],
                 0.52,
                 0.31,
+            ),
+            VehicleKind::Van => {
+                let front_z = 1.35;
+                let rear_z = front_z - VehicleSpec::preset(kind).wheel_base;
+                (
+                    vec![
+                        [-0.88, 0.42, front_z],
+                        [0.88, 0.42, front_z],
+                        [-0.88, 0.42, -0.35],
+                        [0.88, 0.42, -0.35],
+                        [-0.88, 0.42, rear_z],
+                        [0.88, 0.42, rear_z],
+                    ],
+                    0.42,
+                    0.25,
+                )
+            }
+            VehicleKind::Tram => (
+                vec![
+                    [-1.18, 0.46, 3.0],
+                    [1.18, 0.46, 3.0],
+                    [-1.18, 0.46, 1.0],
+                    [1.18, 0.46, 1.0],
+                    [-1.18, 0.46, -1.0],
+                    [1.18, 0.46, -1.0],
+                    [-1.18, 0.46, -3.0],
+                    [1.18, 0.46, -3.0],
+                ],
+                0.46,
+                0.28,
             ),
             _ => {
                 let front_z = 1.35;
@@ -782,6 +814,10 @@ impl VehicleAsset {
                 )
             }
         };
+        let front_axle_z = wheel_positions
+            .iter()
+            .map(|position| position[2])
+            .fold(f32::NEG_INFINITY, f32::max);
         let wheels = wheel_positions
             .into_iter()
             .enumerate()
@@ -791,7 +827,7 @@ impl VehicleAsset {
                 width: wheel_width,
                 driven: i >= 2
                     || matches!(kind, VehicleKind::Motorcycle | VehicleKind::ElectricScooter),
-                steerable: pos[2] > 0.0,
+                steerable: (pos[2] - front_axle_z).abs() <= 0.02,
                 braked: true,
                 suspension_rest: if kind == VehicleKind::ElectricScooter {
                     0.06
@@ -1414,6 +1450,9 @@ mod tests {
         ];
         for kind in kinds {
             let vehicle = VehicleAsset::from_preset("wheelbase-check", kind);
+            if kind != VehicleKind::Boat {
+                assert_eq!(vehicle.wheels.len(), vehicle.spec.wheel_count(), "{kind:?}");
+            }
             let min_z = vehicle
                 .wheels
                 .iter()
@@ -1430,6 +1469,11 @@ mod tests {
                 (span - expected).abs() < 1e-4,
                 "{kind:?} wheel anchors span {span:.2} m but spec declares {expected:.2} m"
             );
+        }
+        for kind in [VehicleKind::Van, VehicleKind::UrbanBus, VehicleKind::Tram] {
+            let vehicle = VehicleAsset::from_preset("axle-check", kind);
+            let steerable = vehicle.wheels.iter().filter(|wheel| wheel.steerable).count();
+            assert_eq!(steerable, 2, "only the forward axle steers for {kind:?}");
         }
     }
 
