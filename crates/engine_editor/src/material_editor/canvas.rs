@@ -10,7 +10,7 @@ use egui::epaint::CubicBezierShape;
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 use engine_core::material::{
     MatNodeId as Uuid, MatNodeKind, MatPinType, Material, MaterialBlendMode, MaterialGraph,
-    MaterialShadingModel,
+    MaterialShadingModel, PhysicalSurfaceType,
 };
 
 pub(super) fn draw_material_graph_canvas(
@@ -805,6 +805,22 @@ pub(super) fn draw_material_details_panel(
             });
 
             egui::CollapsingHeader::new("Physical Surface (Beyond PBR)").default_open(true).show(ui, |ui| {
+                let mut selected_surface = m.physical.surface_type;
+                egui::ComboBox::from_label("Physical Surface Type")
+                    .selected_text(format!("{:?}", selected_surface))
+                    .show_ui(ui, |ui| {
+                        for surface in PhysicalSurfaceType::ALL {
+                            ui.selectable_value(&mut selected_surface, surface, format!("{:?}", surface));
+                        }
+                    });
+                if selected_surface != m.physical.surface_type {
+                    let preset = Material::preset(m.name.clone(), selected_surface);
+                    m.physical = preset.physical;
+                    m.structural = preset.structural;
+                    if selected_surface == PhysicalSurfaceType::Water {
+                        m.blend_mode = MaterialBlendMode::Translucent;
+                    }
+                }
                 ui.add(egui::Slider::new(&mut m.physical.wetness, 0.0..=1.0).text("Wetness"));
                 ui.add(egui::Slider::new(&mut m.physical.density_kg_m3, 50.0..=12000.0).text("Density kg/m3"));
                 ui.add(egui::Slider::new(&mut m.physical.friction, 0.05..=1.5).text("Friction"));

@@ -54,10 +54,11 @@ pub enum MaterialKind {
     SoftPlastic,
     Paper,
     Cardboard,
+    Flesh,
 }
 
 impl MaterialKind {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Steel, Self::Iron, Self::Aluminum, Self::Concrete, Self::ReinforcedConcrete,
         Self::Brick, Self::Stone, Self::Marble, Self::Tuff, Self::WoodLight, Self::WoodHard,
         Self::Glass, Self::TemperedGlass, Self::Ceramic, Self::Plastic, Self::Rubber,
@@ -65,7 +66,7 @@ impl MaterialKind {
         Self::Grass, Self::Mud, Self::Snow, Self::Ice, Self::Water, Self::StructuralSteel,
         Self::HighStrengthSteel, Self::LaminatedGlass, Self::CarbonFiber, Self::Fiberglass,
         Self::Polycarbonate, Self::Leather, Self::FoamPadding, Self::TireRubber, Self::Copper,
-        Self::SoftPlastic, Self::Paper, Self::Cardboard,
+        Self::SoftPlastic, Self::Paper, Self::Cardboard, Self::Flesh,
     ];
 }
 
@@ -107,7 +108,7 @@ impl PhysicalMaterial {
     /// Core values remain authoritative where the editor exposes them; SI preset
     /// properties provide structural values until a material overrides them.
     pub fn from_core_material(material: &engine_core::material::Material) -> Self {
-        let kind = MaterialKind::from_surface_type(material.physical.surface_type)
+        let kind = MaterialKind::from_core_material(material)
             .unwrap_or(MaterialKind::Plastic);
         let mut profile = Self::preset(kind);
         profile.name = material.name.clone();
@@ -115,7 +116,7 @@ impl PhysicalMaterial {
             profile.density_kg_m3 = material.physical.density_kg_m3;
         }
         if material.physical.friction.is_finite() {
-            let friction = material.physical.friction.clamp(0.0, 2.0);
+            let friction = material.effective_friction().clamp(0.0, 2.0);
             profile.static_friction = friction;
             profile.dynamic_friction = friction;
         }
@@ -196,11 +197,22 @@ impl PhysicalMaterial {
             MaterialKind::SoftPlastic => mk("Soft Plastic", 950.0, 0.48, 0.36, 0.48, 0.018, 0.12, 12.0, 180.0, 0.12, 0.68, SoftThud),
             MaterialKind::Paper => mk("Paper", 800.0, 0.55, 0.42, 0.05, 0.080, 0.24, 4.0, 18.0, 0.35, 0.88, SoftThud),
             MaterialKind::Cardboard => mk("Cardboard", 650.0, 0.58, 0.44, 0.08, 0.060, 0.20, 7.0, 45.0, 0.40, 0.82, WoodSplinters),
+            MaterialKind::Flesh => mk("Flesh", 1050.0, 0.65, 0.52, 0.10, 0.050, 0.22, 18.0, 250.0, 0.10, 0.80, SoftThud),
         }
     }
 }
 
 impl MaterialKind {
+    /// Resolves the core surface tag plus live wetness to the closest SI profile.
+    pub fn from_core_material(material: &engine_core::material::Material) -> Option<Self> {
+        let kind = Self::from_surface_type(material.physical.surface_type)?;
+        Some(match (kind, material.physical.wetness.clamp(0.0, 1.0)) {
+            (Self::Asphalt, wetness) if wetness >= 0.15 => Self::AsphaltWet,
+            (Self::Dirt, wetness) if wetness >= 0.45 => Self::Mud,
+            _ => kind,
+        })
+    }
+
     /// Maps editor/runtime core surface presets to the closest SI physics profile.
     /// Visual and gameplay-specific variants stay in engine_core; this mapping
     /// keeps density and impact analysis on one shared physical vocabulary.
@@ -215,12 +227,43 @@ impl MaterialKind {
             Surface::SoftPlastic => Self::SoftPlastic,
             Surface::Paper => Self::Paper,
             Surface::Cardboard => Self::Cardboard,
+            Surface::Aluminum => Self::Aluminum,
+            Surface::Concrete => Self::Concrete,
+            Surface::ReinforcedConcrete => Self::ReinforcedConcrete,
+            Surface::Brick => Self::Brick,
+            Surface::Stone => Self::Stone,
+            Surface::Marble => Self::Marble,
+            Surface::Tuff => Self::Tuff,
+            Surface::TemperedGlass => Self::TemperedGlass,
+            Surface::Ceramic => Self::Ceramic,
+            Surface::WoodLight => Self::WoodLight,
+            Surface::WoodHard => Self::WoodHard,
+            Surface::Sand => Self::Sand,
+            Surface::Gravel => Self::Gravel,
+            Surface::Asphalt => Self::Asphalt,
+            Surface::AsphaltWet => Self::AsphaltWet,
+            Surface::Grass => Self::Grass,
+            Surface::Mud => Self::Mud,
+            Surface::Snow => Self::Snow,
+            Surface::Ice => Self::Ice,
+            Surface::Water => Self::Water,
+            Surface::StructuralSteel => Self::StructuralSteel,
+            Surface::HighStrengthSteel => Self::HighStrengthSteel,
+            Surface::LaminatedGlass => Self::LaminatedGlass,
+            Surface::CarbonFiber => Self::CarbonFiber,
+            Surface::Fiberglass => Self::Fiberglass,
+            Surface::Polycarbonate => Self::Polycarbonate,
+            Surface::Leather => Self::Leather,
+            Surface::FoamPadding => Self::FoamPadding,
+            Surface::TireRubber => Self::TireRubber,
+            Surface::Fabric => Self::Fabric,
             Surface::Dirt => Self::Dirt,
             Surface::Fluid => Self::Water,
             Surface::Rock => Self::Stone,
             Surface::Glass => Self::Glass,
             Surface::Rubber => Self::TireRubber,
-            Surface::Flesh | Surface::Custom => return None,
+            Surface::Flesh => Self::Flesh,
+            Surface::Custom => return None,
         })
     }
 }
@@ -265,6 +308,14 @@ impl Default for MaterialInteractionMatrix {
         m.set_preset_override(MaterialKind::Rubber, MaterialKind::AsphaltWet, MaterialInteraction {
             static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
             rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
+        });
+        m.set_preset_override(MaterialKind::TireRubber, MaterialKind::AsphaltWet, MaterialInteraction {
+            static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
+            rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
+        });
+        m.set_preset_override(MaterialKind::TireRubber, MaterialKind::Asphalt, MaterialInteraction {
+            static_friction: 1.05, dynamic_friction: 0.90, restitution: 0.25,
+            rolling_resistance: 0.015, impact_absorption: 0.45, effect: ImpactEffectProfile::SoftThud,
         });
         m.set_preset_override(MaterialKind::Rubber, MaterialKind::Ice, MaterialInteraction {
             static_friction: 0.10, dynamic_friction: 0.06, restitution: 0.22,
@@ -502,6 +553,50 @@ mod tests {
             assert_eq!(core.physical.density_kg_m3, PhysicalMaterial::preset(kind).density_kg_m3);
             assert_eq!(core.physical.restitution, PhysicalMaterial::preset(kind).restitution);
         }
+    }
+
+    #[test]
+    fn every_assignable_editor_surface_maps_to_an_si_material_profile() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        for surface in PhysicalSurfaceType::ALL {
+            if surface == PhysicalSurfaceType::Custom {
+                continue;
+            }
+            let material = Material::preset(format!("surface_{surface:?}"), surface);
+            let expected = MaterialKind::from_surface_type(surface)
+                .unwrap_or_else(|| panic!("missing SI mapping for {surface:?}"));
+            let profile = PhysicalMaterial::from_core_material(&material);
+            assert_eq!(profile.kind, expected, "wrong SI kind for {surface:?}");
+            assert_eq!(profile.density_kg_m3, material.physical.density_kg_m3);
+            assert!(profile.static_friction.is_finite() && profile.dynamic_friction.is_finite());
+        }
+        assert_eq!(
+            MaterialKind::from_surface_type(PhysicalSurfaceType::AsphaltWet),
+            Some(MaterialKind::AsphaltWet)
+        );
+        assert_eq!(
+            MaterialKind::from_surface_type(PhysicalSurfaceType::TireRubber),
+            Some(MaterialKind::TireRubber)
+        );
+        let wet_tire_pair = MaterialInteractionMatrix::default()
+            .resolve(MaterialKind::TireRubber, MaterialKind::AsphaltWet);
+        assert_eq!(wet_tire_pair.dynamic_friction, 0.48);
+    }
+
+    #[test]
+    fn live_wetness_resolves_asphalt_and_dirt_to_wet_physics_profiles() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let mut asphalt = Material::preset("road", PhysicalSurfaceType::Asphalt);
+        assert_eq!(MaterialKind::from_core_material(&asphalt), Some(MaterialKind::Asphalt));
+        asphalt.physical.wetness = 0.5;
+        assert_eq!(MaterialKind::from_core_material(&asphalt), Some(MaterialKind::AsphaltWet));
+        let mut dirt = Material::preset("ground", PhysicalSurfaceType::Dirt);
+        dirt.physical.wetness = 0.6;
+        assert_eq!(MaterialKind::from_core_material(&dirt), Some(MaterialKind::Mud));
+        let wet_profile = PhysicalMaterial::from_core_material(&asphalt);
+        assert!(wet_profile.dynamic_friction < PhysicalMaterial::preset(MaterialKind::Asphalt).dynamic_friction);
     }
 
     #[test]

@@ -353,23 +353,7 @@ impl EditorApp {
             let mass_b = payload.get("mass_b_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
             let dynamic_surface = if mass_a > mass_b { surface_a } else { surface_b };
             let surface_name = dynamic_surface.or(surface_a).or(surface_b).unwrap_or("Wood");
-            let surface = match surface_name {
-                "Metal" => PhysicalSurfaceType::Metal,
-                "Iron" => PhysicalSurfaceType::Iron,
-                "Copper" => PhysicalSurfaceType::Copper,
-                "Wood" => PhysicalSurfaceType::Wood,
-                "Plastic" => PhysicalSurfaceType::Plastic,
-                "SoftPlastic" => PhysicalSurfaceType::SoftPlastic,
-                "Paper" => PhysicalSurfaceType::Paper,
-                "Cardboard" => PhysicalSurfaceType::Cardboard,
-                "Dirt" => PhysicalSurfaceType::Dirt,
-                "Fluid" => PhysicalSurfaceType::Fluid,
-                "Rock" => PhysicalSurfaceType::Rock,
-                "Glass" => PhysicalSurfaceType::Glass,
-                "Flesh" => PhysicalSurfaceType::Flesh,
-                "Rubber" => PhysicalSurfaceType::Rubber,
-                _ => PhysicalSurfaceType::Custom,
-            };
+            let surface = PhysicalSurfaceType::from_name(surface_name).unwrap_or(PhysicalSurfaceType::Custom);
             let speed = payload
                 .get("relative_speed_m_s")
                 .and_then(|value| value.as_f64())
@@ -378,14 +362,11 @@ impl EditorApp {
         });
         let mixer_bp = Arc::clone(&audio_mixer);
         ctx.hooks.add_action("blueprint.play_sound", 10, "metasound_blueprint", move |_, payload| {
-            let st = match payload.get("surface").and_then(|v| v.as_str()).unwrap_or("wood") {
-                "metal" => PhysicalSurfaceType::Metal,
-                "glass" => PhysicalSurfaceType::Glass,
-                "rock" => PhysicalSurfaceType::Rock,
-                "fluid" => PhysicalSurfaceType::Fluid,
-                "dirt" => PhysicalSurfaceType::Dirt,
-                _ => PhysicalSurfaceType::Wood,
-            };
+            let st = payload
+                .get("surface")
+                .and_then(|value| value.as_str())
+                .and_then(PhysicalSurfaceType::from_name)
+                .unwrap_or(PhysicalSurfaceType::Wood);
             mixer_bp.play_surface_impact(st);
         });
 
