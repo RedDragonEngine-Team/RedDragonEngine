@@ -124,6 +124,21 @@ These are source locations, not certification that each feature works end to end
   This is a partial fix: the vehicle is excluded from the path sweep, floor height
   still comes from the editor's sampling, and door animation, seat availability,
   standalone runtime integration and interactive verification remain open.
+- PIE previously moved the vehicle actor but did not move its Rapier body; a
+  dynamic body's physics sync could overwrite driving movement, and a static
+  collider could remain at the old location. Entering a vehicle now temporarily
+  transfers its body to position-based kinematic control, preserving the
+  body-to-entity offset and restoring the original body type on exit or Stop.
+  The controlled collider follows the target; exit checks flush its pending pose.
+  If a vehicle has a mesh but no body, PIE can create an AABB collider on entry;
+  `NoCollision` and missing geometry remain unavailable. AABB center placement
+  now respects entity rotation. Wall-blocked movement reduces the arcade speed.
+  Tests cover static/dynamic bodies, rotated offsets, collider queries before and
+  after motion, release, rotated AABB placement and blocked-motion speed. The
+  workspace suite passes (249 tests). This is not a full vehicle physics solution:
+  the driving sweep is still a capsule, fallback colliders are approximate,
+  vehicle configuration is still selected by name, and entering/exiting, impact
+  response, scene restoration and standalone driving require interactive tests.
 - The same editor loop scans entities and handles interactions separately from
   the generic `engine_gameplay::interaction` system. NPC, door and generic object
   prompts previously reported success without performing an action. They are now
