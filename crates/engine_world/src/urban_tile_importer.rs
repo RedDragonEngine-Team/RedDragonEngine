@@ -994,12 +994,7 @@ pub fn build_city_car_mesh() -> MeshData {
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.44, -0.78), Vec3::new(0.66, 0.10, 0.24), id, seat_col);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.78, -0.98), Vec3::new(0.66, 0.28, 0.08), glam::Quat::from_rotation_x(-0.14), seat_col);
 
-    // 4. Four cylindrical wheels (rubber + alloy rims)
-    for (wx, wz) in [(-0.84, 1.22), (0.84, 1.22), (-0.84, -1.18), (0.84, -1.18)] {
-        push_wheel(&mut v, &mut idx, Vec3::new(wx, 0.34, wz), 0.34, 0.13);
-    }
-
-    // 5. Glowing warm headlights, crimson taillights & license plate
+    // 4. Glowing warm headlights, crimson taillights & license plate
     push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.66, -1.91), Vec3::new(0.18, 0.09, 0.03), id, [0.95, 0.10, 0.14, 1.0]);
@@ -1011,6 +1006,22 @@ pub fn build_city_car_mesh() -> MeshData {
     m.recalculate_normals();
     m
 }
+
+/// Wheel mesh used by the city car's articulated child entities. The axle is local X.
+pub fn build_city_car_wheel_mesh() -> MeshData {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    push_wheel(&mut vertices, &mut indices, Vec3::ZERO, 0.34, 0.13);
+    let mut mesh = MeshData::new("mesh_city_car_wheel", vertices, indices);
+    mesh.recalculate_normals();
+    mesh
+}
+
+/// Local wheel centers for `mesh_city_car`; the first axle is the front (+Z).
+pub const CITY_CAR_WHEEL_CENTERS: [[f32; 3]; 4] = [
+    [-0.84, 0.34, 1.22], [0.84, 0.34, 1.22],
+    [-0.84, 0.34, -1.18], [0.84, 0.34, -1.18],
+];
 
 /// Sculpted 3D Italian Vespa-style urban scooter (`mesh_city_scooter`).
 pub fn build_scooter_mesh() -> MeshData {
@@ -1408,6 +1419,11 @@ mod tests {
             (v.position[0] + 0.36).abs() < 0.30 && v.position[1] > 0.34 && v.position[1] < 0.52 && v.position[2].abs() < 0.35
         });
         assert!(has_driver_seat, "city car interior should include sculpted driver seat");
+        assert!(m.vertices.iter().all(|v| v.position[1] >= 0.19), "rolling wheels belong to articulated children, not the fixed chassis mesh");
+        let wheels = build_city_car_wheel_mesh();
+        assert_eq!(wheels.name, "mesh_city_car_wheel");
+        assert!(wheels.vertices.iter().all(|v| v.position[0].abs() <= 0.15 && v.position[1].abs() <= 0.35 && v.position[2].abs() <= 0.35));
+        assert_eq!(CITY_CAR_WHEEL_CENTERS.len(), 4);
     }
 
     #[test]

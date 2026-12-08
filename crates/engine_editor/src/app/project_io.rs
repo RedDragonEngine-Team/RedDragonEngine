@@ -583,10 +583,37 @@ impl EditorApp {
             meshes.insert("mesh_v_guitar".into(), engine_world::urban_tile_importer::build_v_guitar_mesh());
             meshes.insert("sky_dome".into(), engine_world::urban_tile_importer::build_sky_dome_mesh(560.0));
             meshes.insert("mesh_city_car".into(), engine_world::urban_tile_importer::build_city_car_mesh());
+            meshes.insert("mesh_city_car_wheel".into(), engine_world::urban_tile_importer::build_city_car_wheel_mesh());
             meshes.insert("mesh_city_scooter".into(), engine_world::urban_tile_importer::build_scooter_mesh());
             meshes.insert("mesh_sicilian_palm".into(), engine_world::urban_tile_importer::build_palm_tree_mesh());
             meshes.insert("mesh_urban_bench".into(), engine_world::urban_tile_importer::build_urban_bench_mesh());
             meshes.insert("mesh_bus_stop".into(), engine_world::gis_fusion::build_bus_stop_mesh());
+        }
+
+        // Keep city-car wheels independently transformable for steering and rolling animation.
+        // The source scene stores only the chassis, so hydrate children without changing project assets.
+        {
+            let mut world = self.ctx.world.write();
+            let cars = world.entities.values()
+                .filter(|entity| entity.mesh.as_deref() == Some("mesh_city_car"))
+                .map(|entity| (entity.id, entity.name.clone()))
+                .collect::<Vec<_>>();
+            for (parent, name) in cars {
+                let existing = world.entities.values().any(|entity| {
+                    entity.parent == Some(parent) && entity.tags.contains("VehicleWheel")
+                });
+                if existing { continue; }
+                for (index, center) in engine_world::urban_tile_importer::CITY_CAR_WHEEL_CENTERS.iter().enumerate() {
+                    let mut wheel = engine_core::world::Entity::new(format!("{name}_Wheel_{index}"));
+                    wheel.class_name = "StaticMeshActor".into();
+                    wheel.parent = Some(parent);
+                    wheel.mesh = Some("mesh_city_car_wheel".into());
+                    wheel.transform.position = glam::Vec3::from_array(*center);
+                    wheel.tags.extend(["VehicleWheel".into(), "NoCollision".into(), "NoSave".into()]);
+                    wheel.components.insert("VehicleWheel".into(), serde_json::json!({"index": index, "radius": 0.34, "phase": 0.0}));
+                    world.spawn(wheel);
+                }
+            }
         }
 
         // Hydrate multi-source GIS procedural urban details (Sidewalks & 3D Balconies) if `gis_fusion_config.json` exists
