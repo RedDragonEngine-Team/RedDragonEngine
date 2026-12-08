@@ -136,6 +136,7 @@ pub(super) fn widget_badge(kind: &WidgetKind) -> (&'static str, Color32) {
         WidgetKind::Divider { .. } => ("Div", Color32::from_rgb(150, 155, 165)),
         WidgetKind::Spacer => ("Spc", Color32::from_rgb(110, 115, 125)),
         WidgetKind::Shape { .. } => ("Shp", theme::UE5_ASSET_VFX),
+        _ => ("Wdg", theme::UE5_ASSET_UI),
     }
 }
 

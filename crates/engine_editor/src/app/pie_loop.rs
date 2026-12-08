@@ -1522,12 +1522,24 @@ impl EditorApp {
         }
 
         if self.prerendered_bg.enabled && self.pie_active {
+            let _fade_alpha = self.prerendered_bg.transition_state.tick(dt);
             if let Some((zone, switched)) =
                 self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
             {
-                self.camera.position = zone.camera_pos;
-                self.camera.target = zone.camera_target;
+                let (cam_pos, cam_tgt) = if switched {
+                    (zone.camera_pos, zone.camera_target)
+                } else {
+                    zone.evaluate_camera_pose(
+                        self.player_ctrl.position,
+                        self.camera.position,
+                        self.camera.target,
+                        dt,
+                    )
+                };
+                self.camera.position = cam_pos;
+                self.camera.target = cam_tgt;
                 self.camera.fov_degrees = zone.fov_degrees;
+                let zone_id = zone.id.clone();
                 let plate_rel = zone.background_plate_path.clone();
                 let depth_rel = zone.depth_mask_path.clone();
                 let title = zone.display_title.clone();
@@ -1535,10 +1547,20 @@ impl EditorApp {
 
                 if switched {
                     let ws = crate::packager::resolve_workspace_root();
-                    let plate_path = ws.join(&plate_rel);
-                    let depth_path = depth_rel.as_ref().map(|d| ws.join(d));
+                    let preload_list = if self.prerendered_bg.preload_adjacent_plates {
+                        self.prerendered_bg.adjacent_preload_plates(&zone_id)
+                    } else {
+                        Vec::new()
+                    };
                     if let Some(r) = self.renderer.as_mut() {
                         r.prerendered_mode = true;
+                        for (ac, ad) in preload_list {
+                            let cp = ws.join(&ac);
+                            let dp = ad.as_deref().map(|d| ws.join(d));
+                            let _ = r.load_prerendered_plate(&cp, dp.as_deref());
+                        }
+                        let plate_path = ws.join(&plate_rel);
+                        let depth_path = depth_rel.as_ref().map(|d| ws.join(d));
                         let _ = r.load_prerendered_plate(&plate_path, depth_path.as_deref());
                     }
                     self.show_toast(format!("🎬 {}", title));
