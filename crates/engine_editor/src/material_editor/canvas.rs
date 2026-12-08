@@ -632,6 +632,42 @@ pub(super) fn draw_material_details_panel(
                         changed |= ui.add(egui::DragValue::new(speed_u).speed(0.05).prefix("Speed U: ")).changed();
                         changed |= ui.add(egui::DragValue::new(speed_v).speed(0.05).prefix("Speed V: ")).changed();
                     }
+                    MatNodeKind::Constant2Vector(rg) => {
+                        changed |= ui.add(egui::DragValue::new(&mut rg[0]).speed(0.05).prefix("R/U: ")).changed();
+                        changed |= ui.add(egui::DragValue::new(&mut rg[1]).speed(0.05).prefix("G/V: ")).changed();
+                    }
+                    MatNodeKind::Constant4Vector(rgba) => {
+                        changed |= ui.color_edit_button_rgba_unmultiplied(rgba).changed();
+                        changed |= ui.add(egui::Slider::new(&mut rgba[3], 0.0..=1.0).text("Alpha")).changed();
+                    }
+                    MatNodeKind::StaticSwitchParam { name, value } => {
+                        ui.small("Parameter Name:");
+                        ui.text_edit_singleline(name);
+                        changed |= ui.checkbox(value, "Default Value (True / False)").changed();
+                    }
+                    MatNodeKind::SmoothStep { min, max } => {
+                        changed |= ui.add(egui::DragValue::new(min).speed(0.02).prefix("Min: ")).changed();
+                        changed |= ui.add(egui::DragValue::new(max).speed(0.02).prefix("Max: ")).changed();
+                    }
+                    MatNodeKind::ComponentMask { r, g, b } => {
+                        changed |= ui.checkbox(r, "R (Red)").changed();
+                        changed |= ui.checkbox(g, "G (Green)").changed();
+                        changed |= ui.checkbox(b, "B (Blue)").changed();
+                    }
+                    MatNodeKind::Rotator { speed, center_u, center_v } => {
+                        changed |= ui.add(egui::Slider::new(speed, -8.0..=8.0).text("Speed")).changed();
+                        changed |= ui.add(egui::DragValue::new(center_u).speed(0.02).prefix("Center U: ")).changed();
+                        changed |= ui.add(egui::DragValue::new(center_v).speed(0.02).prefix("Center V: ")).changed();
+                    }
+                    MatNodeKind::FlattenNormal { flatness } => {
+                        changed |= ui.add(egui::Slider::new(flatness, 0.0..=1.0).text("Flatness")).changed();
+                    }
+                    MatNodeKind::BlackBody { temperature_k } => {
+                        changed |= ui.add(egui::Slider::new(temperature_k, 1000.0..=12000.0).text("Temp (K)")).changed();
+                    }
+                    MatNodeKind::VoronoiNoise { scale } => {
+                        changed |= ui.add(egui::Slider::new(scale, 1.0..=32.0).text("Cell Scale")).changed();
+                    }
                     _ => {
                         ui.small("Wire inputs from other expression nodes to compute live output.");
                     }
@@ -705,6 +741,10 @@ pub(super) fn draw_material_details_panel(
                             any = true;
                             param_changed |= ui.add(egui::Slider::new(value, 0.0..=4.0).text(name.as_str())).changed();
                         }
+                        MatNodeKind::StaticSwitchParam { name, value } => {
+                            any = true;
+                            param_changed |= ui.checkbox(value, name.as_str()).changed();
+                        }
                         _ => {}
                     }
                 }
@@ -738,6 +778,8 @@ pub(super) fn draw_material_details_panel(
                             MaterialShadingModel::Subsurface,
                             MaterialShadingModel::ClearCoat,
                             MaterialShadingModel::TwoSidedFoliage,
+                            MaterialShadingModel::StylizedAnime,
+                            MaterialShadingModel::SkyDome,
                         ] {
                             ui.selectable_value(&mut m.shading_model, sm, format!("{:?}", sm));
                         }
