@@ -17,6 +17,12 @@ collider statici: la sincronizzazione usa attrito effettivo e restituzione del
 materiale su AABB e TriMesh; la finestra Details applica subito i nuovi coefficienti ai
 collider esistenti. I test verificano i coefficienti Rapier e dimostrano che una
 superficie a basso attrito lascia scorrere un corpo piu a lungo di una ad alto attrito.
+Le entitÃ  con tag `PhysicsDynamic` ora vengono sincronizzate come corpi dinamici
+AABB invece che come statici; se il tag viene applicato dopo la prima sync, il
+corpo statico viene ricreato con massa, attrito e restituzione del materiale
+assegnato. La prova d'integrazione verifica massa SI e caduta con Rapier. Le
+mesh dinamiche complesse continuano a usare collider AABB per rispettare i limiti
+del backend sui TriMesh dinamici.
 
 Il catalogo preesistente include già vetro comune/temperato/laminato, metalli,
 legno, ceramica, gomma, asfalto asciutto/bagnato, terra, sabbia, erba, fango,
@@ -54,6 +60,8 @@ hook di report/frattura sono inoltrati anche ai Blueprint tramite Event On Hook.
   superati.
 - Test `engine_physics::test_gravity_and_impact`: geometria/materiali, stima
   dell'impulso e flusso di forza verificati su una collisione reale.
+- Test di conversione `PhysicsDynamic` statico→dinamico, massa materiale e
+  caduta libera su collider sincronizzati: superato.
 - Test dei preset core/SI e della massa rame da volume: superati.
 - Test di compatibilità dei materiali salvati e override dell'energia di
   frattura, snervamento e assorbimento energetico nell'analisi: superati.

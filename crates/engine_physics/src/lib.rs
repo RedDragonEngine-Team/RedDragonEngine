@@ -1114,12 +1114,18 @@ impl PhysicsWorld {
                 continue;
             }
 
-            if !self.has_body(ent.id) {
+            let requested_dynamic = ent.tags.contains("PhysicsDynamic");
+            let body_needs_rebuild = !self.has_body(ent.id)
+                || (requested_dynamic && self.dynamic_body_mass_and_velocity(ent.id).is_none());
+            if body_needs_rebuild {
+                if self.has_body(ent.id) {
+                    self.remove_body(ent.id);
+                }
                 let is_large_or_arch = mname.starts_with("urban_")
                     || mname.contains("Terrain")
                     || mname.contains("Sponza")
                     || mesh.indices.len() >= 180;
-                let ok = if is_large_or_arch {
+                let ok = if is_large_or_arch && !requested_dynamic {
                     self.add_trimesh_collider(
                         ent.id,
                         ent.transform.position,
@@ -1130,6 +1136,7 @@ impl PhysicsWorld {
                         surface.map_or(0.05, |m| m.physical.restitution),
                     )
                 } else {
+                    let body_kind = if requested_dynamic { BodyKind::Dynamic } else { BodyKind::Static };
                     if let Some(material) = surface {
                         self.add_mesh_aabb_collider_with_material(
                             ent.id,
@@ -1137,7 +1144,7 @@ impl PhysicsWorld {
                             ent.transform.rotation,
                             ent.transform.scale,
                             mesh.aabb(),
-                            BodyKind::Static,
+                            body_kind,
                             material,
                         );
                     } else {
@@ -1147,7 +1154,7 @@ impl PhysicsWorld {
                             ent.transform.rotation,
                             ent.transform.scale,
                             mesh.aabb(),
-                            BodyKind::Static,
+                            body_kind,
                         );
                     }
                     true
