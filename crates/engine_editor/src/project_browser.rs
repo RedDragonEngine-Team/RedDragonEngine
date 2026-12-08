@@ -153,6 +153,7 @@ pub enum ProjectLaunchAction {
         retro_ps1: bool,
     },
     OpenProject(ProjectManifest),
+    ExitEngine,
 }
 
 pub fn draw_project_browser(
@@ -201,6 +202,18 @@ pub fn draw_project_browser(
                     state.refresh_existing();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(" ✕ Chiudi Engine ").color(Color32::WHITE).strong(),
+                            )
+                            .fill(Color32::from_rgb(162, 46, 46)),
+                        )
+                        .on_hover_text("Chiudi RedDragonEngine")
+                        .clicked()
+                    {
+                        action = Some(ProjectLaunchAction::ExitEngine);
+                    }
                     if ui
                         .add(egui::Button::new(egui::RichText::new(" Sfoglia... ").color(Color32::WHITE)).fill(theme::UE5_ACCENT))
                         .on_hover_text("Sfoglia sul disco e apri qualsiasi file .eproj.json")

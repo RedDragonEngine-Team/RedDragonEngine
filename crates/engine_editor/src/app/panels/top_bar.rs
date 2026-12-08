@@ -14,8 +14,25 @@ impl EditorApp {
             // Automatically detect any unsaved changes in world, blueprints, materials, widgets, folders, audio or VFX
             self.refresh_project_dirty();
 
-            // Global Ctrl+S shortcut to save the full project immediately
-            if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
+            // Background Auto-Save timer (every 180s when enabled & dirty)
+            let autosave_en_id = egui::Id::new("ue5_autosave_enabled");
+            let autosave_ts_id = egui::Id::new("ue5_autosave_last_ts");
+            let mut autosave_enabled = ui_ctx.data(|d| d.get_temp::<bool>(autosave_en_id).unwrap_or(true));
+            let last_as = ui_ctx.data(|d| d.get_temp::<Instant>(autosave_ts_id).unwrap_or_else(Instant::now));
+            if autosave_enabled
+                && self.project_dirty
+                && !self.pie_active
+                && !self.project_browser.open
+                && last_as.elapsed().as_secs() >= 180
+            {
+                self.run_background_autosave();
+                ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
+            } else if !self.project_dirty {
+                ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
+            }
+
+            // Global Ctrl+S shortcut to save the full project immediately (when not in Project Browser)
+            if !self.project_browser.open && ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
                 self.save_current_project();
             }
 
@@ -55,6 +72,23 @@ impl EditorApp {
                             if ui.button("Save Project (Ctrl+S)").clicked() {
                                 self.save_current_project();
                                 ui.close_menu();
+                            }
+                            if ui.button("Save Project As...").clicked() {
+                                ui_ctx.data_mut(|d| {
+                                    d.insert_temp(egui::Id::new("ue5_save_as_open"), true);
+                                    d.insert_temp(
+                                        egui::Id::new("ue5_save_as_name"),
+                                        format!("{}_Copy", self.project_name),
+                                    );
+                                });
+                                ui.close_menu();
+                            }
+                            if ui.button("Restore Latest Backup").clicked() {
+                                self.restore_latest_backup();
+                                ui.close_menu();
+                            }
+                            if ui.checkbox(&mut autosave_enabled, "Auto-Save (ogni 3 min)").changed() {
+                                ui_ctx.data_mut(|d| d.insert_temp(autosave_en_id, autosave_enabled));
                             }
                             if ui.button("Exit Editor").clicked() {
                                 if self.project_dirty {
@@ -799,6 +833,61 @@ impl EditorApp {
                 } else if cancel {
                     self.show_exit_save_dialog = false;
                 }
+            }
+
+            // 4. UE5 "SAVE PROJECT AS..." MODAL
+            let mut save_as_open = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("ue5_save_as_open")).unwrap_or(false));
+            if save_as_open {
+                let mut draft = ui_ctx.data(|d| {
+                    d.get_temp::<String>(egui::Id::new("ue5_save_as_name"))
+                        .unwrap_or_else(|| format!("{}_Copy", self.project_name))
+                });
+                let mut do_save_as = false;
+                let mut cancel_as = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+
+                egui::Window::new("Save Project As...")
+                    .collapsible(false)
+                    .resizable(false)
+                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                    .fixed_size(egui::vec2(360.0, 128.0))
+                    .show(ui_ctx, |ui| {
+                        ui.label("Nuovo nome del progetto (copia completa in projects/<Nome>/):");
+                        ui.add_space(4.0);
+                        let te = ui.add_sized([ui.available_width(), 24.0], egui::TextEdit::singleline(&mut draft));
+                        if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            do_save_as = true;
+                        }
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Cancel").clicked() {
+                                    cancel_as = true;
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("💾 Save As").strong().color(egui::Color32::WHITE),
+                                        )
+                                        .fill(egui::Color32::from_rgb(0, 112, 224)),
+                                    )
+                                    .clicked()
+                                {
+                                    do_save_as = true;
+                                }
+                            });
+                        });
+                    });
+
+                if do_save_as {
+                    self.save_project_as(&draft);
+                    save_as_open = false;
+                } else if cancel_as {
+                    save_as_open = false;
+                }
+                ui_ctx.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("ue5_save_as_open"), save_as_open);
+                    d.insert_temp(egui::Id::new("ue5_save_as_name"), draft);
+                });
             }
 
     }

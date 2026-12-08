@@ -612,12 +612,11 @@ impl EditorApp {
                             project_browser::ProjectLaunchAction::OpenProject(manifest) => {
                                 self.load_project(manifest);
                             }
+                            project_browser::ProjectLaunchAction::ExitEngine => {
+                                self.project_dirty = false;
+                                self.confirmed_exit = true;
+                            }
                         }
-                    }
-
-                    // Ctrl+S shortcut to save active project immediately
-                    if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) && !self.project_browser.open {
-                        self.save_current_project();
                     }
 
                     // 9. FLOATING SAVE / LOAD STATUS TOAST BANNER
