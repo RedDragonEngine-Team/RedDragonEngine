@@ -278,10 +278,19 @@ impl EditorApp {
                         }
                     });
 
-                    // UE5 3D Scene Visualizers (Trigger Volumes, Pre-Rendered Camera Zones, Lights, Cameras, PlayerStart)
+                    // UE5 3D Scene Visualizers + UE5 Glowing Orange Selection Outline
                     let painter = ui.painter_at(vp_rect);
                     if !self.pie_active {
                         let world_ro = self.ctx.world.read();
+                        let meshes_ro = self.ctx.meshes.read();
+                        crate::viewport_helpers::draw_ue5_selection_outline(
+                            &painter,
+                            &self.camera,
+                            vp_rect,
+                            &world_ro,
+                            &meshes_ro,
+                            self.selected_entity,
+                        );
                         crate::viewport_helpers::draw_ue5_scene_visualizers(
                             &painter,
                             &self.camera,
