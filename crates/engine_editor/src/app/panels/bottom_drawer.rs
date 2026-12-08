@@ -9,7 +9,6 @@ use engine_core::world::World;
 use engine_render::particles::ParticleEmitterConfig;
 use engine_scripting::BlueprintGraph;
 use glam::Vec3;
-use std::path::Path;
 
 impl EditorApp {
     pub(crate) fn draw_bottom_drawer(&mut self, ui_ctx: &egui::Context, level_name: &str, latest_metrics: Option<&FrameMetrics>) {
@@ -93,156 +92,7 @@ impl EditorApp {
                                     ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
                                     ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_rgb(48, 175, 90);
                                     ui.menu_button(egui::RichText::new(" + Add ").color(Color32::WHITE).strong(), |ui| {
-                                        ui.small("CREATE FOLDER / ASSET");
-                                        if ui.button("  New Folder...").clicked() {
-                                            self.show_new_folder_input = true;
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.small("CREATE");
-                                        if ui.button("  🔷 Blueprint Class").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Actor", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("  🖥 Widget Blueprint (UMG)").clicked() {
-                                            self.create_and_open_widget();
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        // UE5-style `Blueprint >` cascading submenu (Basic + Composite Variables)
-                                        ui.menu_button("  Blueprint", |ui| {
-                                            ui.set_min_width(205.0);
-                                            ui.small(egui::RichText::new("BASIC").color(theme::UE5_TEXT_MUTED));
-                                            if ui.button("  🔷 Blueprint Class").clicked() {
-                                                let count = self.ctx.classes.read().classes.len();
-                                                self.class_picker.open_with_parent("Actor", count);
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  📚 Blueprint Function Library").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("BFL_FunctionLibrary_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "BlueprintFunctionLibrary".into();
-                                                g.add_function("UtilityFunction");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🔌 Blueprint Interface").clicked() {
-                                                let n = self.ctx.classes.read().interfaces.len() + 1;
-                                                let name = format!("BPI_Interface_{}", n);
-                                                self.ctx.classes.write().register_interface(
-                                                    engine_core::actor_class::BlueprintInterfaceDef {
-                                                        name: name.clone(),
-                                                        description: "Interfaccia Blueprint disaccoppiata (UE5 BPI).".into(),
-                                                        methods: vec![
-                                                            engine_core::actor_class::InterfaceMethodDef::new(
-                                                                "OnInterfaceEvent",
-                                                                "Messaggio interfaccia richiamabile senza dipendenze.",
-                                                            ),
-                                                        ],
-                                                    },
-                                                );
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "Interface".into();
-                                                g.implemented_interfaces.push(name.clone());
-                                                g.add_function("OnInterfaceEvent");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Interfaccia {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🧩 Blueprint Macro Library").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("BML_MacroLibrary_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "Object".into();
-                                                g.add_macro("CustomMacro");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            ui.separator();
-                                            ui.small(egui::RichText::new("COMPOSITE VARIABLES").color(theme::UE5_TEXT_MUTED));
-                                            if ui.button("  📋 Enumeration").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("E_CustomEnum_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "UserDefinedEnum".into();
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Idle", engine_scripting::PinType::Int));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Active", engine_scripting::PinType::Int));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Disabled", engine_scripting::PinType::Int));
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Enumeration {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🧱 Structure").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("F_CustomStruct_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "UserDefinedStruct".into();
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("Id", engine_scripting::PinType::String));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("Value", engine_scripting::PinType::Float));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("bEnabled", engine_scripting::PinType::Bool));
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Structure {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                        });
-                                        if ui.button("  Character Subclass...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Character", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("  ActorComponent Subclass...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("ActorComponent", count);
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.small("QUICK SPAWN BUILT-IN CLASS");
-                                        for cls in ["Actor", "Pawn", "Character", "StaticMeshActor", "CameraActor", "PointLightActor", "TriggerVolume"] {
-                                            if ui.button(format!("  Spawn {}", cls)).clicked() {
-                                                let n = self.ctx.world.read().entities.len();
-                                                let pos = Vec3::new((n as f32 % 4.0) * 1.5 - 2.0, 1.5, 2.0);
-                                                if let Ok(ent) = self.ctx.classes.read().instantiate_entity(cls, format!("{}_{}", cls, n), pos) {
-                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                    let id = self.ctx.world.write().spawn(ent);
-                                                    self.selected_entity = Some(id);
-                                                }
-                                                ui.close_menu();
-                                            }
-                                        }
+                                        self.draw_ue5_content_context_menu(ui);
                                     });
                                 });
                                 if ue5_panels::draw_icon_button(
@@ -395,7 +245,18 @@ impl EditorApp {
                                         });
                                     }
                                     ui.add_space(4.0);
-                                    egui::ScrollArea::vertical().id_salt("cb_grid").show(ui, |ui| {
+                                    // Reserve background click/right-click hit zone BEFORE ScrollArea so asset tiles stay on top,
+                                    // while right-clicking ANYWHERE in the Content Browser empty space opens the UE5 Context Menu!
+                                    let cb_grid_rect = ui.available_rect_before_wrap();
+                                    let cb_bg_resp = ui.interact(
+                                        cb_grid_rect,
+                                        ui.id().with("cb_empty_context"),
+                                        egui::Sense::click(),
+                                    );
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("cb_grid")
+                                        .auto_shrink([false, false])
+                                        .show(ui, |ui| {
                                         let q = self.content_search.to_lowercase();
                                         match self.selected_folder.as_str() {
                                             "Blueprints" => {
@@ -1077,75 +938,8 @@ impl EditorApp {
                                             }
                                         }
                                     });
-                                    // Right-click context menu anywhere in Content Browser empty area (UE5.9 style!)
-                                    let bg_rect = ui.available_rect_before_wrap();
-                                    let bg_resp = ui.interact(bg_rect, ui.id().with("cb_empty_context"), egui::Sense::click());
-                                    bg_resp.context_menu(|ui| {
-                                        ui.label(egui::RichText::new("CREATE BASIC ASSET").size(10.0).color(theme::UE5_TEXT_MUTED));
-                                        if ui.button("New Folder").clicked() {
-                                            self.show_new_folder_input = true;
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        if ui.button("Blueprint Class...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Actor", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Level (Save Current Level)").clicked() {
-                                            let _ = self.ctx.world.read().save_to_file(Path::new("scenes/main.scene.json"));
-                                            self.ctx.logger.info("Scene", "Saved scenes/main.scene.json");
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Material").clicked() {
-                                            let idx = self.ctx.materials.read().list().len() + 1;
-                                            let name = format!("M_Custom_{}", idx);
-                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Plastic);
-                                            self.ctx.materials.write().insert(mat);
-                                            self.show_material_editor = true;
-                                            self.ctx.logger.info("Material", format!("Created Material '{}'", name));
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Material Instance").clicked() {
-                                            let idx = self.ctx.materials.read().list().len() + 1;
-                                            let name = format!("MI_Instance_{}", idx);
-                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Metal);
-                                            self.ctx.materials.write().insert(mat);
-                                            self.show_material_editor = true;
-                                            self.ctx.logger.info("Material", format!("Created Material Instance '{}'", name));
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.label(egui::RichText::new("ADVANCED ASSETS").size(10.0).color(theme::UE5_TEXT_MUTED));
-                                        if ui.button("Niagara System (VFX)").clicked() {
-                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Animation Blueprint (AnimBP)").clicked() {
-                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Behavior Tree (AI)").clicked() {
-                                            self.show_bt_window = true;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("MetaSound Source (Audio)").clicked() {
-                                            let tab = crate::app::editor_tabs::EditorTab::MetaSound;
-                                            if !self.open_tabs.contains(&tab) {
-                                                self.open_tabs.push(tab.clone());
-                                            }
-                                            self.active_tab = tab;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Widget Blueprint (UMG)").clicked() {
-                                            self.create_and_open_widget();
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        if ui.button("Import Assets...").clicked() {
-                                            self.import_dialog.open = true;
-                                            ui.close_menu();
-                                        }
+                                    cb_bg_resp.context_menu(|ui| {
+                                        self.draw_ue5_content_context_menu(ui);
                                     });
                                 });
                             });
