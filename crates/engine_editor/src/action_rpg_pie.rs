@@ -295,6 +295,12 @@ pub struct ActionRpgPieState {
     pub portrait_mood: PortraitMood,
     pub protagonist_hit_reaction: engine_animation::combat_reactions::HitReactionController,
     pub jump_phase: engine_animation::combat_reactions::JumpPhaseMachine,
+    pub hud_mode: engine_ui::contextual_ui::HudContextMode,
+    pub vehicle_hud: engine_ui::contextual_ui::VehicleHudState,
+    pub active_prompt: Option<engine_ui::contextual_ui::ContextualPromptModel>,
+    pub radial_menu: engine_ui::contextual_ui::RadialMenuState,
+    pub notifications: engine_ui::contextual_ui::NotificationQueue,
+    pub tutorials: engine_ui::contextual_ui::ContextualTutorialTracker,
     pub fct_pool: Vec<FloatingCombatText>,
     pub weapon_trail: Vec<WeaponTrailSample>,
     pub last_vfx_flash_s: f32,
@@ -355,6 +361,12 @@ impl Default for ActionRpgPieState {
             portrait_mood: PortraitMood::Normal,
             protagonist_hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
             jump_phase: engine_animation::combat_reactions::JumpPhaseMachine::default(),
+            hud_mode: engine_ui::contextual_ui::HudContextMode::OnFoot,
+            vehicle_hud: engine_ui::contextual_ui::VehicleHudState::default(),
+            active_prompt: None,
+            radial_menu: engine_ui::contextual_ui::RadialMenuState::default(),
+            notifications: engine_ui::contextual_ui::NotificationQueue::default(),
+            tutorials: engine_ui::contextual_ui::ContextualTutorialTracker::default(),
             fct_pool: vec![FloatingCombatText::default(); 48],
             weapon_trail: Vec::with_capacity(64),
             last_vfx_flash_s: 0.0,
@@ -666,6 +678,7 @@ impl ActionRpgPieState {
         if self.quest_banner.as_ref().map_or(false, |(_, _, t)| *t <= 0.0) {
             self.quest_banner = None;
         }
+        self.notifications.tick(dt_s);
         // Step pooled world-space Floating Combat Text
         for f in &mut self.fct_pool {
             if f.active {
@@ -1519,6 +1532,99 @@ impl ActionRpgPieState {
         // 7. FULL-SCREEN INTERACTIVE WORLD MAP (`M` Key)
         if self.full_map.open {
             self.draw_full_world_map(ui_ctx, vp, player_pos, player_yaw, enemies);
+        }
+
+        // 8. UNIVERSAL CONTEXTUAL INTERACTION PROMPT (World-Space Anchored + Hold Progress Ring!)
+        if let Some(ref prompt) = self.active_prompt {
+            if let Some(sp) = project_world_to_viewport(Vec3::from_array(prompt.world_pos), camera, vp) {
+                if vp.contains(sp) {
+                    let pw = 210.0;
+                    let ph = if prompt.primary_action.failure_reason.is_some() { 54.0 } else { 40.0 };
+                    let pr = egui::Rect::from_center_size(sp - egui::vec2(0.0, 26.0), egui::vec2(pw, ph));
+                    let border = match prompt.primary_action.availability {
+                        engine_ui::contextual_ui::PromptAvailability::Available => MetalAnimePalette::CYAN,
+                        engine_ui::contextual_ui::PromptAvailability::InProgress => MetalAnimePalette::GOLD,
+                        engine_ui::contextual_ui::PromptAvailability::Locked
+                        | engine_ui::contextual_ui::PromptAvailability::Unavailable
+                        | engine_ui::contextual_ui::PromptAvailability::Failed => MetalAnimePalette::CRIMSON,
+                        _ => MetalAnimePalette::SILVER,
+                    };
+                    draw_angled_panel(&painter, pr, 8.0, 8.0, MetalAnimePalette::CHARCOAL, border, 1.5);
+                    let badge = egui::Rect::from_min_size(pr.min + egui::vec2(8.0, 8.0), egui::vec2(24.0, 24.0));
+                    painter.rect_filled(badge, egui::Rounding::same(4.0), MetalAnimePalette::ELECTRIC_PURPLE);
+                    painter.text(badge.center(), egui::Align2::CENTER_CENTER, &prompt.primary_action.input_glyph, egui::FontId::proportional(11.0), MetalAnimePalette::WHITE);
+                    painter.text(pr.min + egui::vec2(38.0, 7.0), egui::Align2::LEFT_TOP, &prompt.primary_action.label, egui::FontId::proportional(11.2), MetalAnimePalette::WHITE);
+                    painter.text(pr.min + egui::vec2(38.0, 22.0), egui::Align2::LEFT_TOP, format!("{} • {:.1} m", prompt.entity_name, prompt.distance_m), egui::FontId::proportional(8.6), MetalAnimePalette::SILVER);
+                    if let Some(ref reason) = prompt.primary_action.failure_reason {
+                        painter.text(pr.min + egui::vec2(38.0, 35.0), egui::Align2::LEFT_TOP, reason, egui::FontId::proportional(8.4), MetalAnimePalette::CRIMSON);
+                    }
+                    if prompt.hold_progress > 0.01 {
+                        let pb = egui::Rect::from_min_size(egui::pos2(pr.left() + 8.0, pr.bottom() - 5.0), egui::vec2((pw - 16.0) * prompt.hold_progress.clamp(0.0, 1.0), 3.0));
+                        painter.rect_filled(pb, egui::Rounding::same(1.5), MetalAnimePalette::GOLD);
+                    }
+                }
+            }
+        }
+
+        // 9. UNIVERSAL NOTIFICATION QUEUE (Top-Center/Right stacked deduplicated toasts)
+        for (ni, notif) in self.notifications.visible().iter().enumerate() {
+            let nw = 264.0;
+            let nh = 44.0;
+            let nr = egui::Rect::from_min_size(
+                egui::pos2(vp.left() + 14.0, vp.top() + 168.0 + ni as f32 * (nh + 6.0)),
+                egui::vec2(nw, nh),
+            );
+            let accent = match notif.kind {
+                engine_ui::contextual_ui::NotificationKind::Success | engine_ui::contextual_ui::NotificationKind::Quest => MetalAnimePalette::GOLD,
+                engine_ui::contextual_ui::NotificationKind::Error | engine_ui::contextual_ui::NotificationKind::Warning => MetalAnimePalette::CRIMSON,
+                _ => MetalAnimePalette::CYAN,
+            };
+            draw_angled_panel(&painter, nr, 8.0, 8.0, MetalAnimePalette::CHARCOAL, accent, 1.4);
+            let title = if notif.count > 1 { format!("{} (x{})", notif.title, notif.count) } else { notif.title.clone() };
+            painter.text(nr.min + egui::vec2(12.0, 7.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(10.8), MetalAnimePalette::WHITE);
+            painter.text(nr.min + egui::vec2(12.0, 23.0), egui::Align2::LEFT_TOP, &notif.subtitle, egui::FontId::proportional(8.8), MetalAnimePalette::SILVER);
+        }
+
+        // 10. CONTEXTUAL VEHICLE HUD (automatically shown when HudContextMode::InVehicle)
+        if self.hud_mode == engine_ui::contextual_ui::HudContextMode::InVehicle {
+            let vr = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.bottom() - 48.0), egui::vec2(260.0, 62.0));
+            draw_angled_panel(&painter, vr, 12.0, 12.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::CYAN, 1.8);
+            painter.text(vr.min + egui::vec2(16.0, 8.0), egui::Align2::LEFT_TOP, format!("{:.0} KM/H", self.vehicle_hud.speed_kmh), egui::FontId::proportional(20.0), MetalAnimePalette::WHITE);
+            painter.text(egui::pos2(vr.right() - 16.0, vr.top() + 10.0), egui::Align2::RIGHT_TOP, format!("MARCIA {} • [E] ESCI", self.vehicle_hud.gear), egui::FontId::proportional(10.5), MetalAnimePalette::GOLD);
+            let ib = egui::Rect::from_min_size(vr.min + egui::vec2(16.0, 42.0), egui::vec2(228.0, 8.0));
+            draw_slanted_health_bar(&painter, ib, 4.0, self.vehicle_hud.integrity_norm, self.vehicle_hud.integrity_norm, MetalAnimePalette::CYAN, MetalAnimePalette::ELECTRIC_PURPLE, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::CYAN, 0.0);
+        }
+
+        // 11. UNIVERSAL RADIAL MENU
+        if self.radial_menu.open && !self.radial_menu.items.is_empty() {
+            let rc = vp.center();
+            let rad_out = 104.0_f32;
+            let rad_in = 32.0_f32;
+            if let Some(p) = pointer_pos {
+                self.radial_menu.update_pointer(p.x - rc.x, p.y - rc.y);
+            }
+            painter.circle_filled(rc, rad_out, egui::Color32::from_rgba_unmultiplied(12, 10, 24, 224));
+            painter.circle_stroke(rc, rad_out, egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
+            painter.circle_filled(rc, rad_in, MetalAnimePalette::ANTHRACITE);
+            let n = self.radial_menu.items.len();
+            for (idx, item) in self.radial_menu.items.iter().enumerate() {
+                let mid_ang = -std::f32::consts::FRAC_PI_2 + ((idx as f32 + 0.5) / n as f32) * std::f32::consts::TAU;
+                let lp = rc + egui::vec2(mid_ang.cos(), mid_ang.sin()) * ((rad_in + rad_out) * 0.52);
+                let is_hov = self.radial_menu.hovered_index == Some(idx);
+                let col = if !item.enabled {
+                    egui::Color32::from_rgb(100, 100, 120)
+                } else if is_hov {
+                    MetalAnimePalette::GOLD
+                } else {
+                    MetalAnimePalette::WHITE
+                };
+                painter.text(lp, egui::Align2::CENTER_CENTER, &item.label, egui::FontId::proportional(if is_hov { 12.0 } else { 10.5 }), col);
+            }
+            let center_lbl = self.radial_menu.hovered_index
+                .and_then(|i| self.radial_menu.items.get(i))
+                .map(|i| i.label.as_str())
+                .unwrap_or(&self.radial_menu.title);
+            painter.text(rc, egui::Align2::CENTER_CENTER, center_lbl, egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
         }
     }
 

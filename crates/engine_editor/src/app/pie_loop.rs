@@ -120,6 +120,50 @@ impl EditorApp {
         if self.pie_active && !remake_inv_paused {
             if self.action_rpg.enabled {
                 self.step_action_rpg_combat(dt);
+                // Generic World-Space Contextual Interaction Detection (Vehicles, NPCs, Doors, Interactables)
+                let p_pos = self.player_ctrl.position;
+                let best_prompt = {
+                    let w = self.ctx.world.read();
+                    let mut best: Option<(f32, engine_ui::contextual_ui::ContextualPromptModel)> = None;
+                    for ent in w.entities.values() {
+                        if !ent.active { continue; }
+                        let (cat, act_lbl) = if ent.class_name == "VehicleActor" || ent.tags.contains("Vehicle") {
+                            ("Vehicle", "Entra nel veicolo")
+                        } else if ent.class_name == "NpcActor" || ent.tags.contains("NPC") {
+                            ("NPC", "Parla")
+                        } else if ent.class_name == "DoorActor" || ent.tags.contains("Door") {
+                            ("Door", "Apri / Chiudi")
+                        } else if ent.tags.contains("Interactable") {
+                            ("Object", "Interagisci")
+                        } else {
+                            continue;
+                        };
+                        let d = ent.transform.position.distance(p_pos);
+                        if d <= 4.2 && best.as_ref().map_or(true, |(bd, _)| d < *bd) {
+                            best = Some((
+                                d,
+                                engine_ui::contextual_ui::ContextualPromptModel {
+                                    entity_name: ent.name.clone(),
+                                    category: cat.into(),
+                                    world_pos: (ent.transform.position + Vec3::Y * 1.65).to_array(),
+                                    distance_m: d,
+                                    primary_action: engine_ui::contextual_ui::ContextualActionItem {
+                                        action_id: format!("interact_{}", cat.to_lowercase()),
+                                        label: act_lbl.into(),
+                                        input_glyph: "E".into(),
+                                        availability: engine_ui::contextual_ui::PromptAvailability::Available,
+                                        failure_reason: None,
+                                        hold_duration_s: 0.0,
+                                    },
+                                    secondary_actions: Vec::new(),
+                                    hold_progress: 0.0,
+                                },
+                            ));
+                        }
+                    }
+                    best.map(|(_, m)| m)
+                };
+                self.action_rpg.active_prompt = best_prompt;
             }
             self.sync_character_blueprint_to_controller();
             let raw_fwd = (self.keys_held.contains(&KeyCode::KeyW) as i32
