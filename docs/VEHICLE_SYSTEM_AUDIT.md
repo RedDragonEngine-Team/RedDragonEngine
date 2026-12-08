@@ -139,11 +139,20 @@ an unobserved visual result.
 
 ## Remaining work
 
+Runtime suspension update: PIE samples the active vehicle's wheel-ground
+clearance using batched physics raycasts (one query-index refresh per vehicle
+frame), ignores the vehicle's own rigid body, and applies per-wheel spring
+compression to hydrated city-car wheel child transforms. Compression follows
+authored radius, rest length, spring stiffness and vehicle mass; airborne wheels
+extend. Unit tests cover flat, raised and lowered terrain, missing contacts, ray
+ordering and the ignored body. Interactive visual acceptance on Palermo terrain
+remains open.
+
 - Reduce the measured 17.3% physics microbenchmark regression while retaining
   geometry-correct steering and validate with repeated Release measurements.
 - Run a repeatable in-engine visual and performance capture for all four assets.
-- Wire per-wheel ground raycasts into the runtime suspension API and verify
-  suspension travel on uneven terrain.
+- Verify raycast suspension travel visually on uneven terrain and integrate
+  per-wheel spring response into non-city-car runtime vehicle renderers.
 - Connect the wheel animation state to render transforms and verify wheel mesh
   rotation in the runtime; the reusable update API is now available.
 - Verify vehicle collision,

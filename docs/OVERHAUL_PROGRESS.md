@@ -278,6 +278,13 @@ These are source locations, not certification that each feature works end to end
 - `cargo check -p engine_editor` passes. Runtime visual acceptance remains to
   be captured in an interactive Palermo session.
 
+PIE also batches vertical raycasts for the active vehicle's wheel anchors,
+ignores its own collider, and applies measured per-wheel compression to city
+car wheel-child offsets. The engine physics query index refreshes once per
+vehicle frame for these samples. Flat, bump, dip, airborne and ignored-body
+cases have automated coverage; render-level suspension travel still needs an
+interactive check.
+
 ## Open gates
 
 1. Complete repository-wide audit and record source-backed findings; distinguish

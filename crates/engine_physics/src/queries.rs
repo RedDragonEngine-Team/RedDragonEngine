@@ -33,6 +33,56 @@ pub struct PlacementValidation {
 }
 
 impl PhysicsWorld {
+    /// Performs several closest-hit raycasts after one broad-phase refresh.
+    /// Each tuple contains `(origin, direction, max_distance)` and results keep
+    /// the same order as the input rays.
+    pub fn raycast_closest_batch(
+        &mut self,
+        rays: &[(Vec3, Vec3, f32)],
+        ignore: Option<EntityId>,
+    ) -> Vec<Option<RaycastHit>> {
+        self.refresh_queries();
+        let excluded_body = ignore.and_then(|entity| self.entity_to_body.get(&entity).copied());
+        rays.iter()
+            .map(|(origin, direction, max_distance)| {
+                if !origin.is_finite()
+                    || !direction.is_finite()
+                    || !max_distance.is_finite()
+                    || *max_distance <= 0.0
+                {
+                    return None;
+                }
+                let direction = direction.normalize_or_zero();
+                if direction.length_squared() < 1e-6 {
+                    return None;
+                }
+                let ray = Ray::new(
+                    point![origin.x, origin.y, origin.z],
+                    vector![direction.x, direction.y, direction.z],
+                );
+                let mut filter = QueryFilter::default().exclude_sensors();
+                if let Some(body) = excluded_body {
+                    filter = filter.exclude_rigid_body(body);
+                }
+                let (handle, intersection) = self.query_pipeline.cast_ray_and_get_normal(
+                    &self.rigid_body_set,
+                    &self.collider_set,
+                    &ray,
+                    *max_distance,
+                    true,
+                    filter,
+                )?;
+                let point = ray.point_at(intersection.time_of_impact);
+                Some(RaycastHit {
+                    entity: self.collider_to_entity.get(&handle).copied(),
+                    point: Vec3::new(point.x, point.y, point.z),
+                    normal: Vec3::new(intersection.normal.x, intersection.normal.y, intersection.normal.z),
+                    distance: intersection.time_of_impact,
+                })
+            })
+            .collect()
+    }
+
     /// Closest-Hit raycast that automatically refreshes the `QueryPipeline` BVH before querying.
     pub fn raycast_closest(&mut self, origin: Vec3, dir: Vec3, max_dist: f32, ignore: Option<EntityId>) -> Option<RaycastHit> {
         self.refresh_queries();
@@ -321,5 +371,48 @@ impl PhysicsWorld {
             overlapping_entities: overlaps,
             ground_clearance_m: clearance,
         }
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    use crate::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+
+    #[test]
+    fn raycast_batch_preserves_order_and_honors_ignored_body() {
+        let mut physics = PhysicsWorld::default();
+        let floor = EntityId::new_v4();
+        let obstacle = EntityId::new_v4();
+        physics.add_body(
+            floor,
+            Vec3::new(0.0, -0.1, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [5.0, 0.1, 5.0] },
+                ..Default::default()
+            },
+        );
+        physics.add_body(
+            obstacle,
+            Vec3::new(2.0, 0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [0.4, 0.5, 0.4] },
+                ..Default::default()
+            },
+        );
+        let rays = [
+            (Vec3::new(0.0, 2.0, 0.0), Vec3::NEG_Y, 4.0),
+            (Vec3::new(2.0, 2.0, 0.0), Vec3::NEG_Y, 4.0),
+            (Vec3::new(20.0, 2.0, 0.0), Vec3::NEG_Y, 4.0),
+        ];
+        let hits = physics.raycast_closest_batch(&rays, Some(obstacle));
+        assert_eq!(hits.len(), rays.len());
+        assert_eq!(hits[0].as_ref().and_then(|hit| hit.entity), Some(floor));
+        assert_eq!(hits[1].as_ref().and_then(|hit| hit.entity), Some(floor), "the ignored vehicle body must not mask road contact");
+        assert!(hits[2].is_none());
     }
 }

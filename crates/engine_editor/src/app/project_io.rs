@@ -606,11 +606,12 @@ impl EditorApp {
                 for (index, center) in engine_world::urban_tile_importer::CITY_CAR_WHEEL_CENTERS.iter().enumerate() {
                     let mut wheel = engine_core::world::Entity::new(format!("{name}_Wheel_{index}"));
                     wheel.class_name = "StaticMeshActor".into();
+                    wheel.persistent = false;
                     wheel.parent = Some(parent);
                     wheel.mesh = Some("mesh_city_car_wheel".into());
                     wheel.transform.position = glam::Vec3::from_array(*center);
                     wheel.tags.extend(["VehicleWheel".into(), "NoCollision".into(), "NoSave".into()]);
-                    wheel.components.insert("VehicleWheel".into(), serde_json::json!({"index": index, "radius": 0.34, "phase": 0.0}));
+                    wheel.components.insert("VehicleWheel".into(), serde_json::json!({"index": index, "radius": 0.34, "phase": 0.0, "base_y": center[1]}));
                     world.spawn(wheel);
                 }
             }
