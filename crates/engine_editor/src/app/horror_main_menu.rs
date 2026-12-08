@@ -311,11 +311,11 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     g.add_comment("1. Inizializzazione Menu Principale (Carica Salvataggi e Opzioni)", [20.0, 20.0], [780.0, 155.0], [76, 48, 92]);
     let n_beg = g.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
     let n_init_log = g.add_node("Print Log", [275.0, 75.0], BlueprintNodeKind::PrintLog { message: "[WBP_MainMenu] Caricati Saved/horror_saves.json e Saved/game_options.json".into() });
-    let n_init_val = g.add_node("\"Title\"", [275.0, 140.0], BlueprintNodeKind::ConstString("Title".into()));
-    let n_init_scr = g.add_node("Set ActiveScreen", [530.0, 75.0], BlueprintNodeKind::SetVariable { name: "ActiveScreen".into() });
+    let n_init_val = g.add_node("\"Title\"", [272.0, 144.0], BlueprintNodeKind::ConstString("Title".into()));
+    let n_init_scr = g.add_node("Set ActiveScreen", [528.0, 80.0], BlueprintNodeKind::SetVariable { name: "ActiveScreen".into() });
     g.connect(n_beg, "exec_out", n_init_log, "exec_in");
     g.connect(n_init_log, "exec_out", n_init_scr, "exec_in");
-    g.connect(n_init_val, "value", n_init_scr, "value");
+    g.connect(n_init_val, "out", n_init_scr, "value");
 
     // 2. Title Screen Buttons (`Nuova Partita` | `Carica Partita` | `Opzioni` | `Esci`)
     g.add_comment("2. Azioni Menu Principale (Nuova Partita -> Caricamento -> Cutscene | Carica | Opzioni | Esci)", [20.0, 200.0], [920.0, 345.0], [136, 36, 42]);
@@ -408,7 +408,29 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     };
 
     wire_fn(&mut g, "BeginNewGameLoading", "Navigation", "menu.begin_loading", "Avvio schermata di caricamento atmosferica verso StartMapName");
-    wire_fn(&mut g, "ExecuteNewGameAndCutscene", "Navigation", "menu.execute_new_game", "Apre StartMapName, imposta inventario Foto di una Persona e avvia cutscene RE_WakeUpFromFloor");
+    wire_fn(&mut g, "ExecuteNewGameAndCutscene", "Navigation", "menu.execute_new_game", "Apre la mappa di destinazione selezionata nel nodo Open Level qui sotto");
+    // Wire a real UE5 `OpenLevelTravel` node inside `ExecuteNewGameAndCutscene` so the user can pick the destination map from a dropdown!
+    if let Some(f) = g.functions.iter_mut().find(|f| f.name == "ExecuteNewGameAndCutscene") {
+        let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+        let hook_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FireHook { .. })).map(|n| n.id);
+        if let Some(rid) = ret_id {
+            if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [1040.0, 120.0]; }
+        }
+        if let (Some(hid), Some(rid)) = (hook_id, ret_id) {
+            f.graph.links.retain(|l| !(l.from_node == hid && l.to_node == rid));
+            let open_lvl = f.graph.add_node(
+                "Open Level (Mappa Nuova Partita)",
+                [768.0, 120.0],
+                BlueprintNodeKind::OpenLevelTravel {
+                    level_name: "HotelRoom_204".into(),
+                    player_start_tag: String::new(),
+                    fade_s: 0.6,
+                },
+            );
+            f.graph.connect(hid, "exec_out", open_lvl, "exec_in");
+            f.graph.connect(open_lvl, "exec_out", rid, "exec_in");
+        }
+    }
     wire_fn(&mut g, "OpenTypewriterLoadBank", "Save System", "menu.open_load_bank", "Mostra gli 8 slot FILE 01..08 della Macchina da Scrivere");
     wire_fn(&mut g, "SaveProgressToSlot", "Save System", "menu.write_save_slot", "Consuma 1 Ink Ribbon, salva posizione/mappa/HP/inventario in Saved/horror_saves.json");
     wire_fn(&mut g, "LoadProgressFromSlot", "Save System", "menu.read_save_slot", "Carica mappa, trasformazione, salute, munizioni e inventario dallo slot scelto");
@@ -431,7 +453,7 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         let br = m.graph.add_node("Branch (Richiede Ink Ribbon?)", [340.0, 120.0], BlueprintNodeKind::Branch);
         let log_ok = m.graph.add_node("Log Consume Ribbon", [580.0, 80.0], BlueprintNodeKind::PrintLog { message: "Consuma 1 Ink Ribbon per salvare.".into() });
         let log_free = m.graph.add_node("Log Free Save", [580.0, 200.0], BlueprintNodeKind::PrintLog { message: "Salvataggio libero abilitato.".into() });
-        m.graph.connect(get_r, "value", br, "condition");
+        m.graph.connect(get_r, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         m.graph.connect(br, "true", log_ok, "exec_in");
         m.graph.connect(br, "false", log_free, "exec_in");
@@ -453,9 +475,9 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         let neg1 = m.graph.add_node("-1.0", [70.0, 330.0], BlueprintNodeKind::ConstFloat(-1.0));
         let cmp = m.graph.add_node("Slot > -1", [270.0, 260.0], BlueprintNodeKind::CompareGreater);
         let br = m.graph.add_node("Branch (Slot Valido?)", [380.0, 120.0], BlueprintNodeKind::Branch);
-        m.graph.connect(get_s, "value", cmp, "a");
-        m.graph.connect(neg1, "value", cmp, "b");
-        m.graph.connect(cmp, "result", br, "condition");
+        m.graph.connect(get_s, "out", cmp, "a");
+        m.graph.connect(neg1, "out", cmp, "b");
+        m.graph.connect(cmp, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         if let Some(x) = xid {
             m.graph.connect(br, "true", x, "exec_in");
@@ -474,9 +496,15 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
 /// Builds the UE5 Actor Blueprint `BP_MainMenu` placed inside `MainMenu.scene.json`:
 /// `Event BeginPlay -> CreateWidget(WBP_MainMenu) -> AddToViewport(0) -> SetShowMouseCursor(true)`.
 pub fn make_bp_main_menu_actor() -> engine_scripting::BlueprintGraph {
-    use engine_scripting::{BlueprintGraph, BlueprintNodeKind};
+    use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
     let mut g = BlueprintGraph::new("BP_MainMenu");
     g.parent_class = "Actor".into();
+    let mut v_map = BlueprintVariable::new("StartMapName", PinType::String);
+    v_map.default_value = serde_json::json!("HotelRoom_204");
+    v_map.category = "Menu Principale".into();
+    v_map.tooltip = "Nome della mappa (.scene.json) caricata premendo Nuova Partita".into();
+    v_map.instance_editable = true;
+    g.add_variable(v_map);
     g.add_comment(
         "BP_MainMenu — Avvia il Menu Principale UMG solo quando questo Actor è presente nella scena",
         [16.0, 16.0],
@@ -1693,6 +1721,50 @@ impl crate::EditorApp {
         let is_valid_dest = |s: &str| -> bool {
             !s.is_empty() && !s.eq_ignore_ascii_case("MainMenu")
         };
+        let extract_open_level = |g: &engine_scripting::BlueprintGraph| -> Option<String> {
+            let find_in_nodes = |bg: &engine_scripting::BlueprintGraph| -> Option<String> {
+                bg.nodes.values().find_map(|n| match &n.kind {
+                    engine_scripting::BlueprintNodeKind::OpenLevelTravel { level_name, .. }
+                    | engine_scripting::BlueprintNodeKind::OpenLevel { level_name }
+                        if is_valid_dest(level_name.trim()) =>
+                    {
+                        Some(level_name.trim().to_string())
+                    }
+                    _ => None,
+                })
+            };
+            g.functions
+                .iter()
+                .find(|f| f.name == "ExecuteNewGameAndCutscene")
+                .and_then(|f| find_in_nodes(&f.graph))
+                .or_else(|| find_in_nodes(g))
+        };
+        // 1. Check explicit `Open Level` node inside `BP_MainMenuController` / `WBP_MainMenu` / `BP_MainMenu`!
+        {
+            let bps = self.blueprints.read();
+            for bp_name in ["BP_MainMenuController", "BP_MainMenu"] {
+                if let Some(g) = bps.graphs.get(bp_name) {
+                    if let Some(lvl) = extract_open_level(g) {
+                        return lvl;
+                    }
+                }
+            }
+            if let Some(s) = bps
+                .graphs
+                .get("BP_MainMenu")
+                .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
+                .and_then(|v| v.default_value.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_valid_dest(s))
+            {
+                return s;
+            }
+        }
+        if let Some(wg) = self.widget_graphs.get("WBP_MainMenu") {
+            if let Some(lvl) = extract_open_level(wg) {
+                return lvl;
+            }
+        }
         if let Some(wbp_start) = self
             .widget_graphs
             .get("WBP_MainMenu")
