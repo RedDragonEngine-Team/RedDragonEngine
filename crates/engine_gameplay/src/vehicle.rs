@@ -416,6 +416,50 @@ pub struct VehicleState {
     pub horn_active: bool,
     pub headlights_on: bool,
     pub occupied: bool,
+    #[serde(default)]
+    pub suspension_compressions: Vec<f32>,
+}
+
+/// Applies the vertical spring and damper forces measured at each wheel to the
+/// vehicle's sprung mass. The first call seeds the damper history to avoid an
+/// artificial impulse; missing wheels are treated as airborne.
+pub fn apply_vehicle_suspension_forces(
+    asset: &VehicleAsset,
+    state: &mut VehicleState,
+    compression_samples: &[f32],
+    dt: f32,
+) {
+    if !dt.is_finite() || dt <= 0.0 || !asset.mass_kg.is_finite() || asset.mass_kg <= 0.0 {
+        return;
+    }
+    let dt = dt.min(0.05);
+    let history_valid = state.suspension_compressions.len() == asset.wheels.len();
+    let mut support_n = 0.0_f32;
+    let mut grounded = 0usize;
+    let max_support_n = asset.mass_kg * 8.0 * 9.80665;
+    for (index, wheel) in asset.wheels.iter().enumerate() {
+        let rest = wheel.suspension_rest.max(0.0);
+        let compression = compression_samples.get(index).copied()
+            .filter(|value| value.is_finite()).unwrap_or(0.0).clamp(0.0, rest);
+        if compression > 1e-4 { grounded += 1; }
+        let compression_speed = if history_valid {
+            (compression - state.suspension_compressions[index]) / dt
+        } else { 0.0 };
+        let spring = wheel.suspension_stiffness.max(0.0) * compression;
+        let damper = wheel.suspension_damping.max(0.0) * compression_speed;
+        support_n = (support_n + (spring + damper).max(0.0)).min(max_support_n);
+    }
+    let acceleration = ((support_n - asset.mass_kg * 9.80665) / asset.mass_kg)
+        .clamp(-8.0 * 9.80665, 8.0 * 9.80665);
+    let vertical_velocity = (state.velocity[1] + acceleration * dt).clamp(-30.0, 30.0);
+    state.velocity[1] = vertical_velocity;
+    state.position[1] += vertical_velocity * dt;
+    state.grounded = grounded > 0;
+    state.suspension_compressions.clear();
+    state.suspension_compressions.extend(asset.wheels.iter().enumerate().map(|(index, wheel)| {
+        compression_samples.get(index).copied().filter(|value| value.is_finite())
+            .unwrap_or(0.0).clamp(0.0, wheel.suspension_rest.max(0.0))
+    }));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1096,6 +1140,7 @@ impl Default for VehicleState {
             horn_active: false,
             headlights_on: false,
             occupied: false,
+            suspension_compressions: Vec::new(),
         }
     }
 }
@@ -1598,6 +1643,29 @@ mod tests {
         assert!(dip.iter().zip(&flat).all(|(d, f)| d < f));
         assert!(sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |_, _| None)
             .iter().all(|compression| *compression == 0.0));
+    }
+
+    #[test]
+    fn suspension_forces_hold_flat_vehicle_and_move_sprung_mass_on_bump() {
+        let asset = VehicleAsset::from_preset("sprung-mass", VehicleKind::Sedan);
+        let nominal = asset.wheels.iter().map(|wheel| {
+            (asset.mass_kg * 9.80665 / asset.wheels.len() as f32
+                / wheel.suspension_stiffness.max(1.0))
+                .clamp(0.0, wheel.suspension_rest)
+        }).collect::<Vec<_>>();
+        let mut state = VehicleState::default();
+        apply_vehicle_suspension_forces(&asset, &mut state, &nominal, 1.0 / 60.0);
+        assert!(state.grounded);
+        assert!(state.velocity[1].abs() < 1e-5, "static spring load should balance gravity");
+        let raised = nominal.iter().map(|compression| compression + 0.04).collect::<Vec<_>>();
+        apply_vehicle_suspension_forces(&asset, &mut state, &raised, 1.0 / 60.0);
+        assert!(state.velocity[1] > 0.0 && state.position[1] > 0.0, "bump should transfer spring force to the chassis");
+        let airborne = vec![0.0; asset.wheels.len()];
+        for _ in 0..5 {
+            apply_vehicle_suspension_forces(&asset, &mut state, &airborne, 1.0 / 60.0);
+        }
+        assert!(!state.grounded);
+        assert!(state.velocity[1] < 0.0, "airborne chassis should accelerate under gravity");
     }
 
     #[test]
