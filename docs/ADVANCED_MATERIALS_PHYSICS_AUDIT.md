@@ -1,0 +1,43 @@
+# Audit Advanced Materials, Physics, Destruction, Urban Environment & Audio
+
+## Stato verificato
+
+Questa tranche aggiunge profili SI per rame, plastica morbida, carta e cartone a
+`engine_physics::materials`, oltre a classificarli nel modello meccanico esistente:
+rame duttile, carta/cartone fibrosi e plastica morbida elastica. La matrice dei
+contatti usa i loro coefficienti tramite la risoluzione generica già presente.
+I profili sono valori iniziali di gameplay, non misure certificate di laboratorio.
+
+Il catalogo preesistente include già vetro comune/temperato/laminato, metalli,
+legno, ceramica, gomma, asfalto asciutto/bagnato, terra, sabbia, erba, fango,
+ghiaccio e neve. Esistono inoltre API di analisi impatti, danno progressivo,
+budget detriti, meccanica dei materiali, audio spaziale e signage italiano.
+La loro presenza nel codice non dimostra da sola che ogni evento di collisione
+del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
+
+## Verifica di questa tranche
+
+- Test mirato dei profili aggiunti: superato.
+- `cargo check -p engine_gameplay -p engine_editor`: superato.
+- Il test conferma densità relative e modelli meccanici; non pretende di
+  validare deformazione o rottura runtime.
+
+## Lacune ancora aperte
+
+- I nuovi profili non sono ancora risorse editabili dall'editor e non hanno
+  preview o strumenti di calibrazione.
+- Le proprietà strutturali non sono tutte esposte come campi simulati; molti
+  effetti visivi e audio dipendono da profili discreti.
+- La matrice è estendibile con override via codice, ma non è ancora caricata da
+  un catalogo di asset modificabile senza ricompilare.
+- L'analisi impatti e il danno veicolo non sono ancora connessi a tutte le
+  collisioni runtime di Metallari vs Truzzi.
+- Le collisioni OBB continue dei veicoli sono state aggiunte al loop PIE; resta
+  da validare visualmente in guida e integrare con risposta a personaggi,
+  oggetti mobili e danno.
+- Ragdoll fisico nel gameplay, deformazione visibile dei veicoli, distruzione
+  runtime generalizzata, audio automatico per ogni impatto e benchmark completi
+  CPU/GPU/memoria restano da integrare o misurare.
+
+Perciò questo documento registra progresso e confini verificati, non dichiara
+completato il mandato complessivo.

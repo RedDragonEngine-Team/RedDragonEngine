@@ -51,6 +51,10 @@ pub enum MaterialKind {
     Leather,
     FoamPadding,
     TireRubber,
+    Copper,
+    SoftPlastic,
+    Paper,
+    Cardboard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +145,10 @@ impl PhysicalMaterial {
             MaterialKind::Leather => mk("Leather Upholstery", 860.0, 0.65, 0.52, 0.08, 0.050, 0.22, 18.0, 240.0, 0.08, 0.80, SoftThud),
             MaterialKind::FoamPadding => mk("Polyurethane Foam", 85.0, 0.70, 0.58, 0.12, 0.120, 0.45, 0.8, 110.0, 0.04, 0.94, SoftThud),
             MaterialKind::TireRubber => mk("Automotive Tire Rubber", 1180.0, 1.15, 0.96, 0.62, 0.011, 0.14, 22.0, 850.0, 0.04, 0.42, SoftThud),
+            MaterialKind::Copper => mk("Copper", 8960.0, 0.62, 0.47, 0.28, 0.006, 0.04, 70.0, 1300.0, 0.12, 0.32, MetalSparks),
+            MaterialKind::SoftPlastic => mk("Soft Plastic", 950.0, 0.48, 0.36, 0.48, 0.018, 0.12, 12.0, 180.0, 0.12, 0.68, SoftThud),
+            MaterialKind::Paper => mk("Paper", 800.0, 0.55, 0.42, 0.05, 0.080, 0.24, 4.0, 18.0, 0.35, 0.88, SoftThud),
+            MaterialKind::Cardboard => mk("Cardboard", 650.0, 0.58, 0.44, 0.08, 0.060, 0.20, 7.0, 45.0, 0.40, 0.82, WoodSplinters),
         }
     }
 }
@@ -263,5 +271,29 @@ pub fn compute_compound_mass_and_com(parts: &[(Vec3, f32)]) -> (f32, Vec3) {
         (0.0, Vec3::ZERO)
     } else {
         (total_mass, weighted_pos / total_mass)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MaterialInteractionMatrix, MaterialKind, PhysicalMaterial};
+    use crate::material_physics::{FractureModel, MaterialMechanics};
+
+    #[test]
+    fn paper_copper_and_soft_plastic_have_distinct_physical_profiles() {
+        let paper = PhysicalMaterial::preset(MaterialKind::Paper);
+        let cardboard = PhysicalMaterial::preset(MaterialKind::Cardboard);
+        let copper = PhysicalMaterial::preset(MaterialKind::Copper);
+        let soft_plastic = PhysicalMaterial::preset(MaterialKind::SoftPlastic);
+
+        assert!(paper.density_kg_m3 > cardboard.density_kg_m3);
+        assert!(copper.density_kg_m3 > 8_000.0);
+        assert!(soft_plastic.brittleness < PhysicalMaterial::preset(MaterialKind::Plastic).brittleness);
+        assert_eq!(MaterialMechanics::for_kind(MaterialKind::Copper).fracture_model, FractureModel::Ductile);
+        assert_eq!(MaterialMechanics::for_kind(MaterialKind::Paper).fracture_model, FractureModel::Fibrous);
+        assert_eq!(MaterialMechanics::for_kind(MaterialKind::SoftPlastic).fracture_model, FractureModel::Elastic);
+
+        let pair = MaterialInteractionMatrix::default().resolve(MaterialKind::Paper, MaterialKind::Concrete);
+        assert!(pair.static_friction.is_finite() && pair.static_friction > 0.0);
     }
 }
