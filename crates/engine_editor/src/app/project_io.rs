@@ -97,6 +97,7 @@ impl EditorApp {
             bp_lib.enabled.clear();
         }
         self.active_blueprint_name.clear();
+        self.active_level_path = None;
         self.ui_widgets.clear();
         self.widget_graphs.clear();
         self.active_widget_name.clear();
@@ -270,6 +271,8 @@ impl EditorApp {
                     self.show_toast(format!("Errore salvataggio scena: {}", e));
                     return;
                 }
+                // Also persist directly into the active `.scene.json` inside `Content/` so map edits NEVER vanish!
+                self.persist_active_level_json(&json);
             }
             Err(e) => {
                 self.show_toast(format!("Errore serializzazione scena: {}", e));
@@ -443,6 +446,13 @@ impl EditorApp {
         } else {
             self.ctx.world.write().level_name = manifest.level_name.clone();
         }
+        // Track the active `.scene.json` file inside this project's `Content/` (if present)
+        let active_lvl_name = self.ctx.world.read().level_name.clone();
+        self.active_level_path = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+            &manifest.content_dir(),
+            &active_lvl_name,
+        )
+        .filter(|p| p.starts_with(manifest.content_dir()));
         let floor_id = self.ctx.world.read().entities.values()
             .find(|e| e.name.contains("Floor"))
             .map(|e| e.id);
@@ -1290,9 +1300,125 @@ impl EditorApp {
             };
         }
         crate::templates::apply_modular_template(self, template);
+        // Persist the initial template map as a real `.scene.json` inside this project's `Content/<Template>/Maps/`
+        {
+            let maps_sub = match template {
+                project_browser::ProjectTemplate::FirstPerson => "FirstPerson/Maps",
+                project_browser::ProjectTemplate::ThirdPerson => "ThirdPerson/Maps",
+                project_browser::ProjectTemplate::SurvivalHorror => "SurvivalHorror/Maps",
+                project_browser::ProjectTemplate::StarterBase => "StarterBase/Maps",
+                project_browser::ProjectTemplate::Blank => "Blank/Maps",
+            };
+            let maps_dir = self.current_project.content_dir().join(maps_sub);
+            let _ = std::fs::create_dir_all(&maps_dir);
+            let lvl_name = self.ctx.world.read().level_name.clone();
+            let safe_lvl: String = lvl_name
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                .collect();
+            let init_map_path = maps_dir.join(format!("{}.scene.json", if safe_lvl.is_empty() { "MainLevel" } else { &safe_lvl }));
+            if let Ok(json) = serde_json::to_string_pretty(&*self.ctx.world.read()) {
+                let _ = write_atomic_str(&init_map_path, &json);
+                self.active_level_path = Some(init_map_path);
+            }
+        }
         self.content_folders = self.current_project.list_content_folders();
         self.selected_folder = "All Content".into();
         self.save_current_project();
+    }
+
+    /// Writes the serialized active World JSON into `self.active_level_path` (strictly inside `Content/`).
+    pub(crate) fn persist_active_level_json(&mut self, json: &str) {
+        let content_dir = self.current_project.content_dir();
+        if self.active_level_path.is_none() {
+            let lvl_name = self.ctx.world.read().level_name.clone();
+            self.active_level_path = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+                &content_dir,
+                &lvl_name,
+            )
+            .filter(|p| p.starts_with(&content_dir));
+        }
+        if let Some(ref lp) = self.active_level_path {
+            if lp.starts_with(&content_dir) {
+                if let Some(parent) = lp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = write_atomic_str(lp, json);
+            }
+        }
+    }
+
+    /// Saves the currently open level into its `.scene.json` file (if tracked in `Content/`) before switching maps.
+    pub(crate) fn save_active_level_file(&mut self) {
+        let json_opt = {
+            let world = self.ctx.world.read();
+            serde_json::to_string_pretty(&*world).ok()
+        };
+        if let Some(json) = json_opt {
+            self.persist_active_level_json(&json);
+        }
+    }
+
+    /// Safely opens a `.scene.json` level that belongs STRICTLY to the active project's `Content/`.
+    /// Auto-saves the previously open level first so user edits NEVER disappear when switching maps.
+    pub(crate) fn open_project_level(&mut self, level_path: &std::path::Path) {
+        let content_dir = self.current_project.content_dir();
+        let in_project = match (std::fs::canonicalize(&content_dir), std::fs::canonicalize(level_path)) {
+            (Ok(c_root), Ok(c_lvl)) => c_lvl.starts_with(&c_root),
+            _ => level_path.starts_with(&content_dir),
+        };
+        if !in_project {
+            self.show_toast("✗ Bloccato: impossibile aprire un livello di un altro progetto/template.");
+            return;
+        }
+        // Auto-save current level edits before switching to another map
+        if self.active_level_path.as_deref() != Some(level_path) {
+            self.save_active_level_file();
+        }
+        match World::load_from_file(level_path) {
+            Ok(loaded) => {
+                let display_name = loaded.level_name.clone();
+                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                *self.ctx.world.write() = loaded;
+                self.active_level_path = Some(level_path.to_path_buf());
+                self.current_project.level_name = display_name.clone();
+                self.selected_entity = None;
+                self.active_tab = crate::app::editor_tabs::EditorTab::Level;
+
+                // Ensure static floor collider exists in the newly opened map
+                let floor_info = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .find(|e| e.name.to_ascii_lowercase().contains("floor"))
+                    .map(|e| (e.id, e.transform.position, e.transform.scale));
+                if let Some((fid, fpos, fscale)) = floor_info {
+                    self.physics.add_body(
+                        fid,
+                        fpos,
+                        Quat::IDENTITY,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Static,
+                            shape: ColliderShapeDesc::Box {
+                                half_extents: [
+                                    (fscale.x * 0.5).max(20.0),
+                                    (fscale.y * 0.5).max(0.25),
+                                    (fscale.z * 0.5).max(20.0),
+                                ],
+                            },
+                            ..Default::default()
+                        },
+                    );
+                }
+
+                self.show_toast(format!("✓ Caricato livello '{}'", display_name));
+            }
+            Err(e) => {
+                self.show_toast(format!("✗ Errore caricamento livello: {}", e));
+            }
+        }
     }
 
 

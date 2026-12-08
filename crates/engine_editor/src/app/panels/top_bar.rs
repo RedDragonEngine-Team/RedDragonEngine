@@ -2,7 +2,7 @@
 
 use crate::{theme, EditorApp, EditorMode};
 use engine_core::profiler::FrameMetrics;
-use engine_core::world::{EntityId, World};
+use engine_core::world::EntityId;
 use engine_render::view_mode::RenderSettings;
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
 use glam::Vec3;
@@ -103,19 +103,25 @@ impl EditorApp {
                                 ui.close_menu();
                             }
                             ui.separator();
-                            if ui.button("Save Current Level (scenes/main.scene.json)").clicked() {
-                                let _ = self.ctx.world.read().save_to_file(Path::new("scenes/main.scene.json"));
-                                self.ctx.logger.info("Scene", "Saved scenes/main.scene.json");
+                            if ui.button("Save Current Level").clicked() {
+                                self.save_current_project();
                                 ui.close_menu();
                             }
-                            if ui.button("Open Level (scenes/main.scene.json)").clicked() {
-                                if let Ok(loaded) = World::load_from_file(Path::new("scenes/main.scene.json")) {
-                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    *self.ctx.world.write() = loaded;
-                                    self.ctx.logger.info("Scene", "Loaded scenes/main.scene.json");
+                            ui.menu_button("Open Level (Project)...", |ui| {
+                                let levels = engine_core::level_streaming::LevelStreamingManager::discover_project_levels(
+                                    &self.current_project.content_dir(),
+                                );
+                                if levels.is_empty() {
+                                    ui.small("Nessuna mappa .scene.json in Content/");
+                                } else {
+                                    for (lname, lpath) in levels {
+                                        if ui.button(format!("🗺 {}", lname)).clicked() {
+                                            self.open_project_level(&lpath);
+                                            ui.close_menu();
+                                        }
+                                    }
                                 }
-                                ui.close_menu();
-                            }
+                            });
                             ui.menu_button("Open Visual Quality Lab", |ui| {
                                 for kind in engine_world::visual_labs::VisualLabKind::ALL {
                                     if ui.button(kind.label()).clicked() {

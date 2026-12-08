@@ -6,7 +6,6 @@ use egui::Color32;
 
 use engine_core::material::PhysicalSurfaceType;
 use engine_core::profiler::FrameMetrics;
-use engine_core::world::World;
 use engine_render::particles::ParticleEmitterConfig;
 use engine_scripting::BlueprintGraph;
 use glam::Vec3;
@@ -1271,156 +1270,99 @@ impl EditorApp {
                                                 ui.small("Double-click any Niagara System asset to spawn it in the Level.");
                                             }
                                             "Maps" | "Levels" => {
-                                                let mut load_level_id: Option<&'static str> = None;
+                                                let mut open_level_path: Option<std::path::PathBuf> = None;
+                                                let mut delete_level_path: Option<(String, std::path::PathBuf)> = None;
                                                 ui.horizontal_wrapped(|ui| {
-                                                    // Template-specific Levels ONLY for the active project's template (no duplicate "Active Level" tile!)
-                                                    let template_maps: &[(&'static str, &'static str, &'static str)] =
-                                                        match self.current_project.template.as_str() {
-                                                            "SurvivalHorror" => &[
-                                                                ("MansionHallway_Horror", "Survival Horror - 3D Hall", "horror"),
-                                                                ("VictorianLibrary_PreRendered", "Survival Horror - 3 Cam GC", "victorian"),
-                                                            ],
-                                                            "ThirdPerson" => &[
-                                                                ("ThirdPerson_Playground", "Third Person - Remy", "third_person"),
-                                                            ],
-                                                            "FirstPerson" => &[
-                                                                ("FirstPerson_Arena", "First Person - True FPS", "first_person"),
-                                                            ],
-                                                            "StarterBase" => &[
-                                                                ("StarterBase_Demo", "Starter Base - Demo", "starter"),
-                                                            ],
-                                                            _ => &[],
+                                                    // List ONLY real `.scene.json` levels belonging to THIS project's `Content/`
+                                                    // (never hardcoded template resets or maps from other templates!)
+                                                    let content_root = self.current_project.content_dir();
+                                                    let folder_dir = content_root.join(&self.selected_folder);
+                                                    let mut scene_files: Vec<(String, std::path::PathBuf)> =
+                                                        if folder_dir.is_dir() && self.selected_folder != "Maps" && self.selected_folder != "Levels" {
+                                                            std::fs::read_dir(&folder_dir)
+                                                                .into_iter()
+                                                                .flatten()
+                                                                .flatten()
+                                                                .map(|e| e.path())
+                                                                .filter(|p| {
+                                                                    p.file_name()
+                                                                        .and_then(|n| n.to_str())
+                                                                        .map(|s| s.ends_with(".scene.json"))
+                                                                        .unwrap_or(false)
+                                                                })
+                                                                .map(|p| {
+                                                                    let stem = p
+                                                                        .file_name()
+                                                                        .and_then(|n| n.to_str())
+                                                                        .unwrap_or("Level")
+                                                                        .trim_end_matches(".scene.json")
+                                                                        .to_string();
+                                                                    (stem, p)
+                                                                })
+                                                                .collect()
+                                                        } else {
+                                                            engine_core::level_streaming::LevelStreamingManager::discover_project_levels(&content_root)
                                                         };
-                                                    if template_maps.is_empty() && (q.is_empty() || level_name.to_lowercase().contains(&q)) {
-                                                        let resp = ue5_panels::draw_ue5_asset_tile(
-                                                            ui,
-                                                            level_name,
-                                                            "Level Map",
-                                                            "MAP",
-                                                            theme::UE5_ASSET_MAP,
-                                                            None,
-                                                            self.selected_asset_name.as_deref() == Some(level_name),
+                                                    scene_files.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                    if scene_files.is_empty() {
+                                                        ui.colored_label(
+                                                            Color32::from_gray(150),
+                                                            "Nessuna mappa .scene.json in questo progetto. Usa '+ Add -> Level' per crearne una.",
                                                         );
-                                                        if resp.clicked() {
-                                                            self.selected_asset_name = Some(level_name.to_string());
-                                                        }
-                                                        if resp.double_clicked() {
-                                                            let p = self.current_project.scene_path();
-                                                            if let Ok(loaded) = World::load_from_file(&p) {
-                                                                *self.ctx.world.write() = loaded;
-                                                                self.show_toast(format!("Ricaricato livello {}", level_name));
-                                                            }
-                                                        }
                                                     }
-                                                    for (mname, msub, mid) in template_maps {
-                                                        if !q.is_empty()
-                                                            && !mname.to_lowercase().contains(&q)
-                                                            && !msub.to_lowercase().contains(&q)
-                                                        {
+
+                                                    for (lname, lpath) in scene_files {
+                                                        if !q.is_empty() && !lname.to_lowercase().contains(&q) {
                                                             continue;
                                                         }
+                                                        let is_active = self.active_level_path.as_deref() == Some(lpath.as_path())
+                                                            || level_name == lname;
+                                                        let sub = if is_active { "Active Level" } else { "Project Level" };
                                                         let resp = ue5_panels::draw_ue5_asset_tile(
                                                             ui,
-                                                            mname,
-                                                            msub,
+                                                            &lname,
+                                                            sub,
                                                             "MAP",
                                                             theme::UE5_ASSET_MAP,
                                                             None,
-                                                            self.selected_asset_name.as_deref() == Some(*mname),
+                                                            self.selected_asset_name.as_deref() == Some(lname.as_str()),
                                                         );
                                                         if resp.clicked() {
-                                                            self.selected_asset_name = Some((*mname).to_string());
+                                                            self.selected_asset_name = Some(lname.clone());
                                                         }
                                                         if resp.double_clicked() {
-                                                            load_level_id = Some(mid);
+                                                            open_level_path = Some(lpath.clone());
                                                         }
-                                                    }
-                                                    // Also list custom user-created `.scene.json` levels in Content/Maps/ (or Levels/)
-                                                    let custom_dir = self.current_project.content_dir().join(&self.selected_folder);
-                                                    if let Ok(entries) = std::fs::read_dir(&custom_dir) {
-                                                        let mut scene_files: Vec<(String, std::path::PathBuf)> = entries
-                                                            .flatten()
-                                                            .map(|e| e.path())
-                                                            .filter(|p| p.file_name().and_then(|n| n.to_str()).map(|s| s.ends_with(".scene.json")).unwrap_or(false))
-                                                            .map(|p| {
-                                                                let stem = p.file_name().and_then(|n| n.to_str()).unwrap_or("Level").trim_end_matches(".scene.json").to_string();
-                                                                (stem, p)
-                                                            })
-                                                            .collect();
-                                                        scene_files.sort_by(|a, b| a.0.cmp(&b.0));
-                                                        for (lname, lpath) in scene_files {
-                                                            if !q.is_empty() && !lname.to_lowercase().contains(&q) {
-                                                                continue;
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("📂 Open Level").clicked() {
+                                                                open_level_path = Some(lpath.clone());
+                                                                ui.close_menu();
                                                             }
-                                                            let resp = ue5_panels::draw_ue5_asset_tile(
-                                                                ui,
-                                                                &lname,
-                                                                "Custom Level",
-                                                                "MAP",
-                                                                theme::UE5_ASSET_MAP,
-                                                                None,
-                                                                self.selected_asset_name.as_deref() == Some(lname.as_str()),
-                                                            );
-                                                            if resp.clicked() {
-                                                                self.selected_asset_name = Some(lname.clone());
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Level").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                delete_level_path = Some((lname.clone(), lpath.clone()));
+                                                                ui.close_menu();
                                                             }
-                                                            if resp.double_clicked() {
-                                                                if let Ok(loaded) = World::load_from_file(&lpath) {
-                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                                    *self.ctx.world.write() = loaded;
-                                                                    self.selected_entity = None;
-                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
-                                                                    self.show_toast(format!("✓ Caricato livello '{}'", lname));
-                                                                }
-                                                            }
-                                                            resp.context_menu(|ui| {
-                                                                if ui.button("📂 Open Level").clicked() {
-                                                                    if let Ok(loaded) = World::load_from_file(&lpath) {
-                                                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                                        *self.ctx.world.write() = loaded;
-                                                                        self.selected_entity = None;
-                                                                        self.active_tab = crate::app::editor_tabs::EditorTab::Level;
-                                                                        self.show_toast(format!("✓ Caricato livello '{}'", lname));
-                                                                    }
-                                                                    ui.close_menu();
-                                                                }
-                                                                ui.separator();
-                                                                if ui
-                                                                    .button(egui::RichText::new("🗑 Delete Level").color(Color32::from_rgb(235, 92, 92)))
-                                                                    .clicked()
-                                                                {
-                                                                    let _ = std::fs::remove_file(&lpath);
-                                                                    if self.selected_asset_name.as_deref() == Some(lname.as_str()) {
-                                                                        self.selected_asset_name = None;
-                                                                    }
-                                                                    self.show_toast(format!("🗑 Eliminato livello '{}'", lname));
-                                                                    ui.close_menu();
-                                                                }
-                                                            });
-                                                        }
+                                                        });
                                                     }
                                                 });
-                                                ui.small("Fai doppio clic su qualsiasi Livello (MAP) per caricarlo nella Viewport e giocarci.");
-                                                if let Some(mid) = load_level_id {
-                                                    let pname = self.project_name.clone();
-                                                    match mid {
-                                                        "victorian" => {
-                                                            crate::templates::survival_horror::load_victorian_library_prerendered_level(self);
-                                                        }
-                                                        "horror" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::SurvivalHorror, false);
-                                                        }
-                                                        "third_person" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::ThirdPerson, false);
-                                                        }
-                                                        "first_person" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::FirstPerson, false);
-                                                        }
-                                                        "starter" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::StarterBase, false);
-                                                        }
-                                                        _ => {}
+                                                ui.small("Fai doppio clic su qualsiasi Livello (MAP) di questo progetto per caricarlo (le modifiche correnti vengono salvate automaticamente).");
+                                                if let Some(lpath) = open_level_path {
+                                                    self.open_project_level(&lpath);
+                                                }
+                                                if let Some((lname, lpath)) = delete_level_path {
+                                                    let _ = std::fs::remove_file(&lpath);
+                                                    if self.active_level_path.as_deref() == Some(lpath.as_path()) {
+                                                        self.active_level_path = None;
                                                     }
+                                                    if self.selected_asset_name.as_deref() == Some(lname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato livello '{}'", lname));
                                                 }
                                             }
                                             "UI" => {
@@ -1896,13 +1838,7 @@ impl EditorApp {
                                                                 self.active_tab = tab;
                                                                 self.show_toast(format!("🎵 Aperto '{}' ({})", display, sub));
                                                             } else if resp.double_clicked() && is_level {
-                                                                if let Ok(loaded) = World::load_from_file(fpath) {
-                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                                    *self.ctx.world.write() = loaded;
-                                                                    self.selected_entity = None;
-                                                                    self.active_tab = crate::app::editor_tabs::EditorTab::Level;
-                                                                    self.show_toast(format!("✓ Caricato livello '{}'", display));
-                                                                }
+                                                                self.open_project_level(fpath);
                                                             }
                                                             resp.context_menu(|ui| {
                                                                 if is_anim && ui.button("🦴 Open in Animation Editor").clicked() {
@@ -1910,13 +1846,7 @@ impl EditorApp {
                                                                     ui.close_menu();
                                                                 }
                                                                 if is_level && ui.button("📂 Open Level").clicked() {
-                                                                    if let Ok(loaded) = World::load_from_file(fpath) {
-                                                                        self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                                        *self.ctx.world.write() = loaded;
-                                                                        self.selected_entity = None;
-                                                                        self.active_tab = crate::app::editor_tabs::EditorTab::Level;
-                                                                        self.show_toast(format!("✓ Caricato livello '{}'", display));
-                                                                    }
+                                                                    self.open_project_level(fpath);
                                                                     ui.close_menu();
                                                                 }
                                                                 if ui

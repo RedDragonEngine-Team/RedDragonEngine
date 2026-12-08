@@ -548,10 +548,15 @@ impl EditorApp {
                 Ok(()) => {
                     self.content_folders = self.current_project.list_content_folders();
                     if dlg.open_after_create {
+                        // Save edits to the previous level before opening the newly created level!
+                        self.save_active_level_file();
                         self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                         *self.ctx.world.write() = world;
+                        self.active_level_path = Some(out_path.clone());
+                        self.current_project.level_name = safe_name.clone();
                         self.selected_entity = None;
                         self.active_tab = EditorTab::Level;
+                        self.save_current_project();
                         self.show_toast(format!(
                             "✓ Creato e aperto livello '{}' in Content/{}/",
                             safe_name, dlg.target_folder
