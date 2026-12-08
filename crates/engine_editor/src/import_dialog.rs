@@ -238,10 +238,14 @@ pub fn draw_import_dialog(
             if state.queued_files.iter().any(|path| {
                 path.extension()
                     .and_then(|extension| extension.to_str())
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("geojson"))
+                    .is_some_and(|extension| {
+                        ["geojson", "las", "laz"]
+                            .iter()
+                            .any(|supported| extension.eq_ignore_ascii_case(supported))
+                    })
             }) {
                 ui.horizontal(|ui| {
-                    ui.label("CRS GeoJSON:");
+                    ui.label("CRS GeoJSON/LiDAR:");
                     egui::ComboBox::from_id_salt("import_geojson_crs")
                         .selected_text(state.geo_crs.label())
                         .show_ui(ui, |ui| {

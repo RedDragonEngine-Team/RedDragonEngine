@@ -30,6 +30,11 @@ pub struct Terrain {
     pub width_verts: usize,
     pub depth_verts: usize,
     pub cell_size: f32,
+    /// Center of the terrain grid in engine world X/Z coordinates.
+    #[serde(default)]
+    pub origin_xz: [f32; 2],
+    #[serde(default)]
+    pub source_crs: Option<String>,
     pub heights: Vec<f32>,
     pub foliage: Vec<FoliageInstance>,
 }
@@ -43,6 +48,8 @@ impl Terrain {
             width_verts: w,
             depth_verts: d,
             cell_size: cell_size.max(0.1),
+            origin_xz: [0.0, 0.0],
+            source_crs: None,
             heights: vec![0.0; w * d],
             foliage: Vec::new(),
         }
@@ -56,9 +63,9 @@ impl Terrain {
         let half_w = (self.width_verts as f32 - 1.0) * self.cell_size * 0.5;
         let half_d = (self.depth_verts as f32 - 1.0) * self.cell_size * 0.5;
         Vec3::new(
-            x as f32 * self.cell_size - half_w,
+            self.origin_xz[0] + x as f32 * self.cell_size - half_w,
             self.heights[self.idx(x, z)],
-            z as f32 * self.cell_size - half_d,
+            self.origin_xz[1] + z as f32 * self.cell_size - half_d,
         )
     }
 
@@ -174,8 +181,12 @@ impl Terrain {
     pub fn sample_height(&self, wx: f32, wz: f32) -> f32 {
         let half_w = (self.width_verts as f32 - 1.0) * self.cell_size * 0.5;
         let half_d = (self.depth_verts as f32 - 1.0) * self.cell_size * 0.5;
-        let gx = ((wx + half_w) / self.cell_size).round().clamp(0.0, (self.width_verts - 1) as f32) as usize;
-        let gz = ((wz + half_d) / self.cell_size).round().clamp(0.0, (self.depth_verts - 1) as f32) as usize;
+        let gx = ((wx - self.origin_xz[0] + half_w) / self.cell_size)
+            .round()
+            .clamp(0.0, (self.width_verts - 1) as f32) as usize;
+        let gz = ((wz - self.origin_xz[1] + half_d) / self.cell_size)
+            .round()
+            .clamp(0.0, (self.depth_verts - 1) as f32) as usize;
         self.heights[self.idx(gx, gz)]
     }
 }
@@ -191,5 +202,20 @@ mod tests {
         assert!(t.sample_height(0.0, 0.0) > 1.0, "Raise brush should elevate center");
         t.apply_brush(TerrainBrush::Flatten { target_height: 0 }, 0.0, 0.0, 6.0, 1.0);
         assert!(t.sample_height(0.0, 0.0).abs() < 0.25, "Flatten brush should return center near 0");
+    }
+
+    #[test]
+    fn terrain_mesh_and_sampling_preserve_georeferenced_origin() {
+        let mut terrain = Terrain::new("offset", 4, 4, 1.0);
+        terrain.origin_xz = [420.0, -180.0];
+        let center_index = terrain.idx(2, 2);
+        terrain.heights[center_index] = 12.5;
+        let center = terrain.world_pos(2, 2);
+        assert_eq!([center.x, center.z], [420.5, -179.5]);
+        assert_eq!(terrain.sample_height(center.x, center.z), 12.5);
+        let mesh = terrain.to_mesh();
+        assert!(mesh.vertices.iter().any(|vertex| {
+            vertex.position[0] == center.x && vertex.position[2] == center.z
+        }));
     }
 }
