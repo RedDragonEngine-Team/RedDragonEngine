@@ -36,13 +36,13 @@ impl EditorApp {
                 self.save_current_project();
             }
 
-            // 1. TOP BAR: Menu Bar + Compact Document Tabs + Main Toolbar (UE5 / OrangeEngine Style)
+            // 1. TOP BAR: Authentic Minimalist Unreal Engine 5 Menu Bar + Level Tab Strip + Main Toolbar
             egui::TopBottomPanel::top("ue5_menu_and_toolbar")
                 .frame(
                     egui::Frame::none()
-                        .fill(theme::UE5_BG_DARKEST)
-                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                        .inner_margin(egui::Margin::symmetric(6.0, 2.0)),
+                        .fill(egui::Color32::from_rgb(20, 20, 22))
+                        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(36, 36, 40)))
+                        .inner_margin(egui::Margin { left: 6.0, right: 6.0, top: 2.0, bottom: 0.0 }),
                 )
                 .show(ui_ctx, |ui| {
                     // Row 1: Menu Bar
@@ -268,6 +268,14 @@ impl EditorApp {
                                 ui.close_menu();
                             }
                         });
+                        ui.menu_button("Platforms", |ui| {
+                            if ui.button("📦 Package Windows (.exe)...").clicked() {
+                                let proj = self.project_name.clone();
+                                let pdir = self.current_project.project_dir();
+                                self.export_dialog.open_for_project(&proj, &pdir);
+                                ui.close_menu();
+                            }
+                        });
                         ui.menu_button("Select", |ui| {
                             if ui.button("Clear Selection").clicked() {
                                 self.selected_entity = None;
@@ -285,53 +293,72 @@ impl EditorApp {
                         });
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            egui::Frame::none()
-                                .fill(theme::UE5_BG_DARK)
-                                .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                .rounding(egui::Rounding::same(3.0))
-                                .inner_margin(egui::Margin::symmetric(10.0, 2.0))
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        egui::RichText::new(self.project_name.to_uppercase())
-                                            .size(10.5)
-                                            .strong()
-                                            .color(egui::Color32::from_rgb(215, 218, 224)),
-                                    );
-                                });
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(&self.project_name)
+                                    .size(11.0)
+                                    .color(egui::Color32::from_rgb(176, 180, 188)),
+                            );
                         });
                     });
 
-                    // Row 2: Document Tab Strip (shown when multiple editor tabs are open)
-                    if self.open_tabs.len() > 1 {
+                    // Row 2: Authentic UE5 Document Tab Strip (ALWAYS visible: Home icon + Orange Mountain Map Tab + Asset Tabs)
                     let mut tab_to_activate: Option<crate::app::editor_tabs::EditorTab> = None;
                     let mut tab_to_close: Option<crate::app::editor_tabs::EditorTab> = None;
-                    ui.add_space(2.0);
+                    ui.add_space(1.0);
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 3.0;
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        ui.add_space(18.0);
+                        // Subtle UE5 Home icon (opens Project Browser)
+                        if crate::ue5_panels::draw_ue5_toolbar_icon_btn(
+                            ui,
+                            crate::ue5_panels::UiIconKind::Home,
+                            egui::Color32::from_rgb(156, 160, 168),
+                            "Project Browser (Home)",
+                        ) {
+                            self.project_browser.refresh_existing();
+                            self.project_browser.open = true;
+                        }
+                        ui.add_space(4.0);
+
                         for tab in &self.open_tabs {
                             let is_active = &self.active_tab == tab;
+                            let is_level = matches!(tab, crate::app::editor_tabs::EditorTab::Level);
                             let fill = if is_active {
-                                theme::UE5_PANEL
+                                egui::Color32::from_rgb(36, 36, 40)
                             } else {
-                                theme::UE5_BG_DARKEST
-                            };
-                            let stroke = if is_active {
-                                egui::Stroke::new(1.0_f32, theme::UE5_ACCENT)
-                            } else {
-                                egui::Stroke::new(1.0_f32, theme::UE5_BORDER)
+                                egui::Color32::from_rgb(24, 24, 27)
                             };
                             egui::Frame::none()
                                 .fill(fill)
-                                .stroke(stroke)
-                                .rounding(egui::Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
-                                .inner_margin(egui::Margin::symmetric(9.0, 3.0))
+                                .rounding(egui::Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
+                                .inner_margin(egui::Margin { left: 10.0, right: 12.0, top: 4.0, bottom: 5.0 })
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {
-                                        let label_txt = tab.title(level_name);
-                                        let rt = if is_active {
-                                            egui::RichText::new(label_txt).size(11.5).strong().color(egui::Color32::WHITE)
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        if is_level {
+                                            let (mr, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                            crate::ue5_panels::paint_ui_icon(
+                                                ui.painter(),
+                                                mr,
+                                                crate::ue5_panels::UiIconKind::LevelMap,
+                                                egui::Color32::from_rgb(232, 148, 36),
+                                            );
+                                        }
+                                        let raw_title = tab.title(level_name);
+                                        let label_txt = if is_level && self.project_dirty {
+                                            format!("{}*", raw_title)
                                         } else {
-                                            egui::RichText::new(label_txt).size(11.5).color(theme::UE5_TEXT_MUTED)
+                                            raw_title
+                                        };
+                                        let rt = if is_active {
+                                            egui::RichText::new(label_txt)
+                                                .size(11.5)
+                                                .color(egui::Color32::from_rgb(236, 238, 242))
+                                        } else {
+                                            egui::RichText::new(label_txt)
+                                                .size(11.5)
+                                                .color(egui::Color32::from_rgb(148, 152, 160))
                                         };
                                         if ui.add(egui::Label::new(rt).sense(egui::Sense::click())).clicked() {
                                             tab_to_activate = Some(tab.clone());
@@ -346,6 +373,9 @@ impl EditorApp {
                                             if ui.add(x_btn).on_hover_text("Chiudi tab").clicked() {
                                                 tab_to_close = Some(tab.clone());
                                             }
+                                        } else {
+                                            // Match UE5 wide clean level tab proportions
+                                            ui.add_space(44.0);
                                         }
                                     });
                                 });
@@ -357,105 +387,192 @@ impl EditorApp {
                     if let Some(t) = tab_to_close {
                         self.close_editor_tab(&t);
                     }
-                    }
 
-                    // Row 3: Main Level Toolbar (compact OrangeEngine / UE5 style)
+                    // Row 3: Authentic Minimalist UE5 Main Level Toolbar (#242428 seamless under active tab)
                     if self.active_tab == crate::app::editor_tabs::EditorTab::Level {
+                    let toolbar_icon_col = egui::Color32::from_rgb(196, 200, 208);
+                    let div_col = egui::Color32::from_rgb(52, 54, 60);
+                    let draw_vsep = |ui: &mut egui::Ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 20.0), egui::Sense::hover());
+                        ui.painter().line_segment(
+                            [egui::pos2(r.center().x, r.top() + 2.0), egui::pos2(r.center().x, r.bottom() - 2.0)],
+                            egui::Stroke::new(1.0_f32, div_col),
+                        );
+                    };
+
                     egui::Frame::none()
-                        .fill(theme::UE5_BG_DARK)
-                        .inner_margin(egui::Margin::symmetric(4.0, 4.0))
+                        .fill(egui::Color32::from_rgb(36, 36, 40))
+                        .inner_margin(egui::Margin { left: 6.0, right: 6.0, top: 4.0, bottom: 5.0 })
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                // Current level pill
-                                egui::Frame::none()
-                                    .fill(theme::UE5_HEADER)
-                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                    .rounding(egui::Rounding::same(3.0))
-                                    .inner_margin(egui::Margin::symmetric(8.0, 2.0))
-                                    .show(ui, |ui| {
-                                        let lvl_lbl = if self.project_dirty {
-                                            format!("{}*", level_name)
-                                        } else {
-                                            level_name.to_string()
-                                        };
-                                        ui.label(
-                                            egui::RichText::new(lvl_lbl)
-                                                .size(11.5)
-                                                .strong()
-                                                .color(if self.project_dirty {
-                                                    egui::Color32::from_rgb(252, 206, 92)
-                                                } else {
-                                                    egui::Color32::from_rgb(232, 234, 238)
-                                                }),
-                                        );
-                                    });
-                                let (save_col, save_lbl, save_fill, save_tip) = if self.project_dirty {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+
+                                // 1. Save Current Level (Floppy Icon)
+                                let (save_col, save_tip) = if self.project_dirty {
                                     (
-                                        egui::Color32::from_rgb(252, 196, 66),
-                                        "Save*",
-                                        Some(egui::Color32::from_rgb(74, 56, 22)),
-                                        "Modifiche non salvate! Clicca o premi Ctrl+S per salvare il progetto",
+                                        egui::Color32::from_rgb(245, 192, 68),
+                                        "Modifiche non salvate — Clicca o premi Ctrl+S per salvare",
                                     )
                                 } else {
-                                    (
-                                        egui::Color32::from_rgb(122, 188, 252),
-                                        "Save",
-                                        None,
-                                        "Progetto salvato (Ctrl+S)",
-                                    )
+                                    (toolbar_icon_col, "Save Current Level & Project (Ctrl+S)")
                                 };
-                                if crate::ue5_panels::draw_icon_button(
+                                if crate::ue5_panels::draw_ue5_toolbar_icon_btn(
                                     ui,
                                     crate::ue5_panels::UiIconKind::Save,
                                     save_col,
-                                    save_lbl,
-                                    save_fill,
                                     save_tip,
                                 ) {
                                     self.save_current_project();
                                 }
-                                ui.separator();
-                                egui::ComboBox::from_id_salt("ue5_mode_combo")
-                                    .selected_text(format!("{:?}", self.editor_mode))
-                                    .width(88.0)
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut self.editor_mode, EditorMode::Select, "Select Mode");
-                                        ui.selectable_value(&mut self.editor_mode, EditorMode::Landscape, "Landscape Mode");
-                                        ui.selectable_value(&mut self.editor_mode, EditorMode::Blockout, "Blockout Mode");
-                                    });
-                                let qadd_btn = egui::Button::new(egui::RichText::new("Create Blueprints Class").color(egui::Color32::WHITE).strong())
-                                    .fill(theme::UE5_ADD_GREEN);
-                                if ui.add(qadd_btn).on_hover_text("Create Blueprint Class (Actor, Character, Pawn, Component...)").clicked() {
-                                    let count = self.ctx.classes.read().classes.len();
-                                    self.class_picker.open_with_parent("Actor", count);
-                                }
-                                if crate::ue5_panels::draw_icon_button(
-                                    ui,
-                                    crate::ue5_panels::UiIconKind::Plugins,
-                                    egui::Color32::from_rgb(168, 134, 248),
-                                    "Plugins",
-                                    None,
-                                    "Open Plugins Manager",
-                                ) {
-                                    self.show_plugins_window = !self.show_plugins_window;
-                                }
-                                ui.separator();
 
-                                // Authentic Unreal Engine 5.9 Play / Pause / Stop Transport Pill
+                                // 2. Content Browser / Quick Search Icon
+                                if crate::ue5_panels::draw_ue5_toolbar_icon_btn(
+                                    ui,
+                                    crate::ue5_panels::UiIconKind::ContentSearch,
+                                    toolbar_icon_col,
+                                    "Toggle Content Drawer (Ctrl+Space)",
+                                ) {
+                                    self.show_bottom_drawer = !self.show_bottom_drawer;
+                                }
+
+                                draw_vsep(ui);
+
+                                // 3. UE5 Selection Mode Dark Pill Dropdown
+                                let mode_lbl = match self.editor_mode {
+                                    EditorMode::Select => "Selection Mode",
+                                    EditorMode::Landscape => "Landscape Mode",
+                                    EditorMode::Blockout => "Blockout Mode",
+                                };
                                 egui::Frame::none()
-                                    .fill(theme::UE5_BG_DARKEST)
-                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                    .rounding(egui::Rounding::same(5.0))
-                                    .inner_margin(egui::Margin::symmetric(5.0, 2.0))
+                                    .fill(egui::Color32::from_rgb(22, 22, 25))
+                                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(56, 58, 64)))
+                                    .rounding(egui::Rounding::same(4.0))
+                                    .inner_margin(egui::Margin::symmetric(6.0, 1.0))
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = 3.0;
-                                            // Play (PIE) green triangle button
-                                            let (play_rect, play_resp) = ui.allocate_exact_size(egui::vec2(26.0, 20.0), egui::Sense::click());
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            let (ir, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                            crate::ue5_panels::paint_ui_icon(
+                                                ui.painter(),
+                                                ir,
+                                                crate::ue5_panels::UiIconKind::SelectionMode,
+                                                egui::Color32::from_rgb(228, 230, 236),
+                                            );
+                                            egui::ComboBox::from_id_salt("ue5_mode_combo")
+                                                .selected_text(
+                                                    egui::RichText::new(mode_lbl)
+                                                        .size(11.0)
+                                                        .color(egui::Color32::from_rgb(220, 222, 228)),
+                                                )
+                                                .width(106.0)
+                                                .show_ui(ui, |ui| {
+                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Select, "Selection Mode");
+                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Landscape, "Landscape Mode");
+                                                    ui.selectable_value(&mut self.editor_mode, EditorMode::Blockout, "Blockout Mode");
+                                                });
+                                        });
+                                    });
+
+                                draw_vsep(ui);
+
+                                // 4. Quickly Add to the Project (Cube+ Dropdown)
+                                crate::ue5_panels::draw_ue5_toolbar_dropdown(
+                                    ui,
+                                    "ue5_tb_quick_add",
+                                    crate::ue5_panels::UiIconKind::QuickAdd,
+                                    egui::Color32::from_rgb(226, 228, 234),
+                                    "Quickly add to the project",
+                                    |ui| {
+                                        ui.small("QUICK ADD");
+                                        if ui.button("📘 Create Blueprint Class...").clicked() {
+                                            let count = self.ctx.classes.read().classes.len();
+                                            self.class_picker.open_with_parent("Actor", count);
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("📥 Import Assets (3D / Textures / Audio)...").clicked() {
+                                            self.import_dialog.open = true;
+                                            ui.close_menu();
+                                        }
+                                        ui.separator();
+                                        ui.small("BASIC ACTORS");
+                                        if ui.button("🧊 Cube").clicked() {
+                                            self.spawn_actor("SM_Cube", "cube", "plastic", Vec3::new(0.0, 1.0, 0.0), "StaticMesh");
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("⚪ Sphere").clicked() {
+                                            self.spawn_actor("SM_Sphere", "sphere", "metal", Vec3::new(0.0, 1.0, 0.0), "StaticMesh");
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("🚩 PlayerStart").clicked() {
+                                            let ps = self.spawn_player_start(Vec3::new(0.0, 0.0, 0.0), glam::Quat::IDENTITY);
+                                            self.selected_entity = Some(ps);
+                                            ui.close_menu();
+                                        }
+                                    },
+                                );
+
+                                // 5. Blueprints Dropdown (Branching Nodes Icon)
+                                crate::ue5_panels::draw_ue5_toolbar_dropdown(
+                                    ui,
+                                    "ue5_tb_blueprints",
+                                    crate::ue5_panels::UiIconKind::Blueprints,
+                                    toolbar_icon_col,
+                                    "Blueprints (Create / Open)",
+                                    |ui| {
+                                        if ui.button("➕ New Blueprint Class...").clicked() {
+                                            let count = self.ctx.classes.read().classes.len();
+                                            self.class_picker.open_with_parent("Actor", count);
+                                            ui.close_menu();
+                                        }
+                                        ui.separator();
+                                        ui.small("PROJECT BLUEPRINTS");
+                                        let mut names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
+                                        names.sort();
+                                        for bn in names.into_iter().take(12) {
+                                            if ui.button(format!("📘 {}", bn)).clicked() {
+                                                self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(bn));
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    },
+                                );
+
+                                // 6. Cinematics Dropdown (Clapperboard Icon)
+                                crate::ue5_panels::draw_ue5_toolbar_dropdown(
+                                    ui,
+                                    "ue5_tb_cinematics",
+                                    crate::ue5_panels::UiIconKind::Cinematics,
+                                    toolbar_icon_col,
+                                    "Cinematics & Sequencer",
+                                    |ui| {
+                                        if ui.button("🎬 Open Sequencer / Cutscenes").clicked() {
+                                            self.show_sequencer_window = !self.show_sequencer_window;
+                                            ui.close_menu();
+                                        }
+                                        if ui.button("✨ Open Niagara VFX Editor").clicked() {
+                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
+                                            ui.close_menu();
+                                        }
+                                    },
+                                );
+
+                                draw_vsep(ui);
+
+                                // 7. Authentic Unreal Engine 5 Play / Pause / Stop / Options Transport Pill
+                                egui::Frame::none()
+                                    .fill(egui::Color32::from_rgb(46, 46, 52))
+                                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(64, 66, 74)))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::symmetric(4.0, 2.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 2.0;
+                                            // Play (PIE) green triangle
+                                            let (play_rect, play_resp) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
                                             let play_bg = if self.pie_active && self.playing {
                                                 egui::Color32::from_rgb(30, 82, 46)
                                             } else if play_resp.hovered() {
-                                                egui::Color32::from_rgb(48, 52, 60)
+                                                egui::Color32::from_rgb(62, 64, 72)
                                             } else {
                                                 egui::Color32::TRANSPARENT
                                             };
@@ -469,9 +586,9 @@ impl EditorApp {
                                             ui.painter().add(egui::Shape::convex_polygon(
                                                 tri,
                                                 if self.pie_active && self.playing {
-                                                    egui::Color32::from_rgb(90, 232, 128)
+                                                    egui::Color32::from_rgb(106, 236, 134)
                                                 } else {
-                                                    theme::UE5_PLAY_GREEN
+                                                    egui::Color32::from_rgb(122, 204, 76)
                                                 },
                                                 egui::Stroke::NONE,
                                             ));
@@ -496,12 +613,12 @@ impl EditorApp {
                                             }
 
                                             // Pause two-bar button
-                                            let (pause_rect, pause_resp) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
-                                            let pause_active = !self.playing;
+                                            let (pause_rect, pause_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                            let pause_active = self.pie_active && !self.playing;
                                             let pause_bg = if pause_active {
                                                 egui::Color32::from_rgb(66, 54, 28)
                                             } else if pause_resp.hovered() {
-                                                egui::Color32::from_rgb(48, 52, 60)
+                                                egui::Color32::from_rgb(62, 64, 72)
                                             } else {
                                                 egui::Color32::TRANSPARENT
                                             };
@@ -510,29 +627,29 @@ impl EditorApp {
                                             let bar_col = if pause_active {
                                                 egui::Color32::from_rgb(248, 202, 76)
                                             } else {
-                                                egui::Color32::from_rgb(212, 216, 224)
+                                                egui::Color32::from_rgb(156, 160, 168)
                                             };
-                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(-3.0, 0.0), egui::vec2(3.0, 10.0)), 1.0, bar_col);
-                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(3.0, 0.0), egui::vec2(3.0, 10.0)), 1.0, bar_col);
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(-2.8, 0.0), egui::vec2(2.6, 10.0)), 1.0, bar_col);
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(psc + egui::vec2(2.8, 0.0), egui::vec2(2.6, 10.0)), 1.0, bar_col);
                                             if pause_resp.on_hover_text("Pause / Resume Simulation").clicked() {
                                                 self.playing = !self.playing;
                                             }
 
-                                            // Stop red square button
-                                            let (stop_rect, stop_resp) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
+                                            // Stop square button
+                                            let (stop_rect, stop_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
                                             let stop_bg = if stop_resp.hovered() && (self.pie_active || self.playing) {
                                                 egui::Color32::from_rgb(76, 34, 34)
                                             } else {
                                                 egui::Color32::TRANSPARENT
                                             };
                                             ui.painter().rect_filled(stop_rect, 3.0, stop_bg);
-                                            let sq_col = if self.pie_active || self.playing {
+                                            let sq_col = if self.pie_active {
                                                 theme::UE5_BRAND_RED
                                             } else {
-                                                egui::Color32::from_rgb(96, 98, 106)
+                                                egui::Color32::from_rgb(122, 125, 132)
                                             };
-                                            ui.painter().rect_filled(egui::Rect::from_center_size(stop_rect.center(), egui::vec2(9.5, 9.5)), 1.5, sq_col);
-                                            if stop_resp.on_hover_text("Stop Play / Simulation").clicked() {
+                                            ui.painter().rect_filled(egui::Rect::from_center_size(stop_rect.center(), egui::vec2(9.0, 9.0)), 1.5, sq_col);
+                                            if stop_resp.on_hover_text("Stop Play / Simulation (Esc)").clicked() {
                                                 if self.pie_active {
                                                     self.pie_active = false;
                                                     self.show_hud_overlay = false;
@@ -541,16 +658,33 @@ impl EditorApp {
                                                 }
                                                 self.playing = false;
                                             }
+
+                                            // Play Options (⋮ vertical dots)
+                                            ui.menu_button(
+                                                egui::RichText::new("⋮").size(13.0).color(egui::Color32::from_rgb(176, 180, 188)),
+                                                |ui| {
+                                                    ui.checkbox(&mut self.show_hud_overlay, "Show Game HUD in PIE");
+                                                    if ui.button("🧩 Plugins Manager...").clicked() {
+                                                        self.show_plugins_window = !self.show_plugins_window;
+                                                        ui.close_menu();
+                                                    }
+                                                    if ui.button("⚙ Project & Engine Settings...").clicked() {
+                                                        self.show_engine_settings_window = true;
+                                                        ui.close_menu();
+                                                    }
+                                                },
+                                            );
                                         });
                                     });
-                                ui.separator();
-                                if crate::ue5_panels::draw_icon_button(
+
+                                draw_vsep(ui);
+
+                                // 8. UE5 Platforms / Standalone Export Icon
+                                if crate::ue5_panels::draw_ue5_toolbar_icon_btn(
                                     ui,
-                                    crate::ue5_panels::UiIconKind::Export,
-                                    egui::Color32::from_rgb(108, 212, 148),
-                                    "Export",
-                                    None,
-                                    "Apri impostazioni di esportazione e compila il gioco (.exe)",
+                                    crate::ue5_panels::UiIconKind::Platforms,
+                                    egui::Color32::from_rgb(232, 234, 240),
+                                    "Platforms / Export Standalone (.exe)",
                                 ) {
                                     let proj = self.project_name.clone();
                                     let pdir = self.current_project.project_dir();

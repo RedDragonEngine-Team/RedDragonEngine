@@ -23,7 +23,7 @@ pub(crate) enum EditorTab {
 impl EditorTab {
     pub(crate) fn title(&self, level_name: &str) -> String {
         match self {
-            Self::Level => format!("● {}", level_name),
+            Self::Level => level_name.to_string(),
             Self::Blueprint(name) => format!("📘 {}", name),
             Self::WidgetBlueprint(name) => format!("🖼 {}", name),
             Self::EngineSettings => "⚙ Project Settings".into(),

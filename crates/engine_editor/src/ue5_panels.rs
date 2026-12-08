@@ -254,6 +254,15 @@ pub enum UiIconKind {
     Folder,
     EyeOpen,
     EyeClosed,
+    // Authentic UE5 Top Bar & Tab Icons
+    LevelMap,
+    Home,
+    ContentSearch,
+    SelectionMode,
+    QuickAdd,
+    Blueprints,
+    Cinematics,
+    Platforms,
 }
 
 /// Paints a crisp vector UI icon inside `rect`.
@@ -342,7 +351,151 @@ pub fn paint_ui_icon(p: &egui::Painter, rect: Rect, kind: UiIconKind, color: Col
             p.line_segment([Pos2::new(c.x - r * 0.82, c.y), Pos2::new(c.x + r * 0.82, c.y)], Stroke::new(1.3_f32, color));
             p.line_segment([Pos2::new(c.x - r * 0.55, c.y - r * 0.45), Pos2::new(c.x + r * 0.55, c.y + r * 0.45)], Stroke::new(1.1_f32, color));
         }
+        UiIconKind::LevelMap => {
+            // Iconic UE5 Orange Mountain / Level Map icon (two jagged peaks + flat horizon base)
+            let base_y = c.y + r * 0.58;
+            let peak1 = vec![
+                Pos2::new(c.x - r * 0.88, base_y),
+                Pos2::new(c.x - r * 0.25, c.y - r * 0.62),
+                Pos2::new(c.x + r * 0.28, base_y),
+            ];
+            let peak2 = vec![
+                Pos2::new(c.x + r * 0.02, base_y),
+                Pos2::new(c.x + r * 0.44, c.y - r * 0.28),
+                Pos2::new(c.x + r * 0.88, base_y),
+            ];
+            p.add(egui::Shape::convex_polygon(peak1, color, Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(peak2, color.linear_multiply(0.82), Stroke::NONE));
+            p.line_segment(
+                [Pos2::new(c.x - r * 0.92, base_y + 1.5), Pos2::new(c.x + r * 0.92, base_y + 1.5)],
+                Stroke::new(1.3_f32, color),
+            );
+        }
+        UiIconKind::Home => {
+            // Minimal UE5 Home outline
+            let roof_l = Pos2::new(c.x - r * 0.82, c.y - r * 0.05);
+            let roof_top = Pos2::new(c.x, c.y - r * 0.78);
+            let roof_r = Pos2::new(c.x + r * 0.82, c.y - r * 0.05);
+            p.line_segment([roof_l, roof_top], st);
+            p.line_segment([roof_top, roof_r], st);
+            let bl = Pos2::new(c.x - r * 0.58, c.y + r * 0.72);
+            let br = Pos2::new(c.x + r * 0.58, c.y + r * 0.72);
+            p.line_segment([Pos2::new(bl.x, c.y - r * 0.12), bl], st);
+            p.line_segment([Pos2::new(br.x, c.y - r * 0.12), br], st);
+            p.line_segment([bl, br], st);
+        }
+        UiIconKind::ContentSearch => {
+            // Folder + small magnifying glass lens
+            let tab = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.62), Vec2::new(r * 0.65, r * 0.30));
+            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.82, c.y - r * 0.34), Vec2::new(r * 1.45, r * 0.95));
+            p.rect_filled(tab, 1.0, color.linear_multiply(0.8));
+            p.rect_stroke(body, Rounding::same(1.5), st);
+            let lens = Pos2::new(c.x + r * 0.36, c.y + r * 0.25);
+            p.circle_stroke(lens, r * 0.34, Stroke::new(1.3_f32, color));
+            p.line_segment([lens + Vec2::new(r * 0.24, r * 0.24), lens + Vec2::new(r * 0.56, r * 0.56)], st);
+        }
+        UiIconKind::SelectionMode => {
+            // UE5 Selection Mode: 3D cube + pointer arrow
+            let cube = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.68), Vec2::new(r * 1.05, r * 1.05));
+            p.rect_filled(cube, 1.2, color);
+            let ptr = vec![
+                Pos2::new(c.x + r * 0.05, c.y - r * 0.05),
+                Pos2::new(c.x + r * 0.82, c.y + r * 0.35),
+                Pos2::new(c.x + r * 0.32, c.y + r * 0.82),
+            ];
+            p.add(egui::Shape::convex_polygon(ptr, Color32::WHITE, Stroke::new(1.0_f32, Color32::from_rgb(24, 24, 28))));
+        }
+        UiIconKind::QuickAdd => {
+            // UE5 Quickly Add to Project: 3D cube + green '+' badge
+            let cube = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.72), Vec2::new(r * 1.12, r * 1.12));
+            p.rect_filled(cube, 1.5, color);
+            let pc = Pos2::new(c.x + r * 0.42, c.y + r * 0.42);
+            let green = Color32::from_rgb(106, 224, 82);
+            p.line_segment([pc + Vec2::new(-r * 0.36, 0.0), pc + Vec2::new(r * 0.36, 0.0)], Stroke::new(2.0_f32, green));
+            p.line_segment([pc + Vec2::new(0.0, -r * 0.36), pc + Vec2::new(0.0, r * 0.36)], Stroke::new(2.0_f32, green));
+        }
+        UiIconKind::Blueprints => {
+            // UE5 Blueprints toolbar icon: 1 node branching into 2 nodes
+            let n0 = Rect::from_center_size(Pos2::new(c.x - r * 0.58, c.y), Vec2::splat(r * 0.50));
+            let n1 = Rect::from_center_size(Pos2::new(c.x + r * 0.56, c.y - r * 0.46), Vec2::splat(r * 0.46));
+            let n2 = Rect::from_center_size(Pos2::new(c.x + r * 0.56, c.y + r * 0.46), Vec2::splat(r * 0.46));
+            let mid = Pos2::new(c.x, c.y);
+            p.line_segment([n0.right_center(), mid], st);
+            p.line_segment([mid, Pos2::new(c.x, n1.center().y)], st);
+            p.line_segment([Pos2::new(c.x, n1.center().y), n1.left_center()], st);
+            p.line_segment([mid, Pos2::new(c.x, n2.center().y)], st);
+            p.line_segment([Pos2::new(c.x, n2.center().y), n2.left_center()], st);
+            p.rect_filled(n0, 1.0, color);
+            p.rect_filled(n1, 1.0, color);
+            p.rect_filled(n2, 1.0, color);
+        }
+        UiIconKind::Cinematics => {
+            // UE5 Film Clapperboard icon
+            let body = Rect::from_min_size(Pos2::new(c.x - r * 0.78, c.y - r * 0.15), Vec2::new(r * 1.56, r * 0.92));
+            p.rect_stroke(body, Rounding::same(1.5), st);
+            let top_l = Pos2::new(c.x - r * 0.78, c.y - r * 0.45);
+            let top_r = Pos2::new(c.x + r * 0.78, c.y - r * 0.72);
+            p.line_segment([top_l, top_r], Stroke::new(2.0_f32, color));
+            p.line_segment([Pos2::new(c.x - r * 0.32, c.y - r * 0.52), Pos2::new(c.x - r * 0.12, c.y - r * 0.18)], st);
+            p.line_segment([Pos2::new(c.x + r * 0.22, c.y - r * 0.62), Pos2::new(c.x + r * 0.42, c.y - r * 0.18)], st);
+        }
+        UiIconKind::Platforms => {
+            // Minimal UE5 chevron/platform launch icon
+            let pts = [
+                Pos2::new(c.x - r * 0.72, c.y + r * 0.68),
+                Pos2::new(c.x, c.y - r * 0.78),
+                Pos2::new(c.x + r * 0.72, c.y + r * 0.68),
+            ];
+            p.line_segment([pts[0], pts[1]], Stroke::new(2.2_f32, color));
+            p.line_segment([pts[1], pts[2]], Stroke::new(2.2_f32, color));
+            p.line_segment([Pos2::new(c.x - r * 0.36, c.y + r * 0.26), Pos2::new(c.x, c.y - r * 0.08)], Stroke::new(1.8_f32, color));
+            p.line_segment([Pos2::new(c.x, c.y - r * 0.08), Pos2::new(c.x + r * 0.36, c.y + r * 0.26)], Stroke::new(1.8_f32, color));
+        }
     }
+}
+
+/// Draws a flat, ultra-minimal UE5 toolbar icon button (transparent idle, subtle hover fill).
+pub fn draw_ue5_toolbar_icon_btn(ui: &mut Ui, icon: UiIconKind, icon_col: Color32, tooltip: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(26.0, 24.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
+    }
+    let icon_rect = Rect::from_center_size(rect.center(), Vec2::new(15.0, 15.0));
+    paint_ui_icon(ui.painter(), icon_rect, icon, icon_col);
+    resp.on_hover_text(tooltip).clicked()
+}
+
+/// Draws a sleek UE5 toolbar icon button with a small downward chevron `▾` that opens a popup menu.
+pub fn draw_ue5_toolbar_dropdown(
+    ui: &mut Ui,
+    id_salt: &str,
+    icon: UiIconKind,
+    icon_col: Color32,
+    tooltip: &str,
+    add_contents: impl FnOnce(&mut Ui),
+) {
+    let popup_id = ui.make_persistent_id(id_salt);
+    let is_open = ui.memory(|m| m.is_popup_open(popup_id));
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(34.0, 24.0), Sense::click());
+    if is_open || resp.hovered() {
+        ui.painter().rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(54, 56, 62));
+    }
+    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 12.0, rect.center().y), Vec2::new(15.0, 15.0));
+    paint_ui_icon(ui.painter(), icon_rect, icon, icon_col);
+    // Tiny UE5 downward chevron
+    let cx = rect.right() - 7.0;
+    let cy = rect.center().y + 1.0;
+    let chev_col = Color32::from_rgb(176, 180, 188);
+    ui.painter().line_segment([Pos2::new(cx - 2.6, cy - 1.5), Pos2::new(cx, cy + 1.5)], Stroke::new(1.2_f32, chev_col));
+    ui.painter().line_segment([Pos2::new(cx, cy + 1.5), Pos2::new(cx + 2.6, cy - 1.5)], Stroke::new(1.2_f32, chev_col));
+
+    if resp.clone().on_hover_text(tooltip).clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup_id));
+    }
+    egui::popup_below_widget(ui, popup_id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width(190.0);
+        add_contents(ui);
+    });
 }
 
 /// Draws a sleek UE5-style icon+label button.
