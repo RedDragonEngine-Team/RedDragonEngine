@@ -1,0 +1,261 @@
+//! UE5-Style Blueprint Editor Top Toolbar (`blueprint_editor/toolbar.rs`).
+//! Matches Unreal Engine 5's Blueprint Toolbar: Save, Compile, Undo/Redo, Find, Class Settings,
+//! Class Defaults, Simulate/Play, Debug Object selector, and right-aligned `Parent class:` link.
+
+use super::{active_graph_mut, BlueprintEditorState, BpSelection};
+use crate::blueprint_palette::pin_color;
+use crate::theme;
+use egui::{Color32, Rounding, Vec2};
+use engine_core::EngineContext;
+use engine_scripting::{BlueprintGraph, CompileStatus, NodeId};
+use std::path::Path;
+
+pub(super) fn draw_bp_toolbar(
+    ui: &mut egui::Ui,
+    graph: &mut BlueprintGraph,
+    state: &mut BlueprintEditorState,
+    ctx: &EngineContext,
+) {
+    egui::Frame::none()
+        .fill(Color32::from_rgb(24, 26, 31))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 54)))
+        .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+        .rounding(Rounding::same(3.0))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                // Save & Load
+                if ui
+                    .button("💾 Save")
+                    .on_hover_text("Salva il Blueprint su blueprints/<nome>.bp.json")
+                    .clicked()
+                {
+                    if let Ok(text) = serde_json::to_string_pretty(graph) {
+                        let _ = std::fs::create_dir_all("blueprints");
+                        let path = format!("blueprints/{}.bp.json", graph.name);
+                        let _ = std::fs::write(Path::new(&path), text);
+                        ctx.logger.info("Blueprint", format!("Saved {}", path));
+                    }
+                }
+                if ui
+                    .button("📂 Load")
+                    .on_hover_text("Ricarica il Blueprint salvato da disco")
+                    .clicked()
+                {
+                    let path = format!("blueprints/{}.bp.json", graph.name);
+                    if let Ok(text) = std::fs::read_to_string(Path::new(&path)) {
+                        if let Ok(loaded) = serde_json::from_str::<BlueprintGraph>(&text) {
+                            *graph = loaded;
+                            state.selection = BpSelection::ClassDefaults;
+                            state.dragging_pin = None;
+                            state.node_menu = None;
+                            ctx.logger.info("Blueprint", format!("Loaded {}", path));
+                        }
+                    }
+                }
+
+                ui.separator();
+
+                // UE5 Compile Button (Green Check / Orange Dirty / Red Error)
+                let (comp_txt, comp_col) = match graph.compile_report.status {
+                    CompileStatus::UpToDate => ("✓ Compile", Color32::from_rgb(40, 142, 76)),
+                    CompileStatus::Dirty => ("⚠ Compile", Color32::from_rgb(196, 134, 28)),
+                    CompileStatus::Error => ("✕ Compile", Color32::from_rgb(184, 48, 48)),
+                };
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new(comp_txt).color(Color32::WHITE).strong())
+                            .fill(comp_col),
+                    )
+                    .on_hover_text("Compila e valida nodi, pin, funzioni e interfacce del Blueprint")
+                    .clicked()
+                {
+                    let rep = graph.compile();
+                    ctx.logger.info("Blueprint", rep.messages.join(" | "));
+                }
+
+                // Undo / Redo
+                let can_undo = !state.undo_stack.is_empty();
+                let can_redo = !state.redo_stack.is_empty();
+                if ui
+                    .add_enabled(can_undo, egui::Button::new("↩"))
+                    .on_hover_text("Annulla (Ctrl+Z)")
+                    .clicked()
+                {
+                    state.undo_active(graph);
+                }
+                if ui
+                    .add_enabled(can_redo, egui::Button::new("↪"))
+                    .on_hover_text("Ripeti (Ctrl+Y)")
+                    .clicked()
+                {
+                    state.redo_active(graph);
+                }
+
+                ui.separator();
+
+                // UE5 Class Settings & Class Defaults buttons
+                let cs_sel = state.selection == BpSelection::ClassSettings;
+                if ui
+                    .selectable_label(cs_sel, "⚙ Class Settings")
+                    .on_hover_text("Gerarchia Parent Class, Child Blueprint e Interfacce BPI")
+                    .clicked()
+                {
+                    state.selection = BpSelection::ClassSettings;
+                }
+                let cd_sel = state.selection == BpSelection::ClassDefaults;
+                if ui
+                    .selectable_label(cd_sel, "📋 Class Defaults")
+                    .on_hover_text("Valori di default delle variabili del Blueprint")
+                    .clicked()
+                {
+                    state.selection = BpSelection::ClassDefaults;
+                }
+
+                ui.separator();
+
+                // UE5 Play / Simulate BeginPlay + Debug Object dropdown
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("▶ Play").color(Color32::WHITE).strong())
+                            .fill(theme::UE5_PLAY_GREEN),
+                    )
+                    .on_hover_text("Compila ed esegue Event BeginPlay sul Blueprint")
+                    .clicked()
+                {
+                    graph.compile();
+                    graph.execute_event("BeginPlay", 0.016, ctx);
+                }
+
+                let debug_lbl = state
+                    .debug_object
+                    .as_deref()
+                    .unwrap_or("No debug object selected");
+                egui::ComboBox::from_id_salt("ue5_bp_debug_object")
+                    .selected_text(egui::RichText::new(debug_lbl).small())
+                    .width(145.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut state.debug_object, None, "No debug object selected");
+                        let world_names: Vec<String> = ctx
+                            .world
+                            .read()
+                            .entities
+                            .values()
+                            .filter(|e| e.class_name == graph.name || e.name.contains(&graph.name))
+                            .map(|e| e.name.clone())
+                            .collect();
+                        for ename in world_names {
+                            ui.selectable_value(&mut state.debug_object, Some(ename.clone()), ename);
+                        }
+                    });
+
+                ui.separator();
+
+                // Compact Find Node box
+                ui.add_sized(
+                    [110.0, 20.0],
+                    egui::TextEdit::singleline(&mut state.find_query).hint_text("🔎 Find node..."),
+                );
+                if !state.find_query.trim().is_empty() && ui.small_button("Go").clicked() {
+                    let q = state.find_query.trim().to_lowercase();
+                    let active = active_graph_mut(graph, &state.active_tab);
+                    if let Some((nid, pos)) = active
+                        .nodes
+                        .iter()
+                        .find(|(_, n)| n.title.to_lowercase().contains(&q))
+                        .map(|(&id, n)| (id, n.position))
+                    {
+                        state.selection = BpSelection::Node(nid);
+                        state.pan_offset = Vec2::new(-pos[0] * state.zoom + 160.0, -pos[1] * state.zoom + 120.0);
+                    }
+                }
+
+                // Graph quick tools (only when on a Graph tab)
+                if state.active_tab != super::ActiveGraphTab::Viewport {
+                    if ui
+                        .small_button("+ Comment")
+                        .on_hover_text("Aggiungi Comment Box (Tasto: C)")
+                        .clicked()
+                    {
+                        let sel_pos = match state.selection {
+                            BpSelection::Node(nid) => active_graph_mut(graph, &state.active_tab)
+                                .nodes
+                                .get(&nid)
+                                .map(|n| n.position),
+                            _ => None,
+                        };
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        state.push_undo(active);
+                        let (pos, sz) = if let Some(p) = sel_pos {
+                            ([p[0] - 24.0, p[1] - 42.0], [260.0, 150.0])
+                        } else {
+                            (
+                                [
+                                    60.0 - state.pan_offset.x / state.zoom,
+                                    30.0 - state.pan_offset.y / state.zoom,
+                                ],
+                                [320.0, 170.0],
+                            )
+                        };
+                        active.add_comment("Comment Block", pos, sz, [45, 95, 160]);
+                        if let Some(last) = active.comments.last() {
+                            state.selection = BpSelection::Comment(last.id);
+                        }
+                    }
+                    ui.checkbox(&mut state.snap_to_grid, "Snap");
+                    ui.checkbox(&mut state.show_minimap, "Map");
+                    if ui.small_button("Auto").on_hover_text("Ordina automaticamente i nodi").clicked() {
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        let mut ids: Vec<NodeId> = active.nodes.keys().copied().collect();
+                        ids.sort_unstable();
+                        for (idx, nid) in ids.into_iter().enumerate() {
+                            if let Some(n) = active.nodes.get_mut(&nid) {
+                                let col = (idx % 4) as f32;
+                                let row = (idx / 4) as f32;
+                                n.position = [48.0 + col * 270.0, 56.0 + row * 155.0];
+                            }
+                        }
+                        state.pan_offset = Vec2::ZERO;
+                    }
+                    if ui
+                        .small_button(format!("{}%", (state.zoom * 100.0) as i32))
+                        .on_hover_text("Reset Zoom & Pan")
+                        .clicked()
+                    {
+                        state.zoom = 1.0;
+                        state.pan_offset = Vec2::ZERO;
+                    }
+                }
+
+                // Right-aligned UE5 `Parent class: <Parent>` link (matches Image 3!)
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(&graph.parent_class)
+                                    .small()
+                                    .strong()
+                                    .color(Color32::from_rgb(78, 168, 255)),
+                            )
+                            .frame(false),
+                        )
+                        .on_hover_text("Clicca per aprire Class Settings e gestire la gerarchia")
+                        .clicked()
+                    {
+                        state.selection = BpSelection::ClassSettings;
+                    }
+                    ui.small(
+                        egui::RichText::new("Parent class:")
+                            .color(Color32::from_rgb(155, 164, 178)),
+                    );
+
+                    if let Some(ref dp) = state.dragging_pin {
+                        ui.separator();
+                        ui.colored_label(
+                            pin_color(dp.pin_type),
+                            format!("Dragging [{}]", dp.pin_name),
+                        );
+                    }
+                });
+            });
+        });
+}

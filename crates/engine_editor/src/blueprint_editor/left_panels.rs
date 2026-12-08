@@ -1,0 +1,547 @@
+//! UE5-Style Blueprint Editor Left Sidebar (`blueprint_editor/left_panels.rs`).
+//! Renders two distinct stacked panels matching Unreal Engine 5:
+//! 1. `Components` panel (top): `+ Add`, `Search`, `BP_Name (Self)` hierarchy, type badges & eye toggles.
+//! 2. `My Blueprint` panel (bottom): `+ Add`, `Search`, `GRAPHS` (EventGraph + Construction Script),
+//!    `FUNCTIONS` (with `Override v` menu), `INTERFACES`, `MACROS`, `VARIABLES` (with UE5 type pills
+//!    & Instance Editable eye toggle), and `EVENT DISPATCHERS`.
+
+use super::{ActiveGraphTab, BlueprintEditorState, BpSelection};
+use crate::blueprint_palette::{pin_color, pin_short_badge};
+use crate::theme;
+use egui::{Color32, Rounding};
+use engine_core::EngineContext;
+use engine_scripting::{
+    BlueprintComponentKind, BlueprintGraph, BlueprintNodeKind, BlueprintVariable, CompileStatus,
+    PinType,
+};
+
+fn draw_ue5_panel_header(ui: &mut egui::Ui, title: &str) {
+    egui::Frame::none()
+        .fill(Color32::from_rgb(32, 35, 42))
+        .inner_margin(egui::Margin::symmetric(8.0, 4.0))
+        .rounding(Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .small()
+                        .strong()
+                        .color(Color32::from_rgb(228, 232, 240)),
+                );
+            });
+        });
+}
+
+fn draw_ue5_section_bar(
+    ui: &mut egui::Ui,
+    title: &str,
+    add_tooltip: &str,
+    on_add: &mut bool,
+) {
+    egui::Frame::none()
+        .fill(Color32::from_rgb(28, 31, 37))
+        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+        .rounding(Rounding::same(2.0))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(10.5)
+                        .strong()
+                        .color(Color32::from_rgb(172, 182, 198)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("+").on_hover_text(add_tooltip).clicked() {
+                        *on_add = true;
+                    }
+                });
+            });
+        });
+}
+
+pub(super) fn draw_bp_left_sidebar(
+    ui: &mut egui::Ui,
+    graph: &mut BlueprintGraph,
+    state: &mut BlueprintEditorState,
+    ctx: &EngineContext,
+    body_h: f32,
+    spawn_node_req: &mut Option<(String, BlueprintNodeKind)>,
+) {
+    // 1. TOP PANEL: UE5 `Components`
+    if state.allow_viewport {
+        draw_ue5_panel_header(ui, "Components");
+        let comp_h = (body_h * 0.34).clamp(115.0, 235.0);
+        egui::Frame::none()
+            .fill(Color32::from_rgb(19, 21, 26))
+            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 56)))
+            .inner_margin(egui::Margin::same(5.0))
+            .show(ui, |ui| {
+                // `+ Add` + `Search` bar (matches Image 3!)
+                ui.horizontal(|ui| {
+                    ui.scope(|ui| {
+                        ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
+                        ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 168, 92);
+                        ui.menu_button(
+                            egui::RichText::new("+ Add").small().strong().color(Color32::WHITE),
+                            |ui| {
+                                ui.set_min_width(190.0);
+                                ui.small(
+                                    egui::RichText::new("COMMON COMPONENTS")
+                                        .strong()
+                                        .color(theme::UE5_ACCENT),
+                                );
+                                ui.separator();
+                                let parent_id = match state.selection {
+                                    BpSelection::Component(cid) => Some(cid),
+                                    _ => graph.components.first().map(|c| c.id),
+                                };
+                                for &kind in BlueprintComponentKind::addable_kinds() {
+                                    let lbl = format!("{}  {}", kind.icon(), kind.display_name());
+                                    if ui.button(lbl).clicked() {
+                                        state.push_undo(graph);
+                                        let new_id = graph.add_component(kind, parent_id);
+                                        state.selection = BpSelection::Component(new_id);
+                                        ui.close_menu();
+                                    }
+                                }
+                            },
+                        );
+                    });
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.comp_search)
+                            .hint_text("🔍 Search")
+                            .desired_width(ui.available_width()),
+                    );
+                });
+                ui.add_space(3.0);
+
+                egui::ScrollArea::vertical()
+                    .id_salt("ue5_bp_components_scroll")
+                    .max_height((comp_h - 32.0).max(65.0))
+                    .show(ui, |ui| {
+                        // Self root row (`BP_Name (Self)`)
+                        let self_sel = state.selection == BpSelection::ClassDefaults;
+                        if ui
+                            .selectable_label(
+                                self_sel,
+                                egui::RichText::new(format!("🔷 {} (Self)", graph.name))
+                                    .small()
+                                    .strong()
+                                    .color(if self_sel { Color32::WHITE } else { Color32::from_rgb(218, 224, 236) }),
+                            )
+                            .clicked()
+                        {
+                            state.selection = BpSelection::ClassDefaults;
+                        }
+
+                        let q = state.comp_search.trim().to_lowercase();
+                        let mut del_comp: Option<u64> = None;
+                        let root_id = graph.components.first().map(|c| c.id);
+                        let comps_snap: Vec<(u64, String, BlueprintComponentKind, Option<u64>, bool)> = graph
+                            .components
+                            .iter()
+                            .map(|c| (c.id, c.name.clone(), c.kind, c.parent_id, c.visible))
+                            .collect();
+
+                        for (cid, cname, ckind, parent_id, is_vis) in comps_snap {
+                            if !q.is_empty() && !cname.to_lowercase().contains(&q) {
+                                continue;
+                            }
+                            let is_root = root_id == Some(cid);
+                            let depth = if is_root {
+                                1
+                            } else if parent_id == root_id || parent_id.is_none() {
+                                2
+                            } else {
+                                3
+                            };
+                            let is_sel = state.selection == BpSelection::Component(cid);
+                            ui.horizontal(|ui| {
+                                ui.add_space(depth as f32 * 8.0);
+                                let lbl = format!("{} {}", ckind.icon(), cname);
+                                if ui
+                                    .selectable_label(
+                                        is_sel,
+                                        egui::RichText::new(lbl).small().color(if is_sel {
+                                            Color32::WHITE
+                                        } else if is_vis {
+                                            Color32::from_rgb(202, 210, 222)
+                                        } else {
+                                            Color32::from_rgb(112, 118, 130)
+                                        }),
+                                    )
+                                    .clicked()
+                                {
+                                    state.selection = BpSelection::Component(cid);
+                                }
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if !is_root
+                                        && ui
+                                            .small_button("✕")
+                                            .on_hover_text("Rimuovi componente (Del)")
+                                            .clicked()
+                                    {
+                                        del_comp = Some(cid);
+                                    }
+                                    let eye = if is_vis { "👁" } else { "—" };
+                                    if ui
+                                        .small_button(eye)
+                                        .on_hover_text("Mostra/Nascondi nella Viewport")
+                                        .clicked()
+                                    {
+                                        if let Some(c) = graph.components.iter_mut().find(|c| c.id == cid) {
+                                            c.visible = !c.visible;
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                        if let Some(cid) = del_comp {
+                            state.push_undo(graph);
+                            if graph.remove_component(cid) && state.selection == BpSelection::Component(cid) {
+                                state.selection = BpSelection::ClassDefaults;
+                            }
+                        }
+                    });
+            });
+        ui.add_space(5.0);
+    }
+
+    // 2. BOTTOM PANEL: UE5 `My Blueprint`
+    draw_ue5_panel_header(ui, "My Blueprint");
+    egui::Frame::none()
+        .fill(Color32::from_rgb(19, 21, 26))
+        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 56)))
+        .inner_margin(egui::Margin::same(5.0))
+        .show(ui, |ui| {
+            // `+ Add` + `Search` bar (matches Image 3!)
+            ui.horizontal(|ui| {
+                ui.menu_button(
+                    egui::RichText::new("+ Add").small().strong().color(Color32::from_rgb(218, 224, 236)),
+                    |ui| {
+                        if ui.button("  + Variable").clicked() {
+                            let name = format!("NewVar_{}", graph.var_defs.len() + 1);
+                            graph.add_variable(BlueprintVariable::new(name.clone(), PinType::Float));
+                            state.selection = BpSelection::Variable(name);
+                            ui.close_menu();
+                        }
+                        if ui.button("  + Function").clicked() {
+                            let name = format!("NewFunction_{}", graph.functions.len() + 1);
+                            graph.add_function(name.clone());
+                            state.active_tab = ActiveGraphTab::Function(name.clone());
+                            state.selection = BpSelection::Function(name);
+                            ui.close_menu();
+                        }
+                        if ui.button("  + Macro").clicked() {
+                            let name = format!("NewMacro_{}", graph.macros.len() + 1);
+                            graph.add_macro(name.clone());
+                            state.active_tab = ActiveGraphTab::Macro(name.clone());
+                            state.selection = BpSelection::Macro(name);
+                            ui.close_menu();
+                        }
+                        if ui.button("  + Event Dispatcher").clicked() {
+                            let name = format!("OnEvent_{}", graph.dispatchers.len() + 1);
+                            graph.add_dispatcher(name);
+                            ui.close_menu();
+                        }
+                        if ui.button("  ⚙ Manage Interfaces (BPI)").clicked() {
+                            state.selection = BpSelection::ClassSettings;
+                            ui.close_menu();
+                        }
+                    },
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.my_bp_search)
+                        .hint_text("🔍 Search")
+                        .desired_width(ui.available_width()),
+                );
+            });
+            ui.add_space(4.0);
+
+            let q = state.my_bp_search.trim().to_lowercase();
+            egui::ScrollArea::vertical()
+                .id_salt("ue5_my_bp_scroll")
+                .show(ui, |ui| {
+                    // 2a. GRAPHS (EventGraph + Construction Script!)
+                    let mut _add_g = false;
+                    draw_ue5_section_bar(ui, "GRAPHS", "Apri EventGraph", &mut _add_g);
+                    if q.is_empty() || "eventgraph".contains(&q) {
+                        let is_ev = state.active_tab == ActiveGraphTab::EventGraph;
+                        if ui.selectable_label(is_ev, "  📐 EventGraph").clicked() {
+                            state.active_tab = ActiveGraphTab::EventGraph;
+                            state.dragging_pin = None;
+                            state.node_menu = None;
+                        }
+                    }
+                    if q.is_empty() || "construction script".contains(&q) {
+                        let is_cs = state.active_tab == ActiveGraphTab::Function("ConstructionScript".into());
+                        if ui.selectable_label(is_cs, "  🔧 Construction Script").clicked() {
+                            if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
+                                graph.add_function("ConstructionScript");
+                            }
+                            state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
+                            state.dragging_pin = None;
+                            state.node_menu = None;
+                        }
+                    }
+                    ui.add_space(4.0);
+
+                    // 2b. FUNCTIONS (with UE5 `Override ▾` button!)
+                    egui::Frame::none()
+                        .fill(Color32::from_rgb(28, 31, 37))
+                        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                        .rounding(Rounding::same(2.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new("FUNCTIONS")
+                                        .size(10.5)
+                                        .strong()
+                                        .color(Color32::from_rgb(172, 182, 198)),
+                                );
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("+").on_hover_text("Nuova Funzione").clicked() {
+                                        let name = format!("NewFunction_{}", graph.functions.len() + 1);
+                                        graph.add_function(name.clone());
+                                        state.active_tab = ActiveGraphTab::Function(name.clone());
+                                        state.selection = BpSelection::Function(name);
+                                    }
+                                    ui.menu_button(egui::RichText::new("Override ▾").size(10.0), |ui| {
+                                        ui.small("Override Lifecycle / Parent:");
+                                        for ov in ["ReceiveBeginPlay", "ReceiveTick", "OnTakeDamage", "OnInteract"] {
+                                            if ui.button(format!("f  {}", ov)).clicked() {
+                                                graph.add_function(ov);
+                                                state.active_tab = ActiveGraphTab::Function(ov.into());
+                                                state.selection = BpSelection::Function(ov.into());
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    });
+                                });
+                            });
+                        });
+                    let fn_names: Vec<String> = graph
+                        .functions
+                        .iter()
+                        .map(|f| f.name.clone())
+                        .filter(|n| n != "ConstructionScript")
+                        .collect();
+                    let mut del_fn = None;
+                    for fname in fn_names {
+                        if !q.is_empty() && !fname.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(72, 145, 235), "f");
+                            let sel = state.selection == BpSelection::Function(fname.clone())
+                                || state.active_tab == ActiveGraphTab::Function(fname.clone());
+                            if ui.selectable_label(sel, &fname).clicked() {
+                                state.active_tab = ActiveGraphTab::Function(fname.clone());
+                                state.selection = BpSelection::Function(fname.clone());
+                                state.dragging_pin = None;
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("✕").clicked() {
+                                    del_fn = Some(fname.clone());
+                                }
+                                if ui.small_button("Call").on_hover_text("Inserisci nodo CallFunction").clicked() {
+                                    *spawn_node_req = Some((
+                                        format!("Call {}", fname),
+                                        BlueprintNodeKind::CallFunction { function_name: fname.clone() },
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                    if let Some(df) = del_fn {
+                        graph.functions.retain(|f| f.name != df);
+                        graph.compile_report.status = CompileStatus::Dirty;
+                    }
+                    ui.add_space(4.0);
+
+                    // 2c. INTERFACES (UE5 BPI)
+                    let mut open_iface_settings = false;
+                    draw_ue5_section_bar(ui, "INTERFACES", "Aggiungi Interfaccia BPI in Class Settings", &mut open_iface_settings);
+                    if open_iface_settings {
+                        state.selection = BpSelection::ClassSettings;
+                    }
+                    if graph.implemented_interfaces.is_empty() {
+                        ui.small(
+                            egui::RichText::new("  (Nessuna BPI — clicca +)")
+                                .color(Color32::from_rgb(122, 130, 142)),
+                        );
+                    } else {
+                        let ifaces = graph.implemented_interfaces.clone();
+                        let reg_ifaces = ctx.classes.read().interfaces.clone();
+                        for iname in &ifaces {
+                            if !q.is_empty() && !iname.to_lowercase().contains(&q) {
+                                continue;
+                            }
+                            ui.small(
+                                egui::RichText::new(format!("  🔌 {}", iname))
+                                    .strong()
+                                    .color(Color32::from_rgb(86, 214, 224)),
+                            );
+                            if let Some(bpi) = reg_ifaces.get(iname) {
+                                for m in &bpi.methods {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(12.0);
+                                        ui.small(&m.name);
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button("+Ev").on_hover_text("Evento ricevitore BPI").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Event {}::{}", iname, m.name),
+                                                    BlueprintNodeKind::EventOnInterfaceMessage {
+                                                        interface_name: iname.clone(),
+                                                        function_name: m.name.clone(),
+                                                    },
+                                                ));
+                                            }
+                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Send {}::{}", iname, m.name),
+                                                    BlueprintNodeKind::SendInterfaceMessage {
+                                                        interface_name: iname.clone(),
+                                                        function_name: m.name.clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
+                                        });
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    ui.add_space(4.0);
+
+                    // 2d. MACROS
+                    let mut add_mac = false;
+                    draw_ue5_section_bar(ui, "MACROS", "Nuova Macro", &mut add_mac);
+                    if add_mac {
+                        let name = format!("NewMacro_{}", graph.macros.len() + 1);
+                        graph.add_macro(name.clone());
+                        state.active_tab = ActiveGraphTab::Macro(name.clone());
+                        state.selection = BpSelection::Macro(name);
+                    }
+                    let mac_names: Vec<String> = graph.macros.iter().map(|m| m.name.clone()).collect();
+                    let mut del_mac = None;
+                    for mname in mac_names {
+                        if !q.is_empty() && !mname.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(165, 175, 190), "M");
+                            let sel = state.selection == BpSelection::Macro(mname.clone())
+                                || state.active_tab == ActiveGraphTab::Macro(mname.clone());
+                            if ui.selectable_label(sel, &mname).clicked() {
+                                state.active_tab = ActiveGraphTab::Macro(mname.clone());
+                                state.selection = BpSelection::Macro(mname.clone());
+                                state.dragging_pin = None;
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("✕").clicked() {
+                                    del_mac = Some(mname.clone());
+                                }
+                                if ui.small_button("Call").on_hover_text("Inserisci nodo CallMacro").clicked() {
+                                    *spawn_node_req = Some((
+                                        format!("Macro {}", mname),
+                                        BlueprintNodeKind::CallMacro { macro_name: mname.clone() },
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                    if let Some(dm) = del_mac {
+                        graph.macros.retain(|m| m.name != dm);
+                        graph.compile_report.status = CompileStatus::Dirty;
+                    }
+                    ui.add_space(4.0);
+
+                    // 2e. VARIABLES (UE5 colored type pill + Eye toggle + Get/Set!)
+                    let mut add_var = false;
+                    draw_ue5_section_bar(ui, "VARIABLES", "Nuova Variabile", &mut add_var);
+                    if add_var {
+                        let name = format!("NewVar_{}", graph.var_defs.len() + 1);
+                        graph.add_variable(BlueprintVariable::new(name.clone(), PinType::Float));
+                        state.selection = BpSelection::Variable(name);
+                    }
+                    let mut toggle_eye: Option<String> = None;
+                    let vars_snap: Vec<(String, PinType, bool)> = graph
+                        .var_defs
+                        .iter()
+                        .map(|v| (v.name.clone(), v.var_type, v.instance_editable))
+                        .collect();
+                    for (vname, vtype, editable) in vars_snap {
+                        if !q.is_empty() && !vname.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            // UE5 colored type pill
+                            let pc = pin_color(vtype);
+                            ui.colored_label(pc, egui::RichText::new(format!("▬ {}", pin_short_badge(vtype))).small().strong());
+                            let sel = state.selection == BpSelection::Variable(vname.clone());
+                            if ui.selectable_label(sel, &vname).clicked() {
+                                state.selection = BpSelection::Variable(vname.clone());
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let eye_txt = if editable { "👁" } else { "·" };
+                                if ui
+                                    .small_button(eye_txt)
+                                    .on_hover_text("Instance Editable (esposta nei Details del livello)")
+                                    .clicked()
+                                {
+                                    toggle_eye = Some(vname.clone());
+                                }
+                                if ui.small_button("Set").on_hover_text("Drop SetVariable").clicked() {
+                                    *spawn_node_req = Some((
+                                        format!("Set {}", vname),
+                                        BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                    ));
+                                }
+                                if ui.small_button("Get").on_hover_text("Drop GetVariable").clicked() {
+                                    *spawn_node_req = Some((
+                                        format!("Get {}", vname),
+                                        BlueprintNodeKind::GetVariable { name: vname.clone() },
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                    if let Some(vn) = toggle_eye {
+                        if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vn) {
+                            vd.instance_editable = !vd.instance_editable;
+                        }
+                    }
+                    ui.add_space(4.0);
+
+                    // 2f. EVENT DISPATCHERS
+                    let mut add_disp = false;
+                    draw_ue5_section_bar(ui, "EVENT DISPATCHERS", "Nuovo Event Dispatcher", &mut add_disp);
+                    if add_disp {
+                        let name = format!("OnEvent_{}", graph.dispatchers.len() + 1);
+                        graph.add_dispatcher(name);
+                    }
+                    let disp_names: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
+                    for dname in disp_names {
+                        if !q.is_empty() && !dname.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(200, 95, 175), "⚡");
+                            ui.small(&dname);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("Call").on_hover_text("Drop CallDispatcher").clicked() {
+                                    *spawn_node_req = Some((
+                                        format!("Call {}", dname),
+                                        BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
+                                    ));
+                                }
+                            });
+                        });
+                    }
+                });
+        });
+}
