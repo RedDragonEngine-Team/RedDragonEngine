@@ -15,6 +15,33 @@ pub enum VehicleExitError {
     Obstructed,
 }
 
+/// Sweep the vehicle's configured oriented box through a requested translation,
+/// stop just before the first obstruction, and reconcile forward velocity.
+pub fn resolve_vehicle_motion(
+    physics: &mut PhysicsWorld,
+    entity: EntityId,
+    spec: &VehicleSpec,
+    state: &mut VehicleState,
+    from: Vec3,
+    requested_motion: Vec3,
+    rotation: Quat,
+) -> (Vec3, Option<engine_physics::RaycastHit>) {
+    let distance = requested_motion.length();
+    if !distance.is_finite() || distance <= 1e-4 {
+        return (from, None);
+    }
+    let extents = spec.collision_half_extents();
+    let origin = from + Vec3::Y * (extents.y + 0.05);
+    let hit = physics.box_cast(origin, rotation, extents, requested_motion / distance, distance, Some(entity));
+    let resolved_motion = hit.as_ref().map_or(requested_motion, |h| {
+        requested_motion / distance * (h.distance - 0.06).clamp(0.0, distance)
+    });
+    if (resolved_motion - requested_motion).length_squared() > 1e-6 {
+        state.reconcile_blocked_motion(requested_motion, resolved_motion);
+    }
+    (from + resolved_motion, hit)
+}
+
 /// Choose the first reachable, unoccupied exit from world-space foot positions.
 /// The vehicle is ignored during the sweep from the seat but is included in the
 /// destination clearance check. Candidates must already be projected onto ground.
@@ -951,6 +978,42 @@ mod tests {
         legacy.as_object_mut().unwrap().remove("collision_half_extents_m");
         let loaded: VehicleSpec = serde_json::from_value(legacy).unwrap();
         assert_eq!(loaded.collision_half_extents(), sedan_extents);
+    }
+
+    #[test]
+    fn vehicle_motion_sweep_stops_before_wall_and_reconciles_speed() {
+        use engine_core::{world::Entity, EngineContext};
+        use engine_physics::{BodyKind, ColliderShapeDesc, RigidBodyDesc};
+
+        let ctx = EngineContext::new();
+        let mut physics = PhysicsWorld::default();
+        let vehicle = ctx.world.write().spawn(Entity::new("TestVehicle"));
+        let wall = ctx.world.write().spawn(Entity::new("TestWall"));
+        physics.add_body(
+            wall,
+            Vec3::new(0.0, 0.9, 5.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box { half_extents: [4.0, 2.0, 0.5] },
+                ..Default::default()
+            },
+        );
+        let spec = VehicleSpec::preset(VehicleKind::Sedan);
+        let mut state = VehicleState {
+            forward_speed: 10.0,
+            velocity: [0.0, 0.0, 10.0],
+            ..Default::default()
+        };
+
+        let (resolved, hit) = resolve_vehicle_motion(
+            &mut physics, vehicle, &spec, &mut state, Vec3::ZERO, Vec3::Z * 5.0, Quat::IDENTITY,
+        );
+
+        assert_eq!(hit.and_then(|h| h.entity), Some(wall));
+        assert!(resolved.z > 1.8 && resolved.z < 2.0, "unexpected stopped position: {resolved:?}");
+        assert!(state.forward_speed > 0.0 && state.forward_speed < 4.0);
+        assert!((state.velocity[2] - state.forward_speed).abs() < 1e-5);
     }
 
     #[test]

@@ -255,33 +255,15 @@ impl EditorApp {
                     );
                     if self.physics.metrics().total_colliders > 0 {
                         let requested_motion = next_vpos - prev_vpos;
-                        let requested_distance = requested_motion.length();
-                        let resolved_motion = if requested_distance > 1e-4 {
-                            let half_extents = self.action_rpg.active_vehicle_spec.collision_half_extents();
-                            let cast_origin = prev_vpos + Vec3::Y * (half_extents.y + 0.05);
-                            self.physics
-                                .box_cast(
-                                    cast_origin,
-                                    v_rot,
-                                    half_extents,
-                                    requested_motion / requested_distance,
-                                    requested_distance,
-                                    Some(vid),
-                                )
-                                .map(|hit| {
-                                    let safe_distance = (hit.distance - 0.06).clamp(0.0, requested_distance);
-                                    requested_motion / requested_distance * safe_distance
-                                })
-                                .unwrap_or(requested_motion)
-                        } else {
-                            requested_motion
-                        };
-                        if (resolved_motion - requested_motion).length_squared() > 1e-6 {
-                            self.action_rpg.active_vehicle_state.reconcile_blocked_motion(
-                                requested_motion, resolved_motion,
-                            );
-                        }
-                        next_vpos = prev_vpos + resolved_motion;
+                        (next_vpos, _) = engine_gameplay::vehicle::resolve_vehicle_motion(
+                            &mut self.physics,
+                            vid,
+                            &self.action_rpg.active_vehicle_spec,
+                            &mut self.action_rpg.active_vehicle_state,
+                            prev_vpos,
+                            requested_motion,
+                            v_rot,
+                        );
                         next_vpos.y = self.sample_scene_floor_y(next_vpos.x, next_vpos.z);
                     }
                     self.action_rpg.active_vehicle_state.position = next_vpos.to_array();

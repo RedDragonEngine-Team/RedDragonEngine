@@ -138,8 +138,9 @@ an unobserved visual result.
 - Verify vehicle collision,
   entry/exit placement and camera collision in an interactive scene.
 - Compare the configured vehicle box extents against authored mesh bounds and
-  verify contact behavior in an interactive PIE drive; the current automated
-  checks cover class sizing and backwards-compatible serialization only.
+  verify contact behavior in an interactive PIE drive; automated checks now
+  cover class sizing, backwards-compatible serialization, wall contact distance
+  and speed reconciliation.
 - Validate door pivot transforms and clearance against rendered vehicle meshes;
   preview hinges are currently inferred from part dimensions/category and need
   authored pivot metadata plus collision-clearance validation.
