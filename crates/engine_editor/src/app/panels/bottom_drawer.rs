@@ -536,7 +536,13 @@ impl EditorApp {
                                             hp.text(egui::pos2(hrect.left() + 60.0, hrect.center().y), egui::Align2::LEFT_CENTER, "NOME ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
                                             hp.text(egui::pos2(hrect.left() + (hw * 0.56).max(240.0), hrect.center().y), egui::Align2::LEFT_CENTER, "TIPO ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
                                         }
-                                        match self.selected_folder.as_str() {
+                                        let folder_leaf = self
+                                            .selected_folder
+                                            .rsplit('/')
+                                            .next()
+                                            .unwrap_or(self.selected_folder.as_str())
+                                            .to_string();
+                                        match folder_leaf.as_str() {
                                             "Blueprints" => {
                                                 // Pure UE5 Blueprints folder: ONLY project Blueprint Classes & Blueprint Graphs!
                                                 let mut bp_items: Vec<(String, String, &str, Color32, bool)> = Vec::new();
@@ -890,8 +896,8 @@ impl EditorApp {
                                                         });
                                                     }
 
-                                                    // 3. Imported Sound Waves (.wav/.ogg/.mp3/.flac) & UE5 Audio Assets inside `Content/Audio/`
-                                                    let audio_dir = self.current_project.content_dir().join("Audio");
+                                                    // 3. Imported Sound Waves (.wav/.ogg/.mp3/.flac) & UE5 Audio Assets inside active Audio folder
+                                                    let audio_dir = self.current_project.content_dir().join(&self.selected_folder);
                                                     let existing_patch_names: std::collections::HashSet<String> = self
                                                         .metasound_state
                                                         .graph
@@ -1507,30 +1513,214 @@ impl EditorApp {
                                                 }
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
                                             }
-                                            _ if self.selected_folder != "All Content" => {
-                                                // Inside ANY custom folder (AI, Animations, Data, Textures, custom user folders...):
-                                                // show real files inside `Content/<selected_folder>/`!
+                                            "Characters" => {
+                                                let sks = crate::app::panels::animation::skeletal_mesh::discover_project_skeletal_meshes(
+                                                    &self.current_project.content_dir(),
+                                                );
+                                                let mut open_sk: Option<crate::app::panels::animation::skeletal_mesh::SkeletalMeshAsset> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for sk in &sks {
+                                                        if !q.is_empty() && !sk.name.to_lowercase().contains(&q) { continue; }
+                                                        let selected = self.selected_asset_name.as_deref() == Some(sk.name.as_str());
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &sk.name,
+                                                            &format!("Skeletal Mesh ({} bones)", sk.bones.len()),
+                                                            "SKM",
+                                                            Color32::from_rgb(226, 98, 168),
+                                                            None,
+                                                            selected,
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(sk.name.clone());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            open_sk = Some(sk.clone());
+                                                        }
+                                                    }
+                                                });
+                                                if let Some(sk) = open_sk {
+                                                    let st_id = egui::Id::new(crate::app::panels::animation::ANIM_SUITE_STATE_ID);
+                                                    let mut st: crate::app::panels::animation::AnimSuiteState =
+                                                        ui_ctx.data(|d| d.get_temp(st_id).unwrap_or_default());
+                                                    st.active_sk = sk.clone();
+                                                    st.mode = crate::app::panels::animation::AnimEditorMode::SkeletalMesh;
+                                                    ui_ctx.data_mut(|d| d.insert_temp(st_id, st));
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                                    self.show_toast(format!("🧍 Aperta Skeletal Mesh '{}'", sk.name));
+                                                }
+                                                ui.small("Doppio click su una Skeletal Mesh per aprirla nello Skeletal Mesh & Animation Editor.");
+                                            }
+                                            "Animations" => {
+                                                let mut open_abp_tab = false;
                                                 let dir = self.current_project.content_dir().join(&self.selected_folder);
-                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                let mut disk_anims: Vec<(String, std::path::PathBuf)> = Vec::new();
                                                 if let Ok(entries) = std::fs::read_dir(&dir) {
                                                     for entry in entries.flatten() {
                                                         let p = entry.path();
                                                         if p.is_file() {
+                                                            if let Some(n) = p.file_name().and_then(|s| s.to_str()) {
+                                                                disk_anims.push((n.to_string(), p));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                disk_anims.sort_by(|a, b| a.0.cmp(&b.0));
+                                                let mut open_anim_file: Option<std::path::PathBuf> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    // Active ABP
+                                                    let abp_name = self.abp.name.clone();
+                                                    if q.is_empty() || abp_name.to_lowercase().contains(&q) {
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &abp_name,
+                                                            "Anim Blueprint",
+                                                            "ABP",
+                                                            Color32::from_rgb(232, 142, 42),
+                                                            None,
+                                                            self.selected_asset_name.as_deref() == Some(abp_name.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(abp_name.clone()); }
+                                                        if resp.double_clicked() { open_abp_tab = true; }
+                                                    }
+                                                    for (fname, fpath) in &disk_anims {
+                                                        if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                                        let (disp, sub, badge, col) = if fname.ends_with(".abp.json") {
+                                                            (fname.trim_end_matches(".abp.json"), "Anim Blueprint", "ABP", Color32::from_rgb(232, 142, 42))
+                                                        } else if fname.ends_with(".montage.json") {
+                                                            (fname.trim_end_matches(".montage.json"), "Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
+                                                        } else if fname.ends_with(".blendspace.json") {
+                                                            (fname.trim_end_matches(".blendspace.json"), "Blend Space", "BS", Color32::from_rgb(198, 148, 52))
+                                                        } else {
+                                                            (fname.as_str(), "Animation Asset", "ANIM", Color32::from_rgb(198, 148, 52))
+                                                        };
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui, disp, sub, badge, col, None,
+                                                            self.selected_asset_name.as_deref() == Some(disp),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(disp.to_string()); }
+                                                        if resp.double_clicked() { open_anim_file = Some(fpath.clone()); }
+                                                    }
+                                                });
+                                                if let Some(fp) = open_anim_file {
+                                                    self.open_anim_asset_from_file(ui_ctx, &fp);
+                                                } else if open_abp_tab {
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                                }
+                                                ui.small("Doppio click per aprire nell'Animation Blueprint / Montage / Blend Space Editor.");
+                                            }
+                                            "PreRendered" => {
+                                                let zones_snap = self.prerendered_bg.zones.clone();
+                                                let mut preview_zone: Option<plugin_prerendered_bg::PreRenderedCameraZone> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for z in &zones_snap {
+                                                        if !q.is_empty() && !z.id.to_lowercase().contains(&q) { continue; }
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &z.id,
+                                                            &z.display_title,
+                                                            "CAM",
+                                                            Color32::from_rgb(76, 168, 224),
+                                                            None,
+                                                            self.prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(z.id.clone()); }
+                                                        if resp.double_clicked() { preview_zone = Some(z.clone()); }
+                                                    }
+                                                });
+                                                if let Some(z) = preview_zone {
+                                                    self.prerendered_bg.enabled = true;
+                                                    self.prerendered_bg.active_zone_id = Some(z.id.clone());
+                                                    self.camera.position = z.camera_pos;
+                                                    self.camera.target = z.camera_target;
+                                                    self.camera.fov_degrees = z.fov_degrees;
+                                                    let ws = crate::packager::resolve_workspace_root();
+                                                    if let Some(r) = self.renderer.as_mut() {
+                                                        r.prerendered_mode = true;
+                                                        let _ = r.load_prerendered_plate(
+                                                            &ws.join(&z.background_plate_path),
+                                                            z.depth_mask_path.as_deref().map(|d| ws.join(d)).as_deref(),
+                                                        );
+                                                    }
+                                                    self.show_toast(format!("🎬 Anteprima inquadratura '{}'", z.display_title));
+                                                }
+                                                ui.small("Doppio click su una Camera Zone per attivare subito il fondale pre-renderizzato nella Viewport.");
+                                            }
+                                            "Weapons" => {
+                                                let mut open_bp: Option<String> = None;
+                                                let w_bps: Vec<String> = self
+                                                    .blueprints
+                                                    .read()
+                                                    .graphs
+                                                    .keys()
+                                                    .filter(|k| k.contains("Weapon") || k.contains("Ammo") || k.contains("Pistol"))
+                                                    .cloned()
+                                                    .collect();
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for wn in &w_bps {
+                                                        if !q.is_empty() && !wn.to_lowercase().contains(&q) { continue; }
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui, wn, "Weapon Blueprint", "WP", Color32::from_rgb(212, 92, 54), None,
+                                                            self.selected_asset_name.as_deref() == Some(wn.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(wn.clone()); }
+                                                        if resp.double_clicked() { open_bp = Some(wn.clone()); }
+                                                    }
+                                                });
+                                                if let Some(bp) = open_bp {
+                                                    self.active_blueprint_name = bp.clone();
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(bp));
+                                                }
+                                            }
+                                            _ if self.selected_folder != "All Content" => {
+                                                // Inside ANY parent/custom folder (e.g. `SurvivalHorror`, `SurvivalHorror/Mansion`, custom folders):
+                                                // show direct subfolders first (double-click to enter!) and then all files on disk!
+                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                let mut subdirs: Vec<String> = Vec::new();
+                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                if let Ok(entries) = std::fs::read_dir(&dir) {
+                                                    for entry in entries.flatten() {
+                                                        let p = entry.path();
+                                                        if p.is_dir() {
+                                                            if let Some(dname) = p.file_name().and_then(|n| n.to_str()) {
+                                                                subdirs.push(dname.to_string());
+                                                            }
+                                                        } else if p.is_file() {
                                                             if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
                                                                 files.push((fname.to_string(), p));
                                                             }
                                                         }
                                                     }
                                                 }
+                                                subdirs.sort();
                                                 files.sort_by(|a, b| a.0.cmp(&b.0));
 
-                                                if files.is_empty() {
+                                                let mut enter_subdir: Option<String> = None;
+                                                if subdirs.is_empty() && files.is_empty() {
                                                     ui.small(format!(
                                                         "Cartella 'Content/{}' vuota — Fai click destro qui per creare un nuovo Level o Asset.",
                                                         self.selected_folder
                                                     ));
                                                 } else {
                                                     ui.horizontal_wrapped(|ui| {
+                                                        for dname in &subdirs {
+                                                            if !q.is_empty() && !dname.to_lowercase().contains(&q) { continue; }
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                dname,
+                                                                "Folder",
+                                                                "📁",
+                                                                theme::UE5_FOLDER_GOLD,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(dname.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(dname.clone());
+                                                            }
+                                                            if resp.double_clicked() {
+                                                                enter_subdir = Some(format!("{}/{}", self.selected_folder, dname));
+                                                            }
+                                                        }
                                                         for (fname, fpath) in &files {
                                                             if !q.is_empty() && !fname.to_lowercase().contains(&q) {
                                                                 continue;
@@ -1703,6 +1893,9 @@ impl EditorApp {
                                                             });
                                                         }
                                                     });
+                                                    if let Some(sub) = enter_subdir {
+                                                        self.selected_folder = sub;
+                                                    }
                                                 }
                                                 ui.add_space(4.0);
                                                 let mut del_folder: Option<String> = None;
