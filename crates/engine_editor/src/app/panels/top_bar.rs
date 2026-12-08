@@ -153,14 +153,6 @@ impl EditorApp {
                                 }
                             });
                             ui.separator();
-                            if ui
-                                .button("🏛 Livello: Biblioteca Vittoriana (Fondali Pre-Renderizzati GC)")
-                                .on_hover_text("Carica la stanza vittoriana in stile Resident Evil GameCube con 3 inquadrature fisse e ombre dinamiche")
-                                .clicked()
-                            {
-                                crate::templates::survival_horror::load_victorian_library_prerendered_level(self);
-                                ui.close_menu();
-                            }
                             if ui.button("📦 Esporta Gioco Standalone (.exe)...").clicked() {
                                 let proj = self.project_name.clone();
                                 let pdir = self.current_project.project_dir();
