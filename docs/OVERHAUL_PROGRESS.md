@@ -48,6 +48,18 @@ These are source locations, not certification that each feature works end to end
 
 ## Findings requiring follow-up
 
+- PIE previously passed five weights to a blend routine that treats every missing
+  weight as zero; bones after index four therefore did not receive upper-body or
+  melee overlay poses. Upper-body masks now follow named torso/shoulder/head
+  subtrees regardless of bone ordering; full-body attacks cover all bones, and
+  masks are rebuilt when the editor replaces the skeleton instead of every frame.
+  PIE now resolves the attack clip from the active combo graph node instead of
+  always selecting a fixed clip. The combo inspector permits editing the clip name,
+  warns if the clip is not loaded, and makes its session-only persistence explicit;
+  starting an attack with a missing clip also logs a warning. A hierarchy/blending
+  regression test and active-graph selection test pass; workspace suite: 238 tests.
+  This does not establish visual quality, correct authored clips for punches and
+  kicks, persistent graph edits, or standalone combat integration. Those remain open.
 - The editor and standalone runtime previously latched player support on contact
   but did not clear it when a collision solver reported that support had been
   lost. Both now feed resolved position and support into the shared controller,

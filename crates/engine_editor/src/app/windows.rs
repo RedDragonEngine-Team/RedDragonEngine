@@ -19,6 +19,7 @@ impl EditorApp {
                 &mut self.action_rpg,
                 &mut self.player_ctrl,
                 self.player_hp,
+                &self.mannequin_clips,
             );
             if self.vehicle_editor.pending_viewport_spawn {
                 self.vehicle_editor.pending_viewport_spawn = false;

@@ -342,7 +342,7 @@ impl EditorApp {
             let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig(&self.ctx);
             self.player_rig_parts = parts;
             self.player_rig_scale = rscale;
-            self.mannequin_skel = skel;
+            self.set_mannequin_skeleton(skel);
             self.mannequin_clips = clips;
             self.mannequin_sm = sm;
 

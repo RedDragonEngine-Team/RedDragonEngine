@@ -99,7 +99,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         let (parts, rscale, skel, clips, sm) = EditorApp::load_remy_or_fallback_rig(&app.ctx);
         app.player_rig_parts = parts;
         app.player_rig_scale = rscale;
-        app.mannequin_skel = skel;
+        app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
         let _hero = EditorApp::spawn_player_character_into_world(
@@ -273,7 +273,7 @@ pub fn load_victorian_library_prerendered_level(app: &mut EditorApp) {
     let (parts, rscale, skel, clips, sm) = EditorApp::load_remy_or_fallback_rig(&app.ctx);
     app.player_rig_parts = parts;
     app.player_rig_scale = rscale;
-    app.mannequin_skel = skel;
+    app.set_mannequin_skeleton(skel);
     app.mannequin_clips = clips;
     app.mannequin_sm = sm;
     let spawn_pos = Vec3::new(-0.3, 0.0, 3.1);

@@ -45,7 +45,7 @@ impl ProjectTemplateBuilder for ThirdPersonTemplate {
         let (parts, rscale, skel, clips, sm) = EditorApp::load_remy_or_fallback_rig(&app.ctx);
         app.player_rig_parts = parts;
         app.player_rig_scale = rscale;
-        app.mannequin_skel = skel;
+        app.set_mannequin_skeleton(skel);
         app.mannequin_clips = clips;
         app.mannequin_sm = sm;
         let _hero = EditorApp::spawn_player_character_into_world(&app.ctx, &app.player_rig_parts, app.player_rig_scale, Vec3::ZERO);
