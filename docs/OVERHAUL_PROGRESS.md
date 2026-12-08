@@ -83,6 +83,16 @@ These are source locations, not certification that each feature works end to end
 - The repository already tracks character assets outside `projects/`; their
   provenance and relationship to private game content need review. Do not add or
   republish game-specific assets as part of this work.
+- The glTF importer (`engine_assets/src/lib.rs`) applies name-based roughness and
+  metallic overrides and does not assign imported glTF images to the material in
+  that path. Audit authored values, embedded/external textures and the rendering
+  path together; visual comparison and asset compatibility are required before
+  declaring the character-material issue resolved.
+- `cargo clippy --workspace --all-targets -- -D warnings` fails in `engine_core`
+  before checking the whole workspace (four library errors and one additional
+  test error). The full output is local in
+  `D:\RedDragonEngine-codex-baseline\clippy.log`; do not present the workspace as
+  warning-free or suppress diagnostics to make the check pass.
 - The README contains historic benchmark numbers from different hardware and
   cannot serve as this revision's measured baseline.
 
