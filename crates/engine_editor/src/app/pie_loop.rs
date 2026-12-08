@@ -1521,6 +1521,93 @@ impl EditorApp {
             }
         }
 
+        // ─── Live UE5 Trigger Overlap Detection (`EventOnOverlap` on Blueprint Actors in PIE) ───
+        {
+            use engine_core::world::EntityId;
+            use std::cell::RefCell;
+            use std::collections::HashSet;
+            thread_local! {
+                static ACTIVE_BP_OVERLAPS: RefCell<HashSet<EntityId>> = RefCell::new(HashSet::new());
+            }
+
+            if self.pie_active {
+                let player_p = self.player_ctrl.position + Vec3::new(0.0, 0.9, 0.0);
+                let trigger_candidates: Vec<(EntityId, String, String, Vec3, Vec3)> = {
+                    let bps = self.blueprints.read();
+                    let w = self.ctx.world.read();
+                    let mut out = Vec::new();
+                    for ent in w.entities.values() {
+                        if !ent.active {
+                            continue;
+                        }
+                        let bp_key = if bps.graphs.contains_key(&ent.class_name) {
+                            Some(ent.class_name.as_str())
+                        } else if bps.graphs.contains_key(&ent.name) {
+                            Some(ent.name.as_str())
+                        } else {
+                            None
+                        };
+                        let Some(bp_name) = bp_key else { continue };
+                        let Some(bp) = bps.graphs.get(bp_name) else { continue };
+                        let has_overlap = bp
+                            .nodes
+                            .values()
+                            .any(|n| matches!(n.kind, engine_scripting::BlueprintNodeKind::EventOnOverlap { .. }));
+                        if !has_overlap {
+                            continue;
+                        }
+                        let (local_off, base_half) = bp
+                            .components
+                            .iter()
+                            .find_map(|c| match c.kind {
+                                engine_scripting::BlueprintComponentKind::BoxTrigger => {
+                                    Some((Vec3::from_array(c.location), Vec3::from_array(c.extents) * Vec3::from_array(c.scale).abs()))
+                                }
+                                engine_scripting::BlueprintComponentKind::SphereTrigger => {
+                                    Some((Vec3::from_array(c.location), Vec3::splat(c.radius.max(0.5))))
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or((Vec3::ZERO, Vec3::splat(1.1)));
+                        let scale = ent.transform.scale.abs().max(Vec3::splat(0.25));
+                        let center = ent.transform.position + local_off * scale;
+                        let half = (base_half * scale) + Vec3::splat(0.45);
+                        out.push((ent.id, ent.name.clone(), bp_name.to_string(), center, half));
+                    }
+                    out
+                };
+
+                let mut to_fire: Vec<(String, String)> = Vec::new();
+                ACTIVE_BP_OVERLAPS.with(|cell| {
+                    let mut active = cell.borrow_mut();
+                    for (eid, ename, bp_name, pos, half) in &trigger_candidates {
+                        let d = (player_p - *pos).abs();
+                        let inside = d.x <= half.x && d.y <= half.y && d.z <= half.z;
+                        if inside {
+                            if active.insert(*eid) {
+                                to_fire.push((ename.clone(), bp_name.clone()));
+                            }
+                        } else {
+                            active.remove(eid);
+                        }
+                    }
+                });
+
+                for (ename, bp_name) in to_fire {
+                    if let Some(bp) = self.blueprints.write().graphs.get_mut(&bp_name) {
+                        bp.execute_event("OnOverlap", dt, &self.ctx);
+                    }
+                    self.ctx.hooks.do_action(
+                        "blueprint.on_overlap",
+                        &ename,
+                        &serde_json::json!({ "actor": ename, "blueprint": bp_name, "other": "Player" }),
+                    );
+                }
+            } else {
+                ACTIVE_BP_OVERLAPS.with(|cell| cell.borrow_mut().clear());
+            }
+        }
+
         self.tick_level_travel_and_streaming(dt);
 
         if self.prerendered_bg.enabled && self.pie_active {

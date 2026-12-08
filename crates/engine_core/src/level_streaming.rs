@@ -246,10 +246,32 @@ impl LevelStreamingManager {
             return Some(with_ext);
         }
         let q_low = query.trim_end_matches(".scene.json").to_lowercase();
-        Self::discover_project_levels(content_dir)
-            .into_iter()
+        let all_levels = Self::discover_project_levels(content_dir);
+        if let Some((_, path)) = all_levels
+            .iter()
             .find(|(name, _)| name.to_lowercase() == q_low)
-            .map(|(_, path)| path)
+        {
+            return Some(path.clone());
+        }
+        // Fallback: match by internal `world.level_name` or partial stem
+        if let Some((_, path)) = all_levels
+            .iter()
+            .find(|(name, _)| name.to_lowercase().contains(&q_low))
+        {
+            return Some(path.clone());
+        }
+        // Also check `Saved/level.scene.json` (project default persistent map)
+        if let Some(proj_root) = content_dir.parent() {
+            let saved_lvl = proj_root.join("Saved").join("level.scene.json");
+            if saved_lvl.exists() {
+                if let Ok(w) = World::load_from_file(&saved_lvl) {
+                    if w.level_name.to_lowercase() == q_low || w.level_name.to_lowercase().contains(&q_low) {
+                        return Some(saved_lvl);
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// Loads a sub-level `.scene.json` into `world` at `world_offset`, tagging & tracking every spawned entity.
