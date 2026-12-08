@@ -448,6 +448,69 @@ pub struct WheelState {
     pub steer_angle_rad: f32,
 }
 
+/// Estimates chassis pitch and roll from the terrain sampled at the configured
+/// wheel contact points. Coordinates follow the vehicle convention: X is
+/// lateral and positive Z is forward. Returns `None` for incomplete or invalid
+/// wheel layouts so callers can retain their current attitude.
+pub fn sample_vehicle_ground_attitude(
+    asset: &VehicleAsset,
+    yaw: f32,
+    mut sample_height: impl FnMut(f32, f32) -> f32,
+) -> Option<(f32, f32)> {
+    if asset.wheels.len() < 2 || !yaw.is_finite() {
+        return None;
+    }
+    let (sin_yaw, cos_yaw) = yaw.sin_cos();
+    let (mut front_sum, mut rear_sum, mut left_sum, mut right_sum) = (0.0, 0.0, 0.0, 0.0);
+    let (mut front_count, mut rear_count, mut left_count, mut right_count) = (0, 0, 0, 0);
+    let (mut min_x, mut max_x, mut min_z, mut max_z) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+    for wheel in &asset.wheels {
+        let [local_x, _, local_z] = wheel.local_pos;
+        if !local_x.is_finite() || !local_z.is_finite() {
+            return None;
+        }
+        let world_x = local_x * cos_yaw + local_z * sin_yaw;
+        let world_z = local_z * cos_yaw - local_x * sin_yaw;
+        let height = sample_height(world_x, world_z);
+        if !height.is_finite() {
+            return None;
+        }
+        min_x = min_x.min(local_x);
+        max_x = max_x.max(local_x);
+        min_z = min_z.min(local_z);
+        max_z = max_z.max(local_z);
+        if local_z > 0.02 {
+            front_sum += height;
+            front_count += 1;
+        } else if local_z < -0.02 {
+            rear_sum += height;
+            rear_count += 1;
+        }
+        if local_x < -0.02 {
+            left_sum += height;
+            left_count += 1;
+        } else if local_x > 0.02 {
+            right_sum += height;
+            right_count += 1;
+        }
+    }
+    if [front_count, rear_count, left_count, right_count].contains(&0) {
+        return None;
+    }
+    let front = front_sum / front_count as f32;
+    let rear = rear_sum / rear_count as f32;
+    let left = left_sum / left_count as f32;
+    let right = right_sum / right_count as f32;
+    let wheelbase = max_z - min_z;
+    let track = max_x - min_x;
+    if wheelbase <= 0.05 || track <= 0.05 {
+        return None;
+    }
+    let pitch = ((front - rear) / wheelbase).atan().clamp(-0.25, 0.25);
+    let roll = ((right - left) / track).atan().clamp(-0.25, 0.25);
+    Some((pitch, roll))
+}
+
 /// Updates the visual state for each wheel without allocating. The caller owns
 /// wheel state storage so it can keep animation data beside its render entities.
 /// Wheel arrays must follow the same order as `asset.wheels`.
@@ -1032,6 +1095,22 @@ mod tests {
         state.reconcile_blocked_motion(Vec3::Z, Vec3::ZERO);
         assert_eq!(state.forward_speed, 0.0);
         assert_eq!(state.velocity[2], 0.0);
+    }
+
+    #[test]
+    fn terrain_attitude_uses_vehicle_wheel_layout_and_yaw() {
+        let asset = VehicleAsset::from_preset("test_sedan", VehicleKind::Sedan);
+        let attitude = sample_vehicle_ground_attitude(&asset, 0.0, |x, z| 0.08 * z + 0.04 * x)
+            .expect("four-wheel layout provides front, rear and side samples");
+        assert!(attitude.0 > 0.05, "front-up terrain should pitch the chassis up");
+        assert!(attitude.1.abs() > 0.01, "cross-slope should roll the chassis");
+
+        let rotated = sample_vehicle_ground_attitude(&asset, std::f32::consts::FRAC_PI_2, |x, z| {
+            0.08 * z + 0.04 * x
+        })
+        .unwrap();
+        assert!((attitude.1 - rotated.0).abs() < 0.01);
+        assert!((attitude.0 + rotated.1).abs() < 0.01);
     }
 
     #[test]

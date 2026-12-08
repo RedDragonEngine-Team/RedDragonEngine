@@ -322,6 +322,7 @@ pub struct ActionRpgPieState {
     pub weapon_combo_load_error: Option<String>,
     pub active_vehicle_id: Option<engine_core::world::EntityId>,
     pub active_vehicle_spec: engine_gameplay::vehicle::VehicleSpec,
+    pub active_vehicle_asset: engine_gameplay::vehicle::VehicleAsset,
     pub active_vehicle_state: engine_gameplay::vehicle::VehicleState,
     pub active_vehicle_damage: engine_gameplay::vehicle::VehicleDamageState,
     pub previous_vehicle_contact: Option<engine_core::world::EntityId>,
@@ -408,6 +409,10 @@ impl Default for ActionRpgPieState {
             weapon_combo_load_error: None,
             active_vehicle_id: None,
             active_vehicle_spec: engine_gameplay::vehicle::VehicleSpec::preset(
+                engine_gameplay::vehicle::VehicleKind::Sedan,
+            ),
+            active_vehicle_asset: engine_gameplay::vehicle::VehicleAsset::from_preset(
+                "pie_sedan",
                 engine_gameplay::vehicle::VehicleKind::Sedan,
             ),
             active_vehicle_state: engine_gameplay::vehicle::VehicleState::default(),
