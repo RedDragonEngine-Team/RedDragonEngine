@@ -738,24 +738,30 @@ impl EditorApp {
 
             // Load & retarget any Mixamo Binary FBX clips from `Content/Animations/Mixamo/` onto Remy's skeleton!
             let mixamo_dir = manifest.content_dir().join("Animations").join("Mixamo");
-            if mixamo_dir.exists() {
-                let mappings: &[(&str, &str, bool)] = &[
-                    // Keep Remy's glTF-aligned procedural combat & jump animations active for PIE so Mixamo
-                    // Binary FBX root-space differences never tip or twist the character onto the ground;
-                    // preserve imported raw FBX assets under `*_FBX_Raw` for Asset Browser inspection.
-                    ("Jumping.fbx", "Jump_FBX_Raw", false),
-                    ("Standing_Melee_Attack_Horizontal.fbx", "MeleeHorizontal_FBX_Raw", false),
-                    ("Guitar_Playing.fbx", "GuitarPlaying_FBX_Raw", true),
-                    ("Standing_React_Death_Backward.fbx", "DeathBackward_FBX_Raw", false),
-                ];
-                for &(fname, clip_key, looping) in mappings {
-                    let fp = mixamo_dir.join(fname);
-                    if fp.exists() {
-                        if let Ok((_, mut clip, rep)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
-                            &fp,
-                            Some(clip_key),
-                            Some(&self.mannequin_skel),
-                        ) {
+            if let Ok(entries) = std::fs::read_dir(&mixamo_dir) {
+                for entry in entries.flatten() {
+                    let fp = entry.path();
+                    if !fp
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("fbx"))
+                    {
+                        continue;
+                    }
+                    let stem = fp
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Anim")
+                        .replace('_', "");
+                    let clip_key_owned = format!("{stem}_FBX_Raw");
+                    let clip_key = clip_key_owned.as_str();
+                    let looping = stem.to_lowercase().contains("playing")
+                        || stem.to_lowercase().contains("idle");
+                    if let Ok((_, mut clip, rep)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                        &fp,
+                        Some(clip_key),
+                        Some(&self.mannequin_skel),
+                    ) {
                             clip.looping = looping;
                             if clip_key == "Jump" {
                                 // Stabilize Hips translation on Mixamo Jumping.fbx so the baked pre-crouch /
@@ -778,21 +784,20 @@ impl EditorApp {
                                     }
                                 }
                             }
-                            self.ctx.logger.info(
-                                "FBX-Anim",
-                                format!(
-                                    "Imported '{}' (FBX v{}, {} tracks, {} kfs, {:.2}s @ {:.0} FPS) -> '{}'",
-                                    fname, rep.fbx_version, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
-                                ),
-                            );
-                            self.mannequin_clips.insert(clip_key.to_string(), clip);
-                            if clip_key == "DeathBackward" {
-                                self.mannequin_sm.state_clips.insert("Death".into(), "DeathBackward".into());
-                            } else if clip_key == "Jump" {
-                                self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
-                            } else if clip_key == "MeleeHorizontal" {
-                                self.mannequin_sm.state_clips.insert("MeleeHorizontal".into(), "MeleeHorizontal".into());
-                            }
+                        self.ctx.logger.info(
+                            "FBX-Anim",
+                            format!(
+                                "Imported '{}' (FBX v{}, {} tracks, {} kfs, {:.2}s @ {:.0} FPS) -> '{}'",
+                                fp.display(), rep.fbx_version, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
+                            ),
+                        );
+                        self.mannequin_clips.insert(clip_key.to_string(), clip);
+                        if clip_key == "DeathBackward" {
+                            self.mannequin_sm.state_clips.insert("Death".into(), "DeathBackward".into());
+                        } else if clip_key == "Jump" {
+                            self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
+                        } else if clip_key == "MeleeHorizontal" {
+                            self.mannequin_sm.state_clips.insert("MeleeHorizontal".into(), "MeleeHorizontal".into());
                         }
                     }
                 }
@@ -952,15 +957,36 @@ impl EditorApp {
             self.ctx.materials.write().insert(cockpit_mat);
 
             let mut meshes = self.ctx.meshes.write();
-            let hd_guitar = meshes.get("mesh_v_guitar_p0").cloned().map(|mut md| {
-                md.name = "mesh_v_guitar".into();
-                md.material_name = "mat_guitar_explorer".into();
-                md
-            });
-            meshes.insert(
-                "mesh_v_guitar".into(),
-                hd_guitar.unwrap_or_else(engine_world::urban_tile_importer::build_v_guitar_mesh),
-            );
+            for item in &self.action_rpg.item_catalog.items {
+                if let Some(ref sock) = item.socket_attachment {
+                    if let Some(ref mkey) = sock.mesh_key {
+                        if !meshes.contains_key(mkey) {
+                            let part0_key = format!("{mkey}_p0");
+                            let aliased = meshes.get(&part0_key).cloned().map(|mut md| {
+                                md.name = mkey.clone();
+                                if let Some(ref mat) = sock.material_name {
+                                    md.material_name = mat.clone();
+                                }
+                                md
+                            });
+                            if let Some(md) = aliased {
+                                meshes.insert(mkey.clone(), md);
+                            } else if let Some(ref rel_path) = sock.mesh_asset_path {
+                                let full = manifest.project_dir().join(rel_path);
+                                if let Ok(bundle) = engine_assets::import_model(&full) {
+                                    if let Some(mut md) = bundle.meshes.into_iter().next() {
+                                        md.name = mkey.clone();
+                                        if let Some(ref mat) = sock.material_name {
+                                            md.material_name = mat.clone();
+                                        }
+                                        meshes.insert(mkey.clone(), md);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let hd_cockpit = meshes.get("mesh_racing_cockpit_p0").cloned().map(|mut md| {
                 md.name = "mesh_racing_cockpit".into();
                 md.material_name = "mat_vehicle_cockpit_pbr".into();
@@ -1256,31 +1282,82 @@ impl EditorApp {
                 .find_by_name("Remy_Player")
                 .map(|e| e.transform.position)
                 .unwrap_or(self.player_ctrl.position);
-            self.action_rpg.guitar_entity_id = self.ctx.world.read().find_by_name("Protagonist_ElectricGuitar").map(|e| e.id);
-            if let Some(gid) = self.action_rpg.guitar_entity_id {
-                // Place Guitar in the 3D world 2.2m ahead of the player as an interactable weapon pickup (§2.2)!
-                if let Some(ge) = self.ctx.world.write().get_mut(gid) {
-                    ge.transform.position = p_start + Vec3::new(0.85, 0.52, 2.15);
-                    ge.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, 0.35, -0.22, 0.18);
-                    ge.tags.insert("WeaponPickup".into());
-                    ge.tags.insert("Interactable".into());
-                }
-            }
-            // Spawn a pickable Heavy Bat weapon & a drivable High-Fidelity Sedan in the demo scene if not already present (§2.6, §21)
-            if self.ctx.world.read().find_by_name("Prop_HeavyBat").is_none() {
-                let bat_id = self.ctx.world.write().spawn(
-                    Entity::new("Prop_HeavyBat")
-                        .with_class("WeaponActor")
-                        .with_transform(Transform {
-                            position: p_start + Vec3::new(-1.35, 0.42, 2.35),
-                            rotation: Quat::from_rotation_z(0.28),
-                            scale: Vec3::new(0.08, 0.92, 0.08),
-                        })
-                        .with_mesh("cylinder", "wood")
-                        .with_tag("WeaponPickup")
-                        .with_tag("Interactable"),
+            self.action_rpg.world_item_bindings.clear();
+            // Spawn or position all data-driven world item pickups authored in `Content/Data/items.json` (§5)!
+            for wp in self.action_rpg.item_catalog.world_placements.clone() {
+                let Some(item_def) = self.action_rpg.item_defs.get(&wp.item_def_id).cloned() else {
+                    continue;
+                };
+                let world_pos = if wp.relative_to_player_start {
+                    p_start + Vec3::from_array(wp.position)
+                } else {
+                    Vec3::from_array(wp.position)
+                };
+                let world_rot = Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    wp.euler_rad[1],
+                    wp.euler_rad[0],
+                    wp.euler_rad[2],
                 );
-                self.action_rpg.bat_entity_id = Some(bat_id);
+                let existing_id = self
+                    .ctx
+                    .world
+                    .read()
+                    .find_by_name(&wp.entity_name)
+                    .map(|e| e.id);
+                let item_eid = if let Some(eid) = existing_id {
+                    if let Some(ent) = self.ctx.world.write().get_mut(eid) {
+                        ent.transform.position = world_pos;
+                        ent.transform.rotation = world_rot;
+                        if item_def.capabilities.interactable {
+                            ent.tags.insert("Interactable".into());
+                        }
+                        if item_def.melee_weapon_profile.is_some() || item_def.ranged_weapon_profile.is_some() {
+                            ent.tags.insert("WeaponPickup".into());
+                        } else {
+                            ent.tags.insert("ItemPickup".into());
+                        }
+                        ent.components.insert(
+                            "ItemDefinitionId".into(),
+                            serde_json::Value::String(wp.item_def_id.clone()),
+                        );
+                    }
+                    eid
+                } else {
+                    let (mkey, mat_name, scale) = item_def
+                        .socket_attachment
+                        .as_ref()
+                        .map(|s| {
+                            (
+                                s.mesh_key.clone().unwrap_or_else(|| "cube".into()),
+                                s.material_name.clone().unwrap_or_else(|| "metal".into()),
+                                Vec3::from_array(s.world_scale),
+                            )
+                        })
+                        .unwrap_or_else(|| ("cube".into(), "metal".into(), Vec3::splat(0.35)));
+                    let mut ent = Entity::new(&wp.entity_name)
+                        .with_class("ItemActor")
+                        .with_transform(Transform {
+                            position: world_pos,
+                            rotation: world_rot,
+                            scale,
+                        })
+                        .with_mesh(&mkey, &mat_name)
+                        .with_tag("Interactable");
+                    if item_def.melee_weapon_profile.is_some() || item_def.ranged_weapon_profile.is_some() {
+                        ent = ent.with_tag("WeaponPickup");
+                    } else {
+                        ent = ent.with_tag("ItemPickup");
+                    }
+                    ent.components.insert(
+                        "ItemDefinitionId".into(),
+                        serde_json::Value::String(wp.item_def_id.clone()),
+                    );
+                    self.ctx.world.write().spawn(ent)
+                };
+                self.action_rpg
+                    .world_item_bindings
+                    .insert(item_eid, wp.item_def_id);
             }
             if self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").is_none() {
                 let car_prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
@@ -1399,9 +1476,46 @@ impl EditorApp {
                     epos,
                     Some(eid),
                 ) {
-                    rig.display_name = ename;
+                    rig.display_name = ename.clone();
                     rig.hp = ehp;
                     rig.max_hp = ehp;
+                    rig.universal_combatant.display_name = ename.clone();
+                    rig.universal_combatant.attributes.set_base("MaxHealth", ehp);
+                    rig.universal_combatant.attributes.set_base("Health", ehp);
+                    rig.universal_combatant.attributes.set_base("MaxEnergy", 120.0);
+                    rig.universal_combatant.attributes.set_base("Energy", 120.0);
+                    // Hydrate NPC with the EXACT SAME Universal GAS abilities from `abilities.json` (§4, §10)!
+                    let matched_arch = self
+                        .action_rpg
+                        .npc_archetype_specs
+                        .iter()
+                        .find(|(aname, _, _, _, _)| ename.to_lowercase().contains(&aname.to_lowercase()))
+                        .or_else(|| {
+                            (!self.action_rpg.npc_archetype_specs.is_empty()).then(|| {
+                                let len = self.action_rpg.npc_archetype_specs.len();
+                                &self.action_rpg.npc_archetype_specs[idx % len]
+                            })
+                        })
+                        .cloned();
+                    if let Some((_, _, aspd, admg, gabs)) = matched_arch {
+                        rig.attack_damage = admg;
+                        rig.ai.config.chase_speed = aspd;
+                        rig.universal_combatant.attributes.set_base("Strength", admg);
+                        rig.universal_combatant.attributes.set_base("Speed", aspd);
+                        for ab_id in gabs {
+                            if let Some(uab) = self
+                                .action_rpg
+                                .universal_abilities
+                                .iter()
+                                .find(|a| a.id == ab_id)
+                                .cloned()
+                            {
+                                rig.universal_combatant
+                                    .grant_ability(uab, &mut self.action_rpg.tag_registry);
+                                rig.granted_ability_ids.push(ab_id);
+                            }
+                        }
+                    }
                     self.zombie_enemies.push(rig);
                 }
             }

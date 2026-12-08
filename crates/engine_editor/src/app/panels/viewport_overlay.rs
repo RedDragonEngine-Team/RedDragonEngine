@@ -734,7 +734,11 @@ impl EditorApp {
                                                         )
                                                         .clicked()
                                                     {
-                                                        self.player_hp = 100.0;
+                                                        self.player_hp = if self.action_rpg.enabled {
+                                                            self.action_rpg.player_combatant.max_health()
+                                                        } else {
+                                                            100.0
+                                                        };
                                                         self.enter_pie_at_player_start();
                                                     }
                                                 });

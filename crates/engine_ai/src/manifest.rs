@@ -1114,6 +1114,54 @@ impl McpServer {
                     },
                     "required": ["action_id"]
                 }
+            },
+            {
+                "name": "engine.gameplay_author_weapon_or_item",
+                "description": "Create or update a data-driven weapon, accessory, or consumable inside a project's Content/Data/items.json with zero engine code edits.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "data_dir": { "type": "string" },
+                        "item_id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "category": { "type": "string" },
+                        "equip_slot": { "type": "string" },
+                        "base_damage": { "type": "number" },
+                        "weight_kg": { "type": "number" },
+                        "socket_bone": { "type": "string" }
+                    },
+                    "required": ["data_dir", "item_id", "name"]
+                }
+            },
+            {
+                "name": "engine.gameplay_author_universal_ability",
+                "description": "Create or update a multi-phase UniversalAbilityAsset inside a project's Content/Data/abilities_universal.json with zero engine code edits.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "data_dir": { "type": "string" },
+                        "ability_id": { "type": "string" },
+                        "display_name": { "type": "string" },
+                        "base_damage": { "type": "number" },
+                        "cooldown_sec": { "type": "number" },
+                        "cost_attribute": { "type": "string" },
+                        "cost_amount": { "type": "number" },
+                        "aoe_radius_m": { "type": "number" }
+                    },
+                    "required": ["data_dir", "ability_id", "display_name"]
+                }
+            },
+            {
+                "name": "engine.gameplay_validate_and_find_references",
+                "description": "Validate all gameplay JSON assets in a project's Content/Data directory and optionally search cross-asset references.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "data_dir": { "type": "string" },
+                        "reference_query": { "type": "string" }
+                    },
+                    "required": ["data_dir"]
+                }
             }
         ]);
         let mut all = base.as_array().cloned().unwrap_or_default();

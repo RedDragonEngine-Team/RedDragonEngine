@@ -1,0 +1,20 @@
+{
+  "benchmark": "universal_gameplay_framework",
+  "metrics": {
+    "attribute_tick_1000_actors_x60_frames_ms": 51.626,
+    "attribute_tick_per_frame_1000_actors_ms": 0.8604333333333333,
+    "combat_and_gas_500v500_x60_frames_ms": 6.5404,
+    "combat_and_gas_per_frame_1000_actors_ms": 0.10900666666666667,
+    "interaction_spatial_10k_targets_x1000_queries_ms": 2.5509999999999997,
+    "inventory_and_equip_10000_atomic_ops_ms": 41.0409,
+    "tags_and_effects_per_frame_1000_actors_ms": 0.10665,
+    "tags_and_effects_tick_1000_actors_x60_frames_ms": 6.399
+  },
+  "verification_counters": {
+    "attribute_events_emitted": 240000,
+    "bag_tonic_count": 5000,
+    "hierarchical_tag_matches": 60000,
+    "interaction_candidates_found": 1000,
+    "swept_capsule_hits": 1500
+  }
+}

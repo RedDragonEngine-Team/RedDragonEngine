@@ -426,6 +426,37 @@ impl BlueprintGraph {
                     Some(self.variables.get(&key_act).cloned().unwrap_or_else(|| json!(true)))
                 }
             }
+            GasGetAttribute { entity_name, attribute_id } => {
+                let e_in = self.eval_string_input(src_id, "entity", ctx);
+                let name = if e_in.is_empty() { entity_name.as_str() } else { e_in.as_str() };
+                let var_key = format!("__gas_attr_{}_{}", name, attribute_id);
+                let val = self
+                    .variables
+                    .get(&var_key)
+                    .and_then(|v| v.as_f64())
+                    .or_else(|| {
+                        ctx.world
+                            .read()
+                            .find_by_name(name)
+                            .and_then(|e| e.components.get("GameplayAttributes"))
+                            .and_then(|c| c.get(attribute_id))
+                            .and_then(|v| v.as_f64())
+                    })
+                    .unwrap_or(100.0);
+                Some(json!(val))
+            }
+            GasActivateAbility { ability_id, .. } => {
+                let key = format!("__gas_last_activated_{}", ability_id);
+                Some(self.variables.get(&key).cloned().unwrap_or_else(|| json!(true)))
+            }
+            FactionGetAttitude { faction_a, faction_b } => {
+                let same = faction_a.eq_ignore_ascii_case(faction_b);
+                if from_pin == "is_hostile" {
+                    Some(json!(!same))
+                } else {
+                    Some(json!(if same { "Allied" } else { "Hostile" }))
+                }
+            }
             _ => None,
         }
     }
@@ -938,6 +969,142 @@ impl BlueprintGraph {
                     "vfx.command",
                     &self.name,
                     &json!({ "op": "set_collision", "tag": instance_tag, "enabled": enabled, "restitution": restitution }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            StartCombatAttack { input_kind } => {
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "combat_attack", "input_kind": input_kind }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            CancelCombatAttack => {
+                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "cancel_attack" }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            EquipWeaponAsset { weapon_id } => {
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "equip_item", "entity_name": "Player", "item_id": weapon_id, "slot": "MainHand" }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            DropEquippedWeapon => {
+                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "drop_weapon" }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PerformCombatDodge => {
+                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "combat_dodge" }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            PerformCombatParry => {
+                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "combat_parry" }));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            GasSetAttributeBase { entity_name, attribute_id, value } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(*value);
+                self.variables
+                    .insert(format!("__gas_attr_{}_{}", entity_name, attribute_id), json!(v));
+                {
+                    let mut w = ctx.world.write();
+                    if let Some(eid) = w.find_by_name(entity_name).map(|e| e.id) {
+                        if let Some(e) = w.get_mut(eid) {
+                            let obj = e
+                                .components
+                                .entry("GameplayAttributes".into())
+                                .or_insert_with(|| json!({}));
+                            if let Some(map) = obj.as_object_mut() {
+                                map.insert(attribute_id.clone(), json!(v));
+                            }
+                        }
+                    }
+                }
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "set_attribute", "entity_name": entity_name, "attribute_id": attribute_id, "value": v }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            GasActivateAbility { entity_name, ability_id } => {
+                self.variables
+                    .insert(format!("__gas_last_activated_{}", ability_id), json!(true));
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "activate_ability", "entity_name": entity_name, "ability_id": ability_id }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            GasApplyEffect { entity_name, effect_id, magnitude, duration_s } => {
+                let mag = self
+                    .eval_data_input(id, "magnitude", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(*magnitude);
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "apply_effect", "entity_name": entity_name, "effect_id": effect_id, "magnitude": mag, "duration_s": duration_s }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            GasAddGameplayTag { entity_name, tag } => {
+                {
+                    let mut w = ctx.world.write();
+                    if let Some(eid) = w.find_by_name(entity_name).map(|e| e.id) {
+                        let _ = w.add_tag(eid, tag.clone());
+                    }
+                }
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "add_tag", "entity_name": entity_name, "tag": tag }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            GasRemoveGameplayTag { entity_name, tag } => {
+                {
+                    let mut w = ctx.world.write();
+                    if let Some(eid) = w.find_by_name(entity_name).map(|e| e.id) {
+                        let _ = w.remove_tag(eid, tag);
+                    }
+                }
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "remove_tag", "entity_name": entity_name, "tag": tag }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            InventoryGiveItem { entity_name, item_id, quantity } => {
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "give_item", "entity_name": entity_name, "item_id": item_id, "quantity": quantity }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            InventoryEquipItem { entity_name, item_id, slot } => {
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "equip_item", "entity_name": entity_name, "item_id": item_id, "slot": slot }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            InteractionTrigger { actor_name, target_name, action_id } => {
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "trigger_interaction", "actor_name": actor_name, "target_name": target_name, "action_id": action_id }),
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }

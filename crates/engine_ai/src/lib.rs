@@ -1228,6 +1228,227 @@ impl McpServer {
                     "target_health_remaining": target_attrs.get("Health")
                 }))
             }
+            "engine.gameplay_author_weapon_or_item" => {
+                use engine_gameplay::advanced_combat::MeleeWeaponAsset;
+                use engine_gameplay::items_inventory::{
+                    ItemCapabilityFlags, ItemDefinition, ProjectItemCatalog, SocketAttachmentSpec,
+                };
+                let data_dir = std::path::PathBuf::from(
+                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                );
+                let items_path = data_dir.join("items.json");
+                let mut catalog = if items_path.exists() {
+                    ProjectItemCatalog::load_from_file(&items_path).unwrap_or_default()
+                } else {
+                    ProjectItemCatalog {
+                        schema_version: 1,
+                        equipment_slots: ProjectItemCatalog::default_slots(),
+                        items: Vec::new(),
+                        world_placements: Vec::new(),
+                    }
+                };
+                let item_id = args.get("item_id").and_then(|v| v.as_str()).unwrap_or("wpn.new_item");
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("New Item");
+                let category = args.get("category").and_then(|v| v.as_str()).unwrap_or("Weapon");
+                let weight_kg = args.get("weight_kg").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
+                let base_damage = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(28.0) as f32;
+                let socket_bone = args.get("socket_bone").and_then(|v| v.as_str()).unwrap_or("RightHand");
+                let equip_slot = args.get("equip_slot").and_then(|v| v.as_str()).map(String::from).or_else(|| {
+                    (category.eq_ignore_ascii_case("Weapon")).then(|| "MainHand".to_string())
+                });
+
+                let mut def = ItemDefinition::simple(item_id, name, weight_kg, 1);
+                def.category = category.to_string();
+                def.equip_slot = equip_slot.clone();
+                def.capabilities = ItemCapabilityFlags {
+                    usable: category.eq_ignore_ascii_case("Consumable"),
+                    equippable: equip_slot.is_some(),
+                    carriable: true,
+                    interactable: true,
+                    destructible: category.eq_ignore_ascii_case("Weapon"),
+                };
+                if category.eq_ignore_ascii_case("Weapon") {
+                    let mut wpn = MeleeWeaponAsset::preset_wooden_club_or_bat();
+                    wpn.id = item_id.to_string();
+                    wpn.display_name = name.to_string();
+                    wpn.base_damage = base_damage;
+                    wpn.socket_bone_hint = socket_bone.to_string();
+                    def.melee_weapon_profile = Some(wpn);
+                    def.socket_attachment = Some(SocketAttachmentSpec {
+                        drawn_socket_bone: socket_bone.to_string(),
+                        ..Default::default()
+                    });
+                }
+                catalog.items.retain(|i| i.id != item_id);
+                catalog.items.push(def);
+                catalog
+                    .save_to_file(&items_path)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                Ok(json!({
+                    "status": "saved",
+                    "path": items_path,
+                    "item_id": item_id,
+                    "total_items": catalog.items.len()
+                }))
+            }
+            "engine.gameplay_author_universal_ability" => {
+                use engine_gameplay::action_combat::HitReaction;
+                use engine_gameplay::gas::AbilityCost;
+                use engine_gameplay::universal_gas::{
+                    AbilityActivationMode, AbilityCuePayload, AbilityDeliveryPayload,
+                    AbilityPhaseDef, AbilityTargetingMode, AbilityTimelineCue, AoeShape,
+                    UniversalAbilityAsset,
+                };
+                let data_dir = std::path::PathBuf::from(
+                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                );
+                let ab_path = data_dir.join("abilities_universal.json");
+                let mut list: Vec<UniversalAbilityAsset> = if ab_path.exists() {
+                    std::fs::read_to_string(&ab_path)
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let ab_id = args.get("ability_id").and_then(|v| v.as_str()).unwrap_or("ability.custom");
+                let display_name = args.get("display_name").and_then(|v| v.as_str()).unwrap_or("Custom Ability");
+                let base_damage = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(45.0) as f32;
+                let cooldown_sec = args.get("cooldown_sec").and_then(|v| v.as_f64()).unwrap_or(3.0) as f32;
+                let cost_attr = args.get("cost_attribute").and_then(|v| v.as_str()).unwrap_or("Energy");
+                let cost_amt = args.get("cost_amount").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
+                let radius = args.get("aoe_radius_m").and_then(|v| v.as_f64()).unwrap_or(4.5) as f32;
+
+                let asset = UniversalAbilityAsset {
+                    id: ab_id.to_string(),
+                    display_name: display_name.to_string(),
+                    category: "Energy".into(),
+                    activation_mode: AbilityActivationMode::Manual,
+                    targeting: AbilityTargetingMode::DirectionalForward,
+                    priority: 15,
+                    interruptible: true,
+                    cooldown_sec,
+                    global_cooldown_sec: 0.1,
+                    max_charges: 1,
+                    costs: vec![AbilityCost {
+                        attribute_id: cost_attr.to_string(),
+                        amount: cost_amt,
+                    }],
+                    activation_conditions: Default::default(),
+                    granted_tags_while_active: vec!["State.Ability.Active".into()],
+                    cancel_abilities_with_tags: vec![],
+                    block_abilities_with_tags: vec![],
+                    ability_tags: vec!["Ability.Energy.Shockwave".into()],
+                    phases: vec![
+                        AbilityPhaseDef {
+                            phase_name: "Startup".into(),
+                            duration_s: 0.14,
+                            payload_active: false,
+                            can_cancel_into_dodge: true,
+                            can_chain_combo: false,
+                            super_armor: false,
+                        },
+                        AbilityPhaseDef {
+                            phase_name: "Active".into(),
+                            duration_s: 0.22,
+                            payload_active: true,
+                            can_cancel_into_dodge: false,
+                            can_chain_combo: true,
+                            super_armor: true,
+                        },
+                        AbilityPhaseDef {
+                            phase_name: "Recovery".into(),
+                            duration_s: 0.20,
+                            payload_active: false,
+                            can_cancel_into_dodge: true,
+                            can_chain_combo: true,
+                            super_armor: false,
+                        },
+                    ],
+                    delivery: AbilityDeliveryPayload::AreaOfEffect {
+                        shape: AoeShape::Sphere { radius_m: radius },
+                        forward_offset_m: 1.0,
+                        max_targets: 8,
+                        falloff_exponent: 0.0,
+                        base_damage,
+                        damage_type: "Energy".into(),
+                        knockback_impulse: 9.5,
+                        launch_up_impulse: 2.0,
+                        reaction: HitReaction::Knockback,
+                        hitstop_s: 0.06,
+                    },
+                    timeline_cues: vec![AbilityTimelineCue {
+                        time_s: 0.14,
+                        event: AbilityCuePayload::TriggerPayload {
+                            magnitude_multiplier: 1.0,
+                        },
+                    }],
+                    effects_on_self: vec![],
+                    effects_on_target: vec![],
+                    chained_ability_ids: vec![],
+                };
+                list.retain(|a| a.id != ab_id);
+                list.push(asset);
+                std::fs::create_dir_all(&data_dir)?;
+                std::fs::write(&ab_path, serde_json::to_string_pretty(&list)?)?;
+                Ok(json!({
+                    "status": "saved",
+                    "path": ab_path,
+                    "ability_id": ab_id,
+                    "total_abilities": list.len()
+                }))
+            }
+            "engine.gameplay_validate_and_find_references" => {
+                use engine_gameplay::action_combat::AttackData;
+                use engine_gameplay::factions_progression::FactionRegistry;
+                use engine_gameplay::gas::AttributeSchemaAsset;
+                use engine_gameplay::items_inventory::ProjectItemCatalog;
+                use engine_gameplay::universal_gas::UniversalAbilityAsset;
+                use engine_gameplay::validator_refs::{
+                    find_gameplay_references, validate_gameplay_bundle, GameplayBundleView,
+                };
+                let data_dir = std::path::PathBuf::from(
+                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                );
+                let attrs: Option<AttributeSchemaAsset> = std::fs::read_to_string(data_dir.join("attributes.json"))
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok());
+                let items = ProjectItemCatalog::load_from_file(&data_dir.join("items.json")).ok();
+                let factions = FactionRegistry::load_from_file(&data_dir.join("factions.json")).ok();
+                let mut abilities: Vec<UniversalAbilityAsset> = std::fs::read_to_string(data_dir.join("abilities_universal.json"))
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default();
+                if let Ok(raw_legacy) = std::fs::read_to_string(data_dir.join("abilities.json")) {
+                    if let Ok(legacy_list) = serde_json::from_str::<Vec<AttackData>>(&raw_legacy) {
+                        for atk in &legacy_list {
+                            if !abilities.iter().any(|a| a.id == atk.attack_id) {
+                                abilities.push(UniversalAbilityAsset::from_legacy_attack_data(atk));
+                            }
+                        }
+                    }
+                }
+                let view = GameplayBundleView {
+                    attributes: attrs.as_ref(),
+                    abilities: &abilities,
+                    combo_graphs: &[],
+                    items: items.as_ref(),
+                    factions: factions.as_ref(),
+                    skill_tree: None,
+                    missions: None,
+                };
+                let issues = validate_gameplay_bundle(&view);
+                let refs = args
+                    .get("reference_query")
+                    .and_then(|v| v.as_str())
+                    .map(|q| find_gameplay_references(q, &view))
+                    .unwrap_or_default();
+                Ok(json!({
+                    "issue_count": issues.len(),
+                    "issues": issues,
+                    "reference_matches": refs
+                }))
+            }
             "engine.input_list_devices_and_contexts" => {
                 let router = self.ctx.input_router.read();
                 let devices: Vec<_> = router.devices.values().cloned().collect();

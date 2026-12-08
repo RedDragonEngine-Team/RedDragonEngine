@@ -887,7 +887,7 @@ impl EditorApp {
                         let mut best: Option<(f32, engine_core::world::EntityId, engine_ui::contextual_ui::ContextualPromptModel)> = None;
                         for ent in w.entities.values() {
                             if !ent.active { continue; }
-                            let is_held_weapon = self.action_rpg.guitar_entity_id == Some(ent.id)
+                            let is_held_weapon = self.action_rpg.equipped_item_entity_id == Some(ent.id)
                                 && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some();
                             let (cat, act_lbl, max_dist) = if !is_held_weapon
                                 && (ent.tags.contains("WeaponPickup")
@@ -895,6 +895,8 @@ impl EditorApp {
                                     || ent.tags.contains("Weapon"))
                             {
                                 ("WeaponPickup", "Raccogli ed Equipaggia", 3.6_f32)
+                            } else if !is_held_weapon && ent.tags.contains("ItemPickup") {
+                                ("ItemPickup", "Raccogli Oggetto", 3.4_f32)
                             } else if ent.class_name == "VehicleActor" || ent.tags.contains("Vehicle") {
                                 ("Vehicle", "Entra nel veicolo", 4.6_f32)
                             } else if ent.class_name == "NpcActor" || ent.tags.contains("NPC") {
@@ -917,6 +919,7 @@ impl EditorApp {
                             let available = matches!(
                                 cat,
                                 "WeaponPickup"
+                                    | "ItemPickup"
                                     | "Vehicle"
                                     | "NPC"
                                     | "Door"
@@ -1026,7 +1029,7 @@ impl EditorApp {
                                             "Oggetto non disponibile", "Impossibile acquisire il corpo fisico", 5, 2.4,
                                         );
                                     } else {
-                                        if let Some(prev_gid) = self.action_rpg.guitar_entity_id {
+                                        if let Some(prev_gid) = self.action_rpg.equipped_item_entity_id {
                                             if prev_gid != target_eid && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
                                                 let dropped = {
                                                     let mut world = self.ctx.world.write();
@@ -1040,26 +1043,147 @@ impl EditorApp {
                                                 if let Some(t) = dropped { self.restore_pickup_collider(prev_gid, t.position, t.rotation); }
                                             }
                                         }
+                                        let bound_def_id = self
+                                            .action_rpg
+                                            .world_item_bindings
+                                            .get(&target_eid)
+                                            .cloned()
+                                            .or_else(|| {
+                                                self.ctx
+                                                    .world
+                                                    .read()
+                                                    .get(target_eid)
+                                                    .and_then(|e| e.components.get("ItemDefinitionId"))
+                                                    .and_then(|v| v.as_str())
+                                                    .map(String::from)
+                                            });
+                                        let item_def_opt = bound_def_id
+                                            .as_ref()
+                                            .and_then(|id| self.action_rpg.item_defs.get(id))
+                                            .cloned();
                                         if let Some(we) = self.ctx.world.write().get_mut(target_eid) {
                                             we.tags.remove("WeaponPickup");
                                             we.tags.remove("Interactable");
                                         }
-                                        let wpn_asset = if prompt.entity_name.to_lowercase().contains("bat") {
-                                            engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat()
+                                        let wpn_asset = if let Some(ref idef) = item_def_opt {
+                                            let _ = self.action_rpg.player_inventory.add_item(
+                                                idef,
+                                                1,
+                                                &self.action_rpg.item_defs,
+                                            );
+                                            let mut dummy_asc = engine_gameplay::gas::AbilitySystemComponent::default();
+                                            let _ = self.action_rpg.player_equipment.equip(
+                                                idef,
+                                                &mut self.action_rpg.player_combatant.attributes,
+                                                &mut dummy_asc,
+                                            );
+                                            for ab_id in &idef.granted_universal_ability_ids {
+                                                if let Some(uab) = self
+                                                    .action_rpg
+                                                    .universal_abilities
+                                                    .iter()
+                                                    .find(|a| &a.id == ab_id)
+                                                    .cloned()
+                                                {
+                                                    self.action_rpg
+                                                        .player_combatant
+                                                        .grant_ability(uab, &mut self.action_rpg.tag_registry);
+                                                }
+                                            }
+                                            self.action_rpg.equipped_item_def_id = Some(idef.id.clone());
+                                            idef.melee_weapon_profile.clone().unwrap_or_else(|| {
+                                                engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
+                                                    &idef.id,
+                                                    &idef.name,
+                                                )
+                                            })
                                         } else {
+                                            self.action_rpg.equipped_item_def_id = None;
                                             engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon(
-                                                &prompt.entity_name, &prompt.entity_name,
+                                                &prompt.entity_name,
+                                                &prompt.entity_name,
                                             )
                                         };
-                                        self.action_rpg.guitar_entity_id = Some(target_eid);
-                                        self.action_rpg.combat_ctrl.weapon_in_inventory = Some(wpn_asset);
+                                        let display_lbl = wpn_asset.display_name.clone();
+                                        self.action_rpg.equipped_item_entity_id = Some(target_eid);
+                                        self.action_rpg.combat_ctrl.weapon_in_inventory = Some(wpn_asset.clone());
                                         self.action_rpg.combat_ctrl.weapon_drawn_in_hand = true;
+                                        self.action_rpg.player_combatant.equip_melee_weapon(wpn_asset);
                                         self.action_rpg.weapon_equipped = true;
+                                        self.action_rpg.event_tracer.record(
+                                            self.action_rpg.interaction_system.sim_time_s,
+                                            "Inventory",
+                                            "Player",
+                                            format!("Picked up & equipped '{}'", display_lbl),
+                                        );
                                         self.action_rpg.notifications.push(
                                             "pickup_wpn", engine_ui::contextual_ui::NotificationKind::Success,
-                                            format!("Equipaggiato: {}", prompt.entity_name),
+                                            format!("Equipaggiato: {}", display_lbl),
                                             "LMB/RMB: Attacca • [R]: Riponi • [G]: Lascia cadere", 6, 3.2,
                                         );
+                                    }
+                                }
+                                "ItemPickup" => {
+                                    let bound_def_id = self
+                                        .action_rpg
+                                        .world_item_bindings
+                                        .get(&target_eid)
+                                        .cloned()
+                                        .or_else(|| {
+                                            self.ctx
+                                                .world
+                                                .read()
+                                                .get(target_eid)
+                                                .and_then(|e| e.components.get("ItemDefinitionId"))
+                                                .and_then(|v| v.as_str())
+                                                .map(String::from)
+                                        });
+                                    if let Some(idef) = bound_def_id
+                                        .as_ref()
+                                        .and_then(|id| self.action_rpg.item_defs.get(id))
+                                        .cloned()
+                                    {
+                                        if self
+                                            .action_rpg
+                                            .player_inventory
+                                            .add_item(&idef, 1, &self.action_rpg.item_defs)
+                                            .is_ok()
+                                        {
+                                            if let Some(pe) = self.ctx.world.write().get_mut(target_eid) {
+                                                pe.active = false;
+                                                pe.tags.remove("Interactable");
+                                                pe.tags.remove("ItemPickup");
+                                            }
+                                            if idef.capabilities.usable {
+                                                let _ = self.action_rpg.player_inventory.use_consumable(
+                                                    &idef.id,
+                                                    &self.action_rpg.item_defs,
+                                                    &mut self.action_rpg.tag_registry,
+                                                    &mut self.action_rpg.player_combatant.tags,
+                                                    &mut self.action_rpg.player_combatant.attributes,
+                                                    &mut self.action_rpg.player_combatant.effects,
+                                                );
+                                                self.player_hp = self
+                                                    .action_rpg
+                                                    .player_combatant
+                                                    .health()
+                                                    .min(self.action_rpg.progression.max_hp);
+                                            }
+                                            self.action_rpg.event_tracer.record(
+                                                self.action_rpg.interaction_system.sim_time_s,
+                                                "Inventory",
+                                                "Player",
+                                                format!("Collected item '{}'", idef.name),
+                                            );
+                                            self.action_rpg.notifications.push(
+                                                "pickup_item",
+                                                engine_ui::contextual_ui::NotificationKind::Success,
+                                                format!("Raccolto: {}", idef.name),
+                                                format!("Categoria: {}", idef.category),
+                                                5,
+                                                2.6,
+                                            );
+                                        }
                                     }
                                 }
                                 "Vehicle" => {
@@ -1136,7 +1260,7 @@ impl EditorApp {
                                         driving_active = true;
                                         // Hide carried weapon while seated inside a vehicle so it never clips through the cabin/wheel!
                                         if self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
-                                            if let Some(gid) = self.action_rpg.guitar_entity_id {
+                                            if let Some(gid) = self.action_rpg.equipped_item_entity_id {
                                                 if let Some(ge) = self.ctx.world.write().get_mut(gid) {
                                                     ge.active = false;
                                                 }
@@ -1384,8 +1508,20 @@ impl EditorApp {
                     {
                         let dropped = self.action_rpg.combat_ctrl.weapon_in_inventory.take();
                         self.action_rpg.combat_ctrl.weapon_drawn_in_hand = false;
+                        self.action_rpg.player_combatant.melee.weapon_in_inventory = None;
+                        self.action_rpg.player_combatant.melee.weapon_drawn_in_hand = false;
                         self.action_rpg.weapon_equipped = false;
-                        if let Some(gid) = self.action_rpg.guitar_entity_id {
+                        if let Some(ref def_id) = self.action_rpg.equipped_item_def_id.take() {
+                            let mut dummy_asc = engine_gameplay::gas::AbilitySystemComponent::default();
+                            let _ = self.action_rpg.player_equipment.unequip(
+                                "MainHand",
+                                &self.action_rpg.item_defs,
+                                &mut self.action_rpg.player_combatant.attributes,
+                                &mut dummy_asc,
+                            );
+                            let _ = self.action_rpg.player_inventory.remove_item(def_id, 1);
+                        }
+                        if let Some(gid) = self.action_rpg.equipped_item_entity_id {
                             let drop_pos = p_pos + (self.player_ctrl.rotation() * Vec3::Z) * 0.85;
                             let fy = self.sample_scene_floor_y(drop_pos.x, drop_pos.z);
                             let dropped_transform = {
@@ -1926,6 +2062,79 @@ impl EditorApp {
                     let active_node_id = z.combat_ctrl.active_node_id.clone();
                     let elapsed_before_tick = z.combat_ctrl.node_elapsed_s;
                     let _ = z.combat_ctrl.tick(dt, &enemy_combo_graph);
+
+                    // NPC Shared Universal GAS Ability Execution (§4, §10):
+                    // NPCs cast and tick the EXACT SAME Universal GAS abilities from `abilities.json` as the Player!
+                    if z.alive {
+                        z.universal_combatant.position = z.loco.position;
+                        z.universal_combatant.forward = (z.loco.root_rotation() * Vec3::Z).normalize_or_zero();
+                        z.ability_cast_cooldown_s = (z.ability_cast_cooldown_s - dt).max(0.0);
+                        let dist_to_p = z.loco.position.distance(self.player_ctrl.position);
+                        if !z.granted_ability_ids.is_empty()
+                            && z.ability_cast_cooldown_s <= 0.0
+                            && dist_to_p <= 5.8
+                            && self.action_rpg.active_vehicle_id.is_none()
+                            && self.player_hp > 0.0
+                        {
+                            let chosen_ab = z.granted_ability_ids[zi % z.granted_ability_ids.len()].clone();
+                            let mut cast_ev = Vec::new();
+                            if z.universal_combatant
+                                .try_cast_ability(&chosen_ab, &self.action_rpg.tag_registry, &mut cast_ev)
+                                .is_ok()
+                            {
+                                z.ability_cast_cooldown_s = 4.2;
+                                self.action_rpg.event_tracer.record(
+                                    self.action_rpg.interaction_system.sim_time_s,
+                                    "NPC_GAS",
+                                    z.display_name.clone(),
+                                    format!("Activated shared GAS ability '{}'", chosen_ab),
+                                );
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    "NS_Anime_EnergyWave",
+                                    z.loco.position + Vec3::Y * 1.05,
+                                    1.0,
+                                    "NpcGasAbilityVfx",
+                                    None,
+                                );
+                            }
+                        }
+                        let mut npc_attr_ev = Vec::new();
+                        let mut npc_ab_ev = Vec::new();
+                        z.universal_combatant.tick_into(
+                            dt,
+                            false,
+                            &enemy_combo_graph,
+                            &self.action_rpg.tag_registry,
+                            &mut self.action_rpg.projectile_pool,
+                            &mut npc_attr_ev,
+                            &mut npc_ab_ev,
+                        );
+                        for ev in npc_ab_ev {
+                            if let engine_gameplay::universal_gas::AbilityExecutionEvent::DeliverPayload {
+                                payload:
+                                    engine_gameplay::universal_gas::AbilityDeliveryPayload::AreaOfEffect {
+                                        shape,
+                                        forward_offset_m,
+                                        base_damage,
+                                        ..
+                                    },
+                                magnitude_multiplier,
+                                ..
+                            } = ev
+                            {
+                                let origin = z.loco.position + z.universal_combatant.forward * forward_offset_m;
+                                if self.action_rpg.active_vehicle_id.is_none()
+                                    && self.player_hp > 0.0
+                                    && shape
+                                        .test_hit(origin, z.universal_combatant.forward, self.player_ctrl.position, 0.0)
+                                        .is_some()
+                                {
+                                    let scaled = (base_damage * magnitude_multiplier * 0.45).clamp(6.0, 38.0);
+                                    attacker_hit = Some((zi, z.display_name.clone(), scaled));
+                                }
+                            }
+                        }
+                    }
                     if let Some(node_id) = active_node_id {
                         if let Some(node) = enemy_combo_graph.nodes.get(&node_id) {
                             let elapsed_after_tick = if z.combat_ctrl.active_node_id.as_deref() == Some(&node_id) {
@@ -2194,10 +2403,12 @@ impl EditorApp {
                 );
                 poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, self.upper_body_weight);
             } else if self.action_rpg.enabled && !gameplay_pose_locked && self.action_rpg.cinematic.active {
-                if let Some(gc) = self.mannequin_clips.get("GuitarPlaying") {
-                    let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
-                    let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
-                    poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, 0.92);
+                if !self.action_rpg.cinematic_pose_clip.is_empty() {
+                    if let Some(gc) = self.mannequin_clips.get(&self.action_rpg.cinematic_pose_clip) {
+                        let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
+                        let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
+                        poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, 0.92);
+                    }
                 }
             } else if self.action_rpg.enabled
                 && !gameplay_pose_locked
@@ -2712,6 +2923,19 @@ impl EditorApp {
                 .unwrap_or((self.player_ctrl.position, Quat::IDENTITY, self.player_rig_scale))
         };
         let mut player_fwd = (player_rot * Vec3::Z).normalize_or_zero();
+        self.action_rpg.interaction_system.tick_active(dt);
+        self.action_rpg.player_combatant.position = player_pos;
+        self.action_rpg.player_combatant.forward = player_fwd;
+
+        // Real Hitstop Freeze (§4): pauses active combat swing & ability timers during heavy impact frames!
+        if self.action_rpg.melee.hitstop_remaining_s > 0.0 {
+            self.action_rpg.melee.hitstop_remaining_s =
+                (self.action_rpg.melee.hitstop_remaining_s - dt).max(0.0);
+            return;
+        }
+        let mut p_attr_ev = Vec::new();
+        self.action_rpg.player_combatant.attributes.tick_into(dt, &mut p_attr_ev);
+        self.action_rpg.active_swept_capsule_viz = None;
 
         // Gather live enemies for Lock-On, Assisted Rotation & Swept Hurtbox evaluation
         let enemy_candidates: Vec<(u64, Vec3, bool)> = self
@@ -2872,20 +3096,36 @@ impl EditorApp {
         let mut curr_weapon_tip = curr_weapon_base + player_fwd * active_wpn.length_m;
 
         if let Some(ref carried_wpn) = self.action_rpg.combat_ctrl.weapon_in_inventory {
-            if let Some(gid) = self.action_rpg.guitar_entity_id {
+            if let Some(gid) = self.action_rpg.equipped_item_entity_id {
+                let item_socket = self
+                    .action_rpg
+                    .equipped_item_def_id
+                    .as_ref()
+                    .and_then(|id| self.action_rpg.item_defs.get(id))
+                    .and_then(|d| d.socket_attachment.as_ref());
                 let (target_w_pos, target_w_rot) = if self.action_rpg.combat_ctrl.weapon_drawn_in_hand {
-                    let socket = self.mannequin_skel.find_socket_bone(&carried_wpn.socket_bone_hint)
+                    let bone_name = item_socket
+                        .map(|s| s.drawn_socket_bone.as_str())
+                        .unwrap_or(&carried_wpn.socket_bone_hint);
+                    let socket = self.mannequin_skel.find_socket_bone(bone_name)
                         .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
+                    let (off, eul) = item_socket
+                        .map(|s| (s.drawn_local_offset, s.drawn_local_euler_rad))
+                        .unwrap_or((carried_wpn.grip_local_offset, carried_wpn.grip_local_euler_rad));
                     engine_gameplay::advanced_combat::compute_bone_socket_transform(
                         player_pos,
                         player_rot,
                         player_scale,
                         socket,
-                        carried_wpn.grip_local_offset,
-                        carried_wpn.grip_local_euler_rad,
+                        off,
+                        eul,
                     )
+                } else if let Some(sock) = item_socket.filter(|s| s.holstered_socket_bone.is_some()) {
+                    let hbone = sock.holstered_socket_bone.as_deref().unwrap_or("Spine2");
+                    let socket = self.mannequin_skel.find_socket_bone(hbone)
+                        .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
+                    sock.evaluate_world_transform(false, player_pos, player_rot, player_scale, socket)
                 } else {
-                    // Sheathed cleanly across Remy's back!
                     (
                         player_pos + player_rot * Vec3::new(-0.14, 1.16, -0.22),
                         player_rot * Quat::from_rotation_z(-0.55),
@@ -2976,6 +3216,8 @@ impl EditorApp {
                 }
 
                 let hit_radius = if is_armed { 0.48 } else { 0.42 };
+                self.action_rpg.active_swept_capsule_viz =
+                    Some((curr_weapon_base, curr_weapon_tip, hit_radius));
                 let prev_base = self.action_rpg.melee.prev_weapon_base.unwrap_or(curr_weapon_base);
                 let prev_tip = self.action_rpg.melee.prev_weapon_tip.unwrap_or(curr_weapon_tip);
                 self.action_rpg.melee.prev_weapon_base = Some(curr_weapon_base);
@@ -2995,9 +3237,31 @@ impl EditorApp {
                 for sh in swept_hits {
                     self.action_rpg.combat_ctrl.hit_confirmed = true;
                     let idx = (sh.target_id - 1000) as usize;
-                    let is_crit = self.action_rpg.next_rand_01() < 0.22;
+                    let loc_zone = engine_gameplay::unified_combat::LocalizedHitZone::from_hurtbox(sh.zone);
+                    let is_crit = loc_zone == engine_gameplay::unified_combat::LocalizedHitZone::Head
+                        || self.action_rpg.next_rand_01() < 0.18;
                     let wpn_scale = active_wpn.base_damage / 24.0;
-                    let dmg = (node.base_damage * wpn_scale * if is_crit { 1.65 } else { 1.0 }).round().max(8.0);
+                    let (mat_scale, mat_tag) = engine_gameplay::advanced_combat::compute_material_combat_feedback(
+                        active_wpn.material,
+                        engine_physics::materials::MaterialKind::Flesh,
+                        &engine_physics::materials::MaterialInteractionMatrix::default(),
+                    );
+                    let dmg = (node.base_damage
+                        * wpn_scale
+                        * loc_zone.damage_multiplier()
+                        * if is_crit { 1.35 } else { 1.0 })
+                    .round()
+                    .max(8.0);
+                    self.action_rpg.event_tracer.record(
+                        self.action_rpg.interaction_system.sim_time_s,
+                        "CombatHit",
+                        "Player",
+                        format!(
+                            "Hit '{}' [{:?}, {}] -> {:.0} dmg",
+                            self.zombie_enemies[idx].display_name, loc_zone, mat_tag, dmg
+                        ),
+                    );
+                    let _ = mat_scale;
                     let z_pos = self.zombie_enemies[idx].loco.position;
                     let push = Vec3::new(z_pos.x - player_pos.x, 0.0, z_pos.z - player_pos.z).normalize_or_zero();
 
@@ -3067,6 +3331,16 @@ impl EditorApp {
                     if died {
                         self.action_rpg.enemies_defeated += 1;
                         self.action_rpg.progression.grant_xp(60);
+                        let _ = self.action_rpg.player_progression.grant_xp(
+                            60,
+                            &mut self.action_rpg.player_combatant.attributes,
+                            Some(&mut self.action_rpg.player_skill_tree),
+                        );
+                        let _ = self.action_rpg.mission_director.notify_trigger(
+                            &engine_gameplay::factions_progression::MissionTrigger::EnemyDefeated {
+                                faction_or_archetype: None,
+                            },
+                        );
                         self.action_rpg.spawn_fct(impact_pt + Vec3::Y * 0.95, "+60 ESP", crate::action_rpg_pie::CombatTextKind::EnergyGain, 1.05);
                     }
                 }

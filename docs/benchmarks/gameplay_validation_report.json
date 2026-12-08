@@ -1,0 +1,58 @@
+{
+  "elapsed_ms": 21.1272,
+  "independent_showcase_verification": {
+    "blueprint_gas_nodes_verified": true,
+    "custom_attributes_verified": [
+      "HullIntegrity/Health",
+      "PlasmaShield",
+      "ReactorHeat",
+      "CoolingEfficiency (Curve2D)"
+    ],
+    "independent_project": "SciFiTacticalArena",
+    "mcp_zero_code_authoring_verified": true,
+    "piercing_railgun_drone_hits": 2,
+    "project_dir": "projects\\SciFiTacticalArena",
+    "reactive_emergency_shield_defense": 54.0,
+    "versioned_save_schema": 2
+  },
+  "integrated_project_verifications": [
+    {
+      "all_11_scenarios_passed": true,
+      "bare_handed": {
+        "kick_node": "mvt_jab_sx",
+        "punch_node": "mvt_jab_sx"
+      },
+      "combat_reactions": {
+        "death_ragdoll_verified": true,
+        "headshot_damage": 68.6615982055664,
+        "knockdown_verified": true,
+        "parry_counter_verified": true
+      },
+      "cross_subsystem_cues": {
+        "animation": 1,
+        "audio": 1,
+        "camera": 1,
+        "niagara_vfx": 1
+      },
+      "data_driven_weapon": {
+        "combo_chain": [
+          "mvt_guitar_slash_1",
+          "mvt_guitar_backhand",
+          "mvt_guitar_slam"
+        ],
+        "item_id": "wpn.heavy_metal_guitar",
+        "strength_after": 36.0,
+        "strength_before": 22.0
+      },
+      "npc_shared_gas_abilities": [
+        "mvt.light_combo_1",
+        "mvt.heavy_punch",
+        "mvt.growl_shockwave",
+        "mvt.scream_of_the_damned"
+      ],
+      "project": "MetallariVsTruzzi",
+      "vehicle_peak_speed_kmh": 19.03236198425293
+    }
+  ],
+  "status": "ALL_UNIVERSAL_GAMEPLAY_SCENARIOS_VERIFIED"
+}

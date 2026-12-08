@@ -130,6 +130,9 @@ pub(crate) struct ZombieEnemyRig {
     pub loco: HorrorLocomotionController,
     pub hit_reaction: engine_animation::combat_reactions::HitReactionController,
     pub pending_stimuli: Vec<PerceptionStimulus>,
+    pub universal_combatant: engine_gameplay::unified_combat::UniversalCombatant,
+    pub granted_ability_ids: Vec<String>,
+    pub ability_cast_cooldown_s: f32,
 }
 
 impl ZombieEnemyRig {
@@ -296,6 +299,15 @@ impl ZombieEnemyRig {
             rid
         };
 
+        let mut npc_tag_reg =
+            engine_gameplay::foundation::GameplayTagRegistry::preset_common_gameplay_tags();
+        let universal_combatant = engine_gameplay::unified_combat::UniversalCombatant::new(
+            root_id.as_u128() as u64,
+            display_name.clone(),
+            "EnemyFaction",
+            2,
+            &mut npc_tag_reg,
+        );
         let mut rig = Self {
             entity_id: root_id,
             display_name,
@@ -314,6 +326,9 @@ impl ZombieEnemyRig {
             loco: HorrorLocomotionController::new(LocomotionProfile::zombie_shambler(), spawn_pos, 0.0),
             hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
             pending_stimuli: Vec::new(),
+            universal_combatant,
+            granted_ability_ids: Vec::new(),
+            ability_cast_cooldown_s: 1.5,
         };
         {
             let mut w = ctx.world.write();
@@ -589,6 +604,20 @@ impl ZombieEnemyRig {
         self.attack_anim_timer = 0.0;
         self.death_anim_timer = 0.0;
         self.combat_ctrl = CombatController::new(self.entity_id.as_u128() as u64);
+        self.universal_combatant
+            .attributes
+            .set_base("MaxHealth", self.max_hp);
+        self.universal_combatant
+            .attributes
+            .set_base("Health", self.max_hp);
+        self.universal_combatant
+            .attributes
+            .set_base("Energy", 100.0);
+        self.universal_combatant
+            .attributes
+            .set_base("Stamina", 100.0);
+        self.universal_combatant.melee = CombatController::new(self.entity_id.as_u128() as u64);
+        self.ability_cast_cooldown_s = 1.5;
         self.hit_reaction = engine_animation::combat_reactions::HitReactionController::default();
         self.pending_stimuli.clear();
         self.ai = EnemyAIController::new(self.ai.config.clone());
@@ -626,6 +655,9 @@ impl ZombieEnemyRig {
             location: attacker_pos,
         });
         self.hp = (self.hp - dmg).max(0.0);
+        self.universal_combatant
+            .attributes
+            .set_base("Health", self.hp);
         let died = self.hp <= 0.0;
         let _ = self.hit_reaction.apply_hit(
             self.loco.position,

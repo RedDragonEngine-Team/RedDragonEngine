@@ -90,7 +90,17 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::GameWeightedRandom
         | BlueprintNodeKind::GameApplyArmorDamage { .. }
         | BlueprintNodeKind::GamePredictInterceptPos { .. }
-        | BlueprintNodeKind::GameHasGameplayTag { .. } => Color32::from_rgb(192, 102, 34),
+        | BlueprintNodeKind::GameHasGameplayTag { .. }
+        | BlueprintNodeKind::GasGetAttribute { .. }
+        | BlueprintNodeKind::GasSetAttributeBase { .. }
+        | BlueprintNodeKind::GasActivateAbility { .. }
+        | BlueprintNodeKind::GasApplyEffect { .. }
+        | BlueprintNodeKind::GasAddGameplayTag { .. }
+        | BlueprintNodeKind::GasRemoveGameplayTag { .. }
+        | BlueprintNodeKind::InventoryGiveItem { .. }
+        | BlueprintNodeKind::InventoryEquipItem { .. }
+        | BlueprintNodeKind::InteractionTrigger { .. }
+        | BlueprintNodeKind::FactionGetAttitude { .. } => Color32::from_rgb(192, 102, 34),
         BlueprintNodeKind::FunctionEntry { .. }
         | BlueprintNodeKind::FunctionReturn
         | BlueprintNodeKind::CallFunction { .. } => Color32::from_rgb(42, 92, 165),
@@ -469,6 +479,17 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Rust | Game-Dev (AI & Combat)", "Apply Armor & Crit Damage", BlueprintNodeKind::GameApplyArmorDamage { armor_pct: 0.25 }),
         ("Rust | Game-Dev (AI & Combat)", "Predict Projectile Intercept Pos", BlueprintNodeKind::GamePredictInterceptPos { projectile_speed: 25.0 }),
         ("Rust | Game-Dev (AI & Combat)", "Has Gameplay Tag?", BlueprintNodeKind::GameHasGameplayTag { entity_name: "Remy_Player".into(), tag: "Player".into() }),
+        // === UNIVERSAL GAMEPLAY FRAMEWORK (GAS, ATTRIBUTES, INVENTORY, INTERACTIONS, FACTIONS) ===
+        ("Gameplay Framework (GAS)", "Get Attribute Value", BlueprintNodeKind::GasGetAttribute { entity_name: "Player".into(), attribute_id: "Health".into() }),
+        ("Gameplay Framework (GAS)", "Set Attribute Base Value", BlueprintNodeKind::GasSetAttributeBase { entity_name: "Player".into(), attribute_id: "Health".into(), value: 100.0 }),
+        ("Gameplay Framework (GAS)", "Activate Gameplay Ability", BlueprintNodeKind::GasActivateAbility { entity_name: "Player".into(), ability_id: "ability.energy_wave".into() }),
+        ("Gameplay Framework (GAS)", "Apply Gameplay Effect", BlueprintNodeKind::GasApplyEffect { entity_name: "Player".into(), effect_id: "effect.regen".into(), magnitude: 25.0, duration_s: 5.0 }),
+        ("Gameplay Framework (GAS)", "Add Gameplay Tag", BlueprintNodeKind::GasAddGameplayTag { entity_name: "Player".into(), tag: "Status.Buff.Shield".into() }),
+        ("Gameplay Framework (GAS)", "Remove Gameplay Tag", BlueprintNodeKind::GasRemoveGameplayTag { entity_name: "Player".into(), tag: "Status.Buff.Shield".into() }),
+        ("Gameplay Framework (Inventory)", "Give Item To Inventory", BlueprintNodeKind::InventoryGiveItem { entity_name: "Player".into(), item_id: "cons.energy_tonic".into(), quantity: 1 }),
+        ("Gameplay Framework (Inventory)", "Equip Item To Slot", BlueprintNodeKind::InventoryEquipItem { entity_name: "Player".into(), item_id: "wpn.custom_weapon".into(), slot: "MainHand".into() }),
+        ("Gameplay Framework (Interaction)", "Trigger Universal Interaction", BlueprintNodeKind::InteractionTrigger { actor_name: "Player".into(), target_name: "InteractiveTarget".into(), action_id: "use".into() }),
+        ("Gameplay Framework (Factions)", "Get Faction Attitude", BlueprintNodeKind::FactionGetAttitude { faction_a: "TeamAlpha".into(), faction_b: "TeamBeta".into() }),
     ]
 }
 
@@ -774,5 +795,15 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         EventOnVfxFinished { .. } => "Evento attivato automaticamente quando un effetto VFX non-looping termina il suo ciclo.",
         EventOnVfxCollision { .. } => "Evento attivato quando le particelle collidono con una superficie esportando il punto d'impatto.",
         EventOnVfxEvent { .. } => "Evento personalizzato emesso da una fase VFX o da un sub-emitter.",
+        GasGetAttribute { .. } => "Legge il valore corrente valutato (base + modificatori + formule derivate) di un attributo GAS.",
+        GasSetAttributeBase { .. } => "Imposta il valore base di un attributo configurabile ricalcolando formule derivate e limiti.",
+        GasActivateAbility { .. } => "Richiede l'attivazione di una Universal Gameplay Ability sul Player o su un NPC.",
+        GasApplyEffect { .. } => "Applica un Gameplay Effect istantaneo o temporizzato a un personaggio.",
+        GasAddGameplayTag { .. } => "Aggiunge un Gameplay Tag gerarchico all'entità bersaglio.",
+        GasRemoveGameplayTag { .. } => "Rimuove un Gameplay Tag gerarchico dall'entità bersaglio.",
+        InventoryGiveItem { .. } => "Aggiunge quantità stackabili di un oggetto definito in items.json all'inventario dell'entità.",
+        InventoryEquipItem { .. } => "Equipaggia un oggetto o un'arma in uno slot configurabile applicando socket, modificatori e abilità.",
+        InteractionTrigger { .. } => "Avvia un'interazione contestuale universale tra un attore e un bersaglio.",
+        FactionGetAttitude { .. } => "Valuta la relazione diplomatica (Hostile, Neutral, Friendly, Allied) tra due fazioni.",
     }
 }

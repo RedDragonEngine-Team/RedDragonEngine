@@ -1011,7 +1011,6 @@ dependencies = [
  "gpu-allocator",
  "image",
  "naga",
- "rand",
  "raw-window-handle",
  "rayon",
  "serde",

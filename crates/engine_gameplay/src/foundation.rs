@@ -88,6 +88,161 @@ impl GameplayTagRegistry {
     pub fn is_empty(&self) -> bool {
         self.id_to_name.is_empty()
     }
+
+    pub fn all_tag_names(&self) -> &[String] {
+        &self.id_to_name
+    }
+
+    pub fn register_many<'a>(&mut self, tags: impl IntoIterator<Item = &'a str>) -> Vec<TagId> {
+        tags.into_iter().map(|t| self.register(t)).collect()
+    }
+
+    /// Creates a registry pre-seeded with engine-generic hierarchical gameplay tags
+    /// (zero game-specific namespaces).
+    pub fn preset_common_gameplay_tags() -> Self {
+        let mut reg = Self::new();
+        for tag in [
+            "State.Alive",
+            "State.Dead",
+            "State.Injured",
+            "State.CrowdControl.Staggered",
+            "State.CrowdControl.Stunned",
+            "State.CrowdControl.KnockedDown",
+            "State.Defense.Blocking",
+            "State.Defense.Parrying",
+            "State.Defense.Dodging",
+            "State.Invulnerable",
+            "State.SuperArmor",
+            "State.Ability.Charging",
+            "State.Ability.Channeling",
+            "State.Ability.Active",
+            "State.InCombat",
+            "State.InVehicle",
+            "State.Interacting",
+            "Ability.Melee.Unarmed",
+            "Ability.Melee.Weapon",
+            "Ability.Ranged.Projectile",
+            "Ability.Energy.Shockwave",
+            "Ability.Energy.Beam",
+            "Ability.Defense.Dodge",
+            "Ability.Defense.Parry",
+            "Ability.Passive",
+            "Status.Buff.Might",
+            "Status.Buff.Haste",
+            "Status.Buff.Shield",
+            "Status.Debuff.Burning",
+            "Status.Debuff.Poisoned",
+            "Status.Debuff.Slowed",
+            "Status.Debuff.GuardBroken",
+            "Damage.Physical.Blunt",
+            "Damage.Physical.Slash",
+            "Damage.Physical.Pierce",
+            "Damage.Energy",
+            "Damage.Sonic",
+            "Damage.Elemental.Fire",
+            "Damage.Elemental.Electric",
+            "Immunity.Damage",
+            "Immunity.CrowdControl",
+            "Immunity.Elemental",
+            "Item.Capability.Usable",
+            "Item.Capability.Equippable",
+            "Item.Capability.Carriable",
+            "Item.Capability.Interactable",
+            "Item.Capability.Destructible",
+        ] {
+            reg.register(tag);
+        }
+        reg
+    }
+}
+
+/// Composable hierarchical Gameplay Tag query (`§3`).
+/// Evaluates in O(K) over interned `TagId`s with zero string allocations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TagQuery {
+    #[default]
+    Always,
+    Exact(TagId),
+    Hierarchical(TagId),
+    All(Vec<TagId>),
+    Any(Vec<TagId>),
+    None(Vec<TagId>),
+    And(Vec<TagQuery>),
+    Or(Vec<TagQuery>),
+    Not(Box<TagQuery>),
+}
+
+impl TagQuery {
+    pub fn matches(&self, reg: &GameplayTagRegistry, container: &GameplayTagContainer) -> bool {
+        match self {
+            Self::Always => true,
+            Self::Exact(t) => container.has_exact(*t),
+            Self::Hierarchical(t) => container.has_hierarchical(reg, *t),
+            Self::All(ts) => container.matches_all(reg, ts),
+            Self::Any(ts) => ts.is_empty() || container.matches_any(reg, ts),
+            Self::None(ts) => container.matches_none(reg, ts),
+            Self::And(list) => list.iter().all(|q| q.matches(reg, container)),
+            Self::Or(list) => list.is_empty() || list.iter().any(|q| q.matches(reg, container)),
+            Self::Not(inner) => !inner.matches(reg, container),
+        }
+    }
+
+    pub fn matches_tag_slice(&self, reg: &GameplayTagRegistry, tags: &[TagId]) -> bool {
+        let has_hier = |q: TagId| tags.iter().any(|&t| reg.matches_hierarchical(t, q));
+        match self {
+            Self::Always => true,
+            Self::Exact(t) => tags.contains(t),
+            Self::Hierarchical(t) => has_hier(*t),
+            Self::All(ts) => ts.iter().all(|&q| has_hier(q)),
+            Self::Any(ts) => ts.is_empty() || ts.iter().any(|&q| has_hier(q)),
+            Self::None(ts) => !ts.iter().any(|&q| has_hier(q)),
+            Self::And(list) => list.iter().all(|q| q.matches_tag_slice(reg, tags)),
+            Self::Or(list) => list.is_empty() || list.iter().any(|q| q.matches_tag_slice(reg, tags)),
+            Self::Not(inner) => !inner.matches_tag_slice(reg, tags),
+        }
+    }
+}
+
+/// Data-driven JSON-serializable tag query using human-readable tag names (`"State.CrowdControl"`),
+/// compiled once into interned `TagQuery` at asset load time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct TagQuerySpec {
+    #[serde(default)]
+    pub require_all: Vec<String>,
+    #[serde(default)]
+    pub require_any: Vec<String>,
+    #[serde(default)]
+    pub forbid_any: Vec<String>,
+}
+
+impl TagQuerySpec {
+    pub fn is_empty(&self) -> bool {
+        self.require_all.is_empty() && self.require_any.is_empty() && self.forbid_any.is_empty()
+    }
+
+    pub fn compile(&self, reg: &mut GameplayTagRegistry) -> TagQuery {
+        let mut clauses = Vec::new();
+        if !self.require_all.is_empty() {
+            clauses.push(TagQuery::All(
+                self.require_all.iter().map(|s| reg.register(s)).collect(),
+            ));
+        }
+        if !self.require_any.is_empty() {
+            clauses.push(TagQuery::Any(
+                self.require_any.iter().map(|s| reg.register(s)).collect(),
+            ));
+        }
+        if !self.forbid_any.is_empty() {
+            clauses.push(TagQuery::None(
+                self.forbid_any.iter().map(|s| reg.register(s)).collect(),
+            ));
+        }
+        match clauses.len() {
+            0 => TagQuery::Always,
+            1 => clauses.into_iter().next().unwrap(),
+            _ => TagQuery::And(clauses),
+        }
+    }
 }
 
 /// Entity-attached container supporting permanent tags, reference-counted dynamic tags, and temporary timed tags.
@@ -121,19 +276,32 @@ impl GameplayTagContainer {
         }
     }
 
-    /// Advances temporary tags and returns expired `TagId`s.
-    pub fn tick(&mut self, dt: f32) -> Vec<TagId> {
-        let mut expired = Vec::new();
+    /// Zero-allocation tick into caller-owned scratch buffer.
+    pub fn tick_into(&mut self, dt: f32, expired_out: &mut Vec<TagId>) {
+        if self.temporary.is_empty() {
+            return;
+        }
         self.temporary.retain(|&tag, rem| {
             *rem -= dt;
             if *rem <= 0.0 {
-                expired.push(tag);
+                expired_out.push(tag);
                 false
             } else {
                 true
             }
         });
+    }
+
+    /// Advances temporary tags and returns expired `TagId`s.
+    pub fn tick(&mut self, dt: f32) -> Vec<TagId> {
+        let mut expired = Vec::new();
+        self.tick_into(dt, &mut expired);
         expired
+    }
+
+    pub fn clear(&mut self) {
+        self.counts.clear();
+        self.temporary.clear();
     }
 
     pub fn active_tags(&self) -> impl Iterator<Item = TagId> + '_ {
@@ -426,18 +594,25 @@ impl ActionRunner {
         self.actions.retain(|a| a.actor_id != entity_id);
     }
 
-    pub fn tick(&mut self, dt: f32) -> Vec<String> {
-        let mut completed = Vec::new();
+    pub fn tick_into(&mut self, dt: f32, completed_out: &mut Vec<String>) {
+        if self.actions.is_empty() {
+            return;
+        }
         for a in &mut self.actions {
             if a.state == ActionState::Active {
                 a.elapsed_sec += dt;
                 if a.elapsed_sec >= a.duration_sec {
                     a.state = ActionState::Completed;
-                    completed.push(a.id.clone());
+                    completed_out.push(a.id.clone());
                 }
             }
         }
         self.actions.retain(|a| a.state == ActionState::Active);
+    }
+
+    pub fn tick(&mut self, dt: f32) -> Vec<String> {
+        let mut completed = Vec::new();
+        self.tick_into(dt, &mut completed);
         completed
     }
 }
@@ -490,9 +665,10 @@ impl GameplayTimerScheduler {
         self.timers.retain(|t| t.owner_entity != Some(entity_id));
     }
 
-    /// Advances all timers and returns the IDs of timers that fired this tick.
-    pub fn tick(&mut self, scaled_dt: f32, unscaled_dt: f32) -> Vec<String> {
-        let mut fired = Vec::new();
+    pub fn tick_into(&mut self, scaled_dt: f32, unscaled_dt: f32, fired_out: &mut Vec<String>) {
+        if self.timers.is_empty() {
+            return;
+        }
         for t in &mut self.timers {
             if t.cancelled {
                 continue;
@@ -500,7 +676,7 @@ impl GameplayTimerScheduler {
             let dt = if t.ignore_time_scale { unscaled_dt } else { scaled_dt };
             t.remaining_sec -= dt;
             if t.remaining_sec <= 0.0 {
-                fired.push(t.id.clone());
+                fired_out.push(t.id.clone());
                 if t.repeating {
                     t.remaining_sec += t.interval_sec;
                 } else {
@@ -509,6 +685,12 @@ impl GameplayTimerScheduler {
             }
         }
         self.timers.retain(|t| !t.cancelled);
+    }
+
+    /// Advances all timers and returns the IDs of timers that fired this tick.
+    pub fn tick(&mut self, scaled_dt: f32, unscaled_dt: f32) -> Vec<String> {
+        let mut fired = Vec::new();
+        self.tick_into(scaled_dt, unscaled_dt, &mut fired);
         fired
     }
 
