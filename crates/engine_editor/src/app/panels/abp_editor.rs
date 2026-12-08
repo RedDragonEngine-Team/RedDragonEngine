@@ -14,11 +14,40 @@ use engine_animation::abp::{
 use glam::Vec3;
 
 impl EditorApp {
-    /// Renders the full UE5 Animation Blueprint Editor inside its docked UE5 Document Tab.
+    /// Renders the full UE5 Animation Suite (`Animation Blueprint` | `Anim Montage` | `Blend Space`)
+    /// inside its docked UE5 Document Tab.
     pub(crate) fn draw_abp_editor_body(&mut self, ui: &mut egui::Ui) {
+        use super::anim_assets::{AnimEditorMode, AnimSuiteState, ANIM_SUITE_STATE_ID};
+
+        let st_id = egui::Id::new(ANIM_SUITE_STATE_ID);
+        let mut st: AnimSuiteState = ui.ctx().data(|d| d.get_temp(st_id).unwrap_or_default());
+
+        // UE5 Animation Suite Sub-Mode Switcher
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut st.mode, AnimEditorMode::AnimBlueprint, format!("🦴 Animation Blueprint ({})", self.abp.name));
+            ui.selectable_value(&mut st.mode, AnimEditorMode::AnimMontage, format!("🎞 Anim Montage ({})", st.montage.name));
+            ui.selectable_value(&mut st.mode, AnimEditorMode::BlendSpace, format!("🎯 Blend Space ({})", st.blend_space.name));
+        });
+        ui.separator();
+
+        match st.mode {
+            AnimEditorMode::AnimMontage => {
+                self.draw_anim_montage_editor(ui, &mut st);
+                ui.ctx().data_mut(|d| d.insert_temp(st_id, st));
+                return;
+            }
+            AnimEditorMode::BlendSpace => {
+                self.draw_blend_space_editor(ui, &mut st);
+                ui.ctx().data_mut(|d| d.insert_temp(st_id, st));
+                return;
+            }
+            AnimEditorMode::AnimBlueprint => {}
+        }
+
         // 1. TOP UE5 ANIMATION BLUEPRINT TOOLBAR
         ui.horizontal(|ui| {
             if ui.button("💾 Save").clicked() {
+                self.save_active_abp_asset(&st);
                 self.save_current_project();
             }
             if ui.add(egui::Button::new("✓ Compile (Fast Path)").fill(theme::UE5_PLAY_GREEN)).clicked() {

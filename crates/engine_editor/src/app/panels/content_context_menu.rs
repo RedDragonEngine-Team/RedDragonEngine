@@ -43,6 +43,8 @@ enum MenuAction {
     OpenPlugins,
     NewFolder,
     AnimationBlueprint,
+    AnimMontage,
+    BlendSpace,
     BlueprintClass(&'static str),
     BlueprintFunctionLibrary,
     BlueprintInterface,
@@ -253,16 +255,10 @@ impl EditorApp {
                             chosen = Some(MenuAction::AnimationBlueprint);
                         }
                         if draw_ue5_menu_row(ui, "AM", Color32::from_rgb(216, 128, 48), "Anim Montage").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Animations", "AM_Montage"));
+                            chosen = Some(MenuAction::AnimMontage);
                         }
                         if draw_ue5_menu_row(ui, "BS", Color32::from_rgb(198, 148, 52), "Blend Space").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Animations", "BS_Locomotion"));
-                        }
-                        if draw_ue5_menu_row(ui, "CR", Color32::from_rgb(76, 178, 224), "Control Rig").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Animations", "CR_CharacterRig"));
-                        }
-                        if draw_ue5_menu_row(ui, "SKL", Color32::from_rgb(168, 174, 186), "Skeleton").clicked() {
-                            chosen = Some(MenuAction::CreateDataAsset("Animations", "SK_Skeleton"));
+                            chosen = Some(MenuAction::BlendSpace);
                         }
                     });
 
@@ -727,7 +723,28 @@ impl EditorApp {
                 self.show_new_folder_input = true;
             }
             MenuAction::AnimationBlueprint => {
-                self.open_editor_tab(EditorTab::AnimBlueprint);
+                let folder = if self.selected_folder == "All Content" {
+                    "Animations".to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                self.create_and_open_anim_blueprint(ui_ctx, &folder);
+            }
+            MenuAction::AnimMontage => {
+                let folder = if self.selected_folder == "All Content" {
+                    "Animations".to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                self.create_and_open_anim_montage(ui_ctx, &folder);
+            }
+            MenuAction::BlendSpace => {
+                let folder = if self.selected_folder == "All Content" {
+                    "Animations".to_string()
+                } else {
+                    self.selected_folder.clone()
+                };
+                self.create_and_open_blend_space(ui_ctx, &folder);
             }
             MenuAction::BlueprintClass(parent) => {
                 let count = self.ctx.classes.read().classes.len();
@@ -909,9 +926,8 @@ fn build_searchable_catalog() -> Vec<MenuItem> {
         MenuItem { label: "Plugins", category: "GET", badge: "PLG", color: Color32::from_rgb(138, 146, 162), action: MenuAction::OpenPlugins },
         MenuItem { label: "New Folder", category: "CREATE", badge: "DIR", color: theme::UE5_FOLDER_GOLD, action: MenuAction::NewFolder },
         MenuItem { label: "Animation Blueprint", category: "Animation", badge: "ABP", color: Color32::from_rgb(232, 142, 42), action: MenuAction::AnimationBlueprint },
-        MenuItem { label: "Anim Montage", category: "Animation", badge: "AM", color: Color32::from_rgb(216, 128, 48), action: MenuAction::CreateDataAsset("Animations", "AM_Montage") },
-        MenuItem { label: "Blend Space", category: "Animation", badge: "BS", color: Color32::from_rgb(198, 148, 52), action: MenuAction::CreateDataAsset("Animations", "BS_Locomotion") },
-        MenuItem { label: "Control Rig", category: "Animation", badge: "CR", color: Color32::from_rgb(76, 178, 224), action: MenuAction::CreateDataAsset("Animations", "CR_CharacterRig") },
+        MenuItem { label: "Anim Montage", category: "Animation", badge: "AM", color: Color32::from_rgb(216, 128, 48), action: MenuAction::AnimMontage },
+        MenuItem { label: "Blend Space", category: "Animation", badge: "BS", color: Color32::from_rgb(198, 148, 52), action: MenuAction::BlendSpace },
         MenuItem { label: "Behavior Tree", category: "Artificial Intelligence", badge: "BT", color: Color32::from_rgb(168, 92, 224), action: MenuAction::BehaviorTree },
         MenuItem { label: "Blackboard", category: "Artificial Intelligence", badge: "BB", color: Color32::from_rgb(112, 118, 134), action: MenuAction::BehaviorTree },
         MenuItem { label: "MetaSound Source", category: "Audio", badge: "MS", color: theme::UE5_ASSET_AUDIO, action: MenuAction::MetaSoundSource },
