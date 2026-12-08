@@ -755,7 +755,7 @@ impl EditorApp {
                         );
 
                         // Survival Horror Tactical HUD Strip + Victory / Game Over Overlays
-                        if self.horror_weapon_enabled {
+                        if self.horror_weapon_enabled && !self.horror_main_menu.is_open() {
                             let has_key = self
                                 .remake_inventory
                                 .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
@@ -791,7 +791,7 @@ impl EditorApp {
                                                 ui.separator();
                                                 ui.label(
                                                     egui::RichText::new(format!(
-                                                        "🔫 {}/15  |  🔦 {}  |  [E] Interagisci · [F] Torcia · [TAB] Inventario",
+                                                        "🔫 {}/15  |  🔦 {}  |  [E] Interagisci · [F] Torcia · [TAB] Inventario · [F5] Salva · [M] Menu",
                                                         self.horror_ammo,
                                                         if fl_on { "ON" } else { "OFF" }
                                                     ))
@@ -867,25 +867,63 @@ impl EditorApp {
                                                             .color(Color32::from_rgb(232, 54, 54)),
                                                     );
                                                     ui.add_space(8.0);
-                                                    if ui
-                                                        .add(
-                                                            egui::Button::new(
-                                                                egui::RichText::new("Riprova dal PlayerStart")
-                                                                    .strong()
-                                                                    .color(Color32::WHITE),
+                                                    ui.horizontal(|ui| {
+                                                        if ui
+                                                            .add(
+                                                                egui::Button::new(
+                                                                    egui::RichText::new("Carica Partita")
+                                                                        .strong()
+                                                                        .color(Color32::WHITE),
+                                                                )
+                                                                .fill(Color32::from_rgb(168, 42, 42)),
                                                             )
-                                                            .fill(Color32::from_rgb(168, 42, 42)),
-                                                        )
-                                                        .clicked()
-                                                    {
-                                                        self.player_hp = 100.0;
-                                                        self.enter_pie_at_player_start();
-                                                    }
+                                                            .clicked()
+                                                        {
+                                                            self.player_hp = 100.0;
+                                                            self.horror_main_menu.open_load_from_gameover();
+                                                            self.set_pie_mouse_capture(false);
+                                                        }
+                                                        if ui
+                                                            .add(
+                                                                egui::Button::new(
+                                                                    egui::RichText::new("Menu Principale")
+                                                                        .color(Color32::WHITE),
+                                                                )
+                                                                .fill(Color32::from_rgb(56, 32, 36)),
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            self.player_hp = 100.0;
+                                                            self.horror_main_menu.open_title();
+                                                            self.set_pie_mouse_capture(false);
+                                                        }
+                                                    });
                                                 });
                                             });
                                     });
                             }
                         }
+                    }
+
+                    // 7c. EVOCATIVE RESIDENT EVIL MAIN MENU, LOADING SCREEN, TYPEWRITER SAVE/LOAD & OPTIONS OVERLAY
+                    if self.horror_main_menu.is_open() && !self.project_browser.open {
+                        if self.pie_mouse_captured {
+                            self.set_pie_mouse_capture(false);
+                        }
+                        let start_map = self.resolve_horror_start_map_name();
+                        let ink_ribbons = self.count_ink_ribbons();
+                        let pname = self.project_name.clone();
+                        let dt = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                        let menu_action = crate::app::horror_main_menu::draw_horror_main_menu(
+                            ui_ctx,
+                            vp_rect,
+                            &mut self.horror_main_menu,
+                            &pname,
+                            &start_map,
+                            ink_ribbons,
+                            dt,
+                        );
+                        self.handle_horror_menu_action(menu_action);
                     }
 
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)

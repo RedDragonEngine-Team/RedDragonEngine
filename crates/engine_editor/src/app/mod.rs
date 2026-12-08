@@ -8,6 +8,7 @@ mod ai_console;
 mod character_rig;
 pub(crate) mod editor_tabs;
 mod events;
+pub(crate) mod horror_main_menu;
 pub(crate) mod panels;
 mod pie_combat;
 pub(crate) mod pie_loop;

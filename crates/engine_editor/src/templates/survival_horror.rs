@@ -43,6 +43,11 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         app.ui_widgets.insert("WBP_MainHUD".into(), hud);
         app.widget_graphs.insert("WBP_MainHUD".into(), EditorApp::make_default_widget_graph("WBP_MainHUD"));
 
+        // Resident Evil–style Evocative Main Menu Widget Blueprint (`WBP_MainMenu` in `Content/SurvivalHorror/UI/`)
+        let menu_bp = crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&app.project_name);
+        app.ui_widgets.insert("WBP_MainMenu".into(), menu_bp);
+        app.widget_graphs.insert("WBP_MainMenu".into(), EditorApp::make_default_widget_graph("WBP_MainMenu"));
+
         // Resident Evil Remake (GameCube / HD Remaster) Inventory exposed as BOTH:
         // - UMG Widget Blueprint (`WBP_Inventory` + full EventGraph & Functions)
         // - Standalone Blueprint Controller (`BP_REmakeInventoryController` in `Blueprints` folder!)
