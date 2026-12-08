@@ -1747,19 +1747,31 @@ impl crate::EditorApp {
                 self.horror_main_menu.close();
 
                 if is_hotel_intro {
-                    // Hide pistol (protagonist has no weapon yet) and launch the Wake-Up Cutscene!
-                    {
-                        let mut w = self.ctx.world.write();
-                        if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
-                            if let Some(pe) = w.get_mut(pid) {
-                                pe.active = false;
-                            }
+                    // Hide pistol (protagonist has no weapon yet)
+                    let mut w = self.ctx.world.write();
+                    if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
+                        if let Some(pe) = w.get_mut(pid) {
+                            pe.active = false;
                         }
                     }
+                    drop(w);
+                }
+
+                // Cutscene plays automatically ONLY if an active `CutsceneActor` with `auto_play == true` is placed in the scene!
+                let auto_cutscene = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
+                    .and_then(|e| e.cutscene.clone());
+
+                if let Some(cs) = auto_cutscene {
                     self.re_fixed_camera_mode = false;
                     self.scene_cam_director.reset();
                     self.horror_intro_cutscene
-                        .start_hotel_wakeup(self.player_ctrl.position, self.player_ctrl.yaw);
+                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
                     self.set_pie_mouse_capture(false);
                 } else {
                     self.set_pie_mouse_capture(true);

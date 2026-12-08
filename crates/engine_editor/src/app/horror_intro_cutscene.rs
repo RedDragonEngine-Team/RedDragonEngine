@@ -55,6 +55,20 @@ impl HorrorIntroCutsceneState {
         self.post_fade_alpha = 0.0;
     }
 
+    /// Starts a cutscene driven directly by a `CutsceneActor` placed in the level.
+    pub fn start_from_component(&mut self, cs: &engine_core::world::CutsceneComponent, pos: Vec3, yaw: f32) {
+        self.active = true;
+        self.elapsed = 0.0;
+        self.duration = cs.duration.clamp(1.5, 60.0);
+        self.anchor_pos = pos;
+        self.anchor_yaw = yaw;
+        self.speaker = cs.speaker.clone();
+        self.dialogue_line = cs.dialogue_line.clone();
+        self.dialogue_start = cs.dialogue_start.clamp(0.0, self.duration);
+        self.dialogue_end = cs.dialogue_end.clamp(self.dialogue_start, self.duration);
+        self.post_fade_alpha = 0.0;
+    }
+
     pub fn stop(&mut self) {
         self.active = false;
         self.elapsed = 0.0;

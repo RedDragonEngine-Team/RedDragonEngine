@@ -902,7 +902,8 @@ impl EditorApp {
                         let needs_hotel_cams = {
                             let w = self.ctx.world.read();
                             w.level_name.eq_ignore_ascii_case("HotelRoom_204")
-                                && !w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                                && (!w.entities.values().any(|e| e.camera.is_some() || e.class_name == "CameraActor")
+                                    || !w.entities.values().any(|e| e.cutscene.is_some() || e.class_name == "CutsceneActor"))
                         };
                         if needs_hotel_cams {
                             crate::templates::hotel_room::spawn_hotel_room_204_cameras_and_triggers(&mut self.ctx.world.write());
@@ -910,6 +911,11 @@ impl EditorApp {
                                 let _ = write_atomic_str(&hotel_map_path, &updated_json);
                                 let _ = write_atomic_str(&manifest.saved_dir().join("main.scene.json"), &updated_json);
                             }
+                        }
+                        if !self.blueprints.read().graphs.contains_key("BP_Level_HotelRoom204") {
+                            self.blueprints
+                                .write()
+                                .insert(crate::templates::hotel_room::make_hotel_room_level_blueprint());
                         }
                     }
                 }

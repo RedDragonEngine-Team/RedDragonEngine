@@ -595,6 +595,12 @@ impl EditorApp {
                                                 PlaceActorKind::TriggerVolume => {
                                                     self.spawn_billboard_actor(&format!("TriggerVolume_{}", n), "TriggerVolume", spawn_pos, Quat::IDENTITY, Vec3::splat(2.0), "Trigger");
                                                 }
+                                                PlaceActorKind::CutsceneActor => {
+                                                    let id = self.spawn_billboard_actor(&format!("CutsceneActor_{}", n), "CutsceneActor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "CutsceneActor");
+                                                    if let Some(e) = self.ctx.world.write().get_mut(id) {
+                                                        e.cutscene = Some(engine_core::world::CutsceneComponent::default());
+                                                    }
+                                                }
                                                 PlaceActorKind::PlayerStart => {
                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                                                     let id = self.spawn_player_start(drop_pos, Quat::IDENTITY);
