@@ -713,11 +713,22 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::OpenLevel { level_name } => {
-                ctx.level_streaming.write().request_open_level(level_name.clone(), "Default", 0.35);
+                let l_in = self.eval_string_input(id, "level_name", ctx);
+                let mut target = if l_in.is_empty() { level_name } else { l_in };
+                if target.trim().is_empty() || target.trim() == "L_Floor2" {
+                    if let Some(title) = self.nodes.get(&id).map(|n| n.title.trim().to_string()) {
+                        let low = title.to_ascii_lowercase();
+                        if !title.is_empty() && !low.starts_with("open level") && low != "openlevel" {
+                            target = title;
+                        }
+                    }
+                }
+                ctx.logger.info("Blueprint", format!("[{}] OpenLevel -> '{}'", self.name, target));
+                ctx.level_streaming.write().request_open_level(target.clone(), "Default", 0.35);
                 ctx.hooks.do_action(
                     "blueprint.open_level",
                     &format!("blueprint:{}", self.name),
-                    &json!({ "level": level_name }),
+                    &json!({ "level": target }),
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }

@@ -385,8 +385,34 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             ui.text_edit_singleline(text);
         }
         BlueprintNodeKind::OpenLevel { level_name } => {
-            ui.small("Level Name:");
+            ui.small("Level Name (.scene.json):");
             ui.text_edit_singleline(level_name);
+        }
+        BlueprintNodeKind::OpenLevelTravel { level_name, player_start_tag, fade_s } => {
+            ui.small("Level Name (.scene.json):");
+            ui.text_edit_singleline(level_name);
+            ui.small("PlayerStart Tag:");
+            ui.text_edit_singleline(player_start_tag);
+            ui.add(egui::DragValue::new(fade_s).speed(0.05).range(0.0..=5.0).prefix("Fade (s): "));
+        }
+        BlueprintNodeKind::LoadStreamLevel { level_name, make_visible } => {
+            ui.small("Sub-Level Name:");
+            ui.text_edit_singleline(level_name);
+            ui.checkbox(make_visible, "Make Visible After Load");
+        }
+        BlueprintNodeKind::UnloadStreamLevel { level_name } => {
+            ui.small("Sub-Level Name:");
+            ui.text_edit_singleline(level_name);
+        }
+        BlueprintNodeKind::GetGameInstanceVar { key } => {
+            ui.small("GameInstance Key:");
+            ui.text_edit_singleline(key);
+        }
+        BlueprintNodeKind::SetGameInstanceVar { key, value } => {
+            ui.small("GameInstance Key:");
+            ui.text_edit_singleline(key);
+            ui.small("Value (JSON or String):");
+            ui.text_edit_singleline(value);
         }
         BlueprintNodeKind::SaveGameSlot { slot_name } | BlueprintNodeKind::LoadGameSlot { slot_name } => {
             ui.small("Save Slot:");

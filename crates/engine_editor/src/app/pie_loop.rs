@@ -1571,7 +1571,7 @@ impl EditorApp {
                             .unwrap_or((Vec3::ZERO, Vec3::splat(1.1)));
                         let scale = ent.transform.scale.abs().max(Vec3::splat(0.25));
                         let center = ent.transform.position + local_off * scale;
-                        let half = (base_half * scale) + Vec3::splat(0.45);
+                        let half = (base_half * scale) + Vec3::splat(0.65);
                         out.push((ent.id, ent.name.clone(), bp_name.to_string(), center, half));
                     }
                     out
@@ -1594,6 +1594,10 @@ impl EditorApp {
                 });
 
                 for (ename, bp_name) in to_fire {
+                    self.ctx.logger.info(
+                        "Trigger",
+                        format!("OnOverlap attivato su '{}' (Blueprint '{}')", ename, bp_name),
+                    );
                     if let Some(bp) = self.blueprints.write().graphs.get_mut(&bp_name) {
                         bp.execute_event("OnOverlap", dt, &self.ctx);
                     }
