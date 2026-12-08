@@ -582,22 +582,45 @@ pub fn draw_ue5_selection_outline(
         }
     };
 
-    // Collect root entity + any active child mesh parts (for composite/imported actors)
-    let mut targets: Vec<&engine_core::world::Entity> = vec![root_ent];
+    // Collect active mesh targets: if the selected actor is a composite root (e.g. `BP_ZombieEnemy`,
+    // `Remy_Player`, imported GLB/FBX) with no mesh of its own, outline ONLY its real descendant meshes
+    // in world space (never draw a fake 1x1x1m invisible box at the root's feet!).
+    let mut targets: Vec<&engine_core::world::Entity> = Vec::new();
+    if root_ent.mesh.is_some() {
+        targets.push(root_ent);
+    }
     for e in world.entities.values() {
-        if e.active && e.parent == Some(sel_id) && e.mesh.is_some() {
-            targets.push(e);
+        if !e.active || e.mesh.is_none() || e.id == sel_id {
+            continue;
         }
+        // Walk up parent chain (up to 8 levels) to catch direct children & nested sub-meshes
+        let mut cur_parent = e.parent;
+        let mut depth = 0;
+        while let Some(pid) = cur_parent {
+            if pid == sel_id {
+                targets.push(e);
+                break;
+            }
+            depth += 1;
+            if depth >= 8 {
+                break;
+            }
+            cur_parent = world.get(pid).and_then(|p| p.parent);
+        }
+    }
+    // Only fall back to root entity when it truly has no mesh and no child meshes (Lights, PlayerStart, Cameras, empty Triggers)
+    if targets.is_empty() {
+        targets.push(root_ent);
     }
 
     for ent in targets {
-        let model = ent.transform.matrix();
+        let model = world.world_matrix(ent.id);
         let mesh_name = ent.mesh.as_deref().unwrap_or("");
 
         // 1. Sphere primitive: exact view-aligned silhouette rim circle
         if mesh_name == "sphere" {
-            let center = ent.transform.position;
-            let s = ent.transform.scale.abs();
+            let (scale_w, _rot_w, center) = model.to_scale_rotation_translation();
+            let s = scale_w.abs();
             let radius = 0.5 * s.x.max(s.y).max(s.z);
             let to_cam = (camera.position - center).normalize_or_zero();
             if to_cam.length_squared() > 1e-4 {
@@ -629,9 +652,10 @@ pub fn draw_ue5_selection_outline(
             continue;
         }
 
-        // 3. Real 3D MeshData: true mesh silhouette contour edges (quantized so flat-shaded faces share edges!)
+        // 3. Real 3D MeshData (including high-poly Skinned Characters like Zombies & Remy!):
+        // true mesh silhouette contour edges (quantized so flat-shaded / UV-split faces share edges!)
         if let Some(mdata) = meshes.get(mesh_name) {
-            if !mdata.vertices.is_empty() && mdata.indices.len() >= 3 && mdata.indices.len() <= 18_000 {
+            if !mdata.vertices.is_empty() && mdata.indices.len() >= 3 && mdata.indices.len() <= 150_000 {
                 let qkey = |p: Vec3| -> (i32, i32, i32) {
                     (
                         (p.x * 500.0).round() as i32,
@@ -641,7 +665,7 @@ pub fn draw_ue5_selection_outline(
                 };
                 type EdgeKey = ((i32, i32, i32), (i32, i32, i32));
                 let mut edges: HashMap<EdgeKey, (bool, bool, u8, Vec3, Vec3)> =
-                    HashMap::with_capacity(mdata.indices.len());
+                    HashMap::with_capacity(mdata.indices.len().min(65_536));
                 for tri in mdata.indices.chunks_exact(3) {
                     let (Some(v0), Some(v1), Some(v2)) = (
                         mdata.vertices.get(tri[0] as usize),
@@ -680,8 +704,11 @@ pub fn draw_ue5_selection_outline(
                         }
                     }
                 }
+                let is_char_part = ent.tags.contains("ZombiePart")
+                    || ent.tags.contains("RemyPart")
+                    || ent.tags.contains("CharacterVisual");
                 for (_, (has_front, has_back, count, pa, pb)) in edges {
-                    if (has_front && has_back) || (has_front && count == 1) {
+                    if (has_front && has_back) || (!is_char_part && has_front && count == 1) {
                         if let (Some(sa), Some(sb)) = (proj(pa), proj(pb)) {
                             segs.push((sa, sb));
                         }
@@ -689,7 +716,7 @@ pub fn draw_ue5_selection_outline(
                 }
                 continue;
             } else if !mdata.vertices.is_empty() {
-                // Very high-poly mesh (>18k indices): use exact Mesh AABB silhouette
+                // Ultra-high-poly mesh (>150k indices): use exact world-space Mesh AABB silhouette
                 let aabb = mdata.aabb();
                 push_obb_silhouette(&mut segs, model, aabb.min, aabb.max);
                 continue;
