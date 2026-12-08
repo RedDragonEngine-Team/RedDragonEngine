@@ -6,6 +6,7 @@
 
 pub(crate) mod ai_agents_hub;
 pub(crate) mod animation;
+pub(crate) mod asset_creation_dialog;
 mod bottom_drawer;
 mod cb_windows;
 mod content_context_menu;

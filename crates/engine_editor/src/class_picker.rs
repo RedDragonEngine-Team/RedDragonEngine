@@ -25,6 +25,7 @@ pub struct ClassPickerState {
     pub attach_blueprint: bool,
     pub spawn_in_level: bool,
     pub error_message: Option<String>,
+    pub confirm_cancel: bool,
 }
 
 impl Default for ClassPickerState {
@@ -39,6 +40,7 @@ impl Default for ClassPickerState {
             attach_blueprint: true,
             spawn_in_level: true,
             error_message: None,
+            confirm_cancel: false,
         }
     }
 }
@@ -47,6 +49,7 @@ impl ClassPickerState {
     /// Opens the modal pre-selected on `default_parent` (e.g. `"Actor"` or `"Character"`).
     pub fn open_with_parent(&mut self, parent: &str, existing_count: usize) {
         self.open = true;
+        self.confirm_cancel = false;
         self.selected_parent = parent.to_string();
         self.new_class_name = format!("BP_{}_{}", parent, existing_count + 1);
         self.new_class_desc = format!("Custom subclass inheriting from {}", parent);
@@ -249,17 +252,35 @@ pub fn draw_pick_parent_class_modal(
             }
 
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let create_btn = egui::Button::new("  Create Class  ").fill(theme::UE5_ADD_GREEN);
-                    if ui.add(create_btn).clicked() {
-                        create_now = true;
-                    }
-                    if ui.button("Cancel").clicked() {
+            if state.confirm_cancel {
+                ui.colored_label(
+                    Color32::from_rgb(245, 196, 112),
+                    format!("⚠ Vuoi annullare la creazione della Blueprint Class '{}'?", state.new_class_name),
+                );
+                ui.small("Nessuna classe o Blueprint verrà creato.");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                        state.confirm_cancel = false;
                         should_close = true;
                     }
+                    if ui.button("← No, continua").clicked() {
+                        state.confirm_cancel = false;
+                    }
                 });
-            });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let create_btn = egui::Button::new("  Create Class  ").fill(theme::UE5_ADD_GREEN);
+                        if ui.add(create_btn).clicked() {
+                            create_now = true;
+                        }
+                        if ui.button("✕ Annulla").clicked() {
+                            state.confirm_cancel = true;
+                        }
+                    });
+                });
+            }
         });
 
     if !open_flag {

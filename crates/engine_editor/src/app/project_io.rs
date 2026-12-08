@@ -688,10 +688,28 @@ impl EditorApp {
                     }
                 }
             }
-            if manifest.template != "FirstPerson"
-                && !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter")
-            {
-                self.install_third_person_character_blueprint();
+            match manifest.template.as_str() {
+                "ThirdPerson" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_ThirdPersonCharacter") {
+                        self.install_third_person_full_blueprints();
+                    }
+                }
+                "FirstPerson" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_FirstPersonCharacter") {
+                        self.install_first_person_full_blueprints();
+                    }
+                }
+                "SurvivalHorror" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_HorrorSurvivor") {
+                        self.install_survival_horror_full_blueprints();
+                    }
+                }
+                "StarterBase" => {
+                    if !self.blueprints.read().graphs.contains_key("BP_StarterCharacter") {
+                        self.install_starter_base_blueprints();
+                    }
+                }
+                _ => {}
             }
         }
 

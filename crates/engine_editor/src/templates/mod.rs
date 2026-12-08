@@ -6,6 +6,7 @@ mod first_person;
 mod starter_base;
 pub mod survival_horror;
 mod template_blueprints;
+mod template_mechanics_bp;
 mod third_person;
 pub mod victorian_mansion;
 mod victorian_meshes;
@@ -30,6 +31,8 @@ pub fn apply_modular_template(app: &mut EditorApp, template: ProjectTemplate) {
     let builder: Option<Box<dyn ProjectTemplateBuilder>> = match template {
         ProjectTemplate::Blank => {
             app.ctx.world.write().level_name = format!("{}_Blank", app.project_name);
+            let _ = app.current_project.create_content_folder("Blueprints");
+            app.install_blank_template_blueprints();
             None
         }
         ProjectTemplate::StarterBase => Some(Box::new(starter_base::StarterBaseTemplate)),
