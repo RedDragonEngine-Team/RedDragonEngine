@@ -78,9 +78,12 @@ preset were aligned to the measured 2.67 m span.
   motorcycles and scooters. Blocked movement is reconciled with vehicle speed
   and heading before the kinematic target is submitted; dynamic bodies receive
   a momentum impulse computed from the vehicle/target reduced mass and relative
-  speed. Category presets now include legacy-safe vehicle mass. The extents are currently
-  preset/data fields rather than measured from each rendered asset, and runtime
-  impact damage/character knockdown are still separate integration gaps.
+  speed. New contacts reduce body, engine and wheel health; PIE stores this
+  state on the vehicle entity, reflects body health in the HUD and reduces
+  throttle/steering based on engine/wheel condition. Category presets include
+  legacy-safe vehicle mass. The extents are currently
+  preset/data fields rather than measured from each rendered asset; runtime
+  character knockdown remains a separate integration gap.
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 
