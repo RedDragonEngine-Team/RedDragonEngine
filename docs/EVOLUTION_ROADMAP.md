@@ -97,3 +97,26 @@
   - Verticale 3D batched su marciapiede destro: pali in acciaio zincato + pannelli italiani codificati (STOP, Attraversamento/Senso Unico, Limite velocità 50/30).
   - Parser tag OSM (`parse_osm_traffic_sign_tags`) con supporto codici nazionali italiani (`IT:B6`, `IT:B5`, `IT:C2`, `IT:C14`, `IT:E1`, `highway=*`, `maxspeed`, `oneway`, `parking:*`, `busway`) e separazione rigorosa `SignProvenance` (`RealOsm` vs `DerivedFromRule` vs `ProceduralPlausible` vs `ManualEditor`).
   - Zero draw call aggiuntive (tutto aggregato nel mesh batched `arch_components_mesh`).
+
+---
+
+## Materiali Avanzati, Fisica, Distruzione, Impatti Veicoli, Audio & Licenze
+
+- [x] **Material Library & Interaction Matrix (`engine_core::material`, `engine_physics::materials`)**: 35+ `PhysicalSurfaceType` (Vetro, Vetro Temperato, Acciaio, Ferro, Alluminio, Rame, Plastica rigida/morbida, Gomma, Carta, Cartone, Legno, Pietra, Cemento, Mattone, Ceramica, Asfalto asciutto/bagnato, Marmo, Terra, Sabbia, Erba, Fango, Ghiaccio, Neve) + matrice interazioni con attrito differenziato (`Rubber` vs `Asphalt` vs `AsphaltWet`), scintille, polvere, frammentazione e audio tag.
+- [x] **Sistema Impatti SI, Distruzione & Vehicle Damage (`engine_physics::impact`, `engine_gameplay::vehicle`, `pie_loop.rs`)**:
+  - `analyze_impact` con massa effettiva SI, energia cinetica, impulso normale, esiti `Rebound/Slide/PlasticDent/Crack/FractureShatter` e test `vehicle_and_material_interaction_matrix_differentiate_impacts`.
+  - Integrazione live in `MetallariVsTruzzi`: collisioni **Veicolo vs Muro** e **Veicolo vs Nemico (Truzzo)** con danno progressivo `VehicleDamageState` (degrado motore/ruote su accelerazione e sterzo), camera shake, audio scalato per superficie/velocità, FCT anime (`IMPATTO`/`KO`), debris pooling `debris_budget` e clacson `[H]` audio.
+- [x] **Registro Licenze Terze Parti**: creato [THIRD_PARTY_ASSETS.md](file:///c:/Users/Marco/RedDragonEngine/docs/THIRD_PARTY_ASSETS.md) con tracciamento completo di licenze (`MIT`, `ODbL 1.0`, `CC BY 4.0`, `CC0`) e compatibilità commerciale.
+
+---
+
+## Advanced Character System, Animation, Traversal, Balance & Fix Deadlock Avvio
+
+- [x] **Fix Deadlock Avvio (`project_io.rs:975`)**: risolto deadlock `parking_lot::RwLock` causato da `if let Some(car_id) = self.ctx.world.read()...` che manteneva il lock di lettura durante `hydrate_runtime_vehicle_parts` (`world.write()`).
+- [x] **Character Customization, Dynamic Balance & Facial Expressions (`engine_animation::character_systems`)**:
+  - `CharacterAppearanceProfile` (altezza, corporatura, tinte, slot modulari, morph target, JSON round-trip) riutilizzabile per PG e NPC.
+  - `CharacterBalanceController` (risposta progressiva agli impulsi SI: `Steady -> CompensatoryStep -> Stumble -> Knockdown -> FullRagdoll`).
+  - `FacialExpressionController` (8 emozioni, blinking automatico naturale, lip-sync `jaw_open` da ampiezza vocale).
+- [x] **Character Traversal (`engine_gameplay::traversal`) & Crouch Live (`pie_loop.rs`)**:
+  - `evaluate_traversal()` classifica automaticamente ostacoli in `StepUp`, `Vault`, `Mantle`, `LedgeGrab` con verifica spazio soffitto (`min_ceiling_clearance_m`).
+  - Posa accovacciata procedurale zero-alloc (`[C]` / `[Ctrl]`) integrata nel loop di skinning `BoneRole`.
