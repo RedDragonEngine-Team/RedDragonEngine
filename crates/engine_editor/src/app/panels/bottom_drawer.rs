@@ -587,7 +587,7 @@ impl EditorApp {
                                                         if resp.clicked() {
                                                             self.selected_asset_name = Some(name.clone());
                                                         }
-                                                        if resp.drag_started() {
+                                                        if *placeable && resp.drag_started() {
                                                             self.dragged_asset = Some(DraggedAsset::Blueprint(name.clone()));
                                                         }
                                                         if resp.double_clicked() {

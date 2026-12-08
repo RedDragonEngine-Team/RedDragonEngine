@@ -297,7 +297,7 @@ impl ClassRegistry {
         );
         player_ctrl.icon = "PC".into();
         player_ctrl.color = [215, 148, 52];
-        player_ctrl.placeable = true;
+        player_ctrl.placeable = false;
         player_ctrl.default_mesh = None;
         player_ctrl.properties = vec![
             PropertyDef::new("bShowMouseCursor", "Input", json!(false), "Display hardware cursor during PIE."),
@@ -314,7 +314,7 @@ impl ClassRegistry {
         );
         ai_ctrl.icon = "AI".into();
         ai_ctrl.color = [195, 95, 210];
-        ai_ctrl.placeable = true;
+        ai_ctrl.placeable = false;
         ai_ctrl.properties = vec![
             PropertyDef::new("SightRadius", "Perception", json!(18.0), "AI detection radius in meters."),
             PropertyDef::new("PatrolSpeed", "Navigation", json!(3.0), "Movement speed while patrolling."),
@@ -330,7 +330,7 @@ impl ClassRegistry {
         );
         game_mode.icon = "GM".into();
         game_mode.color = [210, 78, 78];
-        game_mode.placeable = true;
+        game_mode.placeable = false;
         game_mode.properties = vec![
             PropertyDef::new("DefaultPawnClass", "Classes", json!("Character"), "Default Pawn class spawned for players."),
             PropertyDef::new("PlayerControllerClass", "Classes", json!("PlayerController"), "Default PlayerController class."),

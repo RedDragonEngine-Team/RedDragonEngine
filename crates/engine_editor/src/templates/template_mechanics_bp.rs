@@ -37,6 +37,7 @@ fn install_bp_with_class(
     let mut cls = ClassDef::new(&name, Some(parent), ClassCategory::Custom, description);
     cls.icon = icon.into();
     cls.color = color;
+    cls.placeable = reg.get(parent).map(|p| p.placeable).unwrap_or(false);
     cls.blueprint_name = Some(name.clone());
     cls.folder = "Blueprints".into();
     cls.default_components = components.iter().map(|s| (*s).to_string()).collect();
