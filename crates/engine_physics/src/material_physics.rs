@@ -76,15 +76,21 @@ impl MaterialMechanics {
             | MaterialKind::StructuralSteel
             | MaterialKind::HighStrengthSteel
             | MaterialKind::Iron
-            | MaterialKind::Aluminum => Self {
+            | MaterialKind::Aluminum
+            | MaterialKind::Copper => Self {
                 kind,
                 fracture_model: FractureModel::Ductile,
-                youngs_modulus_gpa: if kind == MaterialKind::Aluminum { 69.0 } else { 205.0 },
+                youngs_modulus_gpa: match kind {
+                    MaterialKind::Aluminum => 69.0,
+                    MaterialKind::Copper => 117.0,
+                    _ => 205.0,
+                },
                 yield_strength_mpa: match kind {
                     MaterialKind::HighStrengthSteel => 690.0,
                     MaterialKind::StructuralSteel => 355.0,
                     MaterialKind::Steel => 250.0,
                     MaterialKind::Iron => 210.0,
+                    MaterialKind::Copper => 70.0,
                     _ => 150.0,
                 },
                 ultimate_strength_mpa: match kind {
@@ -92,12 +98,13 @@ impl MaterialMechanics {
                     MaterialKind::StructuralSteel => 510.0,
                     MaterialKind::Steel => 420.0,
                     MaterialKind::Iron => 340.0,
+                    MaterialKind::Copper => 220.0,
                     _ => 260.0,
                 },
                 anisotropy_cross_ratio: 1.0,
                 ignition_temp_c: None,
-                melting_temp_c: Some(if kind == MaterialKind::Aluminum { 660.0 } else { 1450.0 }),
-                specific_heat_j_kg_k: 490.0,
+                melting_temp_c: Some(match kind { MaterialKind::Aluminum => 660.0, MaterialKind::Copper => 1085.0, _ => 1450.0 }),
+                specific_heat_j_kg_k: if kind == MaterialKind::Copper { 385.0 } else { 490.0 },
                 corrosion_rate_per_hour: if kind == MaterialKind::Iron { 0.008 } else { 0.002 },
             },
             MaterialKind::LaminatedGlass => Self {
@@ -124,14 +131,15 @@ impl MaterialMechanics {
                 specific_heat_j_kg_k: 1100.0,
                 corrosion_rate_per_hour: 0.0,
             },
-            MaterialKind::WoodLight | MaterialKind::WoodHard | MaterialKind::Fabric | MaterialKind::Leather => Self {
+            MaterialKind::WoodLight | MaterialKind::WoodHard | MaterialKind::Fabric | MaterialKind::Leather
+            | MaterialKind::Paper | MaterialKind::Cardboard => Self {
                 kind,
                 fracture_model: FractureModel::Fibrous,
-                youngs_modulus_gpa: 11.0,
-                yield_strength_mpa: 45.0,
-                ultimate_strength_mpa: 75.0,
-                anisotropy_cross_ratio: 0.35, // Much weaker across the wood grain!
-                ignition_temp_c: Some(280.0),
+                youngs_modulus_gpa: match kind { MaterialKind::Paper => 4.0, MaterialKind::Cardboard => 2.5, _ => 11.0 },
+                yield_strength_mpa: match kind { MaterialKind::Paper => 4.0, MaterialKind::Cardboard => 7.0, _ => 45.0 },
+                ultimate_strength_mpa: match kind { MaterialKind::Paper => 8.0, MaterialKind::Cardboard => 16.0, _ => 75.0 },
+                anisotropy_cross_ratio: if matches!(kind, MaterialKind::Paper | MaterialKind::Cardboard) { 0.55 } else { 0.35 },
+                ignition_temp_c: Some(if matches!(kind, MaterialKind::Paper | MaterialKind::Cardboard) { 230.0 } else { 280.0 }),
                 melting_temp_c: None,
                 specific_heat_j_kg_k: 1700.0,
                 corrosion_rate_per_hour: 0.004,
@@ -140,6 +148,7 @@ impl MaterialMechanics {
             | MaterialKind::TireRubber
             | MaterialKind::Plastic
             | MaterialKind::Polycarbonate
+            | MaterialKind::SoftPlastic
             | MaterialKind::FoamPadding => Self {
                 kind,
                 fracture_model: FractureModel::Elastic,
