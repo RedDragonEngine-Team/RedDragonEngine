@@ -17,6 +17,8 @@ pub struct ImportedUrbanDistrict {
     pub buildings_by_mat: Vec<(String, MeshData)>, // Batched per architectural material for ultra-fast GPU draw calls!
     pub roofs_mesh: MeshData,
     pub roads_mesh: MeshData,
+    pub props_mesh: MeshData,
+    pub fences_mesh: MeshData,
     pub arch_components_mesh: MeshData, // Single-source-of-truth validated 3D balconies, railings & cornices!
     pub arch_audit: crate::building_arch::BuildingAuditReport,
     pub road_segments_2d: Vec<([f32; 2], [f32; 2])>,
@@ -482,6 +484,74 @@ pub fn import_urban_lidar_tiles_at(
     let mut roads_mesh = MeshData::new("urban_lidar_roads", rd_verts, rd_idx);
     roads_mesh.material_name = "mat_asphalt_wet".into();
 
+    // 3b. Tile-source props (point instances) and fence polylines, batched into two meshes.
+    let mut props_v = Vec::new();
+    let mut props_i = Vec::new();
+    let mut fences_v = Vec::new();
+    let mut fences_i = Vec::new();
+    for tile_root in &parsed_tiles {
+        if let Some(props) = tile_layer_items(&tile_root["props"]) {
+            for prop in props {
+                let Some((wx, wz)) = object_point_xz(prop) else { continue; };
+                let lx = wx - center_xz[0];
+                let lz = wz - center_xz[1];
+                if (lx - viewer_local_xz[0]).hypot(lz - viewer_local_xz[1]) > radius_m {
+                    continue;
+                }
+                let ground = sample_multi(wx, wz, base_y) - base_y;
+                let kind = ["kind", "type", "k", "name"]
+                    .iter()
+                    .find_map(|key| prop[*key].as_str())
+                    .unwrap_or("generic")
+                    .to_ascii_lowercase();
+                emit_city_prop(&kind, Vec3::new(lx, ground, lz), prop, &mut props_v, &mut props_i);
+            }
+        }
+        if let Some(fences) = tile_layer_items(&tile_root["fences"]) {
+            for fence in fences {
+                let points = object_polyline_xz(fence);
+                let height = fence["height"].as_f64().or_else(|| fence["h"].as_f64()).unwrap_or(1.2).clamp(0.25, 4.0) as f32;
+                let thickness = fence["thickness"].as_f64().or_else(|| fence["w"].as_f64()).unwrap_or(0.08).clamp(0.025, 0.4) as f32;
+                for segment in points.windows(2) {
+                    let [ax, az] = segment[0];
+                    let [bx, bz] = segment[1];
+                    let a = Vec3::new(ax - center_xz[0], 0.0, az - center_xz[1]);
+                    let b = Vec3::new(bx - center_xz[0], 0.0, bz - center_xz[1]);
+                    let delta = b - a;
+                    let length = delta.x.hypot(delta.z);
+                    if length < 0.25
+                        || (((a.x + b.x) * 0.5 - viewer_local_xz[0])
+                            .hypot((a.z + b.z) * 0.5 - viewer_local_xz[1]))
+                            > radius_m + length * 0.5
+                    {
+                        continue;
+                    }
+                    let angle = (-delta.z).atan2(delta.x);
+                    let rotation = glam::Quat::from_rotation_y(angle);
+                    let ground_a = sample_multi(ax, az, base_y) - base_y;
+                    let ground_b = sample_multi(bx, bz, base_y) - base_y;
+                    let center = (a + b) * 0.5;
+                    let base_y_segment = (ground_a + ground_b) * 0.5;
+                    let color = [0.42, 0.39, 0.33, 1.0];
+                    push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.48), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
+                    push_colored_box(&mut fences_v, &mut fences_i, center + Vec3::Y * (base_y_segment + height * 0.90), Vec3::new(length * 0.5, thickness * 0.5, thickness * 0.5), rotation, color);
+                    let post_count = (length / 2.4).ceil().max(1.0) as usize;
+                    for post in 0..=post_count {
+                        let t = post as f32 / post_count as f32;
+                        let x = a.x + delta.x * t;
+                        let z = a.z + delta.z * t;
+                        let y = ground_a + (ground_b - ground_a) * t;
+                        push_colored_box(&mut fences_v, &mut fences_i, Vec3::new(x, y + height * 0.5, z), Vec3::new(thickness * 0.5, height * 0.5, thickness * 0.5), glam::Quat::IDENTITY, [0.34, 0.31, 0.27, 1.0]);
+                    }
+                }
+            }
+        }
+    }
+    let mut props_mesh = MeshData::new("urban_lidar_props", props_v, props_i);
+    props_mesh.material_name = "mat_urban_city_vertex".into();
+    let mut fences_mesh = MeshData::new("urban_lidar_fences", fences_v, fences_i);
+    fences_mesh.material_name = "mat_urban_city_vertex".into();
+
     // 4. Single-Source-of-Truth Validated 3D Balconies, Railings & Cornices (ZERO floating objects!)
     let t_arch = std::time::Instant::now();
     crate::building_arch::detect_shared_walls(&mut arch_buildings);
@@ -513,6 +583,8 @@ pub fn import_urban_lidar_tiles_at(
         buildings_by_mat,
         roofs_mesh,
         roads_mesh,
+        props_mesh,
+        fences_mesh,
         arch_components_mesh,
         arch_audit,
         road_segments_2d,
@@ -690,6 +762,72 @@ pub fn build_explorer_guitar_mesh() -> MeshData {
     m.material_name = "mat_guitar_explorer".into();
     m.recalculate_normals();
     m
+}
+
+fn object_xy(value: &Value) -> Option<(f32, f32)> {
+    let arr = value.as_array()?;
+    let x = arr.first()?.as_f64()? as f32;
+    let z = arr.get(1)?.as_f64()? as f32;
+    (x.is_finite() && z.is_finite()).then_some((x, z))
+}
+
+fn tile_layer_items(layer: &Value) -> Option<&Vec<Value>> {
+    layer.as_array().or_else(|| layer.get("items").and_then(Value::as_array))
+}
+
+fn object_point_xz(value: &Value) -> Option<(f32, f32)> {
+    for key in ["p", "xy", "coordinates", "position"] {
+        if let Some(point) = value.get(key).and_then(object_xy) {
+            return Some(point);
+        }
+        if let Some(point) = value.get(key).and_then(Value::as_array).and_then(|a| a.first()).and_then(object_xy) {
+            return Some(point);
+        }
+    }
+    let x = value.get("x").or_else(|| value.get("e"))?.as_f64()? as f32;
+    let z = value.get("z").or_else(|| value.get("n"))?.as_f64()? as f32;
+    (x.is_finite() && z.is_finite()).then_some((x, z))
+}
+
+fn object_polyline_xz(value: &Value) -> Vec<[f32; 2]> {
+    let points = value.get("p").or_else(|| value.get("points")).or_else(|| value.get("coordinates"));
+    let Some(points) = points.and_then(Value::as_array) else { return Vec::new(); };
+    if points.first().is_some_and(Value::is_array) {
+        return points.iter().filter_map(object_xy).map(|(x, z)| [x, z]).collect();
+    }
+    points
+        .chunks_exact(2)
+        .filter_map(|pair| Some([pair[0].as_f64()? as f32, pair[1].as_f64()? as f32]))
+        .filter(|p| p[0].is_finite() && p[1].is_finite())
+        .collect()
+}
+
+fn emit_city_prop(kind: &str, ground: Vec3, source: &Value, verts: &mut Vec<Vertex>, indices: &mut Vec<u32>) {
+    let size = source.get("size").and_then(Value::as_f64).unwrap_or(1.0).clamp(0.25, 4.0) as f32;
+    let id = glam::Quat::IDENTITY;
+    if kind.contains("tree") || kind.contains("albero") || kind.contains("veget") {
+        let trunk_h = 1.8 * size;
+        push_colored_box(verts, indices, ground + Vec3::Y * (trunk_h * 0.5), Vec3::new(0.12 * size, trunk_h * 0.5, 0.12 * size), id, [0.35, 0.23, 0.13, 1.0]);
+        for (height, radius, color) in [
+            (trunk_h + 0.35 * size, 0.72 * size, [0.12, 0.36, 0.16, 1.0]),
+            (trunk_h + 0.90 * size, 0.55 * size, [0.16, 0.44, 0.19, 1.0]),
+        ] {
+            push_colored_box(verts, indices, ground + Vec3::Y * height, Vec3::new(radius, 0.42 * size, radius), id, color);
+        }
+    } else if kind.contains("lamp") || kind.contains("light") || kind.contains("lampione") {
+        push_colored_box(verts, indices, ground + Vec3::Y * (2.0 * size), Vec3::new(0.055 * size, 2.0 * size, 0.055 * size), id, [0.18, 0.19, 0.22, 1.0]);
+        push_colored_box(verts, indices, ground + Vec3::Y * (4.05 * size), Vec3::new(0.28 * size, 0.16 * size, 0.28 * size), id, [1.0, 0.78, 0.38, 1.0]);
+    } else if kind.contains("bench") || kind.contains("panchina") {
+        push_colored_box(verts, indices, ground + Vec3::Y * (0.50 * size), Vec3::new(0.70 * size, 0.07 * size, 0.24 * size), id, [0.48, 0.33, 0.20, 1.0]);
+        for x in [-0.55_f32, 0.55] {
+            push_colored_box(verts, indices, ground + Vec3::new(x * size, 0.24 * size, 0.0), Vec3::new(0.06 * size, 0.24 * size, 0.20 * size), id, [0.17, 0.18, 0.20, 1.0]);
+        }
+    } else if kind.contains("sign") || kind.contains("cartello") {
+        push_colored_box(verts, indices, ground + Vec3::Y * (1.15 * size), Vec3::new(0.035 * size, 1.15 * size, 0.035 * size), id, [0.44, 0.46, 0.50, 1.0]);
+        push_colored_box(verts, indices, ground + Vec3::Y * (2.10 * size), Vec3::new(0.32 * size, 0.28 * size, 0.04 * size), id, [0.12, 0.38, 0.78, 1.0]);
+    } else {
+        push_colored_box(verts, indices, ground + Vec3::Y * (0.35 * size), Vec3::new(0.28 * size, 0.35 * size, 0.28 * size), id, [0.48, 0.42, 0.32, 1.0]);
+    }
 }
 
 fn push_colored_box(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half: Vec3, rot: glam::Quat, col: [f32; 4]) {
@@ -1270,5 +1408,41 @@ mod tests {
             (v.position[0] + 0.36).abs() < 0.30 && v.position[1] > 0.34 && v.position[1] < 0.52 && v.position[2].abs() < 0.35
         });
         assert!(has_driver_seat, "city car interior should include sculpted driver seat");
+    }
+
+    #[test]
+    fn tile_props_and_fences_generate_positioned_geometry() {
+        let tile = serde_json::json!({
+            "near": { "x0": -50.0, "z0": -50.0, "s": 10.0, "nx": 11, "nz": 11, "h": vec![46.5; 121] },
+            "props": { "items": [{ "kind": "tree", "p": [12.0, 6.0] }] },
+            "fences": { "items": [{ "p": [20.0, 0.0, 24.0, 0.0], "height": 1.2 }] },
+            "buildings": [],
+            "roads": []
+        })
+        .to_string();
+        let array_layer_tile = serde_json::json!({
+            "near": { "x0": -50.0, "z0": -50.0, "s": 10.0, "nx": 11, "nz": 11, "h": vec![46.5; 121] },
+            "props": [{ "kind": "bench", "p": [16.0, 8.0] }],
+            "fences": [{ "p": [30.0, 0.0, 33.0, 0.0] }],
+            "buildings": [],
+            "roads": []
+        }).to_string();
+        let district = import_urban_lidar_tiles(&[tile, array_layer_tile], [0.0, 0.0], 100.0, 16).unwrap();
+        assert_eq!(district.props_mesh.name, "urban_lidar_props");
+        assert_eq!(district.fences_mesh.name, "urban_lidar_fences");
+        assert!(district.props_mesh.triangle_count() > 0);
+        assert!(district.fences_mesh.triangle_count() > 0);
+
+        let (prop_min_x, prop_max_x) = district.props_mesh.vertices.iter().fold(
+            (f32::INFINITY, f32::NEG_INFINITY),
+            |(lo, hi), v| (lo.min(v.position[0]), hi.max(v.position[0])),
+        );
+        assert!(prop_min_x < 12.0 && prop_max_x > 16.5, "props from object.items and array layers should appear at x=12 and x=16, got [{prop_min_x}, {prop_max_x}]");
+        let (fence_min_x, fence_max_x) = district.fences_mesh.vertices.iter().fold(
+            (f32::INFINITY, f32::NEG_INFINITY),
+            |(lo, hi), v| (lo.min(v.position[0]), hi.max(v.position[0])),
+        );
+        assert!(fence_min_x <= 20.0 && fence_max_x >= 33.0, "fences from object.items and array layers should span [20, 24] and [30, 33], got [{fence_min_x}, {fence_max_x}]");
+        assert!(district.fences_mesh.vertices.iter().any(|v| v.position[1] > 1.0), "fence rails/posts should rise above ground");
     }
 }

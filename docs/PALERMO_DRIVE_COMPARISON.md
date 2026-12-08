@@ -26,7 +26,8 @@ contains 1,000 Palermo JSON tiles in
 configured 3.5 km source radius and 650 m runtime window. Its tile-coordinate
 bounds have 640 missing cells; a local scan parsed all files and counted
 81,486 buildings and 24,257 roads. The runtime selects up to 16 tiles,
-rebuilds synchronously, and consumes buildings and roads. RedDragonEngine does
+rebuilds synchronously, and consumes buildings, roads, props and fences.
+RedDragonEngine does
 ship significant Palermo data; remaining differences include coverage
 validation, end-to-end bake/stream behavior, and use of all tile layers. File
 presence alone does not prove that the requested neighborhoods are complete.
@@ -35,7 +36,7 @@ presence alone does not prove that the requested neighborhoods are complete.
 
 | Area | Palermo Drive evidence | RedDragonEngine evidence | Comparison |
 |---|---|---|---|
-| **Source data and bake** | `tools/tiles.py` combines OSM, Comune and Regione surveys, LiDAR/DEM, transit, green areas and other open data into the committed `world/` tree. `docs/HOW-THE-CITY-IS-MADE.md` documents source precedence, coverage and bake steps. The checkout has 1,122 `world/tiles/*.json` files. | `projects/MetallariVsTruzzi/Content/Data/palermo_tiles/` contains 1,000 JSON tiles (~129.7 MB); configs identify a 3.5 km source radius and 650 m runtime radius. `gis_fusion.rs` parses supplied OSM/Overpass JSON, GTFS stops CSV and municipal volumetric JSON. `geo_lidar.rs` accepts GeoJSON and ASCII XYZ text. `urban_tile_importer.rs` imports supplied JSON tiles. | Both checkouts ship Palermo tile data. The reference documents a bake/stream pipeline; the engine's active path selects at most 16 tiles, synchronously rebuilds, and only consumes building/road payloads. Validate the engine tile grid's 640 gaps and intended city boundary. |
+| **Source data and bake** | `tools/tiles.py` combines OSM, Comune and Regione surveys, LiDAR/DEM, transit, green areas and other open data into the committed `world/` tree. `docs/HOW-THE-CITY-IS-MADE.md` documents source precedence, coverage and bake steps. The checkout has 1,122 `world/tiles/*.json` files. | `projects/MetallariVsTruzzi/Content/Data/palermo_tiles/` contains 1,000 JSON tiles (~129.7 MB); configs identify a 3.5 km source radius and 650 m runtime radius. `gis_fusion.rs` parses supplied OSM/Overpass JSON, GTFS stops CSV and municipal volumetric JSON. `geo_lidar.rs` accepts GeoJSON and ASCII XYZ text. `urban_tile_importer.rs` imports supplied JSON tiles. | Both checkouts ship Palermo tile data. The reference documents a bake/stream pipeline; the engine selects at most 16 tiles and synchronously rebuilds, consuming buildings, roads, props and fences. Validate the engine tile grid's 640 gaps, unused layers and intended city boundary. |
 | **Coordinate systems and map** | A fixed Quattro Canti local origin, documented WGS84 scale, 500 m tile grid and Palermo/Mondello coverage are defined by the bake. | `geospatial_lidar.rs` provides WGS84↔ECEF/local and UTM conversions; `gis_fusion.rs` supports metric origin and UTM conversions; `cartography.rs` has unified roads/buildings/areas/POIs/address and reverse geocoding. `GeoOrigin::palermo()` is also present in `geo_lidar.rs`. | The engine has more general coordinate APIs; the reference provides a single calibrated, populated Palermo grid and map dataset. |
 | **LiDAR and elevation** | `tools/lidar.py`, `tools/lidar_raster.py`, `tools/lidar_hills.py`, `tools/dem.py` and `tools/tiles.py` process the cited national/regional LiDAR, TINITALY and Terrarium elevation inputs. The tile bake stores a 10 m near-terrain grid and a 100 m far grid, with documented source coverage, smoothing and stitching. | `geo_lidar.rs::import_lidar_xyz_to_terrain` averages ASCII XYZ samples into a height grid. `urban_tile_importer.rs` samples a supplied JSON height grid bilinearly. `geospatial_lidar.rs` contains LAS-style classification types and chunked point storage, but there is no LAS/LAZ file decoder or source-data fetch pipeline in `engine_world`'s dependencies/API. | Engine structures support point classes and terrain conversion, but native LAS/LAZ ingestion, real source rasters and a processed Palermo terrain set are not evidenced here. |
 | **Buildings and roads** | OSM footprints/relations, holes and road data are merged with surveyed building volumes/heights; the bake stores measured/estimated heights and provenance-like source IDs. Runtime creates district-aware facades, roofs and landmarks. Roads/surfaces are clipped and shaped in offline tools. | `projects/MetallariVsTruzzi/Content/Data/palermo_tiles/` supplies baked district tile geometry; `urban_tile_importer.rs` builds terrain, road ribbons and architecture from JSON tiles; `gis_fusion.rs` fuses OSM and surveyed buildings/roads; `building_arch.rs` validates/generated architectural components. | Both have populated Palermo buildings and roads. The engine's tile importer currently consumes only a subset of each tile schema; visual coverage/source fidelity still needs validation. |
@@ -73,7 +74,8 @@ The engine project ships Palermo tiles but its upstream source-to-bake workflow 
 3. `urban_tile_importer.rs` turns supplied JSON tile(s) into district meshes and
    `CityStreamingManager` selects nearby files. The project includes 1,000
    committed Palermo JSON tiles; the runtime configuration limits the active
-   window and importer currently ignores some tile layers such as props/fences.
+   window and importer now renders point props/fences but still ignores some
+   layers such as areas/labels/transit.
 4. `cartography.rs` builds a unified 2D map/reverse-geocoding model, while
    `traffic_signage.rs` handles rule-level signs/markings and routing.
 
