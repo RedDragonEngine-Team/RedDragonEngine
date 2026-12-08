@@ -65,6 +65,7 @@ impl EditorApp {
                         ..Default::default()
                     },
                 );
+                self.physics.bind_body_to_entity_pose(eid, ground_pos, Quat::IDENTITY);
                 self.vehicle_editor.status_line = format!(
                     "Spawned '{}' in 3D Viewport at ({:.1}, {:.1}, {:.1})",
                     mesh_key, ground_pos.x, ground_pos.y, ground_pos.z
