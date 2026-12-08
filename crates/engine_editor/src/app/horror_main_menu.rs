@@ -305,30 +305,66 @@ fn paint_evocative_horror_backdrop(p: &egui::Painter, rect: Rect, t: f32, is_loa
         p.rect_filled(r, Rounding::ZERO, col);
     }
 
-    // Slow pulsing crimson moon / gothic window glow on the right side
+    // Slow pulsing crimson moon + Gothic pointed-arch cathedral windows on the right side
     if !is_loading {
-        let pulse = 0.85 + 0.15 * (t * 0.9).sin();
-        let moon_c = Pos2::new(rect.right() - rect.width() * 0.24, rect.top() + rect.height() * 0.38);
+        let pulse = 0.86 + 0.14 * (t * 0.85).sin();
+        let moon_c = Pos2::new(rect.right() - rect.width() * 0.25, rect.top() + rect.height() * 0.34);
         let max_r = rect.height() * 0.44;
-        for (mul, alpha) in [(1.0_f32, 18u8), (0.68, 28), (0.42, 42), (0.20, 62)] {
+        for (mul, alpha) in [(1.0_f32, 16u8), (0.68, 26), (0.42, 40), (0.20, 62)] {
             p.circle_filled(
                 moon_c,
                 max_r * mul * pulse,
-                Color32::from_rgba_unmultiplied(156, 22, 28, alpha),
+                Color32::from_rgba_unmultiplied(154, 24, 30, alpha),
             );
         }
 
-        // Distant gothic mansion corridor silhouette arches on the right
-        let arch_col = Color32::from_rgba_unmultiplied(10, 9, 12, 205);
-        for k in 0..4 {
-            let px = rect.right() - rect.width() * (0.06 + k as f32 * 0.115);
-            let pw = rect.width() * 0.032;
-            p.rect_filled(
-                Rect::from_min_max(Pos2::new(px - pw * 0.5, rect.top()), Pos2::new(px + pw * 0.5, rect.bottom())),
-                Rounding::ZERO,
-                arch_col,
-            );
+        // Diagonal pale moonlight shafts streaming from the gothic windows
+        for shaft in 0..2 {
+            let sx = rect.right() - rect.width() * (0.16 + shaft as f32 * 0.16);
+            let shaft_poly = vec![
+                Pos2::new(sx - 28.0, rect.top() + rect.height() * 0.14),
+                Pos2::new(sx + 34.0, rect.top() + rect.height() * 0.14),
+                Pos2::new(sx - 135.0, rect.bottom()),
+                Pos2::new(sx - 215.0, rect.bottom()),
+            ];
+            p.add(egui::Shape::convex_polygon(
+                shaft_poly,
+                Color32::from_rgba_unmultiplied(158, 174, 206, 9),
+                Stroke::NONE,
+            ));
         }
+
+        // Gothic pointed-arch window tracery & stone pillars on the right
+        let stone_col = Color32::from_rgba_unmultiplied(9, 8, 11, 220);
+        let mullion_col = Color32::from_rgba_unmultiplied(54, 42, 34, 150);
+        for k in 0..3 {
+            let wx = rect.right() - rect.width() * (0.12 + k as f32 * 0.14);
+            let ww = rect.width() * 0.085;
+            let wy0 = rect.top() + rect.height() * 0.16;
+            let wy1 = rect.bottom() - rect.height() * 0.12;
+            // Stone pillar between windows
+            p.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(wx - ww * 0.72, rect.top()),
+                    Pos2::new(wx - ww * 0.44, rect.bottom()),
+                ),
+                Rounding::ZERO,
+                stone_col,
+            );
+            // Gothic pointed arch outline + vertical/horizontal mullions
+            let arch_top = Pos2::new(wx, wy0 - ww * 0.55);
+            p.line_segment([Pos2::new(wx - ww * 0.42, wy0), arch_top], Stroke::new(1.5_f32, mullion_col));
+            p.line_segment([Pos2::new(wx + ww * 0.42, wy0), arch_top], Stroke::new(1.5_f32, mullion_col));
+            p.line_segment([Pos2::new(wx, wy0 - ww * 0.48), Pos2::new(wx, wy1)], Stroke::new(1.1_f32, mullion_col));
+            p.line_segment([Pos2::new(wx - ww * 0.42, (wy0 + wy1) * 0.5), Pos2::new(wx + ww * 0.42, (wy0 + wy1) * 0.5)], Stroke::new(1.1_f32, mullion_col));
+            p.circle_stroke(Pos2::new(wx, wy0 - ww * 0.16), ww * 0.14, Stroke::new(1.1_f32, mullion_col));
+        }
+
+        // Warm flickering antique candle glow in lower-right corner
+        let flicker = 0.88 + 0.12 * (t * 6.7).sin() * (t * 11.3).cos();
+        let candle_c = Pos2::new(rect.right() - 78.0, rect.bottom() - 88.0);
+        p.circle_filled(candle_c, 96.0 * flicker, Color32::from_rgba_unmultiplied(212, 118, 42, 18));
+        p.circle_filled(candle_c, 34.0 * flicker, Color32::from_rgba_unmultiplied(245, 164, 68, 28));
     }
 
     // Layered slowly drifting fog ribbons
@@ -377,7 +413,34 @@ fn paint_evocative_horror_backdrop(p: &egui::Painter, rect: Rect, t: f32, is_loa
         Rounding::ZERO,
         Color32::from_rgba_unmultiplied(0, 0, 0, 145),
     );
-    p.rect_stroke(rect.shrink(1.0), Rounding::ZERO, Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(92, 24, 28, 120)));
+    // Ornate Gothic Bronze & Crimson Viewport Border Frame with 4 Filigree Corners
+    let frame_r = rect.shrink(10.0);
+    let bronze = Color32::from_rgba_unmultiplied(154, 124, 78, 165);
+    let crimson_line = Color32::from_rgba_unmultiplied(142, 34, 40, 130);
+    p.rect_stroke(frame_r, Rounding::ZERO, Stroke::new(1.3_f32, bronze));
+    p.rect_stroke(frame_r.shrink(4.0), Rounding::ZERO, Stroke::new(0.8_f32, crimson_line));
+    for (pt, dx, dy) in [
+        (frame_r.left_top(), Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)),
+        (frame_r.right_top(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, 1.0)),
+        (frame_r.left_bottom(), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0)),
+        (frame_r.right_bottom(), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)),
+    ] {
+        let p0 = pt + (dx + dy) * 2.0;
+        p.line_segment([p0, p0 + dx * 26.0], Stroke::new(2.0_f32, bronze));
+        p.line_segment([p0, p0 + dy * 26.0], Stroke::new(2.0_f32, bronze));
+        let dc = pt + (dx + dy) * 6.0;
+        let d = 3.2_f32;
+        p.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(dc.x, dc.y - d),
+                Pos2::new(dc.x + d, dc.y),
+                Pos2::new(dc.x, dc.y + d),
+                Pos2::new(dc.x - d, dc.y),
+            ],
+            Color32::from_rgb(176, 142, 90),
+            Stroke::NONE,
+        ));
+    }
 }
 
 fn draw_title_screen(
@@ -435,19 +498,34 @@ fn draw_title_screen(
         Color32::from_rgb(236, 228, 222),
     );
 
-    // Crimson & silver divider rule
+    // Antique bronze & crimson gothic divider rule with central diamond crest
     let rule_y = title_y + 52.0;
-    let rule_w = (rect.width() * 0.34).clamp(240.0, 420.0);
+    let rule_w = (rect.width() * 0.35).clamp(250.0, 440.0);
     p.line_segment(
         [Pos2::new(left_x, rule_y), Pos2::new(left_x + rule_w, rule_y)],
-        Stroke::new(1.6_f32, Color32::from_rgb(174, 34, 40)),
+        Stroke::new(1.5_f32, Color32::from_rgb(154, 122, 76)),
     );
+    p.line_segment(
+        [Pos2::new(left_x, rule_y + 3.0), Pos2::new(left_x + rule_w * 0.72, rule_y + 3.0)],
+        Stroke::new(0.9_f32, Color32::from_rgb(148, 34, 40)),
+    );
+    let crest_c = Pos2::new(left_x + rule_w * 0.5, rule_y);
+    p.add(egui::Shape::convex_polygon(
+        vec![
+            Pos2::new(crest_c.x, crest_c.y - 4.5),
+            Pos2::new(crest_c.x + 5.5, crest_c.y),
+            Pos2::new(crest_c.x, crest_c.y + 4.5),
+            Pos2::new(crest_c.x - 5.5, crest_c.y),
+        ],
+        Color32::from_rgb(188, 152, 96),
+        Stroke::NONE,
+    ));
     p.text(
-        Pos2::new(left_x, rule_y + 9.0),
+        Pos2::new(left_x, rule_y + 11.0),
         Align2::LEFT_TOP,
         "S U R V I V A L   H O R R O R   E X P E R I E N C E",
         FontId::proportional(11.0),
-        Color32::from_rgb(176, 152, 148),
+        Color32::from_rgb(190, 168, 138),
     );
 
     // Classic Resident Evil vertical menu entries
@@ -480,28 +558,33 @@ fn draw_title_screen(
         let is_sel = state.selected_idx == idx;
 
         if is_sel {
-            // Glowing crimson left bar + dark translucent highlight plate
-            p.rect_filled(r, Rounding::same(3.0), Color32::from_rgba_unmultiplied(120, 18, 24, 92));
-            p.rect_stroke(r, Rounding::same(3.0), Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(212, 54, 60, 195)));
+            // Gothic velvet & tarnished bronze embossed highlight plaque
+            p.rect_filled(r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(64, 14, 18, 165));
+            p.rect_stroke(r, Rounding::same(2.0), Stroke::new(1.4_f32, Color32::from_rgb(174, 140, 88)));
+            p.rect_stroke(r.shrink(2.5), Rounding::same(1.5), Stroke::new(0.8_f32, Color32::from_rgba_unmultiplied(198, 48, 54, 160)));
             p.rect_filled(
                 Rect::from_min_max(r.min, Pos2::new(r.left() + 4.0, r.bottom())),
-                Rounding::same(2.0),
-                Color32::from_rgb(228, 48, 56),
+                Rounding::same(1.0),
+                Color32::from_rgb(206, 44, 52),
             );
         } else {
-            p.rect_filled(r, Rounding::same(3.0), Color32::from_rgba_unmultiplied(16, 14, 18, 125));
-            p.rect_stroke(r, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(64, 56, 62, 110)));
+            p.rect_filled(r, Rounding::same(2.0), Color32::from_rgba_unmultiplied(14, 11, 14, 155));
+            p.rect_stroke(r, Rounding::same(2.0), Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(92, 74, 52, 130)));
         }
 
-        let text_x = r.left() + if is_sel { 22.0 } else { 14.0 };
+        let text_x = r.left() + if is_sel { 24.0 } else { 14.0 };
         if is_sel {
-            p.text(
-                Pos2::new(r.left() + 10.0, r.center().y - 5.0),
-                Align2::LEFT_CENTER,
-                "▸",
-                FontId::proportional(14.0),
-                Color32::from_rgb(235, 62, 68),
-            );
+            let dc = Pos2::new(r.left() + 13.0, r.center().y - 5.0);
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(dc.x, dc.y - 4.0),
+                    Pos2::new(dc.x + 4.5, dc.y),
+                    Pos2::new(dc.x, dc.y + 4.0),
+                    Pos2::new(dc.x - 4.5, dc.y),
+                ],
+                Color32::from_rgb(212, 174, 108),
+                Stroke::NONE,
+            ));
         }
         p.text(
             Pos2::new(text_x, r.top() + 15.0),
@@ -576,9 +659,9 @@ fn draw_typewriter_slots_screen(
 
     let mut child_ui = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
     egui::Frame::none()
-        .fill(Color32::from_rgba_unmultiplied(14, 13, 16, 242))
-        .stroke(Stroke::new(1.5_f32, Color32::from_rgb(136, 36, 42)))
-        .rounding(Rounding::same(5.0))
+        .fill(Color32::from_rgba_unmultiplied(13, 10, 13, 246))
+        .stroke(Stroke::new(1.8_f32, Color32::from_rgb(148, 118, 76)))
+        .rounding(Rounding::same(3.0))
         .inner_margin(egui::Margin::same(16.0))
         .show(&mut child_ui, |ui| {
             ui.set_min_size(Vec2::new(panel_w - 32.0, panel_h - 32.0));
@@ -790,9 +873,9 @@ fn draw_options_screen(
 
     let mut child_ui = ui.new_child(egui::UiBuilder::new().max_rect(panel_rect));
     egui::Frame::none()
-        .fill(Color32::from_rgba_unmultiplied(14, 13, 17, 244))
-        .stroke(Stroke::new(1.5_f32, Color32::from_rgb(136, 36, 42)))
-        .rounding(Rounding::same(5.0))
+        .fill(Color32::from_rgba_unmultiplied(13, 10, 13, 246))
+        .stroke(Stroke::new(1.8_f32, Color32::from_rgb(148, 118, 76)))
+        .rounding(Rounding::same(3.0))
         .inner_margin(egui::Margin::same(18.0))
         .show(&mut child_ui, |ui| {
             ui.set_min_size(Vec2::new(panel_w - 36.0, panel_h - 36.0));
