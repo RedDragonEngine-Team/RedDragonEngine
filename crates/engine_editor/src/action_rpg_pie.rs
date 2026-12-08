@@ -523,7 +523,16 @@ impl ActionRpgPieState {
             VehicleKind::CompactCar | VehicleKind::Sedan => Some(Prefab::build_reference_automobile()),
             VehicleKind::ThreeWheeler | VehicleKind::Van | VehicleKind::Tram | VehicleKind::Boat => None,
         };
-        self.active_vehicle_cameras = prefab.map(|prefab| prefab.cameras).unwrap_or_default();
+        self.set_active_vehicle_cameras(prefab.map(|prefab| prefab.cameras).unwrap_or_default());
+    }
+
+    /// Installs authored camera sockets from a runtime vehicle prefab and
+    /// chooses a usable chase view, adding a fallback only if one is missing.
+    pub fn set_active_vehicle_cameras(
+        &mut self,
+        cameras: Vec<engine_gameplay::vehicle_hierarchy::VehicleCameraSocket>,
+    ) {
+        self.active_vehicle_cameras = cameras;
         let chase_index = self.active_vehicle_cameras.iter().position(|camera| {
             !camera.interior_view && camera.id.to_ascii_lowercase().contains("chase")
         });

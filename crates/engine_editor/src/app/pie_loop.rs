@@ -28,6 +28,21 @@ fn preferred_articulated_vehicle_part(
         .map(|part| part.id.as_str())
 }
 
+fn vehicle_runtime_profile(
+    prefab: &engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab,
+) -> (
+    engine_gameplay::vehicle::VehicleSpec,
+    engine_gameplay::vehicle::VehicleAsset,
+    Vec<engine_gameplay::vehicle_hierarchy::VehicleCameraSocket>,
+) {
+    let mut spec = prefab.base.spec.clone();
+    spec.mass_kg = prefab.base.mass_kg;
+    if let Some((min, max)) = crate::vehicle_editor::vehicle_local_bounds(prefab) {
+        spec.collision_half_extents_m = ((max - min) * 0.5).to_array();
+    }
+    (spec, prefab.base.clone(), prefab.cameras.clone())
+}
+
 fn step_vehicle_prefab_entities(world: &mut engine_core::world::World, dt: f32) {
     let vehicle_ids = world.entities.values()
         .filter(|entity| entity.components.contains_key("VehiclePrefabState"))
@@ -1002,7 +1017,11 @@ impl EditorApp {
                                             5, 2.4,
                                         );
                                     } else {
-                                        let vkind = if vname_low.contains("bus") {
+                                        let runtime_prefab = self.ctx.world.read().get(target_eid)
+                                            .and_then(|entity| entity.components.get("VehiclePrefabState").cloned())
+                                            .and_then(|value| serde_json::from_value::<engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab>(value).ok());
+                                        let vkind = runtime_prefab.as_ref().map(|prefab| prefab.base.spec.kind)
+                                            .unwrap_or_else(|| if vname_low.contains("bus") {
                                             engine_gameplay::vehicle::VehicleKind::UrbanBus
                                         } else if vname_low.contains("scooter") {
                                             engine_gameplay::vehicle::VehicleKind::ElectricScooter
@@ -1012,13 +1031,19 @@ impl EditorApp {
                                             engine_gameplay::vehicle::VehicleKind::Motorcycle
                                         } else {
                                             engine_gameplay::vehicle::VehicleKind::Sedan
-                                        };
-                                        self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
-                                        self.action_rpg.active_vehicle_asset = engine_gameplay::vehicle::VehicleAsset::from_preset(
-                                            format!("pie_{vname_low}"),
-                                            vkind,
-                                        );
-                                        self.action_rpg.set_active_vehicle_camera_preset(vkind);
+                                        });
+                                        if let Some(prefab) = runtime_prefab.as_ref() {
+                                            let (spec, asset, cameras) = vehicle_runtime_profile(prefab);
+                                            self.action_rpg.active_vehicle_spec = spec;
+                                            self.action_rpg.active_vehicle_asset = asset;
+                                            self.action_rpg.set_active_vehicle_cameras(cameras);
+                                        } else {
+                                            self.action_rpg.active_vehicle_spec = engine_gameplay::vehicle::VehicleSpec::preset(vkind);
+                                            self.action_rpg.active_vehicle_asset = engine_gameplay::vehicle::VehicleAsset::from_preset(
+                                                format!("pie_{vname_low}"), vkind,
+                                            );
+                                            self.action_rpg.set_active_vehicle_camera_preset(vkind);
+                                        }
                                         self.action_rpg.active_vehicle_state = engine_gameplay::vehicle::VehicleState {
                                             position: vpos.to_array(),
                                             yaw: vyaw,
@@ -2487,5 +2512,26 @@ mod runtime_vehicle_articulation_tests {
         assert_eq!(preferred_articulated_vehicle_part(&bus), Some("door_front_double"));
         assert_eq!(preferred_articulated_vehicle_part(&motorcycle), Some("kickstand_side"));
         assert_eq!(preferred_articulated_vehicle_part(&scooter), Some("folding_stem_hinge"));
+    }
+
+    #[test]
+    fn driving_profile_uses_vehicle_prefab_spec_seat_wheels_and_cameras() {
+        use engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab as Prefab;
+        let prefabs = [
+            Prefab::build_reference_automobile(),
+            Prefab::build_reference_urban_bus(),
+            Prefab::build_reference_motorcycle(),
+            Prefab::build_reference_electric_scooter(),
+        ];
+        for prefab in prefabs {
+            let (spec, asset, cameras) = vehicle_runtime_profile(&prefab);
+            assert_eq!(spec.kind, prefab.base.spec.kind);
+            assert_eq!(spec.mass_kg, prefab.base.mass_kg);
+            assert_eq!(asset.driver_seat().unwrap().local_pos, prefab.base.driver_seat().unwrap().local_pos);
+            assert_eq!(asset.wheels.len(), prefab.base.wheels.len());
+            assert_eq!(cameras.len(), prefab.cameras.len());
+            let half = glam::Vec3::from_array(spec.collision_half_extents_m);
+            assert!(half.is_finite() && half.min_element() > 0.0);
+        }
     }
 }
