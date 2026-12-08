@@ -210,6 +210,8 @@ pub(super) fn draw_recursive_folder_tree_node(
     if children.is_empty() {
         let resp = ui
             .horizontal(|ui| {
+                // Reserve exact triangle slot width so leaf folders align cleanly with expandable folders!
+                ui.add_space(16.0);
                 ui.colored_label(col, "■");
                 ui.selectable_label(is_sel, leaf)
             })
@@ -221,10 +223,11 @@ pub(super) fn draw_recursive_folder_tree_node(
             draw_folder_context_menu_items(ui, folder_rel, favs, out_action);
         });
     } else {
+        let default_open = selected_folder.starts_with(&format!("{}/", folder_rel));
         let header_state = egui::collapsing_header::CollapsingState::load_with_default_open(
             ui.ctx(),
             ui.make_persistent_id(format!("cb_tree_node_{}", folder_rel)),
-            selected_folder.starts_with(folder_rel),
+            default_open,
         );
         header_state
             .show_header(ui, |ui| {
@@ -242,17 +245,19 @@ pub(super) fn draw_recursive_folder_tree_node(
                 });
             })
             .body(|ui| {
-                for child in children {
-                    draw_recursive_folder_tree_node(
-                        ui,
-                        project,
-                        &child,
-                        selected_folder,
-                        folder_colors,
-                        favs,
-                        out_action,
-                    );
-                }
+                ui.indent(format!("cb_tree_indent_{}", folder_rel), |ui| {
+                    for child in children {
+                        draw_recursive_folder_tree_node(
+                            ui,
+                            project,
+                            &child,
+                            selected_folder,
+                            folder_colors,
+                            favs,
+                            out_action,
+                        );
+                    }
+                });
             });
     }
 }
