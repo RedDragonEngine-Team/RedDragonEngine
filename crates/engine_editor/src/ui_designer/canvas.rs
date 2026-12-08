@@ -281,15 +281,21 @@ fn paint_ui_draw_cmd(
         painter.rect_filled(shadow_r, rad, Color32::from_rgba_unmultiplied(0, 0, 0, (115.0 * cmd.opacity) as u8));
     }
 
-    // WYSIWYG Resident Evil Remake Widget Blueprint skin inside the UMG Designer Canvas!
+    // WYSIWYG Resident Evil Remake Inventory & RE0 Main Menu Widget Blueprint skins inside the UMG Designer Canvas!
     if !interactive
-        && crate::app::remake_inventory_ui::try_draw_remake_designer_widget(
+        && (crate::app::remake_inventory_ui::try_draw_remake_designer_widget(
             painter,
             cmd,
             r,
             scale,
             ui.input(|i| i.time) as f32,
-        )
+        ) || crate::app::horror_main_menu::try_draw_horror_main_menu_designer_widget(
+            painter,
+            cmd,
+            r,
+            scale,
+            ui.input(|i| i.time) as f32,
+        ))
     {
         return None;
     }

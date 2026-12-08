@@ -879,6 +879,7 @@ impl EditorApp {
                             ui_ctx,
                             vp_rect,
                             &mut self.horror_main_menu,
+                            self.ui_widgets.get("WBP_MainMenu"),
                             &pname,
                             &start_map,
                             ink_ribbons,

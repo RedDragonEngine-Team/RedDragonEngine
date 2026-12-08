@@ -838,14 +838,26 @@ impl EditorApp {
                 self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
                 crate::templates::hotel_room::register_hotel_room_assets(&self.ctx);
                 self.load_horror_saves_and_options();
-                if !self.ui_widgets.contains_key("WBP_MainMenu") {
+                let needs_re0_menu_upgrade = self
+                    .ui_widgets
+                    .get("WBP_MainMenu")
+                    .map(|t| !t.widgets.values().any(|w| w.name == "RE0_OrganicBackdrop"))
+                    .unwrap_or(true);
+                if needs_re0_menu_upgrade {
                     self.ui_widgets.insert(
                         "WBP_MainMenu".into(),
                         crate::app::horror_main_menu::build_horror_main_menu_widget_blueprint(&manifest.name),
                     );
+                }
+                let needs_re0_graph_upgrade = self
+                    .widget_graphs
+                    .get("WBP_MainMenu")
+                    .map(|g| g.functions.is_empty())
+                    .unwrap_or(true);
+                if needs_re0_graph_upgrade {
                     self.widget_graphs.insert(
                         "WBP_MainMenu".into(),
-                        Self::make_default_widget_graph("WBP_MainMenu"),
+                        crate::app::horror_main_menu::make_horror_main_menu_widget_graph(),
                     );
                 }
                 // Auto-provision the dark 3D Hotel Room (`HotelRoom_204`) locally inside `Horror_Game`
