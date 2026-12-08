@@ -239,6 +239,7 @@ impl EditorApp {
         }
         self.active_blueprint_name.clear();
         self.active_level_path = None;
+        self.universal_undo.clear_all();
         self.ui_widgets.clear();
         self.widget_graphs.clear();
         self.active_widget_name.clear();
