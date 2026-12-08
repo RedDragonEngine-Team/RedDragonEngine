@@ -585,33 +585,40 @@ impl EditorApp {
             meshes.insert("mesh_city_car".into(), engine_world::urban_tile_importer::build_city_car_mesh());
             meshes.insert("mesh_city_car_wheel".into(), engine_world::urban_tile_importer::build_city_car_wheel_mesh());
             meshes.insert("mesh_city_scooter".into(), engine_world::urban_tile_importer::build_scooter_mesh());
+            meshes.insert("mesh_city_scooter_wheel".into(), engine_world::urban_tile_importer::build_city_scooter_wheel_mesh());
             meshes.insert("mesh_sicilian_palm".into(), engine_world::urban_tile_importer::build_palm_tree_mesh());
             meshes.insert("mesh_urban_bench".into(), engine_world::urban_tile_importer::build_urban_bench_mesh());
             meshes.insert("mesh_bus_stop".into(), engine_world::gis_fusion::build_bus_stop_mesh());
         }
 
-        // Keep city-car wheels independently transformable for steering and rolling animation.
+        // Keep procedural urban vehicle wheels independently transformable for articulation.
         // The source scene stores only the chassis, so hydrate children without changing project assets.
         {
             let mut world = self.ctx.world.write();
-            let cars = world.entities.values()
-                .filter(|entity| entity.mesh.as_deref() == Some("mesh_city_car"))
-                .map(|entity| (entity.id, entity.name.clone()))
+            let vehicles = world.entities.values()
+                .filter_map(|entity| {
+                    let (wheel_mesh, radius, centers) = match entity.mesh.as_deref()? {
+                        "mesh_city_car" => ("mesh_city_car_wheel", 0.34, &engine_world::urban_tile_importer::CITY_CAR_WHEEL_CENTERS[..]),
+                        "mesh_city_scooter" => ("mesh_city_scooter_wheel", 0.125, &engine_world::urban_tile_importer::CITY_SCOOTER_WHEEL_CENTERS[..]),
+                        _ => return None,
+                    };
+                    Some((entity.id, entity.name.clone(), wheel_mesh, radius, centers))
+                })
                 .collect::<Vec<_>>();
-            for (parent, name) in cars {
+            for (parent, name, wheel_mesh, radius, centers) in vehicles {
                 let existing = world.entities.values().any(|entity| {
                     entity.parent == Some(parent) && entity.tags.contains("VehicleWheel")
                 });
                 if existing { continue; }
-                for (index, center) in engine_world::urban_tile_importer::CITY_CAR_WHEEL_CENTERS.iter().enumerate() {
+                for (index, center) in centers.iter().enumerate() {
                     let mut wheel = engine_core::world::Entity::new(format!("{name}_Wheel_{index}"));
                     wheel.class_name = "StaticMeshActor".into();
                     wheel.persistent = false;
                     wheel.parent = Some(parent);
-                    wheel.mesh = Some("mesh_city_car_wheel".into());
+                    wheel.mesh = Some(wheel_mesh.into());
                     wheel.transform.position = glam::Vec3::from_array(*center);
                     wheel.tags.extend(["VehicleWheel".into(), "NoCollision".into(), "NoSave".into()]);
-                    wheel.components.insert("VehicleWheel".into(), serde_json::json!({"index": index, "radius": 0.34, "phase": 0.0, "base_y": center[1]}));
+                    wheel.components.insert("VehicleWheel".into(), serde_json::json!({"index": index, "radius": radius, "phase": 0.0, "base_y": center[1]}));
                     world.spawn(wheel);
                 }
             }
