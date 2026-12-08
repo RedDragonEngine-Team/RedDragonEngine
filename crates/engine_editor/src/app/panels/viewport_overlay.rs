@@ -755,7 +755,10 @@ impl EditorApp {
                         );
 
                         // Survival Horror Tactical HUD Strip + Victory / Game Over Overlays
-                        if self.horror_weapon_enabled && !self.horror_main_menu.is_open() {
+                        if self.horror_weapon_enabled
+                            && !self.horror_main_menu.is_open()
+                            && !self.horror_intro_cutscene.active
+                        {
                             let has_key = self
                                 .remake_inventory
                                 .has_kind(plugin_survival_horror::RemakeItemKind::MansionKey);
@@ -924,6 +927,20 @@ impl EditorApp {
                             dt,
                         );
                         self.handle_horror_menu_action(menu_action);
+                    }
+
+                    // 7d. OPENING SURVIVAL HORROR WAKE-UP CUTSCENE (Letterbox + "Dove mi trovo?" + Fade to Black)
+                    if self.pie_active && !self.project_browser.open && !self.horror_main_menu.is_open() {
+                        let skipped = crate::app::horror_intro_cutscene::draw_horror_intro_cutscene_overlay(
+                            ui_ctx,
+                            vp_rect,
+                            &mut self.horror_intro_cutscene,
+                        );
+                        if skipped {
+                            self.mannequin_sm.current_state = "Idle".into();
+                            self.mannequin_sm.current_time = 0.0;
+                            self.set_pie_mouse_capture(true);
+                        }
                     }
 
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)

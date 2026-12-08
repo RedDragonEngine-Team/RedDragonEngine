@@ -312,7 +312,32 @@ impl EditorApp {
         let remake_inv_paused = (self.pie_active
             && self.horror_weapon_enabled
             && self.active_widget_name == "WBP_Inventory")
-            || self.horror_main_menu.is_open();
+            || self.horror_main_menu.is_open()
+            || self.horror_intro_cutscene.active;
+
+        // Step Opening Survival Horror Wake-Up Cutscene (`RE_WakeUpFromFloor` + Cinematic Camera + Fade)
+        if self.pie_active && (self.horror_intro_cutscene.active || self.horror_intro_cutscene.post_fade_alpha > 0.0) {
+            let was_active = self.horror_intro_cutscene.active;
+            let finished = self.horror_intro_cutscene.tick(dt);
+            if self.horror_intro_cutscene.active {
+                let (cpos, ctgt, cfov) = self.horror_intro_cutscene.sample_camera();
+                self.camera.position = cpos;
+                self.camera.target = ctgt;
+                self.camera.fov_degrees = cfov;
+                if self.mannequin_clips.contains_key("RE_WakeUpFromFloor") {
+                    self.mannequin_sm
+                        .state_clips
+                        .insert("WakeUpFromFloor".into(), "RE_WakeUpFromFloor".into());
+                    self.mannequin_sm.current_state = "WakeUpFromFloor".into();
+                    self.mannequin_sm.current_time = self.horror_intro_cutscene.elapsed.min(4.58);
+                    self.mannequin_sm.blend_from_state = None;
+                }
+            } else if finished && was_active {
+                self.mannequin_sm.current_state = "Idle".into();
+                self.mannequin_sm.current_time = 0.0;
+                self.set_pie_mouse_capture(true);
+            }
+        }
 
         // Track Survival Horror session playtime + quick shortcuts: [F5] Typewriter Save, [M] Main Menu
         if self.pie_active && self.current_project.template == "SurvivalHorror" && !remake_inv_paused {

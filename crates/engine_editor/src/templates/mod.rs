@@ -3,6 +3,7 @@
 //! declaring its required Content folders, Plugins, World actors, Lights, Blueprints & HUD.
 
 mod first_person;
+pub mod hotel_room;
 mod starter_base;
 pub mod survival_horror;
 mod template_blueprints;

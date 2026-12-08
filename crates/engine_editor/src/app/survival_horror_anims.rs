@@ -835,6 +835,94 @@ pub fn install_survival_horror_remake_clips(
             },
         );
     }
+
+    // 7. `RE_WakeUpFromFloor` (4.60s): Opening Cutscene — Protagonist lies on the dark hotel floor,
+    //    braces hand against the carpet, pushes upright, kneels, rises to standing posture, and
+    //    turns head left-then-right in disorientation ("Dove mi trovo?").
+    {
+        let dur = 4.60_f32;
+        let steps = 46usize;
+        let smoothstep = |e0: f32, e1: f32, x: f32| -> f32 {
+            let t = ((x - e0) / (e1 - e0).max(1e-4)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+        for (bi, b) in skel.bones.iter().enumerate() {
+            let nl = &bone_lowers[bi];
+            let mut keys = Vec::with_capacity(steps + 1);
+            let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
+            for s in 0..=steps {
+                let u = s as f32 / steps as f32;
+                // lying: 1.0 at start (0.0..0.18), transitions down to 0.0 by u=0.72
+                let lying = 1.0 - smoothstep(0.14, 0.56, u);
+                // kneel / crouch mid-phase peak around u=0.52..0.68
+                let kneel = smoothstep(0.24, 0.52, u) * (1.0 - smoothstep(0.60, 0.84, u));
+                // hand-brace push off floor around u=0.22..0.55
+                let brace = smoothstep(0.16, 0.36, u) * (1.0 - smoothstep(0.48, 0.68, u));
+                // groggy head look left -> right after standing (u=0.78..1.0)
+                let look_phase = smoothstep(0.76, 0.98, u);
+                let look_yaw = (look_phase * std::f32::consts::TAU * 0.85).sin() * 0.42 * look_phase;
+
+                let mut pose = base_p;
+                if nl.contains("hips") {
+                    // Lower hips near the floor while lying, then rise through kneel to standing!
+                    let drop_cm = b.local_bind_pose.translation.y.abs().max(0.85);
+                    pose.translation.y -= drop_cm * (0.82 * lying + 0.36 * kneel);
+                    // Lie back on floor (-PI/2 pitch + slight side roll) -> upright
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-1.42 * lying + 0.24 * kneel)
+                        * Quat::from_rotation_z(0.22 * lying + 0.12 * brace))
+                    .normalize();
+                } else if nl.contains("spine") {
+                    let hunch = 0.28 * kneel + 0.14 * brace - 0.10 * lying;
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(hunch)
+                        * Quat::from_rotation_y(-0.18 * brace + look_yaw * 0.22))
+                    .normalize();
+                } else if nl.contains("neck") || nl.contains("head") {
+                    let lift = 0.32 * lying + 0.12 * kneel;
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(lift)
+                        * Quat::from_rotation_y(look_yaw * 0.78))
+                    .normalize();
+                } else if nl.contains("rightarm") && !nl.contains("forearm") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.85 * brace - 0.25 * lying)
+                        * Quat::from_rotation_z(-0.45 * lying - 0.25 * brace))
+                    .normalize();
+                } else if nl.contains("rightforearm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.55 * brace - 0.25 * kneel)).normalize();
+                } else if nl.contains("leftarm") && !nl.contains("forearm") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.45 * brace - 0.30 * lying)
+                        * Quat::from_rotation_z(0.42 * lying + 0.18 * brace))
+                    .normalize();
+                } else if nl.contains("leftforearm") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.40 * kneel - 0.30 * lying)).normalize();
+                } else if nl.contains("rightupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-1.15 * kneel - 0.22 * lying)).normalize();
+                } else if nl.contains("rightleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.35 * kneel + 0.35 * lying)).normalize();
+                } else if nl.contains("leftupleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.78 * kneel - 0.15 * lying)).normalize();
+                } else if nl.contains("leftleg") {
+                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.10 * kneel + 0.25 * lying)).normalize();
+                }
+                keys.push(Keyframe { time: u * dur, transform: pose });
+            }
+            tracks.insert(bi, keys);
+        }
+        clips.insert(
+            "RE_WakeUpFromFloor".into(),
+            AnimationClip {
+                name: "RE_WakeUpFromFloor".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
+    }
 }
 
 /// Applies smooth Resident Evil Remake 3-level Aim Pitch (`aim_pitch_rad` in `-0.45..+0.45`:
