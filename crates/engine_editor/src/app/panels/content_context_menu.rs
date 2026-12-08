@@ -249,10 +249,11 @@ impl EditorApp {
 
             ui.separator();
 
-            // All 20 UE5 Category Submenus (exact order from UE5 screenshot)
+            // All 20 UE5 Category Submenus — dynamic height so all categories fit comfortably on screen!
+            let cats_max_h = (ui.ctx().screen_rect().height() - 360.0).clamp(240.0, 460.0);
             egui::ScrollArea::vertical()
                 .id_salt("ue5_cb_ctx_cats_scroll")
-                .max_height(310.0)
+                .max_height(cats_max_h)
                 .show(ui, |ui| {
                     ui.menu_button("Animation", |ui| {
                         ui.set_min_width(210.0);
@@ -565,6 +566,7 @@ impl EditorApp {
         }
 
         if let Some(action) = chosen {
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("ue5_cb_add_menu_open"), false));
             self.execute_content_menu_action(ui.ctx(), action);
             ui.ctx().data_mut(|d| d.insert_temp(search_id, String::new()));
             ui.close_menu();
