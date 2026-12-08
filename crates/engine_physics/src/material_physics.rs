@@ -72,19 +72,59 @@ impl MaterialMechanics {
                 specific_heat_j_kg_k: if kind == MaterialKind::Ice { 2090.0 } else { 840.0 },
                 corrosion_rate_per_hour: 0.0,
             },
-            MaterialKind::Steel | MaterialKind::Iron | MaterialKind::Aluminum => Self {
+            MaterialKind::Steel
+            | MaterialKind::StructuralSteel
+            | MaterialKind::HighStrengthSteel
+            | MaterialKind::Iron
+            | MaterialKind::Aluminum => Self {
                 kind,
                 fracture_model: FractureModel::Ductile,
-                youngs_modulus_gpa: if kind == MaterialKind::Aluminum { 69.0 } else { 200.0 },
-                yield_strength_mpa: if kind == MaterialKind::Steel { 250.0 } else { 150.0 },
-                ultimate_strength_mpa: if kind == MaterialKind::Steel { 420.0 } else { 260.0 },
+                youngs_modulus_gpa: if kind == MaterialKind::Aluminum { 69.0 } else { 205.0 },
+                yield_strength_mpa: match kind {
+                    MaterialKind::HighStrengthSteel => 690.0,
+                    MaterialKind::StructuralSteel => 355.0,
+                    MaterialKind::Steel => 250.0,
+                    MaterialKind::Iron => 210.0,
+                    _ => 150.0,
+                },
+                ultimate_strength_mpa: match kind {
+                    MaterialKind::HighStrengthSteel => 880.0,
+                    MaterialKind::StructuralSteel => 510.0,
+                    MaterialKind::Steel => 420.0,
+                    MaterialKind::Iron => 340.0,
+                    _ => 260.0,
+                },
                 anisotropy_cross_ratio: 1.0,
                 ignition_temp_c: None,
                 melting_temp_c: Some(if kind == MaterialKind::Aluminum { 660.0 } else { 1450.0 }),
                 specific_heat_j_kg_k: 490.0,
                 corrosion_rate_per_hour: if kind == MaterialKind::Iron { 0.008 } else { 0.002 },
             },
-            MaterialKind::WoodLight | MaterialKind::WoodHard | MaterialKind::Fabric => Self {
+            MaterialKind::LaminatedGlass => Self {
+                kind,
+                fracture_model: FractureModel::Brittle,
+                youngs_modulus_gpa: 68.0,
+                yield_strength_mpa: 95.0,
+                ultimate_strength_mpa: 125.0,
+                anisotropy_cross_ratio: 1.0,
+                ignition_temp_c: None,
+                melting_temp_c: Some(1350.0),
+                specific_heat_j_kg_k: 880.0,
+                corrosion_rate_per_hour: 0.0,
+            },
+            MaterialKind::CarbonFiber | MaterialKind::Fiberglass => Self {
+                kind,
+                fracture_model: FractureModel::Fibrous,
+                youngs_modulus_gpa: if kind == MaterialKind::CarbonFiber { 135.0 } else { 38.0 },
+                yield_strength_mpa: if kind == MaterialKind::CarbonFiber { 600.0 } else { 310.0 },
+                ultimate_strength_mpa: if kind == MaterialKind::CarbonFiber { 780.0 } else { 420.0 },
+                anisotropy_cross_ratio: 0.45,
+                ignition_temp_c: Some(450.0),
+                melting_temp_c: None,
+                specific_heat_j_kg_k: 1100.0,
+                corrosion_rate_per_hour: 0.0,
+            },
+            MaterialKind::WoodLight | MaterialKind::WoodHard | MaterialKind::Fabric | MaterialKind::Leather => Self {
                 kind,
                 fracture_model: FractureModel::Fibrous,
                 youngs_modulus_gpa: 11.0,
@@ -96,7 +136,11 @@ impl MaterialMechanics {
                 specific_heat_j_kg_k: 1700.0,
                 corrosion_rate_per_hour: 0.004,
             },
-            MaterialKind::Rubber | MaterialKind::Plastic => Self {
+            MaterialKind::Rubber
+            | MaterialKind::TireRubber
+            | MaterialKind::Plastic
+            | MaterialKind::Polycarbonate
+            | MaterialKind::FoamPadding => Self {
                 kind,
                 fracture_model: FractureModel::Elastic,
                 youngs_modulus_gpa: 0.1,
@@ -308,6 +352,41 @@ impl LayeredCompositeMaterial {
                 MaterialLayer { name: "ColorPaint".into(), kind: MaterialKind::Plastic, thickness_mm: 0.04, integrity: 1.0 },
                 MaterialLayer { name: "Primer".into(), kind: MaterialKind::Plastic, thickness_mm: 0.03, integrity: 1.0 },
                 MaterialLayer { name: "SheetSteel".into(), kind: MaterialKind::Steel, thickness_mm: 0.90, integrity: 1.0 },
+            ],
+        }
+    }
+
+    pub fn laminated_windshield() -> Self {
+        Self {
+            name: "LaminatedWindshield".into(),
+            layers: vec![
+                MaterialLayer { name: "OuterGlass".into(), kind: MaterialKind::TemperedGlass, thickness_mm: 2.1, integrity: 1.0 },
+                MaterialLayer { name: "PvbInterlayer".into(), kind: MaterialKind::Polycarbonate, thickness_mm: 0.76, integrity: 1.0 },
+                MaterialLayer { name: "InnerGlass".into(), kind: MaterialKind::Glass, thickness_mm: 2.1, integrity: 1.0 },
+            ],
+        }
+    }
+
+    pub fn upholstered_seat() -> Self {
+        Self {
+            name: "UpholsteredSeat".into(),
+            layers: vec![
+                MaterialLayer { name: "LeatherCover".into(), kind: MaterialKind::Leather, thickness_mm: 1.4, integrity: 1.0 },
+                MaterialLayer { name: "ComfortFoam".into(), kind: MaterialKind::FoamPadding, thickness_mm: 45.0, integrity: 1.0 },
+                MaterialLayer { name: "ShellFrame".into(), kind: MaterialKind::Polycarbonate, thickness_mm: 4.0, integrity: 1.0 },
+                MaterialLayer { name: "SteelRail".into(), kind: MaterialKind::StructuralSteel, thickness_mm: 3.0, integrity: 1.0 },
+            ],
+        }
+    }
+
+    pub fn radial_tire_assembly() -> Self {
+        Self {
+            name: "RadialTireAssembly".into(),
+            layers: vec![
+                MaterialLayer { name: "TreadCompound".into(), kind: MaterialKind::TireRubber, thickness_mm: 9.5, integrity: 1.0 },
+                MaterialLayer { name: "ReinforcementBelt".into(), kind: MaterialKind::CarbonFiber, thickness_mm: 2.2, integrity: 1.0 },
+                MaterialLayer { name: "InnerLiner".into(), kind: MaterialKind::Rubber, thickness_mm: 2.0, integrity: 1.0 },
+                MaterialLayer { name: "AlloyRim".into(), kind: MaterialKind::Aluminum, thickness_mm: 6.5, integrity: 1.0 },
             ],
         }
     }

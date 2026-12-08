@@ -1,0 +1,737 @@
+//! Generic Vehicle & Driving Physics System (`engine_gameplay`).
+//!
+//! 100% game-agnostic, deterministic, zero-allocation arcade-sim vehicle physics
+//! supporting 3-wheelers, motorcycles, cars, vans, trams, and boats.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VehicleKind {
+    ThreeWheeler,
+    Motorcycle,
+    ElectricScooter,
+    CompactCar,
+    Sedan,
+    Van,
+    UrbanBus,
+    Tram,
+    Boat,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleSpec {
+    pub kind: VehicleKind,
+    pub max_speed_mps: f32,
+    pub reverse_speed_mps: f32,
+    pub acceleration: f32,
+    pub brake_force: f32,
+    pub steer_rate_rad: f32,
+    pub lean_factor: f32,
+    pub drag: f32,
+    pub wheel_base: f32,
+}
+
+impl VehicleSpec {
+    pub fn preset(kind: VehicleKind) -> Self {
+        match kind {
+            VehicleKind::ThreeWheeler => Self {
+                kind,
+                max_speed_mps: 20.0,
+                reverse_speed_mps: 6.0,
+                acceleration: 9.5,
+                brake_force: 18.0,
+                steer_rate_rad: 2.6,
+                lean_factor: 0.35,
+                drag: 0.45,
+                wheel_base: 1.9,
+            },
+            VehicleKind::Motorcycle => Self {
+                kind,
+                max_speed_mps: 46.0,
+                reverse_speed_mps: 3.0,
+                acceleration: 16.5,
+                brake_force: 24.0,
+                steer_rate_rad: 2.8,
+                lean_factor: 0.68,
+                drag: 0.34,
+                wheel_base: 1.44,
+            },
+            VehicleKind::ElectricScooter => Self {
+                kind,
+                max_speed_mps: 8.33, // ~30 km/h urban electric kick-scooter
+                reverse_speed_mps: 1.5,
+                acceleration: 6.2,
+                brake_force: 14.5, // disc + regenerative hub braking
+                steer_rate_rad: 3.4,
+                lean_factor: 0.42,
+                drag: 0.55,
+                wheel_base: 0.86,
+            },
+            VehicleKind::CompactCar => Self {
+                kind,
+                max_speed_mps: 34.0,
+                reverse_speed_mps: 9.0,
+                acceleration: 12.0,
+                brake_force: 22.0,
+                steer_rate_rad: 2.1,
+                lean_factor: 0.12,
+                drag: 0.38,
+                wheel_base: 2.45,
+            },
+            VehicleKind::Sedan => Self {
+                kind,
+                max_speed_mps: 42.0,
+                reverse_speed_mps: 10.0,
+                acceleration: 13.5,
+                brake_force: 24.0,
+                steer_rate_rad: 1.9,
+                lean_factor: 0.10,
+                drag: 0.32,
+                wheel_base: 2.75,
+            },
+            VehicleKind::Van => Self {
+                kind,
+                max_speed_mps: 28.0,
+                reverse_speed_mps: 8.0,
+                acceleration: 8.5,
+                brake_force: 18.0,
+                steer_rate_rad: 1.6,
+                lean_factor: 0.15,
+                drag: 0.50,
+                wheel_base: 3.1,
+            },
+            VehicleKind::UrbanBus => Self {
+                kind,
+                max_speed_mps: 22.2, // ~80 km/h 12m transit bus
+                reverse_speed_mps: 6.0,
+                acceleration: 4.2,
+                brake_force: 15.5,
+                steer_rate_rad: 1.15,
+                lean_factor: 0.14,
+                drag: 0.62,
+                wheel_base: 5.85,
+            },
+            VehicleKind::Tram => Self {
+                kind,
+                max_speed_mps: 18.0,
+                reverse_speed_mps: 10.0,
+                acceleration: 5.0,
+                brake_force: 14.0,
+                steer_rate_rad: 0.8,
+                lean_factor: 0.0,
+                drag: 0.25,
+                wheel_base: 6.0,
+            },
+            VehicleKind::Boat => Self {
+                kind,
+                max_speed_mps: 24.0,
+                reverse_speed_mps: 6.0,
+                acceleration: 7.5,
+                brake_force: 10.0,
+                steer_rate_rad: 1.4,
+                lean_factor: 0.25,
+                drag: 0.85,
+                wheel_base: 3.5,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct VehicleInput {
+    pub throttle: f32,
+    pub brake: f32,
+    pub steer: f32,
+    pub handbrake: bool,
+    pub horn: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleState {
+    pub position: [f32; 3],
+    pub velocity: [f32; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub roll: f32,
+    pub forward_speed: f32,
+    pub steer_angle: f32,
+    pub grounded: bool,
+    pub in_water: bool,
+    pub horn_active: bool,
+    pub headlights_on: bool,
+    pub occupied: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DrivingProfile {
+    Arcade,
+    SemiRealistic,
+    Simulation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WheelSpec {
+    pub local_pos: [f32; 3],
+    pub radius: f32,
+    pub width: f32,
+    pub driven: bool,
+    pub steerable: bool,
+    pub braked: bool,
+    pub suspension_rest: f32,
+    pub suspension_stiffness: f32,
+    pub suspension_damping: f32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WheelState {
+    pub compression: f32,
+    pub slip_ratio: f32,
+    pub surface_friction: f32,
+    pub spin_angle: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SeatKind {
+    Driver,
+    Passenger,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleSeat {
+    pub kind: SeatKind,
+    pub local_pos: [f32; 3],
+    pub exit_offset: [f32; 3],
+    pub occupant_id: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VehicleSimLod {
+    Full,       // LOD 0: full physics + wheels + suspension
+    Simplified, // LOD 1: reduced frequency physics
+    Kinematic,  // LOD 2: lane-following kinematic
+    Logical,    // LOD 3: route progress only
+    Dormant,    // LOD 4: serialized/off-screen
+}
+
+/// Selects Simulation LOD with hysteresis to prevent oscillation.
+pub fn select_vehicle_sim_lod(distance_m: f32, current: VehicleSimLod) -> VehicleSimLod {
+    let h = 5.0; // 5m hysteresis band
+    match current {
+        VehicleSimLod::Full if distance_m < 60.0 + h => VehicleSimLod::Full,
+        VehicleSimLod::Simplified if distance_m >= 60.0 - h && distance_m < 160.0 + h => {
+            VehicleSimLod::Simplified
+        }
+        VehicleSimLod::Kinematic if distance_m >= 160.0 - h && distance_m < 400.0 + h => {
+            VehicleSimLod::Kinematic
+        }
+        VehicleSimLod::Logical if distance_m >= 400.0 - h && distance_m < 900.0 + h => {
+            VehicleSimLod::Logical
+        }
+        _ => {
+            if distance_m < 60.0 {
+                VehicleSimLod::Full
+            } else if distance_m < 160.0 {
+                VehicleSimLod::Simplified
+            } else if distance_m < 400.0 {
+                VehicleSimLod::Kinematic
+            } else if distance_m < 900.0 {
+                VehicleSimLod::Logical
+            } else {
+                VehicleSimLod::Dormant
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TrafficBehaviorProfile {
+    Cautious,
+    Normal,
+    Aggressive,
+    Emergency,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrafficAgent {
+    pub id: u64,
+    pub desired_speed_mps: f32,
+    pub safe_distance_m: f32,
+    pub profile: TrafficBehaviorProfile,
+    pub sim_lod: VehicleSimLod,
+    pub state: VehicleState,
+}
+
+impl TrafficAgent {
+    /// IDM-inspired car-following and traffic-light compliance step.
+    pub fn step_ai(&mut self, lead_distance_m: Option<f32>, red_light_ahead: bool, dt: f32) {
+        let mut target_speed = self.desired_speed_mps;
+        if red_light_ahead {
+            target_speed = 0.0;
+        } else if let Some(d) = lead_distance_m {
+            if d < self.safe_distance_m {
+                target_speed *= (d / self.safe_distance_m).clamp(0.0, 1.0);
+            }
+        }
+        let diff = target_speed - self.state.forward_speed;
+        let accel = if diff < -0.1 {
+            -8.5 // firm braking when above target speed
+        } else if diff > 0.1 {
+            (diff * 2.0).min(4.0)
+        } else {
+            0.0
+        };
+        self.state.forward_speed = (self.state.forward_speed + accel * dt).max(0.0);
+        if target_speed == 0.0 && self.state.forward_speed < 0.05 {
+            self.state.forward_speed = 0.0;
+        }
+        self.state.position[0] += self.state.yaw.sin() * self.state.forward_speed * dt;
+        self.state.position[2] += self.state.yaw.cos() * self.state.forward_speed * dt;
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PowertrainSpec {
+    pub idle_rpm: f32,
+    pub redline_rpm: f32,
+    pub peak_torque_nm: f32,
+    pub is_electric: bool,
+    pub fuel_capacity_l: f32,
+}
+
+impl Default for PowertrainSpec {
+    fn default() -> Self {
+        Self {
+            idle_rpm: 850.0,
+            redline_rpm: 6500.0,
+            peak_torque_nm: 220.0,
+            is_electric: false,
+            fuel_capacity_l: 50.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransmissionSpec {
+    pub automatic: bool,
+    pub gear_ratios: Vec<f32>,
+    pub final_drive: f32,
+}
+
+impl Default for TransmissionSpec {
+    fn default() -> Self {
+        Self {
+            automatic: true,
+            gear_ratios: vec![3.5, 2.2, 1.5, 1.1, 0.85],
+            final_drive: 3.7,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DrivingAssists {
+    pub abs: bool,
+    pub traction_control: bool,
+    pub esc: bool,
+}
+
+impl Default for DrivingAssists {
+    fn default() -> Self {
+        Self {
+            abs: true,
+            traction_control: true,
+            esc: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleDamageState {
+    pub engine_health: f32,
+    pub body_health: f32,
+    pub wheels_health: Vec<f32>,
+}
+
+impl VehicleDamageState {
+    pub fn healthy(wheel_count: usize) -> Self {
+        Self {
+            engine_health: 1.0,
+            body_health: 1.0,
+            wheels_health: vec![1.0; wheel_count],
+        }
+    }
+
+    pub fn apply_impact(&mut self, impact_speed_mps: f32) {
+        let dmg = ((impact_speed_mps - 4.0).max(0.0) * 0.04).clamp(0.0, 0.8);
+        self.body_health = (self.body_health - dmg).max(0.0);
+        self.engine_health = (self.engine_health - dmg * 0.5).max(0.0);
+    }
+}
+
+/// Complete data-driven Vehicle Asset (serializable, game-agnostic).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleAsset {
+    pub id: String,
+    pub display_name: String,
+    pub mass_kg: f32,
+    pub spec: VehicleSpec,
+    pub profile: DrivingProfile,
+    pub powertrain: PowertrainSpec,
+    pub transmission: TransmissionSpec,
+    pub assists: DrivingAssists,
+    pub wheels: Vec<WheelSpec>,
+    pub seats: Vec<VehicleSeat>,
+}
+
+impl VehicleAsset {
+    pub fn from_preset(id: impl Into<String>, kind: VehicleKind) -> Self {
+        let (wheel_positions, wheel_radius, wheel_width): (Vec<[f32; 3]>, f32, f32) = match kind {
+            VehicleKind::Motorcycle => (vec![[0.0, 0.31, 0.72], [0.0, 0.31, -0.72]], 0.31, 0.15),
+            VehicleKind::ElectricScooter => (vec![[0.0, 0.125, 0.43], [0.0, 0.125, -0.43]], 0.125, 0.065),
+            VehicleKind::ThreeWheeler => (
+                vec![[0.0, 0.25, 0.95], [-0.6, 0.25, -0.85], [0.6, 0.25, -0.85]],
+                0.25,
+                0.14,
+            ),
+            VehicleKind::UrbanBus => (
+                vec![
+                    [-1.12, 0.52, 3.25],
+                    [1.12, 0.52, 3.25],
+                    [-1.12, 0.52, -2.60],
+                    [1.12, 0.52, -2.60],
+                ],
+                0.52,
+                0.31,
+            ),
+            _ => (
+                vec![
+                    [-0.82, 0.34, 1.35],
+                    [0.82, 0.34, 1.35],
+                    [-0.82, 0.34, -1.32],
+                    [0.82, 0.34, -1.32],
+                ],
+                0.34,
+                0.23,
+            ),
+        };
+        let wheels = wheel_positions
+            .into_iter()
+            .enumerate()
+            .map(|(i, pos)| WheelSpec {
+                local_pos: pos,
+                radius: wheel_radius,
+                width: wheel_width,
+                driven: i >= 2 || matches!(kind, VehicleKind::Motorcycle | VehicleKind::ElectricScooter),
+                steerable: pos[2] > 0.0,
+                braked: true,
+                suspension_rest: if kind == VehicleKind::ElectricScooter { 0.06 } else { 0.28 },
+                suspension_stiffness: if kind == VehicleKind::UrbanBus { 95000.0 } else { 28000.0 },
+                suspension_damping: if kind == VehicleKind::UrbanBus { 9200.0 } else { 3200.0 },
+            })
+            .collect();
+        let seats = match kind {
+            VehicleKind::ElectricScooter => vec![VehicleSeat {
+                kind: SeatKind::Driver,
+                local_pos: [0.0, 0.18, -0.05], // standing deck rider anchor
+                exit_offset: [-0.65, 0.0, 0.0],
+                occupant_id: None,
+            }],
+            VehicleKind::Motorcycle => vec![
+                VehicleSeat {
+                    kind: SeatKind::Driver,
+                    local_pos: [0.0, 0.78, -0.10],
+                    exit_offset: [-0.85, 0.0, -0.10],
+                    occupant_id: None,
+                },
+                VehicleSeat {
+                    kind: SeatKind::Passenger,
+                    local_pos: [0.0, 0.84, -0.52],
+                    exit_offset: [0.85, 0.0, -0.52],
+                    occupant_id: None,
+                },
+            ],
+            VehicleKind::UrbanBus => {
+                let mut bus_seats = vec![VehicleSeat {
+                    kind: SeatKind::Driver,
+                    local_pos: [-0.82, 1.15, 4.45],
+                    exit_offset: [1.45, 0.0, 4.10],
+                    occupant_id: None,
+                }];
+                for row in 0..8 {
+                    let z = 2.4 - row as f32 * 0.85;
+                    bus_seats.push(VehicleSeat {
+                        kind: SeatKind::Passenger,
+                        local_pos: [-0.88, 0.95, z],
+                        exit_offset: [1.45, 0.0, 0.0],
+                        occupant_id: None,
+                    });
+                    bus_seats.push(VehicleSeat {
+                        kind: SeatKind::Passenger,
+                        local_pos: [0.88, 0.95, z],
+                        exit_offset: [1.45, 0.0, 0.0],
+                        occupant_id: None,
+                    });
+                }
+                bus_seats
+            }
+            _ => vec![
+                VehicleSeat {
+                    kind: SeatKind::Driver,
+                    local_pos: [-0.38, 0.62, 0.12],
+                    exit_offset: [-1.42, 0.0, 0.12],
+                    occupant_id: None,
+                },
+                VehicleSeat {
+                    kind: SeatKind::Passenger,
+                    local_pos: [0.38, 0.62, 0.12],
+                    exit_offset: [1.42, 0.0, 0.12],
+                    occupant_id: None,
+                },
+                VehicleSeat {
+                    kind: SeatKind::Passenger,
+                    local_pos: [-0.38, 0.64, -0.78],
+                    exit_offset: [-1.42, 0.0, -0.78],
+                    occupant_id: None,
+                },
+                VehicleSeat {
+                    kind: SeatKind::Passenger,
+                    local_pos: [0.38, 0.64, -0.78],
+                    exit_offset: [1.42, 0.0, -0.78],
+                    occupant_id: None,
+                },
+            ],
+        };
+        let is_electric = matches!(kind, VehicleKind::ElectricScooter | VehicleKind::Tram);
+        Self {
+            id: id.into(),
+            display_name: format!("{kind:?}"),
+            mass_kg: match kind {
+                VehicleKind::ElectricScooter => 18.5,
+                VehicleKind::Motorcycle => 192.0,
+                VehicleKind::ThreeWheeler => 320.0,
+                VehicleKind::Van => 2200.0,
+                VehicleKind::UrbanBus => 11800.0,
+                VehicleKind::Tram => 28000.0,
+                _ => 1380.0,
+            },
+            spec: VehicleSpec::preset(kind),
+            profile: DrivingProfile::Arcade,
+            powertrain: PowertrainSpec {
+                is_electric,
+                idle_rpm: if is_electric { 0.0 } else { 850.0 },
+                redline_rpm: if kind == VehicleKind::Motorcycle { 11500.0 } else { 6800.0 },
+                peak_torque_nm: match kind {
+                    VehicleKind::ElectricScooter => 38.0,
+                    VehicleKind::Motorcycle => 115.0,
+                    VehicleKind::UrbanBus => 1250.0,
+                    _ => 260.0,
+                },
+                fuel_capacity_l: match kind {
+                    VehicleKind::ElectricScooter => 0.55, // kWh equivalent
+                    VehicleKind::Motorcycle => 16.0,
+                    VehicleKind::UrbanBus => 280.0,
+                    _ => 52.0,
+                },
+            },
+            transmission: TransmissionSpec::default(),
+            assists: DrivingAssists::default(),
+            wheels,
+            seats,
+        }
+    }
+
+    pub fn try_enter(&mut self, character_id: u64) -> Option<usize> {
+        if let Some((idx, seat)) = self.seats.iter_mut().enumerate().find(|(_, s)| s.occupant_id.is_none()) {
+            seat.occupant_id = Some(character_id);
+            Some(idx)
+        } else {
+            None
+        }
+    }
+
+    pub fn try_exit(&mut self, character_id: u64) -> Option<[f32; 3]> {
+        if let Some(seat) = self.seats.iter_mut().find(|s| s.occupant_id == Some(character_id)) {
+            seat.occupant_id = None;
+            Some(seat.exit_offset)
+        } else {
+            None
+        }
+    }
+}
+
+/// Persistent vehicle snapshot compatible with Save/Load and World Streaming.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VehicleSaveState {
+    pub persistent_id: u64,
+    pub asset_id: String,
+    pub state: VehicleState,
+    pub damage: VehicleDamageState,
+    pub fuel_l: f32,
+}
+
+impl Default for VehicleState {
+    fn default() -> Self {
+        Self {
+            position: [0.0, 0.0, 0.0],
+            velocity: [0.0, 0.0, 0.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            forward_speed: 0.0,
+            steer_angle: 0.0,
+            grounded: true,
+            in_water: false,
+            horn_active: false,
+            headlights_on: false,
+            occupied: false,
+        }
+    }
+}
+
+impl VehicleState {
+    pub fn speed_kmh(&self) -> f32 {
+        self.forward_speed.abs() * 3.6
+    }
+}
+
+/// Advances vehicle physics by `dt` seconds.
+pub fn step_vehicle_physics(
+    spec: &VehicleSpec,
+    state: &mut VehicleState,
+    input: &VehicleInput,
+    dt: f32,
+) {
+    let dt = dt.clamp(0.0, 0.05);
+    state.horn_active = input.horn;
+
+    let throttle = input.throttle.clamp(0.0, 1.0);
+    let brake = input.brake.clamp(0.0, 1.0);
+    let steer = input.steer.clamp(-1.0, 1.0);
+
+    // Acceleration & braking
+    if throttle > 0.0 {
+        state.forward_speed += throttle * spec.acceleration * dt;
+    }
+    if brake > 0.0 {
+        if state.forward_speed > 0.5 {
+            state.forward_speed -= brake * spec.brake_force * dt;
+        } else {
+            state.forward_speed -= brake * (spec.acceleration * 0.6) * dt;
+        }
+    }
+    if input.handbrake {
+        let sign = state.forward_speed.signum();
+        state.forward_speed = (state.forward_speed.abs() - spec.brake_force * 1.4 * dt).max(0.0) * sign;
+    }
+
+    // Aerodynamic / rolling drag
+    state.forward_speed *= (1.0 - spec.drag * dt).max(0.0);
+    state.forward_speed = state
+        .forward_speed
+        .clamp(-spec.reverse_speed_mps, spec.max_speed_mps);
+
+    // Speed-sensitive steering
+    let speed_factor = (state.forward_speed.abs() / 4.0).clamp(0.0, 1.0);
+    let high_speed_damp = 1.0 / (1.0 + 0.025 * state.forward_speed.abs());
+    let turn_dir = if state.forward_speed >= -0.1 { 1.0 } else { -1.0 };
+    state.steer_angle = steer * 0.65;
+    state.yaw += steer * spec.steer_rate_rad * speed_factor * high_speed_damp * turn_dir * dt;
+
+    // Body lean on turns
+    let target_roll = -steer * spec.lean_factor * speed_factor;
+    state.roll += (target_roll - state.roll) * (8.0 * dt).min(1.0);
+
+    // Integrate position
+    let fwd_x = state.yaw.sin();
+    let fwd_z = state.yaw.cos();
+    state.velocity[0] = fwd_x * state.forward_speed;
+    state.velocity[2] = fwd_z * state.forward_speed;
+    state.position[0] += state.velocity[0] * dt;
+    state.position[2] += state.velocity[2] * dt;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_vehicle_acceleration_and_braking() {
+        let spec = VehicleSpec::preset(VehicleKind::ThreeWheeler);
+        let mut state = VehicleState::default();
+        let gas = VehicleInput {
+            throttle: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..60 {
+            step_vehicle_physics(&spec, &mut state, &gas, 1.0 / 60.0);
+        }
+        assert!(state.forward_speed > 5.0);
+        assert!(state.speed_kmh() > 18.0);
+
+        let brake = VehicleInput {
+            handbrake: true,
+            ..Default::default()
+        };
+        for _ in 0..60 {
+            step_vehicle_physics(&spec, &mut state, &brake, 1.0 / 60.0);
+        }
+        assert!(state.forward_speed.abs() < 0.5);
+    }
+
+    #[test]
+    fn test_vehicle_steering_and_lean() {
+        let spec = VehicleSpec::preset(VehicleKind::Motorcycle);
+        let mut state = VehicleState::default();
+        let input = VehicleInput {
+            throttle: 1.0,
+            steer: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..60 {
+            step_vehicle_physics(&spec, &mut state, &input, 1.0 / 60.0);
+        }
+        assert!(state.yaw.abs() > 0.2);
+        assert!(state.roll.abs() > 0.1);
+    }
+
+    #[test]
+    fn test_traffic_ai_red_light_and_car_following() {
+        let mut agent = TrafficAgent {
+            id: 1,
+            desired_speed_mps: 13.8,
+            safe_distance_m: 8.0,
+            profile: TrafficBehaviorProfile::Normal,
+            sim_lod: VehicleSimLod::Kinematic,
+            state: VehicleState {
+                forward_speed: 10.0,
+                ..Default::default()
+            },
+        };
+        for _ in 0..60 {
+            agent.step_ai(None, true, 1.0 / 60.0);
+        }
+        assert!(agent.state.forward_speed < 3.0, "Agent must brake for red light");
+    }
+
+    #[test]
+    fn test_1000_vehicles_simulation_lod_benchmark() {
+        let mut agents: Vec<TrafficAgent> = (0..1000u64)
+            .map(|i| TrafficAgent {
+                id: i,
+                desired_speed_mps: 13.8,
+                safe_distance_m: 8.0,
+                profile: TrafficBehaviorProfile::Normal,
+                sim_lod: select_vehicle_sim_lod((i as f32) * 1.2, VehicleSimLod::Dormant),
+                state: VehicleState::default(),
+            })
+            .collect();
+
+        let start = std::time::Instant::now();
+        for a in &mut agents {
+            if a.sim_lod != VehicleSimLod::Dormant {
+                a.step_ai(Some(12.0), false, 1.0 / 60.0);
+            }
+        }
+        let elapsed = start.elapsed();
+        assert!(elapsed.as_millis() < 20, "1000-vehicle SimLOD step took {:?}", elapsed);
+    }
+}

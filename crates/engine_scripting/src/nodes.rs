@@ -173,6 +173,49 @@ pub enum BlueprintNodeKind {
     CallMacro { macro_name: String },
     CallDispatcher { dispatcher_name: String },
 
+    // Urban World Editor & Semantic City Queries
+    GetNearbyBuildings { radius: f32 },
+    SetBuildingFloors { building_id: u64, floors: u32 },
+    AddBalcony { building_id: u64, floor: u32, facade_index: u8 },
+    SetTrafficLightState { light_id: u64, phase: String },
+    GetAvailableParking { radius: f32 },
+
+    // Advanced Dialogue & Narrative Framework
+    StartDialogue { dialogue_id: String },
+    EndDialogue { session_id: u64 },
+    SelectDialogueChoice { session_id: u64, choice_id: String },
+    SetDialogueVariable { name: String, value: bool },
+    GetRelationship { character_id: String },
+    HasDialogueOccurred { dialogue_id: String },
+
+    // Vehicle, Driving & Traffic System
+    SpawnVehicle { kind: String, position: [f32; 3] },
+    EnterVehicle { vehicle_id: u64 },
+    ExitVehicle { vehicle_id: u64 },
+    SetVehicleThrottle { vehicle_id: u64, throttle: f32 },
+    GetVehicleSpeedKmh { vehicle_id: u64 },
+    SetTrafficDestination { agent_id: u64, destination: [f32; 3] },
+
+    // High-Fidelity Vehicle Parts, Paint, Interiors, Cameras & Destruction
+    SetVehiclePaint { vehicle_id: u64, finish: String, rgb: [f32; 3] },
+    SetVehiclePartOpen { vehicle_id: u64, part_id: String, open: bool },
+    ApplyVehiclePartDamage { vehicle_id: u64, part_id: String, energy_j: f32 },
+    RepairVehicle { vehicle_id: u64 },
+    SetActiveVehicleCamera { vehicle_id: u64, camera_id: String },
+    SetDashboardIndicator { vehicle_id: u64, indicator_id: String, mode: String },
+    SetVehicleWeatherDirt { vehicle_id: u64, wetness: f32, dirt: f32, wear: f32 },
+
+    // Advanced 3D Combat, Combo Graph, Equipment, Defense & Character Lifecycle
+    StartCombatAttack { input_kind: String },
+    CancelCombatAttack,
+    EquipWeaponAsset { weapon_id: String },
+    DropEquippedWeapon,
+    PerformCombatDodge,
+    PerformCombatParry,
+    SetCombatLockOn { target_id: Option<u64> },
+    KillCharacter { entity_id: u64 },
+    ReviveCharacter { entity_id: u64 },
+
     // === FULL RUST LANGUAGE NODES ===
     // Option & Result (Error handling without panics)
     RustOptionSome,

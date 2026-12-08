@@ -8,6 +8,7 @@
 
 pub mod content_packs;
 pub mod cooked;
+pub mod ddc;
 pub mod interchange;
 pub mod mesh_opt;
 pub mod opt_analyzer;
@@ -237,11 +238,51 @@ pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
     for (i, mat) in doc.materials().enumerate() {
         let pbr = mat.pbr_metallic_roughness();
         let name = mat.name().map(String::from).unwrap_or_else(|| format!("gltf_mat_{}", i));
+        let low = name.to_lowercase();
+        let has_mr_tex = pbr.metallic_roughness_texture().is_some();
+        let is_metal_named = low.contains("metal")
+            || low.contains("chrome")
+            || low.contains("steel")
+            || low.contains("iron")
+            || low.contains("gold")
+            || low.contains("brass");
+
         let mut m = Material::preset(name, PhysicalSurfaceType::Custom);
         m.base_color = pbr.base_color_factor();
-        m.metallic = pbr.metallic_factor();
-        m.roughness = pbr.roughness_factor();
         m.emissive = mat.emissive_factor();
+
+        // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
+        if low.contains("skin") || low.contains("body") || low.contains("face") || low.contains("head") {
+            m.metallic = 0.0;
+            m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
+            m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
+        } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
+            m.metallic = 0.0;
+            m.roughness = 0.08;
+        } else if low.contains("hair") || low.contains("lash") || low.contains("brow") || low.contains("beard") {
+            m.metallic = 0.0;
+            m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
+        } else if low.contains("shirt")
+            || low.contains("top")
+            || low.contains("pants")
+            || low.contains("bottom")
+            || low.contains("cloth")
+            || low.contains("fabric")
+            || low.contains("jeans")
+        {
+            m.metallic = 0.0;
+            m.roughness = pbr.roughness_factor().clamp(0.76, 0.94);
+        } else if low.contains("shoe") || low.contains("boot") || low.contains("leather") {
+            m.metallic = 0.0;
+            m.roughness = pbr.roughness_factor().clamp(0.44, 0.72);
+        } else {
+            m.metallic = if !has_mr_tex && !is_metal_named && pbr.metallic_factor() >= 0.99 {
+                0.0
+            } else {
+                pbr.metallic_factor()
+            };
+            m.roughness = pbr.roughness_factor();
+        }
         materials.push(m);
     }
 

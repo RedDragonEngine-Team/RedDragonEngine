@@ -15,6 +15,18 @@ pub enum ControlScheme {
     TankSurvivalHorror,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum JumpLifecycleState {
+    #[default]
+    Grounded,
+    JumpStart,
+    Ascending,
+    Apex,
+    Falling,
+    Landing,
+    HardLanding,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PlayerInput {
     pub forward: f32, // W/S (-1..1)
@@ -60,7 +72,37 @@ pub struct PlayerController {
     pub camera_collision_enabled: bool,
     #[serde(default = "default_cam_probe")]
     pub camera_probe_radius: f32,
+    // --- 7-State Crisp Jump & Air Physics (§2.5) ---
+    #[serde(default)]
+    pub jump_state: JumpLifecycleState,
+    #[serde(default = "default_air_control")]
+    pub air_control: f32,
+    #[serde(default = "default_coyote")]
+    pub coyote_time_max_s: f32,
+    #[serde(default)]
+    pub coyote_timer_s: f32,
+    #[serde(default = "default_jump_buf")]
+    pub jump_buffer_max_s: f32,
+    #[serde(default)]
+    pub jump_buffer_timer_s: f32,
+    #[serde(default = "default_max_jumps")]
+    pub max_jumps: u8,
+    #[serde(default)]
+    pub jumps_used: u8,
+    #[serde(default)]
+    pub landing_recovery_timer_s: f32,
+    #[serde(default)]
+    pub last_fall_damage: f32,
+    #[serde(default)]
+    prev_jump_held: bool,
+    #[serde(default)]
+    airborne_vel_xz: Vec3,
 }
+
+fn default_air_control() -> f32 { 0.65 }
+fn default_coyote() -> f32 { 0.12 }
+fn default_jump_buf() -> f32 { 0.14 }
+fn default_max_jumps() -> u8 { 1 }
 
 fn default_movement_mode() -> MovementMode { MovementMode::Modern }
 fn default_camera_mode() -> GameplayCameraMode { GameplayCameraMode::ThirdPerson }
@@ -85,8 +127,8 @@ impl Default for PlayerController {
             ground_y: 0.0,
             walk_speed: 4.5,
             sprint_multiplier: 1.75,
-            jump_speed: 6.2,
-            gravity: -18.0,
+            jump_speed: 6.8,
+            gravity: -23.5,
             tank_turn_speed: 2.4,
             mouse_sensitivity: 1.0,
             invert_y: false,
@@ -96,6 +138,18 @@ impl Default for PlayerController {
             cam_distance: 4.8,
             camera_collision_enabled: true,
             camera_probe_radius: 0.24,
+            jump_state: JumpLifecycleState::Grounded,
+            air_control: 0.65,
+            coyote_time_max_s: 0.12,
+            coyote_timer_s: 0.12,
+            jump_buffer_max_s: 0.14,
+            jump_buffer_timer_s: 0.0,
+            max_jumps: 1,
+            jumps_used: 0,
+            landing_recovery_timer_s: 0.0,
+            last_fall_damage: 0.0,
+            prev_jump_held: false,
+            airborne_vel_xz: Vec3::ZERO,
         }
     }
 }
@@ -169,18 +223,95 @@ impl PlayerController {
             }
         }
 
-        self.position += horiz_move * dt;
+        // Frame-rate independent fixed-substep horizontal & vertical ballistic jump integration (§2.5)
+        let total_dt = dt.clamp(0.0, 0.10);
+        let jump_just_pressed = input.jump && !self.prev_jump_held;
+        self.prev_jump_held = input.jump;
+        self.last_fall_damage = 0.0;
 
-        if input.jump && self.grounded {
-            self.velocity_y = self.jump_speed;
-            self.grounded = false;
+        if jump_just_pressed {
+            self.jump_buffer_timer_s = self.jump_buffer_max_s;
+        } else {
+            self.jump_buffer_timer_s = (self.jump_buffer_timer_s - total_dt).max(0.0);
         }
-        self.velocity_y += self.gravity * dt;
-        self.position.y += self.velocity_y * dt;
-        if self.position.y <= self.ground_y {
-            self.position.y = self.ground_y;
-            self.velocity_y = 0.0;
-            self.grounded = true;
+
+        if self.grounded {
+            self.coyote_timer_s = self.coyote_time_max_s;
+            self.jumps_used = 0;
+            self.airborne_vel_xz = horiz_move;
+            if self.landing_recovery_timer_s > 0.0 {
+                self.landing_recovery_timer_s = (self.landing_recovery_timer_s - total_dt).max(0.0);
+                if self.jump_state == JumpLifecycleState::HardLanding {
+                    horiz_move *= 0.35;
+                }
+            } else {
+                self.jump_state = JumpLifecycleState::Grounded;
+            }
+        } else {
+            self.coyote_timer_s = (self.coyote_timer_s - total_dt).max(0.0);
+            let air_ctrl = self.air_control.clamp(0.05, 1.0);
+            self.airborne_vel_xz = self.airborne_vel_xz.lerp(horiz_move, (total_dt * 8.0 * air_ctrl).clamp(0.0, 1.0));
+            horiz_move = self.airborne_vel_xz;
+        }
+
+        let can_ground_jump = self.grounded || self.coyote_timer_s > 0.0;
+        let can_air_jump = !can_ground_jump && self.jumps_used < self.max_jumps.max(1) && self.jumps_used > 0;
+        if self.jump_buffer_timer_s > 0.0 && (can_ground_jump || can_air_jump) {
+            self.velocity_y = self.jump_speed.max(3.5);
+            self.grounded = false;
+            self.coyote_timer_s = 0.0;
+            self.jump_buffer_timer_s = 0.0;
+            self.jumps_used = self.jumps_used.saturating_add(1).max(1);
+            self.landing_recovery_timer_s = 0.0;
+            self.jump_state = JumpLifecycleState::JumpStart;
+        }
+
+        // Substep vertical kinematics at <= 1/240s so 30, 60, 120, and 144 FPS achieve identical apex height!
+        let steps = ((total_dt * 240.0).ceil() as usize).clamp(1, 24);
+        let sub_dt = total_dt / steps as f32;
+        let base_grav = if self.gravity < -1.0 { self.gravity } else { -23.5 };
+        for _ in 0..steps {
+            self.position.x += horiz_move.x * sub_dt;
+            self.position.z += horiz_move.z * sub_dt;
+
+            let grav_mult = if !self.grounded && self.velocity_y < 0.0 {
+                1.35 // Crisp natural downward fall (eliminates floaty moon-jump feel!)
+            } else if !self.grounded && self.velocity_y > 0.5 && !input.jump {
+                1.65 // Short-hop cut when Space is tapped lightly
+            } else {
+                1.0
+            };
+            self.velocity_y = (self.velocity_y + base_grav * grav_mult * sub_dt).max(-38.0);
+            self.position.y += self.velocity_y * sub_dt;
+
+            if self.position.y <= self.ground_y {
+                let impact_speed = -self.velocity_y;
+                self.position.y = self.ground_y;
+                self.velocity_y = 0.0;
+                if !self.grounded {
+                    self.grounded = true;
+                    if impact_speed >= 15.5 {
+                        self.jump_state = JumpLifecycleState::HardLanding;
+                        self.landing_recovery_timer_s = 0.28;
+                        self.last_fall_damage = (impact_speed - 15.5) * 4.5;
+                    } else if impact_speed >= 2.0 {
+                        self.jump_state = JumpLifecycleState::Landing;
+                        self.landing_recovery_timer_s = 0.11;
+                    } else {
+                        self.jump_state = JumpLifecycleState::Grounded;
+                    }
+                }
+            } else if !self.grounded {
+                self.jump_state = if self.velocity_y > self.jump_speed * 0.78 {
+                    JumpLifecycleState::JumpStart
+                } else if self.velocity_y > 1.0 {
+                    JumpLifecycleState::Ascending
+                } else if self.velocity_y >= -1.0 {
+                    JumpLifecycleState::Apex
+                } else {
+                    JumpLifecycleState::Falling
+                };
+            }
         }
 
         // Update camera perspective independently of MovementMode

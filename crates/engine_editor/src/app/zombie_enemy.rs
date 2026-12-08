@@ -425,6 +425,17 @@ impl ZombieEnemyRig {
             if self.death_anim_timer > 0.0 {
                 self.death_anim_timer = (self.death_anim_timer - dt).max(0.0);
                 self.apply_pose_to_meshes(ctx, renderer, dt);
+                if self.death_anim_timer <= 0.0 {
+                    // Ensure fallen body stays resting flat on the ground and never snaps back upright (§2.3)
+                    let mut w = ctx.world.write();
+                    if let Some(e) = w.get_mut(self.entity_id) {
+                        if !self.sm.state_clips.contains_key("Death") {
+                            e.transform.rotation = Quat::from_rotation_y(self.loco.turn_solver.root_yaw_deg.to_radians())
+                                * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+                            e.transform.position.y = 0.16;
+                        }
+                    }
+                }
             }
             return false;
         }
@@ -607,10 +618,16 @@ impl ZombieEnemyRig {
         );
         let mut w = ctx.world.write();
         if let Some(e) = w.get_mut(self.entity_id) {
+            if dmg >= 22.0 {
+                // Heavy hit interrupts active enemy attack windup (§2.4)
+                self.attack_anim_timer = 0.0;
+            }
             let mut kb = hit_dir;
             kb.y = 0.0;
             if kb.length_squared() > 0.01 {
-                e.transform.position += kb.normalize() * 0.25;
+                let push_dist = (dmg * 0.012).clamp(0.22, 0.85);
+                e.transform.position += kb.normalize() * push_dist;
+                self.loco.position = e.transform.position;
             }
             if died {
                 self.alive = false;
@@ -618,9 +635,13 @@ impl ZombieEnemyRig {
                 e.tags.insert("Dead".into());
                 self.ai.on_death(self.entity_id, coordinator);
                 if self.sm.state_clips.contains_key("Death") {
+                    let death_clip_key = self.sm.state_clips.get("Death").cloned().unwrap_or_else(|| "ZombieDeath".into());
+                    if let Some(c) = self.clips.get_mut(&death_clip_key) {
+                        c.looping = false;
+                    }
                     let death_dur = self
                         .clips
-                        .get("ZombieDeath")
+                        .get(&death_clip_key)
                         .map(|c| c.duration.clamp(0.6, 4.0))
                         .unwrap_or(2.2);
                     self.sm.blend_from_state = Some(self.sm.current_state.clone());
@@ -628,7 +649,7 @@ impl ZombieEnemyRig {
                     self.sm.blend_duration = 0.12;
                     self.sm.current_state = "Death".into();
                     self.sm.current_time = 0.0;
-                    self.death_anim_timer = death_dur + 0.15;
+                    self.death_anim_timer = death_dur;
                 } else {
                     e.transform.rotation *= Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
                     e.transform.position.y = 0.18;

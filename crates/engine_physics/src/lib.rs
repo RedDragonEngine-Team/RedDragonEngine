@@ -639,18 +639,28 @@ impl PhysicsWorld {
         let center_y_off = radius + half_h;
         let shape = Capsule::new_y(half_h, radius);
 
+        let is_ascending = desired_translation.y > 0.015;
         let controller = KinematicCharacterController {
             up: Vector::y_axis(),
             offset: CharacterLength::Absolute(0.02),
             slide: true,
-            autostep: Some(CharacterAutostep {
-                max_height: CharacterLength::Absolute(step_height.max(0.05)),
-                min_width: CharacterLength::Absolute(radius * 0.65),
-                include_dynamic_bodies: false,
-            }),
+            autostep: if is_ascending {
+                None
+            } else {
+                Some(CharacterAutostep {
+                    max_height: CharacterLength::Absolute(step_height.max(0.05)),
+                    min_width: CharacterLength::Absolute(radius * 0.65),
+                    include_dynamic_bodies: false,
+                })
+            },
             max_slope_climb_angle: max_slope_deg.to_radians(),
             min_slope_slide_angle: (max_slope_deg + 4.0).to_radians(),
-            snap_to_ground: Some(CharacterLength::Absolute(0.28)),
+            // CRITICAL: Disable ground-snapping while jumping upward so Rapier never pulls takeoff back down!
+            snap_to_ground: if is_ascending {
+                None
+            } else {
+                Some(CharacterLength::Absolute(0.24))
+            },
             normal_nudge_factor: 1e-4,
         };
 

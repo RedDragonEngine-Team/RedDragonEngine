@@ -1,0 +1,1050 @@
+{
+  "schema_version": 1,
+  "base": {
+    "id": "vehicle_003_motorcycle",
+    "display_name": "Motorcycle",
+    "mass_kg": 192.0,
+    "spec": {
+      "kind": "Motorcycle",
+      "max_speed_mps": 46.0,
+      "reverse_speed_mps": 3.0,
+      "acceleration": 16.5,
+      "brake_force": 24.0,
+      "steer_rate_rad": 2.8,
+      "lean_factor": 0.68,
+      "drag": 0.34,
+      "wheel_base": 1.44
+    },
+    "profile": "Arcade",
+    "powertrain": {
+      "idle_rpm": 850.0,
+      "redline_rpm": 11500.0,
+      "peak_torque_nm": 115.0,
+      "is_electric": false,
+      "fuel_capacity_l": 16.0
+    },
+    "transmission": {
+      "automatic": true,
+      "gear_ratios": [
+        3.5,
+        2.2,
+        1.5,
+        1.1,
+        0.85
+      ],
+      "final_drive": 3.7
+    },
+    "assists": {
+      "abs": true,
+      "traction_control": true,
+      "esc": true
+    },
+    "wheels": [
+      {
+        "local_pos": [
+          0.0,
+          0.31,
+          0.72
+        ],
+        "radius": 0.31,
+        "width": 0.15,
+        "driven": true,
+        "steerable": true,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 28000.0,
+        "suspension_damping": 3200.0
+      },
+      {
+        "local_pos": [
+          0.0,
+          0.31,
+          -0.72
+        ],
+        "radius": 0.31,
+        "width": 0.15,
+        "driven": true,
+        "steerable": false,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 28000.0,
+        "suspension_damping": 3200.0
+      }
+    ],
+    "seats": [
+      {
+        "kind": "Driver",
+        "local_pos": [
+          0.0,
+          0.78,
+          -0.1
+        ],
+        "exit_offset": [
+          -0.85,
+          0.0,
+          -0.1
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.0,
+          0.84,
+          -0.52
+        ],
+        "exit_offset": [
+          0.85,
+          0.0,
+          -0.52
+        ],
+        "occupant_id": null
+      }
+    ]
+  },
+  "paint": {
+    "finish": "Pearlescent",
+    "base_color": [
+      0.1,
+      0.36,
+      0.86,
+      1.0
+    ],
+    "secondary_pearl_color": [
+      0.86,
+      0.1,
+      0.61
+    ],
+    "flake_density": 0.72,
+    "flake_size_um": 35.0,
+    "clear_coat_strength": 1.0,
+    "clear_coat_roughness": 0.04,
+    "micro_scratch_wear": 0.0,
+    "dirt_amount": 0.0,
+    "wetness": 0.0
+  },
+  "glass": {
+    "tint_rgb": [
+      0.88,
+      0.94,
+      0.92
+    ],
+    "transmission": 0.88,
+    "ior": 1.52,
+    "thickness_mm": 4.96,
+    "dirt": 0.0,
+    "condensation": 0.0,
+    "rain_droplets": 0.0,
+    "crack_density": 0.0
+  },
+  "coachwork_profile": [
+    {
+      "z": -0.75,
+      "center_y": 0.82,
+      "half_width": 0.12,
+      "half_height": 0.1,
+      "roundness_power": 2.6
+    },
+    {
+      "z": -0.25,
+      "center_y": 0.76,
+      "half_width": 0.16,
+      "half_height": 0.14,
+      "roundness_power": 2.8
+    },
+    {
+      "z": 0.18,
+      "center_y": 0.84,
+      "half_width": 0.22,
+      "half_height": 0.22,
+      "roundness_power": 2.4
+    },
+    {
+      "z": 0.58,
+      "center_y": 0.78,
+      "half_width": 0.17,
+      "half_height": 0.18,
+      "roundness_power": 2.6
+    }
+  ],
+  "parts": [
+    {
+      "id": "trellis_frame",
+      "parent_id": null,
+      "category": "Chassis",
+      "local_offset": [
+        0.0,
+        0.58,
+        0.05
+      ],
+      "dimensions": [
+        0.38,
+        0.46,
+        1.25
+      ],
+      "mass_kg": 24.0,
+      "physical_material": "HighStrengthSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "HighStrengthSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 690.0,
+          "ultimate_strength_mpa": 880.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.003,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "fuel_tank_sculpted",
+      "parent_id": "trellis_frame",
+      "category": "BodyPanel",
+      "local_offset": [
+        0.0,
+        0.86,
+        0.18
+      ],
+      "dimensions": [
+        0.42,
+        0.28,
+        0.58
+      ],
+      "mass_kg": 8.5,
+      "physical_material": "Steel",
+      "layered_composite": {
+        "name": "CarBodyPanel",
+        "layers": [
+          {
+            "name": "ClearCoat",
+            "kind": "Plastic",
+            "thickness_mm": 0.05,
+            "integrity": 1.0
+          },
+          {
+            "name": "ColorPaint",
+            "kind": "Plastic",
+            "thickness_mm": 0.04,
+            "integrity": 1.0
+          },
+          {
+            "name": "Primer",
+            "kind": "Plastic",
+            "thickness_mm": 0.03,
+            "integrity": 1.0
+          },
+          {
+            "name": "SheetSteel",
+            "kind": "Steel",
+            "thickness_mm": 0.9,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Steel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 250.0,
+          "ultimate_strength_mpa": 420.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.0012,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "twin_engine_block",
+      "parent_id": "trellis_frame",
+      "category": "EngineBlock",
+      "local_offset": [
+        0.0,
+        0.44,
+        0.1
+      ],
+      "dimensions": [
+        0.4,
+        0.42,
+        0.44
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.01,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "radiator_curved",
+      "parent_id": "trellis_frame",
+      "category": "Radiator",
+      "local_offset": [
+        0.0,
+        0.58,
+        0.44
+      ],
+      "dimensions": [
+        0.38,
+        0.26,
+        0.06
+      ],
+      "mass_kg": 3.2,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.002,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "exhaust_titanium",
+      "parent_id": "twin_engine_block",
+      "category": "Exhaust",
+      "local_offset": [
+        0.22,
+        0.34,
+        -0.35
+      ],
+      "dimensions": [
+        0.12,
+        0.16,
+        0.92
+      ],
+      "mass_kg": 5.4,
+      "physical_material": "StructuralSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "StructuralSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 355.0,
+          "ultimate_strength_mpa": 510.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.002,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": 12000.0,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "front_fork_usd",
+      "parent_id": "trellis_frame",
+      "category": "FrontFork",
+      "local_offset": [
+        0.0,
+        0.58,
+        0.62
+      ],
+      "dimensions": [
+        0.24,
+        0.72,
+        0.12
+      ],
+      "mass_kg": 11.0,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.005,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "rear_swingarm",
+      "parent_id": "trellis_frame",
+      "category": "Swingarm",
+      "local_offset": [
+        0.0,
+        0.34,
+        -0.46
+      ],
+      "dimensions": [
+        0.26,
+        0.14,
+        0.58
+      ],
+      "mass_kg": 7.5,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "chain_and_sprocket",
+      "parent_id": "rear_swingarm",
+      "category": "ChainDrive",
+      "local_offset": [
+        -0.12,
+        0.34,
+        -0.44
+      ],
+      "dimensions": [
+        0.03,
+        0.22,
+        0.62
+      ],
+      "mass_kg": 2.8,
+      "physical_material": "HighStrengthSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "HighStrengthSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 690.0,
+          "ultimate_strength_mpa": 880.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.005,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "handlebar_assembly",
+      "parent_id": "front_fork_usd",
+      "category": "Handlebar",
+      "local_offset": [
+        0.0,
+        0.98,
+        0.48
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.16
+      ],
+      "mass_kg": 3.4,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "tft_dash_cluster",
+      "parent_id": "handlebar_assembly",
+      "category": "InstrumentCluster",
+      "local_offset": [
+        0.0,
+        1.04,
+        0.56
+      ],
+      "dimensions": [
+        0.16,
+        0.1,
+        0.03
+      ],
+      "mass_kg": 0.6,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.003,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 1
+    },
+    {
+      "id": "rider_saddle",
+      "parent_id": "trellis_frame",
+      "category": "Seat",
+      "local_offset": [
+        0.0,
+        0.78,
+        -0.24
+      ],
+      "dimensions": [
+        0.32,
+        0.12,
+        0.68
+      ],
+      "mass_kg": 3.8,
+      "physical_material": "Leather",
+      "layered_composite": {
+        "name": "UpholsteredSeat",
+        "layers": [
+          {
+            "name": "LeatherCover",
+            "kind": "Leather",
+            "thickness_mm": 1.4,
+            "integrity": 1.0
+          },
+          {
+            "name": "ComfortFoam",
+            "kind": "FoamPadding",
+            "thickness_mm": 45.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "ShellFrame",
+            "kind": "Polycarbonate",
+            "thickness_mm": 4.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "SteelRail",
+            "kind": "StructuralSteel",
+            "thickness_mm": 3.0,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Leather",
+          "fracture_model": "Fibrous",
+          "youngs_modulus_gpa": 11.0,
+          "yield_strength_mpa": 45.0,
+          "ultimate_strength_mpa": 75.0,
+          "anisotropy_cross_ratio": 0.35,
+          "ignition_temp_c": 280.0,
+          "melting_temp_c": null,
+          "specific_heat_j_kg_k": 1700.0,
+          "corrosion_rate_per_hour": 0.004
+        },
+        "thickness_m": 0.015,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "kickstand_side",
+      "parent_id": "trellis_frame",
+      "category": "Kickstand",
+      "local_offset": [
+        -0.18,
+        0.22,
+        -0.05
+      ],
+      "dimensions": [
+        0.04,
+        0.28,
+        0.06
+      ],
+      "mass_kg": 1.1,
+      "physical_material": "StructuralSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "StructuralSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 355.0,
+          "ultimate_strength_mpa": 510.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 82.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": false,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "wheel_front_tire",
+      "parent_id": "front_fork_usd",
+      "category": "WheelTire",
+      "local_offset": [
+        0.0,
+        0.31,
+        0.72
+      ],
+      "dimensions": [
+        0.13,
+        0.62,
+        0.62
+      ],
+      "mass_kg": 8.5,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.012,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "wheel_rear_tire",
+      "parent_id": "rear_swingarm",
+      "category": "WheelTire",
+      "local_offset": [
+        0.0,
+        0.31,
+        -0.72
+      ],
+      "dimensions": [
+        0.18,
+        0.62,
+        0.62
+      ],
+      "mass_kg": 10.2,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.014,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "headlight_led",
+      "parent_id": "front_fork_usd",
+      "category": "Headlight",
+      "local_offset": [
+        0.0,
+        0.84,
+        0.68
+      ],
+      "dimensions": [
+        0.22,
+        0.18,
+        0.14
+      ],
+      "mass_kg": 1.5,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": 2000.0,
+      "attached": true,
+      "interior_lod_max": 3
+    }
+  ],
+  "gauges": [
+    {
+      "id": "speedo",
+      "kind": "SpeedometerKmh",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 299.0,
+      "current_value": 0.0,
+      "unit": "km/h"
+    },
+    {
+      "id": "tacho",
+      "kind": "TachometerRpm",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 13000.0,
+      "current_value": 1100.0,
+      "unit": "RPM"
+    },
+    {
+      "id": "gear",
+      "kind": "GearIndicator",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 6.0,
+      "current_value": 1.0,
+      "unit": "G"
+    }
+  ],
+  "indicators": {},
+  "infotainment": {
+    "powered_on": true,
+    "source": "Radio",
+    "active_station_or_track": "FM 101.5 Studio",
+    "volume": 0.65,
+    "gps_route_active": true
+  },
+  "controls": {
+    "steering_wheel_deg": 0.0,
+    "throttle_pedal": 0.0,
+    "brake_pedal": 0.0,
+    "clutch_pedal": 0.0,
+    "wipers_speed": 0.0,
+    "interior_light_on": false,
+    "scooter_folded": false,
+    "kickstand_deployed": false,
+    "bus_kneeling_active": false,
+    "bus_stop_requested": false
+  },
+  "cameras": [
+    {
+      "id": "HelmetFirstPerson",
+      "local_pos": [
+        0.0,
+        1.36,
+        -0.08
+      ],
+      "look_dir": [
+        0.0,
+        -0.08,
+        1.0
+      ],
+      "fov_deg": 86.0,
+      "interior_view": true
+    },
+    {
+      "id": "HandlebarCam",
+      "local_pos": [
+        0.0,
+        1.12,
+        0.35
+      ],
+      "look_dir": [
+        0.0,
+        -0.06,
+        1.0
+      ],
+      "fov_deg": 82.0,
+      "interior_view": true
+    },
+    {
+      "id": "DynamicChase",
+      "local_pos": [
+        0.0,
+        1.48,
+        -2.9
+      ],
+      "look_dir": [
+        0.0,
+        -0.14,
+        1.0
+      ],
+      "fov_deg": 72.0,
+      "interior_view": false
+    }
+  ],
+  "mirrors": {
+    "enabled": true,
+    "resolution_px": [
+      512,
+      256
+    ],
+    "update_hz": 30,
+    "alternating_eyes": true,
+    "cull_distance_m": 120.0
+  },
+  "damage_lod": "DynamicDeform0",
+  "interior_lod": "FullCabin0"
+}

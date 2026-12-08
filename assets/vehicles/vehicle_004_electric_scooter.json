@@ -1,0 +1,672 @@
+{
+  "schema_version": 1,
+  "base": {
+    "id": "vehicle_004_electric_scooter",
+    "display_name": "ElectricScooter",
+    "mass_kg": 18.5,
+    "spec": {
+      "kind": "ElectricScooter",
+      "max_speed_mps": 8.33,
+      "reverse_speed_mps": 1.5,
+      "acceleration": 6.2,
+      "brake_force": 14.5,
+      "steer_rate_rad": 3.4,
+      "lean_factor": 0.42,
+      "drag": 0.55,
+      "wheel_base": 0.86
+    },
+    "profile": "Arcade",
+    "powertrain": {
+      "idle_rpm": 0.0,
+      "redline_rpm": 6800.0,
+      "peak_torque_nm": 38.0,
+      "is_electric": true,
+      "fuel_capacity_l": 0.55
+    },
+    "transmission": {
+      "automatic": true,
+      "gear_ratios": [
+        3.5,
+        2.2,
+        1.5,
+        1.1,
+        0.85
+      ],
+      "final_drive": 3.7
+    },
+    "assists": {
+      "abs": true,
+      "traction_control": true,
+      "esc": true
+    },
+    "wheels": [
+      {
+        "local_pos": [
+          0.0,
+          0.125,
+          0.43
+        ],
+        "radius": 0.125,
+        "width": 0.065,
+        "driven": true,
+        "steerable": true,
+        "braked": true,
+        "suspension_rest": 0.06,
+        "suspension_stiffness": 28000.0,
+        "suspension_damping": 3200.0
+      },
+      {
+        "local_pos": [
+          0.0,
+          0.125,
+          -0.43
+        ],
+        "radius": 0.125,
+        "width": 0.065,
+        "driven": true,
+        "steerable": false,
+        "braked": true,
+        "suspension_rest": 0.06,
+        "suspension_stiffness": 28000.0,
+        "suspension_damping": 3200.0
+      }
+    ],
+    "seats": [
+      {
+        "kind": "Driver",
+        "local_pos": [
+          0.0,
+          0.18,
+          -0.05
+        ],
+        "exit_offset": [
+          -0.65,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      }
+    ]
+  },
+  "paint": {
+    "finish": "Matte",
+    "base_color": [
+      0.16,
+      0.18,
+      0.2,
+      1.0
+    ],
+    "secondary_pearl_color": [
+      0.2,
+      0.16,
+      0.43
+    ],
+    "flake_density": 0.0,
+    "flake_size_um": 35.0,
+    "clear_coat_strength": 0.0,
+    "clear_coat_roughness": 0.04,
+    "micro_scratch_wear": 0.0,
+    "dirt_amount": 0.0,
+    "wetness": 0.0
+  },
+  "glass": {
+    "tint_rgb": [
+      0.88,
+      0.94,
+      0.92
+    ],
+    "transmission": 0.88,
+    "ior": 1.52,
+    "thickness_mm": 4.96,
+    "dirt": 0.0,
+    "condensation": 0.0,
+    "rain_droplets": 0.0,
+    "crack_density": 0.0
+  },
+  "coachwork_profile": [
+    {
+      "z": -0.36,
+      "center_y": 0.14,
+      "half_width": 0.09,
+      "half_height": 0.03,
+      "roundness_power": 4.5
+    },
+    {
+      "z": 0.0,
+      "center_y": 0.14,
+      "half_width": 0.095,
+      "half_height": 0.03,
+      "roundness_power": 4.5
+    },
+    {
+      "z": 0.36,
+      "center_y": 0.16,
+      "half_width": 0.085,
+      "half_height": 0.03,
+      "roundness_power": 4.0
+    }
+  ],
+  "parts": [
+    {
+      "id": "alloy_deck_frame",
+      "parent_id": null,
+      "category": "DeckPlatform",
+      "local_offset": [
+        0.0,
+        0.14,
+        0.0
+      ],
+      "dimensions": [
+        0.19,
+        0.055,
+        0.72
+      ],
+      "mass_kg": 5.8,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "battery_pack_lithium",
+      "parent_id": "alloy_deck_frame",
+      "category": "BatteryPack",
+      "local_offset": [
+        0.0,
+        0.125,
+        0.0
+      ],
+      "dimensions": [
+        0.14,
+        0.04,
+        0.48
+      ],
+      "mass_kg": 4.2,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.003,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "folding_stem_hinge",
+      "parent_id": "alloy_deck_frame",
+      "category": "FoldingStem",
+      "local_offset": [
+        0.0,
+        0.62,
+        0.38
+      ],
+      "dimensions": [
+        0.05,
+        0.96,
+        0.05
+      ],
+      "mass_kg": 2.6,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.0035,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 78.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": false,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "scooter_handlebar",
+      "parent_id": "folding_stem_hinge",
+      "category": "Handlebar",
+      "local_offset": [
+        0.0,
+        1.12,
+        0.36
+      ],
+      "dimensions": [
+        0.48,
+        0.05,
+        0.08
+      ],
+      "mass_kg": 1.1,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.003,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "oled_stem_display",
+      "parent_id": "scooter_handlebar",
+      "category": "InstrumentCluster",
+      "local_offset": [
+        0.0,
+        1.14,
+        0.37
+      ],
+      "dimensions": [
+        0.05,
+        0.09,
+        0.02
+      ],
+      "mass_kg": 0.2,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.002,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 1
+    },
+    {
+      "id": "kickstand_compact",
+      "parent_id": "alloy_deck_frame",
+      "category": "Kickstand",
+      "local_offset": [
+        -0.09,
+        0.09,
+        -0.18
+      ],
+      "dimensions": [
+        0.02,
+        0.13,
+        0.03
+      ],
+      "mass_kg": 0.25,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 75.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": false,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "wheel_front_hub",
+      "parent_id": "folding_stem_hinge",
+      "category": "WheelTire",
+      "local_offset": [
+        0.0,
+        0.125,
+        0.43
+      ],
+      "dimensions": [
+        0.065,
+        0.25,
+        0.25
+      ],
+      "mass_kg": 2.1,
+      "physical_material": "TireRubber",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.008,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "wheel_rear_motor_hub",
+      "parent_id": "alloy_deck_frame",
+      "category": "WheelTire",
+      "local_offset": [
+        0.0,
+        0.125,
+        -0.43
+      ],
+      "dimensions": [
+        0.065,
+        0.25,
+        0.25
+      ],
+      "mass_kg": 3.4,
+      "physical_material": "TireRubber",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.008,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "headlight_stem_led",
+      "parent_id": "folding_stem_hinge",
+      "category": "Headlight",
+      "local_offset": [
+        0.0,
+        1.04,
+        0.4
+      ],
+      "dimensions": [
+        0.05,
+        0.05,
+        0.05
+      ],
+      "mass_kg": 0.15,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.002,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": 600.0,
+      "attached": true,
+      "interior_lod_max": 3
+    }
+  ],
+  "gauges": [
+    {
+      "id": "speedo",
+      "kind": "SpeedometerKmh",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 35.0,
+      "current_value": 0.0,
+      "unit": "km/h"
+    },
+    {
+      "id": "battery",
+      "kind": "FuelOrBatteryPct",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 100.0,
+      "current_value": 96.0,
+      "unit": "%"
+    },
+    {
+      "id": "range",
+      "kind": "RangeKm",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 45.0,
+      "current_value": 38.0,
+      "unit": "km"
+    }
+  ],
+  "indicators": {},
+  "infotainment": {
+    "powered_on": false,
+    "source": "BLEApp",
+    "active_station_or_track": "Eco / Drive / Sport",
+    "volume": 0.0,
+    "gps_route_active": false
+  },
+  "controls": {
+    "steering_wheel_deg": 0.0,
+    "throttle_pedal": 0.0,
+    "brake_pedal": 0.0,
+    "clutch_pedal": 0.0,
+    "wipers_speed": 0.0,
+    "interior_light_on": false,
+    "scooter_folded": false,
+    "kickstand_deployed": false,
+    "bus_kneeling_active": false,
+    "bus_stop_requested": false
+  },
+  "cameras": [
+    {
+      "id": "RiderFirstPerson",
+      "local_pos": [
+        0.0,
+        1.68,
+        -0.08
+      ],
+      "look_dir": [
+        0.0,
+        -0.14,
+        1.0
+      ],
+      "fov_deg": 84.0,
+      "interior_view": true
+    },
+    {
+      "id": "StemDisplayCam",
+      "local_pos": [
+        0.0,
+        1.32,
+        0.15
+      ],
+      "look_dir": [
+        0.0,
+        -0.55,
+        0.85
+      ],
+      "fov_deg": 65.0,
+      "interior_view": true
+    },
+    {
+      "id": "CloseChase",
+      "local_pos": [
+        0.0,
+        1.35,
+        -2.1
+      ],
+      "look_dir": [
+        0.0,
+        -0.12,
+        1.0
+      ],
+      "fov_deg": 72.0,
+      "interior_view": false
+    }
+  ],
+  "mirrors": {
+    "enabled": false,
+    "resolution_px": [
+      512,
+      256
+    ],
+    "update_hz": 30,
+    "alternating_eyes": true,
+    "cull_distance_m": 120.0
+  },
+  "damage_lod": "ParametricMorph1",
+  "interior_lod": "FullCabin0"
+}

@@ -1,0 +1,1538 @@
+{
+  "schema_version": 1,
+  "base": {
+    "id": "vehicle_002_urban_bus",
+    "display_name": "UrbanBus",
+    "mass_kg": 11800.0,
+    "spec": {
+      "kind": "UrbanBus",
+      "max_speed_mps": 22.2,
+      "reverse_speed_mps": 6.0,
+      "acceleration": 4.2,
+      "brake_force": 15.5,
+      "steer_rate_rad": 1.15,
+      "lean_factor": 0.14,
+      "drag": 0.62,
+      "wheel_base": 5.85
+    },
+    "profile": "Arcade",
+    "powertrain": {
+      "idle_rpm": 850.0,
+      "redline_rpm": 6800.0,
+      "peak_torque_nm": 1250.0,
+      "is_electric": false,
+      "fuel_capacity_l": 280.0
+    },
+    "transmission": {
+      "automatic": true,
+      "gear_ratios": [
+        3.5,
+        2.2,
+        1.5,
+        1.1,
+        0.85
+      ],
+      "final_drive": 3.7
+    },
+    "assists": {
+      "abs": true,
+      "traction_control": true,
+      "esc": true
+    },
+    "wheels": [
+      {
+        "local_pos": [
+          -1.12,
+          0.52,
+          3.25
+        ],
+        "radius": 0.52,
+        "width": 0.31,
+        "driven": false,
+        "steerable": true,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 95000.0,
+        "suspension_damping": 9200.0
+      },
+      {
+        "local_pos": [
+          1.12,
+          0.52,
+          3.25
+        ],
+        "radius": 0.52,
+        "width": 0.31,
+        "driven": false,
+        "steerable": true,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 95000.0,
+        "suspension_damping": 9200.0
+      },
+      {
+        "local_pos": [
+          -1.12,
+          0.52,
+          -2.6
+        ],
+        "radius": 0.52,
+        "width": 0.31,
+        "driven": true,
+        "steerable": false,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 95000.0,
+        "suspension_damping": 9200.0
+      },
+      {
+        "local_pos": [
+          1.12,
+          0.52,
+          -2.6
+        ],
+        "radius": 0.52,
+        "width": 0.31,
+        "driven": true,
+        "steerable": false,
+        "braked": true,
+        "suspension_rest": 0.28,
+        "suspension_stiffness": 95000.0,
+        "suspension_damping": 9200.0
+      }
+    ],
+    "seats": [
+      {
+        "kind": "Driver",
+        "local_pos": [
+          -0.82,
+          1.15,
+          4.45
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          4.1
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          2.4
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          2.4
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          1.5500001
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          1.5500001
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          0.70000005
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          0.70000005
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          -0.1500001
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          -0.1500001
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          -1.0
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          -1.0
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          -1.8499999
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          -1.8499999
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          -2.7000003
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          -2.7000003
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          -0.88,
+          0.95,
+          -3.5500002
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      },
+      {
+        "kind": "Passenger",
+        "local_pos": [
+          0.88,
+          0.95,
+          -3.5500002
+        ],
+        "exit_offset": [
+          1.45,
+          0.0,
+          0.0
+        ],
+        "occupant_id": null
+      }
+    ]
+  },
+  "paint": {
+    "finish": "GlossClearCoat",
+    "base_color": [
+      0.92,
+      0.56,
+      0.1,
+      1.0
+    ],
+    "secondary_pearl_color": [
+      0.1,
+      0.92,
+      0.81
+    ],
+    "flake_density": 0.0,
+    "flake_size_um": 35.0,
+    "clear_coat_strength": 1.0,
+    "clear_coat_roughness": 0.04,
+    "micro_scratch_wear": 0.0,
+    "dirt_amount": 0.0,
+    "wetness": 0.0
+  },
+  "glass": {
+    "tint_rgb": [
+      0.88,
+      0.94,
+      0.92
+    ],
+    "transmission": 0.88,
+    "ior": 1.52,
+    "thickness_mm": 4.96,
+    "dirt": 0.0,
+    "condensation": 0.0,
+    "rain_droplets": 0.0,
+    "crack_density": 0.0
+  },
+  "coachwork_profile": [
+    {
+      "z": -5.9,
+      "center_y": 1.65,
+      "half_width": 1.24,
+      "half_height": 1.32,
+      "roundness_power": 5.5
+    },
+    {
+      "z": -3.0,
+      "center_y": 1.65,
+      "half_width": 1.26,
+      "half_height": 1.34,
+      "roundness_power": 5.8
+    },
+    {
+      "z": 3.0,
+      "center_y": 1.65,
+      "half_width": 1.26,
+      "half_height": 1.34,
+      "roundness_power": 5.8
+    },
+    {
+      "z": 5.9,
+      "center_y": 1.62,
+      "half_width": 1.23,
+      "half_height": 1.3,
+      "roundness_power": 5.2
+    }
+  ],
+  "parts": [
+    {
+      "id": "bus_chassis",
+      "parent_id": null,
+      "category": "Chassis",
+      "local_offset": [
+        0.0,
+        0.36,
+        0.0
+      ],
+      "dimensions": [
+        2.52,
+        0.32,
+        11.8
+      ],
+      "mass_kg": 3800.0,
+      "physical_material": "StructuralSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "StructuralSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 355.0,
+          "ultimate_strength_mpa": 510.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.008,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "bus_floor_walkable",
+      "parent_id": "bus_chassis",
+      "category": "BodyPanel",
+      "local_offset": [
+        0.0,
+        0.42,
+        0.2
+      ],
+      "dimensions": [
+        2.42,
+        0.08,
+        10.8
+      ],
+      "mass_kg": 480.0,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteriorWalkable",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "door_front_double",
+      "parent_id": "bus_chassis",
+      "category": "Door",
+      "local_offset": [
+        1.26,
+        1.35,
+        4.15
+      ],
+      "dimensions": [
+        0.1,
+        2.15,
+        1.22
+      ],
+      "mass_kg": 65.0,
+      "physical_material": "LaminatedGlass",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "LaminatedGlass",
+          "fracture_model": "Brittle",
+          "youngs_modulus_gpa": 68.0,
+          "yield_strength_mpa": 95.0,
+          "ultimate_strength_mpa": 125.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1350.0,
+          "specific_heat_j_kg_k": 880.0,
+          "corrosion_rate_per_hour": 0.0
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 88.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": true,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "door_middle_double",
+      "parent_id": "bus_chassis",
+      "category": "Door",
+      "local_offset": [
+        1.26,
+        1.35,
+        0.15
+      ],
+      "dimensions": [
+        0.1,
+        2.15,
+        1.25
+      ],
+      "mass_kg": 65.0,
+      "physical_material": "LaminatedGlass",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "LaminatedGlass",
+          "fracture_model": "Brittle",
+          "youngs_modulus_gpa": 68.0,
+          "yield_strength_mpa": 95.0,
+          "ultimate_strength_mpa": 125.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1350.0,
+          "specific_heat_j_kg_k": 880.0,
+          "corrosion_rate_per_hour": 0.0
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 88.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": true,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "door_rear_double",
+      "parent_id": "bus_chassis",
+      "category": "Door",
+      "local_offset": [
+        1.26,
+        1.35,
+        -4.05
+      ],
+      "dimensions": [
+        0.1,
+        2.15,
+        1.22
+      ],
+      "mass_kg": 65.0,
+      "physical_material": "LaminatedGlass",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "LaminatedGlass",
+          "fracture_model": "Brittle",
+          "youngs_modulus_gpa": 68.0,
+          "yield_strength_mpa": 95.0,
+          "ultimate_strength_mpa": 125.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1350.0,
+          "specific_heat_j_kg_k": 880.0,
+          "corrosion_rate_per_hour": 0.0
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": {
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 88.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": true,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "wheelchair_ramp",
+      "parent_id": "bus_chassis",
+      "category": "WheelchairRamp",
+      "local_offset": [
+        1.24,
+        0.38,
+        0.15
+      ],
+      "dimensions": [
+        0.95,
+        0.04,
+        1.1
+      ],
+      "mass_kg": 24.0,
+      "physical_material": "Aluminum",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Aluminum",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 69.0,
+          "yield_strength_mpa": 150.0,
+          "ultimate_strength_mpa": 260.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 660.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.005,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteriorWalkable",
+      "articulation": {
+        "axis": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "min_deg": 0.0,
+        "max_deg": 168.0,
+        "current_deg": 0.0,
+        "target_deg": 0.0,
+        "speed_deg_per_sec": 110.0,
+        "motorized": true,
+        "jammed": false
+      },
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 1
+    },
+    {
+      "id": "windshield_panoramic",
+      "parent_id": "bus_chassis",
+      "category": "WindowGlass",
+      "local_offset": [
+        0.0,
+        1.85,
+        5.86
+      ],
+      "dimensions": [
+        2.38,
+        1.55,
+        0.012
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "LaminatedGlass",
+      "layered_composite": {
+        "name": "LaminatedWindshield",
+        "layers": [
+          {
+            "name": "OuterGlass",
+            "kind": "TemperedGlass",
+            "thickness_mm": 2.1,
+            "integrity": 1.0
+          },
+          {
+            "name": "PvbInterlayer",
+            "kind": "Polycarbonate",
+            "thickness_mm": 0.76,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerGlass",
+            "kind": "Glass",
+            "thickness_mm": 2.1,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "LaminatedGlass",
+          "fracture_model": "Brittle",
+          "youngs_modulus_gpa": 68.0,
+          "yield_strength_mpa": 95.0,
+          "ultimate_strength_mpa": 125.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1350.0,
+          "specific_heat_j_kg_k": 880.0,
+          "corrosion_rate_per_hour": 0.0
+        },
+        "thickness_m": 0.008,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "led_destination_front",
+      "parent_id": "bus_chassis",
+      "category": "DestinationDisplay",
+      "local_offset": [
+        0.0,
+        2.74,
+        5.84
+      ],
+      "dimensions": [
+        1.65,
+        0.24,
+        0.08
+      ],
+      "mass_kg": 8.0,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "driver_cockpit_dash",
+      "parent_id": "bus_chassis",
+      "category": "Dashboard",
+      "local_offset": [
+        -0.72,
+        1.12,
+        5.15
+      ],
+      "dimensions": [
+        1.05,
+        0.55,
+        0.62
+      ],
+      "mass_kg": 42.0,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.006,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteriorWalkable",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "driver_steering_wheel",
+      "parent_id": "driver_cockpit_dash",
+      "category": "SteeringWheel",
+      "local_offset": [
+        -0.82,
+        1.28,
+        4.88
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        0.08
+      ],
+      "mass_kg": 4.2,
+      "physical_material": "Rubber",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Rubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.01,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 2
+    },
+    {
+      "id": "handrails_stanchions",
+      "parent_id": "bus_floor_walkable",
+      "category": "Handrail",
+      "local_offset": [
+        0.0,
+        1.65,
+        0.0
+      ],
+      "dimensions": [
+        1.65,
+        2.1,
+        9.2
+      ],
+      "mass_kg": 85.0,
+      "physical_material": "StructuralSteel",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "StructuralSteel",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 355.0,
+          "ultimate_strength_mpa": 510.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.002
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteriorWalkable",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 1
+    },
+    {
+      "id": "stop_request_buttons",
+      "parent_id": "handrails_stanchions",
+      "category": "StopRequestButton",
+      "local_offset": [
+        0.55,
+        1.45,
+        0.5
+      ],
+      "dimensions": [
+        0.06,
+        0.1,
+        0.04
+      ],
+      "mass_kg": 0.4,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.003,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "InteractionRaycast",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 0
+    },
+    {
+      "id": "engine_rear_diesel",
+      "parent_id": "bus_chassis",
+      "category": "EngineBlock",
+      "local_offset": [
+        0.0,
+        0.85,
+        -5.15
+      ],
+      "dimensions": [
+        1.1,
+        0.92,
+        1.25
+      ],
+      "mass_kg": 640.0,
+      "physical_material": "Iron",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Iron",
+          "fracture_model": "Ductile",
+          "youngs_modulus_gpa": 205.0,
+          "yield_strength_mpa": 210.0,
+          "ultimate_strength_mpa": 340.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": null,
+          "melting_temp_c": 1450.0,
+          "specific_heat_j_kg_k": 490.0,
+          "corrosion_rate_per_hour": 0.008
+        },
+        "thickness_m": 0.016,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 1
+    },
+    {
+      "id": "headlight_left",
+      "parent_id": "bus_chassis",
+      "category": "Headlight",
+      "local_offset": [
+        -0.98,
+        0.82,
+        5.88
+      ],
+      "dimensions": [
+        0.34,
+        0.18,
+        0.16
+      ],
+      "mass_kg": 3.2,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": 4000.0,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "headlight_right",
+      "parent_id": "bus_chassis",
+      "category": "Headlight",
+      "local_offset": [
+        0.98,
+        0.82,
+        5.88
+      ],
+      "dimensions": [
+        0.34,
+        0.18,
+        0.16
+      ],
+      "mass_kg": 3.2,
+      "physical_material": "Polycarbonate",
+      "layered_composite": null,
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "Polycarbonate",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.004,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "LocalizedDamageDetail",
+      "articulation": null,
+      "detach_energy_j": 4000.0,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "bus_wheel_0",
+      "parent_id": "bus_chassis",
+      "category": "WheelTire",
+      "local_offset": [
+        -1.12,
+        0.52,
+        3.25
+      ],
+      "dimensions": [
+        0.31,
+        1.04,
+        1.04
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.022,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "bus_wheel_1",
+      "parent_id": "bus_chassis",
+      "category": "WheelTire",
+      "local_offset": [
+        1.12,
+        0.52,
+        3.25
+      ],
+      "dimensions": [
+        0.31,
+        1.04,
+        1.04
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.022,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "bus_wheel_2",
+      "parent_id": "bus_chassis",
+      "category": "WheelTire",
+      "local_offset": [
+        -1.12,
+        0.52,
+        -2.6
+      ],
+      "dimensions": [
+        0.31,
+        1.04,
+        1.04
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.022,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    },
+    {
+      "id": "bus_wheel_3",
+      "parent_id": "bus_chassis",
+      "category": "WheelTire",
+      "local_offset": [
+        1.12,
+        0.52,
+        -2.6
+      ],
+      "dimensions": [
+        0.31,
+        1.04,
+        1.04
+      ],
+      "mass_kg": 58.0,
+      "physical_material": "TireRubber",
+      "layered_composite": {
+        "name": "RadialTireAssembly",
+        "layers": [
+          {
+            "name": "TreadCompound",
+            "kind": "TireRubber",
+            "thickness_mm": 9.5,
+            "integrity": 1.0
+          },
+          {
+            "name": "ReinforcementBelt",
+            "kind": "CarbonFiber",
+            "thickness_mm": 2.2,
+            "integrity": 1.0
+          },
+          {
+            "name": "InnerLiner",
+            "kind": "Rubber",
+            "thickness_mm": 2.0,
+            "integrity": 1.0
+          },
+          {
+            "name": "AlloyRim",
+            "kind": "Aluminum",
+            "thickness_mm": 6.5,
+            "integrity": 1.0
+          }
+        ]
+      },
+      "damage": {
+        "sim_lod": "Destructible",
+        "mechanics": {
+          "kind": "TireRubber",
+          "fracture_model": "Elastic",
+          "youngs_modulus_gpa": 0.1,
+          "yield_strength_mpa": 18.0,
+          "ultimate_strength_mpa": 30.0,
+          "anisotropy_cross_ratio": 1.0,
+          "ignition_temp_c": 360.0,
+          "melting_temp_c": 180.0,
+          "specific_heat_j_kg_k": 1900.0,
+          "corrosion_rate_per_hour": 0.001
+        },
+        "thickness_m": 0.022,
+        "integrity": 1.0,
+        "plastic_dent_mm": 0.0,
+        "stage": "Intact",
+        "wear_corrosion": 0.0
+      },
+      "collider_role": "PhysicalSolver",
+      "articulation": null,
+      "detach_energy_j": null,
+      "attached": true,
+      "interior_lod_max": 3
+    }
+  ],
+  "gauges": [
+    {
+      "id": "speedo",
+      "kind": "SpeedometerKmh",
+      "digital": false,
+      "min_value": 0.0,
+      "max_value": 120.0,
+      "current_value": 0.0,
+      "unit": "km/h"
+    },
+    {
+      "id": "tacho",
+      "kind": "TachometerRpm",
+      "digital": false,
+      "min_value": 0.0,
+      "max_value": 3000.0,
+      "current_value": 700.0,
+      "unit": "RPM"
+    },
+    {
+      "id": "fuel",
+      "kind": "FuelOrBatteryPct",
+      "digital": true,
+      "min_value": 0.0,
+      "max_value": 100.0,
+      "current_value": 90.0,
+      "unit": "%"
+    }
+  ],
+  "indicators": {},
+  "infotainment": {
+    "powered_on": true,
+    "source": "TransitPA",
+    "active_station_or_track": "Line 101 Central Loop",
+    "volume": 0.75,
+    "gps_route_active": true
+  },
+  "controls": {
+    "steering_wheel_deg": 0.0,
+    "throttle_pedal": 0.0,
+    "brake_pedal": 0.0,
+    "clutch_pedal": 0.0,
+    "wipers_speed": 0.0,
+    "interior_light_on": false,
+    "scooter_folded": false,
+    "kickstand_deployed": false,
+    "bus_kneeling_active": false,
+    "bus_stop_requested": false
+  },
+  "cameras": [
+    {
+      "id": "DriverCockpit",
+      "local_pos": [
+        -0.82,
+        1.88,
+        4.45
+      ],
+      "look_dir": [
+        0.0,
+        -0.05,
+        1.0
+      ],
+      "fov_deg": 80.0,
+      "interior_view": true
+    },
+    {
+      "id": "PassengerCabinCenter",
+      "local_pos": [
+        0.0,
+        2.05,
+        0.5
+      ],
+      "look_dir": [
+        0.0,
+        -0.08,
+        1.0
+      ],
+      "fov_deg": 82.0,
+      "interior_view": true
+    },
+    {
+      "id": "DoorBoardingCam",
+      "local_pos": [
+        1.1,
+        2.35,
+        0.15
+      ],
+      "look_dir": [
+        0.35,
+        -0.75,
+        0.0
+      ],
+      "fov_deg": 95.0,
+      "interior_view": true
+    },
+    {
+      "id": "FarChase",
+      "local_pos": [
+        0.0,
+        3.6,
+        -11.5
+      ],
+      "look_dir": [
+        0.0,
+        -0.15,
+        1.0
+      ],
+      "fov_deg": 68.0,
+      "interior_view": false
+    }
+  ],
+  "mirrors": {
+    "enabled": true,
+    "resolution_px": [
+      512,
+      256
+    ],
+    "update_hz": 30,
+    "alternating_eyes": true,
+    "cull_distance_m": 120.0
+  },
+  "damage_lod": "ParametricMorph1",
+  "interior_lod": "FullCabin0"
+}

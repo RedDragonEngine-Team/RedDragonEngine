@@ -372,6 +372,13 @@ impl EditorApp {
                                 ),
                             );
                             self.mannequin_clips.insert(clip_key.to_string(), clip);
+                            if clip_key == "DeathBackward" {
+                                self.mannequin_sm.state_clips.insert("Death".into(), "DeathBackward".into());
+                            } else if clip_key == "Jump" {
+                                self.mannequin_sm.state_clips.insert("Jump".into(), "Jump".into());
+                            } else if clip_key == "MeleeHorizontal" {
+                                self.mannequin_sm.state_clips.insert("MeleeHorizontal".into(), "MeleeHorizontal".into());
+                            }
                         }
                     }
                 }
@@ -713,12 +720,58 @@ impl EditorApp {
 
         if self.action_rpg.enabled {
             self.player_hp = self.action_rpg.progression.max_hp;
+            let p_start = self
+                .ctx
+                .world
+                .read()
+                .find_by_name("Remy_Player")
+                .map(|e| e.transform.position)
+                .unwrap_or(self.player_ctrl.position);
             self.action_rpg.guitar_entity_id = self.ctx.world.read().find_by_name("Protagonist_ElectricGuitar").map(|e| e.id);
             if let Some(gid) = self.action_rpg.guitar_entity_id {
+                // Place Guitar in the 3D world 2.2m ahead of the player as an interactable weapon pickup (§2.2)!
                 if let Some(ge) = self.ctx.world.write().get_mut(gid) {
-                    ge.transform.position = Vec3::new(-0.14, 1.16, -0.22);
-                    ge.transform.rotation = Quat::from_rotation_z(-0.55);
+                    ge.transform.position = p_start + Vec3::new(0.85, 0.52, 2.15);
+                    ge.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, 0.35, -0.22, 0.18);
+                    ge.tags.insert("WeaponPickup".into());
+                    ge.tags.insert("Interactable".into());
                 }
+            }
+            // Spawn a pickable Heavy Bat weapon & a drivable High-Fidelity Sedan in the demo scene if not already present (§2.6, §21)
+            if self.ctx.world.read().find_by_name("Prop_HeavyBat").is_none() {
+                let bat_id = self.ctx.world.write().spawn(
+                    Entity::new("Prop_HeavyBat")
+                        .with_class("WeaponActor")
+                        .with_transform(Transform {
+                            position: p_start + Vec3::new(-1.35, 0.42, 2.35),
+                            rotation: Quat::from_rotation_z(0.28),
+                            scale: Vec3::new(0.08, 0.92, 0.08),
+                        })
+                        .with_mesh("cylinder", "wood")
+                        .with_tag("WeaponPickup")
+                        .with_tag("Interactable"),
+                );
+                self.action_rpg.bat_entity_id = Some(bat_id);
+            }
+            if self.ctx.world.read().find_by_name("BP_vehicle_001_automobile").is_none() {
+                let car_prefab = engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab::build_reference_automobile();
+                let car_mesh = crate::vehicle_editor::build_prefab_mesh(&car_prefab, 0, false);
+                let car_pbr = car_prefab.paint.evaluate_pbr(0.8);
+                let mut car_mat = engine_core::material::Material::preset("MI_Paint_DemoCar", engine_core::material::PhysicalSurfaceType::Metal);
+                car_mat.base_color = car_pbr.base_color;
+                car_mat.metallic = car_pbr.metallic;
+                car_mat.roughness = car_pbr.roughness;
+                car_mat.shading_model = engine_core::material::MaterialShadingModel::ClearCoat;
+                self.ctx.meshes.write().insert("SM_DemoCar_HighPoly".into(), car_mesh);
+                self.ctx.materials.write().insert(car_mat);
+                let car_pos = Vec3::new(p_start.x + 5.8, p_start.y, p_start.z + 3.2);
+                self.ctx.world.write().spawn(
+                    Entity::new("BP_vehicle_001_automobile")
+                        .with_class("VehicleActor")
+                        .with_transform(Transform::from_xyz(car_pos.x, car_pos.y, car_pos.z))
+                        .with_mesh("SM_DemoCar_HighPoly", "MI_Paint_DemoCar")
+                        .with_tag("Vehicle"),
+                );
             }
 
             // Apply generic data-driven protagonist material styling from `Content/Data/protagonist.json`
@@ -757,7 +810,9 @@ impl EditorApp {
                                         }
                                     }
                                     if let Some(v) = ov["emissive_strength"].as_f64() { m.emissive_strength = v as f32; }
-                                    if ov["stylized_anime"].as_bool().unwrap_or(false) {
+                                    if ov["subsurface"].as_bool().unwrap_or(false) {
+                                        m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
+                                    } else if ov["stylized_anime"].as_bool().unwrap_or(false) {
                                         m.shading_model = engine_core::material::MaterialShadingModel::StylizedAnime;
                                     }
                                 }
