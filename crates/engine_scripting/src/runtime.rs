@@ -233,7 +233,59 @@ impl BlueprintGraph {
             BlueprintNodeKind::ConstBool(b) => Some(json!(b)),
             BlueprintNodeKind::ConstString(s) => Some(json!(s)),
             BlueprintNodeKind::ConstVec3(v) => Some(json!(v)),
-            BlueprintNodeKind::GetVariable { name } => self.variables.get(name).cloned(),
+            BlueprintNodeKind::GetVariable { name } => self
+                .variables
+                .get(name)
+                .cloned()
+                .or_else(|| {
+                    self.components
+                        .iter()
+                        .find(|c| c.name == *name)
+                        .map(|c| json!(c.name))
+                }),
+            BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
+                let t_in = self.eval_string_input(src.id, "target", ctx);
+                let target = if t_in.is_empty() { target_name.as_str() } else { t_in.as_str() };
+                // 1. Try local BlueprintComponent first
+                if let Some(c) = self.components.iter().find(|c| c.name == target) {
+                    return match property_name.as_str() {
+                        "Visible" | "Visibility" => Some(json!(c.visible)),
+                        "Location" | "RelativeLocation" => Some(json!(c.location)),
+                        "Rotation" | "RelativeRotation" => Some(json!(c.rotation_deg)),
+                        "Scale" | "RelativeScale3D" => Some(json!(c.scale)),
+                        "Intensity" => Some(json!(c.intensity as f64)),
+                        "LightColor" | "Color" => Some(json!(c.color)),
+                        "AttenuationRadius" | "Radius" => Some(json!(c.radius as f64)),
+                        "FOV" | "FieldOfView" => Some(json!(c.fov_degrees as f64)),
+                        "TargetArmLength" | "ArmLength" => Some(json!(c.arm_length as f64)),
+                        "BoxExtent" | "Extents" => Some(json!(c.extents)),
+                        "AssetPath" => Some(json!(c.asset_path)),
+                        "Material" | "MaterialName" => Some(json!(c.material_name)),
+                        _ => None,
+                    };
+                }
+                // 2. Otherwise read live World Entity property
+                let w = ctx.world.read();
+                let ent = w.find_by_name(target)?;
+                match property_name.as_str() {
+                    "Visible" | "Visibility" | "Active" => Some(json!(ent.active)),
+                    "Location" | "RelativeLocation" | "WorldLocation" => Some(json!([ent.transform.position.x, ent.transform.position.y, ent.transform.position.z])),
+                    "Rotation" | "RelativeRotation" | "WorldRotation" => Some(json!(crate::math_transform::quat_to_rotator(ent.transform.rotation))),
+                    "Scale" | "RelativeScale3D" => Some(json!([ent.transform.scale.x, ent.transform.scale.y, ent.transform.scale.z])),
+                    "Intensity" => ent.light.as_ref().map(|l| json!(l.intensity as f64)),
+                    "LightColor" | "Color" => ent.light.as_ref().map(|l| json!(l.color)),
+                    "AttenuationRadius" | "Radius" => ent.light.as_ref().map(|l| json!(l.radius as f64)),
+                    "OuterConeAngle" => ent.light.as_ref().map(|l| json!(l.outer_cone_deg as f64)),
+                    "FOV" | "FieldOfView" => ent.camera.as_ref().map(|c| json!(c.fov_degrees as f64)),
+                    "TrackingSpeed" => ent.camera.as_ref().map(|c| json!(c.tracking_speed as f64)),
+                    "AutoPlay" => ent.cutscene.as_ref().map(|c| json!(c.auto_play)),
+                    "Duration" => ent.cutscene.as_ref().map(|c| json!(c.duration as f64)),
+                    "DialogueLine" => ent.cutscene.as_ref().map(|c| json!(c.dialogue_line)),
+                    "Material" | "MaterialName" => ent.material.as_ref().map(|m| json!(m)),
+                    "Mesh" | "AssetPath" => ent.mesh.as_ref().map(|m| json!(m)),
+                    other => ent.components.get(other).cloned(),
+                }
+            }
             BlueprintNodeKind::IncrementVar { name, .. } => self.variables.get(name).cloned(),
             BlueprintNodeKind::Select => {
                 let cond = self.eval_data_input(src.id, "condition", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
@@ -1366,6 +1418,57 @@ impl BlueprintGraph {
                     &format!("blueprint:{}", self.name),
                     &json!({ "show": s_val }),
                 );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetTargetProperty { target_name, property_name, .. } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let target = if t_in.is_empty() { target_name } else { t_in };
+                let val = self.eval_data_input(id, "value", ctx);
+                // 1. Try local BlueprintComponent first
+                if let Some(c) = self.components.iter_mut().find(|c| c.name == target) {
+                    if let Some(ref v) = val {
+                        match property_name.as_str() {
+                            "Visible" | "Visibility" => if let Some(b) = v.as_bool() { c.visible = b; },
+                            "Location" | "RelativeLocation" => { let p = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.location)); c.location = p.to_array(); }
+                            "Rotation" | "RelativeRotation" => { c.rotation_deg = crate::math_transform::parse_rotator(Some(v.clone())); }
+                            "Scale" | "RelativeScale3D" => { let s = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.scale)); c.scale = s.to_array(); }
+                            "Intensity" => if let Some(f) = v.as_f64() { c.intensity = f as f32; },
+                            "LightColor" | "Color" => { let col = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.color)); c.color = col.to_array(); }
+                            "AttenuationRadius" | "Radius" => if let Some(f) = v.as_f64() { c.radius = f as f32; },
+                            "FOV" | "FieldOfView" => if let Some(f) = v.as_f64() { c.fov_degrees = f as f32; },
+                            "TargetArmLength" | "ArmLength" => if let Some(f) = v.as_f64() { c.arm_length = f as f32; },
+                            "BoxExtent" | "Extents" => { let ex = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.extents)); c.extents = ex.to_array(); }
+                            "AssetPath" => if let Some(s) = v.as_str() { c.asset_path = s.to_string(); },
+                            "Material" | "MaterialName" => if let Some(s) = v.as_str() { c.material_name = s.to_string(); },
+                            _ => {}
+                        }
+                    }
+                } else if let Some(v) = val {
+                    // 2. Otherwise update live World Entity property
+                    let mut w = ctx.world.write();
+                    if let Some(eid) = w.find_by_name(&target).map(|e| e.id) {
+                        if let Some(ent) = w.get_mut(eid) {
+                            match property_name.as_str() {
+                                "Visible" | "Visibility" | "Active" => if let Some(b) = v.as_bool() { ent.active = b; },
+                                "Location" | "RelativeLocation" | "WorldLocation" => { ent.transform.position = crate::math_transform::parse_vec3(Some(v), ent.transform.position); }
+                                "Rotation" | "RelativeRotation" | "WorldRotation" => { ent.transform.rotation = crate::math_transform::rotator_to_quat(crate::math_transform::parse_rotator(Some(v))); }
+                                "Scale" | "RelativeScale3D" => { ent.transform.scale = crate::math_transform::parse_vec3(Some(v), ent.transform.scale); }
+                                "Intensity" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.intensity = f as f32; },
+                                "LightColor" | "Color" => if let Some(l) = ent.light.as_mut() { l.color = crate::math_transform::parse_vec3(Some(v), glam::Vec3::from_array(l.color)).to_array(); },
+                                "AttenuationRadius" | "Radius" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.radius = f as f32; },
+                                "OuterConeAngle" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.outer_cone_deg = f as f32; },
+                                "FOV" | "FieldOfView" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.fov_degrees = f as f32; },
+                                "TrackingSpeed" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.tracking_speed = f as f32; },
+                                "AutoPlay" => if let (Some(c), Some(b)) = (ent.cutscene.as_mut(), v.as_bool()) { c.auto_play = b; },
+                                "Duration" => if let (Some(c), Some(f)) = (ent.cutscene.as_mut(), v.as_f64()) { c.duration = f as f32; },
+                                "DialogueLine" => if let (Some(c), Some(s)) = (ent.cutscene.as_mut(), v.as_str()) { c.dialogue_line = s.to_string(); },
+                                "Material" | "MaterialName" => if let Some(s) = v.as_str() { ent.material = Some(s.to_string()); },
+                                "Mesh" | "AssetPath" => if let Some(s) = v.as_str() { ent.mesh = Some(s.to_string()); },
+                                other => { ent.components.insert(other.to_string(), v); }
+                            }
+                        }
+                    }
+                }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::Reroute { .. } => {

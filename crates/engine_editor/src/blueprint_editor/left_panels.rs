@@ -193,6 +193,17 @@ pub(super) fn draw_bp_left_sidebar(
                                             c.visible = !c.visible;
                                         }
                                     }
+                                    if ui
+                                        .small_button("Get")
+                                        .on_hover_text("Crea nodo Get per questo Componente nell'EventGraph (trascina il pin per accedere a tutte le sue proprietà Details!)")
+                                        .clicked()
+                                    {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Get {}", cname),
+                                            BlueprintNodeKind::GetVariable { name: cname.clone() },
+                                        ));
+                                    }
                                 });
                             });
                         }
