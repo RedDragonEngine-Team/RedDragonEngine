@@ -125,11 +125,22 @@ impl Default for RigidBodyDesc {
 impl RigidBodyDesc {
     /// Automatically derives mass, friction, and restitution from an `engine_core` Physical Material!
     pub fn from_material(mat: &Material, kind: BodyKind, shape: ColliderShapeDesc) -> Self {
-        let density_scale = (mat.physical.density_kg_m3 / 500.0).clamp(0.5, 40.0);
+        let volume_m3 = crate::materials::compute_shape_volume_m3(&shape);
+        let profile_density = crate::materials::MaterialKind::from_surface_type(mat.physical.surface_type)
+            .map(crate::materials::PhysicalMaterial::preset)
+            .map(|profile| profile.density_kg_m3)
+            .unwrap_or(1000.0);
+        let density = if mat.physical.density_kg_m3.is_finite() && mat.physical.density_kg_m3 > 0.0 {
+            mat.physical.density_kg_m3
+        } else {
+            profile_density
+        };
+        let exact_mass = volume_m3 * density;
+        let mass = if exact_mass.is_finite() && exact_mass > 0.0 { exact_mass.max(0.001) } else { 1.0 };
         Self {
             kind,
             shape,
-            mass: (8.0 * density_scale).clamp(1.0, 200.0),
+            mass,
             friction: mat.effective_friction().clamp(0.05, 1.5),
             restitution: mat.physical.restitution.clamp(0.0, 0.98),
             ..Default::default()
@@ -1349,6 +1360,20 @@ impl PhysicsWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn material_driven_body_mass_uses_si_density_and_exact_shape_volume() {
+        use super::*;
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let material = Material::preset("copper", PhysicalSurfaceType::Copper);
+        let desc = RigidBodyDesc::from_material(
+            &material,
+            BodyKind::Dynamic,
+            ColliderShapeDesc::Box { half_extents: [0.5, 0.5, 0.5] },
+        );
+        assert!((desc.mass - 8960.0).abs() < 0.1);
+    }
+
     #[test]
     fn world_mesh_colliders_inherit_assigned_physical_material_response() {
         use super::*;

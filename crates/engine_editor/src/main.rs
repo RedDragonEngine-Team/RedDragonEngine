@@ -340,9 +340,12 @@ impl EditorApp {
             let surface = match surface_name {
                 "Metal" => PhysicalSurfaceType::Metal,
                 "Iron" => PhysicalSurfaceType::Iron,
+                "Copper" => PhysicalSurfaceType::Copper,
                 "Wood" => PhysicalSurfaceType::Wood,
                 "Plastic" => PhysicalSurfaceType::Plastic,
+                "SoftPlastic" => PhysicalSurfaceType::SoftPlastic,
                 "Paper" => PhysicalSurfaceType::Paper,
+                "Cardboard" => PhysicalSurfaceType::Cardboard,
                 "Dirt" => PhysicalSurfaceType::Dirt,
                 "Fluid" => PhysicalSurfaceType::Fluid,
                 "Rock" => PhysicalSurfaceType::Rock,

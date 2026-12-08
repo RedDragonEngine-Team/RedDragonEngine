@@ -6,7 +6,11 @@ Questa tranche aggiunge profili SI per rame, plastica morbida, carta e cartone a
 `engine_physics::materials`, oltre a classificarli nel modello meccanico esistente:
 rame duttile, carta/cartone fibrosi e plastica morbida elastica. La matrice dei
 contatti usa i loro coefficienti tramite la risoluzione generica già presente.
-I profili sono valori iniziali di gameplay, non misure certificate di laboratorio.
+I quattro profili sono preset selezionabili nella `MaterialLibrary` usata
+dall'editor. `MaterialKind::from_surface_type` li collega ai profili SI; la
+creazione di un corpo da materiale usa densità in kg/m³ e volume geometrico
+esatto per calcolare la massa. I profili sono valori iniziali di gameplay, non
+misure certificate di laboratorio.
 
 La risposta fisica dei materiali assegnati agli attori raggiunge ora anche i
 collider statici: la sincronizzazione usa attrito effettivo e restituzione del
@@ -42,17 +46,18 @@ PIE registrata e un controllo uditivo comparativo restano da fare.
   superati.
 - Test `engine_physics::test_gravity_and_impact`: geometria/materiali, stima
   dell'impulso e flusso di forza verificati su una collisione reale.
+- Test dei preset core/SI e della massa rame da volume: superati.
 - `cargo check -p engine_gameplay -p engine_editor`: superato.
 - Il test conferma densità relative e modelli meccanici; non pretende di
   validare deformazione o rottura runtime.
 
 ## Lacune ancora aperte
 
-- I nuovi profili non sono ancora risorse editabili dall'editor e non hanno
-  preview o strumenti di calibrazione.
-- Il catalogo SI `engine_physics::MaterialKind` e le proprieta `PhysicalSurfaceProperties`
-  restano separati: il collegamento runtime trasferisce attrito e restituzione,
-  non densita, audio, frattura o danno.
+- I profili sono preset del `MaterialLibrary`, ma non hanno ancora un pannello
+  di calibrazione SI dedicato o preview di danno/frattura.
+- La corrispondenza tra `MaterialKind` e `PhysicalSurfaceType` ora copre i
+  preset core; i parametri strutturali SI (snervamento, energia di frattura,
+  fragilità) non sono ancora trasferiti automaticamente ai componenti runtime.
 - Le proprietà strutturali non sono tutte esposte come campi simulati; molti
   effetti visivi e audio dipendono da profili discreti.
 - La matrice è estendibile con override via codice, ma non è ancora caricata da

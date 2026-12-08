@@ -20,6 +20,10 @@ pub enum PhysicalSurfaceType {
     Flesh,
     Rubber,
     Custom,
+    // Append new variants to preserve compact binary serialization indices.
+    Copper,
+    SoftPlastic,
+    Cardboard,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -777,6 +781,11 @@ impl Material {
                 flammability: 0.0, conductivity: 0.85, penetration_resistance: 0.95, viscosity: 0.0, wetness: 0.0,
                 acoustic_tag: "iron".into(),
             }),
+            PhysicalSurfaceType::Copper => Self::build(name, [0.72, 0.38, 0.20, 1.0], 0.92, 0.38, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 8960.0, friction: 0.47, restitution: 0.28,
+                flammability: 0.0, conductivity: 0.95, penetration_resistance: 0.62, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "copper".into(),
+            }),
             PhysicalSurfaceType::Wood => Self::build(name, [0.48, 0.31, 0.17, 1.0], 0.0, 0.72, PhysicalSurfaceProperties {
                 surface_type: surface, density_kg_m3: 700.0, friction: 0.62, restitution: 0.22,
                 flammability: 0.75, conductivity: 0.02, penetration_resistance: 0.45, viscosity: 0.0, wetness: 0.0,
@@ -787,10 +796,20 @@ impl Material {
                 flammability: 0.60, conductivity: 0.0, penetration_resistance: 0.30, viscosity: 0.0, wetness: 0.0,
                 acoustic_tag: "plastic".into(),
             }),
+            PhysicalSurfaceType::SoftPlastic => Self::build(name, [0.72, 0.34, 0.38, 1.0], 0.0, 0.62, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 950.0, friction: 0.36, restitution: 0.48,
+                flammability: 0.62, conductivity: 0.0, penetration_resistance: 0.12, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "soft_plastic".into(),
+            }),
             PhysicalSurfaceType::Paper => Self::build(name, [0.93, 0.91, 0.85, 1.0], 0.0, 0.92, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 800.0, friction: 0.55, restitution: 0.05,
+                surface_type: surface, density_kg_m3: 800.0, friction: 0.42, restitution: 0.05,
                 flammability: 0.98, conductivity: 0.0, penetration_resistance: 0.02, viscosity: 0.0, wetness: 0.0,
                 acoustic_tag: "paper".into(),
+            }),
+            PhysicalSurfaceType::Cardboard => Self::build(name, [0.58, 0.43, 0.27, 1.0], 0.0, 0.84, PhysicalSurfaceProperties {
+                surface_type: surface, density_kg_m3: 650.0, friction: 0.44, restitution: 0.08,
+                flammability: 0.88, conductivity: 0.0, penetration_resistance: 0.08, viscosity: 0.0, wetness: 0.0,
+                acoustic_tag: "cardboard".into(),
             }),
             PhysicalSurfaceType::Dirt => Self::build(name, [0.36, 0.27, 0.19, 1.0], 0.0, 0.95, PhysicalSurfaceProperties {
                 surface_type: surface, density_kg_m3: 1500.0, friction: 0.85, restitution: 0.05,
@@ -922,9 +941,12 @@ impl MaterialLibrary {
             ("default", PhysicalSurfaceType::Custom),
             ("metal", PhysicalSurfaceType::Metal),
             ("iron", PhysicalSurfaceType::Iron),
+            ("copper", PhysicalSurfaceType::Copper),
             ("wood", PhysicalSurfaceType::Wood),
             ("plastic", PhysicalSurfaceType::Plastic),
+            ("soft_plastic", PhysicalSurfaceType::SoftPlastic),
             ("paper", PhysicalSurfaceType::Paper),
+            ("cardboard", PhysicalSurfaceType::Cardboard),
             ("dirt", PhysicalSurfaceType::Dirt),
             ("fluid", PhysicalSurfaceType::Fluid),
             ("rock", PhysicalSurfaceType::Rock),
@@ -963,6 +985,21 @@ impl MaterialLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn si_surface_presets_are_available_from_the_editor_material_library() {
+        let materials = MaterialLibrary::with_defaults();
+        for (name, surface, density) in [
+            ("copper", PhysicalSurfaceType::Copper, 8960.0),
+            ("soft_plastic", PhysicalSurfaceType::SoftPlastic, 950.0),
+            ("paper", PhysicalSurfaceType::Paper, 800.0),
+            ("cardboard", PhysicalSurfaceType::Cardboard, 650.0),
+        ] {
+            let material = materials.get(name).expect("preset should be editor-visible");
+            assert_eq!(material.physical.surface_type, surface);
+            assert_eq!(material.physical.density_kg_m3, density);
+        }
+    }
 
     #[test]
     fn test_ue5_material_graph_evaluation_and_instances() {
