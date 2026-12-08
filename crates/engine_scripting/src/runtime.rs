@@ -634,6 +634,16 @@ impl BlueprintGraph {
                 });
                 let text = dynamic_msg.unwrap_or(message);
                 ctx.logger.info("Blueprint", format!("[{}] {}", self.name, text));
+                ctx.hooks.do_action(
+                    "blueprint.print_screen",
+                    &self.name,
+                    &json!({
+                        "blueprint": self.name,
+                        "text": text,
+                        "duration": 3.5,
+                        "color": [0, 186, 255],
+                    }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {

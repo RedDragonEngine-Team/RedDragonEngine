@@ -304,6 +304,8 @@ pub(crate) struct EditorApp {
     remake_inventory: plugin_survival_horror::RemakeInventory,
     horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState,
     horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
+    /// UE5-style On-Screen Debug Log messages pushed by Blueprint `Print String` (`PrintLog`) nodes during PIE.
+    pub(crate) screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>>,
     scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
@@ -616,6 +618,28 @@ impl EditorApp {
 
         let blueprints = BlueprintLibrary::new();
         BlueprintLibrary::install_communication_hooks(blueprints.clone(), &ctx);
+        let screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let screen_logs_hook = Arc::clone(&screen_debug_logs);
+        ctx.hooks.add_action("blueprint.print_screen", 10, "ue5_print_screen", move |_, payload| {
+            let bp = payload.get("blueprint").and_then(|v| v.as_str()).unwrap_or("Blueprint");
+            let text = payload.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            let dur = payload.get("duration").and_then(|v| v.as_f64()).unwrap_or(3.5) as f32;
+            let col = payload
+                .get("color")
+                .and_then(|v| v.as_array())
+                .map(|a| [
+                    a.first().and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+                    a.get(1).and_then(|x| x.as_u64()).unwrap_or(186) as u8,
+                    a.get(2).and_then(|x| x.as_u64()).unwrap_or(255) as u8,
+                ])
+                .unwrap_or([0, 186, 255]);
+            let mut logs = screen_logs_hook.lock();
+            logs.insert(0, (format!("{}: {}", bp, text), col, dur.clamp(0.5, 30.0)));
+            if logs.len() > 24 {
+                logs.truncate(24);
+            }
+        });
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
@@ -883,6 +907,7 @@ impl EditorApp {
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
+            screen_debug_logs,
             scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),

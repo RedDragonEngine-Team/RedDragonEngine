@@ -920,6 +920,56 @@ impl EditorApp {
                         }
                     }
 
+                    // 7e. UE5 ON-SCREEN PRINT STRING DEBUG LOG (Top-Left of Viewport during PIE!)
+                    if self.pie_active {
+                        let dt_log = ui_ctx.input(|i| i.unstable_dt).clamp(0.001, 0.05);
+                        let active_msgs: Vec<(String, [u8; 3], f32)> = {
+                            let mut logs = self.screen_debug_logs.lock();
+                            for item in logs.iter_mut() {
+                                item.2 -= dt_log;
+                            }
+                            logs.retain(|item| item.2 > 0.0);
+                            logs.clone()
+                        };
+                        if !active_msgs.is_empty() {
+                            ui_ctx.request_repaint();
+                            egui::Area::new(egui::Id::new("ue5_pie_print_string_overlay"))
+                                .fixed_pos(vp_rect.min)
+                                .order(egui::Order::Foreground)
+                                .interactable(false)
+                                .show(ui_ctx, |ui| {
+                                    let p = ui.painter_at(vp_rect);
+                                    let mut y = vp_rect.top() + 14.0;
+                                    let x = vp_rect.left() + 14.0;
+                                    let font = egui::FontId::monospace(13.0);
+                                    for (msg, rgb, rem) in &active_msgs {
+                                        let alpha = ((*rem / 0.45).clamp(0.0, 1.0) * 255.0) as u8;
+                                        let shadow_a = ((*rem / 0.45).clamp(0.0, 1.0) * 220.0) as u8;
+                                        p.text(
+                                            egui::Pos2::new(x + 1.0, y + 1.0),
+                                            egui::Align2::LEFT_TOP,
+                                            msg,
+                                            font.clone(),
+                                            Color32::from_rgba_unmultiplied(0, 0, 0, shadow_a),
+                                        );
+                                        p.text(
+                                            egui::Pos2::new(x, y),
+                                            egui::Align2::LEFT_TOP,
+                                            msg,
+                                            font.clone(),
+                                            Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha),
+                                        );
+                                        y += 18.0;
+                                    }
+                                });
+                        }
+                    } else {
+                        let mut logs = self.screen_debug_logs.lock();
+                        if !logs.is_empty() {
+                            logs.clear();
+                        }
+                    }
+
                     // 8. UE5 STARTUP PROJECT BROWSER MODAL (Create Real Disk Project or Open Saved Project!)
                     if let Some(launch) = project_browser::draw_project_browser(ui_ctx, &mut self.project_browser) {
                         match launch {
