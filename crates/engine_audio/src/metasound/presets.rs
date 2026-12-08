@@ -9,7 +9,10 @@ impl MetaSoundPatch {
     pub fn preset_surface_impact(surface: PhysicalSurfaceType) -> Self {
         let (freq, noise_g, decay, cutoff, rev_wet) = match surface {
             PhysicalSurfaceType::Metal | PhysicalSurfaceType::Iron => (720.0, 0.28, 0.32, 6800.0, 0.25),
+            PhysicalSurfaceType::Copper => (560.0, 0.32, 0.27, 5400.0, 0.22),
             PhysicalSurfaceType::Wood => (205.0, 0.38, 0.14, 1900.0, 0.18),
+            PhysicalSurfaceType::SoftPlastic => (310.0, 0.30, 0.12, 2700.0, 0.12),
+            PhysicalSurfaceType::Cardboard => (150.0, 0.50, 0.13, 2200.0, 0.12),
             PhysicalSurfaceType::Glass => (1950.0, 0.45, 0.28, 9200.0, 0.35),
             PhysicalSurfaceType::Rock => (140.0, 0.58, 0.16, 1650.0, 0.22),
             PhysicalSurfaceType::Fluid => (310.0, 0.52, 0.26, 2200.0, 0.30),

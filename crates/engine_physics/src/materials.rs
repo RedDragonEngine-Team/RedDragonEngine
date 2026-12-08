@@ -153,6 +153,31 @@ impl PhysicalMaterial {
     }
 }
 
+impl MaterialKind {
+    /// Maps editor/runtime core surface presets to the closest SI physics profile.
+    /// Visual and gameplay-specific variants stay in engine_core; this mapping
+    /// keeps density and impact analysis on one shared physical vocabulary.
+    pub fn from_surface_type(surface: engine_core::material::PhysicalSurfaceType) -> Option<Self> {
+        use engine_core::material::PhysicalSurfaceType as Surface;
+        Some(match surface {
+            Surface::Metal => Self::Steel,
+            Surface::Iron => Self::Iron,
+            Surface::Copper => Self::Copper,
+            Surface::Wood => Self::WoodHard,
+            Surface::Plastic => Self::Plastic,
+            Surface::SoftPlastic => Self::SoftPlastic,
+            Surface::Paper => Self::Paper,
+            Surface::Cardboard => Self::Cardboard,
+            Surface::Dirt => Self::Dirt,
+            Surface::Fluid => Self::Water,
+            Surface::Rock => Self::Stone,
+            Surface::Glass => Self::Glass,
+            Surface::Rubber => Self::TireRubber,
+            Surface::Flesh | Surface::Custom => return None,
+        })
+    }
+}
+
 /// Combined interaction parameters for a specific pair `(A, B)` of materials.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct MaterialInteraction {
@@ -295,5 +320,22 @@ mod tests {
 
         let pair = MaterialInteractionMatrix::default().resolve(MaterialKind::Paper, MaterialKind::Concrete);
         assert!(pair.static_friction.is_finite() && pair.static_friction > 0.0);
+    }
+
+    #[test]
+    fn editor_surface_presets_map_to_matching_si_profiles() {
+        use engine_core::material::{Material, PhysicalSurfaceType as Surface};
+
+        for (name, surface, kind) in [
+            ("copper", Surface::Copper, MaterialKind::Copper),
+            ("soft_plastic", Surface::SoftPlastic, MaterialKind::SoftPlastic),
+            ("paper", Surface::Paper, MaterialKind::Paper),
+            ("cardboard", Surface::Cardboard, MaterialKind::Cardboard),
+        ] {
+            let core = Material::preset(name, surface);
+            assert_eq!(MaterialKind::from_surface_type(surface), Some(kind));
+            assert_eq!(core.physical.density_kg_m3, PhysicalMaterial::preset(kind).density_kg_m3);
+            assert_eq!(core.physical.restitution, PhysicalMaterial::preset(kind).restitution);
+        }
     }
 }

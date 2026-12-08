@@ -55,9 +55,12 @@ impl MetaSoundGraph {
     pub fn impact_for_surface(surface: PhysicalSurfaceType) -> Self {
         let (freq, noise_gain, decay, cutoff) = match surface {
             PhysicalSurfaceType::Metal | PhysicalSurfaceType::Iron => (680.0, 0.25, 0.35, 6500.0),
+            PhysicalSurfaceType::Copper => (520.0, 0.30, 0.28, 5200.0),
             PhysicalSurfaceType::Wood => (210.0, 0.35, 0.14, 1800.0),
             PhysicalSurfaceType::Plastic => (390.0, 0.20, 0.10, 3200.0),
+            PhysicalSurfaceType::SoftPlastic => (300.0, 0.28, 0.12, 2600.0),
             PhysicalSurfaceType::Paper => (120.0, 0.55, 0.08, 4500.0),
+            PhysicalSurfaceType::Cardboard => (150.0, 0.48, 0.13, 2100.0),
             PhysicalSurfaceType::Dirt => (95.0, 0.65, 0.16, 900.0),
             PhysicalSurfaceType::Fluid => (320.0, 0.50, 0.28, 2200.0),
             PhysicalSurfaceType::Rock => (145.0, 0.55, 0.18, 1600.0),
