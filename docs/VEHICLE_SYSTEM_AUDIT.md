@@ -142,7 +142,7 @@ an unobserved visual result.
 Runtime suspension update: PIE samples the active vehicle's wheel-ground
 clearance using batched physics raycasts (one query-index refresh per vehicle
 frame), ignores the vehicle's own rigid body, and applies per-wheel spring
-compression to hydrated city-car wheel child transforms. The same samples drive
+compression to hydrated city-car and city-scooter wheel child transforms. The same samples drive
 spring and damper forces on chassis vertical velocity and position, replacing
 the old per-frame snap to terrain height. Compression follows authored radius,
 rest length, spring stiffness, damping and vehicle mass; airborne vehicles fall

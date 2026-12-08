@@ -269,12 +269,14 @@ These are source locations, not certification that each feature works end to end
   entity count change still need a dirty-world signal. Physics behavior and
   material audio in a real packaged Palermo level remain unverified interactively.
 
-### Runtime city-car wheel articulation
+### Runtime city vehicle wheel articulation
 
-- The procedural city-car chassis no longer contains static wheel geometry.
-  Project hydration creates four non-colliding child mesh entities at the
-  authored axle positions; PIE advances wheel spin from vehicle speed and
-  steers the front pair. The importer test checks that wheels are separate.
+- The procedural city-car chassis and scooter body no longer contain static
+  wheel geometry. Project hydration creates four or two non-colliding wheel
+  child meshes at the authored axle positions; PIE advances their spin from
+  vehicle speed, steers only wheels marked steerable, and applies measured
+  suspension travel. Importer tests verify both wheel meshes are separate and
+  their scooter dimensions match the gameplay preset.
 - `cargo check -p engine_editor` passes. Runtime visual acceptance remains to
   be captured in an interactive Palermo session.
 

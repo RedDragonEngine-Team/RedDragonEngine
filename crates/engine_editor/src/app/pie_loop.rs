@@ -636,7 +636,8 @@ impl EditorApp {
                                 let mut phase = data["phase"].as_f64().unwrap_or(0.0) as f32;
                                 phase = (phase - wheel_speed * dt.clamp(0.0, 0.05) / radius) % std::f32::consts::TAU;
                                 data["phase"] = serde_json::json!(phase);
-                                let steer = if index < 2 { wheel_steer } else { 0.0 };
+                                let steer = self.action_rpg.active_vehicle_asset.wheels.get(index)
+                                    .filter(|spec| spec.steerable).map(|_| wheel_steer).unwrap_or(0.0);
                                 wheel.transform.rotation = Quat::from_rotation_y(steer) * Quat::from_rotation_x(phase);
                                 if let (Some(compression), Some(spec)) = (
                                     suspension_compression.get(index),

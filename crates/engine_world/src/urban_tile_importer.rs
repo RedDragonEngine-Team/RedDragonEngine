@@ -1023,6 +1023,11 @@ pub const CITY_CAR_WHEEL_CENTERS: [[f32; 3]; 4] = [
     [-0.84, 0.34, -1.18], [0.84, 0.34, -1.18],
 ];
 
+/// Local front and rear wheel centers for `mesh_city_scooter`.
+pub const CITY_SCOOTER_WHEEL_CENTERS: [[f32; 3]; 2] = [
+    [0.0, 0.125, 0.43], [0.0, 0.125, -0.43],
+];
+
 /// Sculpted 3D Italian Vespa-style urban scooter (`mesh_city_scooter`).
 pub fn build_scooter_mesh() -> MeshData {
     let mut v = Vec::new();
@@ -1033,12 +1038,21 @@ pub fn build_scooter_mesh() -> MeshData {
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.74, -0.22), Vec3::new(0.18, 0.10, 0.34), id, [0.10, 0.10, 0.12, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.06, 0.42), Vec3::new(0.36, 0.04, 0.05), id, [0.78, 0.80, 0.85, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.06, 0.50), Vec3::new(0.08, 0.08, 0.06), id, [1.0, 0.94, 0.68, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.24, 0.54), Vec3::new(0.07, 0.24, 0.24), id, [0.08, 0.08, 0.10, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.24, -0.56), Vec3::new(0.07, 0.24, 0.24), id, [0.08, 0.08, 0.10, 1.0]);
     let mut m = MeshData::new("mesh_city_scooter", v, idx);
     m.material_name = "mat_scooter_cyan".into();
     m.recalculate_normals();
     m
+}
+
+/// Small rubber and alloy wheel mesh for the articulated city scooter.
+pub fn build_city_scooter_wheel_mesh() -> MeshData {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    push_wheel(&mut vertices, &mut indices, Vec3::ZERO, 0.125, 0.065);
+    let mut mesh = MeshData::new("mesh_city_scooter_wheel", vertices, indices);
+    mesh.material_name = "mat_scooter_cyan".into();
+    mesh.recalculate_normals();
+    mesh
 }
 
 /// Sculpted 3D Mediterranean Sicilian Palm Tree (`mesh_sicilian_palm`).
@@ -1424,6 +1438,21 @@ mod tests {
         assert_eq!(wheels.name, "mesh_city_car_wheel");
         assert!(wheels.vertices.iter().all(|v| v.position[0].abs() <= 0.15 && v.position[1].abs() <= 0.35 && v.position[2].abs() <= 0.35));
         assert_eq!(CITY_CAR_WHEEL_CENTERS.len(), 4);
+    }
+
+    #[test]
+    fn city_scooter_wheels_are_separate_and_match_the_vehicle_preset() {
+        let body = build_scooter_mesh();
+        assert_eq!(body.name, "mesh_city_scooter");
+        assert!(body.vertices.iter().all(|vertex| vertex.position[1] >= 0.19));
+        let wheel = build_city_scooter_wheel_mesh();
+        assert_eq!(wheel.name, "mesh_city_scooter_wheel");
+        assert!(wheel.vertices.iter().all(|vertex| {
+            vertex.position[0].abs() <= 0.08
+                && vertex.position[1].abs() <= 0.126
+                && vertex.position[2].abs() <= 0.126
+        }));
+        assert_eq!(CITY_SCOOTER_WHEEL_CENTERS, [[0.0, 0.125, 0.43], [0.0, 0.125, -0.43]]);
     }
 
     #[test]
