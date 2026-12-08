@@ -287,7 +287,7 @@ impl GeographicLocationQuery {
 
         let dist_play = (xz[0] - map.playable_center_xz[0]).hypot(xz[1] - map.playable_center_xz[1]);
         GeographicLocation {
-            city: if map.city_name.is_empty() { "Palermo".into() } else { map.city_name.clone() },
+            city: if map.city_name.is_empty() { "Area Urbana".into() } else { map.city_name.clone() },
             district: district.unwrap_or_else(|| "Centro Urbano".into()),
             circoscrizione: circoscrizione.unwrap_or_default(),
             street: if let Some(ref pz) = piazza {
@@ -458,8 +458,8 @@ impl CartographicMapData {
         self.recompute_bounds();
     }
 
-    /// Loads full-city 2D vector cartography from a project's GIS directory
-    /// (`osm_palermo_2026/*.json`, `osm_noce_live.json`, GTFS `stops.txt`, `gis_fused_pois.json`).
+    /// Loads full-city 2D vector cartography generically from any project's `gis_sources/` directory
+    /// (all OSM `*.json` files in `gis_sources/` and its subdirectories, plus any GTFS `stops.txt` & `districts.json`).
     pub fn load_from_project_gis(
         city_name: &str,
         origin_wgs84: [f64; 2],
@@ -476,18 +476,28 @@ impl CartographicMapData {
         let origin = GeoOriginMetric::new(origin_wgs84[0], origin_wgs84[1], 0.0);
 
         let mut osm_files = Vec::new();
-        let districts_dir = data_dir.join("gis_sources").join("osm_palermo_2026");
-        if let Ok(entries) = std::fs::read_dir(&districts_dir) {
+        let mut gtfs_stops_files = Vec::new();
+        let gis_root = data_dir.join("gis_sources");
+        if let Ok(entries) = std::fs::read_dir(&gis_root) {
             for e in entries.flatten() {
                 let p = e.path();
-                if p.extension().and_then(|s| s.to_str()) == Some("json") {
+                if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("json") {
                     osm_files.push(p);
+                } else if p.is_dir() {
+                    if let Ok(sub) = std::fs::read_dir(&p) {
+                        for se in sub.flatten() {
+                            let sp = se.path();
+                            if sp.is_file() {
+                                if sp.extension().and_then(|s| s.to_str()) == Some("json") {
+                                    osm_files.push(sp);
+                                } else if sp.file_name().and_then(|s| s.to_str()) == Some("stops.txt") {
+                                    gtfs_stops_files.push(sp);
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        let live_noce = data_dir.join("gis_sources").join("osm_noce_live.json");
-        if live_noce.exists() {
-            osm_files.push(live_noce);
         }
 
         let mut seen_ways: HashSet<u64> = HashSet::new();
@@ -657,8 +667,8 @@ impl CartographicMapData {
             }
         }
 
-        // Load GTFS transit stops if available
-        let gtfs_stops = data_dir.join("gis_sources").join("amat_gtfs").join("stops.txt");
+        // Load GTFS transit stops from any discovered `stops.txt`
+        for gtfs_stops in gtfs_stops_files {
         if let Ok(csv) = std::fs::read_to_string(&gtfs_stops) {
             let mut lines = csv.lines();
             if let Some(hdr) = lines.next() {
@@ -680,13 +690,14 @@ impl CartographicMapData {
                                     name: nm.to_string(),
                                     kind: MapPoiKind::TransitStop,
                                     xz,
-                                    category: "AMAT".into(),
+                                    category: "Transit".into(),
                                 });
                             }
                         }
                     }
                 }
             }
+        }
         }
 
         // Optional project-defined district polygons (`districts.json`)
@@ -797,8 +808,8 @@ mod tests {
         assert_eq!(map.buildings[0].tri_indices.len(), 12); // 4 triangles * 3
 
         map.areas.push(CartographicArea {
-            name: "Noce".into(),
-            circoscrizione: Some("V Circoscrizione".into()),
+            name: "DistrictAlpha".into(),
+            circoscrizione: Some("Zone V".into()),
             kind: AreaKind::District,
             polygon_xz: vec![[-100.0, -100.0], [100.0, -100.0], [100.0, 100.0], [-100.0, 100.0]],
             bbox_min: [-100.0, -100.0],
@@ -806,7 +817,7 @@ mod tests {
             centroid_xz: [0.0, 0.0],
         });
         map.roads.push(CartographicRoad {
-            name: "Via Lancia di Brolo".into(),
+            name: "Via Test A".into(),
             class: RoadClass::Secondary,
             width_m: 8.0,
             surface: None,
@@ -815,7 +826,7 @@ mod tests {
             bbox_max: [50.0, 0.0],
         });
         map.roads.push(CartographicRoad {
-            name: "Via Noce".into(),
+            name: "Via Test B".into(),
             class: RoadClass::Secondary,
             width_m: 8.0,
             surface: None,
@@ -826,15 +837,15 @@ mod tests {
 
         let mut geo = GeographicLocationQuery::new(4.5);
         let loc1 = geo.query_at(&map, [15.0, 2.0]);
-        assert_eq!(loc1.district, "Noce");
-        assert_eq!(loc1.street, "Via Lancia di Brolo");
+        assert_eq!(loc1.district, "DistrictAlpha");
+        assert_eq!(loc1.street, "Via Test A");
 
-        // Near intersection (0.5m closer to Via Noce, within 4.5m hysteresis): must NOT flicker!
+        // Near intersection (0.5m closer to Via Test B, within 4.5m hysteresis): must NOT flicker!
         let loc2 = geo.query_at(&map, [2.0, 2.5]);
-        assert_eq!(loc2.street, "Via Lancia di Brolo");
+        assert_eq!(loc2.street, "Via Test A");
 
-        // Clearly down Via Noce (>4.5m closer): switches cleanly
+        // Clearly down Via Test B (>4.5m closer): switches cleanly
         let loc3 = geo.query_at(&map, [1.0, 25.0]);
-        assert_eq!(loc3.street, "Via Noce");
+        assert_eq!(loc3.street, "Via Test B");
     }
 }
