@@ -236,6 +236,15 @@ pub fn draw_pick_parent_class_modal(
                 ui.small(format!("Inherited Components: {}", comps.join(", ")));
             }
 
+            let parent_placeable = ctx
+                .classes
+                .read()
+                .get(&state.selected_parent)
+                .map(|c| c.placeable)
+                .unwrap_or(false);
+            if !parent_placeable {
+                state.spawn_in_level = false;
+            }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label("Class Name:");
@@ -244,7 +253,11 @@ pub fn draw_pick_parent_class_modal(
                     egui::TextEdit::singleline(&mut state.new_class_name),
                 );
                 ui.checkbox(&mut state.attach_blueprint, "Blueprint Graph");
-                ui.checkbox(&mut state.spawn_in_level, "Spawn in Level");
+                if parent_placeable {
+                    ui.checkbox(&mut state.spawn_in_level, "Spawn in Level");
+                } else {
+                    ui.colored_label(Color32::from_gray(150), "📁 Solo Content Browser");
+                }
             });
 
             if let Some(err) = &state.error_message {
