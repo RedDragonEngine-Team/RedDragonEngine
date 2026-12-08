@@ -4,7 +4,10 @@
 //! computing SI effective mass, relative normal/tangential velocity, incidence angle, kinetic energy,
 //! normal impulse, and structural outcome (`Rebound`, `Slide`, `PlasticDent`, `Crack`, `FractureShatter`).
 
-use crate::materials::{ImpactEffectProfile, MaterialInteractionMatrix, MaterialKind, PhysicalMaterial};
+use crate::materials::{
+    ImpactEffectProfile, MaterialInteraction, MaterialInteractionMatrix, MaterialKind, PhysicalMaterial,
+};
+use engine_core::material::Material;
 use engine_core::world::EntityId;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -37,6 +40,8 @@ pub struct ImpactInput {
     pub material_a: MaterialKind,
     pub material_b: MaterialKind,
     pub existing_damage_a: f32, // 0.0..=1.0
+    #[serde(default)]
+    pub existing_damage_b: f32, // 0.0..=1.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +55,7 @@ pub struct ImpactReport {
     pub tangential_speed_m_s: f32,
     pub incidence_angle_deg: f32,
     pub kinetic_energy_j: f32,
+    pub absorbed_energy_j: f32,
     pub normal_impulse_n_s: f32,
     pub outcome_a: ImpactOutcome,
     pub outcome_b: ImpactOutcome,
@@ -66,7 +72,38 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
     let mat_a = PhysicalMaterial::preset(input.material_a);
     let mat_b = PhysicalMaterial::preset(input.material_b);
     let pair = MaterialInteractionMatrix::default().resolve(input.material_a, input.material_b);
+    analyze_impact_with_profiles(input, mat_a, mat_b, pair)
+}
 
+/// Evaluates a contact using editor-authored material overrides plus the shared SI pair rules.
+pub fn analyze_impact_with_core_materials(
+    input: &ImpactInput,
+    material_a: &Material,
+    material_b: &Material,
+) -> ImpactReport {
+    let mat_a = PhysicalMaterial::from_core_material(material_a);
+    let mat_b = PhysicalMaterial::from_core_material(material_b);
+    let kind_a = MaterialKind::from_surface_type(material_a.physical.surface_type).unwrap_or(input.material_a);
+    let kind_b = MaterialKind::from_surface_type(material_b.physical.surface_type).unwrap_or(input.material_b);
+    let resolved = MaterialInteractionMatrix::default().resolve(kind_a, kind_b);
+    let pair = MaterialInteraction {
+        static_friction: (mat_a.static_friction * mat_b.static_friction).sqrt(),
+        dynamic_friction: (mat_a.dynamic_friction * mat_b.dynamic_friction).sqrt(),
+        restitution: mat_a.restitution.max(mat_b.restitution) * 0.5
+            + (mat_a.restitution * mat_b.restitution).sqrt() * 0.5,
+        rolling_resistance: resolved.rolling_resistance,
+        impact_absorption: (mat_a.energy_absorption + mat_b.energy_absorption) * 0.5,
+        effect: resolved.effect,
+    };
+    analyze_impact_with_profiles(input, mat_a, mat_b, pair)
+}
+
+fn analyze_impact_with_profiles(
+    input: &ImpactInput,
+    mat_a: PhysicalMaterial,
+    mat_b: PhysicalMaterial,
+    pair: MaterialInteraction,
+) -> ImpactReport {
     let n = if input.contact_normal.is_finite() {
         input.contact_normal.normalize_or_zero()
     } else {
@@ -89,6 +126,8 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
     let eff_mass = if inv_sum > 1e-9 { 1.0 / inv_sum } else { 0.0 };
 
     let ke_j = 0.5 * eff_mass * vn * vn;
+    let absorbed_energy_j = ke_j * pair.impact_absorption.clamp(0.0, 1.0);
+    let classification_energy_j = ke_j + absorbed_energy_j * 0.25;
     let impulse = (1.0 + pair.restitution) * eff_mass * vn;
 
     let classify = |mat: &PhysicalMaterial, existing_dmg: f32| -> (ImpactOutcome, f32) {
@@ -97,8 +136,8 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
         if vn < 0.25 && vt > 0.5 {
             return (ImpactOutcome::Slide, 0.0);
         }
-        if ke_j >= eff_fracture {
-            let dmg = (ke_j / eff_fracture).clamp(0.25, 1.0);
+        if classification_energy_j >= eff_fracture {
+            let dmg = (classification_energy_j / eff_fracture).clamp(0.25, 1.0);
             if mat.brittleness >= 0.72 {
                 (ImpactOutcome::FractureShatter, dmg)
             } else if mat.brittleness >= 0.35 {
@@ -106,8 +145,13 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
             } else {
                 (ImpactOutcome::PlasticDent, dmg * 0.45)
             }
-        } else if ke_j >= eff_fracture * 0.35 {
-            let dmg = (ke_j / eff_fracture) * 0.35;
+        } else if mat.brittleness < 0.35
+            && classification_energy_j >= (mat.yield_strength_mpa * 0.02).clamp(0.5, eff_fracture * 0.75)
+        {
+            let dmg = (classification_energy_j / eff_fracture * 0.45).clamp(0.01, 0.45);
+            (ImpactOutcome::PlasticDent, dmg)
+        } else if classification_energy_j >= eff_fracture * 0.35 {
+            let dmg = (classification_energy_j / eff_fracture) * 0.35;
             if mat.brittleness < 0.35 {
                 (ImpactOutcome::PlasticDent, dmg)
             } else {
@@ -121,11 +165,7 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
     };
 
     let (outcome_a, damage_delta_a) = classify(&mat_a, input.existing_damage_a);
-    let (outcome_b, damage_delta_b) = if input.mass_b_kg > 0.0 {
-        classify(&mat_b, 0.0)
-    } else {
-        (ImpactOutcome::Rebound, 0.0)
-    };
+    let (outcome_b, damage_delta_b) = classify(&mat_b, input.existing_damage_b);
 
     let primary_fx = if mat_a.brittleness >= mat_b.brittleness {
         mat_a.effect_profile
@@ -148,6 +188,7 @@ pub fn analyze_impact(input: &ImpactInput) -> ImpactReport {
         tangential_speed_m_s: vt,
         incidence_angle_deg,
         kinetic_energy_j: ke_j,
+        absorbed_energy_j,
         normal_impulse_n_s: impulse,
         outcome_a,
         outcome_b,
@@ -211,6 +252,7 @@ mod tests {
             material_a: MaterialKind::Glass,
             material_b: MaterialKind::Concrete,
             existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
         });
         assert_eq!(glass_hit.outcome_a, ImpactOutcome::FractureShatter);
         assert_eq!(glass_hit.effect_profile, ImpactEffectProfile::GlassShatter);
@@ -228,8 +270,71 @@ mod tests {
             material_a: MaterialKind::Steel,
             material_b: MaterialKind::WoodHard,
             existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
         });
         assert_ne!(steel_hit.outcome_a, ImpactOutcome::FractureShatter);
         assert_ne!(steel_hit.audio_tag, glass_hit.audio_tag);
+    }
+
+    #[test]
+    fn editor_authored_fracture_energy_changes_impact_outcome() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let input = ImpactInput {
+            entity_a: None,
+            entity_b: None,
+            mass_a_kg: 1.0,
+            mass_b_kg: 0.0,
+            vel_a: Vec3::new(0.0, -6.0, 0.0),
+            vel_b: Vec3::ZERO,
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::Y,
+            material_a: MaterialKind::Glass,
+            material_b: MaterialKind::Concrete,
+            existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
+        };
+        let default_glass = Material::preset("default_glass", PhysicalSurfaceType::Glass);
+        let concrete = Material::preset("concrete", PhysicalSurfaceType::Rock);
+        let default_report = analyze_impact_with_core_materials(&input, &default_glass, &concrete);
+
+        let mut fragile_glass = default_glass.clone();
+        fragile_glass.structural.fracture_energy_j = 12.0;
+        fragile_glass.structural.brittleness = 1.0;
+        fragile_glass.structural.energy_absorption = 0.8;
+        let tuned_report = analyze_impact_with_core_materials(&input, &fragile_glass, &concrete);
+
+        assert_eq!(default_report.outcome_a, ImpactOutcome::Crack);
+        assert_eq!(tuned_report.outcome_a, ImpactOutcome::FractureShatter);
+        assert!(tuned_report.absorbed_energy_j > default_report.absorbed_energy_j);
+    }
+
+    #[test]
+    fn editor_authored_yield_strength_controls_ductile_denting() {
+        use engine_core::material::{Material, PhysicalSurfaceType};
+
+        let input = ImpactInput {
+            entity_a: None,
+            entity_b: None,
+            mass_a_kg: 1.0,
+            mass_b_kg: 0.0,
+            vel_a: Vec3::new(0.0, -2.0, 0.0),
+            vel_b: Vec3::ZERO,
+            contact_point: Vec3::ZERO,
+            contact_normal: Vec3::Y,
+            material_a: MaterialKind::Steel,
+            material_b: MaterialKind::Concrete,
+            existing_damage_a: 0.0,
+            existing_damage_b: 0.0,
+        };
+        let default_steel = Material::preset("steel", PhysicalSurfaceType::Metal);
+        let rock = Material::preset("rock", PhysicalSurfaceType::Rock);
+        let default_report = analyze_impact_with_core_materials(&input, &default_steel, &rock);
+        let mut soft_steel = default_steel.clone();
+        soft_steel.structural.yield_strength_mpa = 10.0;
+        let softened_report = analyze_impact_with_core_materials(&input, &soft_steel, &rock);
+
+        assert_eq!(default_report.outcome_a, ImpactOutcome::Rebound);
+        assert_eq!(softened_report.outcome_a, ImpactOutcome::PlasticDent);
     }
 }

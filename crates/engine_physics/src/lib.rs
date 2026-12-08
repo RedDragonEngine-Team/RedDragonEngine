@@ -1302,16 +1302,21 @@ impl PhysicsWorld {
                             resolved_impulse,
                         ))
                     });
-                    let surface_name = |entity_id: Option<EntityId>| {
+                    let entity_material = |entity_id: Option<EntityId>| {
                         let material_name = entity_id
-                            .and_then(|id| ctx.world.read().get(id).and_then(|entity| entity.material.clone()))?;
+                            .and_then(|id| ctx.world.read().get(id).and_then(|entity| entity.material.clone()));
                         let materials = ctx.materials.read();
-                        materials
-                            .get(&material_name)
-                            .map(|material| format!("{:?}", material.physical.surface_type))
+                        material_name
+                            .as_deref()
+                            .and_then(|name| materials.get(name))
+                            .or_else(|| materials.get("default"))
+                            .cloned()
+                            .or_else(|| Some(Material::preset("default", engine_core::material::PhysicalSurfaceType::Custom)))
                     };
-                    let surface_a = surface_name(id1);
-                    let surface_b = surface_name(id2);
+                    let material_a = entity_material(id1);
+                    let material_b = entity_material(id2);
+                    let surface_a = material_a.as_ref().map(|material| format!("{:?}", material.physical.surface_type));
+                    let surface_b = material_b.as_ref().map(|material| format!("{:?}", material.physical.surface_type));
                     let (contact_point, contact_normal, impulse_estimate_n_s, resolved_impulse_n_s) =
                         contact
                             .map(|(point, normal, estimate, resolved)| {
@@ -1338,6 +1343,87 @@ impl PhysicsWorld {
                             "is_sensor": is_sensor,
                         }),
                     );
+                    if !is_sensor {
+                        if let (
+                            Some(point),
+                            Some(normal),
+                            Some(material_a),
+                            Some(material_b),
+                        ) = (contact_point, contact_normal, material_a.as_ref(), material_b.as_ref()) {
+                            let surface_a = material_a.physical.surface_type;
+                            let surface_b = material_b.physical.surface_type;
+                            let existing_damage_a = id1
+                                .and_then(|id| {
+                                    let world = ctx.world.read();
+                                    world
+                                        .get(id)
+                                        .and_then(|entity| entity.components.get("ImpactDamage"))
+                                        .and_then(|damage| damage.as_f64())
+                                })
+                                .unwrap_or(0.0) as f32;
+                            let existing_damage_b = id2
+                                .and_then(|id| {
+                                    let world = ctx.world.read();
+                                    world
+                                        .get(id)
+                                        .and_then(|entity| entity.components.get("ImpactDamage"))
+                                        .and_then(|damage| damage.as_f64())
+                                })
+                                .unwrap_or(0.0) as f32;
+                            let report = crate::impact::analyze_impact_with_core_materials(
+                                &crate::impact::ImpactInput {
+                                    entity_a: id1,
+                                    entity_b: id2,
+                                    mass_a_kg,
+                                    mass_b_kg,
+                                    vel_a: Vec3::new(velocity_a.x, velocity_a.y, velocity_a.z),
+                                    vel_b: Vec3::new(velocity_b.x, velocity_b.y, velocity_b.z),
+                                    contact_point: Vec3::from_array(point),
+                                    contact_normal: Vec3::from_array(normal),
+                                    material_a: crate::materials::MaterialKind::from_surface_type(surface_a)
+                                        .unwrap_or(crate::materials::MaterialKind::Plastic),
+                                    material_b: crate::materials::MaterialKind::from_surface_type(surface_b)
+                                        .unwrap_or(crate::materials::MaterialKind::Plastic),
+                                    existing_damage_a,
+                                    existing_damage_b,
+                                },
+                                material_a,
+                                material_b,
+                            );
+                            {
+                                let mut world = ctx.world.write();
+                                for (entity_id, delta, outcome) in [
+                                    (report.entity_a, report.damage_delta_a, report.outcome_a),
+                                    (report.entity_b, report.damage_delta_b, report.outcome_b),
+                                ] {
+                                    let Some(entity_id) = entity_id else { continue; };
+                                    let Some(entity) = world.get_mut(entity_id) else { continue; };
+                                    if delta > 0.0 {
+                                        let current = entity
+                                            .components
+                                            .get("ImpactDamage")
+                                            .and_then(|value| value.as_f64())
+                                            .unwrap_or(0.0) as f32;
+                                        entity.components.insert(
+                                            "ImpactDamage".into(),
+                                            json!((current + delta).clamp(0.0, 1.0)),
+                                        );
+                                    }
+                                    entity.components.insert(
+                                        "LastImpactOutcome".into(),
+                                        json!(format!("{:?}", outcome)),
+                                    );
+                                }
+                            }
+                            let payload = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
+                            ctx.hooks.do_action("physics.impact_report", "engine_physics", &payload);
+                            if report.outcome_a == crate::impact::ImpactOutcome::FractureShatter
+                                || report.outcome_b == crate::impact::ImpactOutcome::FractureShatter
+                            {
+                                ctx.hooks.do_action("physics.fracture", "engine_physics", &payload);
+                            }
+                        }
+                    }
                 }
                 CollisionEvent::Stopped(c1, c2, flags) => {
                     let is_sensor = flags.contains(CollisionEventFlags::SENSOR)
@@ -1628,6 +1714,16 @@ mod tests {
                 *observed_force.lock().unwrap() = Some(payload.clone());
             },
         );
+        let report_payload = Arc::new(std::sync::Mutex::new(None));
+        let observed_report = Arc::clone(&report_payload);
+        ctx.hooks.add_action(
+            "physics.impact_report",
+            10,
+            "capture_structural_impact_report",
+            move |_, payload| {
+                *observed_report.lock().unwrap() = Some(payload.clone());
+            },
+        );
         let mut phys = PhysicsWorld::default();
 
         let floor_id = ctx.world.write().spawn(Entity::new("Floor"));
@@ -1688,6 +1784,22 @@ mod tests {
             .expect("contact force hook should include resolved force telemetry");
         assert!(force["total_force_magnitude_n"].as_f64().unwrap() > 0.0, "{force}");
         assert!(force["impulse_estimate_n_s"].as_f64().unwrap() > 0.0);
+        let report = report_payload
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("impact report hook should carry structural resolution");
+        assert!(report["kinetic_energy_j"].is_number());
+        assert!(report["damage_delta_b"].is_number());
+        assert!(report["outcome_b"].is_string());
+        let persisted_damage = ctx
+            .world
+            .read()
+            .get(box_id)
+            .and_then(|entity| entity.components.get("ImpactDamage"))
+            .and_then(|value| value.as_f64())
+            .unwrap_or(0.0);
+        assert!(persisted_damage > 0.0, "impact damage should persist on the contacted material");
     }
 
     #[test]
