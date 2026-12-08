@@ -939,6 +939,9 @@ impl CombatController {
     }
 
     pub fn tick(&mut self, dt: f32, graph: &ComboGraphAsset) -> Option<String> {
+        if !dt.is_finite() || dt < 0.0 {
+            return None;
+        }
         if self.life_state == CharacterLifeState::Dying {
             self.death_timer_s = (self.death_timer_s - dt).max(0.0);
             if self.death_timer_s <= 0.0 {
@@ -965,19 +968,20 @@ impl CombatController {
             self.stamina = (self.stamina + 22.0 * dt).min(self.max_stamina);
         }
 
-        if let Some((inp, mut rem)) = self.buffered_input.take() {
-            rem -= dt;
-            if rem > 0.0 {
-                self.buffered_input = Some((inp, rem));
-            }
-        }
-
+        let buffered = self.buffered_input.take();
         let mut chained = None;
         if let Some(cur_id) = self.active_node_id.clone() {
+            let previous_time = self.node_elapsed_s;
             self.node_elapsed_s += dt;
             if let Some(node) = graph.nodes.get(&cur_id) {
-                if let Some((buf_in, _)) = self.buffered_input {
-                    if node.is_combo_window_open(self.node_elapsed_s) {
+                if let Some((buf_in, remaining)) = buffered {
+                    // A long frame may cross the whole window or the buffer's
+                    // expiry. Process the input if the two intervals overlap.
+                    let eligible_time = previous_time.max(node.combo_window_start_s);
+                    if eligible_time <= self.node_elapsed_s
+                        && eligible_time <= node.combo_window_end_s
+                        && eligible_time - previous_time < remaining
+                    {
                         if let Some((next_id, need_hit)) = node.transitions.get(&buf_in) {
                             if !*need_hit || self.hit_confirmed {
                                 let next_owned = next_id.clone();
@@ -993,6 +997,14 @@ impl CombatController {
                 }
             } else {
                 self.active_node_id = None;
+            }
+        }
+        if chained.is_none() {
+            if let Some((input, remaining)) = buffered {
+                let remaining = remaining - dt;
+                if remaining > 0.0 {
+                    self.buffered_input = Some((input, remaining));
+                }
             }
         }
         chained
@@ -1208,6 +1220,47 @@ mod tests {
         assert!(ctrl.life_state.is_dead_or_dying());
         assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
         assert!(!ctrl.try_dodge(Vec3::Z, Vec3::Z, &graph));
+    }
+
+    #[test]
+    fn buffered_combo_uses_window_crossed_during_a_long_frame() {
+        let mut graph = ComboGraphAsset::preset_heavy_weapon();
+        let entry = graph.entry_light.clone();
+        let next = graph.nodes[&entry].transitions[&ComboInputKind::LightAttack].0.clone();
+        let node = graph.nodes.get_mut(&entry).unwrap();
+        node.total_duration_s = 0.8;
+        node.combo_window_start_s = 0.20;
+        node.combo_window_end_s = 0.25;
+
+        let mut ctrl = CombatController::new(1);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        ctrl.tick(0.05, &graph);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        // The input expires at attack time .27, but the window opens at .20.
+        assert_eq!(ctrl.tick(0.30, &graph).as_deref(), Some(next.as_str()));
+
+        // Expiration before the window must not create a late combo.
+        graph.nodes.get_mut(&entry).unwrap().combo_window_start_s = 0.30;
+        graph.nodes.get_mut(&entry).unwrap().combo_window_end_s = 0.35;
+        let mut ctrl = CombatController::new(2);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        ctrl.tick(0.05, &graph);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        assert!(ctrl.tick(0.30, &graph).is_none());
+        assert_eq!(ctrl.active_node_id.as_deref(), Some(entry.as_str()));
+
+        // A hit-confirm transition must still wait for a confirmed hit.
+        let node = graph.nodes.get_mut(&entry).unwrap();
+        node.combo_window_start_s = 0.20;
+        node.combo_window_end_s = 0.35;
+        node.transitions.get_mut(&ComboInputKind::LightAttack).unwrap().1 = true;
+        let mut ctrl = CombatController::new(3);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        ctrl.tick(0.05, &graph);
+        ctrl.request_attack(ComboInputKind::LightAttack, &graph);
+        assert!(ctrl.tick(0.16, &graph).is_none());
+        ctrl.hit_confirmed = true;
+        assert_eq!(ctrl.tick(0.01, &graph).as_deref(), Some(next.as_str()));
     }
 
     #[test]
