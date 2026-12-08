@@ -6,13 +6,24 @@
 //! - Multi-core `rayon` skeletal skinning with zero-stall in-place Vulkan vertex upload
 
 use crate::EditorApp;
-use engine_animation::{blend_layered_pose, sample_clip_normalized};
+use engine_animation::{blend_layered_pose, sample_clip_normalized, upper_body_bone_mask};
 use engine_gameplay::collision::CharacterCollider;
 use engine_gameplay::player_controller::PlayerInput;
 use glam::{Mat4, Quat, Vec3};
 use winit::keyboard::KeyCode;
 
 impl EditorApp {
+    pub(crate) fn build_mannequin_masks(skeleton: &engine_animation::Skeleton) -> (Vec<f32>, Vec<f32>) {
+        let upper = upper_body_bone_mask(skeleton);
+        let full = skeleton.bones.iter().map(|b| if b.parent.is_none() { 0.65 } else { 1.0 }).collect();
+        (upper, full)
+    }
+
+    pub(crate) fn set_mannequin_skeleton(&mut self, skeleton: engine_animation::Skeleton) {
+        (self.mannequin_upper_body_mask, self.mannequin_full_body_mask) = Self::build_mannequin_masks(&skeleton);
+        self.mannequin_skel = skeleton;
+    }
+
     /// Forces `cached_obstacles` to rebuild on the next tick (call after any transform/rotation/scale edit!).
     pub(crate) fn invalidate_collision_cache(&mut self) {
         self.cached_obstacles.clear();
@@ -999,39 +1010,43 @@ impl EditorApp {
                     self.mannequin_sm.current_time * 1.4,
                     &self.mannequin_skel,
                 );
-                poses = blend_layered_pose(&poses, &ov, &[0.0, 0.25, 1.0, 1.0, 1.0], self.upper_body_weight);
+                poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, self.upper_body_weight);
             } else if self.action_rpg.enabled && self.action_rpg.cinematic.active {
                 if let Some(gc) = self.mannequin_clips.get("GuitarPlaying") {
                     let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
                     let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
-                    poses = blend_layered_pose(&poses, &ov, &[0.0, 0.45, 1.0, 1.0, 1.0], 0.92);
+                    poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, 0.92);
                 }
             } else if self.action_rpg.enabled
                 && !self.action_rpg.combat_ctrl.life_state.is_dead_or_dying()
                 && (self.action_rpg.combat_ctrl.active_node_id.is_some() || self.action_rpg.melee.is_swinging())
             {
-                let (t_norm, weight) = if let Some(ref nid) = self.action_rpg.combat_ctrl.active_node_id {
-                    let dur = self
-                        .action_rpg
-                        .weapon_combo
-                        .nodes
-                        .get(nid)
-                        .or_else(|| self.action_rpg.unarmed_combo.nodes.get(nid))
-                        .map(|n| n.total_duration_s)
-                        .unwrap_or(0.5);
-                    ((self.action_rpg.combat_ctrl.node_elapsed_s / dur.max(0.1)).clamp(0.0, 1.0), 0.92)
-                } else {
-                    ((self.action_rpg.melee.elapsed_s / self.action_rpg.melee.duration_s.max(0.1)).clamp(0.0, 1.0), 0.90)
-                };
-                if let Some(mc) = self.mannequin_clips.get("MeleeHorizontal") {
-                    let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
-                    // Upper-body masked blend when moving so legs keep walking/running; full-body power blend when stationary (§9)!
-                    let spine_mask = if self.mannequin_speed > 0.35 {
-                        [0.0, 0.45, 1.0, 1.0, 1.0]
+                let attack = if self.action_rpg.combat_ctrl.active_node_id.is_some() {
+                    let graph = if self.action_rpg.combat_ctrl.weapon_drawn_in_hand
+                        && self.action_rpg.combat_ctrl.weapon_in_inventory.is_some() {
+                        &self.action_rpg.weapon_combo
                     } else {
-                        [0.65, 0.85, 1.0, 1.0, 1.0]
+                        &self.action_rpg.unarmed_combo
                     };
-                    poses = blend_layered_pose(&poses, &ov, &spine_mask, weight);
+                    self.action_rpg.combat_ctrl.active_attack_node(graph).map(|node| {
+                        (node.animation_clip.as_str(),
+                         (self.action_rpg.combat_ctrl.node_elapsed_s / node.total_duration_s.max(0.1)).clamp(0.0, 0.999_999),
+                         0.92, node.socket_bone.to_ascii_lowercase().contains("foot"))
+                    })
+                } else {
+                    Some(("MeleeHorizontal", (self.action_rpg.melee.elapsed_s / self.action_rpg.melee.duration_s.max(0.1)).clamp(0.0, 0.999_999), 0.90, false))
+                };
+                if let Some((mc, t_norm, weight, uses_legs)) = attack.and_then(|(clip, t, w, legs)| {
+                    self.mannequin_clips.get(clip).map(|clip| (clip, t, w, legs))
+                }) {
+                    let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
+                    // Foot attacks need their leg bones even while moving.
+                    let mask = if self.mannequin_speed > 0.35 && !uses_legs {
+                        &self.mannequin_upper_body_mask
+                    } else {
+                        &self.mannequin_full_body_mask
+                    };
+                    poses = blend_layered_pose(&poses, &ov, mask, weight);
                 }
             }
             if self.action_rpg.enabled {
@@ -1360,7 +1375,15 @@ impl EditorApp {
         };
         let auto_chained = self.action_rpg.combat_ctrl.tick(dt, &active_graph);
 
-        if started_node.or(auto_chained).is_some() {
+        if let Some(started_id) = started_node.or(auto_chained) {
+            if let Some(node) = active_graph.nodes.get(&started_id) {
+                if !self.mannequin_clips.contains_key(&node.animation_clip) {
+                    self.ctx.logger.warn(
+                        "CombatAnimation",
+                        format!("Attack '{}' requires unloaded animation clip '{}'", started_id, node.animation_clip),
+                    );
+                }
+            }
             self.action_rpg.melee.prev_weapon_tip = None;
             if let Some(sfx) = self.action_rpg.skill_sfx.get("melee.whoosh") {
                 self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.78, 0.78);

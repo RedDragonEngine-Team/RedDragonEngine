@@ -682,6 +682,11 @@ pub struct CombatController {
 }
 
 impl CombatController {
+    /// Resolve the active attack against the same graph used for combat timing.
+    pub fn active_attack_node<'a>(&self, graph: &'a ComboGraphAsset) -> Option<&'a CombatAttackNode> {
+        graph.nodes.get(self.active_node_id.as_ref()?)
+    }
+
     pub fn new(entity_uid: u64) -> Self {
         Self {
             entity_uid,
@@ -944,6 +949,22 @@ pub fn compute_bone_socket_transform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_attack_node_uses_the_graph_supplied_by_the_caller() {
+        let mut first = ComboGraphAsset::preset_unarmed_brawler();
+        let mut second = first.clone();
+        let id = first.entry_light.clone();
+        first.nodes.get_mut(&id).unwrap().animation_clip = "Punch".into();
+        second.nodes.get_mut(&id).unwrap().animation_clip = "WeaponSwing".into();
+        let mut ctrl = CombatController::new(1);
+        assert!(ctrl.active_attack_node(&first).is_none());
+        ctrl.request_attack(ComboInputKind::LightAttack, &first);
+        assert_eq!(ctrl.active_attack_node(&first).unwrap().animation_clip, "Punch");
+        assert_eq!(ctrl.active_attack_node(&second).unwrap().animation_clip, "WeaponSwing");
+        second.nodes.remove(&id);
+        assert!(ctrl.active_attack_node(&second).is_none());
+    }
     use crate::camera::Camera;
     use crate::player_controller::{PlayerController, PlayerInput};
 

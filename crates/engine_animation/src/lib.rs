@@ -436,6 +436,26 @@ pub fn blend_layered_pose(
         .collect()
 }
 
+/// Builds an upper-body mask from the skeleton hierarchy, independently of bone order.
+/// Descendants of named torso/shoulder/head bones inherit the mask; malformed
+/// parent cycles are bounded by the number of bones.
+pub fn upper_body_bone_mask(skeleton: &Skeleton) -> Vec<f32> {
+    let anchors: Vec<bool> = skeleton.bones.iter().map(|bone| {
+        let name = bone.name.to_ascii_lowercase();
+        ["spine", "chest", "shoulder", "clavicle", "neck", "head"]
+            .iter().any(|part| name.contains(part))
+    }).collect();
+    (0..skeleton.bones.len()).map(|index| {
+        let mut current = Some(index);
+        for _ in 0..skeleton.bones.len() {
+            let Some(i) = current.filter(|&i| i < skeleton.bones.len()) else { break };
+            if anchors[i] { return 1.0; }
+            current = skeleton.bones[i].parent;
+        }
+        0.0
+    }).collect()
+}
+
 /// Analytical 2-Bone Inverse Kinematics solver (for Foot Placement on terrain/stairs or Hand Reaching).
 pub fn solve_two_bone_ik(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole_hint: Vec3) -> (Vec3, Vec3) {
     let l1 = (b - a).length().max(1e-4);
@@ -589,6 +609,31 @@ pub fn create_demo_mannequin_rig() -> (MeshData, Skeleton, HashMap<String, Anima
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upper_body_mask_includes_descendants_beyond_first_five_bones() {
+        let bone = |name: &str, parent| Bone {
+            name: name.into(), parent,
+            local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY,
+        };
+        // Parent indices intentionally do not follow traversal order.
+        let skeleton = Skeleton {
+            name: "reordered".into(), root_transform: Mat4::IDENTITY,
+            bones: vec![
+                bone("Hips", None), bone("Leg", Some(0)), bone("Foot", Some(1)),
+                bone("Root", None), bone("Spine", Some(0)), bone("Chest", Some(4)),
+                bone("Hand", Some(8)), bone("Finger", Some(6)), bone("UpperArm", Some(5)),
+                bone("Head", Some(5)),
+            ],
+        };
+        let mask = upper_body_bone_mask(&skeleton);
+        assert_eq!(mask, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        let base = vec![BoneTransform::default(); skeleton.bones.len()];
+        let overlay = vec![BoneTransform { translation: Vec3::X, ..Default::default() }; skeleton.bones.len()];
+        let blended = blend_layered_pose(&base, &overlay, &mask, 1.0);
+        assert_eq!(blended[2].translation, Vec3::ZERO);
+        assert_eq!(blended[7].translation, Vec3::X);
+    }
 
     #[test]
     fn test_blendspace1d_ik_and_layered_blending() {

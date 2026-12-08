@@ -202,6 +202,8 @@ pub(crate) struct EditorApp {
     player_rig_parts: Vec<(String, engine_core::mesh::MeshData, String)>,
     player_rig_scale: f32,
     mannequin_skel: Skeleton,
+    mannequin_upper_body_mask: Vec<f32>,
+    mannequin_full_body_mask: Vec<f32>,
     mannequin_clips: std::collections::HashMap<String, AnimationClip>,
     mannequin_sm: AnimStateMachine,
     mannequin_blendspace: BlendSpace1D,
@@ -621,6 +623,7 @@ impl EditorApp {
         });
         let (player_rig_parts, player_rig_scale, mannequin_skel, mannequin_clips, mannequin_sm) =
             Self::load_remy_or_fallback_rig(&ctx);
+        let (mannequin_upper_body_mask, mannequin_full_body_mask) = Self::build_mannequin_masks(&mannequin_skel);
         let mut mannequin_blendspace = BlendSpace1D::new("BS_Locomotion", "Speed");
         mannequin_blendspace.add_sample(0.0, "Idle");
         let walk_key = if mannequin_clips.contains_key("Walking") { "Walking" } else { "Walk" };
@@ -694,6 +697,8 @@ impl EditorApp {
             player_rig_parts,
             player_rig_scale,
             mannequin_skel,
+            mannequin_upper_body_mask,
+            mannequin_full_body_mask,
             mannequin_clips,
             mannequin_sm,
             mannequin_blendspace,

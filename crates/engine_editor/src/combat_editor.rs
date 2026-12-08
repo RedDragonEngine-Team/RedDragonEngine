@@ -47,6 +47,7 @@ impl CombatEditorState {
         action_rpg: &mut ActionRpgPieState,
         player_ctrl: &mut PlayerController,
         player_hp: f32,
+        clips: &std::collections::HashMap<String, engine_animation::AnimationClip>,
     ) {
         if !self.open {
             return;
@@ -66,7 +67,7 @@ impl CombatEditorState {
 
                 match self.active_tab {
                     CombatEditorTab::CharacterMaterials => Self::draw_character_materials(ui, engine_ctx),
-                    CombatEditorTab::ComboGraphAndTimeline => self.draw_combo_graph(ui, action_rpg),
+                    CombatEditorTab::ComboGraphAndTimeline => self.draw_combo_graph(ui, action_rpg, clips),
                     CombatEditorTab::WeaponAndHandSocket => self.draw_weapon_socket(ui, action_rpg),
                     CombatEditorTab::JumpAndCombatDebugger => {
                         Self::draw_debugger(ui, action_rpg, player_ctrl, player_hp);
@@ -113,7 +114,8 @@ impl CombatEditorState {
         });
     }
 
-    fn draw_combo_graph(&mut self, ui: &mut egui::Ui, action_rpg: &mut ActionRpgPieState) {
+    fn draw_combo_graph(&mut self, ui: &mut egui::Ui, action_rpg: &mut ActionRpgPieState, clips: &std::collections::HashMap<String, engine_animation::AnimationClip>) {
+        ui.small("Combo graph edits apply to the current session and are not saved to the project yet.");
         ui.horizontal(|ui| {
             if ui.selectable_label(self.edit_armed_graph, "Armed Weapon Combo Graph").clicked() {
                 self.edit_armed_graph = true;
@@ -142,7 +144,14 @@ impl CombatEditorState {
 
         if let Some(node) = graph.nodes.get_mut(&self.selected_node_id) {
             ui.heading(format!("{} ({})", node.display_name, node.node_id));
-            ui.label(format!("Animation Clip: '{}' | Socket Bone: '{}'", node.animation_clip, node.socket_bone));
+            ui.horizontal(|ui| {
+                ui.label("Animation clip:");
+                ui.text_edit_singleline(&mut node.animation_clip);
+                ui.label(format!("Socket bone: {}", node.socket_bone));
+            });
+            if !clips.contains_key(&node.animation_clip) {
+                ui.colored_label(egui::Color32::YELLOW, "Animation clip not loaded for this character.");
+            }
             ui.add(egui::Slider::new(&mut node.total_duration_s, 0.20..=1.60).text("Total Duration (s)"));
             ui.add(egui::Slider::new(&mut node.hitbox_start_s, 0.02..=node.total_duration_s).text("Hitbox Active Start (s)"));
             ui.add(egui::Slider::new(&mut node.hitbox_end_s, node.hitbox_start_s..=node.total_duration_s).text("Hitbox Active End (s)"));
