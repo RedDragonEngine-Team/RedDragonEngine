@@ -50,6 +50,10 @@ reconciled when gameplay assets are wired directly into `VehicleConfig`.
   axle, so vehicles with different wheel layouts use their configured geometry.
 - Configurations without a valid axle span safely retain a 2.65 m fallback.
 - Added validation coverage for automobile, bus, scooter and empty wheel layouts.
+- The shared procedural mesh builder now adds alloy rim rings, five spokes and
+  capped hubs to wheel meshes at LOD 0–2; it omits that detail at LOD 3–4. This
+  applies to all vehicle prefabs using the builder. The LOD test verifies the
+  added material geometry and its removal at distant LODs.
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 
@@ -63,6 +67,8 @@ uses iterator folds and does not allocate per simulation step.
 Verification run: `cargo test -p engine_physics -p engine_gameplay -p
 engine_world` completed successfully (31 physics, 60 gameplay and 46 world
 tests). The focused seat-entry test and wheelbase test also passed.
+The focused procedural mesh LOD test passed after adding wheel details, and the
+full `cargo test --workspace` suite passed after all changes.
 
 Runtime FPS, p95/p99 frame time, draw calls, visible triangles, VRAM, load time,
 physics cost and animation cost have not been benchmarked. This repository state
