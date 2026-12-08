@@ -359,3 +359,210 @@ pub fn draw_ue5_scene_visualizers(
         }
     }
 }
+
+/// Draws an Unreal Engine 5-style glowing orange silhouette outline around the selected Actor
+/// (and its attached child mesh parts) in the 3D Editor Viewport.
+/// Computes true 3D front/back-facing silhouette boundary edges so ONLY the outer sides/contour
+/// of the selected Actor are highlighted (never cluttered interior wireframe lines).
+pub fn draw_ue5_selection_outline(
+    painter: &egui::Painter,
+    camera: &Camera,
+    vp_rect: egui::Rect,
+    world: &World,
+    meshes: &std::collections::HashMap<String, engine_core::mesh::MeshData>,
+    selected_entity: Option<EntityId>,
+) {
+    use egui::{Color32, Pos2, Stroke};
+    use std::collections::HashMap;
+
+    let Some(sel_id) = selected_entity else { return };
+    let Some(root_ent) = world.get(sel_id) else { return };
+    if !root_ent.active {
+        return;
+    }
+
+    let glow_stroke = Stroke::new(4.5_f32, Color32::from_rgba_unmultiplied(255, 140, 12, 115));
+    let core_stroke = Stroke::new(2.0_f32, Color32::from_rgb(255, 188, 46));
+
+    let proj = |p: Vec3| -> Option<Pos2> {
+        camera
+            .project_to_screen(p, vp_rect.width(), vp_rect.height())
+            .map(|[x, y]| Pos2::new(vp_rect.left() + x, vp_rect.top() + y))
+    };
+
+    let mut segs: Vec<(Pos2, Pos2)> = Vec::new();
+
+    // Helper: draw true silhouette contour of an Oriented Bounding Box (exact 6-face front/back test)
+    let push_obb_silhouette = |out: &mut Vec<(Pos2, Pos2)>, model: glam::Mat4, min_l: Vec3, max_l: Vec3| {
+        let local_corners = [
+            Vec3::new(min_l.x, min_l.y, min_l.z), // 0
+            Vec3::new(max_l.x, min_l.y, min_l.z), // 1
+            Vec3::new(max_l.x, max_l.y, min_l.z), // 2
+            Vec3::new(min_l.x, max_l.y, min_l.z), // 3
+            Vec3::new(min_l.x, min_l.y, max_l.z), // 4
+            Vec3::new(max_l.x, min_l.y, max_l.z), // 5
+            Vec3::new(max_l.x, max_l.y, max_l.z), // 6
+            Vec3::new(min_l.x, max_l.y, max_l.z), // 7
+        ];
+        let wc: [Vec3; 8] = std::array::from_fn(|i| model.transform_point3(local_corners[i]));
+        // 6 outward-facing CCW quads: [a, b, c, d]
+        let faces: [[usize; 4]; 6] = [
+            [0, 3, 2, 1], // -Z
+            [4, 5, 6, 7], // +Z
+            [0, 1, 5, 4], // -Y
+            [3, 7, 6, 2], // +Y
+            [0, 4, 7, 3], // -X
+            [1, 2, 6, 5], // +X
+        ];
+        let mut edge_flags: HashMap<(usize, usize), (bool, bool)> = HashMap::with_capacity(12);
+        for f in &faces {
+            let n = (wc[f[1]] - wc[f[0]]).cross(wc[f[2]] - wc[f[0]]);
+            let center = (wc[f[0]] + wc[f[1]] + wc[f[2]] + wc[f[3]]) * 0.25;
+            let front = n.dot(camera.position - center) > 0.0;
+            for k in 0..4 {
+                let a = f[k];
+                let b = f[(k + 1) % 4];
+                let key = if a < b { (a, b) } else { (b, a) };
+                let entry = edge_flags.entry(key).or_insert((false, false));
+                if front {
+                    entry.0 = true;
+                } else {
+                    entry.1 = true;
+                }
+            }
+        }
+        for ((a, b), (has_front, has_back)) in edge_flags {
+            if has_front && has_back {
+                if let (Some(pa), Some(pb)) = (proj(wc[a]), proj(wc[b])) {
+                    out.push((pa, pb));
+                }
+            }
+        }
+    };
+
+    // Collect root entity + any active child mesh parts (for composite/imported actors)
+    let mut targets: Vec<&engine_core::world::Entity> = vec![root_ent];
+    for e in world.entities.values() {
+        if e.active && e.parent == Some(sel_id) && e.mesh.is_some() {
+            targets.push(e);
+        }
+    }
+
+    for ent in targets {
+        let model = ent.transform.matrix();
+        let mesh_name = ent.mesh.as_deref().unwrap_or("");
+
+        // 1. Sphere primitive: exact view-aligned silhouette rim circle
+        if mesh_name == "sphere" {
+            let center = ent.transform.position;
+            let s = ent.transform.scale.abs();
+            let radius = 0.5 * s.x.max(s.y).max(s.z);
+            let to_cam = (camera.position - center).normalize_or_zero();
+            if to_cam.length_squared() > 1e-4 {
+                let up_ref = if to_cam.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+                let right = up_ref.cross(to_cam).normalize_or_zero();
+                let up = to_cam.cross(right).normalize_or_zero();
+                let steps = 40;
+                let mut prev: Option<Pos2> = None;
+                for i in 0..=steps {
+                    let a = (i as f32 / steps as f32) * std::f32::consts::TAU;
+                    let p = center + (right * a.cos() + up * a.sin()) * radius;
+                    let cur = proj(p);
+                    if let (Some(p0), Some(p1)) = (prev, cur) {
+                        segs.push((p0, p1));
+                    }
+                    prev = cur;
+                }
+            }
+            continue;
+        }
+
+        // 2. Cube / Plane primitives: fast exact OBB silhouette (only outer sides!)
+        if mesh_name == "cube" {
+            push_obb_silhouette(&mut segs, model, Vec3::splat(-0.5), Vec3::splat(0.5));
+            continue;
+        }
+        if mesh_name == "plane" {
+            push_obb_silhouette(&mut segs, model, Vec3::new(-0.5, -0.02, -0.5), Vec3::new(0.5, 0.02, 0.5));
+            continue;
+        }
+
+        // 3. Real 3D MeshData: true mesh silhouette contour edges (quantized so flat-shaded faces share edges!)
+        if let Some(mdata) = meshes.get(mesh_name) {
+            if !mdata.vertices.is_empty() && mdata.indices.len() >= 3 && mdata.indices.len() <= 18_000 {
+                let qkey = |p: Vec3| -> (i32, i32, i32) {
+                    (
+                        (p.x * 500.0).round() as i32,
+                        (p.y * 500.0).round() as i32,
+                        (p.z * 500.0).round() as i32,
+                    )
+                };
+                type EdgeKey = ((i32, i32, i32), (i32, i32, i32));
+                let mut edges: HashMap<EdgeKey, (bool, bool, u8, Vec3, Vec3)> =
+                    HashMap::with_capacity(mdata.indices.len());
+                for tri in mdata.indices.chunks_exact(3) {
+                    let (Some(v0), Some(v1), Some(v2)) = (
+                        mdata.vertices.get(tri[0] as usize),
+                        mdata.vertices.get(tri[1] as usize),
+                        mdata.vertices.get(tri[2] as usize),
+                    ) else {
+                        continue;
+                    };
+                    let p0 = model.transform_point3(Vec3::from_array(v0.position));
+                    let p1 = model.transform_point3(Vec3::from_array(v1.position));
+                    let p2 = model.transform_point3(Vec3::from_array(v2.position));
+                    let n = (p1 - p0).cross(p2 - p0);
+                    if n.length_squared() < 1e-10 {
+                        continue;
+                    }
+                    let front = n.dot(camera.position - p0) > 0.0;
+                    let pts = [p0, p1, p2];
+                    let keys = [qkey(p0), qkey(p1), qkey(p2)];
+                    for k in 0..3 {
+                        let ka = keys[k];
+                        let kb = keys[(k + 1) % 3];
+                        if ka == kb {
+                            continue;
+                        }
+                        let (ek, pa, pb) = if ka < kb {
+                            ((ka, kb), pts[k], pts[(k + 1) % 3])
+                        } else {
+                            ((kb, ka), pts[(k + 1) % 3], pts[k])
+                        };
+                        let entry = edges.entry(ek).or_insert((false, false, 0, pa, pb));
+                        entry.2 = entry.2.saturating_add(1);
+                        if front {
+                            entry.0 = true;
+                        } else {
+                            entry.1 = true;
+                        }
+                    }
+                }
+                for (_, (has_front, has_back, count, pa, pb)) in edges {
+                    if (has_front && has_back) || (has_front && count == 1) {
+                        if let (Some(sa), Some(sb)) = (proj(pa), proj(pb)) {
+                            segs.push((sa, sb));
+                        }
+                    }
+                }
+                continue;
+            } else if !mdata.vertices.is_empty() {
+                // Very high-poly mesh (>18k indices): use exact Mesh AABB silhouette
+                let aabb = mdata.aabb();
+                push_obb_silhouette(&mut segs, model, aabb.min, aabb.max);
+                continue;
+            }
+        }
+
+        // 4. Fallback for non-mesh actors (Lights, PlayerStart, Cameras, empty Blueprints): clean OBB silhouette
+        push_obb_silhouette(&mut segs, model, Vec3::splat(-0.5), Vec3::splat(0.5));
+    }
+
+    // Two-pass UE5 glow rendering: soft orange outer halo first, then crisp bright gold-orange inner edge
+    for &(a, b) in &segs {
+        painter.line_segment([a, b], glow_stroke);
+    }
+    for &(a, b) in &segs {
+        painter.line_segment([a, b], core_stroke);
+    }
+}
