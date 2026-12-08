@@ -230,6 +230,7 @@ pub(super) fn draw_struct_editor(
             ui.horizontal(|ui| {
                 if ui.button("💾 Save").clicked() {
                     save_bp_to_disk(graph, ctx);
+                    state.save_requested = true;
                 }
                 ui.separator();
                 if ui
@@ -389,6 +390,7 @@ pub(super) fn draw_interface_editor(
             ui.horizontal(|ui| {
                 if ui.button("💾 Save").clicked() {
                     save_bp_to_disk(graph, ctx);
+                    state.save_requested = true;
                 }
                 if ui
                     .add(
@@ -480,29 +482,55 @@ pub(super) fn draw_interface_editor(
                     Color32::from_rgba_unmultiplied(165, 170, 180, 72),
                 );
 
-                // Draw Purple `Entry Node` ──▶ `Return Node` with live Inputs & Outputs!
+                // Draw Purple `Entry Node` (and `Return Node` if Outputs exist) with UE5 white Exec triangles!
                 if let Some(f) = graph.functions.iter().find(|f| f.name == active_fn_name) {
                     let center = rect.center();
-                    let entry_h = (56.0 + f.inputs.len() as f32 * 18.0).max(56.0);
-                    let ret_h = (56.0 + f.outputs.len() as f32 * 18.0).max(56.0);
-                    let entry_rect = Rect::from_min_size(Pos2::new(center.x - 195.0, center.y - entry_h * 0.5), Vec2::new(155.0, entry_h));
+                    let has_outputs = !f.outputs.is_empty();
+                    let entry_h = (58.0 + f.inputs.len() as f32 * 20.0).max(58.0);
+                    let ret_h = (58.0 + f.outputs.len() as f32 * 20.0).max(58.0);
+                    let entry_rect = if has_outputs {
+                        Rect::from_min_size(Pos2::new(center.x - 195.0, center.y - entry_h * 0.5), Vec2::new(155.0, entry_h))
+                    } else {
+                        Rect::from_center_size(center, Vec2::new(155.0, entry_h))
+                    };
                     let ret_rect = Rect::from_min_size(Pos2::new(center.x + 40.0, center.y - ret_h * 0.5), Vec2::new(155.0, ret_h));
 
-                    for (r, title, pins, is_entry) in [
-                        (entry_rect, f.name.as_str(), &f.inputs, true),
-                        (ret_rect, "Return Node", &f.outputs, false),
-                    ] {
+                    let draw_exec_tri = |p: &egui::Painter, pos: Pos2, filled: bool| {
+                        let pts = vec![
+                            pos + Vec2::new(-5.0, -5.0),
+                            pos + Vec2::new(0.4, -5.0),
+                            pos + Vec2::new(5.8, 0.0),
+                            pos + Vec2::new(0.4, 5.0),
+                            pos + Vec2::new(-5.0, 5.0),
+                        ];
+                        let fill = if filled { Color32::WHITE } else { Color32::from_rgb(20, 22, 27) };
+                        p.add(egui::Shape::convex_polygon(pts, fill, Stroke::new(1.5_f32, Color32::WHITE)));
+                    };
+
+                    let mut nodes_to_draw: Vec<(Rect, &str, &Vec<(String, PinType)>, bool)> =
+                        vec![(entry_rect, f.name.as_str(), &f.inputs, true)];
+                    if has_outputs {
+                        nodes_to_draw.push((ret_rect, "Return Node", &f.outputs, false));
+                    }
+
+                    for (r, title, pins, is_entry) in nodes_to_draw {
+                        p.rect_filled(r.translate(Vec2::new(2.0, 3.0)), Rounding::same(6.0), Color32::from_rgba_unmultiplied(0, 0, 0, 110));
                         p.rect_filled(r, Rounding::same(6.0), Color32::from_rgb(20, 22, 27));
                         let hdr = Rect::from_min_size(r.min, Vec2::new(r.width(), 22.0));
                         p.rect_filled(hdr, Rounding { nw: 6.0, ne: 6.0, sw: 0.0, se: 0.0 }, Color32::from_rgb(108, 48, 128));
                         p.text(hdr.min + Vec2::new(8.0, 4.0), Align2::LEFT_TOP, format!("f  {}", title), FontId::proportional(11.5), Color32::WHITE);
                         p.rect_stroke(r, Rounding::same(6.0), Stroke::new(1.2_f32, Color32::from_rgb(76, 82, 94)));
+                        // UE5 White Exec triangle
+                        let exec_pos = Pos2::new(if is_entry { r.right() - 12.0 } else { r.left() + 12.0 }, r.top() + 36.0);
+                        draw_exec_tri(&p, exec_pos, has_outputs);
                         for (pi, (pname, pt)) in pins.iter().enumerate() {
-                            let py = r.top() + 38.0 + pi as f32 * 18.0;
-                            let px = if is_entry { r.right() - 10.0 } else { r.left() + 10.0 };
-                            p.circle_filled(Pos2::new(px, py), 4.0, pin_color(*pt));
+                            let py = r.top() + 54.0 + pi as f32 * 20.0;
+                            let px = if is_entry { r.right() - 12.0 } else { r.left() + 12.0 };
+                            let pc = pin_color(*pt);
+                            p.circle_filled(Pos2::new(px, py), 4.0, Color32::from_rgb(18, 20, 25));
+                            p.circle_stroke(Pos2::new(px, py), 4.0, Stroke::new(1.7_f32, pc));
                             p.text(
-                                Pos2::new(if is_entry { px - 8.0 } else { px + 8.0 }, py),
+                                Pos2::new(if is_entry { px - 9.0 } else { px + 9.0 }, py),
                                 if is_entry { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER },
                                 pname,
                                 FontId::proportional(10.5),
@@ -510,12 +538,11 @@ pub(super) fn draw_interface_editor(
                             );
                         }
                     }
-                    // White Exec wire connecting Entry -> Return
-                    let p0 = Pos2::new(entry_rect.right() - 8.0, entry_rect.top() + 34.0);
-                    let p1 = Pos2::new(ret_rect.left() + 8.0, ret_rect.top() + 34.0);
-                    p.line_segment([p0, p1], Stroke::new(2.0_f32, Color32::WHITE));
-                    p.circle_filled(p0, 3.5, Color32::WHITE);
-                    p.circle_filled(p1, 3.5, Color32::WHITE);
+                    if has_outputs {
+                        let p0 = Pos2::new(entry_rect.right() - 6.0, entry_rect.top() + 36.0);
+                        let p1 = Pos2::new(ret_rect.left() + 6.0, ret_rect.top() + 36.0);
+                        p.line_segment([p0, p1], Stroke::new(2.0_f32, Color32::WHITE));
+                    }
                 }
             },
         );

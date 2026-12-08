@@ -975,6 +975,25 @@ impl EditorApp {
                     ctrl_bp.name = "BP_REmakeInventoryController".into();
                     self.blueprints.write().insert(ctrl_bp);
                 }
+                // Register all saved Blueprint Interface assets into ClassRegistry so they appear in Class Settings -> Interfaces!
+                {
+                    let bps = self.blueprints.read();
+                    let mut reg = self.ctx.classes.write();
+                    for g in bps.graphs.values() {
+                        if g.parent_class == "Interface" || g.parent_class == "BlueprintInterface" {
+                            let methods = g
+                                .functions
+                                .iter()
+                                .map(|f| engine_core::actor_class::InterfaceMethodDef::new(&f.name, format!("BPI method ({} in, {} out)", f.inputs.len(), f.outputs.len())))
+                                .collect();
+                            reg.register_interface(engine_core::actor_class::BlueprintInterfaceDef {
+                                name: g.name.clone(),
+                                description: format!("Blueprint Interface {}", g.name),
+                                methods,
+                            });
+                        }
+                    }
+                }
                 let zombie_roots: Vec<(engine_core::world::EntityId, Vec3)> = self
                     .ctx
                     .world
