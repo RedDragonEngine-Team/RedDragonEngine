@@ -4,6 +4,7 @@
 //! - `🎚 Middleware`: Audio Mix Snapshots, Submix Rack (Solo/EQ/Ducking/Limiter), Quartz Music Director, 3D Spatial & SoundCues
 
 pub mod graph_view;
+pub mod inspector;
 pub mod middleware_panel;
 pub mod palette;
 
