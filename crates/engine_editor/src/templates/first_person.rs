@@ -13,7 +13,15 @@ pub struct FirstPersonTemplate;
 
 impl ProjectTemplateBuilder for FirstPersonTemplate {
     fn content_folders(&self) -> &'static [&'static str] {
-        &["Blueprints", "Meshes", "Materials", "Audio", "UI"]
+        &[
+            "FirstPerson/Maps",
+            "FirstPerson/Blueprints",
+            "FirstPerson/Weapons",
+            "FirstPerson/Meshes",
+            "FirstPerson/Materials",
+            "FirstPerson/Audio",
+            "FirstPerson/UI",
+        ]
     }
 
     fn build(&self, app: &mut EditorApp) {
@@ -54,8 +62,8 @@ impl ProjectTemplateBuilder for FirstPersonTemplate {
             },
         );
 
-        app.install_first_person_character_blueprint();
-        app.install_first_person_blueprint_actors();
+        app.install_first_person_full_blueprints();
+        app.engine_settings.default_game_mode = "BP_FirstPersonGameMode".into();
         let ps = app.spawn_player_start(Vec3::new(0.0, 0.0, 5.0), Quat::IDENTITY);
         app.selected_entity = Some(ps);
 

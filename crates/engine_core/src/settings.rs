@@ -46,7 +46,12 @@ impl GameplayCameraMode {
 
 /// Complete serializable Engine & Project Settings asset (`Saved/engine_settings.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EngineSettings {
+    // 0. Maps & Modes (GameModeBase & Global GameInstance Singleton)
+    pub default_game_mode: String,
+    pub game_instance_class: String,
+
     // 1. Gameplay & Controls
     pub movement_mode: MovementMode,
     pub camera_mode: GameplayCameraMode,
@@ -101,6 +106,8 @@ pub struct EngineSettings {
 impl Default for EngineSettings {
     fn default() -> Self {
         Self {
+            default_game_mode: "GameModeBase".into(),
+            game_instance_class: "GI_GlobalGameInstance".into(),
             movement_mode: MovementMode::Modern,
             camera_mode: GameplayCameraMode::ThirdPerson,
             walk_speed: 4.5,

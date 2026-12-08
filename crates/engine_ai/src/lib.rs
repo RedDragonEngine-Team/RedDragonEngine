@@ -6,11 +6,14 @@
 //! simultaneously via MCP (stdio or HTTP), OpenAI tool calling, or raw TCP JSON-RPC and build/edit
 //! scenes, lights, materials, Blueprints, hooks, and render modes in real time.
 
+pub mod agent_tools;
+pub mod animation_tools;
 pub mod coordinator;
 pub mod http_bridge;
 pub mod integrations;
 
 pub mod manifest;
+mod manifest_resources;
 pub use coordinator::{AgentActivity, AgentInfo, MultiAgentCoordinator};
 mod transport;
 mod ui_tools;
@@ -104,6 +107,11 @@ impl McpServer {
                         "Configure GI via engine.set_gi_settings and spawn Directional/Point/Spot/Rect lights with shadows via engine.spawn_light to create a '{}' lighting mood.",
                         pargs.get("mood").and_then(|v| v.as_str()).unwrap_or("cinematic sunset")
                     ),
+                    "create_victorian_horror_room" => format!(
+                        "Inspect diagnostics via engine.engine_diagnostics, then use engine.batch_execute to build a '{}' Victorian gothic room with dark wood walls, flickering candlelight, fog, and interactive horror props.",
+                        pargs.get("room").and_then(|v| v.as_str()).unwrap_or("haunted library")
+                    ),
+                    "audit_and_optimize_scene" => "Call engine.engine_diagnostics and engine.query_entities to audit entity count, active lights, materials, and suggest concrete optimizations.".into(),
                     _ => return json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("Unknown prompt '{}'", pname) } }),
                 };
                 Ok(json!({
@@ -1692,7 +1700,11 @@ impl McpServer {
                 Ok(json!({ "opened_vfx_lab": lab }))
             }
             other => {
-                if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
+                if let Some(res) = self.try_call_agent_tool(agent_id, other, args) {
+                    res
+                } else if let Some(res) = self.try_call_animation_tool(agent_id, other, args) {
+                    res
+                } else if let Some(res) = self.try_call_ui_tool(agent_id, other, args) {
                     res
                 } else {
                     anyhow::bail!("Unknown MCP tool '{}'", other)

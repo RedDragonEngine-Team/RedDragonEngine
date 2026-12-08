@@ -15,13 +15,11 @@ pub enum ProjectTemplate {
     ThirdPerson,
     FirstPerson,
     SurvivalHorror,
-    BenchmarkSponza,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [ProjectTemplate; 6] = [
+    pub const ALL: [ProjectTemplate; 5] = [
         ProjectTemplate::StarterBase,
-        ProjectTemplate::BenchmarkSponza,
         ProjectTemplate::ThirdPerson,
         ProjectTemplate::FirstPerson,
         ProjectTemplate::SurvivalHorror,
@@ -35,7 +33,6 @@ impl ProjectTemplate {
             Self::ThirdPerson => "Third-Person Character",
             Self::FirstPerson => "First-Person Explorer / FPS",
             Self::SurvivalHorror => "Survival Horror (RE Camera)",
-            Self::BenchmarkSponza => "Benchmark (Crytek Sponza PBR)",
         }
     }
 
@@ -46,7 +43,6 @@ impl ProjectTemplate {
             Self::ThirdPerson => "ThirdPerson",
             Self::FirstPerson => "FirstPerson",
             Self::SurvivalHorror => "SurvivalHorror",
-            Self::BenchmarkSponza => "BenchmarkSponza",
         }
     }
 
@@ -57,7 +53,6 @@ impl ProjectTemplate {
             Self::ThirdPerson => "TP",
             Self::FirstPerson => "FP",
             Self::SurvivalHorror => "SH",
-            Self::BenchmarkSponza => "BM",
         }
     }
 
@@ -68,7 +63,6 @@ impl ProjectTemplate {
             Self::ThirdPerson => theme::UE5_PLAY_GREEN,
             Self::FirstPerson => Color32::from_rgb(56, 178, 215),
             Self::SurvivalHorror => Color32::from_rgb(205, 62, 68),
-            Self::BenchmarkSponza => Color32::from_rgb(235, 165, 38),
         }
     }
 
@@ -79,7 +73,6 @@ impl ProjectTemplate {
             Self::ThirdPerson => "Progetto pronto in terza persona con BP_ThirdPersonCharacter, collisioni 3D, pavimento fisico e ostacoli.",
             Self::FirstPerson => "Progetto in prima persona con mouse-look nativo, poligono con bersagli, scale blockout e BP_FirstPersonCharacter.",
             Self::SurvivalHorror => "Atmosfera survival horror con plugin PreRenderedBG + SurvivalHorror, telecamera fissa RE, spotlight e inventario modale.",
-            Self::BenchmarkSponza => "Scena GPU Benchmark completa con Crytek Sponza (~260k triangoli, texture TGA + Normal Maps, 6 luci dinamiche e flythrough).",
         }
     }
 }
@@ -160,6 +153,7 @@ pub enum ProjectLaunchAction {
         retro_ps1: bool,
     },
     OpenProject(ProjectManifest),
+    ExitEngine,
 }
 
 pub fn draw_project_browser(
@@ -208,6 +202,18 @@ pub fn draw_project_browser(
                     state.refresh_existing();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(" ✕ Chiudi Engine ").color(Color32::WHITE).strong(),
+                            )
+                            .fill(Color32::from_rgb(162, 46, 46)),
+                        )
+                        .on_hover_text("Chiudi RedDragonEngine")
+                        .clicked()
+                    {
+                        action = Some(ProjectLaunchAction::ExitEngine);
+                    }
                     if ui
                         .add(egui::Button::new(egui::RichText::new(" Sfoglia... ").color(Color32::WHITE)).fill(theme::UE5_ACCENT))
                         .on_hover_text("Sfoglia sul disco e apri qualsiasi file .eproj.json")

@@ -185,6 +185,7 @@ pub(super) fn draw_bp_details_panel(
             }
         }
         BpSelection::Node(nid) => {
+            let picker_ctx = BpPickerContext::collect(graph, state, ctx);
             let mut del_node = false;
             let active = active_graph_mut(graph, &state.active_tab);
             if let Some(node) = active.nodes.get_mut(&nid) {
@@ -195,7 +196,7 @@ pub(super) fn draw_bp_details_panel(
                     ui.text_edit_singleline(&mut node.title);
                 });
                 ui.separator();
-                edit_node_kind_properties(ui, &mut node.kind);
+                edit_node_kind_properties(ui, &mut node.kind, &picker_ctx);
                 ui.separator();
                 if ui.button("Delete Node (Del)").clicked() {
                     del_node = true;
@@ -210,14 +211,180 @@ pub(super) fn draw_bp_details_panel(
     }
 }
 
-fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
+/// Live UE5 Project & World Asset Registry snapshot used by Blueprint Node dropdown pickers.
+struct BpPickerContext {
+    levels: Vec<String>,
+    player_start_tags: Vec<String>,
+    actors: Vec<String>,
+    tags: Vec<String>,
+    materials: Vec<String>,
+    meshes: Vec<String>,
+    bp_vars: Vec<String>,
+    gi_keys: Vec<String>,
+    classes: Vec<String>,
+    interfaces: Vec<String>,
+}
+
+impl BpPickerContext {
+    fn collect(graph: &BlueprintGraph, state: &BlueprintEditorState, ctx: &EngineContext) -> Self {
+        let levels: Vec<String> = engine_core::level_streaming::LevelStreamingManager::discover_project_levels(
+            &state.project_content_dir,
+        )
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+
+        let (actors, tags, player_start_tags) = {
+            let w = ctx.world.read();
+            let mut acts: Vec<String> = vec!["Player".into(), "Self".into()];
+            let mut tgs: Vec<String> = vec!["Player".into(), "Enemy".into(), "NPC".into(), "Projectile".into()];
+            let mut ptags: Vec<String> = vec!["Default".into()];
+            for e in w.entities.values() {
+                if !acts.contains(&e.name) {
+                    acts.push(e.name.clone());
+                }
+                for t in &e.tags {
+                    if !t.is_empty() && !tgs.contains(t) {
+                        tgs.push(t.clone());
+                    }
+                }
+                if e.class_name == "PlayerStart" || e.tags.contains("PlayerStart") {
+                    if !ptags.contains(&e.name) {
+                        ptags.push(e.name.clone());
+                    }
+                    for t in &e.tags {
+                        if t != "PlayerStart" && !t.is_empty() && !ptags.contains(t) {
+                            ptags.push(t.clone());
+                        }
+                    }
+                }
+            }
+            acts[2..].sort();
+            tgs[4..].sort();
+            (acts, tgs, ptags)
+        };
+
+        let mut materials: Vec<String> = ctx
+            .materials
+            .read()
+            .list()
+            .into_iter()
+            .map(|m| m.name.clone())
+            .collect();
+        materials.sort();
+
+        let mut meshes: Vec<String> = vec![
+            "cube".into(),
+            "sphere".into(),
+            "plane".into(),
+            "cylinder".into(),
+            "cone".into(),
+        ];
+        for k in ctx.meshes.read().keys() {
+            if !meshes.contains(k) {
+                meshes.push(k.clone());
+            }
+        }
+
+        let bp_vars: Vec<String> = graph.var_defs.iter().map(|v| v.name.clone()).collect();
+
+        let mut gi_keys: Vec<String> = ctx.game_instance.read().variables.keys().cloned().collect();
+        gi_keys.sort();
+
+        let (classes, interfaces) = {
+            let reg = ctx.classes.read();
+            let mut cls: Vec<String> = reg.classes.keys().cloned().collect();
+            cls.sort();
+            let mut ifaces: Vec<String> = reg.interfaces.keys().cloned().collect();
+            ifaces.sort();
+            (cls, ifaces)
+        };
+
+        Self {
+            levels,
+            player_start_tags,
+            actors,
+            tags,
+            materials,
+            meshes,
+            bp_vars,
+            gi_keys,
+            classes,
+            interfaces,
+        }
+    }
+}
+
+/// UE5-style smart picker: clean ComboBox populated with real project/world assets + direct custom text edit!
+fn draw_ue5_picker(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    label: &str,
+    value: &mut String,
+    options: &[String],
+    empty_hint: &str,
+) {
+    ui.small(label);
+    let preview = if value.trim().is_empty() {
+        empty_hint
+    } else {
+        value.as_str()
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .width(ui.available_width().max(140.0))
+        .selected_text(preview)
+        .show_ui(ui, |ui| {
+            if options.is_empty() {
+                ui.colored_label(Color32::from_gray(145), empty_hint);
+            } else {
+                for opt in options {
+                    ui.selectable_value(value, opt.clone(), opt);
+                }
+            }
+        });
+    ui.horizontal(|ui| {
+        ui.colored_label(Color32::from_gray(135), "✎");
+        ui.add_sized(
+            [ui.available_width().max(110.0), 18.0],
+            egui::TextEdit::singleline(value).hint_text(empty_hint),
+        );
+    });
+}
+
+fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pctx: &BpPickerContext) {
+    let key_presets: Vec<String> = [
+        "E", "F", "Space", "LeftShift", "Tab", "Q", "R", "1", "2", "3", "4", "LeftMouse", "RightMouse", "Escape",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let anim_presets: Vec<String> = ["Idle", "Walk", "Run", "Jump", "Attack", "Reload", "Death"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let surface_presets: Vec<String> = ["wood", "metal", "glass", "rock", "dirt", "water", "flesh"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+
     match kind {
         BlueprintNodeKind::EventInputKey { key } => {
-            ui.small("Key (e.g. E, Space, F, Q):");
-            ui.text_edit_singleline(key);
+            draw_ue5_picker(ui, "bp_pk_key", "Input Key:", key, &key_presets, "Seleziona tasto...");
         }
         BlueprintNodeKind::EventOnOverlap { tag_filter } => {
-            ui.small("Tag Filter:");
+            let mut opts = vec![String::new()];
+            opts.extend(pctx.tags.iter().cloned());
+            ui.small("Overlap Tag Filter (vuoto = qualsiasi attore):");
+            let preview = if tag_filter.trim().is_empty() { "(Qualsiasi Attore)" } else { tag_filter.as_str() };
+            egui::ComboBox::from_id_salt("bp_pk_overlap_tag")
+                .width(ui.available_width().max(140.0))
+                .selected_text(preview)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(tag_filter, String::new(), "(Qualsiasi Attore)");
+                    for t in &pctx.tags {
+                        ui.selectable_value(tag_filter, t.clone(), t);
+                    }
+                });
             ui.text_edit_singleline(tag_filter);
         }
         BlueprintNodeKind::EventTimer { timer_name, interval } => {
@@ -264,20 +431,17 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             edit_vec3_inline(ui, "Vec3", v);
         }
         BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name } => {
-            ui.small("Variable:");
-            ui.text_edit_singleline(name);
+            draw_ue5_picker(ui, "bp_pk_var", "Blueprint Variable:", name, &pctx.bp_vars, "Seleziona variabile...");
         }
         BlueprintNodeKind::IncrementVar { name, delta } => {
-            ui.small("Variable:");
-            ui.text_edit_singleline(name);
+            draw_ue5_picker(ui, "bp_pk_inc_var", "Blueprint Variable:", name, &pctx.bp_vars, "Seleziona variabile...");
             ui.add(egui::DragValue::new(delta).speed(0.5).prefix("Delta: "));
         }
         BlueprintNodeKind::ArrayPush { array_var }
         | BlueprintNodeKind::ArrayGet { array_var }
         | BlueprintNodeKind::ArrayLength { array_var }
         | BlueprintNodeKind::ArrayClear { array_var } => {
-            ui.small("Array Variable:");
-            ui.text_edit_singleline(array_var);
+            draw_ue5_picker(ui, "bp_pk_arr_var", "Array Variable:", array_var, &pctx.bp_vars, "Seleziona array...");
         }
         BlueprintNodeKind::MathClamp { min, max } | BlueprintNodeKind::RandomFloat { min, max } => {
             ui.add(egui::DragValue::new(min).speed(0.1).prefix("Min: "));
@@ -288,74 +452,58 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             ui.add(egui::DragValue::new(max).prefix("Max: "));
         }
         BlueprintNodeKind::PrintLog { message } => {
-            ui.small("Fallback Message:");
+            ui.small("Messaggio (Print String / Output Log):");
             ui.text_edit_singleline(message);
         }
         BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {
-            ui.small("Name:");
+            ui.small("Actor Name:");
             ui.text_edit_singleline(name);
-            ui.small("Mesh:");
-            ui.text_edit_singleline(mesh);
-            ui.small("Material:");
-            ui.text_edit_singleline(material);
+            draw_ue5_picker(ui, "bp_pk_mesh", "Mesh Asset:", mesh, &pctx.meshes, "Seleziona mesh...");
+            draw_ue5_picker(ui, "bp_pk_mat", "Material Asset:", material, &pctx.materials, "Seleziona materiale...");
             edit_vec3_inline(ui, "Pos", position);
         }
         BlueprintNodeKind::DestroyEntity { entity_name } | BlueprintNodeKind::GetActorLocation { entity_name } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_actor", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
         }
         BlueprintNodeKind::MoveEntity { entity_name, delta } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_move_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             edit_vec3_inline(ui, "Delta/s", delta);
         }
         BlueprintNodeKind::SetEntityPosition { entity_name, position } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_pos_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             edit_vec3_inline(ui, "Pos", position);
         }
         BlueprintNodeKind::RotateEntityYaw { entity_name, degrees_per_sec } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_rot_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             ui.add(egui::DragValue::new(degrees_per_sec).suffix(" deg/s"));
         }
         BlueprintNodeKind::SetActorScale { entity_name, scale } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_scl_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             edit_vec3_inline(ui, "Scale", scale);
         }
         BlueprintNodeKind::LookAtTarget { entity_name, target_name } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
-            ui.small("Target:");
-            ui.text_edit_singleline(target_name);
+            draw_ue5_picker(ui, "bp_pk_la_act", "Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(ui, "bp_pk_la_tgt", "Look At Target:", target_name, &pctx.actors, "Seleziona target...");
         }
         BlueprintNodeKind::SetEntityMaterial { entity_name, material } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
-            ui.small("Material:");
-            ui.text_edit_singleline(material);
+            draw_ue5_picker(ui, "bp_pk_sm_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(ui, "bp_pk_sm_mat", "Material Asset:", material, &pctx.materials, "Seleziona materiale...");
         }
         BlueprintNodeKind::SetEntityActive { entity_name, active } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_sa_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             ui.checkbox(active, "Visible / Active");
         }
         BlueprintNodeKind::ApplyDamage { target_name, amount } => {
-            ui.small("Target Actor:");
-            ui.text_edit_singleline(target_name);
+            draw_ue5_picker(ui, "bp_pk_dmg_act", "Target Actor:", target_name, &pctx.actors, "Seleziona attore...");
             ui.add(egui::DragValue::new(amount).speed(1.0).prefix("Damage: "));
         }
         BlueprintNodeKind::AddPhysicsImpulse { entity_name, impulse } => {
-            ui.small("Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_imp_act", "Target Actor:", entity_name, &pctx.actors, "Seleziona attore...");
             edit_vec3_inline(ui, "Impulse", impulse);
         }
         BlueprintNodeKind::PlayAnimation { entity_name, state_name } => {
-            ui.small("Character:");
-            ui.text_edit_singleline(entity_name);
-            ui.small("Anim State (Idle/Walk/Run/Jump/Attack):");
-            ui.text_edit_singleline(state_name);
+            draw_ue5_picker(ui, "bp_pk_anim_act", "Character Actor:", entity_name, &pctx.actors, "Seleziona personaggio...");
+            draw_ue5_picker(ui, "bp_pk_anim_st", "Anim State:", state_name, &anim_presets, "Idle/Walk/Run...");
         }
         BlueprintNodeKind::LineTraceByChannel {
             origin_entity,
@@ -364,18 +512,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             out_hit_distance_var,
             log_hit,
         } => {
-            ui.small("Origin Actor:");
-            ui.text_edit_singleline(origin_entity);
+            draw_ue5_picker(ui, "bp_pk_lt_act", "Origin Actor:", origin_entity, &pctx.actors, "Seleziona origine...");
             ui.add(egui::DragValue::new(distance).speed(0.5).range(1.0..=200.0).prefix("Range (m): "));
-            ui.small("Out Hit Actor Var:");
-            ui.text_edit_singleline(out_hit_actor_var);
-            ui.small("Out Distance Var:");
-            ui.text_edit_singleline(out_hit_distance_var);
+            draw_ue5_picker(ui, "bp_pk_lt_v1", "Out Hit Actor Var:", out_hit_actor_var, &pctx.bp_vars, "Variabile output...");
+            draw_ue5_picker(ui, "bp_pk_lt_v2", "Out Distance Var:", out_hit_distance_var, &pctx.bp_vars, "Variabile distanza...");
             ui.checkbox(log_hit, "Log Hit in Output Log");
         }
         BlueprintNodeKind::MoveNpcTo { entity_name, destination } => {
-            ui.small("NPC Actor:");
-            ui.text_edit_singleline(entity_name);
+            draw_ue5_picker(ui, "bp_pk_npc_act", "NPC Actor:", entity_name, &pctx.actors, "Seleziona NPC...");
             edit_vec3_inline(ui, "Dest", destination);
         }
         BlueprintNodeKind::SetHudText { widget_name, text } => {
@@ -385,16 +529,83 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             ui.text_edit_singleline(text);
         }
         BlueprintNodeKind::OpenLevel { level_name } => {
-            ui.small("Level Name:");
-            ui.text_edit_singleline(level_name);
+            draw_ue5_picker(
+                ui,
+                "bp_pk_open_lvl",
+                "🗺 Livello di Destinazione (Progetto Corrente):",
+                level_name,
+                &pctx.levels,
+                "Nessuna mappa in Content/",
+            );
+        }
+        BlueprintNodeKind::OpenLevelTravel { level_name, player_start_tag, fade_s } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_travel_lvl",
+                "🗺 Livello di Destinazione (Progetto Corrente):",
+                level_name,
+                &pctx.levels,
+                "Nessuna mappa in Content/",
+            );
+            draw_ue5_picker(
+                ui,
+                "bp_pk_travel_ps",
+                "🚩 PlayerStart Tag:",
+                player_start_tag,
+                &pctx.player_start_tags,
+                "Default",
+            );
+            ui.add(egui::Slider::new(fade_s, 0.0..=3.0).text("Fade (s)"));
+        }
+        BlueprintNodeKind::LoadStreamLevel { level_name, make_visible } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_stream_load",
+                "⬇ Sub-Level da Caricare:",
+                level_name,
+                &pctx.levels,
+                "Seleziona mappa...",
+            );
+            ui.checkbox(make_visible, "Make Visible After Load");
+        }
+        BlueprintNodeKind::UnloadStreamLevel { level_name } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_stream_unload",
+                "⬆ Sub-Level da Scaricare:",
+                level_name,
+                &pctx.levels,
+                "Seleziona mappa...",
+            );
+        }
+        BlueprintNodeKind::GetGameInstanceVar { key } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_gi_get",
+                "🌐 Global GameInstance Key:",
+                key,
+                &pctx.gi_keys,
+                "Seleziona o scrivi chiave...",
+            );
+        }
+        BlueprintNodeKind::SetGameInstanceVar { key, value } => {
+            draw_ue5_picker(
+                ui,
+                "bp_pk_gi_set",
+                "🌐 Global GameInstance Key:",
+                key,
+                &pctx.gi_keys,
+                "Seleziona o scrivi chiave...",
+            );
+            ui.small("Value (JSON or String):");
+            ui.text_edit_singleline(value);
         }
         BlueprintNodeKind::SaveGameSlot { slot_name } | BlueprintNodeKind::LoadGameSlot { slot_name } => {
             ui.small("Save Slot:");
             ui.text_edit_singleline(slot_name);
         }
         BlueprintNodeKind::PlaySoundSurface { surface } => {
-            ui.small("Surface (wood/metal/glass/rock):");
-            ui.text_edit_singleline(surface);
+            draw_ue5_picker(ui, "bp_pk_surf", "Surface Material:", surface, &surface_presets, "wood/metal/rock...");
         }
         BlueprintNodeKind::FireHook { hook_name, .. } | BlueprintNodeKind::EventOnHook { hook_name } => {
             ui.small("Hook Name:");
@@ -410,40 +621,30 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind) {
             ui.small(format!("Target Macro: {}", macro_name));
         }
         BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } => {
-            ui.small("Interface (BPI):");
-            ui.text_edit_singleline(interface_name);
+            draw_ue5_picker(ui, "bp_pk_bpi_ev", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
             ui.small("Function Name:");
             ui.text_edit_singleline(function_name);
         }
         BlueprintNodeKind::SendInterfaceMessage { interface_name, function_name, target_entity } => {
-            ui.small("Interface (BPI):");
-            ui.text_edit_singleline(interface_name);
+            draw_ue5_picker(ui, "bp_pk_bpi_sd", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
             ui.small("Function Name:");
             ui.text_edit_singleline(function_name);
-            ui.small("Target Actor:");
-            ui.text_edit_singleline(target_entity);
+            draw_ue5_picker(ui, "bp_pk_bpi_act", "Target Actor:", target_entity, &pctx.actors, "Seleziona attore...");
         }
         BlueprintNodeKind::DoesImplementInterface { interface_name, target_entity } => {
-            ui.small("Interface (BPI):");
-            ui.text_edit_singleline(interface_name);
-            ui.small("Target Actor:");
-            ui.text_edit_singleline(target_entity);
+            draw_ue5_picker(ui, "bp_pk_bpi_chk", "Interface (BPI):", interface_name, &pctx.interfaces, "Seleziona BPI...");
+            draw_ue5_picker(ui, "bp_pk_bpi_cact", "Target Actor:", target_entity, &pctx.actors, "Seleziona attore...");
         }
         BlueprintNodeKind::CastToClass { target_class, target_entity } => {
-            ui.small("Target Class:");
-            ui.text_edit_singleline(target_class);
-            ui.small("Target Actor:");
-            ui.text_edit_singleline(target_entity);
+            draw_ue5_picker(ui, "bp_pk_cast_cls", "Target Class:", target_class, &pctx.classes, "Seleziona classe...");
+            draw_ue5_picker(ui, "bp_pk_cast_act", "Target Actor:", target_entity, &pctx.actors, "Seleziona attore...");
         }
         BlueprintNodeKind::GameFindNearestActorByTag { tag } => {
-            ui.small("Tag / Class Filter:");
-            ui.text_edit_singleline(tag);
+            draw_ue5_picker(ui, "bp_pk_near_tag", "Tag / Class Filter:", tag, &pctx.tags, "Seleziona tag...");
         }
         BlueprintNodeKind::GameCheckLineOfSight { from_entity, to_entity, max_dist } => {
-            ui.small("From Actor:");
-            ui.text_edit_singleline(from_entity);
-            ui.small("To Actor:");
-            ui.text_edit_singleline(to_entity);
+            draw_ue5_picker(ui, "bp_pk_los_from", "From Actor:", from_entity, &pctx.actors, "Seleziona attore...");
+            draw_ue5_picker(ui, "bp_pk_los_to", "To Actor:", to_entity, &pctx.actors, "Seleziona target...");
             ui.add(egui::DragValue::new(max_dist).speed(0.2).range(0.5..=200.0).suffix(" m"));
         }
         BlueprintNodeKind::GameSmoothDampVec3 { speed } => {

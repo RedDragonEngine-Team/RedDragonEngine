@@ -2,12 +2,15 @@
 //! Each template lives in its own self-contained file implementing `ProjectTemplateBuilder`,
 //! declaring its required Content folders, Plugins, World actors, Lights, Blueprints & HUD.
 
-pub(crate) mod benchmark_sponza;
 mod first_person;
 mod starter_base;
 pub mod survival_horror;
 mod template_blueprints;
+mod template_mechanics_bp;
 mod third_person;
+pub mod victorian_mansion;
+mod victorian_meshes;
+mod victorian_textures;
 
 use crate::{project_browser::ProjectTemplate, EditorApp};
 
@@ -28,13 +31,17 @@ pub fn apply_modular_template(app: &mut EditorApp, template: ProjectTemplate) {
     let builder: Option<Box<dyn ProjectTemplateBuilder>> = match template {
         ProjectTemplate::Blank => {
             app.ctx.world.write().level_name = format!("{}_Blank", app.project_name);
+            for f in ["Blank/Maps", "Blank/Blueprints"] {
+                let _ = app.current_project.create_content_folder(f);
+            }
+            app.install_blank_template_blueprints();
+            app.engine_settings.default_game_mode = "BP_BlankGameMode".into();
             None
         }
         ProjectTemplate::StarterBase => Some(Box::new(starter_base::StarterBaseTemplate)),
         ProjectTemplate::ThirdPerson => Some(Box::new(third_person::ThirdPersonTemplate)),
         ProjectTemplate::FirstPerson => Some(Box::new(first_person::FirstPersonTemplate)),
         ProjectTemplate::SurvivalHorror => Some(Box::new(survival_horror::SurvivalHorrorTemplate)),
-        ProjectTemplate::BenchmarkSponza => Some(Box::new(benchmark_sponza::BenchmarkSponzaTemplate)),
     };
 
     if let Some(b) = builder {

@@ -162,6 +162,14 @@ pub enum WidgetKind {
     HorizontalBox { spacing: f32 },
     VerticalBox { spacing: f32 },
     GridPanel { columns: usize, spacing: f32 },
+    ScrollBox { horizontal: bool, spacing: f32 },
+    Overlay,
+    Border { padding: f32 },
+    ScaleBox { stretch_mode: String },
+    SizeBox { min_width: f32, min_height: f32 },
+    WrapBox { spacing: f32 },
+    WidgetSwitcher { active_index: usize },
+    BackgroundBlur { blur_strength: f32, tint: UiColor },
 
     // Panels, Windows & Modals
     Panel { title: Option<String> },
@@ -171,13 +179,25 @@ pub enum WidgetKind {
     // Interactive Controls & Data Widgets
     Button { label: String, on_click_hook: String },
     Text { content: String, font_size: f32, color: UiColor },
+    RichText { content: String, font_size: f32, color: UiColor, highlight_color: UiColor },
     TextInput { text: String, placeholder: String, on_submit_hook: String },
+    SpinBox { value: f32, min: f32, max: f32, step: f32, on_change_hook: String },
     ComboBox { options: Vec<String>, selected_index: usize, on_change_hook: String },
     ProgressBar { value: f32, min: f32, max: f32, fill_color: UiColor, show_label: bool },
     RadialGauge { value: f32, min: f32, max: f32, fill_color: UiColor, thickness: f32, label: String },
     Slider { value: f32, min: f32, max: f32, on_change_hook: String },
     Checkbox { checked: bool, label: String, on_toggle_hook: String },
+    ToggleSwitch { on: bool, label: String, on_color: UiColor, on_toggle_hook: String },
+    KeybindButton { action_name: String, key_label: String, on_rebind_hook: String },
+    CircularThrobber { speed: f32, radius: f32, color: UiColor, label: String },
+    ListView { items: Vec<String>, selected_index: usize, on_select_hook: String },
+    TabBar { tabs: Vec<String>, active_tab: usize, on_tab_hook: String },
     Slot { slot_index: u32, item_id: Option<String>, count: u32, icon: Option<String> },
+    ActionHotbar { slot_count: usize, active_slot: usize },
+    Minimap { zoom: f32, show_player_arrow: bool, show_grid: bool, radar_color: UiColor },
+    Crosshair { style: String, size: f32, gap: f32, thickness: f32, color: UiColor },
+    CompassBar { heading_deg: f32, show_markers: bool, accent_color: UiColor },
+    NotificationToast { title: String, subtitle: String, accent_color: UiColor },
     Image { asset_path: String, tint: UiColor },
     Divider { horizontal: bool, thickness: f32 },
     Spacer,
@@ -459,6 +479,52 @@ impl UiTree {
                         };
                         self.collect_draw(child_id, inner, opacity, Some(cr), out);
                     }
+                }
+            }
+            WidgetKind::ScrollBox { horizontal, spacing } => {
+                let mut cursor = if horizontal { inner.x } else { inner.y };
+                for &child_id in &w.children {
+                    if let Some(cw) = self.widgets.get(&child_id) {
+                        let cr = if horizontal {
+                            let r = UiRect { x: cursor, y: inner.y, width: cw.rect.width, height: cw.rect.height };
+                            cursor += cw.rect.width + spacing;
+                            r
+                        } else {
+                            let r = UiRect { x: inner.x, y: cursor, width: cw.rect.width, height: cw.rect.height };
+                            cursor += cw.rect.height + spacing;
+                            r
+                        };
+                        self.collect_draw(child_id, inner, opacity, Some(cr), out);
+                    }
+                }
+            }
+            WidgetKind::WrapBox { spacing } => {
+                let mut cx = inner.x;
+                let mut cy = inner.y;
+                let mut row_h = 0.0_f32;
+                let max_x = inner.x + inner.width.max(40.0);
+                for &child_id in &w.children {
+                    if let Some(cw) = self.widgets.get(&child_id) {
+                        if cx > inner.x && cx + cw.rect.width > max_x {
+                            cx = inner.x;
+                            cy += row_h + spacing;
+                            row_h = 0.0;
+                        }
+                        let cr = UiRect { x: cx, y: cy, width: cw.rect.width, height: cw.rect.height };
+                        cx += cw.rect.width + spacing;
+                        row_h = row_h.max(cw.rect.height);
+                        self.collect_draw(child_id, inner, opacity, Some(cr), out);
+                    }
+                }
+            }
+            WidgetKind::WidgetSwitcher { active_index } => {
+                if let Some(&child_id) = w.children.get(active_index) {
+                    self.collect_draw(child_id, inner, opacity, None, out);
+                }
+            }
+            WidgetKind::Overlay | WidgetKind::Border { .. } | WidgetKind::ScaleBox { .. } | WidgetKind::SizeBox { .. } | WidgetKind::BackgroundBlur { .. } => {
+                for &child_id in &w.children {
+                    self.collect_draw(child_id, inner, opacity, None, out);
                 }
             }
             _ => {

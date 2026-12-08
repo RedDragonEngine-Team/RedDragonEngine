@@ -247,6 +247,7 @@ pub(crate) struct EditorApp {
     export_dialog: export_dialog::ExportDialogState,
     pub(crate) prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin,
     current_project: ProjectManifest,
+    active_level_path: Option<std::path::PathBuf>,
     project_name: String,
     content_folders: Vec<String>,
     new_folder_name: String,
@@ -301,6 +302,10 @@ pub(crate) struct EditorApp {
     show_plugins_window: bool,
     show_bt_window: bool,
     show_engine_settings_window: bool,
+    pub(crate) project_dirty: bool,
+    pub(crate) saved_fingerprint: u64,
+    pub(crate) show_exit_save_dialog: bool,
+    pub(crate) confirmed_exit: bool,
     open_tabs: Vec<app::editor_tabs::EditorTab>,
     active_tab: app::editor_tabs::EditorTab,
     active_niagara_system: String,
@@ -315,6 +320,7 @@ pub(crate) struct EditorApp {
     bt_editor: behavior_tree_editor::BehaviorTreeEditorState,
     ai_hub_state: app::panels::ai_agents_hub::AiAgentsHubState,
     metasound_state: metasound::MetaSoundEditorState,
+    audio_samples: std::collections::HashMap<String, Vec<f32>>,
     bevel_amount: f32,
     lod_report: String,
     playing: bool,
@@ -809,6 +815,7 @@ impl EditorApp {
             export_dialog: export_dialog::ExportDialogState::default(),
             prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin::new(),
             current_project: ProjectManifest::new("EngineProject", "StarterBase", false),
+            active_level_path: None,
             project_name: "EngineProject".into(),
             content_folders: vec![
                 "Blueprints".into(),
@@ -887,9 +894,14 @@ impl EditorApp {
             show_metasound_window: false,
             show_plugins_window: false,
             show_bt_window: false,
+            project_dirty: false,
+            saved_fingerprint: 0,
+            show_exit_save_dialog: false,
+            confirmed_exit: false,
             bt_editor: behavior_tree_editor::BehaviorTreeEditorState::default(),
             ai_hub_state: app::panels::ai_agents_hub::AiAgentsHubState::default(),
             metasound_state: metasound::MetaSoundEditorState::default(),
+            audio_samples: std::collections::HashMap::new(),
             bevel_amount: 0.45,
             lod_report: String::new(),
             playing: true,
@@ -1085,15 +1097,6 @@ impl EditorApp {
 
     fn resolve_remy_dir() -> std::path::PathBuf {
         Self::resolve_asset_dir("assets/characters/remy", "Remy.glb")
-    }
-
-    fn resolve_sponza_dir() -> std::path::PathBuf {
-        let resolved = Self::resolve_asset_dir("assets/sponza", "sponza.obj");
-        if resolved.join("sponza.obj").exists() {
-            resolved
-        } else {
-            std::path::PathBuf::from(r"C:\Users\Michele\Desktop\Sponza-master")
-        }
     }
 
     fn is_panel_external(&self, panel: DetachablePanel) -> bool {

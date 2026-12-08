@@ -12,7 +12,16 @@ pub struct ThirdPersonTemplate;
 
 impl ProjectTemplateBuilder for ThirdPersonTemplate {
     fn content_folders(&self) -> &'static [&'static str] {
-        &["Blueprints", "Meshes", "Materials", "Audio", "UI"]
+        &[
+            "ThirdPerson/Maps",
+            "ThirdPerson/Blueprints",
+            "ThirdPerson/Characters",
+            "ThirdPerson/Animations",
+            "ThirdPerson/Meshes",
+            "ThirdPerson/Materials",
+            "ThirdPerson/Audio",
+            "ThirdPerson/UI",
+        ]
     }
 
     fn build(&self, app: &mut EditorApp) {
@@ -52,8 +61,8 @@ impl ProjectTemplateBuilder for ThirdPersonTemplate {
         if let Some(r) = app.renderer.as_mut() {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }
-        app.install_third_person_character_blueprint();
-        app.install_third_person_blueprint_actors();
+        app.install_third_person_full_blueprints();
+        app.engine_settings.default_game_mode = "BP_ThirdPersonGameMode".into();
         app.set_player_visible_in_world(false);
         let ps = app.spawn_player_start(Vec3::ZERO, Quat::IDENTITY);
         app.selected_entity = Some(ps);

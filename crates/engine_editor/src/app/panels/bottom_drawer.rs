@@ -1,15 +1,14 @@
 //! UE5 Bottom Drawer: Content Browser, Blueprint Graph, Output Log, Profiler & AI Agents MCP.
 
+use super::cb_windows::{draw_folder_context_menu_items, draw_recursive_folder_tree_node, FolderTreeAction};
 use crate::{theme, ue5_panels, DraggedAsset, EditorApp};
 use egui::Color32;
-use engine_core::logging::LogLevel;
+
 use engine_core::material::PhysicalSurfaceType;
 use engine_core::profiler::FrameMetrics;
-use engine_core::world::World;
 use engine_render::particles::ParticleEmitterConfig;
 use engine_scripting::BlueprintGraph;
 use glam::Vec3;
-use std::path::Path;
 
 impl EditorApp {
     pub(crate) fn draw_bottom_drawer(&mut self, ui_ctx: &egui::Context, level_name: &str, latest_metrics: Option<&FrameMetrics>) {
@@ -89,162 +88,53 @@ impl EditorApp {
 
                     {
                             ui.horizontal(|ui| {
-                                ui.scope(|ui| {
-                                    ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
-                                    ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_rgb(48, 175, 90);
-                                    ui.menu_button(egui::RichText::new(" + Add ").color(Color32::WHITE).strong(), |ui| {
-                                        ui.small("CREATE FOLDER / ASSET");
-                                        if ui.button("  New Folder...").clicked() {
-                                            self.show_new_folder_input = true;
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.small("CREATE");
-                                        if ui.button("  🔷 Blueprint Class").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Actor", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("  🖥 Widget Blueprint (UMG)").clicked() {
-                                            self.create_and_open_widget();
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        // UE5-style `Blueprint >` cascading submenu (Basic + Composite Variables)
-                                        ui.menu_button("  Blueprint", |ui| {
-                                            ui.set_min_width(205.0);
-                                            ui.small(egui::RichText::new("BASIC").color(theme::UE5_TEXT_MUTED));
-                                            if ui.button("  🔷 Blueprint Class").clicked() {
-                                                let count = self.ctx.classes.read().classes.len();
-                                                self.class_picker.open_with_parent("Actor", count);
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  📚 Blueprint Function Library").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("BFL_FunctionLibrary_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "BlueprintFunctionLibrary".into();
-                                                g.add_function("UtilityFunction");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🔌 Blueprint Interface").clicked() {
-                                                let n = self.ctx.classes.read().interfaces.len() + 1;
-                                                let name = format!("BPI_Interface_{}", n);
-                                                self.ctx.classes.write().register_interface(
-                                                    engine_core::actor_class::BlueprintInterfaceDef {
-                                                        name: name.clone(),
-                                                        description: "Interfaccia Blueprint disaccoppiata (UE5 BPI).".into(),
-                                                        methods: vec![
-                                                            engine_core::actor_class::InterfaceMethodDef::new(
-                                                                "OnInterfaceEvent",
-                                                                "Messaggio interfaccia richiamabile senza dipendenze.",
-                                                            ),
-                                                        ],
-                                                    },
-                                                );
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "Interface".into();
-                                                g.implemented_interfaces.push(name.clone());
-                                                g.add_function("OnInterfaceEvent");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Interfaccia {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🧩 Blueprint Macro Library").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("BML_MacroLibrary_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "Object".into();
-                                                g.add_macro("CustomMacro");
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            ui.separator();
-                                            ui.small(egui::RichText::new("COMPOSITE VARIABLES").color(theme::UE5_TEXT_MUTED));
-                                            if ui.button("  📋 Enumeration").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("E_CustomEnum_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "UserDefinedEnum".into();
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Idle", engine_scripting::PinType::Int));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Active", engine_scripting::PinType::Int));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("State_Disabled", engine_scripting::PinType::Int));
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Enumeration {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button("  🧱 Structure").clicked() {
-                                                let n = self.blueprints.read().graphs.len() + 1;
-                                                let name = format!("F_CustomStruct_{}", n);
-                                                let mut g = engine_scripting::BlueprintGraph::new(&name);
-                                                g.parent_class = "UserDefinedStruct".into();
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("Id", engine_scripting::PinType::String));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("Value", engine_scripting::PinType::Float));
-                                                g.add_variable(engine_scripting::BlueprintVariable::new("bEnabled", engine_scripting::PinType::Bool));
-                                                self.blueprints.write().insert(g);
-                                                self.active_blueprint_name = name.clone();
-                                                let tab = crate::app::editor_tabs::EditorTab::Blueprint(name.clone());
-                                                if !self.open_tabs.contains(&tab) {
-                                                    self.open_tabs.push(tab.clone());
-                                                }
-                                                self.active_tab = tab;
-                                                self.status_toast = Some((format!("✓ Creata Structure {}", name), std::time::Instant::now()));
-                                                ui.close_menu();
-                                            }
+                                let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
+                                let mut add_open = ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
+                                let add_btn_resp = ui
+                                    .add(
+                                        egui::Button::new(egui::RichText::new(" + Add ").color(Color32::WHITE).strong())
+                                            .fill(if add_open {
+                                                Color32::from_rgb(48, 175, 90)
+                                            } else {
+                                                theme::UE5_ADD_GREEN
+                                            }),
+                                    );
+                                if add_btn_resp.clicked() {
+                                    add_open = !add_open;
+                                    ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, add_open));
+                                }
+                                if add_open {
+                                    let screen = ui_ctx.screen_rect();
+                                    let menu_h = (screen.height() - 96.0).clamp(420.0, 760.0);
+                                    let anchor_x = add_btn_resp.rect.left().min(screen.right() - 290.0).max(screen.left() + 8.0);
+                                    let anchor_y = (add_btn_resp.rect.top() - menu_h - 6.0).max(screen.top() + 42.0);
+                                    let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
+                                        .order(egui::Order::Foreground)
+                                        .fixed_pos(egui::pos2(anchor_x, anchor_y))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::popup(ui.style())
+                                                .fill(Color32::from_rgb(26, 28, 33))
+                                                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(66, 72, 84)))
+                                                .rounding(egui::Rounding::same(5.0))
+                                                .inner_margin(egui::Margin::same(6.0))
+                                                .show(ui, |ui| {
+                                                    ui.set_max_height(menu_h);
+                                                    self.draw_ue5_content_context_menu(ui);
+                                                });
                                         });
-                                        if ui.button("  Character Subclass...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Character", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("  ActorComponent Subclass...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("ActorComponent", count);
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.small("QUICK SPAWN BUILT-IN CLASS");
-                                        for cls in ["Actor", "Pawn", "Character", "StaticMeshActor", "CameraActor", "PointLightActor", "TriggerVolume"] {
-                                            if ui.button(format!("  Spawn {}", cls)).clicked() {
-                                                let n = self.ctx.world.read().entities.len();
-                                                let pos = Vec3::new((n as f32 % 4.0) * 1.5 - 2.0, 1.5, 2.0);
-                                                if let Ok(ent) = self.ctx.classes.read().instantiate_entity(cls, format!("{}_{}", cls, n), pos) {
-                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                                    let id = self.ctx.world.write().spawn(ent);
-                                                    self.selected_entity = Some(id);
-                                                }
-                                                ui.close_menu();
-                                            }
-                                        }
+                                    // Close when clicking outside (and not on the + Add button or open submenus) or pressing Escape
+                                    let clicked_outside = ui_ctx.input(|i| {
+                                        i.pointer.primary_pressed()
+                                            && i.pointer.interact_pos().map(|p| {
+                                                !area_resp.response.rect.contains(p)
+                                                    && !add_btn_resp.rect.contains(p)
+                                                    && p.x < area_resp.response.rect.right()
+                                            }).unwrap_or(false)
                                     });
-                                });
+                                    if clicked_outside || ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
+                                    }
+                                }
                                 if ue5_panels::draw_icon_button(
                                     ui,
                                     ue5_panels::UiIconKind::Folder,
@@ -276,21 +166,165 @@ impl EditorApp {
                                     self.save_current_project();
                                 }
                                 ui.separator();
-                                ui.small(format!("{}  >  Content  >  {}", self.project_name, self.selected_folder));
+                                // Clickable UE5 Breadcrumb Path (`MyProject > Content > Folder > Subfolder`) + Up button
+                                ui.small(egui::RichText::new(&self.project_name).color(theme::UE5_TEXT_MUTED));
+                                ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("Content")
+                                                .small()
+                                                .color(if self.selected_folder == "All Content" {
+                                                    Color32::WHITE
+                                                } else {
+                                                    Color32::from_rgb(168, 198, 236)
+                                                }),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .clicked()
+                                {
+                                    self.selected_folder = "All Content".into();
+                                }
+                                if self.selected_folder != "All Content" {
+                                    let segs: Vec<String> = self
+                                        .selected_folder
+                                        .split('/')
+                                        .filter(|s| !s.is_empty())
+                                        .map(|s| s.to_string())
+                                        .collect();
+                                    let mut accum = String::new();
+                                    for (i, seg) in segs.iter().enumerate() {
+                                        if !accum.is_empty() {
+                                            accum.push('/');
+                                        }
+                                        accum.push_str(seg);
+                                        ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                                        let is_last = i + 1 == segs.len();
+                                        let target = accum.clone();
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    egui::RichText::new(seg)
+                                                        .small()
+                                                        .color(if is_last {
+                                                            Color32::WHITE
+                                                        } else {
+                                                            Color32::from_rgb(168, 198, 236)
+                                                        }),
+                                                )
+                                                .frame(false),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.selected_folder = target;
+                                        }
+                                    }
+                                    if ui
+                                        .small_button("↑ Up")
+                                        .on_hover_text("Torna alla cartella superiore")
+                                        .clicked()
+                                    {
+                                        if let Some((parent, _)) = self.selected_folder.rsplit_once('/') {
+                                            self.selected_folder = parent.to_string();
+                                        } else {
+                                            self.selected_folder = "All Content".into();
+                                        }
+                                    }
+                                }
+                                // UE5 Content Browser View Mode Switcher: Griglia (Grid) | Lista (List) | Colonne (Columns)
+                                ui.separator();
+                                let vm_id = egui::Id::new(ue5_panels::CB_VIEW_MODE_ID);
+                                let mut cur_vm = ui
+                                    .ctx()
+                                    .data(|d| d.get_temp::<ue5_panels::ContentViewMode>(vm_id).unwrap_or_default());
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Grid, "⊞ Griglia")
+                                    .on_hover_text("Visualizzazione a Griglia (Tiles)");
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::List, "☰ Lista")
+                                    .on_hover_text("Visualizzazione a Lista compatta");
+                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Columns, "▥ Colonne")
+                                    .on_hover_text("Visualizzazione tabellare a Colonne (Badge | Nome | Tipo)");
+                                ui.ctx().data_mut(|d| d.insert_temp(vm_id, cur_vm));
                             });
                             if self.show_new_folder_input {
-                                ui.horizontal(|ui| {
-                                    ui.small("New Folder Name:");
-                                    ui.add_sized([160.0, 20.0], egui::TextEdit::singleline(&mut self.new_folder_name));
-                                    if ui.add(egui::Button::new("Create").fill(theme::UE5_ADD_GREEN)).clicked() {
-                                        if let Ok(created) = self.current_project.create_content_folder(&self.new_folder_name) {
+                                let parent_label = if self.selected_folder == "All Content" {
+                                    "Content/".to_string()
+                                } else {
+                                    format!("Content/{}/", self.selected_folder)
+                                };
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.small(
+                                        egui::RichText::new(format!("Nuova cartella in {}", parent_label))
+                                            .color(theme::UE5_FOLDER_GOLD),
+                                    );
+                                    let te = ui.add_sized(
+                                        [230.0, 20.0],
+                                        egui::TextEdit::singleline(&mut self.new_folder_name)
+                                            .hint_text("Es: Sub/Deep oppure Mesh, Tex, Mat"),
+                                    );
+                                    let enter_pressed =
+                                        te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                    if ui
+                                        .add(egui::Button::new("Create").fill(theme::UE5_ADD_GREEN))
+                                        .clicked()
+                                        || enter_pressed
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self
+                                            .current_project
+                                            .create_subfolders_batch(&parent_rel, &self.new_folder_name)
+                                        {
                                             self.content_folders = self.current_project.list_content_folders();
-                                            self.selected_folder = created.clone();
-                                            self.ctx.logger.info("Content", format!("Created folder Content/{}", created));
+                                            if let Some(first) = created.first() {
+                                                self.selected_folder = first.clone();
+                                            }
+                                            self.show_toast(format!(
+                                                "✓ Creat{} {} in {}",
+                                                if created.len() == 1 { "a cartella" } else { "e cartelle:" },
+                                                created.join(", "),
+                                                parent_label
+                                            ));
+                                            self.ctx.logger.info(
+                                                "Content",
+                                                format!("Created folders: {}", created.join(", ")),
+                                            );
+                                            self.new_folder_name.clear();
                                         }
                                         self.show_new_folder_input = false;
                                     }
-                                    if ui.small_button("Cancel").clicked() {
+                                    if ui
+                                        .small_button("+ Art Pack")
+                                        .on_hover_text("Crea subito Meshes, Textures e Materials dentro la cartella attiva")
+                                        .clicked()
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self
+                                            .current_project
+                                            .create_subfolders_batch(&parent_rel, "Meshes, Textures, Materials")
+                                        {
+                                            self.content_folders = self.current_project.list_content_folders();
+                                            self.show_toast(format!("✓ Creato Art Pack ({} cartelle)", created.len()));
+                                        }
+                                        self.show_new_folder_input = false;
+                                    }
+                                    if ui
+                                        .small_button("+ Character Pack")
+                                        .on_hover_text("Crea subito Meshes, Animations, Materials, Blueprints dentro la cartella attiva")
+                                        .clicked()
+                                    {
+                                        let parent_rel = self.selected_folder.clone();
+                                        if let Ok(created) = self.current_project.create_subfolders_batch(
+                                            &parent_rel,
+                                            "Meshes, Animations, Materials, Blueprints",
+                                        ) {
+                                            self.content_folders = self.current_project.list_content_folders();
+                                            self.show_toast(format!("✓ Creato Character Pack ({} cartelle)", created.len()));
+                                        }
+                                        self.show_new_folder_input = false;
+                                    }
+                                    if ui.small_button("Cancel").clicked()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                    {
                                         self.show_new_folder_input = false;
                                     }
                                 });
@@ -300,7 +334,16 @@ impl EditorApp {
                             let avail_h = ui.available_height().max(90.0);
                             ui.horizontal(|ui| {
                                 ui.allocate_ui(egui::vec2(200.0, avail_h), |ui| {
-                                    egui::ScrollArea::vertical().id_salt("cb_tree").show(ui, |ui| {
+                                    egui::ScrollArea::vertical().id_salt("cb_tree").auto_shrink([false, false]).show(ui, |ui| {
+                                        let tree_bg_rect = egui::Rect::from_min_size(
+                                            ui.cursor().min,
+                                            egui::vec2(ui.available_width().max(180.0), avail_h.max(120.0)),
+                                        );
+                                        let tree_bg_resp = ui.interact(
+                                            tree_bg_rect,
+                                            ui.id().with("cb_tree_inner_bg_ctx"),
+                                            egui::Sense::click(),
+                                        );
                                         egui::CollapsingHeader::new("Favorites").default_open(true).show(ui, |ui| {
                                             let favs = self.current_project.favorite_folders.clone();
                                             if favs.is_empty() {
@@ -313,20 +356,68 @@ impl EditorApp {
                                                 }
                                             }
                                         });
+                                        let mut tree_action: Option<FolderTreeAction> = None;
                                         egui::CollapsingHeader::new(&self.project_name).default_open(true).show(ui, |ui| {
                                             egui::CollapsingHeader::new("All").default_open(true).show(ui, |ui| {
                                                 egui::CollapsingHeader::new("Content").default_open(true).show(ui, |ui| {
-                                                    if ui.selectable_label(self.selected_folder == "All Content", "> (Root)").clicked() {
+                                                    if ui.selectable_label(self.selected_folder == "All Content", "📁 (Root)").clicked() {
                                                         self.selected_folder = "All Content".into();
                                                     }
-                                                    let folders = self.content_folders.clone();
-                                                    for f in folders {
-                                                        if ui.selectable_label(self.selected_folder == f, format!("> {}", f)).clicked() {
-                                                            self.selected_folder = f;
-                                                        }
+                                                    let top_folders = self.current_project.list_child_folders("All Content");
+                                                    let f_colors = self.current_project.folder_colors.clone();
+                                                    let f_favs = self.current_project.favorite_folders.clone();
+                                                    for f in top_folders {
+                                                        draw_recursive_folder_tree_node(
+                                                            ui,
+                                                            &self.current_project,
+                                                            &f,
+                                                            &mut self.selected_folder,
+                                                            &f_colors,
+                                                            &f_favs,
+                                                            &mut tree_action,
+                                                        );
                                                     }
                                                 });
                                             });
+                                        });
+                                        if let Some(act) = tree_action {
+                                            match act {
+                                                FolderTreeAction::NewSubfolder(parent) => {
+                                                    self.selected_folder = parent;
+                                                    self.new_folder_name.clear();
+                                                    self.show_new_folder_input = true;
+                                                }
+                                                FolderTreeAction::Rename(path) => {
+                                                    let leaf = path.rsplit('/').next().unwrap_or(&path).to_string();
+                                                    self.renaming_folder = Some((path, leaf));
+                                                }
+                                                FolderTreeAction::SetColor(path, rgb) => {
+                                                    self.current_project.folder_colors.insert(path, rgb);
+                                                    let _ = self.current_project.save_manifest();
+                                                }
+                                                FolderTreeAction::ToggleFav(path) => {
+                                                    if let Some(pos) = self.current_project.favorite_folders.iter().position(|x| x == &path) {
+                                                        self.current_project.favorite_folders.remove(pos);
+                                                    } else {
+                                                        self.current_project.favorite_folders.push(path);
+                                                    }
+                                                    let _ = self.current_project.save_manifest();
+                                                }
+                                                FolderTreeAction::Delete(path) => {
+                                                    let _ = self.current_project.delete_content_folder(&path);
+                                                    self.content_folders = self.current_project.list_content_folders();
+                                                    if self.selected_folder == path || self.selected_folder.starts_with(&format!("{}/", path)) {
+                                                        self.selected_folder = path
+                                                            .rsplit_once('/')
+                                                            .map(|(p, _)| p.to_string())
+                                                            .unwrap_or_else(|| "All Content".into());
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminata cartella Content/{}", path));
+                                                }
+                                            }
+                                        }
+                                        tree_bg_resp.context_menu(|ui| {
+                                            self.draw_ue5_content_context_menu(ui);
                                         });
                                     });
                                 });
@@ -395,9 +486,102 @@ impl EditorApp {
                                         });
                                     }
                                     ui.add_space(4.0);
-                                    egui::ScrollArea::vertical().id_salt("cb_grid").show(ui, |ui| {
+                                    let cb_min_h = (avail_h - 44.0).max(140.0);
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("cb_grid")
+                                        .auto_shrink([false, false])
+                                        .show(ui, |ui| {
+                                        // Place background click/right-click hit zone INSIDE the ScrollArea (above ScrollArea's own drag layer,
+                                        // below all asset tiles) so right-clicking empty space in ANY folder reliably opens the UE5 Context Menu!
+                                        let cb_inner_bg_rect = egui::Rect::from_min_size(
+                                            ui.cursor().min,
+                                            egui::vec2(ui.available_width().max(260.0), cb_min_h),
+                                        );
+                                        let cb_bg_resp = ui.interact(
+                                            cb_inner_bg_rect,
+                                            ui.id().with("cb_inner_bg_context"),
+                                            egui::Sense::click(),
+                                        );
                                         let q = self.content_search.to_lowercase();
-                                        match self.selected_folder.as_str() {
+                                        // Show direct child subfolders inside ANY active folder (Blueprints, Maps, Materials, AI, custom/nested...)
+                                        if self.selected_folder != "All Content" {
+                                            let child_folders = self.current_project.list_child_folders(&self.selected_folder);
+                                            if !child_folders.is_empty() {
+                                                let f_colors = self.current_project.folder_colors.clone();
+                                                let f_favs = self.current_project.favorite_folders.clone();
+                                                let mut sub_action: Option<FolderTreeAction> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for cf in &child_folders {
+                                                        let leaf = cf.rsplit('/').next().unwrap_or(cf);
+                                                        if !q.is_empty() && !leaf.to_lowercase().contains(&q) {
+                                                            continue;
+                                                        }
+                                                        let col = f_colors
+                                                            .get(cf)
+                                                            .map(|&[r, g, b]| Color32::from_rgb(r, g, b))
+                                                            .unwrap_or(theme::UE5_FOLDER_GOLD);
+                                                        let resp = ue5_panels::draw_ue5_folder_tile_colored(ui, leaf, col, false);
+                                                        if resp.clicked() || resp.double_clicked() {
+                                                            self.selected_folder = cf.clone();
+                                                        }
+                                                        resp.context_menu(|ui| {
+                                                            draw_folder_context_menu_items(ui, cf, &f_favs, &mut sub_action);
+                                                        });
+                                                    }
+                                                });
+                                                if let Some(act) = sub_action {
+                                                    match act {
+                                                        FolderTreeAction::NewSubfolder(p) => {
+                                                            self.selected_folder = p;
+                                                            self.new_folder_name.clear();
+                                                            self.show_new_folder_input = true;
+                                                        }
+                                                        FolderTreeAction::Rename(p) => {
+                                                            let leaf = p.rsplit('/').next().unwrap_or(&p).to_string();
+                                                            self.renaming_folder = Some((p, leaf));
+                                                        }
+                                                        FolderTreeAction::SetColor(p, rgb) => {
+                                                            self.current_project.folder_colors.insert(p, rgb);
+                                                            let _ = self.current_project.save_manifest();
+                                                        }
+                                                        FolderTreeAction::ToggleFav(p) => {
+                                                            if let Some(pos) = self.current_project.favorite_folders.iter().position(|x| x == &p) {
+                                                                self.current_project.favorite_folders.remove(pos);
+                                                            } else {
+                                                                self.current_project.favorite_folders.push(p);
+                                                            }
+                                                            let _ = self.current_project.save_manifest();
+                                                        }
+                                                        FolderTreeAction::Delete(p) => {
+                                                            let _ = self.current_project.delete_content_folder(&p);
+                                                            self.content_folders = self.current_project.list_content_folders();
+                                                            self.show_toast(format!("🗑 Eliminata sottocartella Content/{}", p));
+                                                        }
+                                                    }
+                                                }
+                                                ui.separator();
+                                            }
+                                        }
+                                        if ui.ctx().data(|d| {
+                                            d.get_temp::<ue5_panels::ContentViewMode>(egui::Id::new(ue5_panels::CB_VIEW_MODE_ID))
+                                                .unwrap_or_default()
+                                        }) == ue5_panels::ContentViewMode::Columns
+                                        {
+                                            let hw = ui.available_width().max(420.0);
+                                            let (hrect, _) = ui.allocate_exact_size(egui::vec2(hw, 20.0), egui::Sense::hover());
+                                            let hp = ui.painter();
+                                            hp.rect_filled(hrect, egui::Rounding::same(2.0), Color32::from_rgb(34, 38, 46));
+                                            hp.text(egui::pos2(hrect.left() + 8.0, hrect.center().y), egui::Align2::LEFT_CENTER, "BADGE", egui::FontId::monospace(9.5), Color32::from_gray(175));
+                                            hp.text(egui::pos2(hrect.left() + 60.0, hrect.center().y), egui::Align2::LEFT_CENTER, "NOME ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
+                                            hp.text(egui::pos2(hrect.left() + (hw * 0.56).max(240.0), hrect.center().y), egui::Align2::LEFT_CENTER, "TIPO ASSET", egui::FontId::monospace(9.5), Color32::from_gray(175));
+                                        }
+                                        let folder_leaf = self
+                                            .selected_folder
+                                            .rsplit('/')
+                                            .next()
+                                            .unwrap_or(self.selected_folder.as_str())
+                                            .to_string();
+                                        match folder_leaf.as_str() {
                                             "Blueprints" => {
                                                 // Pure UE5 Blueprints folder: ONLY project Blueprint Classes & Blueprint Graphs!
                                                 let mut bp_items: Vec<(String, String, &str, Color32, bool)> = Vec::new();
@@ -425,6 +609,7 @@ impl EditorApp {
                                                         }
                                                     }
                                                 }
+                                                let mut del_bp: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (name, subtitle, badge, accent_col, placeable) in &bp_items {
                                                         if !q.is_empty() && !name.to_lowercase().contains(&q) { continue; }
@@ -441,7 +626,7 @@ impl EditorApp {
                                                         if resp.clicked() {
                                                             self.selected_asset_name = Some(name.clone());
                                                         }
-                                                        if resp.drag_started() {
+                                                        if *placeable && resp.drag_started() {
                                                             self.dragged_asset = Some(DraggedAsset::Blueprint(name.clone()));
                                                         }
                                                         if resp.double_clicked() {
@@ -485,9 +670,31 @@ impl EditorApp {
                                                                 self.class_picker.open_with_parent(name, count);
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Blueprint").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_bp = Some(name.clone());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
                                                 });
+                                                if let Some(dname) = del_bp {
+                                                    self.blueprints.write().graphs.remove(&dname);
+                                                    {
+                                                        let mut reg = self.ctx.classes.write();
+                                                        reg.classes.remove(&dname);
+                                                        reg.interfaces.remove(&dname);
+                                                    }
+                                                    self.close_editor_tab(&crate::app::editor_tabs::EditorTab::Blueprint(dname.clone()));
+                                                    let _ = std::fs::remove_file(self.current_project.content_dir().join("Blueprints").join(format!("{}.json", dname)));
+                                                    if self.selected_asset_name.as_deref() == Some(dname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Blueprint '{}'", dname));
+                                                }
                                                 ui.small("Double-click any Blueprint to open Blueprint Editor | Right-click to Spawn or Create Child Class | Use '+ Add' to create new Blueprints.");
                                             }
                                             "Meshes" => {
@@ -498,6 +705,7 @@ impl EditorApp {
                                                     .iter()
                                                     .map(|(k, m)| (k.clone(), m.triangle_count()))
                                                     .collect();
+                                                let mut del_mesh: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (mn, tris) in meshes {
                                                         if !q.is_empty() && !mn.to_lowercase().contains(&q) { continue; }
@@ -534,9 +742,29 @@ impl EditorApp {
                                                                 self.spawn_actor(&mn, &mn, "metal", Vec3::new(0.0, 1.5, 2.0), "StaticMeshActor");
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Mesh").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_mesh = Some(mn.clone());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
                                                 });
+                                                if let Some(dm) = del_mesh {
+                                                    self.ctx.meshes.write().remove(&dm);
+                                                    self.close_editor_tab(&crate::app::editor_tabs::EditorTab::StaticMeshEditor(dm.clone()));
+                                                    let mesh_dir = self.current_project.content_dir().join("Meshes");
+                                                    for ext in ["glb", "gltf", "fbx", "obj"] {
+                                                        let _ = std::fs::remove_file(mesh_dir.join(format!("{}.{}", dm, ext)));
+                                                    }
+                                                    if self.selected_asset_name.as_deref() == Some(dm.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminata Mesh '{}'", dm));
+                                                }
                                                 ui.small("Double-click any 3D Mesh to open Static Mesh Editor (Collisions/Sockets/Nanite) | Drag into Viewport to spawn.");
                                             }
                                             "Materials" => {
@@ -548,6 +776,7 @@ impl EditorApp {
                                                     .into_iter()
                                                     .map(|m| (m.name.clone(), m.base_color, format!("{:?}", m.physical.surface_type)))
                                                     .collect();
+                                                let mut del_mat: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (mname, col, surf) in mats {
                                                         if !q.is_empty() && !mname.to_lowercase().contains(&q) { continue; }
@@ -581,12 +810,40 @@ impl EditorApp {
                                                             self.mat_editor_state.active_material = mname.clone();
                                                             self.show_material_editor = true;
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("🎨 Open Material Editor").clicked() {
+                                                                self.mat_editor_state.active_material = mname.clone();
+                                                                self.show_material_editor = true;
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Material").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_mat = Some(mname.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
+                                                if let Some(dmat) = del_mat {
+                                                    self.ctx.materials.write().remove(&dmat);
+                                                    let _ = std::fs::remove_file(self.current_project.content_dir().join("Materials").join(format!("{}.json", dmat)));
+                                                    if self.selected_asset_name.as_deref() == Some(dmat.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Material '{}'", dmat));
+                                                }
                                                 ui.small("Click any PBR/Physical Material sphere to apply it to the selected Actor.");
                                             }
                                             "Audio" => {
                                                 let mut open_ms_patch: Option<(String, Option<PhysicalSurfaceType>)> = None;
+                                                let mut open_sound_wave: Option<(String, std::path::PathBuf)> = None;
+                                                let mut create_ms_from_wave: Option<String> = None;
+                                                let mut open_audio_asset: Option<(String, std::path::PathBuf)> = None;
+                                                let mut del_audio_patch: Option<String> = None;
+                                                let mut del_audio_file: Option<(String, std::path::PathBuf)> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     // 1. Built-in MetaSound Surface Impact assets
                                                     for (aname, st) in [
@@ -624,6 +881,14 @@ impl EditorApp {
                                                                 self.audio_mixer.play_surface_impact(st);
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Audio Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_audio_patch = Some(aname.to_string());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
 
@@ -659,45 +924,264 @@ impl EditorApp {
                                                                 open_ms_patch = Some((pname.clone(), None));
                                                                 ui.close_menu();
                                                             }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete MetaSound Patch").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_audio_patch = Some(pname.clone());
+                                                                ui.close_menu();
+                                                            }
                                                         });
                                                     }
 
-                                                    // 3. Imported audio files inside `Content/Audio/` (.wav, .ogg, .mp3, .flac)
-                                                    let audio_dir = self.current_project.content_dir().join("Audio");
+                                                    // 3. Imported Sound Waves (.wav/.ogg/.mp3/.flac) & UE5 Audio Assets inside active Audio folder
+                                                    let audio_dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                    let existing_patch_names: std::collections::HashSet<String> = self
+                                                        .metasound_state
+                                                        .graph
+                                                        .patches
+                                                        .iter()
+                                                        .map(|p| p.name.clone())
+                                                        .collect();
                                                     if let Ok(entries) = std::fs::read_dir(&audio_dir) {
-                                                        for entry in entries.flatten() {
-                                                            let path = entry.path();
+                                                        let mut audio_entries: Vec<std::path::PathBuf> = entries
+                                                            .flatten()
+                                                            .map(|e| e.path())
+                                                            .filter(|p| p.is_file())
+                                                            .collect();
+                                                        audio_entries.sort();
+                                                        for path in audio_entries {
+                                                            let full_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
                                                             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                                                            if !matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac") {
+
+                                                            // A) Imported Sound Wave (.wav, .ogg, .mp3, .flac) -> Normal Sound Wave Editor (NOT MetaSound!)
+                                                            if matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac") {
+                                                                let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
+                                                                if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                                                let selected = self.selected_asset_name.as_deref() == Some(fname.as_str());
+                                                                let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                    ui,
+                                                                    &fname,
+                                                                    &format!("Sound Wave (.{})", ext),
+                                                                    "WAV",
+                                                                    Color32::from_rgb(76, 178, 224),
+                                                                    None,
+                                                                    selected,
+                                                                );
+                                                                if resp.clicked() {
+                                                                    self.selected_asset_name = Some(fname.clone());
+                                                                }
+                                                                if resp.double_clicked() {
+                                                                    open_sound_wave = Some((fname.clone(), path.clone()));
+                                                                }
+                                                                resp.context_menu(|ui| {
+                                                                    if ui.button("🔊 Open in Sound Wave Editor").clicked() {
+                                                                        open_sound_wave = Some((fname.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    if ui.button("🎛 Create MetaSound from Wave").clicked() {
+                                                                        create_ms_from_wave = Some(fname.clone());
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    ui.separator();
+                                                                    if ui
+                                                                        .button(egui::RichText::new("🗑 Delete Audio File").color(Color32::from_rgb(235, 92, 92)))
+                                                                        .clicked()
+                                                                    {
+                                                                        del_audio_file = Some((fname.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                });
                                                                 continue;
                                                             }
-                                                            let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Audio").to_string();
-                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
-                                                            let selected = self.selected_asset_name.as_deref() == Some(fname.as_str());
-                                                            let resp = ue5_panels::draw_ue5_asset_tile(
-                                                                ui,
-                                                                &fname,
-                                                                &format!("SoundWave (.{})", ext),
-                                                                "♪",
-                                                                theme::UE5_ASSET_AUDIO,
-                                                                None,
-                                                                selected,
-                                                            );
-                                                            if resp.clicked() {
-                                                                self.selected_asset_name = Some(fname.clone());
-                                                            }
-                                                            if resp.double_clicked() {
-                                                                open_ms_patch = Some((fname.clone(), None));
-                                                            }
-                                                            resp.context_menu(|ui| {
-                                                                if ui.button("🎵 Open in MetaSound Editor").clicked() {
-                                                                    open_ms_patch = Some((fname.clone(), None));
-                                                                    ui.close_menu();
+
+                                                            // B) UE5 Audio Middleware & MetaSound assets on disk
+                                                            let audio_meta = if full_name.ends_with(".metasound.json") {
+                                                                let stem = full_name.trim_end_matches(".metasound.json").to_string();
+                                                                if existing_patch_names.contains(&stem) { None } else {
+                                                                    Some((stem, "MetaSound Source", "MS", Color32::from_rgb(174, 114, 242)))
                                                                 }
-                                                            });
+                                                            } else if full_name.ends_with(".mspatch.json") {
+                                                                let stem = full_name.trim_end_matches(".mspatch.json").to_string();
+                                                                if existing_patch_names.contains(&stem) { None } else {
+                                                                    Some((stem, "MetaSound Patch", "MSP", Color32::from_rgb(98, 206, 152)))
+                                                                }
+                                                            } else if full_name.ends_with(".soundcue.json") {
+                                                                Some((full_name.trim_end_matches(".soundcue.json").to_string(), "Sound Cue", "CUE", Color32::from_rgb(86, 198, 232)))
+                                                            } else if full_name.ends_with(".attenuation.json") {
+                                                                Some((full_name.trim_end_matches(".attenuation.json").to_string(), "Sound Attenuation", "ATT", Color32::from_rgb(106, 184, 224)))
+                                                            } else if full_name.ends_with(".soundmix.json") {
+                                                                Some((full_name.trim_end_matches(".soundmix.json").to_string(), "Sound Mix", "MIX", Color32::from_rgb(84, 188, 174)))
+                                                            } else if full_name.ends_with(".submix.json") {
+                                                                Some((full_name.trim_end_matches(".submix.json").to_string(), "Sound Submix", "SUB", Color32::from_rgb(96, 166, 214)))
+                                                            } else {
+                                                                None
+                                                            };
+
+                                                            if let Some((stem, sub, badge, col)) = audio_meta {
+                                                                if !q.is_empty() && !stem.to_lowercase().contains(&q) { continue; }
+                                                                let selected = self.selected_asset_name.as_deref() == Some(stem.as_str());
+                                                                let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                    ui,
+                                                                    &stem,
+                                                                    sub,
+                                                                    badge,
+                                                                    col,
+                                                                    None,
+                                                                    selected,
+                                                                );
+                                                                if resp.clicked() {
+                                                                    self.selected_asset_name = Some(stem.clone());
+                                                                }
+                                                                if resp.double_clicked() {
+                                                                    open_audio_asset = Some((stem.clone(), path.clone()));
+                                                                }
+                                                                resp.context_menu(|ui| {
+                                                                    if ui.button(format!("🎵 Open {} Editor", sub)).clicked() {
+                                                                        open_audio_asset = Some((stem.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                    ui.separator();
+                                                                    if ui
+                                                                        .button(egui::RichText::new("🗑 Delete Audio Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                        .clicked()
+                                                                    {
+                                                                        del_audio_file = Some((stem.clone(), path.clone()));
+                                                                        ui.close_menu();
+                                                                    }
+                                                                });
+                                                            }
                                                         }
                                                     }
                                                 });
+                                                if let Some(dp) = del_audio_patch {
+                                                    self.metasound_state.graph.patches.retain(|p| p.name != dp);
+                                                    if !self.metasound_state.graph.patches.is_empty() {
+                                                        self.metasound_state.graph.active_idx = self
+                                                            .metasound_state
+                                                            .graph
+                                                            .active_idx
+                                                            .min(self.metasound_state.graph.patches.len() - 1);
+                                                    }
+                                                    let _ = std::fs::remove_file(std::path::PathBuf::from("assets/audio").join(format!("{}.metasound.json", dp)));
+                                                    if self.selected_asset_name.as_deref() == Some(dp.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Audio '{}'", dp));
+                                                }
+                                                if let Some((fname, fpath)) = del_audio_file {
+                                                    let _ = std::fs::remove_file(&fpath);
+                                                    if self.selected_asset_name.as_deref() == Some(fname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato file audio '{}'", fname));
+                                                }
+
+                                                if let Some((fname, fpath)) = open_sound_wave {
+                                                    if !self.audio_samples.contains_key(&fname) {
+                                                        let mut ae = engine_audio::AudioEngine::new();
+                                                        if ae.load_wav(&fname, &fpath).is_ok() {
+                                                            if let Some(samples) = ae.samples.remove(&fname) {
+                                                                self.audio_samples.insert(fname.clone(), samples);
+                                                            }
+                                                        }
+                                                    }
+                                                    self.metasound_state.sound_wave.sample_name = fname.clone();
+                                                    self.metasound_state.sound_wave.source_path = Some(fpath);
+                                                    self.metasound_state.sound_wave.trim_start = 0.0;
+                                                    self.metasound_state.sound_wave.trim_end = 1.0;
+                                                    self.metasound_state.sound_wave.status_msg = format!("🔊 Sound Wave '{}' caricato", fname);
+                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::SoundWave;
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                    self.show_toast(format!("🔊 Aperto '{}' nel Sound Wave Editor", fname));
+                                                }
+
+                                                if let Some(wave_name) = create_ms_from_wave {
+                                                    let mut patch = engine_audio::MetaSoundPatch::new(
+                                                        format!("MS_{}", wave_name),
+                                                        engine_audio::AudioBus::Sfx,
+                                                        2.5,
+                                                    );
+                                                    let w_id = patch.add_node(
+                                                        format!("Wave: {}", wave_name),
+                                                        [40.0, 80.0],
+                                                        engine_audio::DspNodeKind::WavePlayer {
+                                                            sample_name: wave_name.clone(),
+                                                            pitch_ratio: 1.0,
+                                                            looping: false,
+                                                            gain: 1.0,
+                                                        },
+                                                    );
+                                                    let mix_id = patch.add_node(
+                                                        "Audio Mixer",
+                                                        [280.0, 80.0],
+                                                        engine_audio::DspNodeKind::AudioMixer {
+                                                            gain_a: 1.0,
+                                                            gain_b: 0.5,
+                                                            gain_c: 0.5,
+                                                            gain_d: 0.5,
+                                                        },
+                                                    );
+                                                    let out_id = patch.add_node(
+                                                        "Stereo Output",
+                                                        [520.0, 80.0],
+                                                        engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 },
+                                                    );
+                                                    patch.connect(w_id, "out", mix_id, "in_a");
+                                                    patch.connect(mix_id, "out", out_id, "in");
+                                                    let pname = patch.name.clone();
+                                                    self.metasound_state.graph.patches.push(patch);
+                                                    self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                    self.show_toast(format!("🎛 Creato MetaSound '{}' da '{}'", pname, wave_name));
+                                                }
+
+                                                if let Some((stem, fpath)) = open_audio_asset {
+                                                    let fname_str = fpath.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                                                    if fname_str.ends_with(".attenuation.json") {
+                                                        if let Ok(txt) = std::fs::read_to_string(&fpath) {
+                                                            if let Ok(att) = serde_json::from_str::<crate::metasound::sound_wave_editor::SoundAttenuationAsset>(&txt) {
+                                                                self.metasound_state.attenuation.asset = att;
+                                                            }
+                                                        }
+                                                        self.metasound_state.attenuation.file_path = Some(fpath);
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
+                                                        self.show_toast(format!("📡 Aperto Sound Attenuation '{}'", stem));
+                                                    } else if fname_str.ends_with(".soundcue.json") || fname_str.ends_with(".soundmix.json") || fname_str.ends_with(".submix.json") {
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                                                        self.show_toast(format!("🎚 Aperto '{}' in Audio Middleware", stem));
+                                                    } else {
+                                                        if let Some(idx) = self.metasound_state.graph.patches.iter().position(|p| p.name == stem) {
+                                                            self.metasound_state.graph.active_idx = idx;
+                                                        } else if let Ok(txt) = std::fs::read_to_string(&fpath) {
+                                                            if let Ok(p) = serde_json::from_str::<engine_audio::MetaSoundPatch>(&txt) {
+                                                                self.metasound_state.graph.patches.push(p);
+                                                                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                            } else {
+                                                                let p = engine_audio::MetaSoundPatch::new(stem.clone(), engine_audio::AudioBus::Sfx, 2.0);
+                                                                self.metasound_state.graph.patches.push(p);
+                                                                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                            }
+                                                        }
+                                                        self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                        self.show_toast(format!("🎛 Aperto MetaSound '{}'", stem));
+                                                    }
+                                                    let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                    if !self.open_tabs.contains(&tab) {
+                                                        self.open_tabs.push(tab.clone());
+                                                    }
+                                                    self.active_tab = tab;
+                                                }
 
                                                 if let Some((pname, surf_opt)) = open_ms_patch {
                                                     if let Some(idx) = self
@@ -728,7 +1212,7 @@ impl EditorApp {
                                                         std::time::Instant::now(),
                                                     ));
                                                 }
-                                                ui.small("Click: anteprima live WASAPI  |  Doppio click: apri nel MetaSound Editor.");
+                                                ui.small("Doppio click su WAV: Sound Wave Editor  |  Doppio click su MS/MSP/CUE/ATT/MIX/SUB: MetaSound & Audio Middleware.");
                                             }
                                             "Particles" => {
                                                 ui.horizontal_wrapped(|ui| {
@@ -762,103 +1246,123 @@ impl EditorApp {
                                                             });
                                                             self.ctx.logger.info("Niagara", format!("Spawned VFX '{}'", vfx_name));
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("✨ Spawn in Level").clicked() {
+                                                                self.niagara.add_emitter(ParticleEmitterConfig {
+                                                                    name: format!("{}_{}", vfx_name, self.niagara.emitters.len()),
+                                                                    position: Vec3::new(1.5, 1.0, 1.5),
+                                                                    ..Default::default()
+                                                                });
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Remove Active Emitters").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                self.niagara.emitters.retain(|e| !e.0.name.starts_with(vfx_name));
+                                                                self.show_toast(format!("🗑 Rimossi emitter '{}'", vfx_name));
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
                                                 ui.small("Double-click any Niagara System asset to spawn it in the Level.");
                                             }
                                             "Maps" | "Levels" => {
-                                                let mut load_level_id: Option<&'static str> = None;
+                                                let mut open_level_path: Option<std::path::PathBuf> = None;
+                                                let mut delete_level_path: Option<(String, std::path::PathBuf)> = None;
                                                 ui.horizontal_wrapped(|ui| {
-                                                    // Template-specific Levels ONLY for the active project's template (no duplicate "Active Level" tile!)
-                                                    let template_maps: &[(&'static str, &'static str, &'static str)] =
-                                                        match self.current_project.template.as_str() {
-                                                            "SurvivalHorror" => &[
-                                                                ("MansionHallway_Horror", "Survival Horror - 3D Hall", "horror"),
-                                                                ("VictorianLibrary_PreRendered", "Survival Horror - 3 Cam GC", "victorian"),
-                                                            ],
-                                                            "ThirdPerson" => &[
-                                                                ("ThirdPerson_Playground", "Third Person - Remy", "third_person"),
-                                                            ],
-                                                            "FirstPerson" => &[
-                                                                ("FirstPerson_Arena", "First Person - True FPS", "first_person"),
-                                                            ],
-                                                            "StarterBase" => &[
-                                                                ("StarterBase_Demo", "Starter Base - Demo", "starter"),
-                                                            ],
-                                                            "BenchmarkSponza" => &[
-                                                                ("CrytekSponza_Benchmark", "Benchmark PBR - Sponza", "sponza"),
-                                                            ],
-                                                            _ => &[],
+                                                    // List ONLY real `.scene.json` levels belonging to THIS project's `Content/`
+                                                    // (never hardcoded template resets or maps from other templates!)
+                                                    let content_root = self.current_project.content_dir();
+                                                    let folder_dir = content_root.join(&self.selected_folder);
+                                                    let mut scene_files: Vec<(String, std::path::PathBuf)> =
+                                                        if folder_dir.is_dir() && self.selected_folder != "Maps" && self.selected_folder != "Levels" {
+                                                            std::fs::read_dir(&folder_dir)
+                                                                .into_iter()
+                                                                .flatten()
+                                                                .flatten()
+                                                                .map(|e| e.path())
+                                                                .filter(|p| {
+                                                                    p.file_name()
+                                                                        .and_then(|n| n.to_str())
+                                                                        .map(|s| s.ends_with(".scene.json"))
+                                                                        .unwrap_or(false)
+                                                                })
+                                                                .map(|p| {
+                                                                    let stem = p
+                                                                        .file_name()
+                                                                        .and_then(|n| n.to_str())
+                                                                        .unwrap_or("Level")
+                                                                        .trim_end_matches(".scene.json")
+                                                                        .to_string();
+                                                                    (stem, p)
+                                                                })
+                                                                .collect()
+                                                        } else {
+                                                            engine_core::level_streaming::LevelStreamingManager::discover_project_levels(&content_root)
                                                         };
-                                                    if template_maps.is_empty() && (q.is_empty() || level_name.to_lowercase().contains(&q)) {
-                                                        let resp = ue5_panels::draw_ue5_asset_tile(
-                                                            ui,
-                                                            level_name,
-                                                            "Level Map",
-                                                            "MAP",
-                                                            theme::UE5_ASSET_MAP,
-                                                            None,
-                                                            self.selected_asset_name.as_deref() == Some(level_name),
+                                                    scene_files.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                    if scene_files.is_empty() {
+                                                        ui.colored_label(
+                                                            Color32::from_gray(150),
+                                                            "Nessuna mappa .scene.json in questo progetto. Usa '+ Add -> Level' per crearne una.",
                                                         );
-                                                        if resp.clicked() {
-                                                            self.selected_asset_name = Some(level_name.to_string());
-                                                        }
-                                                        if resp.double_clicked() {
-                                                            let p = self.current_project.scene_path();
-                                                            if let Ok(loaded) = World::load_from_file(&p) {
-                                                                *self.ctx.world.write() = loaded;
-                                                                self.show_toast(format!("Ricaricato livello {}", level_name));
-                                                            }
-                                                        }
                                                     }
-                                                    for (mname, msub, mid) in template_maps {
-                                                        if !q.is_empty()
-                                                            && !mname.to_lowercase().contains(&q)
-                                                            && !msub.to_lowercase().contains(&q)
-                                                        {
+
+                                                    for (lname, lpath) in scene_files {
+                                                        if !q.is_empty() && !lname.to_lowercase().contains(&q) {
                                                             continue;
                                                         }
+                                                        let is_active = self.active_level_path.as_deref() == Some(lpath.as_path())
+                                                            || level_name == lname;
+                                                        let sub = if is_active { "Active Level" } else { "Project Level" };
                                                         let resp = ue5_panels::draw_ue5_asset_tile(
                                                             ui,
-                                                            mname,
-                                                            msub,
+                                                            &lname,
+                                                            sub,
                                                             "MAP",
                                                             theme::UE5_ASSET_MAP,
                                                             None,
-                                                            self.selected_asset_name.as_deref() == Some(*mname),
+                                                            self.selected_asset_name.as_deref() == Some(lname.as_str()),
                                                         );
                                                         if resp.clicked() {
-                                                            self.selected_asset_name = Some((*mname).to_string());
+                                                            self.selected_asset_name = Some(lname.clone());
                                                         }
                                                         if resp.double_clicked() {
-                                                            load_level_id = Some(mid);
+                                                            open_level_path = Some(lpath.clone());
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("📂 Open Level").clicked() {
+                                                                open_level_path = Some(lpath.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Level").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                delete_level_path = Some((lname.clone(), lpath.clone()));
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
-                                                ui.small("Fai doppio clic su qualsiasi Livello (MAP) per caricarlo nella Viewport e giocarci.");
-                                                if let Some(mid) = load_level_id {
-                                                    let pname = self.project_name.clone();
-                                                    match mid {
-                                                        "victorian" => {
-                                                            crate::templates::survival_horror::load_victorian_library_prerendered_level(self);
-                                                        }
-                                                        "horror" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::SurvivalHorror, false);
-                                                        }
-                                                        "third_person" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::ThirdPerson, false);
-                                                        }
-                                                        "first_person" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::FirstPerson, false);
-                                                        }
-                                                        "starter" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::StarterBase, false);
-                                                        }
-                                                        "sponza" => {
-                                                            self.apply_project_template(pname, crate::project_browser::ProjectTemplate::BenchmarkSponza, false);
-                                                        }
-                                                        _ => {}
+                                                ui.small("Fai doppio clic su qualsiasi Livello (MAP) di questo progetto per caricarlo (le modifiche correnti vengono salvate automaticamente).");
+                                                if let Some(lpath) = open_level_path {
+                                                    self.open_project_level(&lpath);
+                                                }
+                                                if let Some((lname, lpath)) = delete_level_path {
+                                                    let _ = std::fs::remove_file(&lpath);
+                                                    if self.active_level_path.as_deref() == Some(lpath.as_path()) {
+                                                        self.active_level_path = None;
                                                     }
+                                                    if self.selected_asset_name.as_deref() == Some(lname.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato livello '{}'", lname));
                                                 }
                                             }
                                             "UI" => {
@@ -901,7 +1405,11 @@ impl EditorApp {
                                                                 self.show_hud_overlay = true;
                                                                 ui.close_menu();
                                                             }
-                                                            if self.ui_widgets.len() > 1 && ui.button("Delete Widget").clicked() {
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Widget").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
                                                                 del_widget = Some(wname.clone());
                                                                 ui.close_menu();
                                                             }
@@ -927,6 +1435,7 @@ impl EditorApp {
                                                     .into_iter()
                                                     .map(|p| (p.name.clone(), p.category.clone()))
                                                     .collect();
+                                                let mut del_prefab: Option<String> = None;
                                                 ui.horizontal_wrapped(|ui| {
                                                     for (pname, cat) in prefab_names {
                                                         if !q.is_empty() && !pname.to_lowercase().contains(&q) { continue; }
@@ -955,12 +1464,428 @@ impl EditorApp {
                                                                 }
                                                             }
                                                         }
+                                                        resp.context_menu(|ui| {
+                                                            if ui.button("Spawn in Level").clicked() {
+                                                                if let Some(pf) = self.ctx.prefabs.read().prefabs.get(&pname).cloned() {
+                                                                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                                                    let ids = pf.spawn_into(&mut self.ctx.world.write(), Vec3::new(0.0, 1.0, 2.5));
+                                                                    if let Some(&first) = ids.first() {
+                                                                        self.selected_entity = Some(first);
+                                                                    }
+                                                                }
+                                                                ui.close_menu();
+                                                            }
+                                                            ui.separator();
+                                                            if ui
+                                                                .button(egui::RichText::new("🗑 Delete Prefab").color(Color32::from_rgb(235, 92, 92)))
+                                                                .clicked()
+                                                            {
+                                                                del_prefab = Some(pname.clone());
+                                                                ui.close_menu();
+                                                            }
+                                                        });
                                                     }
                                                 });
+                                                if let Some(dpf) = del_prefab {
+                                                    self.ctx.prefabs.write().prefabs.remove(&dpf);
+                                                    if self.selected_asset_name.as_deref() == Some(dpf.as_str()) {
+                                                        self.selected_asset_name = None;
+                                                    }
+                                                    self.show_toast(format!("🗑 Eliminato Prefab '{}'", dpf));
+                                                }
                                                 ui.small("Double-click any Prefab asset to spawn an instance in the 3D Viewport.");
                                             }
+                                            "Characters" => {
+                                                let sks = crate::app::panels::animation::skeletal_mesh::discover_project_skeletal_meshes(
+                                                    &self.current_project.content_dir(),
+                                                );
+                                                let mut open_sk: Option<crate::app::panels::animation::skeletal_mesh::SkeletalMeshAsset> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for sk in &sks {
+                                                        if !q.is_empty() && !sk.name.to_lowercase().contains(&q) { continue; }
+                                                        let selected = self.selected_asset_name.as_deref() == Some(sk.name.as_str());
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &sk.name,
+                                                            &format!("Skeletal Mesh ({} bones)", sk.bones.len()),
+                                                            "SKM",
+                                                            Color32::from_rgb(226, 98, 168),
+                                                            None,
+                                                            selected,
+                                                        );
+                                                        if resp.clicked() {
+                                                            self.selected_asset_name = Some(sk.name.clone());
+                                                        }
+                                                        if resp.double_clicked() {
+                                                            open_sk = Some(sk.clone());
+                                                        }
+                                                    }
+                                                });
+                                                if let Some(sk) = open_sk {
+                                                    let st_id = egui::Id::new(crate::app::panels::animation::ANIM_SUITE_STATE_ID);
+                                                    let mut st: crate::app::panels::animation::AnimSuiteState =
+                                                        ui_ctx.data(|d| d.get_temp(st_id).unwrap_or_default());
+                                                    st.active_sk = sk.clone();
+                                                    st.mode = crate::app::panels::animation::AnimEditorMode::SkeletalMesh;
+                                                    ui_ctx.data_mut(|d| d.insert_temp(st_id, st));
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                                    self.show_toast(format!("🧍 Aperta Skeletal Mesh '{}'", sk.name));
+                                                }
+                                                ui.small("Doppio click su una Skeletal Mesh per aprirla nello Skeletal Mesh & Animation Editor.");
+                                            }
+                                            "Animations" => {
+                                                let mut open_abp_tab = false;
+                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                let mut disk_anims: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                if let Ok(entries) = std::fs::read_dir(&dir) {
+                                                    for entry in entries.flatten() {
+                                                        let p = entry.path();
+                                                        if p.is_file() {
+                                                            if let Some(n) = p.file_name().and_then(|s| s.to_str()) {
+                                                                disk_anims.push((n.to_string(), p));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                disk_anims.sort_by(|a, b| a.0.cmp(&b.0));
+                                                let mut open_anim_file: Option<std::path::PathBuf> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    // Active ABP
+                                                    let abp_name = self.abp.name.clone();
+                                                    if q.is_empty() || abp_name.to_lowercase().contains(&q) {
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &abp_name,
+                                                            "Anim Blueprint",
+                                                            "ABP",
+                                                            Color32::from_rgb(232, 142, 42),
+                                                            None,
+                                                            self.selected_asset_name.as_deref() == Some(abp_name.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(abp_name.clone()); }
+                                                        if resp.double_clicked() { open_abp_tab = true; }
+                                                    }
+                                                    for (fname, fpath) in &disk_anims {
+                                                        if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                                        let (disp, sub, badge, col) = if fname.ends_with(".abp.json") {
+                                                            (fname.trim_end_matches(".abp.json"), "Anim Blueprint", "ABP", Color32::from_rgb(232, 142, 42))
+                                                        } else if fname.ends_with(".montage.json") {
+                                                            (fname.trim_end_matches(".montage.json"), "Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
+                                                        } else if fname.ends_with(".blendspace.json") {
+                                                            (fname.trim_end_matches(".blendspace.json"), "Blend Space", "BS", Color32::from_rgb(198, 148, 52))
+                                                        } else {
+                                                            (fname.as_str(), "Animation Asset", "ANIM", Color32::from_rgb(198, 148, 52))
+                                                        };
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui, disp, sub, badge, col, None,
+                                                            self.selected_asset_name.as_deref() == Some(disp),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(disp.to_string()); }
+                                                        if resp.double_clicked() { open_anim_file = Some(fpath.clone()); }
+                                                    }
+                                                });
+                                                if let Some(fp) = open_anim_file {
+                                                    self.open_anim_asset_from_file(ui_ctx, &fp);
+                                                } else if open_abp_tab {
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
+                                                }
+                                                ui.small("Doppio click per aprire nell'Animation Blueprint / Montage / Blend Space Editor.");
+                                            }
+                                            "PreRendered" => {
+                                                let zones_snap = self.prerendered_bg.zones.clone();
+                                                let mut preview_zone: Option<plugin_prerendered_bg::PreRenderedCameraZone> = None;
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for z in &zones_snap {
+                                                        if !q.is_empty() && !z.id.to_lowercase().contains(&q) { continue; }
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui,
+                                                            &z.id,
+                                                            &z.display_title,
+                                                            "CAM",
+                                                            Color32::from_rgb(76, 168, 224),
+                                                            None,
+                                                            self.prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(z.id.clone()); }
+                                                        if resp.double_clicked() { preview_zone = Some(z.clone()); }
+                                                    }
+                                                });
+                                                if let Some(z) = preview_zone {
+                                                    self.prerendered_bg.enabled = true;
+                                                    self.prerendered_bg.active_zone_id = Some(z.id.clone());
+                                                    self.camera.position = z.camera_pos;
+                                                    self.camera.target = z.camera_target;
+                                                    self.camera.fov_degrees = z.fov_degrees;
+                                                    let ws = crate::packager::resolve_workspace_root();
+                                                    if let Some(r) = self.renderer.as_mut() {
+                                                        r.prerendered_mode = true;
+                                                        let _ = r.load_prerendered_plate(
+                                                            &ws.join(&z.background_plate_path),
+                                                            z.depth_mask_path.as_deref().map(|d| ws.join(d)).as_deref(),
+                                                        );
+                                                    }
+                                                    self.show_toast(format!("🎬 Anteprima inquadratura '{}'", z.display_title));
+                                                }
+                                                ui.small("Doppio click su una Camera Zone per attivare subito il fondale pre-renderizzato nella Viewport.");
+                                            }
+                                            "Weapons" => {
+                                                let mut open_bp: Option<String> = None;
+                                                let w_bps: Vec<String> = self
+                                                    .blueprints
+                                                    .read()
+                                                    .graphs
+                                                    .keys()
+                                                    .filter(|k| k.contains("Weapon") || k.contains("Ammo") || k.contains("Pistol"))
+                                                    .cloned()
+                                                    .collect();
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for wn in &w_bps {
+                                                        if !q.is_empty() && !wn.to_lowercase().contains(&q) { continue; }
+                                                        let resp = ue5_panels::draw_ue5_asset_tile(
+                                                            ui, wn, "Weapon Blueprint", "WP", Color32::from_rgb(212, 92, 54), None,
+                                                            self.selected_asset_name.as_deref() == Some(wn.as_str()),
+                                                        );
+                                                        if resp.clicked() { self.selected_asset_name = Some(wn.clone()); }
+                                                        if resp.double_clicked() { open_bp = Some(wn.clone()); }
+                                                    }
+                                                });
+                                                if let Some(bp) = open_bp {
+                                                    self.active_blueprint_name = bp.clone();
+                                                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(bp));
+                                                }
+                                            }
+                                            _ if self.selected_folder != "All Content" => {
+                                                // Inside ANY parent/custom folder (e.g. `SurvivalHorror`, `SurvivalHorror/Mansion`, custom folders):
+                                                // show direct subfolders first (double-click to enter!) and then all files on disk!
+                                                let dir = self.current_project.content_dir().join(&self.selected_folder);
+                                                let mut subdirs: Vec<String> = Vec::new();
+                                                let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+                                                if let Ok(entries) = std::fs::read_dir(&dir) {
+                                                    for entry in entries.flatten() {
+                                                        let p = entry.path();
+                                                        if p.is_dir() {
+                                                            if let Some(dname) = p.file_name().and_then(|n| n.to_str()) {
+                                                                subdirs.push(dname.to_string());
+                                                            }
+                                                        } else if p.is_file() {
+                                                            if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
+                                                                files.push((fname.to_string(), p));
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                subdirs.sort();
+                                                files.sort_by(|a, b| a.0.cmp(&b.0));
+
+                                                let mut enter_subdir: Option<String> = None;
+                                                if subdirs.is_empty() && files.is_empty() {
+                                                    ui.small(format!(
+                                                        "Cartella 'Content/{}' vuota — Fai click destro qui per creare un nuovo Level o Asset.",
+                                                        self.selected_folder
+                                                    ));
+                                                } else {
+                                                    ui.horizontal_wrapped(|ui| {
+                                                        for dname in &subdirs {
+                                                            if !q.is_empty() && !dname.to_lowercase().contains(&q) { continue; }
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                dname,
+                                                                "Folder",
+                                                                "📁",
+                                                                theme::UE5_FOLDER_GOLD,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(dname.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(dname.clone());
+                                                            }
+                                                            if resp.double_clicked() {
+                                                                enter_subdir = Some(format!("{}/{}", self.selected_folder, dname));
+                                                            }
+                                                        }
+                                                        for (fname, fpath) in &files {
+                                                            if !q.is_empty() && !fname.to_lowercase().contains(&q) {
+                                                                continue;
+                                                            }
+                                                            let is_level = fname.ends_with(".scene.json");
+                                                            let is_abp = fname.ends_with(".abp.json");
+                                                            let is_montage = fname.ends_with(".montage.json");
+                                                            let is_bs = fname.ends_with(".blendspace.json");
+                                                            let is_skm = fname.ends_with(".skmesh.json");
+                                                            let is_anim = is_abp || is_montage || is_bs || is_skm;
+                                                            let lower_name = fname.to_lowercase();
+                                                            let is_wav = lower_name.ends_with(".wav")
+                                                                || lower_name.ends_with(".ogg")
+                                                                || lower_name.ends_with(".mp3")
+                                                                || lower_name.ends_with(".flac");
+                                                            let is_ms = fname.ends_with(".metasound.json");
+                                                            let is_msp = fname.ends_with(".mspatch.json");
+                                                            let is_cue = fname.ends_with(".soundcue.json");
+                                                            let is_att = fname.ends_with(".attenuation.json");
+                                                            let is_mix = fname.ends_with(".soundmix.json");
+                                                            let is_sub = fname.ends_with(".submix.json");
+                                                            let is_audio_asset = is_ms || is_msp || is_cue || is_att || is_mix || is_sub;
+                                                            let display = if is_level {
+                                                                fname.trim_end_matches(".scene.json").to_string()
+                                                            } else if is_abp {
+                                                                fname.trim_end_matches(".abp.json").to_string()
+                                                            } else if is_montage {
+                                                                fname.trim_end_matches(".montage.json").to_string()
+                                                            } else if is_bs {
+                                                                fname.trim_end_matches(".blendspace.json").to_string()
+                                                            } else if is_skm {
+                                                                fname.trim_end_matches(".skmesh.json").to_string()
+                                                            } else if is_ms {
+                                                                fname.trim_end_matches(".metasound.json").to_string()
+                                                            } else if is_msp {
+                                                                fname.trim_end_matches(".mspatch.json").to_string()
+                                                            } else if is_cue {
+                                                                fname.trim_end_matches(".soundcue.json").to_string()
+                                                            } else if is_att {
+                                                                fname.trim_end_matches(".attenuation.json").to_string()
+                                                            } else if is_mix {
+                                                                fname.trim_end_matches(".soundmix.json").to_string()
+                                                            } else if is_sub {
+                                                                fname.trim_end_matches(".submix.json").to_string()
+                                                            } else if is_wav {
+                                                                fpath.file_stem().and_then(|s| s.to_str()).unwrap_or(fname).to_string()
+                                                            } else {
+                                                                fname.trim_end_matches(".json").to_string()
+                                                            };
+                                                            let (sub, badge, col) = if is_level {
+                                                                ("Level Map", "MAP", theme::UE5_ASSET_MAP)
+                                                            } else if is_abp {
+                                                                ("Anim Blueprint", "ABP", Color32::from_rgb(232, 142, 42))
+                                                            } else if is_montage {
+                                                                ("Anim Montage", "AM", Color32::from_rgb(216, 128, 48))
+                                                            } else if is_bs {
+                                                                ("Blend Space", "BS", Color32::from_rgb(198, 148, 52))
+                                                            } else if is_skm {
+                                                                ("Skeletal Mesh", "SKM", Color32::from_rgb(226, 98, 168))
+                                                            } else if is_wav {
+                                                                ("Sound Wave", "WAV", Color32::from_rgb(76, 178, 224))
+                                                            } else if is_ms {
+                                                                ("MetaSound Source", "MS", Color32::from_rgb(174, 114, 242))
+                                                            } else if is_msp {
+                                                                ("MetaSound Patch", "MSP", Color32::from_rgb(98, 206, 152))
+                                                            } else if is_cue {
+                                                                ("Sound Cue", "CUE", Color32::from_rgb(86, 198, 232))
+                                                            } else if is_att {
+                                                                ("Sound Attenuation", "ATT", Color32::from_rgb(106, 184, 224))
+                                                            } else if is_mix {
+                                                                ("Sound Mix", "MIX", Color32::from_rgb(84, 188, 174))
+                                                            } else if is_sub {
+                                                                ("Sound Submix", "SUB", Color32::from_rgb(96, 166, 214))
+                                                            } else {
+                                                                ("Asset", "FILE", Color32::from_rgb(86, 168, 214))
+                                                            };
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &display,
+                                                                sub,
+                                                                badge,
+                                                                col,
+                                                                None,
+                                                                self.selected_asset_name.as_deref() == Some(display.as_str()),
+                                                            );
+                                                            if resp.clicked() {
+                                                                self.selected_asset_name = Some(display.clone());
+                                                            }
+                                                            if resp.double_clicked() && is_anim {
+                                                                self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                            } else if resp.double_clicked() && is_wav {
+                                                                if !self.audio_samples.contains_key(&display) {
+                                                                    let mut ae = engine_audio::AudioEngine::new();
+                                                                    if ae.load_wav(&display, fpath).is_ok() {
+                                                                        if let Some(samples) = ae.samples.remove(&display) {
+                                                                            self.audio_samples.insert(display.clone(), samples);
+                                                                        }
+                                                                    }
+                                                                }
+                                                                self.metasound_state.sound_wave.sample_name = display.clone();
+                                                                self.metasound_state.sound_wave.source_path = Some(fpath.clone());
+                                                                self.metasound_state.active_tab = crate::metasound::MetaSoundTab::SoundWave;
+                                                                let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                                if !self.open_tabs.contains(&tab) { self.open_tabs.push(tab.clone()); }
+                                                                self.active_tab = tab;
+                                                                self.show_toast(format!("🔊 Aperto '{}' nel Sound Wave Editor", display));
+                                                            } else if resp.double_clicked() && is_audio_asset {
+                                                                if is_att {
+                                                                    if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                        if let Ok(att) = serde_json::from_str::<crate::metasound::sound_wave_editor::SoundAttenuationAsset>(&txt) {
+                                                                            self.metasound_state.attenuation.asset = att;
+                                                                        }
+                                                                    }
+                                                                    self.metasound_state.attenuation.file_path = Some(fpath.clone());
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Attenuation;
+                                                                } else if is_cue || is_mix || is_sub {
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
+                                                                } else {
+                                                                    if let Some(idx) = self.metasound_state.graph.patches.iter().position(|p| p.name == display) {
+                                                                        self.metasound_state.graph.active_idx = idx;
+                                                                    } else {
+                                                                        let p = std::fs::read_to_string(fpath)
+                                                                            .ok()
+                                                                            .and_then(|t| serde_json::from_str::<engine_audio::MetaSoundPatch>(&t).ok())
+                                                                            .unwrap_or_else(|| engine_audio::MetaSoundPatch::new(display.clone(), engine_audio::AudioBus::Sfx, 2.0));
+                                                                        self.metasound_state.graph.patches.push(p);
+                                                                        self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                                                                    }
+                                                                    self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
+                                                                }
+                                                                let tab = crate::app::editor_tabs::EditorTab::MetaSound;
+                                                                if !self.open_tabs.contains(&tab) { self.open_tabs.push(tab.clone()); }
+                                                                self.active_tab = tab;
+                                                                self.show_toast(format!("🎵 Aperto '{}' ({})", display, sub));
+                                                            } else if resp.double_clicked() && is_level {
+                                                                self.open_project_level(fpath);
+                                                            }
+                                                            resp.context_menu(|ui| {
+                                                                if is_anim && ui.button("🦴 Open in Animation Editor").clicked() {
+                                                                    self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                                    ui.close_menu();
+                                                                }
+                                                                if is_level && ui.button("📂 Open Level").clicked() {
+                                                                    self.open_project_level(fpath);
+                                                                    ui.close_menu();
+                                                                }
+                                                                if ui
+                                                                    .button(egui::RichText::new("🗑 Delete Asset").color(Color32::from_rgb(235, 92, 92)))
+                                                                    .clicked()
+                                                                {
+                                                                    let _ = std::fs::remove_file(fpath);
+                                                                    if self.selected_asset_name.as_deref() == Some(display.as_str()) {
+                                                                        self.selected_asset_name = None;
+                                                                    }
+                                                                    self.show_toast(format!("🗑 Eliminato asset '{}'", display));
+                                                                    ui.close_menu();
+                                                                }
+                                                            });
+                                                        }
+                                                    });
+                                                    if let Some(sub) = enter_subdir {
+                                                        self.selected_folder = sub;
+                                                    }
+                                                }
+                                                ui.add_space(4.0);
+                                                let mut del_folder: Option<String> = None;
+                                                ui.horizontal(|ui| {
+                                                    ui.small(format!("Folder: Content/{}", self.selected_folder));
+                                                    if ui.small_button("Rename").clicked() {
+                                                        self.renaming_folder = Some((self.selected_folder.clone(), self.selected_folder.clone()));
+                                                    }
+                                                    if ui.small_button("Delete").clicked() {
+                                                        del_folder = Some(self.selected_folder.clone());
+                                                    }
+                                                });
+                                                if let Some(df) = del_folder {
+                                                    let _ = self.current_project.delete_content_folder(&df);
+                                                    self.content_folders = self.current_project.list_content_folders();
+                                                    self.selected_folder = "All Content".into();
+                                                }
+                                            }
                                             _ => {
-                                                let folders = self.content_folders.clone();
+                                                let folders = self.current_project.list_child_folders("All Content");
                                                 if folders.is_empty() {
                                                     ui.label("Cartella Content vuota (Progetto Blank).");
                                                     ui.small("Clicca '+ Folder' per creare le tue cartelle, oppure '+ Add' -> 'Blueprint Class...' / 'Widget Blueprint' per iniziare!");
@@ -1076,76 +2001,13 @@ impl EditorApp {
                                                 }
                                             }
                                         }
-                                    });
-                                    // Right-click context menu anywhere in Content Browser empty area (UE5.9 style!)
-                                    let bg_rect = ui.available_rect_before_wrap();
-                                    let bg_resp = ui.interact(bg_rect, ui.id().with("cb_empty_context"), egui::Sense::click());
-                                    bg_resp.context_menu(|ui| {
-                                        ui.label(egui::RichText::new("CREATE BASIC ASSET").size(10.0).color(theme::UE5_TEXT_MUTED));
-                                        if ui.button("New Folder").clicked() {
-                                            self.show_new_folder_input = true;
-                                            ui.close_menu();
+                                        let rem = ui.available_size();
+                                        if rem.y > 2.0 {
+                                            ui.allocate_space(egui::vec2(rem.x.max(1.0), rem.y));
                                         }
-                                        ui.separator();
-                                        if ui.button("Blueprint Class...").clicked() {
-                                            let count = self.ctx.classes.read().classes.len();
-                                            self.class_picker.open_with_parent("Actor", count);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Level (Save Current Level)").clicked() {
-                                            let _ = self.ctx.world.read().save_to_file(Path::new("scenes/main.scene.json"));
-                                            self.ctx.logger.info("Scene", "Saved scenes/main.scene.json");
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Material").clicked() {
-                                            let idx = self.ctx.materials.read().list().len() + 1;
-                                            let name = format!("M_Custom_{}", idx);
-                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Plastic);
-                                            self.ctx.materials.write().insert(mat);
-                                            self.show_material_editor = true;
-                                            self.ctx.logger.info("Material", format!("Created Material '{}'", name));
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Material Instance").clicked() {
-                                            let idx = self.ctx.materials.read().list().len() + 1;
-                                            let name = format!("MI_Instance_{}", idx);
-                                            let mat = engine_core::material::Material::preset(&name, PhysicalSurfaceType::Metal);
-                                            self.ctx.materials.write().insert(mat);
-                                            self.show_material_editor = true;
-                                            self.ctx.logger.info("Material", format!("Created Material Instance '{}'", name));
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        ui.label(egui::RichText::new("ADVANCED ASSETS").size(10.0).color(theme::UE5_TEXT_MUTED));
-                                        if ui.button("Niagara System (VFX)").clicked() {
-                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Animation Blueprint (AnimBP)").clicked() {
-                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::AnimBlueprint);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Behavior Tree (AI)").clicked() {
-                                            self.show_bt_window = true;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("MetaSound Source (Audio)").clicked() {
-                                            let tab = crate::app::editor_tabs::EditorTab::MetaSound;
-                                            if !self.open_tabs.contains(&tab) {
-                                                self.open_tabs.push(tab.clone());
-                                            }
-                                            self.active_tab = tab;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Widget Blueprint (UMG)").clicked() {
-                                            self.create_and_open_widget();
-                                            ui.close_menu();
-                                        }
-                                        ui.separator();
-                                        if ui.button("Import Assets...").clicked() {
-                                            self.import_dialog.open = true;
-                                            ui.close_menu();
-                                        }
+                                        cb_bg_resp.context_menu(|ui| {
+                                            self.draw_ue5_content_context_menu(ui);
+                                        });
                                     });
                                 });
                             });
@@ -1217,130 +2079,9 @@ impl EditorApp {
                 ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
             }
 
-            // Dedicated Window-Menu Panels: Output Log, Profiler & AI Agents MCP
-            let mut show_outlog = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
-            if show_outlog {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_output_log_anim", true);
-                egui::Window::new("Output Log")
-                    .open(&mut show_outlog)
-                    .frame(frame)
-                    .default_size([720.0, 260.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        let info_id = egui::Id::new("outlog_show_info");
-                        let warn_id = egui::Id::new("outlog_show_warn");
-                        let err_id = egui::Id::new("outlog_show_err");
-                        let filter_id = egui::Id::new("outlog_filter_str");
-                        let mut show_info = ui.ctx().data(|d| d.get_temp::<bool>(info_id).unwrap_or(true));
-                        let mut show_warn = ui.ctx().data(|d| d.get_temp::<bool>(warn_id).unwrap_or(true));
-                        let mut show_err = ui.ctx().data(|d| d.get_temp::<bool>(err_id).unwrap_or(true));
-                        let mut filter_str = ui.ctx().data(|d| d.get_temp::<String>(filter_id).unwrap_or_default());
-
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut show_info, "Info");
-                            ui.checkbox(&mut show_warn, "Warnings");
-                            ui.checkbox(&mut show_err, "Errors");
-                            if ui.small_button("Clear").clicked() {
-                                self.ctx.logger.clear();
-                            }
-                            ui.add_sized(
-                                [200.0, 20.0],
-                                egui::TextEdit::singleline(&mut filter_str).hint_text("Filter the log..."),
-                            );
-                        });
-                        ui.ctx().data_mut(|d| {
-                            d.insert_temp(info_id, show_info);
-                            d.insert_temp(warn_id, show_warn);
-                            d.insert_temp(err_id, show_err);
-                            d.insert_temp(filter_id, filter_str.clone());
-                        });
-                        ui.separator();
-
-                        let fq = filter_str.trim().to_lowercase();
-                        egui::ScrollArea::vertical()
-                            .id_salt("output_log_scroll")
-                            .stick_to_bottom(true)
-                            .show(ui, |ui| {
-                                for entry in self.ctx.logger.entries().iter().rev().take(120).rev() {
-                                    let level_ok = match entry.level {
-                                        LogLevel::Error => show_err,
-                                        LogLevel::Warn => show_warn,
-                                        _ => show_info,
-                                    };
-                                    if !level_ok {
-                                        continue;
-                                    }
-                                    if !fq.is_empty()
-                                        && !entry.category.to_lowercase().contains(&fq)
-                                        && !entry.message.to_lowercase().contains(&fq)
-                                    {
-                                        continue;
-                                    }
-                                    let col = match entry.level {
-                                        LogLevel::Error => theme::UE5_BRAND_RED,
-                                        LogLevel::Warn => Color32::from_rgb(242, 196, 76),
-                                        _ => Color32::from_rgb(206, 210, 218),
-                                    };
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "[{}][{}] {}",
-                                            entry.timestamp.format("%H:%M:%S"),
-                                            entry.category,
-                                            entry.message
-                                        ))
-                                        .monospace()
-                                        .size(11.0)
-                                        .color(col),
-                                    );
-                                }
-                            });
-                    });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
-            }
-
-            let mut show_prof = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_profiler")).unwrap_or(false));
-            if show_prof {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_profiler_anim", true);
-                egui::Window::new("Profiler / Performance")
-                    .open(&mut show_prof)
-                    .frame(frame)
-                    .default_size([640.0, 300.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        if let Some(m) = &latest_metrics {
-                            ui.label(format!(
-                                "Frame: {:.2} ms ({:.1} FPS) | Draw Calls: {} | Triangles: {} | Actors: {} | Physics: {} | Niagara: {}",
-                                m.total_frame_ms, m.fps, m.draw_calls, m.triangles, m.entity_count, m.physics_bodies, m.active_particles
-                            ));
-                            ui.separator();
-                            egui::ScrollArea::vertical().show(ui, |ui| {
-                                for s in &m.scopes {
-                                    ui.monospace(format!("  {:<28} [{:<10}] {:6.3} ms ({} calls)", s.name, s.category, s.duration_ms, s.calls));
-                                }
-                            });
-                        } else {
-                            ui.small("Waiting for frame telemetry...");
-                        }
-                    });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
-            }
-
-            let mut show_ai_mcp = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_ai_mcp")).unwrap_or(false));
-            if show_ai_mcp {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_ai_mcp_anim", true);
-                egui::Window::new("AI Agents MCP (Port 7777)")
-                    .open(&mut show_ai_mcp)
-                    .frame(frame)
-                    .default_size([740.0, 380.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        self.draw_ai_agents_hub(ui);
-                    });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
-            }
-
+            self.draw_cb_tool_windows(ui_ctx, latest_metrics);
+            self.draw_new_level_dialog(ui_ctx);
+            self.draw_anim_creation_modals(ui_ctx);
+            self.draw_pending_asset_creation_dialog(ui_ctx);
     }
 }

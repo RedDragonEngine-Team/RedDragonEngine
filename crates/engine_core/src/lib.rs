@@ -7,8 +7,10 @@ pub mod camera;
 pub mod command;
 pub mod events;
 pub mod frameworks;
+pub mod game_instance;
 pub mod hooks;
 pub mod input;
+pub mod level_streaming;
 pub mod logging;
 pub mod material;
 pub mod material_library;
@@ -64,6 +66,8 @@ pub struct EngineContext {
     pub persistence: Arc<RwLock<PersistenceManager>>,
     pub changes: Arc<RwLock<command::SceneChangeTracker>>,
     pub command_processor: Arc<RwLock<command::CommandProcessor>>,
+    pub game_instance: Arc<RwLock<game_instance::GlobalGameInstance>>,
+    pub level_streaming: Arc<RwLock<level_streaming::LevelStreamingManager>>,
 }
 
 impl EngineContext {
@@ -114,6 +118,8 @@ impl EngineContext {
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
             changes: Arc::new(RwLock::new(command::SceneChangeTracker::default())),
             command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),
+            game_instance: Arc::new(RwLock::new(game_instance::GlobalGameInstance::default())),
+            level_streaming: Arc::new(RwLock::new(level_streaming::LevelStreamingManager::default())),
         }
     }
 

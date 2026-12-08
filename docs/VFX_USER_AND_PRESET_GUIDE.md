@@ -117,7 +117,7 @@ Ogni progetto configura i propri effetti di combattimento, movimento, abilità e
   "enemy_stun_vfx": "NS_Game_Stun",
   "enemy_death_vfx": "NS_Anime_Dissolve",
   "skill_slot_vfx": [
-    "NS_Anime_SonicWave",
+    "NS_Anime_EnergyWave",
     "NS_Anime_ElectricAura",
     "NS_Anime_DimensionSlash",
     "COMP_CinematicEnergyBlast"

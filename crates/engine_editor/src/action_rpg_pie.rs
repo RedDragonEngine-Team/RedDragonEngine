@@ -297,7 +297,7 @@ impl Default for ProjectVfxBindings {
             enemy_stun_vfx: "NS_Game_Stun".into(),
             enemy_death_vfx: "NS_Anime_Dissolve".into(),
             skill_slot_vfx: vec![
-                "NS_Anime_SonicWave".into(),
+                "NS_Anime_EnergyWave".into(),
                 "NS_Anime_ElectricAura".into(),
                 "NS_Anime_DimensionSlash".into(),
                 "COMP_CinematicEnergyBlast".into(),
