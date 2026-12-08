@@ -293,6 +293,7 @@ impl EditorApp {
                             } else {
                                 continue;
                             };
+                            let available = matches!(cat, "WeaponPickup" | "Vehicle");
                             let d = ent.transform.position.distance(p_pos);
                             if d <= 3.8 && best.as_ref().map_or(true, |(bd, _, _)| d < *bd) {
                                 best = Some((
@@ -307,8 +308,12 @@ impl EditorApp {
                                             action_id: format!("interact_{}", cat.to_lowercase()),
                                             label: act_lbl.into(),
                                             input_glyph: "E".into(),
-                                            availability: engine_ui::contextual_ui::PromptAvailability::Available,
-                                            failure_reason: None,
+                                            availability: if available {
+                                                engine_ui::contextual_ui::PromptAvailability::Available
+                                            } else {
+                                                engine_ui::contextual_ui::PromptAvailability::Unavailable
+                                            },
+                                            failure_reason: (!available).then(|| "Interazione non ancora disponibile".into()),
                                             hold_duration_s: 0.0,
                                         },
                                         secondary_actions: Vec::new(),
@@ -409,10 +414,10 @@ impl EditorApp {
                                 }
                                 _ => {
                                     self.action_rpg.notifications.push(
-                                        "interact_ok",
-                                        engine_ui::contextual_ui::NotificationKind::Success,
-                                        format!("{}: {}", prompt.primary_action.label, prompt.entity_name),
-                                        "Interazione completata",
+                                        "interact_unavailable",
+                                        engine_ui::contextual_ui::NotificationKind::Info,
+                                        format!("Interazione non disponibile: {}", prompt.entity_name),
+                                        "L'azione non è ancora collegata a un comportamento",
                                         5,
                                         2.5,
                                     );
