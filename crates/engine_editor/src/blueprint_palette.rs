@@ -131,6 +131,33 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ArrayClear { .. }
         | BlueprintNodeKind::GetTargetProperty { .. }
         | BlueprintNodeKind::SetTargetProperty { .. } => Color32::from_rgb(34, 118, 104),
+        BlueprintNodeKind::LevelActorRef { .. } => Color32::from_rgb(24, 108, 178),
+        BlueprintNodeKind::IsValid
+        | BlueprintNodeKind::DoN { .. }
+        | BlueprintNodeKind::MultiGate { .. }
+        | BlueprintNodeKind::RetriggerableDelay { .. }
+        | BlueprintNodeKind::ForEachLoop { .. } => Color32::from_rgb(104, 112, 126),
+        BlueprintNodeKind::IsValidPure
+        | BlueprintNodeKind::RandomBool
+        | BlueprintNodeKind::RandomBoolWithWeight { .. }
+        | BlueprintNodeKind::NearlyEqualFloat { .. }
+        | BlueprintNodeKind::InRangeFloat { .. }
+        | BlueprintNodeKind::ClampInt { .. }
+        | BlueprintNodeKind::StringLen
+        | BlueprintNodeKind::StringToUpper
+        | BlueprintNodeKind::StringToLower
+        | BlueprintNodeKind::StringReplace
+        | BlueprintNodeKind::StringSplit
+        | BlueprintNodeKind::ArrayContains { .. }
+        | BlueprintNodeKind::ArrayFind { .. }
+        | BlueprintNodeKind::ArrayLastIndex { .. }
+        | BlueprintNodeKind::GetWorldDeltaSeconds
+        | BlueprintNodeKind::GetTimeSeconds
+        | BlueprintNodeKind::ActorHasTag { .. } => Color32::from_rgb(56, 128, 52),
+        BlueprintNodeKind::GetPlayerCharacter
+        | BlueprintNodeKind::GetPlayerController
+        | BlueprintNodeKind::GetGameMode
+        | BlueprintNodeKind::GetGameInstance => Color32::from_rgb(38, 134, 92),
         BlueprintNodeKind::MathAdd
         | BlueprintNodeKind::MathSub
         | BlueprintNodeKind::MathMul
@@ -314,6 +341,27 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Flow Control", "Switch on String", BlueprintNodeKind::SwitchOnString { case_a: "Idle".into(), case_b: "Attack".into() }),
         ("Flow Control", "Select (Ternary A / B)", BlueprintNodeKind::Select),
         ("Flow Control", "Delay (Seconds)", BlueprintNodeKind::Delay { seconds: 1.0 }),
+        ("Flow Control", "Retriggerable Delay", BlueprintNodeKind::RetriggerableDelay { seconds: 1.0 }),
+        ("Flow Control", "Do N (Execute N Times)", BlueprintNodeKind::DoN { n: 3 }),
+        ("Flow Control", "MultiGate (Sequential Out 0..3)", BlueprintNodeKind::MultiGate { start_index: 0, is_loop: true }),
+        ("Flow Control", "For Each Loop (Array)", BlueprintNodeKind::ForEachLoop { array_var: "Items".into() }),
+        ("Utilities", "Is Valid (Branch)", BlueprintNodeKind::IsValid),
+        ("Utilities", "Is Valid (Pure Bool)", BlueprintNodeKind::IsValidPure),
+        ("Gameplay Statics", "Get Player Character", BlueprintNodeKind::GetPlayerCharacter),
+        ("Gameplay Statics", "Get Player Controller", BlueprintNodeKind::GetPlayerController),
+        ("Gameplay Statics", "Get Game Mode", BlueprintNodeKind::GetGameMode),
+        ("Gameplay Statics", "Get Game Instance", BlueprintNodeKind::GetGameInstance),
+        ("Gameplay Statics", "Get All Actors Of Class", BlueprintNodeKind::GetAllActorsOfClass { actor_class: "Actor".into(), out_array_var: "FoundActors".into() }),
+        ("Gameplay Statics", "Get All Actors With Tag", BlueprintNodeKind::GetAllActorsWithTag { tag: "Enemy".into(), out_array_var: "TaggedActors".into() }),
+        ("Gameplay Statics", "Actor Has Tag", BlueprintNodeKind::ActorHasTag { entity_name: "Remy_Player".into(), tag: "Player".into() }),
+        ("Gameplay Statics", "Add Actor Tag", BlueprintNodeKind::AddActorTag { entity_name: "Remy_Player".into(), tag: "KeyHolder".into() }),
+        ("Gameplay Statics", "Remove Actor Tag", BlueprintNodeKind::RemoveActorTag { entity_name: "Remy_Player".into(), tag: "KeyHolder".into() }),
+        ("Gameplay Statics", "Get World Delta Seconds", BlueprintNodeKind::GetWorldDeltaSeconds),
+        ("Gameplay Statics", "Get Time Seconds", BlueprintNodeKind::GetTimeSeconds),
+        ("Gameplay Statics", "Set Game Paused", BlueprintNodeKind::SetGamePaused { paused: true }),
+        ("Gameplay Statics", "Set Global Time Dilation", BlueprintNodeKind::SetGlobalTimeDilation { dilation: 1.0 }),
+        ("Timers", "Set Timer by Event", BlueprintNodeKind::SetTimerByEvent { event_name: "MyTimerEvent".into(), time: 1.0, looping: false }),
+        ("Timers", "Clear Timer by Handle / Event", BlueprintNodeKind::ClearTimer { event_name: "MyTimerEvent".into() }),
         ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
@@ -325,6 +373,10 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Arrays", "Array Get (Index)", BlueprintNodeKind::ArrayGet { array_var: "Inventory".into() }),
         ("Arrays", "Array Length", BlueprintNodeKind::ArrayLength { array_var: "Inventory".into() }),
         ("Arrays", "Array Clear", BlueprintNodeKind::ArrayClear { array_var: "Inventory".into() }),
+        ("Arrays", "Array Contains", BlueprintNodeKind::ArrayContains { array_var: "Inventory".into() }),
+        ("Arrays", "Array Find (Index)", BlueprintNodeKind::ArrayFind { array_var: "Inventory".into() }),
+        ("Arrays", "Array Remove Index", BlueprintNodeKind::ArrayRemoveIndex { array_var: "Inventory".into() }),
+        ("Arrays", "Array Last Index", BlueprintNodeKind::ArrayLastIndex { array_var: "Inventory".into() }),
         ("Math", "Add (A + B)", BlueprintNodeKind::MathAdd),
         ("Math", "Subtract (A - B)", BlueprintNodeKind::MathSub),
         ("Math", "Multiply (A * B)", BlueprintNodeKind::MathMul),
@@ -342,6 +394,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Math", "Clamp (Float)", BlueprintNodeKind::MathClamp { min: 0.0, max: 100.0 }),
         ("Math", "Random Float in Range", BlueprintNodeKind::RandomFloat { min: 0.0, max: 1.0 }),
         ("Math", "Random Int in Range", BlueprintNodeKind::RandomInt { min: 1, max: 10 }),
+        ("Math", "Random Bool (50/50)", BlueprintNodeKind::RandomBool),
+        ("Math", "Random Bool with Weight", BlueprintNodeKind::RandomBoolWithWeight { weight: 0.5 }),
+        ("Math", "Nearly Equal (Float)", BlueprintNodeKind::NearlyEqualFloat { tolerance: 0.001 }),
+        ("Math", "In Range (Float)", BlueprintNodeKind::InRangeFloat { min: 0.0, max: 1.0, inclusive: true }),
+        ("Math", "Clamp (Integer)", BlueprintNodeKind::ClampInt { min: 0, max: 100 }),
         ("Logic & Compare", "Greater (A > B)", BlueprintNodeKind::CompareGreater),
         ("Logic & Compare", "Less (A < B)", BlueprintNodeKind::CompareLess),
         ("Logic & Compare", "Greater or Equal (A >= B)", BlueprintNodeKind::CompareGreaterEq),
@@ -402,6 +459,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("String", "Append String (A + B)", BlueprintNodeKind::StringAppend),
         ("String", "String Contains", BlueprintNodeKind::StringContains),
         ("String", "To String (Convert)", BlueprintNodeKind::ToString),
+        ("String", "Len (String Length)", BlueprintNodeKind::StringLen),
+        ("String", "To Upper (String)", BlueprintNodeKind::StringToUpper),
+        ("String", "To Lower (String)", BlueprintNodeKind::StringToLower),
+        ("String", "Replace (String)", BlueprintNodeKind::StringReplace),
+        ("String", "Split (String)", BlueprintNodeKind::StringSplit),
         ("Actor & World", "Print String / Log", BlueprintNodeKind::PrintLog { message: "Hello UE5 Blueprint!".into() }),
         ("Actor & World", "Spawn Actor", BlueprintNodeKind::SpawnEntity { name: "BP_Spawned".into(), mesh: "cube".into(), material: "metal".into(), position: [0.0, 2.0, 2.0] }),
         ("Actor & World", "Spawn Prefab", BlueprintNodeKind::SpawnPrefab { prefab_name: "Crate".into(), position: [0.0, 1.0, 0.0] }),
@@ -1065,6 +1127,42 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         SetShowMouseCursor { .. } => "Mostra o nasconde il cursore del mouse in PIE (true per i menu, false per il controllo di gioco).",
         GetTargetProperty { .. } => "Legge dinamicamente una proprietà riflessa (Details) dal Componente o Reference collegato.",
         SetTargetProperty { .. } => "Imposta dinamicamente una proprietà riflessa (Details) sul Componente o Reference collegato.",
+        LevelActorRef { .. } => "Riferimento diretto a un Actor posizionato nel livello corrente (from Persistent Level). Trascina il pin per accedere a tutte le sue proprietà e funzioni!",
+        IsValid => "Controlla se un Object Reference / Actor / Componente è valido e attivo (esegue Is Valid o Is Not Valid, identico a UE5).",
+        IsValidPure => "Versione pura (Bool): restituisce true se il riferimento è valido e attivo nella scena.",
+        DoN { .. } => "Esegue il flusso al massimo N volte prima di fermarsi (finché non viene resettato).",
+        MultiGate { .. } => "Instrada l'esecuzione in sequenza verso Out 0, Out 1, Out 2, Out 3 (con opzione Loop).",
+        RetriggerableDelay { .. } => "Attende Duration secondi prima di proseguire; se richiamato prima della fine, riavvia il timer.",
+        ForEachLoop { .. } => "Itera su ogni elemento di un Array emettendo Element, Index e Completed alla fine.",
+        GetPlayerCharacter => "Restituisce il riferimento al Character del giocatore attivo nella scena.",
+        GetPlayerController => "Restituisce il riferimento al PlayerController attivo.",
+        GetGameMode => "Restituisce il riferimento al GameMode attivo del livello.",
+        GetGameInstance => "Restituisce il riferimento al GameInstance persistente tra i livelli.",
+        GetAllActorsOfClass { .. } => "Trova tutti gli Actor attivi di una classe (o sottoclasse) nella scena e li salva in un Array.",
+        GetAllActorsWithTag { .. } => "Trova tutti gli Actor attivi con un determinato Tag e li salva in un Array.",
+        ActorHasTag { .. } => "Verifica se un Actor possiede un determinato Tag (restituisce Bool).",
+        AddActorTag { .. } => "Aggiunge un Tag a un Actor a runtime.",
+        RemoveActorTag { .. } => "Rimuove un Tag da un Actor a runtime.",
+        GetWorldDeltaSeconds => "Restituisce il Delta Time (secondi) del frame corrente.",
+        GetTimeSeconds => "Restituisce il tempo trascorso in secondi.",
+        SetGamePaused { .. } => "Mette in pausa o riprende il gioco.",
+        SetGlobalTimeDilation { .. } => "Modifica la velocità globale del tempo (es. 0.25 = slow-motion, 1.0 = normale).",
+        SetTimerByEvent { .. } => "Avvia un Timer che richiama un Custom Event dopo Time secondi (singolo o in loop).",
+        ClearTimer { .. } => "Ferma e cancella un Timer attivo tramite il suo handle / nome evento.",
+        ArrayContains { .. } => "Restituisce true se l'Array contiene l'elemento indicato.",
+        ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
+        ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",
+        ArrayLastIndex { .. } => "Restituisce l'ultimo indice valido dell'Array (-1 se vuoto).",
+        StringLen => "Restituisce la lunghezza in caratteri di una stringa.",
+        StringToUpper => "Converte una stringa tutta in MAIUSCOLO.",
+        StringToLower => "Converte una stringa tutta in minuscolo.",
+        StringReplace => "Sostituisce tutte le occorrenze di From con To all'interno della stringa.",
+        StringSplit => "Divide una stringa in Left e Right alla prima occorrenza del separatore.",
+        RandomBool => "Restituisce true o false casualmente (50/50).",
+        RandomBoolWithWeight { .. } => "Restituisce true con probabilità Weight (0.0..1.0).",
+        NearlyEqualFloat { .. } => "Verifica se due Float sono uguali entro Error Tolerance.",
+        InRangeFloat { .. } => "Verifica se Value è compreso tra Min e Max.",
+        ClampInt { .. } => "Limita un Integer nell'intervallo [Min, Max].",
         GetSelf => "Restituisce un riferimento a questo stesso Blueprint / Actor (`Self`, stile Unreal Engine 5).",
         GetComponentRef { .. } => "Restituisce il riferimento al Component del Blueprint esposto come variabile (es. Mesh, Camera, SpotLight).",
     }

@@ -331,8 +331,21 @@ impl EditorApp {
         {
             let mut bps = self.blueprints.write();
             let enabled = bps.enabled.clone();
-            // Collect attached CustomBlueprintComponent classes from all placed Actor Blueprints!
+            // Collect attached CustomBlueprintComponent classes from all placed Actor Blueprints
+            // AND automatically include the active level's Level Blueprint (`BP_Level_<LevelName>`)!
             let mut active_bp_targets: std::collections::HashSet<String> = placed_bp_names.clone();
+            let cur_lvl_clean: String = self
+                .ctx
+                .world
+                .read()
+                .level_name
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            if !cur_lvl_clean.is_empty() {
+                active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean));
+                active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean.replace('_', "")));
+            }
             for (bp_name, graph) in &bps.graphs {
                 if placed_bp_names.contains(bp_name) {
                     for comp in &graph.components {

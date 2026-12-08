@@ -109,6 +109,8 @@ pub struct BlueprintEditorState {
     pub selected_nodes: std::collections::HashSet<NodeId>,
     /// Start position (screen-space) of active LMB Marquee selection rectangle on empty canvas.
     pub marquee_start: Option<Pos2>,
+    /// Currently selected Actor `(name, class_name)` in the 3D Scene / Outliner for Level Blueprint right-click actions!
+    pub selected_scene_actor: Option<(String, String)>,
 }
 
 impl Default for BlueprintEditorState {
@@ -145,6 +147,7 @@ impl Default for BlueprintEditorState {
             drag_accum: Vec2::ZERO,
             selected_nodes: std::collections::HashSet::new(),
             marquee_start: None,
+            selected_scene_actor: None,
         }
     }
 }
@@ -280,6 +283,12 @@ pub fn draw_blueprint_editor(
             return;
         }
         _ => {}
+    }
+
+    // UE5 Level Blueprint (`LevelScriptActor`) has NO 3D Viewport and NO Components panel!
+    let prev_allow_viewport = state.allow_viewport;
+    if graph.parent_class == "LevelScriptActor" {
+        state.allow_viewport = false;
     }
 
     // Validate active tab & ensure UE5 default Components exist on Actor Blueprints
@@ -739,4 +748,6 @@ pub fn draw_blueprint_editor(
             },
         );
     });
+
+    state.allow_viewport = prev_allow_viewport;
 }

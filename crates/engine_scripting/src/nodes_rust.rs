@@ -335,6 +335,10 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
+        LevelActorRef { .. } => (
+            vec![],
+            vec![PinDef::new("out", "", ObjectRef)],
+        ),
         GetTargetProperty { value_type, .. } => (
             vec![PinDef::new("target", "Target", ObjectRef)],
             vec![PinDef::new("value", "Value", *value_type)],
@@ -568,6 +572,9 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
         ),
         _ => {
             if let Some(pair) = crate::math_transform::math_transform_pins(kind) {
+                return pair;
+            }
+            if let Some(pair) = crate::ue5_core_nodes::ue5_core_pins(kind) {
                 return pair;
             }
             (

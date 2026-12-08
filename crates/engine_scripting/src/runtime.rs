@@ -205,6 +205,12 @@ impl BlueprintGraph {
                 | BlueprintNodeKind::BreakRotator
                 | BlueprintNodeKind::BreakTransform
                 | BlueprintNodeKind::BreakHitResult
+                | BlueprintNodeKind::ForEachLoop { .. }
+                | BlueprintNodeKind::GetAllActorsOfClass { .. }
+                | BlueprintNodeKind::GetAllActorsWithTag { .. }
+                | BlueprintNodeKind::StringSplit
+                | BlueprintNodeKind::RandomBool
+                | BlueprintNodeKind::RandomBoolWithWeight { .. }
                 | BlueprintNodeKind::GetCameraRay { .. }
                 | BlueprintNodeKind::LineTraceByChannel { .. }
                 | BlueprintNodeKind::MultiLineTraceByChannel { .. }
@@ -233,6 +239,7 @@ impl BlueprintGraph {
             BlueprintNodeKind::ConstBool(b) => Some(json!(b)),
             BlueprintNodeKind::ConstString(s) => Some(json!(s)),
             BlueprintNodeKind::ConstVec3(v) => Some(json!(v)),
+            BlueprintNodeKind::LevelActorRef { actor_name, .. } => Some(json!(actor_name)),
             BlueprintNodeKind::GetVariable { name } => self
                 .variables
                 .get(name)
@@ -510,6 +517,8 @@ impl BlueprintGraph {
             }
             _ => {
                 if let Some(val) = crate::math_transform::eval_math_transform_pure(self, src.id, &src.kind, from_pin, ctx) {
+                    Some(val)
+                } else if let Some(val) = crate::ue5_core_nodes::eval_ue5_core_pure(self, src.id, &src.kind, from_pin, ctx) {
                     Some(val)
                 } else {
                     self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx)
@@ -1535,7 +1544,9 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => {
-                if !crate::math_transform::exec_actor_transform_node(self, id, &kind, dt, ctx, steps) {
+                if !crate::math_transform::exec_actor_transform_node(self, id, &kind, dt, ctx, steps)
+                    && !crate::ue5_core_nodes::exec_ue5_core_node(self, id, &kind, dt, ctx, steps)
+                {
                     self.exec_rust_impure_node(id, &kind, dt, ctx, steps);
                 }
             }
