@@ -89,13 +89,53 @@ impl EditorApp {
 
                     {
                             ui.horizontal(|ui| {
-                                ui.scope(|ui| {
-                                    ui.visuals_mut().widgets.inactive.weak_bg_fill = theme::UE5_ADD_GREEN;
-                                    ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_rgb(48, 175, 90);
-                                    ui.menu_button(egui::RichText::new(" + Add ").color(Color32::WHITE).strong(), |ui| {
-                                        self.draw_ue5_content_context_menu(ui);
+                                let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
+                                let mut add_open = ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
+                                let add_btn_resp = ui
+                                    .add(
+                                        egui::Button::new(egui::RichText::new(" + Add ").color(Color32::WHITE).strong())
+                                            .fill(if add_open {
+                                                Color32::from_rgb(48, 175, 90)
+                                            } else {
+                                                theme::UE5_ADD_GREEN
+                                            }),
+                                    );
+                                if add_btn_resp.clicked() {
+                                    add_open = !add_open;
+                                    ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, add_open));
+                                }
+                                if add_open {
+                                    let screen = ui_ctx.screen_rect();
+                                    let menu_h = (screen.height() - 96.0).clamp(420.0, 760.0);
+                                    let anchor_x = add_btn_resp.rect.left().min(screen.right() - 290.0).max(screen.left() + 8.0);
+                                    let anchor_y = (add_btn_resp.rect.top() - menu_h - 6.0).max(screen.top() + 42.0);
+                                    let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
+                                        .order(egui::Order::Foreground)
+                                        .fixed_pos(egui::pos2(anchor_x, anchor_y))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::popup(ui.style())
+                                                .fill(Color32::from_rgb(26, 28, 33))
+                                                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(66, 72, 84)))
+                                                .rounding(egui::Rounding::same(5.0))
+                                                .inner_margin(egui::Margin::same(6.0))
+                                                .show(ui, |ui| {
+                                                    ui.set_max_height(menu_h);
+                                                    self.draw_ue5_content_context_menu(ui);
+                                                });
+                                        });
+                                    // Close when clicking outside (and not on the + Add button or open submenus) or pressing Escape
+                                    let clicked_outside = ui_ctx.input(|i| {
+                                        i.pointer.primary_pressed()
+                                            && i.pointer.interact_pos().map(|p| {
+                                                !area_resp.response.rect.contains(p)
+                                                    && !add_btn_resp.rect.contains(p)
+                                                    && p.x < area_resp.response.rect.right()
+                                            }).unwrap_or(false)
                                     });
-                                });
+                                    if clicked_outside || ui_ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                                        ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
+                                    }
+                                }
                                 if ue5_panels::draw_icon_button(
                                     ui,
                                     ue5_panels::UiIconKind::Folder,
