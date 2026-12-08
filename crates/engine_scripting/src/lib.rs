@@ -44,11 +44,14 @@ pub struct BlueprintLink {
     pub to_pin: String,
 }
 
-/// UE5 Typed Variable Definition (shown in "My Blueprint -> Variables").
+/// UE5 Typed Variable Definition (shown in "My Blueprint -> Variables" & Structure Editor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintVariable {
     pub name: String,
     pub var_type: PinType,
+    /// Concrete target type for References, Structs, Enums, and Interfaces (e.g. `"BP_ZombieEnemy"`, `"Actor"`, `"F_ItemData"`, `"E_NavigationArea"`, `"BPI_Interactable"`).
+    #[serde(default)]
+    pub subtype: String,
     pub default_value: Value,
     pub category: String,
     /// UE5 "Eye" icon: exposes this variable in the Level Details panel per instance.
@@ -58,23 +61,62 @@ pub struct BlueprintVariable {
 }
 
 impl BlueprintVariable {
-    pub fn new(name: impl Into<String>, var_type: PinType) -> Self {
-        let default_value = match var_type {
+    pub fn default_value_for(var_type: PinType) -> Value {
+        match var_type {
             PinType::Bool => json!(false),
-            PinType::Int => json!(0),
+            PinType::Byte | PinType::Int | PinType::Int64 | PinType::Enum => json!(0),
             PinType::Float => json!(0.0),
-            PinType::String => json!(""),
-            PinType::Vec3 => json!([0.0, 0.0, 0.0]),
+            PinType::Name
+            | PinType::String
+            | PinType::Text
+            | PinType::ObjectRef
+            | PinType::ClassRef
+            | PinType::SoftObjectRef
+            | PinType::SoftClassRef
+            | PinType::Interface => json!(""),
+            PinType::Vec3 | PinType::Rotator => json!([0.0, 0.0, 0.0]),
+            PinType::Transform => json!({
+                "location": [0.0, 0.0, 0.0],
+                "rotation": [0.0, 0.0, 0.0],
+                "scale": [1.0, 1.0, 1.0]
+            }),
+            PinType::Struct => json!({}),
             _ => json!(0.0),
+        }
+    }
+
+    pub fn new(name: impl Into<String>, var_type: PinType) -> Self {
+        let subtype = match var_type {
+            PinType::ObjectRef | PinType::ClassRef | PinType::SoftObjectRef | PinType::SoftClassRef => "Actor".into(),
+            PinType::Interface => "BPI_Interactable".into(),
+            PinType::Struct => "Vector2D".into(),
+            PinType::Enum => "E_CustomEnum".into(),
+            _ => String::new(),
         };
         Self {
             name: name.into(),
             var_type,
-            default_value,
+            subtype,
+            default_value: Self::default_value_for(var_type),
             category: "Default".into(),
             instance_editable: true,
             replicated: false,
             tooltip: String::new(),
+        }
+    }
+
+    /// Formats the UE5-style type badge label (e.g. `"BP_ZombieEnemy (Object Ref)"`, `"Rotator"`, `"Transform"`).
+    pub fn display_type_label(&self) -> String {
+        if self.subtype.is_empty() {
+            return self.var_type.ue5_name().to_string();
+        }
+        match self.var_type {
+            PinType::ObjectRef => format!("{} (Object Ref)", self.subtype),
+            PinType::ClassRef => format!("{} (Class Ref)", self.subtype),
+            PinType::SoftObjectRef => format!("{} (Soft Obj Ref)", self.subtype),
+            PinType::SoftClassRef => format!("{} (Soft Cls Ref)", self.subtype),
+            PinType::Struct | PinType::Enum | PinType::Interface => self.subtype.clone(),
+            _ => self.var_type.ue5_name().to_string(),
         }
     }
 }

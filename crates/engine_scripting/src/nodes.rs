@@ -10,11 +10,91 @@ pub type NodeId = Uuid;
 pub enum PinType {
     Exec,
     Bool,
-    Float,
+    Byte,
     Int,
+    Int64,
+    Float,
+    Name,
     String,
+    Text,
     Vec3,
+    Rotator,
+    Transform,
+    Struct,
+    Enum,
+    Interface,
+    /// UE5 Hard Object Reference (live Actor/Object instance pointer in scene).
+    ObjectRef,
+    /// UE5 Class Reference (`TSubclassOf<T>`, spawnable Blueprint/Native class).
+    ClassRef,
+    /// UE5 Soft Object Reference (`TSoftObjectPtr<T>`, lazy path/ID without hard load).
+    SoftObjectRef,
+    /// UE5 Soft Class Reference (`TSoftClassPtr<T>`, lazy class path without hard load).
+    SoftClassRef,
     Any,
+}
+
+impl PinType {
+    /// True if this pin type represents a UE5 Reference (`ObjectRef`, `ClassRef`, `SoftObjectRef`, `SoftClassRef`).
+    pub const fn is_reference(self) -> bool {
+        matches!(
+            self,
+            Self::ObjectRef | Self::ClassRef | Self::SoftObjectRef | Self::SoftClassRef
+        )
+    }
+
+    /// UE5 human-readable display name shown in Variable Type pickers & tooltips.
+    pub const fn ue5_name(self) -> &'static str {
+        match self {
+            Self::Exec => "Exec",
+            Self::Bool => "Boolean",
+            Self::Byte => "Byte",
+            Self::Int => "Integer",
+            Self::Int64 => "Integer64",
+            Self::Float => "Float",
+            Self::Name => "Name",
+            Self::String => "String",
+            Self::Text => "Text",
+            Self::Vec3 => "Vector",
+            Self::Rotator => "Rotator",
+            Self::Transform => "Transform",
+            Self::Struct => "Structure",
+            Self::Enum => "Enum",
+            Self::Interface => "Interface",
+            Self::ObjectRef => "Object Reference",
+            Self::ClassRef => "Class Reference",
+            Self::SoftObjectRef => "Soft Object Reference",
+            Self::SoftClassRef => "Soft Class Reference",
+            Self::Any => "Wildcard",
+        }
+    }
+
+    /// All 11 core UE5 primitive & math types displayed at the top of the UE5 Type Picker.
+    pub const fn core_types() -> &'static [Self] {
+        &[
+            Self::Bool,
+            Self::Byte,
+            Self::Int,
+            Self::Int64,
+            Self::Float,
+            Self::Name,
+            Self::String,
+            Self::Text,
+            Self::Vec3,
+            Self::Rotator,
+            Self::Transform,
+        ]
+    }
+
+    /// All 4 UE5 Reference modes shown in the `Change to:` section at the bottom of the Type Picker.
+    pub const fn reference_types() -> &'static [Self] {
+        &[
+            Self::ObjectRef,
+            Self::ClassRef,
+            Self::SoftObjectRef,
+            Self::SoftClassRef,
+        ]
+    }
 }
 
 #[derive(Debug, Clone)]
