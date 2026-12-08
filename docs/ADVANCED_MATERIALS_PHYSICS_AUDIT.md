@@ -87,8 +87,10 @@ hook di report/frattura sono inoltrati anche ai Blueprint tramite Event On Hook.
   dedicated burst mappings; wood splinters, stone dust and glass fragments no
   longer reuse the metal sparks system. The report queue is capped at 128 events
   per frame drain. Automated tests verify the surface-to-system mapping and the
-  Niagara controller simulation; a recorded gameplay capture and visual review
-  remain outstanding.
+  Niagara controller simulation. The VFX table now resolves all 45 physical
+  surface enum values to a family effect, while `Custom` deliberately produces
+  no default effect. A recorded gameplay capture and visual review remain
+  outstanding.
 - Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
   integrate nel loop PIE. Una sweep OBB-capsule rileva anche i rig zombie, limita
   il movimento prima del contatto e inoltra danno, knockback, hit reaction e SFX
