@@ -683,6 +683,57 @@ pub(super) fn draw_bp_left_sidebar(
                             vd.instance_editable = !vd.instance_editable;
                         }
                     }
+                    // UE5 Built-in `Self` & Component Variables (auto-exposed from Components hierarchy!)
+                    if q.is_empty() || "self".contains(&q) {
+                        ui.horizontal(|ui| {
+                            ui.add_space(6.0);
+                            ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
+                            ui.small(egui::RichText::new("Self").color(Color32::from_rgb(132, 206, 250)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("Get").on_hover_text("Aggiungi nodo Self (riferimento a se stesso)").clicked() {
+                                    state.active_tab = ActiveGraphTab::EventGraph;
+                                    *spawn_node_req = Some(("Self".into(), BlueprintNodeKind::GetSelf));
+                                }
+                            });
+                        });
+                    }
+                    if !graph.components.is_empty() {
+                        let comp_vars: Vec<(u64, String)> = graph
+                            .components
+                            .iter()
+                            .filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || "components".contains(&q))
+                            .map(|c| (c.id, c.name.clone()))
+                            .collect();
+                        if !comp_vars.is_empty() {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new(format!("Components ({})", comp_vars.len()))
+                                    .small()
+                                    .color(Color32::from_rgb(142, 198, 238)),
+                            )
+                            .id_salt("my_bp_component_vars")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for (cid, cname) in comp_vars {
+                                    let is_sel = state.selection == BpSelection::Component(cid);
+                                    ui.horizontal(|ui| {
+                                        ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
+                                        if ui.selectable_label(is_sel, egui::RichText::new(&cname).small()).clicked() {
+                                            state.selection = BpSelection::Component(cid);
+                                        }
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button("Get").on_hover_text(format!("Aggiungi riferimento componente '{}'", cname)).clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Get {}", cname),
+                                                    BlueprintNodeKind::GetComponentRef { component_name: cname },
+                                                ));
+                                            }
+                                        });
+                                    });
+                                }
+                            });
+                        }
+                    }
                     ui.add_space(4.0);
 
                     // 2f. EVENT DISPATCHERS (UE5: Select, Inline Rename, Call, Bind, Assign, Unbind)

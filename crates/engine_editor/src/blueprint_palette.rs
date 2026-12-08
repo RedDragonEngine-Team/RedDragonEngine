@@ -116,6 +116,7 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::BindEventToDispatcher { .. }
         | BlueprintNodeKind::UnbindEventFromDispatcher { .. }
         | BlueprintNodeKind::UnbindAllFromDispatcher { .. } => Color32::from_rgb(155, 65, 130),
+        BlueprintNodeKind::GetSelf | BlueprintNodeKind::GetComponentRef { .. } => Color32::from_rgb(0, 118, 186),
         BlueprintNodeKind::GetVariable { .. }
         | BlueprintNodeKind::SetVariable { .. }
         | BlueprintNodeKind::IncrementVar { .. }
@@ -311,6 +312,7 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Flow Control", "Switch on String", BlueprintNodeKind::SwitchOnString { case_a: "Idle".into(), case_b: "Attack".into() }),
         ("Flow Control", "Select (Ternary A / B)", BlueprintNodeKind::Select),
         ("Flow Control", "Delay (Seconds)", BlueprintNodeKind::Delay { seconds: 1.0 }),
+        ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
         ("Variables & Data", "Const Boolean", BlueprintNodeKind::ConstBool(true)),
@@ -1048,5 +1050,7 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GetActorUpVector { .. } => "Restituisce il vettore Up (+Y) orientato dell'Actor.",
         MathFInterpTo => "Interpolazione fluida di un Float indipendente dal framerate (FInterpTo UE5).",
         MathMapRangeClamped => "Rimappa un valore dall'intervallo [InA, InB] a [OutA, OutB] con clamp automatico.",
+        GetSelf => "Restituisce un riferimento a questo stesso Blueprint / Actor (`Self`, stile Unreal Engine 5).",
+        GetComponentRef { .. } => "Restituisce il riferimento al Component del Blueprint esposto come variabile (es. Mesh, Camera, SpotLight).",
     }
 }

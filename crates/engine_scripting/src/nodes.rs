@@ -159,6 +159,10 @@ pub enum BlueprintNodeKind {
     ConstVec3([f32; 3]),
     GetVariable { name: String },
     SetVariable { name: String },
+    /// UE5 `Get a reference to self` (`Self`) pure node returning this Blueprint/Actor reference.
+    GetSelf,
+    /// UE5 Component Variable getter (`Get FlashlightSpotComponent`, `Get SkeletalMesh`, etc.).
+    GetComponentRef { component_name: String },
     IncrementVar { name: String, delta: f64 },
     ArrayPush { array_var: String },
     ArrayGet { array_var: String },

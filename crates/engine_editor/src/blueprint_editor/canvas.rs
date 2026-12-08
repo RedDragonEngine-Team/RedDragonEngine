@@ -1093,6 +1093,31 @@ pub(super) fn draw_bp_canvas(
                                 });
                             }
                         }
+                        // Component Variables (auto-exposed from `graph.components` as ObjectRef getters!)
+                        let comp_names: Vec<String> = graph.components.iter().map(|c| c.name.clone()).collect();
+                        if !comp_names.is_empty() {
+                            let show_comps = comp_names.iter().any(|cn| {
+                                (q.is_empty() || cn.to_lowercase().contains(&q) || "component".contains(&q))
+                                    && matches_pin_filter(&BlueprintNodeKind::GetComponentRef { component_name: cn.clone() })
+                            });
+                            if show_comps {
+                                let open_c = !q.is_empty() || (menu.from_pin.is_some() && menu.context_sensitive);
+                                egui::CollapsingHeader::new("Components (Variables)").default_open(open_c).show(ui, |ui| {
+                                    for cname in &comp_names {
+                                        if !q.is_empty() && !cname.to_lowercase().contains(&q) && !"component".contains(&q) {
+                                            continue;
+                                        }
+                                        let kind = BlueprintNodeKind::GetComponentRef { component_name: cname.clone() };
+                                        if matches_pin_filter(&kind)
+                                            && ui.selectable_label(false, format!("Get {}", cname)).clicked()
+                                        {
+                                            spawn_and_wire(graph, state, &format!("Get {}", cname), kind, &menu);
+                                            close_menu = true;
+                                        }
+                                    }
+                                });
+                            }
+                        }
                         if !disp_names.is_empty() {
                             egui::CollapsingHeader::new("Event Dispatchers").default_open(!q.is_empty()).show(ui, |ui| {
                                 let bp_self = graph.name.clone();

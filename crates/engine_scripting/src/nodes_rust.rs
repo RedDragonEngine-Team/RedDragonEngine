@@ -302,6 +302,8 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
                 PinDef::new("delegate_out", "", Delegate),
             ],
         ),
+        GetSelf => (vec![], vec![PinDef::new("self_ref", "Self", ObjectRef)]),
+        GetComponentRef { .. } => (vec![], vec![PinDef::new("component", "Target", ObjectRef)]),
         CallDispatcher { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
