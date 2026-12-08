@@ -155,6 +155,37 @@ impl Default for PlayerController {
 }
 
 impl PlayerController {
+    fn record_landing(&mut self, impact_speed: f32) {
+        self.grounded = true;
+        if impact_speed >= 15.5 {
+            self.jump_state = JumpLifecycleState::HardLanding;
+            self.landing_recovery_timer_s = 0.28;
+            self.last_fall_damage = (impact_speed - 15.5) * 4.5;
+        } else if impact_speed >= 2.0 {
+            self.jump_state = JumpLifecycleState::Landing;
+            self.landing_recovery_timer_s = 0.11;
+        } else {
+            self.jump_state = JumpLifecycleState::Grounded;
+        }
+    }
+
+    /// Apply the collision solver's final foot position and support result.
+    /// Upward motion takes precedence over a stale contact during jump takeoff.
+    pub fn apply_collision_result(&mut self, position: Vec3, supported: bool) {
+        self.position = position;
+        if supported && self.velocity_y <= 0.05 {
+            if !self.grounded {
+                self.record_landing((-self.velocity_y).max(0.0));
+            }
+            if self.velocity_y < 0.0 {
+                self.velocity_y = 0.0;
+            }
+            self.grounded = true;
+        } else {
+            self.grounded = false;
+        }
+    }
+
     /// Syncs gameplay & camera parameters directly from persistent `EngineSettings`.
     pub fn apply_engine_settings(&mut self, s: &EngineSettings) {
         self.movement_mode = s.movement_mode;
@@ -289,17 +320,7 @@ impl PlayerController {
                 self.position.y = self.ground_y;
                 self.velocity_y = 0.0;
                 if !self.grounded {
-                    self.grounded = true;
-                    if impact_speed >= 15.5 {
-                        self.jump_state = JumpLifecycleState::HardLanding;
-                        self.landing_recovery_timer_s = 0.28;
-                        self.last_fall_damage = (impact_speed - 15.5) * 4.5;
-                    } else if impact_speed >= 2.0 {
-                        self.jump_state = JumpLifecycleState::Landing;
-                        self.landing_recovery_timer_s = 0.11;
-                    } else {
-                        self.jump_state = JumpLifecycleState::Grounded;
-                    }
+                    self.record_landing(impact_speed);
                 }
             } else if !self.grounded {
                 self.jump_state = if self.velocity_y > self.jump_speed * 0.78 {
@@ -380,5 +401,112 @@ impl PlayerController {
 
     pub fn rotation(&self) -> Quat {
         Quat::from_rotation_y(self.yaw)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::collision::{CharacterCollider, ObstacleBox};
+
+    #[test]
+    fn leaving_a_platform_expires_coyote_time_instead_of_granting_air_jumps() {
+        let platform = ObstacleBox {
+            min: Vec3::new(-1.0, 0.0, -1.0),
+            max: Vec3::new(1.0, 2.0, 1.0),
+        };
+        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        let mut camera = Camera::default();
+        let collider = CharacterCollider::default();
+        let dt = 1.0 / 60.0;
+        player.update(PlayerInput::default(), dt, &mut camera);
+        let on_platform = collider.resolve(player.position, &[platform]);
+        assert!(on_platform.grounded);
+        player.apply_collision_result(on_platform.position, on_platform.grounded);
+
+        // Move beyond the platform footprint, as the external movement solver would.
+        player.position.x = 2.0;
+        let off_platform = collider.resolve(player.position, &[platform]);
+        assert!(!off_platform.grounded);
+        player.apply_collision_result(off_platform.position, off_platform.grounded);
+        assert!(!player.grounded);
+        for _ in 0..10 {
+            player.update(PlayerInput::default(), dt, &mut camera);
+            let result = collider.resolve(player.position, &[platform]);
+            player.apply_collision_result(result.position, result.grounded);
+        }
+        assert!(player.position.y < 2.0);
+        assert_eq!(player.coyote_timer_s, 0.0);
+        player.update(PlayerInput { jump: true, ..Default::default() }, dt, &mut camera);
+        assert!(player.velocity_y < 0.0, "jump after coyote time must not reverse the fall");
+    }
+
+    #[test]
+    fn collision_landings_and_jump_takeoff_preserve_vertical_state() {
+        let mut player = PlayerController {
+            grounded: false,
+            position: Vec3::new(0.0, 3.0, 0.0),
+            velocity_y: -20.0,
+            ..Default::default()
+        };
+        player.apply_collision_result(Vec3::new(0.0, 2.0, 0.0), true);
+        assert!(player.grounded);
+        assert_eq!(player.velocity_y, 0.0);
+        assert_eq!(player.jump_state, JumpLifecycleState::HardLanding);
+        assert!(player.last_fall_damage > 0.0);
+
+        player.grounded = false;
+        player.velocity_y = 6.0;
+        player.apply_collision_result(Vec3::new(0.0, 2.05, 0.0), true);
+        assert!(!player.grounded);
+        assert_eq!(player.velocity_y, 6.0);
+    }
+
+    #[test]
+    fn coyote_jump_is_allowed_briefly_after_losing_support() {
+        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        let mut camera = Camera::default();
+        player.apply_collision_result(player.position, false);
+        player.update(PlayerInput { jump: true, ..Default::default() }, 1.0 / 60.0, &mut camera);
+        assert!(player.velocity_y > 0.0);
+        assert!(!player.grounded);
+        assert_eq!(player.jumps_used, 1);
+    }
+
+    #[test]
+    fn rapier_support_loss_eventually_starts_falling() {
+        use engine_core::{world::Entity, EngineContext};
+        use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+
+        let ctx = EngineContext::new();
+        let platform = ctx.world.write().spawn(Entity::new("Platform"));
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(platform, Vec3::new(0.0, 1.0, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [1.0, 1.0, 1.0] },
+            ..Default::default()
+        });
+        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        let mut camera = Camera::default();
+        let dt = 1.0 / 60.0;
+        let mut previous = player.position;
+        player.update(PlayerInput::default(), dt, &mut camera);
+        let result = physics.move_character_capsule(previous, player.position - previous, 0.36, 1.75, 0.42, 46.0, dt, None);
+        player.apply_collision_result(result.position, result.grounded);
+        assert!(player.grounded);
+
+        // Walk off the ledge using the same controller/solver sequence as PIE.
+        player.movement_mode = MovementMode::Tank;
+        player.yaw = std::f32::consts::FRAC_PI_2;
+        for _ in 0..50 {
+            previous = player.position;
+            player.update(PlayerInput { forward: 1.0, ..Default::default() }, dt, &mut camera);
+            let result = physics.move_character_capsule(previous, player.position - previous, 0.36, 1.75, 0.42, 46.0, dt, None);
+            player.apply_collision_result(result.position, result.grounded);
+        }
+        assert!(player.position.x > 1.5);
+        assert!(!player.grounded);
+        assert!(player.position.y < 1.9);
+        assert_eq!(player.coyote_timer_s, 0.0);
     }
 }

@@ -947,13 +947,7 @@ impl ApplicationHandler for StandaloneGame {
                         );
                         let col = engine_gameplay::collision::CharacterCollider::default()
                             .resolve(self.player_ctrl.position, &obstacles);
-                        self.player_ctrl.position = col.position;
-                        if col.grounded {
-                            self.player_ctrl.grounded = true;
-                            if self.player_ctrl.velocity_y < 0.0 {
-                                self.player_ctrl.velocity_y = 0.0;
-                            }
-                        }
+                        self.player_ctrl.apply_collision_result(col.position, col.grounded);
                     }
                     // Apply Pre-Rendered Multi-Zone Fixed Camera OR Classic Fixed Camera
                     if self.prerendered_bg.enabled {

@@ -48,6 +48,16 @@ These are source locations, not certification that each feature works end to end
 
 ## Findings requiring follow-up
 
+- The editor and standalone runtime previously latched player support on contact
+  but did not clear it when a collision solver reported that support had been
+  lost. Both now feed resolved position and support into the shared controller,
+  which preserves upward takeoff, expires coyote time after leaving a ledge and
+  records landings on colliders above the sampled floor. The editor applies fall
+  damage after resolving contact. Tests exercise platform-edge walking with Rapier,
+  the fallback collider, coyote timing, takeoff and hard landings. The workspace
+  suite passed (236 tests). Interactive editor/game verification, collision
+  differences between PIE and standalone, ceiling impacts and animation quality
+  are still open; this is not a claim that the entire jump flow is complete.
 - The Play-in-Editor vehicle loop (`engine_editor/src/app/pie_loop.rs`) directly
   switches into a vehicle based on proximity and selects presets from names. It
   does not demonstrate seat reservation, door state or a safe entry path. The
