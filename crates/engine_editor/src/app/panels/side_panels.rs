@@ -917,127 +917,228 @@ impl EditorApp {
     }
 
     fn draw_details_contents(&mut self, ui: &mut egui::Ui) {
-                    let act = docking::draw_ue5_dock_tab_header(
-                        ui,
-                        DockPanelId::Details,
-                        None,
-                        self.dock_layout.zone(DockPanelId::Details),
-                    );
-                    self.apply_dock_tab_action(DockPanelId::Details, act);
+        let act = docking::draw_ue5_dock_tab_header(
+            ui,
+            DockPanelId::Details,
+            None,
+            self.dock_layout.zone(DockPanelId::Details),
+        );
+        self.apply_dock_tab_action(DockPanelId::Details, act);
 
-                    if let Some(sel_id) = self.selected_entity {
-                        let mut sync_sun_dir: Option<Vec3> = None;
-                        let mut sync_gi_intensity: Option<f32> = None;
-                        let undo_drag_id = egui::Id::new("details_undo_pushed_this_drag");
-                        if !ui.input(|i| i.pointer.any_down()) {
-                            ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, false));
-                        }
-                        let mut w = self.ctx.world.write();
-                        let level_name_snap = w.level_name.clone();
-                        let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
-                        let mut request_snap_floor = false;
-                        let pre_edit_ent = w.get(sel_id).cloned();
-                        if let Some(ent) = w.get_mut(sel_id) {
-                                ui.horizontal(|ui| {
-                                    ui.strong(&ent.name);
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.add(egui::Button::new("+ Prefab").fill(theme::UE5_ADD_GREEN)).clicked() {
-                                            let pf_name = format!("PF_{}", ent.name);
-                                            self.ctx.prefabs.write().insert(Prefab::from_entity(&pf_name, "Custom", ent));
-                                            self.ctx.logger.info("Prefab", format!("Saved reusable Prefab '{}'", pf_name));
-                                        }
-                                    });
-                                });
-                            let chain = self.ctx.classes.read().inheritance_chain(&ent.class_name);
-                            egui::Frame::none()
-                                .fill(Color32::from_rgb(38, 72, 118))
-                                .rounding(egui::Rounding::same(4.0))
-                                .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                                .show(ui, |ui| {
-                                    ui.colored_label(egui::Color32::WHITE, format!("▪ {} ({})", ent.name, ent.class_name));
-                                    ui.small(format!("Inherits: {}", chain.join(" -> ")));
-                                });
-                            let linked_bp = {
-                                let bps = self.blueprints.read();
-                                if bps.graphs.contains_key(&ent.class_name) {
-                                    Some(ent.class_name.clone())
-                                } else if ent.name == "Remy_Player" && bps.graphs.contains_key("BP_ThirdPersonCharacter") {
-                                    Some("BP_ThirdPersonCharacter".to_string())
-                                } else {
-                                    None
+        let Some(sel_id) = self.selected_entity else {
+            ui.add_space(18.0);
+            ui.vertical_centered(|ui| {
+                ui.colored_label(
+                    Color32::from_gray(160),
+                    egui::RichText::new("Nessun oggetto selezionato").strong().size(12.5),
+                );
+                ui.add_space(4.0);
+                ui.small("Clicca su un Actor nella Scena 3D o nell'Outliner per modificarne posizione, materiale, fisica e proprietà.");
+            });
+            return;
+        };
+
+        let mut sync_sun_dir: Option<Vec3> = None;
+        let mut sync_gi_intensity: Option<f32> = None;
+        let undo_drag_id = egui::Id::new("details_undo_pushed_this_drag");
+        if !ui.input(|i| i.pointer.any_down()) {
+            ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, false));
+        }
+
+        let cat_filter_id = egui::Id::new("ue5_details_category_tab");
+        // 0 = Tutto, 1 = Trasformazione, 2 = Aspetto, 3 = Fisica, 4 = Logica
+        let mut cat_tab: u8 = ui.ctx().data(|d| d.get_temp::<u8>(cat_filter_id).unwrap_or(0));
+        let mut toast_msg: Option<String> = None;
+        let mut open_bp_tab: Option<String> = None;
+        let mut open_niagara_tab: Option<Option<String>> = None;
+
+        let mut w = self.ctx.world.write();
+        let level_name_snap = w.level_name.clone();
+        let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
+        let mut request_snap_floor = false;
+        let pre_edit_ent = w.get(sel_id).cloned();
+
+        if let Some(ent) = w.get_mut(sel_id) {
+            // ─── 1. INTESTAZIONE CHIARA DELL'OGGETTO SELEZIONATO ───
+            let cls_accent = ue5_panels::blueprint_class_accent(&ent.class_name);
+            let human_type: String = match ent.class_name.as_str() {
+                "StaticMeshActor" => "Oggetto 3D Statico (Static Mesh)".to_string(),
+                "PointLightActor" => "Luce Puntiforme (Point Light)".to_string(),
+                "SpotLightActor" => "Faretto Direzionale (Spot Light)".to_string(),
+                "DirectionalLightActor" => "Luce Solare (Directional Light)".to_string(),
+                "RectLightActor" => "Pannello Luminoso (Rect Light)".to_string(),
+                "SkyLightActor" => "Luce Cielo / Ambiente (Sky Light)".to_string(),
+                "PlayerStart" => "Punto di Partenza Giocatore (Player Start)".to_string(),
+                "CameraActor" => "Telecamera di Scena (Camera)".to_string(),
+                "TriggerVolume" => "Zona Trigger (Attivatore Eventi)".to_string(),
+                "NiagaraActor" => "Effetto Particellare (Niagara VFX)".to_string(),
+                "BP_ZombieEnemy" => "Nemico AI (Zombie)".to_string(),
+                other => other.to_string(),
+            };
+
+            egui::Frame::none()
+                .fill(Color32::from_rgb(24, 30, 40))
+                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(54, 68, 92)))
+                .rounding(egui::Rounding::same(6.0))
+                .inner_margin(egui::Margin::same(8.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (ico_r, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+                        ue5_panels::paint_blueprint_class_icon(ui.painter(), ico_r, &ent.class_name, cls_accent);
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                let name_w = (ui.available_width() - 68.0).max(80.0);
+                                ui.add_sized(
+                                    [name_w, 20.0],
+                                    egui::TextEdit::singleline(&mut ent.name).hint_text("Nome oggetto..."),
+                                );
+                                if ui
+                                    .add(egui::Button::new(egui::RichText::new("+ Prefab").small().color(Color32::WHITE)).fill(theme::UE5_ADD_GREEN))
+                                    .on_hover_text("Salva questo oggetto come Prefab riutilizzabile")
+                                    .clicked()
+                                {
+                                    let pf_name = format!("PF_{}", ent.name);
+                                    self.ctx.prefabs.write().insert(Prefab::from_entity(&pf_name, "Custom", ent));
+                                    toast_msg = Some(format!("✓ Salvato Prefab '{}'", pf_name));
                                 }
-                            };
-                            if let Some(bp_name) = linked_bp {
-                                ui.add_space(4.0);
-                                let bp_btn = egui::Button::new(format!("🔧 Edit Blueprint ({})", bp_name))
-                                    .fill(Color32::from_rgb(32, 108, 205));
-                                if ui.add_sized([ui.available_width(), 24.0], bp_btn).clicked() {
-                                    self.active_blueprint_name = bp_name;
-                                    self.show_blueprint_window = true;
-                                }
-                            }
-                            if ent.class_name == "NiagaraActor" {
-                                ui.add_space(4.0);
-                                let ng_btn = egui::Button::new("✨ Open in Niagara VFX Editor")
-                                    .fill(Color32::from_rgb(176, 92, 34));
-                                if ui.add_sized([ui.available_width(), 24.0], ng_btn).clicked() {
-                                    if let Some(sys) = ent.components.get("niagara_system").and_then(|v| v.as_str()) {
-                                        self.active_niagara_system = sys.to_string();
-                                    }
-                                    let tab = crate::app::editor_tabs::EditorTab::NiagaraVfx;
-                                    if !self.open_tabs.contains(&tab) {
-                                        self.open_tabs.push(tab.clone());
-                                    }
-                                    self.active_tab = tab;
-                                }
-                            }
-                            ui.add_space(4.0);
-                            ui.add_sized(
-                                [ui.available_width(), 20.0],
-                                egui::TextEdit::singleline(&mut self.details_search).hint_text("Search Details"),
-                            );
-                            ui.horizontal_wrapped(|ui| {
-                                for pill in ["General", "Actor", "Physics", "Rendering"] {
-                                    let _ = ui.small_button(pill);
-                                }
-                                let _ = ui.add(egui::Button::new("All").fill(theme::UE5_ACCENT));
                             });
-                            ui.separator();
+                            ui.colored_label(Color32::from_rgb(155, 185, 225), egui::RichText::new(human_type).size(10.5));
+                        });
+                    });
+                });
 
-                            egui::ScrollArea::vertical().show(ui, |ui| {
-                                let mut pctx = super::prerendered_inspector::PreRenderedInspectorCtx {
-                                    plugin: &mut self.prerendered_bg,
-                                    camera: &mut self.camera,
-                                    renderer: &mut self.renderer,
-                                    status_toast: &mut self.status_toast,
-                                    active_blueprint_name: &mut self.active_blueprint_name,
-                                    open_tabs: &mut self.open_tabs,
-                                    active_tab: &mut self.active_tab,
-                                    level_name: &level_name_snap,
-                                };
-                                if let Some(new_e) = super::prerendered_inspector::draw_prerendered_details_section(
-                                    ui,
-                                    &ent.name,
-                                    &ent.class_name,
-                                    &mut pctx,
-                                ) {
-                                    deferred_spawn_ent = Some(new_e);
-                                }
+            // Pulsante rapido per aprire il Blueprint o Niagara collegato
+            let linked_bp = {
+                let bps = self.blueprints.read();
+                if bps.graphs.contains_key(&ent.class_name) {
+                    Some(ent.class_name.clone())
+                } else if bps.graphs.contains_key(&ent.name) {
+                    Some(ent.name.clone())
+                } else if ent.name == "Remy_Player" && bps.graphs.contains_key("BP_ThirdPersonCharacter") {
+                    Some("BP_ThirdPersonCharacter".to_string())
+                } else {
+                    None
+                }
+            };
+            if let Some(bp_name) = linked_bp {
+                ui.add_space(4.0);
+                let bp_btn = egui::Button::new(
+                    egui::RichText::new(format!("📘 Modifica Logica Blueprint ({})", bp_name))
+                        .color(Color32::WHITE)
+                        .strong(),
+                )
+                .fill(Color32::from_rgb(32, 108, 205));
+                if ui.add_sized([ui.available_width(), 24.0], bp_btn).clicked() {
+                    open_bp_tab = Some(bp_name);
+                }
+            }
+            if ent.class_name == "NiagaraActor" {
+                ui.add_space(4.0);
+                let ng_btn = egui::Button::new(
+                    egui::RichText::new("✨ Modifica Effetto in Niagara VFX")
+                        .color(Color32::WHITE)
+                        .strong(),
+                )
+                .fill(Color32::from_rgb(176, 92, 34));
+                if ui.add_sized([ui.available_width(), 24.0], ng_btn).clicked() {
+                    let sys = ent.components.get("niagara_system").and_then(|v| v.as_str()).map(|s| s.to_string());
+                    open_niagara_tab = Some(sys);
+                }
+            }
 
-                                egui::CollapsingHeader::new("Transform").default_open(true).show(ui, |ui| {
+            // ─── 2. BARRA DI RICERCA E FILTRI SEZIONE REALI ───
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                let sw = if self.details_search.is_empty() {
+                    ui.available_width()
+                } else {
+                    (ui.available_width() - 24.0).max(80.0)
+                };
+                ui.add_sized(
+                    [sw, 21.0],
+                    egui::TextEdit::singleline(&mut self.details_search)
+                        .hint_text("🔍 Cerca impostazione (es. posizione, materiale, fisica)..."),
+                );
+                if !self.details_search.is_empty() && ui.small_button("✕").clicked() {
+                    self.details_search.clear();
+                }
+            });
+            ui.add_space(3.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 3.0);
+                for (idx, lbl) in [
+                    (0_u8, "Tutto"),
+                    (1, "Spazio"),
+                    (2, "Aspetto"),
+                    (3, "Fisica"),
+                    (4, "Logica"),
+                ] {
+                    if ui.selectable_label(cat_tab == idx, egui::RichText::new(lbl).size(11.0)).clicked() {
+                        cat_tab = idx;
+                    }
+                }
+            });
+            ui.ctx().data_mut(|d| d.insert_temp(cat_filter_id, cat_tab));
+            ui.separator();
+
+            let q = self.details_search.trim().to_lowercase();
+            let matches_q = |keywords: &str| -> bool { q.is_empty() || keywords.to_lowercase().contains(&q) };
+
+            let scroll_h = ui.available_height().max(100.0);
+            egui::ScrollArea::vertical()
+                .id_salt("ue5_details_sections_scroll")
+                .max_height(scroll_h)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    // Sezione speciale Pre-Rendered Camera Zones (solo se pertinente)
+                    if cat_tab == 0 || cat_tab == 4 {
+                        let mut pctx = super::prerendered_inspector::PreRenderedInspectorCtx {
+                            plugin: &mut self.prerendered_bg,
+                            camera: &mut self.camera,
+                            renderer: &mut self.renderer,
+                            status_toast: &mut self.status_toast,
+                            active_blueprint_name: &mut self.active_blueprint_name,
+                            open_tabs: &mut self.open_tabs,
+                            active_tab: &mut self.active_tab,
+                            level_name: &level_name_snap,
+                        };
+                        if let Some(new_e) = super::prerendered_inspector::draw_prerendered_details_section(
+                            ui,
+                            &ent.name,
+                            &ent.class_name,
+                            &mut pctx,
+                        ) {
+                            deferred_spawn_ent = Some(new_e);
+                        }
+                    }
+
+                    // ═══ SEZIONE A: TRASFORMAZIONE (POSIZIONE, ROTAZIONE, SCALA) ═══
+                    if (cat_tab == 0 || cat_tab == 1)
+                        && matches_q("trasformazione transform posizione location rotazione rotation scala scale suolo pavimento mobilità")
+                    {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("📐 Posizione, Rotazione e Scala").strong().color(Color32::from_rgb(225, 232, 245)),
+                        )
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
                                     ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Location", &mut ent.transform.position, 0.1);
-                                        if ui.small_button("↺").on_hover_text("Reset Location to (0, 0, 0)").clicked() {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Posizione", &mut ent.transform.position, 0.1);
+                                        if ui.small_button("↺").on_hover_text("Riporta Posizione a (0, 0, 0)").clicked() {
                                             ent.transform.position = Vec3::ZERO;
                                         }
                                     });
-                                    // UE5 Rotation in Degrees (Pitch / Yaw / Roll) + Reset
+
                                     let (yaw, pitch, roll) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
                                     let mut rot_deg = Vec3::new(pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees());
                                     let prev_rot = rot_deg;
                                     ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Rotation°", &mut rot_deg, 1.0);
-                                        if ui.small_button("↺").on_hover_text("Reset Rotation to (0°, 0°, 0°)").clicked() {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Rotazione°", &mut rot_deg, 1.0);
+                                        if ui.small_button("↺").on_hover_text("Azzera Rotazione a (0°, 0°, 0°)").clicked() {
                                             rot_deg = Vec3::ZERO;
                                         }
                                     });
@@ -1049,10 +1150,11 @@ impl EditorApp {
                                             rot_deg.z.to_radians(),
                                         );
                                     }
+
                                     let prev_scale = ent.transform.scale;
                                     ui.horizontal(|ui| {
-                                        ue5_panels::draw_ue5_vec3_row(ui, "Scale", &mut ent.transform.scale, 0.05);
-                                        if ui.small_button("↺").on_hover_text("Reset Scale to (1, 1, 1)").clicked() {
+                                        ue5_panels::draw_ue5_vec3_row(ui, "Scala", &mut ent.transform.scale, 0.05);
+                                        if ui.small_button("↺").on_hover_text("Ripristina Scala originale (1, 1, 1)").clicked() {
                                             ent.transform.scale = Vec3::ONE;
                                         }
                                     });
@@ -1066,23 +1168,82 @@ impl EditorApp {
                                         };
                                         ent.transform.scale = Vec3::splat(changed.max(0.05));
                                     }
-                                    ui.horizontal(|ui| {
-                                        ui.checkbox(&mut self.uniform_scale_lock, "Lock Scale");
-                                        if ui.small_button("Snap to Floor (End)").clicked() {
+
+                                    ui.add_space(4.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.checkbox(&mut self.uniform_scale_lock, "Scala Uniforme")
+                                            .on_hover_text("Ridimensiona X, Y e Z contemporaneamente mantenendo le proporzioni");
+                                        if ui
+                                            .small_button("⬇ Appoggia al Suolo (Fine)")
+                                            .on_hover_text("Adagia la base dell'oggetto sul pavimento o sull'oggetto sottostante")
+                                            .clicked()
+                                        {
                                             request_snap_floor = true;
                                         }
                                     });
+
+                                    ui.add_space(3.0);
                                     ui.horizontal(|ui| {
-                                        ui.add_sized([68.0, 20.0], egui::Label::new("Mobility"));
-                                        for (idx, lbl) in ["Static", "Stationary", "Movable"].iter().enumerate() {
-                                            ui.selectable_value(&mut self.mobility_idx, idx, *lbl);
+                                        ui.small("Mobilità:");
+                                        for (idx, lbl, tip) in [
+                                            (0, "Statico", "Oggetto fisso che non si muove mai durante il gioco (massime prestazioni)"),
+                                            (1, "Fisso", "Posizione fissa ma può cambiare stato/colore"),
+                                            (2, "Mobile", "Può muoversi liberamente tramite fisica o Blueprint"),
+                                        ] {
+                                            ui.selectable_value(&mut self.mobility_idx, idx, lbl).on_hover_text(tip);
                                         }
                                     });
                                 });
+                        });
+                        ui.add_space(4.0);
+                    }
 
-                                egui::CollapsingHeader::new("Static Mesh & Material").default_open(true).show(ui, |ui| {
+                    // ═══ SEZIONE B: ASPETTO, MODELLO 3D & MATERIALE ═══
+                    if (cat_tab == 0 || cat_tab == 2)
+                        && (ent.mesh.is_some() || ent.light.is_none())
+                        && matches_q("aspetto visibile mesh modello 3d materiale superficie colore legno metallo attrito")
+                    {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("🎨 Aspetto, Modello 3D e Materiale").strong().color(Color32::from_rgb(225, 232, 245)),
+                        )
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
+                                    ui.checkbox(&mut ent.active, "Visibile nella Scena")
+                                        .on_hover_text("Mostra o nasconde l'oggetto nel livello");
+
+                                    ui.add_space(3.0);
+                                    let cur_mesh = ent.mesh.clone().unwrap_or_else(|| "(Nessuna Mesh)".into());
+                                    let mut mesh_opts: Vec<String> = vec![
+                                        "cube".into(),
+                                        "sphere".into(),
+                                        "plane".into(),
+                                    ];
+                                    for k in self.ctx.meshes.read().keys() {
+                                        if !mesh_opts.contains(k) {
+                                            mesh_opts.push(k.clone());
+                                        }
+                                    }
+                                    ui.horizontal(|ui| {
+                                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Modello 3D:").small()));
+                                        egui::ComboBox::from_id_salt("details_mesh_picker")
+                                            .width((ui.available_width() - 6.0).max(110.0))
+                                            .selected_text(&cur_mesh)
+                                            .show_ui(ui, |ui| {
+                                                for m in &mesh_opts {
+                                                    if ui.selectable_label(cur_mesh == *m, m).clicked() {
+                                                        ent.mesh = Some(m.clone());
+                                                    }
+                                                }
+                                            });
+                                    });
+
                                     let current_mat = ent.material.clone().unwrap_or_else(|| "default".into());
-                                    let mat_names: Vec<String> = self
+                                    let mut mat_names: Vec<String> = self
                                         .ctx
                                         .materials
                                         .read()
@@ -1090,40 +1251,279 @@ impl EditorApp {
                                         .into_iter()
                                         .map(|m| m.name.clone())
                                         .collect();
-                                    egui::ComboBox::from_label("Surface Material")
-                                        .selected_text(&current_mat)
-                                        .show_ui(ui, |ui| {
-                                            for mn in &mat_names {
-                                                if ui.selectable_label(current_mat == *mn, mn).clicked() {
-                                                    ent.material = Some(mn.clone());
+                                    mat_names.sort();
+                                    ui.horizontal(|ui| {
+                                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Materiale:").small()));
+                                        egui::ComboBox::from_id_salt("details_surface_mat_picker")
+                                            .width((ui.available_width() - 6.0).max(110.0))
+                                            .selected_text(&current_mat)
+                                            .show_ui(ui, |ui| {
+                                                for mn in &mat_names {
+                                                    if ui.selectable_label(current_mat == *mn, mn).clicked() {
+                                                        ent.material = Some(mn.clone());
+                                                    }
                                                 }
-                                            }
-                                        });
+                                            });
+                                    });
+
                                     if let Some(mat) = self.ctx.materials.read().get(&current_mat) {
-                                        ui.small(format!(
-                                            "{:?} | {:.0} kg/m³ | Friction {:.2} | Flamm {:.2}",
-                                            mat.physical.surface_type,
-                                            mat.physical.density_kg_m3,
-                                            mat.effective_friction(),
-                                            mat.physical.flammability
-                                        ));
+                                        ui.add_space(4.0);
+                                        let surf_raw = format!("{:?}", mat.physical.surface_type);
+                                        let surf_it: &str = match surf_raw.as_str() {
+                                            "Wood" => "Legno",
+                                            "Metal" => "Metallo",
+                                            "Rock" | "Stone" => "Pietra / Roccia",
+                                            "Glass" => "Vetro",
+                                            "Dirt" => "Terra",
+                                            "Water" | "Fluid" => "Acqua / Fluido",
+                                            "Flesh" => "Organico",
+                                            other => other,
+                                        };
+                                        egui::Grid::new("details_mat_info_grid")
+                                            .num_columns(2)
+                                            .spacing([12.0, 2.0])
+                                            .show(ui, |ui| {
+                                                ui.colored_label(Color32::from_gray(145), "Superficie fisica:");
+                                                ui.small(egui::RichText::new(surf_it).color(Color32::WHITE));
+                                                ui.end_row();
+                                                ui.colored_label(Color32::from_gray(145), "Densità / Peso:");
+                                                ui.small(format!("{:.0} kg/m³", mat.physical.density_kg_m3));
+                                                ui.end_row();
+                                                ui.colored_label(Color32::from_gray(145), "Attrito superficie:");
+                                                ui.small(format!("{:.0}%", mat.effective_friction() * 100.0));
+                                                ui.end_row();
+                                            });
                                     }
                                 });
+                        });
+                        ui.add_space(4.0);
+                    }
 
-                                egui::CollapsingHeader::new("Actor Components").default_open(true).show(ui, |ui| {
+                    // ═══ SEZIONE C: ILLUMINAZIONE (SOLO PER LE LUCI!) ═══
+                    if (cat_tab == 0 || cat_tab == 2)
+                        && ent.light.is_some()
+                        && matches_q("luce light colore intensità raggio ombre shadows cono")
+                    {
+                        if let Some(ref mut lc) = ent.light {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new(format!("💡 Impostazioni Luce ({})", lc.kind.label()))
+                                    .strong()
+                                    .color(Color32::from_rgb(248, 214, 112)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgb(20, 23, 29))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::same(7.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.small("Tipo di Luce:");
+                                            egui::ComboBox::from_id_salt("details_light_kind")
+                                                .selected_text(lc.kind.label())
+                                                .show_ui(ui, |ui| {
+                                                    for k in LightKind::ALL {
+                                                        if ui.selectable_value(&mut lc.kind, k, k.label()).changed() {
+                                                            ent.class_name = k.class_name().into();
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.small("Colore Luce:");
+                                            ui.color_edit_button_rgb(&mut lc.color);
+                                        });
+                                        ui.add(egui::Slider::new(&mut lc.intensity, 0.0..=15.0).text("Intensità"));
+                                        if matches!(lc.kind, LightKind::Point | LightKind::Spot | LightKind::Rect) {
+                                            ui.add(egui::Slider::new(&mut lc.radius, 1.0..=40.0).text("Raggio Illuminazione (m)"));
+                                        }
+                                        if lc.kind == LightKind::Spot {
+                                            ui.add(egui::Slider::new(&mut lc.inner_cone_deg, 1.0..=80.0).text("Cono Interno (°)"));
+                                            ui.add(egui::Slider::new(&mut lc.outer_cone_deg, 2.0..=88.0).text("Cono Esterno (°)"));
+                                        }
+                                        if lc.kind == LightKind::Rect {
+                                            ui.add(egui::Slider::new(&mut lc.rect_width, 0.2..=12.0).text("Larghezza Pannello (m)"));
+                                            ui.add(egui::Slider::new(&mut lc.rect_height, 0.2..=12.0).text("Altezza Pannello (m)"));
+                                        }
+                                        ui.checkbox(&mut lc.cast_shadows, "Proietta Ombre Dinamiche");
+                                        if matches!(lc.kind, LightKind::Directional | LightKind::Spot | LightKind::Rect) {
+                                            let (mut yaw, mut pitch, _) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
+                                            let mut y_deg = yaw.to_degrees();
+                                            let mut p_deg = pitch.to_degrees();
+                                            let c1 = ui.add(egui::Slider::new(&mut y_deg, -180.0..=180.0).text("Direzione Orizzontale (°)")).changed();
+                                            let c2 = ui.add(egui::Slider::new(&mut p_deg, -89.0..=89.0).text("Inclinazione Verticale (°)")).changed();
+                                            if c1 || c2 {
+                                                yaw = y_deg.to_radians();
+                                                pitch = p_deg.to_radians();
+                                                ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
+                                            }
+                                        }
+                                    });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
+
+                    // ═══ SEZIONE D: FISICA & COLLISIONI ═══
+                    if (cat_tab == 0 || cat_tab == 3)
+                        && matches_q("fisica physics collisione collider gravità rigidbody dinamico statico trigger")
+                    {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("⚙ Fisica e Collisioni").strong().color(Color32::from_rgb(225, 232, 245)),
+                        )
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
+                                    if self.physics.has_body(sel_id) {
+                                        let spd = self.physics.velocity(sel_id).map(|v| v.length()).unwrap_or(0.0);
+                                        ui.colored_label(
+                                            Color32::from_rgb(108, 230, 148),
+                                            format!("● Collisione / Fisica Attiva  (Velocità: {:.2} m/s)", spd),
+                                        );
+                                        ui.add_space(4.0);
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui.small_button("⏹ Ferma").on_hover_text("Azzera immediatamente la velocità dell'oggetto").clicked() {
+                                                self.physics.set_velocity(sel_id, Vec3::ZERO);
+                                            }
+                                            if ui
+                                                .small_button("🛡 Collisione Continua (CCD)")
+                                                .on_hover_text("Evita che oggetti molto veloci attraversino muri sottili")
+                                                .clicked()
+                                            {
+                                                self.physics.set_ccd_enabled(sel_id, true);
+                                            }
+                                            if ui
+                                                .button(egui::RichText::new("✕ Rimuovi Fisica").small().color(Color32::from_rgb(235, 110, 110)))
+                                                .clicked()
+                                            {
+                                                self.physics.remove_body(sel_id);
+                                            }
+                                        });
+                                        egui::CollapsingHeader::new(egui::RichText::new("Test Rapidi Fisica").small())
+                                            .default_open(false)
+                                            .show(ui, |ui| {
+                                                ui.horizontal(|ui| {
+                                                    if ui.small_button("⬆ Spinta in Alto").clicked() {
+                                                        self.physics.apply_impulse(sel_id, Vec3::new(0.0, 95.0, 0.0));
+                                                    }
+                                                    if ui.small_button("⟳ Dai Rotazione").clicked() {
+                                                        self.physics.apply_torque_impulse(sel_id, Vec3::new(0.0, 28.0, 12.0));
+                                                    }
+                                                });
+                                            });
+                                    } else {
+                                        ui.colored_label(Color32::from_gray(155), "Nessuna fisica attiva su questo oggetto.");
+                                        ui.small("Scegli come deve comportarsi nel mondo di gioco:");
+                                        ui.add_space(4.0);
+                                        let pos = ent.transform.position;
+                                        let rot = ent.transform.rotation;
+                                        let scl = ent.transform.scale;
+                                        let mat_name = ent.material.clone().unwrap_or_else(|| "default".into());
+                                        let mesh_name = ent.mesh.clone();
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui
+                                                .small_button("+ Oggetto Fisico (Cade)")
+                                                .on_hover_text("Cade con la gravità e può essere spinto o colpito (es. casse, barili)")
+                                                .clicked()
+                                            {
+                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.2)).to_array() };
+                                                let desc = self.ctx.materials.read().get(&mat_name)
+                                                    .map(|m| RigidBodyDesc::from_material(m, BodyKind::Dynamic, shape.clone()))
+                                                    .unwrap_or(RigidBodyDesc { kind: BodyKind::Dynamic, shape, ..Default::default() });
+                                                self.physics.add_body(sel_id, pos, rot, &desc);
+                                            }
+                                            if ui
+                                                .small_button("+ Ostacolo Fisso (Muro/Suolo)")
+                                                .on_hover_text("Blocca il giocatore e gli oggetti senza muoversi (es. pavimenti, pareti)")
+                                                .clicked()
+                                            {
+                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.2)).to_array() };
+                                                let desc = self.ctx.materials.read().get(&mat_name)
+                                                    .map(|m| RigidBodyDesc::from_material(m, BodyKind::Static, shape.clone()))
+                                                    .unwrap_or(RigidBodyDesc { kind: BodyKind::Static, shape, ..Default::default() });
+                                                self.physics.add_body(sel_id, pos, rot, &desc);
+                                            }
+                                            if ui
+                                                .small_button("+ Collisione Mesh Precisa")
+                                                .on_hover_text("Usa la forma esatta dei triangoli 3D (ideale per scale, rampe o terreni)")
+                                                .clicked()
+                                            {
+                                                if let Some(mn) = &mesh_name {
+                                                    if let Some(mdata) = self.ctx.meshes.read().get(mn) {
+                                                        let response = self.ctx.materials.read().get(&mat_name)
+                                                            .map(|m| (m.effective_friction(), m.physical.restitution))
+                                                            .unwrap_or((0.7, 0.15));
+                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, mdata, response.0, response.1);
+                                                    }
+                                                }
+                                            }
+                                            if ui
+                                                .small_button("+ Zona Trigger")
+                                                .on_hover_text("Non blocca il passaggio ma rileva quando il giocatore entra nell'area")
+                                                .clicked()
+                                            {
+                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.3)).to_array() };
+                                                self.physics.add_body(sel_id, pos, rot, &RigidBodyDesc { kind: BodyKind::Static, is_sensor: true, shape, ..Default::default() });
+                                            }
+                                        });
+                                    }
+                                });
+                        });
+                        ui.add_space(4.0);
+                    }
+
+                    // ═══ SEZIONE E: COMPONENTI & IMPOSTAZIONI GAMEPLAY ═══
+                    if (cat_tab == 0 || cat_tab == 4)
+                        && matches_q("componenti logica gameplay proprietà tick nascosto massa vita")
+                    {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("🧩 Componenti e Comportamento").strong().color(Color32::from_rgb(225, 232, 245)),
+                        )
+                        .default_open(cat_tab == 4)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
+                                    ui.small(egui::RichText::new("Componenti collegati:").color(Color32::from_gray(165)));
                                     let comp_keys: Vec<String> = ent
                                         .components
                                         .keys()
                                         .filter(|k| !k.starts_with('_'))
                                         .cloned()
                                         .collect();
-                                    for ck in &comp_keys {
-                                        ui.small(format!("  + {}", ck));
-                                    }
+                                    let mut remove_comp: Option<String> = None;
                                     if comp_keys.is_empty() {
-                                        ui.small("  (SceneComponent)");
+                                        ui.small("  • Trasformazione Scena (Base)");
+                                    } else {
+                                        for ck in &comp_keys {
+                                            let friendly_comp = match ck.as_str() {
+                                                "SceneComponent" => "Trasformazione Scena (SceneComponent)",
+                                                "StaticMeshComponent" => "Modello 3D (StaticMeshComponent)",
+                                                other => other,
+                                            };
+                                            ui.horizontal(|ui| {
+                                                ui.small(format!("  • {}", friendly_comp));
+                                                if ck != "SceneComponent" {
+                                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                        if ui.small_button("✕").on_hover_text("Rimuovi componente").clicked() {
+                                                            remove_comp = Some(ck.clone());
+                                                        }
+                                                    });
+                                                }
+                                            });
+                                        }
                                     }
-                                    let avail_comps: Vec<String> = self
+                                    if let Some(rc) = remove_comp {
+                                        ent.components.remove(&rc);
+                                    }
+
+                                    let mut avail_comps: Vec<String> = self
                                         .ctx
                                         .classes
                                         .read()
@@ -1132,7 +1532,9 @@ impl EditorApp {
                                         .filter(|c| c.is_component)
                                         .map(|c| c.name.clone())
                                         .collect();
-                                    ui.menu_button("+ Add Component", |ui| {
+                                    avail_comps.sort();
+                                    ui.add_space(3.0);
+                                    ui.menu_button("+ Aggiungi Componente", |ui| {
                                         for cname in &avail_comps {
                                             if ui.button(cname).clicked() {
                                                 ent.components.entry(cname.clone()).or_insert_with(|| json!({ "active": true }));
@@ -1140,16 +1542,40 @@ impl EditorApp {
                                             }
                                         }
                                     });
-                                });
 
-                                if let Some(serde_json::Value::Object(prop_map)) = ent.components.get_mut("_Properties") {
-                                    if !prop_map.is_empty() {
-                                        egui::CollapsingHeader::new("Class Properties (Inherited)").default_open(true).show(ui, |ui| {
-                                            let keys: Vec<String> = prop_map.keys().cloned().collect();
+                                    // Proprietà di gameplay tradotte in italiano chiaro!
+                                    if let Some(serde_json::Value::Object(prop_map)) = ent.components.get_mut("_Properties") {
+                                        if !prop_map.is_empty() {
+                                            ui.add_space(6.0);
+                                            ui.separator();
+                                            ui.small(egui::RichText::new("Opzioni Oggetto:").color(Color32::from_gray(165)));
+                                            let mut keys: Vec<String> = prop_map.keys().cloned().collect();
+                                            keys.sort();
                                             for k in keys {
+                                                let friendly_label = match k.as_str() {
+                                                    "bCanEverTick" => "Aggiorna ogni Frame (Tick)",
+                                                    "bHiddenInGame" => "Nascondi durante il Gioco",
+                                                    "bReplicates" => "Sincronizza in Rete",
+                                                    "bSimulatePhysics" => "Simula Fisica all'Avvio",
+                                                    "bAutoSpawnPlayer" => "Spawn Automatico Giocatore",
+                                                    "PlayerStartTag" => "Tag Punto di Spawn",
+                                                    "InitialLifeSpan" => "Durata Vita (sec, 0=Infinita)",
+                                                    "MassKg" => "Massa (kg)",
+                                                    "Mobility" => continue, // Già gestito in Trasformazione!
+                                                    other => other,
+                                                };
+                                                if !q.is_empty()
+                                                    && !friendly_label.to_lowercase().contains(&q)
+                                                    && !k.to_lowercase().contains(&q)
+                                                {
+                                                    continue;
+                                                }
                                                 if let Some(val) = prop_map.get_mut(&k) {
                                                     ui.horizontal(|ui| {
-                                                        ui.add_sized([125.0, 18.0], egui::Label::new(egui::RichText::new(&k).small()));
+                                                        ui.add_sized(
+                                                            [152.0, 18.0],
+                                                            egui::Label::new(egui::RichText::new(friendly_label).small()),
+                                                        );
                                                         match val {
                                                             serde_json::Value::Bool(b) => {
                                                                 ui.checkbox(b, "");
@@ -1163,7 +1589,7 @@ impl EditorApp {
                                                                 }
                                                             }
                                                             serde_json::Value::String(s) => {
-                                                                ui.add_sized([110.0, 18.0], egui::TextEdit::singleline(s));
+                                                                ui.add_sized([105.0, 18.0], egui::TextEdit::singleline(s));
                                                             }
                                                             _ => {
                                                                 ui.small(val.to_string());
@@ -1172,267 +1598,225 @@ impl EditorApp {
                                                     });
                                                 }
                                             }
-                                        });
-                                    }
-                                }
-
-                                // Per-Instance Unique Enemy Settings (Health, Damage, AI Config — independent per actor!)
-                                if let Some(z_rig) = self.zombie_enemies.iter_mut().find(|z| z.entity_id == sel_id) {
-                                    egui::CollapsingHeader::new("Enemy Instance (Unique Settings)")
-                                        .default_open(true)
-                                        .show(ui, |ui| {
-                                            let hp_frac = (z_rig.hp / z_rig.max_hp.max(1.0)).clamp(0.0, 1.0);
-                                            ui.add(
-                                                egui::ProgressBar::new(hp_frac)
-                                                    .text(format!("HP: {:.0} / {:.0} ({})", z_rig.hp, z_rig.max_hp, if z_rig.alive { "Alive" } else { "Dead" })),
-                                            );
-                                            let mut changed = false;
-                                            ui.horizontal_wrapped(|ui| {
-                                                ui.small("Preset:");
-                                                if ui.small_button("Zombie").clicked() {
-                                                    z_rig.max_hp = 100.0;
-                                                    z_rig.hp = 100.0;
-                                                    z_rig.attack_damage = 15.0;
-                                                    z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
-                                                    changed = true;
-                                                }
-                                                if ui.small_button("Runner").clicked() {
-                                                    z_rig.max_hp = 65.0;
-                                                    z_rig.hp = 65.0;
-                                                    z_rig.attack_damage = 12.0;
-                                                    z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
-                                                    z_rig.ai.config.chase_speed = 3.8;
-                                                    z_rig.ai.config.sight_radius = 18.0;
-                                                    changed = true;
-                                                }
-                                                if ui.small_button("Brute").clicked() {
-                                                    z_rig.max_hp = 260.0;
-                                                    z_rig.hp = 260.0;
-                                                    z_rig.attack_damage = 32.0;
-                                                    z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
-                                                    z_rig.ai.config.chase_speed = 1.1;
-                                                    z_rig.ai.config.attack_cooldown = 1.9;
-                                                    changed = true;
-                                                }
-                                            });
-                                            if ui.add(egui::Slider::new(&mut z_rig.max_hp, 20.0..=500.0).text("Max Health")).changed() {
-                                                if !self.pie_active {
-                                                    z_rig.hp = z_rig.max_hp;
-                                                } else {
-                                                    z_rig.hp = z_rig.hp.min(z_rig.max_hp);
-                                                }
-                                                changed = true;
-                                            }
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.attack_damage, 1.0..=80.0).text("Attack Damage")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.chase_speed, 0.5..=8.0).text("Chase Speed")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.walk_speed, 0.2..=4.0).text("Walk Speed")).changed();
-                                            if ui.add(egui::Slider::new(&mut z_rig.ai.config.sight_radius, 3.0..=35.0).text("Sight Radius")).changed() {
-                                                z_rig.ai.config.lose_sight_radius = z_rig.ai.config.sight_radius + 3.5;
-                                                changed = true;
-                                            }
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.sight_fov_deg, 40.0..=360.0).text("Sight FOV°")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.hearing_radius, 3.0..=35.0).text("Hearing Radius")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.preferred_attack_range, 0.8..=12.0).text("Attack Range")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.attack_cooldown, 0.3..=4.0).text("Attack Cooldown")).changed();
-                                            changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.retreat_hp_ratio, 0.0..=0.8).text("Retreat HP %")).changed();
-                                            if changed {
-                                                z_rig.sync_props_to_entity(ent);
-                                            }
-                                        });
-                                }
-
-                                egui::CollapsingHeader::new("Physics (Rapier3D)").default_open(true).show(ui, |ui| {
-                                    if self.physics.has_body(sel_id) {
-                                        let spd = self.physics.velocity(sel_id).map(|v| v.length()).unwrap_or(0.0);
-                                        ui.small(format!("Active RigidBody | Speed: {:.2} m/s", spd));
-                                        ui.horizontal_wrapped(|ui| {
-                                            if ui.small_button("Launch +Y").clicked() {
-                                                self.physics.apply_impulse(sel_id, Vec3::new(0.0, 95.0, 0.0));
-                                            }
-                                            if ui.small_button("Spin").clicked() {
-                                                self.physics.apply_torque_impulse(sel_id, Vec3::new(0.0, 28.0, 12.0));
-                                            }
-                                            if ui.small_button("Stop").clicked() {
-                                                self.physics.set_velocity(sel_id, Vec3::ZERO);
-                                            }
-                                            if ui.small_button("CCD On").clicked() {
-                                                self.physics.set_ccd_enabled(sel_id, true);
-                                            }
-                                            if ui.small_button("Remove").clicked() {
-                                                self.physics.remove_body(sel_id);
-                                            }
-                                        });
-                                    } else {
-                                        ui.small("No RigidBody attached.");
-                                        let pos = ent.transform.position;
-                                        let rot = ent.transform.rotation;
-                                        let scl = ent.transform.scale;
-                                        let mat_name = ent.material.clone().unwrap_or_else(|| "default".into());
-                                        let mesh_name = ent.mesh.clone();
-                                        ui.horizontal_wrapped(|ui| {
-                                            if ui.small_button("+ Dynamic Body").clicked() {
-                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.2)).to_array() };
-                                                let desc = self.ctx.materials.read().get(&mat_name)
-                                                    .map(|m| RigidBodyDesc::from_material(m, BodyKind::Dynamic, shape.clone()))
-                                                    .unwrap_or(RigidBodyDesc { kind: BodyKind::Dynamic, shape, ..Default::default() });
-                                                self.physics.add_body(sel_id, pos, rot, &desc);
-                                            }
-                                            if ui.small_button("+ Static Collider").clicked() {
-                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.2)).to_array() };
-                                                let desc = self.ctx.materials.read().get(&mat_name)
-                                                    .map(|m| RigidBodyDesc::from_material(m, BodyKind::Static, shape.clone()))
-                                                    .unwrap_or(RigidBodyDesc { kind: BodyKind::Static, shape, ..Default::default() });
-                                                self.physics.add_body(sel_id, pos, rot, &desc);
-                                            }
-                                            if ui.small_button("+ TriMesh").clicked() {
-                                                if let Some(mn) = &mesh_name {
-                                                    if let Some(mdata) = self.ctx.meshes.read().get(mn) {
-                                                        let response = self.ctx.materials.read().get(&mat_name)
-                                                            .map(|m| (m.effective_friction(), m.physical.restitution))
-                                                            .unwrap_or((0.7, 0.15));
-                                                        self.physics.add_trimesh_collider(sel_id, pos, rot, scl, mdata, response.0, response.1);
-                                                    }
-                                                }
-                                            }
-                                            if ui.small_button("+ Sensor").clicked() {
-                                                let shape = ColliderShapeDesc::Box { half_extents: (scl * 0.5).max(Vec3::splat(0.3)).to_array() };
-                                                self.physics.add_body(sel_id, pos, rot, &RigidBodyDesc { kind: BodyKind::Static, is_sensor: true, shape, ..Default::default() });
-                                            }
-                                        });
+                                        }
                                     }
                                 });
+                        });
+                        ui.add_space(4.0);
+                    }
 
-                                // UE5 Light Component Inspector (Directional, Point, Spot, Rect, SkyLight!)
-                                if let Some(ref mut lc) = ent.light {
-                                    egui::CollapsingHeader::new(format!("{} Light ({})", lc.kind.icon(), lc.kind.label()))
-                                        .default_open(true)
-                                        .show(ui, |ui| {
-                                            egui::ComboBox::from_id_salt("details_light_kind")
-                                                .selected_text(lc.kind.label())
-                                                .show_ui(ui, |ui| {
-                                                    for k in LightKind::ALL {
-                                                        if ui.selectable_value(&mut lc.kind, k, k.label()).changed() {
-                                                            ent.class_name = k.class_name().into();
-                                                        }
-                                                    }
-                                                });
-                                            ui.horizontal(|ui| {
-                                                ui.small("Light Color:");
-                                                ui.color_edit_button_rgb(&mut lc.color);
-                                            });
-                                            ui.add(egui::Slider::new(&mut lc.intensity, 0.0..=15.0).text("Intensity"));
-                                            if matches!(lc.kind, LightKind::Point | LightKind::Spot | LightKind::Rect) {
-                                                ui.add(egui::Slider::new(&mut lc.radius, 1.0..=40.0).text("Attenuation Radius"));
+                    // ═══ SEZIONE F: IMPOSTAZIONI NEMICO AI (SOLO PER ZOMBIE / NEMICI) ═══
+                    if (cat_tab == 0 || cat_tab == 4)
+                        && matches_q("nemico zombie ai salute hp danno velocità vista udito")
+                    {
+                        if let Some(z_rig) = self.zombie_enemies.iter_mut().find(|z| z.entity_id == sel_id) {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new("🧟 Intelligenza Artificiale e Statistiche Nemico")
+                                    .strong()
+                                    .color(Color32::from_rgb(245, 130, 130)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgb(20, 23, 29))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::same(7.0))
+                                    .show(ui, |ui| {
+                                        let hp_frac = (z_rig.hp / z_rig.max_hp.max(1.0)).clamp(0.0, 1.0);
+                                        ui.add(
+                                            egui::ProgressBar::new(hp_frac).text(format!(
+                                                "Salute: {:.0} / {:.0} ({})",
+                                                z_rig.hp,
+                                                z_rig.max_hp,
+                                                if z_rig.alive { "Vivo" } else { "Eliminato" }
+                                            )),
+                                        );
+                                        let mut changed = false;
+                                        ui.add_space(3.0);
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.small("Profilo Rapido:");
+                                            if ui.small_button("Zombie Classico").clicked() {
+                                                z_rig.max_hp = 100.0;
+                                                z_rig.hp = 100.0;
+                                                z_rig.attack_damage = 15.0;
+                                                z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
+                                                changed = true;
                                             }
-                                            if lc.kind == LightKind::Spot {
-                                                ui.add(egui::Slider::new(&mut lc.inner_cone_deg, 1.0..=80.0).text("Inner Cone°"));
-                                                ui.add(egui::Slider::new(&mut lc.outer_cone_deg, 2.0..=88.0).text("Outer Cone°"));
+                                            if ui.small_button("Corridore Veloce").clicked() {
+                                                z_rig.max_hp = 65.0;
+                                                z_rig.hp = 65.0;
+                                                z_rig.attack_damage = 12.0;
+                                                z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
+                                                z_rig.ai.config.chase_speed = 3.8;
+                                                z_rig.ai.config.sight_radius = 18.0;
+                                                changed = true;
                                             }
-                                            if lc.kind == LightKind::Rect {
-                                                ui.add(egui::Slider::new(&mut lc.rect_width, 0.2..=12.0).text("Source Width"));
-                                                ui.add(egui::Slider::new(&mut lc.rect_height, 0.2..=12.0).text("Source Height"));
-                                            }
-                                            ui.checkbox(&mut lc.cast_shadows, "Cast Shadows");
-                                            if matches!(lc.kind, LightKind::Directional | LightKind::Spot | LightKind::Rect) {
-                                                let (mut yaw, mut pitch, _) = ent.transform.rotation.to_euler(glam::EulerRot::YXZ);
-                                                let mut y_deg = yaw.to_degrees();
-                                                let mut p_deg = pitch.to_degrees();
-                                                let c1 = ui.add(egui::Slider::new(&mut y_deg, -180.0..=180.0).text("Aim Yaw°")).changed();
-                                                let c2 = ui.add(egui::Slider::new(&mut p_deg, -89.0..=89.0).text("Aim Pitch°")).changed();
-                                                if c1 || c2 {
-                                                    yaw = y_deg.to_radians();
-                                                    pitch = p_deg.to_radians();
-                                                    ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
-                                                }
+                                            if ui.small_button("Bruto Corazzato").clicked() {
+                                                z_rig.max_hp = 260.0;
+                                                z_rig.hp = 260.0;
+                                                z_rig.attack_damage = 32.0;
+                                                z_rig.ai.config = engine_gameplay::enemy_ai::EnemyAIConfig::melee_zombie();
+                                                z_rig.ai.config.chase_speed = 1.1;
+                                                z_rig.ai.config.attack_cooldown = 1.9;
+                                                changed = true;
                                             }
                                         });
-                                }
+                                        if ui.add(egui::Slider::new(&mut z_rig.max_hp, 20.0..=500.0).text("Salute Massima")).changed() {
+                                            if !self.pie_active {
+                                                z_rig.hp = z_rig.max_hp;
+                                            } else {
+                                                z_rig.hp = z_rig.hp.min(z_rig.max_hp);
+                                            }
+                                            changed = true;
+                                        }
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.attack_damage, 1.0..=80.0).text("Danno Attacco")).changed();
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.chase_speed, 0.5..=8.0).text("Velocità Inseguimento")).changed();
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.walk_speed, 0.2..=4.0).text("Velocità Pattuglia")).changed();
+                                        if ui.add(egui::Slider::new(&mut z_rig.ai.config.sight_radius, 3.0..=35.0).text("Distanza Visiva (m)")).changed() {
+                                            z_rig.ai.config.lose_sight_radius = z_rig.ai.config.sight_radius + 3.5;
+                                            changed = true;
+                                        }
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.sight_fov_deg, 40.0..=360.0).text("Angolo Visivo (°)")).changed();
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.hearing_radius, 3.0..=35.0).text("Raggio Udito (m)")).changed();
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.preferred_attack_range, 0.8..=12.0).text("Distanza Attacco (m)")).changed();
+                                        changed |= ui.add(egui::Slider::new(&mut z_rig.ai.config.attack_cooldown, 0.3..=4.0).text("Pausa tra Attacchi (s)")).changed();
+                                        if changed {
+                                            z_rig.sync_props_to_entity(ent);
+                                        }
+                                    });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
 
-                                egui::CollapsingHeader::new("Lumen / GI & Post-FX").default_open(true).show(ui, |ui| {
+                    // ═══ SEZIONE G: AMBIENTE GLOBALE & POST-FX (chiusa di default, aperta sulle luci cielo/sole) ═══
+                    let is_sky_or_sun = ent
+                        .light
+                        .as_ref()
+                        .is_some_and(|l| matches!(l.kind, LightKind::Directional | LightKind::SkyLight));
+                    if (cat_tab == 0 || cat_tab == 2)
+                        && matches_q("ambiente globale lumen gi sole bloom saturazione post-fx retrò ps1")
+                    {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("☀ Ambiente Globale e Effetti Visivi (Scena)").color(Color32::from_rgb(195, 205, 220)),
+                        )
+                        .default_open(is_sky_or_sun)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
                                     if let Some(r) = self.renderer.as_mut() {
-                                        if ui.add(egui::Slider::new(&mut self.sun_angle, 0.0..=std::f32::consts::TAU).text("Sun Yaw")).changed() {
+                                        if ui.add(egui::Slider::new(&mut self.sun_angle, 0.0..=std::f32::consts::TAU).text("Rotazione Sole")).changed() {
                                             let new_dir =
                                                 Vec3::new(self.sun_angle.cos() * 0.65, 0.75, self.sun_angle.sin() * 0.65).normalize();
                                             r.settings.sun_direction = new_dir;
                                             sync_sun_dir = Some(new_dir);
                                         }
-                                        if ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.0).text("GI Bounce")).changed() {
+                                        if ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.0).text("Luce Indiretta (GI)")).changed() {
                                             sync_gi_intensity = Some(r.settings.gi_intensity);
                                         }
-                                        ui.add(egui::Slider::new(&mut r.settings.bloom_intensity, 0.0..=1.2).text("Bloom"));
-                                        ui.add(egui::Slider::new(&mut r.settings.saturation, 0.0..=2.0).text("Saturation"));
-                                        ui.add(egui::Slider::new(&mut r.settings.crt_scanlines, 0.0..=0.8).text("CRT Scanlines"));
-                                        ui.add(egui::Slider::new(&mut r.settings.ps1_vertex_snap, 0.0..=240.0).text("PS1 Snap"));
-                                        ui.add(egui::Slider::new(&mut r.settings.ps1_color_levels, 0.0..=64.0).text("PS1 Dither"));
+                                        ui.add(egui::Slider::new(&mut r.settings.bloom_intensity, 0.0..=1.2).text("Bagliore Luci (Bloom)"));
+                                        ui.add(egui::Slider::new(&mut r.settings.saturation, 0.0..=2.0).text("Saturazione Colori"));
+                                        egui::CollapsingHeader::new(egui::RichText::new("Effetti Retrò (CRT / PS1)").small())
+                                            .default_open(false)
+                                            .show(ui, |ui| {
+                                                ui.add(egui::Slider::new(&mut r.settings.crt_scanlines, 0.0..=0.8).text("Linee TV CRT"));
+                                                ui.add(egui::Slider::new(&mut r.settings.ps1_vertex_snap, 0.0..=240.0).text(" Effetto Vertici PS1"));
+                                                ui.add(egui::Slider::new(&mut r.settings.ps1_color_levels, 0.0..=64.0).text("Dithering Colori PS1"));
+                                            });
                                     }
                                 });
-                            });
-                        }
-                        // Capture 1 clean Undo snapshot per Details edit/drag & sync Physics transform!
-                        if let (Some(prev), Some(curr)) = (pre_edit_ent, w.get(sel_id)) {
-                            let tf_changed = (curr.transform.position - prev.transform.position).length_squared() > 1e-6
-                                || (curr.transform.rotation.dot(prev.transform.rotation)).abs() < 0.999999
-                                || (curr.transform.scale - prev.transform.scale).length_squared() > 1e-6;
-                            let prop_changed = tf_changed
-                                || curr.material != prev.material
-                                || curr.active != prev.active;
-                            if tf_changed {
-                                self.physics.set_body_transform(sel_id, curr.transform.position, curr.transform.rotation);
-                                self.cached_obstacles.clear();
-                                self.cached_obstacles_entity_count = usize::MAX;
-                            }
-                            if curr.material != prev.material {
-                                let response = curr.material.as_deref()
-                                    .and_then(|name| self.ctx.materials.read().get(name)
-                                        .map(|m| (m.effective_friction(), m.physical.restitution)))
-                                    .unwrap_or((RigidBodyDesc::default().friction, RigidBodyDesc::default().restitution));
-                                self.physics.set_surface_response(sel_id, response.0, response.1);
-                            }
-                            if prop_changed {
-                                let already_pushed = ui.ctx().data(|d| d.get_temp::<bool>(undo_drag_id).unwrap_or(false));
-                                if !already_pushed {
-                                    let mut snap = w.clone();
-                                    snap.entities.insert(sel_id, prev);
-                                    self.ctx.undo.write().push_snapshot(&snap);
-                                    if ui.input(|i| i.pointer.any_down()) {
-                                        ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, true));
-                                    }
-                                }
-                            }
-                        }
-                        if let Some(new_ent) = deferred_spawn_ent {
-                            w.spawn(new_ent);
-                        }
-                        let mut snap_result = None;
-                        if request_snap_floor {
-                            let meshes = self.ctx.meshes.read();
-                            snap_result = crate::viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel_id);
-                        }
-                        if let Some((p, r, _, _)) = &snap_result {
-                            self.physics.set_body_transform(sel_id, *p, *r);
-                        }
-                        if sync_sun_dir.is_some() || sync_gi_intensity.is_some() {
-                            // Keep World Light Actors in sync so they don't overwrite the slider next frame!
-                            for light_ent in w.entities.values_mut() {
-                                if let Some(ref mut lc) = light_ent.light {
-                                    if let Some(sdir) = sync_sun_dir {
-                                        if lc.kind == LightKind::Directional {
-                                            let fwd = (-sdir).normalize_or_zero();
-                                            let yaw = (-fwd.x).atan2(-fwd.z);
-                                            let pitch = fwd.y.clamp(-0.999, 0.999).asin();
-                                            light_ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
-                                        }
-                                    }
-                                    if let Some(gi) = sync_gi_intensity {
-                                        if lc.kind == LightKind::SkyLight {
-                                            lc.intensity = gi;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        ui.label(egui::RichText::new("Select an actor to inspect its Details.").size(11.5).color(theme::UE5_TEXT_MUTED));
+                        });
                     }
+                });
+        }
+
+        // Capture 1 clean Undo snapshot per Details edit/drag & sync Physics transform!
+        if let (Some(prev), Some(curr)) = (pre_edit_ent, w.get(sel_id)) {
+            let tf_changed = (curr.transform.position - prev.transform.position).length_squared() > 1e-6
+                || (curr.transform.rotation.dot(prev.transform.rotation)).abs() < 0.999999
+                || (curr.transform.scale - prev.transform.scale).length_squared() > 1e-6;
+            let prop_changed = tf_changed
+                || curr.material != prev.material
+                || curr.mesh != prev.mesh
+                || curr.name != prev.name
+                || curr.active != prev.active;
+            if tf_changed {
+                self.physics.set_body_transform(sel_id, curr.transform.position, curr.transform.rotation);
+                self.cached_obstacles.clear();
+                self.cached_obstacles_entity_count = usize::MAX;
+            }
+            if curr.material != prev.material {
+                let response = curr
+                    .material
+                    .as_deref()
+                    .and_then(|name| {
+                        self.ctx
+                            .materials
+                            .read()
+                            .get(name)
+                            .map(|m| (m.effective_friction(), m.physical.restitution))
+                    })
+                    .unwrap_or((RigidBodyDesc::default().friction, RigidBodyDesc::default().restitution));
+                self.physics.set_surface_response(sel_id, response.0, response.1);
+            }
+            if prop_changed {
+                let already_pushed = ui.ctx().data(|d| d.get_temp::<bool>(undo_drag_id).unwrap_or(false));
+                if !already_pushed {
+                    let mut snap = w.clone();
+                    snap.entities.insert(sel_id, prev);
+                    self.ctx.undo.write().push_snapshot(&snap);
+                    if ui.input(|i| i.pointer.any_down()) {
+                        ui.ctx().data_mut(|d| d.insert_temp(undo_drag_id, true));
+                    }
+                }
+            }
+        }
+        if let Some(new_ent) = deferred_spawn_ent {
+            w.spawn(new_ent);
+        }
+        let mut snap_result = None;
+        if request_snap_floor {
+            let meshes = self.ctx.meshes.read();
+            snap_result = crate::viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel_id);
+        }
+        if let Some((p, r, _, _)) = &snap_result {
+            self.physics.set_body_transform(sel_id, *p, *r);
+        }
+        if sync_sun_dir.is_some() || sync_gi_intensity.is_some() {
+            for light_ent in w.entities.values_mut() {
+                if let Some(ref mut lc) = light_ent.light {
+                    if let Some(sdir) = sync_sun_dir {
+                        if lc.kind == LightKind::Directional {
+                            let fwd = (-sdir).normalize_or_zero();
+                            let yaw = (-fwd.x).atan2(-fwd.z);
+                            let pitch = fwd.y.clamp(-0.999, 0.999).asin();
+                            light_ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
+                        }
+                    }
+                    if let Some(gi) = sync_gi_intensity {
+                        if lc.kind == LightKind::SkyLight {
+                            lc.intensity = gi;
+                        }
+                    }
+                }
+            }
+        }
+        drop(w);
+
+        if let Some(msg) = toast_msg {
+            self.show_toast(msg);
+        }
+        if let Some(bp_name) = open_bp_tab {
+            self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(bp_name));
+        }
+        if let Some(sys_opt) = open_niagara_tab {
+            if let Some(sys) = sys_opt {
+                self.active_niagara_system = sys;
+            }
+            self.open_editor_tab(crate::app::editor_tabs::EditorTab::NiagaraVfx);
+        }
     }
 }
