@@ -1202,10 +1202,38 @@ impl PhysicsWorld {
                     } else {
                         core_hooks::PHYSICS_IMPACT
                     };
+                    let body_motion = |collider_handle| {
+                        self.collider_set
+                            .get(collider_handle)
+                            .and_then(|collider| collider.parent())
+                            .and_then(|body_handle| self.rigid_body_set.get(body_handle))
+                            .map(|body| {
+                                let velocity = *body.linvel();
+                                let mass = if body.is_dynamic() {
+                                    body.mass().max(0.0)
+                                } else {
+                                    0.0
+                                };
+                                (velocity, mass)
+                            })
+                            .unwrap_or((vector![0.0, 0.0, 0.0], 0.0))
+                    };
+                    let (velocity_a, mass_a_kg) = body_motion(c1);
+                    let (velocity_b, mass_b_kg) = body_motion(c2);
+                    let relative_speed_m_s = (velocity_a - velocity_b).norm();
                     ctx.hooks.do_action(
                         hook,
                         "engine_physics",
-                        &json!({ "entity_a": e1, "entity_b": e2 }),
+                        &json!({
+                            "entity_a": e1,
+                            "entity_b": e2,
+                            "velocity_a_m_s": [velocity_a.x, velocity_a.y, velocity_a.z],
+                            "velocity_b_m_s": [velocity_b.x, velocity_b.y, velocity_b.z],
+                            "mass_a_kg": mass_a_kg,
+                            "mass_b_kg": mass_b_kg,
+                            "relative_speed_m_s": relative_speed_m_s,
+                            "is_sensor": is_sensor,
+                        }),
                     );
                 }
                 CollisionEvent::Stopped(c1, c2, flags) => {
@@ -1463,6 +1491,16 @@ mod tests {
     #[test]
     fn test_gravity_and_impact() {
         let ctx = EngineContext::new();
+        let impact_payload = Arc::new(std::sync::Mutex::new(None));
+        let observed_payload = Arc::clone(&impact_payload);
+        ctx.hooks.add_action(
+            core_hooks::PHYSICS_IMPACT,
+            10,
+            "capture_impact_telemetry",
+            move |_, payload| {
+                *observed_payload.lock().unwrap() = Some(payload.clone());
+            },
+        );
         let mut phys = PhysicsWorld::default();
 
         let floor_id = ctx.world.write().spawn(Entity::new("Floor"));
@@ -1489,6 +1527,17 @@ mod tests {
 
         let pos = ctx.world.read().get(box_id).unwrap().transform.position;
         assert!(pos.y < 1.2 && pos.y > 0.3, "Box should rest on floor, got y={}", pos.y);
+        let payload = impact_payload
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("impact hook should include collision telemetry");
+        assert!(payload["velocity_a_m_s"].is_array());
+        assert!(payload["velocity_b_m_s"].is_array());
+        assert!(payload["mass_a_kg"].is_number());
+        assert!(payload["mass_b_kg"].is_number());
+        assert!(payload["relative_speed_m_s"].is_number());
+        assert_eq!(payload["is_sensor"], false);
     }
 
     #[test]
