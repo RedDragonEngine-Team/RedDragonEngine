@@ -707,6 +707,7 @@ impl EditorApp {
                         let mut w = self.ctx.world.write();
                         let level_name_snap = w.level_name.clone();
                         let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
+                        let mut request_snap_floor = false;
                         let pre_edit_ent = w.get(sel_id).cloned();
                         if let Some(ent) = w.get_mut(sel_id) {
                                 ui.horizontal(|ui| {
@@ -840,7 +841,7 @@ impl EditorApp {
                                     ui.horizontal(|ui| {
                                         ui.checkbox(&mut self.uniform_scale_lock, "Lock Scale");
                                         if ui.small_button("Snap to Floor (End)").clicked() {
-                                            ent.transform.position.y = 0.0;
+                                            request_snap_floor = true;
                                         }
                                     });
                                     ui.horizontal(|ui| {
@@ -1173,6 +1174,14 @@ impl EditorApp {
                         }
                         if let Some(new_ent) = deferred_spawn_ent {
                             w.spawn(new_ent);
+                        }
+                        let mut snap_result = None;
+                        if request_snap_floor {
+                            let meshes = self.ctx.meshes.read();
+                            snap_result = crate::viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel_id);
+                        }
+                        if let Some((p, r, _, _)) = &snap_result {
+                            self.physics.set_body_transform(sel_id, *p, *r);
                         }
                         if sync_sun_dir.is_some() || sync_gi_intensity.is_some() {
                             // Keep World Light Actors in sync so they don't overwrite the slider next frame!

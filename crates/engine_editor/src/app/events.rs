@@ -854,15 +854,15 @@ impl ApplicationHandler for EditorApp {
                             KeyCode::End => {
                                 if let Some(sel) = self.selected_entity {
                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-                                    let mut snapped = None;
-                                    if let Some(ent) = self.ctx.world.write().get_mut(sel) {
-                                        ent.transform.position.y = 0.0;
-                                        snapped = Some((ent.transform.position, ent.transform.rotation, ent.name.clone()));
-                                    }
-                                    if let Some((p, r, name)) = snapped {
+                                    let snapped = {
+                                        let meshes = self.ctx.meshes.read();
+                                        let mut w = self.ctx.world.write();
+                                        viewport_helpers::snap_entity_to_floor(&mut w, &meshes, sel)
+                                    };
+                                    if let Some((p, r, name, surface)) = snapped {
                                         self.physics.set_body_transform(sel, p, r);
                                         self.invalidate_collision_cache();
-                                        self.show_toast(format!("Snapped '{}' to Floor (End)", name));
+                                        self.show_toast(format!("⬇ '{}' ancorato su '{}' (Y={:.2})", name, surface, p.y));
                                     }
                                 }
                             }
@@ -1056,6 +1056,21 @@ impl ApplicationHandler for EditorApp {
                             };
                             if let Some(handle) = hit_gizmo {
                                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                                // UE5 Shift + Axis Drag (or Alt + Axis Drag): duplicate Actor in place and drag the copy!
+                                let dup_mod = self.keys_held.contains(&KeyCode::ShiftLeft)
+                                    || self.keys_held.contains(&KeyCode::ShiftRight)
+                                    || self.keys_held.contains(&KeyCode::AltLeft)
+                                    || self.keys_held.contains(&KeyCode::AltRight);
+                                if dup_mod {
+                                    if let Some(sel) = self.selected_entity {
+                                        let dup = viewport_helpers::duplicate_entity_in_place(&mut self.ctx.world.write(), sel);
+                                        if let Some(new_id) = dup {
+                                            self.selected_entity = Some(new_id);
+                                            self.invalidate_collision_cache();
+                                            self.show_toast("📋 Duplicato su asse (Shift + Drag)");
+                                        }
+                                    }
+                                }
                                 self.active_gizmo_handle = Some(handle);
                             } else {
                                 self.pick_entity_in_viewport(self.mouse_pos);
