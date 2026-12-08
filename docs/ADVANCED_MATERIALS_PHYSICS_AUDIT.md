@@ -68,8 +68,11 @@ PIE registrata e un controllo uditivo comparativo restano da fare.
 - Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
   integrate nel loop PIE. Una sweep OBB-capsule rileva anche i rig zombie, limita
   il movimento prima del contatto e inoltra danno, knockback, hit reaction e SFX
-  al sistema di combattimento esistente. Remy e i personaggi generici non sono
-  ancora collegati a questa risposta.
+  al sistema di combattimento esistente. Gli altri actor non-player classificati
+  come Character ricevono danno sul componente Health, impulso se possiedono un
+  corpo dinamico, audio Flesh e l'hook `gameplay.vehicle_character_impact`.
+  Reazioni animate generiche e collisione del veicolo con Remy a piedi restano
+  aperte.
 - Ragdoll fisico nel gameplay, deformazione visibile dei veicoli, distruzione
   runtime generalizzata, audio automatico per ogni impatto e benchmark completi
   CPU/GPU/memoria restano da integrare o misurare.
