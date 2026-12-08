@@ -877,9 +877,11 @@ impl EditorApp {
                         let ink_ribbons = self.count_ink_ribbons();
                         let pname = self.project_name.clone();
                         let dt = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                        let content_dir = self.current_project.content_dir();
                         let menu_action = crate::app::horror_main_menu::draw_horror_main_menu(
                             ui_ctx,
                             vp_rect,
+                            &content_dir,
                             &mut self.horror_main_menu,
                             self.ui_widgets.get("WBP_MainMenu"),
                             &pname,
