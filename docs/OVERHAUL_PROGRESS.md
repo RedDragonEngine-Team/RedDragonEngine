@@ -207,10 +207,9 @@ These are source locations, not certification that each feature works end to end
 
 - PIE now samples terrain at the active vehicle asset's wheel positions and
   smoothly applies a bounded chassis pitch and roll. The wheel asset is cached
-  when entering a vehicle; the per-frame sampler does not allocate. The current
-  presets require four distinct contact groups, so two-wheel vehicles continue
-  to use their existing lean behavior until a dedicated motorcycle balance
-  model is integrated.
+  when entering a vehicle; the per-frame sampler does not allocate. Two-wheel
+  layouts contribute terrain pitch while preserving the driving model's lean;
+  layouts with track width also receive terrain-driven roll.
 - Entities named `Vespa` now use the electric-scooter profile. The generic terrain
   attitude helper has a regression test for slope response and yaw rotation.
 - `cargo test -p engine_gameplay terrain_attitude_uses_vehicle_wheel_layout_and_yaw`

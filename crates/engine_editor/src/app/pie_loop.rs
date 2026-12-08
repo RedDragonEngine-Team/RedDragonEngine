@@ -370,8 +370,10 @@ impl EditorApp {
                         let response = (dt.max(0.0) * 7.5).clamp(0.0, 1.0);
                         self.action_rpg.active_vehicle_state.pitch +=
                             (target_pitch - self.action_rpg.active_vehicle_state.pitch) * response;
-                        self.action_rpg.active_vehicle_state.roll +=
-                            (target_roll - self.action_rpg.active_vehicle_state.roll) * response;
+                        if let Some(target_roll) = target_roll {
+                            self.action_rpg.active_vehicle_state.roll +=
+                                (target_roll - self.action_rpg.active_vehicle_state.roll) * response;
+                        }
                     }
                     let v_rot = Quat::from_euler(
                         glam::EulerRot::YXZ,

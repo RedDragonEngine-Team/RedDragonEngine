@@ -456,7 +456,7 @@ pub fn sample_vehicle_ground_attitude(
     asset: &VehicleAsset,
     yaw: f32,
     mut sample_height: impl FnMut(f32, f32) -> f32,
-) -> Option<(f32, f32)> {
+) -> Option<(f32, Option<f32>)> {
     if asset.wheels.len() < 2 || !yaw.is_finite() {
         return None;
     }
@@ -494,20 +494,24 @@ pub fn sample_vehicle_ground_attitude(
             right_count += 1;
         }
     }
-    if [front_count, rear_count, left_count, right_count].contains(&0) {
+    if front_count == 0 || rear_count == 0 {
         return None;
     }
     let front = front_sum / front_count as f32;
     let rear = rear_sum / rear_count as f32;
-    let left = left_sum / left_count as f32;
-    let right = right_sum / right_count as f32;
     let wheelbase = max_z - min_z;
     let track = max_x - min_x;
-    if wheelbase <= 0.05 || track <= 0.05 {
+    if wheelbase <= 0.05 {
         return None;
     }
     let pitch = ((front - rear) / wheelbase).atan().clamp(-0.25, 0.25);
-    let roll = ((right - left) / track).atan().clamp(-0.25, 0.25);
+    let roll = if track > 0.05 && left_count > 0 && right_count > 0 {
+        let left = left_sum / left_count as f32;
+        let right = right_sum / right_count as f32;
+        Some(((right - left) / track).atan().clamp(-0.25, 0.25))
+    } else {
+        None
+    };
     Some((pitch, roll))
 }
 
@@ -1103,14 +1107,21 @@ mod tests {
         let attitude = sample_vehicle_ground_attitude(&asset, 0.0, |x, z| 0.08 * z + 0.04 * x)
             .expect("four-wheel layout provides front, rear and side samples");
         assert!(attitude.0 > 0.05, "front-up terrain should pitch the chassis up");
-        assert!(attitude.1.abs() > 0.01, "cross-slope should roll the chassis");
+        let roll = attitude.1.expect("four wheels expose a track width");
+        assert!(roll.abs() > 0.01, "cross-slope should roll the chassis");
 
         let rotated = sample_vehicle_ground_attitude(&asset, std::f32::consts::FRAC_PI_2, |x, z| {
             0.08 * z + 0.04 * x
         })
         .unwrap();
-        assert!((attitude.1 - rotated.0).abs() < 0.01);
-        assert!((attitude.0 + rotated.1).abs() < 0.01);
+        assert!((roll - rotated.0).abs() < 0.01);
+        assert!((attitude.0 + rotated.1.unwrap()).abs() < 0.01);
+
+        let scooter = VehicleAsset::from_preset("test_scooter", VehicleKind::ElectricScooter);
+        let scooter_attitude =
+            sample_vehicle_ground_attitude(&scooter, 0.0, |_, z| 0.1 * z).unwrap();
+        assert!(scooter_attitude.0 > 0.05);
+        assert_eq!(scooter_attitude.1, None);
     }
 
     #[test]
