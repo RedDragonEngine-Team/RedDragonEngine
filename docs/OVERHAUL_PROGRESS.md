@@ -259,8 +259,11 @@ These are source locations, not certification that each feature works end to end
   startup scripts; the existing sync is idempotent for already registered
   bodies. A runtime test verifies registration and duplicate-free repeated sync.
 - Actors created later during gameplay still need an explicit incremental spawn
-  hook. Physics behavior and material audio in a real packaged Palermo level
-  remain unverified interactively.
+  hook. Standalone now checks the entity count after Blueprint/plugin updates and
+  runs a sync only when that count changes; stale/deactivated entity bodies are
+  pruned by the common sync. Transform/tag/component-only changes without an
+  entity count change still need a dirty-world signal. Physics behavior and
+  material audio in a real packaged Palermo level remain unverified interactively.
 
 ## Open gates
 

@@ -1081,6 +1081,21 @@ impl PhysicsWorld {
         materials: Option<&engine_core::material::MaterialLibrary>,
     ) -> CollisionValidationReport {
         let mut rep = CollisionValidationReport::default();
+        let active_entities: HashSet<EntityId> = world
+            .entities
+            .values()
+            .filter(|entity| entity.active)
+            .map(|entity| entity.id)
+            .collect();
+        let stale_bodies: Vec<EntityId> = self
+            .entity_to_body
+            .keys()
+            .filter(|entity_id| !active_entities.contains(entity_id))
+            .copied()
+            .collect();
+        for entity_id in stale_bodies {
+            self.remove_body(entity_id);
+        }
         for ent in world.entities.values() {
             if !ent.active || ent.light.is_some() {
                 continue;
