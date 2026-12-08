@@ -56,7 +56,7 @@ pub fn resolve_vehicle_motion_limited(
         return (from, None);
     }
     let extents = spec.collision_half_extents();
-    let origin = from + Vec3::Y * (extents.y + 0.05);
+    let origin = spec.collision_center(from, rotation);
     let direction = requested_motion / distance;
     let incoming_velocity = Vec3::from_array(state.velocity);
     let hit = physics.box_cast(origin, rotation, extents, direction, distance, Some(entity));
@@ -101,7 +101,7 @@ pub fn vehicle_capsule_sweep_toi(
     }
     let rotation = rotation.normalize();
     let extents = spec.collision_half_extents();
-    let vehicle_center = from + Vec3::Y * (extents.y + 0.05);
+    let vehicle_center = spec.collision_center(from, rotation);
     let character_center = capsule_foot + Vec3::Y * (capsule_height * 0.5);
     let start = rotation.inverse() * (character_center - vehicle_center);
     let relative_delta = -(rotation.inverse() * requested_motion);
@@ -217,9 +217,20 @@ pub struct VehicleSpec {
     /// serialized specs select the kind-specific default in `collision_half_extents`.
     #[serde(default)]
     pub collision_half_extents_m: [f32; 3],
+    /// Local collider center relative to the vehicle origin. Missing on legacy assets.
+    #[serde(default)]
+    pub collision_center_local_m: Option<[f32; 3]>,
 }
 
 impl VehicleSpec {
+    pub fn collision_center(&self, origin: Vec3, rotation: Quat) -> Vec3 {
+        match self.collision_center_local_m.map(Vec3::from_array) {
+            Some(center) if center.is_finite() && rotation.is_finite() && rotation.length_squared() > 1e-8 => {
+                origin + rotation.normalize() * center
+            }
+            _ => origin + Vec3::Y * (self.collision_half_extents().y + 0.05),
+        }
+    }
     pub fn wheel_count(&self) -> usize {
         match self.kind {
             VehicleKind::Motorcycle | VehicleKind::ElectricScooter => 2,
@@ -284,6 +295,7 @@ impl VehicleSpec {
                 drag: 0.45,
                 wheel_base: 1.9,
                 collision_half_extents_m: [0.75, 0.90, 1.15],
+                collision_center_local_m: None,
             },
             VehicleKind::Motorcycle => Self {
                 kind,
@@ -297,6 +309,7 @@ impl VehicleSpec {
                 drag: 0.34,
                 wheel_base: 1.44,
                 collision_half_extents_m: [0.50, 0.95, 1.10],
+                collision_center_local_m: None,
             },
             VehicleKind::ElectricScooter => Self {
                 kind,
@@ -310,6 +323,7 @@ impl VehicleSpec {
                 drag: 0.55,
                 wheel_base: 0.86,
                 collision_half_extents_m: [0.38, 0.78, 0.68],
+                collision_center_local_m: None,
             },
             VehicleKind::CompactCar => Self {
                 kind,
@@ -323,6 +337,7 @@ impl VehicleSpec {
                 drag: 0.38,
                 wheel_base: 2.45,
                 collision_half_extents_m: [0.92, 0.78, 2.10],
+                collision_center_local_m: None,
             },
             VehicleKind::Sedan => Self {
                 kind,
@@ -336,6 +351,7 @@ impl VehicleSpec {
                 drag: 0.32,
                 wheel_base: 2.67,
                 collision_half_extents_m: [0.98, 0.82, 2.50],
+                collision_center_local_m: None,
             },
             VehicleKind::Van => Self {
                 kind,
@@ -349,6 +365,7 @@ impl VehicleSpec {
                 drag: 0.50,
                 wheel_base: 3.1,
                 collision_half_extents_m: [1.05, 1.35, 3.00],
+                collision_center_local_m: None,
             },
             VehicleKind::UrbanBus => Self {
                 kind,
@@ -362,6 +379,7 @@ impl VehicleSpec {
                 drag: 0.62,
                 wheel_base: 5.85,
                 collision_half_extents_m: [1.24, 1.45, 6.60],
+                collision_center_local_m: None,
             },
             VehicleKind::Tram => Self {
                 kind,
@@ -375,6 +393,7 @@ impl VehicleSpec {
                 drag: 0.25,
                 wheel_base: 6.0,
                 collision_half_extents_m: [1.50, 1.75, 8.00],
+                collision_center_local_m: None,
             },
             VehicleKind::Boat => Self {
                 kind,
@@ -388,6 +407,7 @@ impl VehicleSpec {
                 drag: 0.85,
                 wheel_base: 3.5,
                 collision_half_extents_m: [1.50, 1.00, 4.00],
+                collision_center_local_m: None,
             },
         }
     }
@@ -1358,10 +1378,25 @@ mod tests {
 
         let mut legacy = serde_json::to_value(&sedan).unwrap();
         legacy.as_object_mut().unwrap().remove("collision_half_extents_m");
+        legacy.as_object_mut().unwrap().remove("collision_center_local_m");
         legacy.as_object_mut().unwrap().remove("mass_kg");
         let loaded: VehicleSpec = serde_json::from_value(legacy).unwrap();
         assert_eq!(loaded.collision_half_extents(), sedan_extents);
         assert_eq!(loaded.effective_mass_kg(), sedan.effective_mass_kg());
+        assert_eq!(loaded.collision_center(Vec3::ZERO, Quat::IDENTITY), Vec3::Y * (sedan_extents.y + 0.05));
+    }
+
+    #[test]
+    fn authored_collision_center_rotates_with_vehicle_for_character_sweep() {
+        let mut spec = VehicleSpec::preset(VehicleKind::Sedan);
+        spec.collision_half_extents_m = [0.5, 0.5, 1.0];
+        spec.collision_center_local_m = Some([0.0, 0.5, 2.0]);
+        let rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let center = spec.collision_center(Vec3::ZERO, rotation);
+        assert!((center - Vec3::new(2.0, 0.5, 0.0)).length() < 1e-5);
+        let hit = vehicle_capsule_sweep_toi(&spec, Vec3::ZERO, Vec3::X * 4.0, rotation,
+            Vec3::new(5.0, 0.0, 0.0), 0.3, 1.8).unwrap();
+        assert!(hit < 2.0, "authored forward offset must bring contact closer: {hit}");
     }
 
     #[test]
