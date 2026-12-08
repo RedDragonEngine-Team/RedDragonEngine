@@ -254,6 +254,7 @@ impl EditorApp {
             }
             self.invalidate_collision_cache();
         }
+        self.scene_cam_director.reset();
 
         let start_tf = {
             let mut w = self.ctx.world.write();
@@ -316,6 +317,12 @@ impl EditorApp {
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
         self.horror_main_menu.close();
         self.horror_intro_cutscene.stop();
+        self.scene_cam_director.reset();
+        if let Some(r) = self.renderer.as_mut() {
+            if !self.prerendered_bg.enabled {
+                r.prerendered_mode = false;
+            }
+        }
         if let Some(vehicle) = self.action_rpg.active_vehicle_id.take() {
             self.physics.end_kinematic_control(vehicle, Vec3::ZERO);
         }

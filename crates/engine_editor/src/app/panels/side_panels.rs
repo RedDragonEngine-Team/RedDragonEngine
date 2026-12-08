@@ -841,9 +841,21 @@ impl EditorApp {
         let mut toast_msg: Option<String> = None;
         let mut open_bp_tab: Option<String> = None;
         let mut open_niagara_tab: Option<Option<String>> = None;
+        let mut preview_cam: Option<(Vec3, Quat, f32, bool, String, String)> = None;
+        let mut disable_prerendered_preview = false;
+        let mut select_entity_after: Option<EntityId> = None;
+        let mut create_cam_for_trigger = false;
+        let mut browse_cam_image: Option<bool> = None; // false = plate, true = depth map
 
         let mut w = self.ctx.world.write();
         let level_name_snap = w.level_name.clone();
+        let mut all_scene_cameras: Vec<(EntityId, String)> = w
+            .entities
+            .values()
+            .filter(|e| e.class_name == "CameraActor" || e.camera.is_some())
+            .map(|e| (e.id, e.name.clone()))
+            .collect();
+        all_scene_cameras.sort_by(|a, b| a.1.cmp(&b.1));
         let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
         let mut request_snap_floor = false;
         let pre_edit_ent = w.get(sel_id).cloned();
@@ -1254,6 +1266,212 @@ impl EditorApp {
                                                 ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
                                             }
                                         }
+                                    });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
+
+                    // ═══ SEZIONE C2: TELECAMERA DI SCENA (FISSA / SEMI-MOVENTE / FONDALE PRE-RENDERIZZATO + DEPTH MAP) ═══
+                    if ent.class_name == "CameraActor" && ent.camera.is_none() {
+                        ent.camera = Some(engine_core::world::CameraComponent::default());
+                    }
+                    if (cat_tab == 0 || cat_tab == 2 || cat_tab == 4)
+                        && ent.camera.is_some()
+                        && matches_q("camera telecamera fov fissa tracking semi movente prerendered fondale depth map")
+                    {
+                        if let Some(ref mut cam_c) = ent.camera {
+                            let mode_badge = match cam_c.mode {
+                                engine_core::world::SceneCameraMode::Fixed => "Fissa",
+                                engine_core::world::SceneCameraMode::LookAtPlayer => "Semi-Movente",
+                            };
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new(format!("🎥 Impostazioni Telecamera ({})", mode_badge))
+                                    .strong()
+                                    .color(Color32::from_rgb(104, 206, 255)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgb(20, 23, 29))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::same(7.0))
+                                    .show(ui, |ui| {
+                                        ui.small("Modalità Telecamera:");
+                                        ui.horizontal(|ui| {
+                                            let is_fixed = cam_c.mode == engine_core::world::SceneCameraMode::Fixed;
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(egui::RichText::new("🔒 Totalmente Fissa").small().color(Color32::WHITE))
+                                                        .fill(if is_fixed { theme::UE5_ACCENT } else { Color32::from_rgb(42, 46, 56) }),
+                                                )
+                                                .on_hover_text("Posizione e inquadratura completamente bloccate (stile Resident Evil classico)")
+                                                .clicked()
+                                            {
+                                                cam_c.mode = engine_core::world::SceneCameraMode::Fixed;
+                                            }
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(egui::RichText::new("🎯 Semi-Movente").small().color(Color32::WHITE))
+                                                        .fill(if !is_fixed { theme::UE5_ACCENT } else { Color32::from_rgb(42, 46, 56) }),
+                                                )
+                                                .on_hover_text("La camera resta ferma sul treppiede ma ruota dolcemente seguendo il giocatore")
+                                                .clicked()
+                                            {
+                                                cam_c.mode = engine_core::world::SceneCameraMode::LookAtPlayer;
+                                            }
+                                        });
+                                        ui.add_space(4.0);
+                                        ui.add(egui::Slider::new(&mut cam_c.fov_degrees, 20.0..=110.0).text("Campo Visivo (FOV°)"));
+                                        ui.add(
+                                            egui::Slider::new(&mut cam_c.blend_time_sec, 0.0..=3.0)
+                                                .text("Transizione (sec)")
+                                                .suffix(" s"),
+                                        )
+                                        .on_hover_text("0.0 = Taglio istantaneo stile Resident Evil | >0 = Transizione fluida");
+                                        ui.add(egui::Slider::new(&mut cam_c.priority, -10..=50).text("Priorità"));
+                                        ui.checkbox(&mut cam_c.is_initial_camera, "Telecamera Iniziale del Livello (Avvio PIE)");
+
+                                        if cam_c.mode == engine_core::world::SceneCameraMode::LookAtPlayer {
+                                            ui.add_space(4.0);
+                                            ui.separator();
+                                            ui.colored_label(Color32::from_rgb(138, 210, 250), egui::RichText::new("Inseguimento Rotazionale (Semi-Movente)").small().strong());
+                                            ui.add(egui::Slider::new(&mut cam_c.tracking_speed, 0.5..=14.0).text("Velocità Rotazione"));
+                                            ui.add(egui::Slider::new(&mut cam_c.target_offset_y, 0.0..=2.2).text("Altezza Mira Giocatore (m)"));
+                                            ui.add(egui::Slider::new(&mut cam_c.max_yaw_deg, 5.0..=180.0).text("Limite Orizzontale (±°)"));
+                                            ui.add(egui::Slider::new(&mut cam_c.max_pitch_deg, 5.0..=80.0).text("Limite Verticale (±°)"));
+                                        }
+
+                                        ui.add_space(6.0);
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui
+                                                .add(egui::Button::new(egui::RichText::new("👁 Anteprima Inquadratura").small().color(Color32::WHITE)).fill(Color32::from_rgb(44, 118, 178)))
+                                                .on_hover_text("Guarda attraverso questa telecamera nella Viewport 3D (mostra anche il fondale pre-renderizzato se attivo)")
+                                                .clicked()
+                                            {
+                                                preview_cam = Some((
+                                                    ent.transform.position,
+                                                    ent.transform.rotation,
+                                                    cam_c.fov_degrees,
+                                                    cam_c.use_prerendered,
+                                                    cam_c.prerendered_plate_path.clone(),
+                                                    cam_c.depth_map_path.clone(),
+                                                ));
+                                            }
+                                            if ui
+                                                .add(egui::Button::new(egui::RichText::new("📍 Allinea a Vista Attuale").small().color(Color32::WHITE)).fill(Color32::from_rgb(54, 128, 86)))
+                                                .on_hover_text("Copia posizione e direzione attuali della Viewport 3D dentro questa telecamera")
+                                                .clicked()
+                                            {
+                                                let fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+                                                if fwd.length_squared() > 1e-4 {
+                                                    let yaw = (-fwd.x).atan2(-fwd.z);
+                                                    let pitch = fwd.y.clamp(-0.999, 0.999).asin();
+                                                    ent.transform.position = self.camera.position;
+                                                    ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0);
+                                                    cam_c.fov_degrees = self.camera.fov_degrees.clamp(20.0, 110.0);
+                                                    toast_msg = Some(format!("📍 Telecamera '{}' allineata alla vista Viewport", ent.name));
+                                                }
+                                            }
+                                        });
+
+                                        ui.add_space(6.0);
+                                        ui.separator();
+                                        ui.colored_label(
+                                            Color32::from_rgb(242, 188, 92),
+                                            egui::RichText::new("🖼 Fondale Pre-Renderizzato & Depth Map").small().strong(),
+                                        );
+                                        ui.checkbox(&mut cam_c.use_prerendered, "Usa Fondale Pre-Renderizzato per questa Camera");
+                                        if cam_c.use_prerendered {
+                                            ui.horizontal(|ui| {
+                                                ui.small("Fondale:");
+                                                ui.add_sized([125.0, 19.0], egui::TextEdit::singleline(&mut cam_c.prerendered_plate_path).hint_text("path/fondale.png"));
+                                                if ui.small_button("📂 Sfoglia").clicked() {
+                                                    browse_cam_image = Some(false);
+                                                }
+                                            });
+                                            ui.horizontal(|ui| {
+                                                ui.small("Depth Map:");
+                                                ui.add_sized([118.0, 19.0], egui::TextEdit::singleline(&mut cam_c.depth_map_path).hint_text("path/depth.png (opzionale)"));
+                                                if ui.small_button("📂 Sfoglia").clicked() {
+                                                    browse_cam_image = Some(true);
+                                                }
+                                            });
+                                            if ui.small_button("✕ Esci da Anteprima Fondale 2D").clicked() {
+                                                disable_prerendered_preview = true;
+                                            }
+                                        }
+                                    });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
+
+                    // ═══ SEZIONE C3: TRIGGER TELECAMERA (LINK TRIGGER -> CAMERA ACTOR) ═══
+                    if ent.class_name == "TriggerVolume" && ent.trigger.is_none() {
+                        ent.trigger = Some(engine_core::world::TriggerComponent::default());
+                    }
+                    if (cat_tab == 0 || cat_tab == 3 || cat_tab == 4)
+                        && ent.trigger.is_some()
+                        && matches_q("trigger camera telecamera link collega cambio inquadratura volume")
+                    {
+                        if let Some(ref mut trig_c) = ent.trigger {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new("🎯 Trigger Telecamera (Cambio Inquadratura)")
+                                    .strong()
+                                    .color(Color32::from_rgb(192, 148, 255)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgb(20, 23, 29))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::same(7.0))
+                                    .show(ui, |ui| {
+                                        ui.small("Quando il giocatore entra in questo Trigger, la vista passa alla Telecamera collegata:");
+                                        ui.add_space(3.0);
+                                        let cur_label = trig_c
+                                            .linked_camera
+                                            .clone()
+                                            .unwrap_or_else(|| "(Nessuna Telecamera)".to_string());
+                                        ui.horizontal(|ui| {
+                                            ui.small("Telecamera:");
+                                            egui::ComboBox::from_id_salt("details_trigger_linked_cam")
+                                                .selected_text(cur_label)
+                                                .show_ui(ui, |ui| {
+                                                    if ui.selectable_label(trig_c.linked_camera.is_none(), "(Nessuna)").clicked() {
+                                                        trig_c.linked_camera = None;
+                                                    }
+                                                    for (_, cname) in &all_scene_cameras {
+                                                        let sel = trig_c.linked_camera.as_deref() == Some(cname.as_str());
+                                                        if ui.selectable_label(sel, cname).clicked() {
+                                                            trig_c.linked_camera = Some(cname.clone());
+                                                        }
+                                                    }
+                                                });
+                                        });
+                                        ui.add_space(4.0);
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui
+                                                .add(egui::Button::new(egui::RichText::new("+ Crea & Collega Camera Qui").small().color(Color32::WHITE)).fill(theme::UE5_ADD_GREEN))
+                                                .on_hover_text("Crea subito una nuova CameraActor alla posizione della vista attuale e la collega a questo Trigger")
+                                                .clicked()
+                                            {
+                                                create_cam_for_trigger = true;
+                                            }
+                                            if let Some(ref lname) = trig_c.linked_camera {
+                                                if let Some((cid, _)) = all_scene_cameras.iter().find(|(_, n)| n == lname) {
+                                                    if ui.small_button("🎥 Seleziona Camera").clicked() {
+                                                        select_entity_after = Some(*cid);
+                                                    }
+                                                }
+                                            }
+                                        });
+                                        ui.add_space(4.0);
+                                        ui.add(egui::Slider::new(&mut trig_c.priority, -10..=50).text("Priorità Trigger"));
+                                        ui.add(egui::Slider::new(&mut trig_c.hysteresis_margin, 0.0..=1.0).text("Margine Anti-Sfarfallio (m)"));
+                                        ui.checkbox(&mut trig_c.revert_on_exit, "Ripristina Camera precedente all'uscita");
+                                        ui.checkbox(&mut trig_c.one_shot, "Attiva solo la prima volta (One-Shot)");
                                     });
                             });
                             ui.add_space(4.0);
@@ -1701,6 +1919,94 @@ impl EditorApp {
             }
         }
         drop(w);
+
+        if let Some(is_depth) = browse_cam_image {
+            let ps = "Add-Type -AssemblyName System.Windows.Forms; \
+                      $d = New-Object System.Windows.Forms.OpenFileDialog; \
+                      $d.Title = 'Seleziona Immagine Fondale / Depth Map (PNG/JPG)'; \
+                      $d.Filter = 'Immagini (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|Tutti i file (*.*)|*.*'; \
+                      if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($d.FileName) }";
+            if let Ok(out) = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", ps])
+                .output()
+            {
+                let picked = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !picked.is_empty() {
+                    if let Some(ent) = self.ctx.world.write().get_mut(sel_id) {
+                        if let Some(ref mut cam_c) = ent.camera {
+                            if is_depth {
+                                cam_c.depth_map_path = picked.clone();
+                                toast_msg = Some("✓ Depth Map collegata alla telecamera".into());
+                            } else {
+                                cam_c.prerendered_plate_path = picked.clone();
+                                cam_c.use_prerendered = true;
+                                toast_msg = Some("✓ Fondale pre-renderizzato collegato alla telecamera".into());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if create_cam_for_trigger {
+            let n = self.ctx.world.read().entities.len() + 1;
+            let cam_name = format!("CameraActor_{}", n);
+            let fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+            let rot = if fwd.length_squared() > 1e-4 {
+                let yaw = (-fwd.x).atan2(-fwd.z);
+                let pitch = fwd.y.clamp(-0.999, 0.999).asin();
+                Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0)
+            } else {
+                Quat::IDENTITY
+            };
+            let cam_id = self.spawn_billboard_actor(&cam_name, "CameraActor", self.camera.position, rot, Vec3::ONE, "Camera");
+            if let Some(cam_e) = self.ctx.world.write().get_mut(cam_id) {
+                if let Some(ref mut c) = cam_e.camera {
+                    c.fov_degrees = self.camera.fov_degrees.clamp(20.0, 110.0);
+                }
+            }
+            if let Some(trig_e) = self.ctx.world.write().get_mut(sel_id) {
+                if let Some(ref mut t) = trig_e.trigger {
+                    t.linked_camera = Some(cam_name.clone());
+                }
+            }
+            self.selected_entity = Some(sel_id);
+            toast_msg = Some(format!("✓ Creata e collegata '{}' al Trigger!", cam_name));
+        }
+        if let Some((cpos, crot, cfov, use_pre, plate_p, depth_p)) = preview_cam {
+            let fwd = (crot * -Vec3::Z).normalize_or_zero();
+            self.camera.position = cpos;
+            self.camera.target = cpos + fwd * 3.5;
+            self.camera.fov_degrees = cfov;
+            if use_pre && !plate_p.trim().is_empty() {
+                if let Some(r) = self.renderer.as_mut() {
+                    let ws = crate::packager::resolve_workspace_root();
+                    let pp = {
+                        let p = std::path::PathBuf::from(&plate_p);
+                        if p.is_absolute() { p } else { ws.join(p) }
+                    };
+                    let dp = if depth_p.trim().is_empty() {
+                        None
+                    } else {
+                        let p = std::path::PathBuf::from(&depth_p);
+                        Some(if p.is_absolute() { p } else { ws.join(p) })
+                    };
+                    r.prerendered_mode = true;
+                    let _ = r.load_prerendered_plate(&pp, dp.as_deref());
+                }
+            } else if let Some(r) = self.renderer.as_mut() {
+                r.prerendered_mode = false;
+            }
+            toast_msg = Some("👁 Anteprima Telecamera attiva nella Viewport".into());
+        }
+        if disable_prerendered_preview {
+            if let Some(r) = self.renderer.as_mut() {
+                r.prerendered_mode = false;
+            }
+            toast_msg = Some("✓ Anteprima fondale 2D disattivata".into());
+        }
+        if let Some(target_id) = select_entity_after {
+            self.selected_entity = Some(target_id);
+        }
 
         if let Some(msg) = toast_msg {
             self.show_toast(msg);

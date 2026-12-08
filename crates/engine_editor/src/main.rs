@@ -93,6 +93,33 @@ enum BottomTab {
     AiAgents,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SceneCameraDirectorState {
+    pub active_camera_name: Option<String>,
+    pub previous_camera_name: Option<String>,
+    pub active_trigger_id: Option<EntityId>,
+    pub fired_one_shots: std::collections::HashSet<EntityId>,
+    pub current_rot: Option<Quat>,
+    pub blend_from: Option<(Vec3, Vec3, f32)>,
+    pub blend_elapsed: f32,
+    pub blend_duration: f32,
+    pub loaded_plate_key: Option<String>,
+}
+
+impl SceneCameraDirectorState {
+    pub fn reset(&mut self) {
+        self.active_camera_name = None;
+        self.previous_camera_name = None;
+        self.active_trigger_id = None;
+        self.fired_one_shots.clear();
+        self.current_rot = None;
+        self.blend_from = None;
+        self.blend_elapsed = 0.0;
+        self.blend_duration = 0.0;
+        self.loaded_plate_key = None;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PlaceActorKind {
     CameraActor,
@@ -277,6 +304,7 @@ pub(crate) struct EditorApp {
     remake_inventory: plugin_survival_horror::RemakeInventory,
     horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState,
     horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
+    scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
     cached_obstacles_entity_count: usize,
@@ -854,6 +882,7 @@ impl EditorApp {
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
+            scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),
             cached_obstacles_entity_count: 0,
@@ -1270,16 +1299,20 @@ impl EditorApp {
         tag: &str,
     ) -> EntityId {
         self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
-        let id = self.ctx.world.write().spawn(
-            Entity::new(name)
-                .with_class(class_name)
-                .with_transform(Transform {
-                    position: pos,
-                    rotation: rot,
-                    scale,
-                })
-                .with_tag(tag),
-        );
+        let mut ent = Entity::new(name)
+            .with_class(class_name)
+            .with_transform(Transform {
+                position: pos,
+                rotation: rot,
+                scale,
+            })
+            .with_tag(tag);
+        if class_name == "CameraActor" {
+            ent.camera = Some(engine_core::world::CameraComponent::default());
+        } else if class_name == "TriggerVolume" {
+            ent.trigger = Some(engine_core::world::TriggerComponent::default());
+        }
+        let id = self.ctx.world.write().spawn(ent);
         self.selected_entity = Some(id);
         id
     }

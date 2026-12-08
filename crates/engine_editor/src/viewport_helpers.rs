@@ -511,12 +511,48 @@ pub fn draw_ue5_scene_visualizers(
                 Color32::from_rgb(176, 126, 248)
             };
             draw_box_aabb(pos - half, pos + half, col, if is_sel { 2.0 } else { 1.3 });
+            // If this TriggerVolume is linked to a CameraActor, draw a crisp 3D connection arrow!
+            let linked_label = if let Some(ref trig) = ent.trigger {
+                if let Some(ref cam_name) = trig.linked_camera {
+                    if let Some(cam_ent) = world.entities.values().find(|c| c.name == *cam_name) {
+                        let cam_sel = selected_entity == Some(cam_ent.id);
+                        let link_col = if is_sel || cam_sel {
+                            Color32::from_rgb(92, 232, 255)
+                        } else {
+                            Color32::from_rgba_unmultiplied(128, 198, 245, 135)
+                        };
+                        if let (Some(a), Some(b)) = (proj(pos), proj(cam_ent.transform.position)) {
+                            // Dashed 3D link line from Trigger -> Linked CameraActor
+                            let segs = 10;
+                            for s in 0..segs {
+                                if s % 2 == 0 {
+                                    let t0 = s as f32 / segs as f32;
+                                    let t1 = ((s + 1) as f32 / segs as f32).min(1.0);
+                                    let p0 = a.lerp(b, t0);
+                                    let p1 = a.lerp(b, t1);
+                                    painter.line_segment([p0, p1], Stroke::new(if is_sel || cam_sel { 2.0_f32 } else { 1.2_f32 }, link_col));
+                                }
+                            }
+                            painter.circle_filled(b, if is_sel || cam_sel { 4.2 } else { 2.8 }, link_col);
+                        }
+                    }
+                    Some(format!("{} -> {}", ent.name, cam_name))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             draw_billboard(
                 pos,
                 crate::ue5_panels::ActorIconKind::Volume,
                 col,
                 is_sel,
-                if is_sel { Some(if is_wall { "COLLIDER" } else { ent.name.as_str() }) } else { None },
+                if is_sel {
+                    Some(linked_label.as_deref().unwrap_or(if is_wall { "COLLIDER" } else { ent.name.as_str() }))
+                } else {
+                    None
+                },
             );
             continue;
         }
@@ -534,12 +570,25 @@ pub fn draw_ue5_scene_visualizers(
             continue;
         }
 
-        // D. Camera Actors & PreRendered Level Manager — UE5 Camera Billboard + 3D Frustum
-        if cls == "CameraActor" || cls == "BP_PreRenderedLevelManager" {
+        // D. Camera Actors & PreRendered Level Manager — UE5 Camera Billboard + 3D Frustum + Mode Badge
+        if cls == "CameraActor" || cls == "BP_PreRenderedLevelManager" || ent.camera.is_some() {
             let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
             let col = if is_sel { Color32::from_rgb(115, 230, 255) } else { Color32::from_rgb(76, 174, 248) };
-            draw_camera_frustum(pos, pos + fwd * 2.2, col, "");
-            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Camera, col, is_sel, Some(ent.name.as_str()));
+            draw_camera_frustum(pos, pos + fwd * 2.4, col, "");
+            let badge_txt = if let Some(ref cc) = ent.camera {
+                let m = match cc.mode {
+                    engine_core::world::SceneCameraMode::Fixed => "FISSA",
+                    engine_core::world::SceneCameraMode::LookAtPlayer => "TRACK",
+                };
+                if cc.use_prerendered {
+                    format!("{} [{} · 2D]", ent.name, m)
+                } else {
+                    format!("{} [{}]", ent.name, m)
+                }
+            } else {
+                ent.name.clone()
+            };
+            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Camera, col, is_sel, Some(&badge_txt));
             continue;
         }
 

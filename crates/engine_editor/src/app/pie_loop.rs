@@ -2784,7 +2784,13 @@ impl EditorApp {
                     }
                 }
             }
-        } else if self.re_fixed_camera_mode && self.pie_active {
+        } else if self.pie_active
+            && !self.horror_intro_cutscene.active
+            && !self.horror_main_menu.is_open()
+            && self.step_scene_camera_director(dt)
+        {
+            // Driven live by placed `TriggerVolume` -> `CameraActor` links (Fixed / Semi-Movente / Pre-Rendered + Depth Map!)
+        } else if self.re_fixed_camera_mode && self.pie_active && !self.horror_intro_cutscene.active {
             // Dynamic 3-Zone Resident Evil Fixed Security Cameras along the Mansion Hallway
             let pz = self.player_ctrl.position.z;
             let (cam_pos, cam_fov) = if pz > 1.0 {
@@ -3651,5 +3657,226 @@ mod runtime_vehicle_articulation_tests {
             let half = glam::Vec3::from_array(spec.collision_half_extents_m);
             assert!(half.is_finite() && half.min_element() > 0.0);
         }
+    }
+}
+
+impl EditorApp {
+    /// Evaluates all placed `TriggerVolume` -> `CameraActor` links in the active World during PIE:
+    /// - Exact OBB trigger overlap detection with priority, hysteresis, one-shot & revert-on-exit
+    /// - Supports both `Fixed` (static Resident Evil angle) and `LookAtPlayer` (semi-moving tracking with yaw/pitch clamp)
+    /// - Smoothly blends (`blend_time_sec`) or hard-cuts (`0.0s`)
+    /// - Automatically loads/unloads each camera's Pre-Rendered 2D Background Plate + Depth Map!
+    /// Returns `true` when an entity-placed `CameraActor` is actively driving `self.camera`.
+    pub(crate) fn step_scene_camera_director(&mut self, dt: f32) -> bool {
+        use engine_core::world::{CameraComponent, EntityId, SceneCameraMode};
+
+        let player_p = self.player_ctrl.position + Vec3::new(0.0, 0.90, 0.0);
+
+        // 1. Scan all active camera triggers & initial cameras in the World
+        let (winning_trigger, initial_cam_name, has_any_linked_system) = {
+            let w = self.ctx.world.read();
+            let mut best_trig: Option<(i32, EntityId, String, bool, bool)> = None; // (priority, tid, cam_name, revert, one_shot)
+            let mut best_init: Option<(i32, String)> = None;
+            let mut has_system = false;
+
+            for ent in w.entities.values() {
+                if !ent.active {
+                    continue;
+                }
+                if let Some(ref cam) = ent.camera {
+                    if cam.is_initial_camera {
+                        has_system = true;
+                        if best_init.as_ref().map(|(p, _)| cam.priority > *p).unwrap_or(true) {
+                            best_init = Some((cam.priority, ent.name.clone()));
+                        }
+                    }
+                }
+                if let Some(ref trig) = ent.trigger {
+                    let Some(ref linked_cam) = trig.linked_camera else {
+                        continue;
+                    };
+                    if linked_cam.is_empty() {
+                        continue;
+                    }
+                    has_system = true;
+                    if trig.one_shot && self.scene_cam_director.fired_one_shots.contains(&ent.id) {
+                        continue;
+                    }
+                    // Exact OBB containment check in TriggerVolume's local space
+                    let half = ent.transform.scale.abs().max(Vec3::splat(0.6)) * 0.5;
+                    let is_current = self.scene_cam_director.active_trigger_id == Some(ent.id);
+                    let margin = if is_current { trig.hysteresis_margin.max(0.0) } else { 0.0 };
+                    let local_p = ent.transform.rotation.inverse() * (player_p - ent.transform.position);
+                    let inside = local_p.x.abs() <= half.x + margin
+                        && local_p.y.abs() <= half.y + margin + 0.5
+                        && local_p.z.abs() <= half.z + margin;
+                    if inside && best_trig.as_ref().map(|(p, _, _, _, _)| trig.priority >= *p).unwrap_or(true) {
+                        best_trig = Some((trig.priority, ent.id, linked_cam.clone(), trig.revert_on_exit, trig.one_shot));
+                    }
+                }
+            }
+            (best_trig, best_init.map(|(_, n)| n), has_system)
+        };
+
+        if !has_any_linked_system {
+            return false;
+        }
+
+        // 2. Resolve active camera name transitions
+        let mut switched_cam = false;
+        if let Some((_, tid, cam_name, _, one_shot)) = winning_trigger {
+            if self.scene_cam_director.active_camera_name.as_deref() != Some(cam_name.as_str()) {
+                self.scene_cam_director.previous_camera_name = self.scene_cam_director.active_camera_name.clone();
+                self.scene_cam_director.active_camera_name = Some(cam_name);
+                switched_cam = true;
+            }
+            self.scene_cam_director.active_trigger_id = Some(tid);
+            if one_shot {
+                self.scene_cam_director.fired_one_shots.insert(tid);
+            }
+        } else {
+            // Player is outside all camera triggers: check if exited trigger had `revert_on_exit`
+            if let Some(prev_tid) = self.scene_cam_director.active_trigger_id.take() {
+                let should_revert = self
+                    .ctx
+                    .world
+                    .read()
+                    .get(prev_tid)
+                    .and_then(|e| e.trigger.as_ref())
+                    .map(|t| t.revert_on_exit)
+                    .unwrap_or(false);
+                if should_revert {
+                    if let Some(prev_cam) = self.scene_cam_director.previous_camera_name.take() {
+                        self.scene_cam_director.active_camera_name = Some(prev_cam);
+                        switched_cam = true;
+                    } else {
+                        self.scene_cam_director.active_camera_name = None;
+                        if let Some(r) = self.renderer.as_mut() {
+                            r.prerendered_mode = false;
+                        }
+                        self.scene_cam_director.loaded_plate_key = None;
+                        return false;
+                    }
+                }
+            }
+            if self.scene_cam_director.active_camera_name.is_none() {
+                if let Some(init_name) = initial_cam_name {
+                    self.scene_cam_director.active_camera_name = Some(init_name);
+                    switched_cam = true;
+                }
+            }
+        }
+
+        let Some(active_name) = self.scene_cam_director.active_camera_name.clone() else {
+            return false;
+        };
+
+        // 3. Read active CameraActor transform & CameraComponent
+        let cam_snapshot: Option<(Vec3, Quat, CameraComponent)> = {
+            let w = self.ctx.world.read();
+            w.entities
+                .values()
+                .find(|e| e.name == active_name)
+                .map(|e| (e.transform.position, e.transform.rotation, e.camera.clone().unwrap_or_default()))
+        };
+        let Some((cam_pos, base_rot, cam_c)) = cam_snapshot else {
+            return false;
+        };
+
+        // 4. Handle smooth blend start & Pre-Rendered Plate + Depth Map switching
+        if switched_cam {
+            if cam_c.blend_time_sec > 0.01 {
+                self.scene_cam_director.blend_from = Some((self.camera.position, self.camera.target, self.camera.fov_degrees));
+                self.scene_cam_director.blend_elapsed = 0.0;
+                self.scene_cam_director.blend_duration = cam_c.blend_time_sec;
+            } else {
+                self.scene_cam_director.blend_from = None;
+                self.scene_cam_director.blend_duration = 0.0;
+            }
+            self.scene_cam_director.current_rot = Some(base_rot);
+        }
+
+        let desired_plate_key = if cam_c.use_prerendered && !cam_c.prerendered_plate_path.trim().is_empty() {
+            Some(format!("{}|{}", cam_c.prerendered_plate_path.trim(), cam_c.depth_map_path.trim()))
+        } else {
+            None
+        };
+        if self.scene_cam_director.loaded_plate_key != desired_plate_key {
+            self.scene_cam_director.loaded_plate_key = desired_plate_key.clone();
+            if let Some(r) = self.renderer.as_mut() {
+                if cam_c.use_prerendered && !cam_c.prerendered_plate_path.trim().is_empty() {
+                    let ws = crate::packager::resolve_workspace_root();
+                    let pp = {
+                        let p = std::path::PathBuf::from(cam_c.prerendered_plate_path.trim());
+                        if p.is_absolute() { p } else { ws.join(p) }
+                    };
+                    let dp = if cam_c.depth_map_path.trim().is_empty() {
+                        None
+                    } else {
+                        let p = std::path::PathBuf::from(cam_c.depth_map_path.trim());
+                        Some(if p.is_absolute() { p } else { ws.join(p) })
+                    };
+                    r.prerendered_mode = true;
+                    let _ = r.load_prerendered_plate(&pp, dp.as_deref());
+                } else {
+                    r.prerendered_mode = false;
+                }
+            }
+        }
+
+        // 5. Compute desired Camera target (`Fixed` vs `LookAtPlayer` semi-moving rotation)
+        let desired_rot = match cam_c.mode {
+            SceneCameraMode::Fixed => base_rot,
+            SceneCameraMode::LookAtPlayer => {
+                let aim_pt = self.player_ctrl.position + Vec3::new(0.0, cam_c.target_offset_y, 0.0);
+                let to_player = (aim_pt - cam_pos).normalize_or_zero();
+                if to_player.length_squared() > 1e-4 {
+                    // Convert world direction into camera's base local frame so yaw/pitch clamp works at any angle!
+                    let local_dir = (base_rot.inverse() * to_player).normalize_or_zero();
+                    let rel_yaw = (-local_dir.x).atan2(-local_dir.z);
+                    let rel_pitch = local_dir.y.clamp(-0.999, 0.999).asin();
+                    let max_y = cam_c.max_yaw_deg.clamp(1.0, 180.0).to_radians();
+                    let max_p = cam_c.max_pitch_deg.clamp(1.0, 85.0).to_radians();
+                    let clamped_rel = Quat::from_euler(
+                        glam::EulerRot::YXZ,
+                        rel_yaw.clamp(-max_y, max_y),
+                        rel_pitch.clamp(-max_p, max_p),
+                        0.0,
+                    );
+                    let target_q = (base_rot * clamped_rel).normalize();
+                    let prev_q = self.scene_cam_director.current_rot.unwrap_or(base_rot);
+                    let alpha = (1.0 - (-cam_c.tracking_speed.max(0.5) * dt.clamp(0.0, 0.1)).exp()).clamp(0.0, 1.0);
+                    let smoothed = prev_q.slerp(target_q, alpha).normalize();
+                    self.scene_cam_director.current_rot = Some(smoothed);
+                    smoothed
+                } else {
+                    base_rot
+                }
+            }
+        };
+
+        let fwd = (desired_rot * -Vec3::Z).normalize_or_zero();
+        let target_pos = cam_pos;
+        let target_look = cam_pos + fwd * 5.0;
+        let target_fov = cam_c.fov_degrees.clamp(20.0, 110.0);
+
+        // 6. Apply transition blend (or instant cut)
+        if let Some((from_p, from_t, from_fov)) = self.scene_cam_director.blend_from {
+            self.scene_cam_director.blend_elapsed += dt.clamp(0.0, 0.1);
+            let u = (self.scene_cam_director.blend_elapsed / self.scene_cam_director.blend_duration.max(0.01)).clamp(0.0, 1.0);
+            let ease = u * u * (3.0 - 2.0 * u);
+            self.camera.position = from_p.lerp(target_pos, ease);
+            self.camera.target = from_t.lerp(target_look, ease);
+            self.camera.fov_degrees = from_fov + (target_fov - from_fov) * ease;
+            if u >= 1.0 {
+                self.scene_cam_director.blend_from = None;
+            }
+        } else {
+            self.camera.position = target_pos;
+            self.camera.target = target_look;
+            self.camera.fov_degrees = target_fov;
+        }
+
+        true
     }
 }
