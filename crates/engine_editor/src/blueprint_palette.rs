@@ -416,6 +416,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Actor & World", "Get Actor Right Vector", BlueprintNodeKind::GetActorRightVector { entity_name: "Remy_Player".into() }),
         ("Actor & World", "Get Actor Up Vector", BlueprintNodeKind::GetActorUpVector { entity_name: "Remy_Player".into() }),
         ("Actor & World", "Play Cutscene (Level Sequence)", BlueprintNodeKind::PlayCutscene { cutscene_actor: "Cutscene_HotelWakeUp".into() }),
+        // === UI / UMG (UE5 WIDGET VIEWPORT WORKFLOW) ===
+        ("UI / UMG", "Create Widget", BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() }),
+        ("UI / UMG", "Add to Viewport", BlueprintNodeKind::AddToViewport { widget_class: "WBP_MainMenu".into(), z_order: 0 }),
+        ("UI / UMG", "Remove from Parent", BlueprintNodeKind::RemoveFromParent { widget_class: "WBP_MainMenu".into() }),
+        ("UI / UMG", "Set Show Mouse Cursor", BlueprintNodeKind::SetShowMouseCursor { show: true }),
         ("Actor & World", "Get Distance Between Actors", BlueprintNodeKind::GetDistance { entity_a: "Remy_Player".into(), entity_b: "NPC_Guard_01".into() }),
         ("Actor & World", "Add Actor World Offset", BlueprintNodeKind::MoveEntity { entity_name: "BP_Spinning_Obelisk".into(), delta: [0.0, 1.0, 0.0] }),
         ("Actor & World", "Set Actor Location", BlueprintNodeKind::SetEntityPosition { entity_name: "BP_Spinning_Obelisk".into(), position: [0.0, 1.5, 0.0] }),
@@ -1052,6 +1057,10 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         MathFInterpTo => "Interpolazione fluida di un Float indipendente dal framerate (FInterpTo UE5).",
         MathMapRangeClamped => "Rimappa un valore dall'intervallo [InA, InB] a [OutA, OutB] con clamp automatico.",
         PlayCutscene { .. } => "Avvia la sequenza cinematografica di un CutsceneActor posizionato nella scena (ideale nel Level Blueprint).",
+        CreateWidget { .. } => "Crea un'istanza di un Widget Blueprint (es. WBP_MainMenu, WBP_Inventory) pronta per Add to Viewport.",
+        AddToViewport { .. } => "Aggiunge un Widget Blueprint alla viewport di gioco durante il PIE.",
+        RemoveFromParent { .. } => "Rimuove un Widget Blueprint attivo dalla viewport di gioco.",
+        SetShowMouseCursor { .. } => "Mostra o nasconde il cursore del mouse in PIE (true per i menu, false per il controllo di gioco).",
         GetSelf => "Restituisce un riferimento a questo stesso Blueprint / Actor (`Self`, stile Unreal Engine 5).",
         GetComponentRef { .. } => "Restituisce il riferimento al Component del Blueprint esposto come variabile (es. Mesh, Camera, SpotLight).",
     }

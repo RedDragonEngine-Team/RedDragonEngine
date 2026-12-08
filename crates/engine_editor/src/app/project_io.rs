@@ -917,6 +917,18 @@ impl EditorApp {
                                 .write()
                                 .insert(crate::templates::hotel_room::make_hotel_room_level_blueprint());
                         }
+                        if !self.blueprints.read().graphs.contains_key("BP_MainMenu") {
+                            self.blueprints
+                                .write()
+                                .insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
+                        }
+                        let main_menu_map = manifest.content_dir().join("Maps").join("MainMenu.scene.json");
+                        if !main_menu_map.is_file() {
+                            let mm_world = crate::app::horror_main_menu::build_main_menu_level_world();
+                            if let Ok(mm_json) = serde_json::to_string_pretty(&mm_world) {
+                                let _ = write_atomic_str(&main_menu_map, &mm_json);
+                            }
+                        }
                     }
                 }
                 // Auto-upgrade legacy `InventoryModal` saved in older Survival Horror projects

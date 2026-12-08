@@ -254,6 +254,11 @@ impl BlueprintGraph {
             BlueprintNodeKind::GetSelf => Some(json!(self.name)),
             BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.name, component_name))),
             BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
+            BlueprintNodeKind::CreateWidget { widget_class } => self
+                .variables
+                .get(&format!("__widget_out_{}", src.id))
+                .cloned()
+                .or_else(|| Some(json!(widget_class))),
             BlueprintNodeKind::EventCustom { event_name } => Some(json!(event_name)),
             BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } if from_pin == "delegate_out" => {
                 Some(json!(format!("bpi.{}.{}", interface_name, function_name)))
@@ -1317,6 +1322,49 @@ impl BlueprintGraph {
                     "cutscene.play",
                     &format!("blueprint:{}", self.name),
                     &json!({ "cutscene_actor": target }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::CreateWidget { widget_class } => {
+                let c_in = self.eval_string_input(id, "widget_class", ctx);
+                let wclass = if c_in.is_empty() { widget_class } else { c_in };
+                self.variables.insert(format!("__widget_out_{}", id), json!(wclass));
+                ctx.hooks.do_action(
+                    "ui.create_widget",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::AddToViewport { widget_class, z_order } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let wclass = if t_in.is_empty() { widget_class } else { t_in };
+                ctx.hooks.do_action(
+                    "ui.add_to_viewport",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass, "z_order": z_order }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::RemoveFromParent { widget_class } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let wclass = if t_in.is_empty() { widget_class } else { t_in };
+                ctx.hooks.do_action(
+                    "ui.remove_from_parent",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetShowMouseCursor { show } => {
+                let s_val = self
+                    .eval_data_input(id, "show", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(show);
+                ctx.hooks.do_action(
+                    "ui.set_show_mouse_cursor",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "show": s_val }),
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }

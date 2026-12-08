@@ -1495,4 +1495,37 @@ mod tests {
         let hero_pos = ctx.world.read().find_by_name("Hero").unwrap().transform.position;
         assert!((hero_pos - Vec3::new(10.0, 5.0, 0.0)).length() < 1e-3, "Hero position mismatch: {:?}", hero_pos);
     }
+
+    #[test]
+    fn test_ue5_umg_create_widget_add_to_viewport_and_cursor() {
+        let ctx = EngineContext::new();
+        let added = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
+        let cursor = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let added_c = added.clone();
+        ctx.hooks.add_action("ui.add_to_viewport", 10, "test", move |_, p| {
+            if let Some(wc) = p.get("widget_class").and_then(|v| v.as_str()) {
+                added_c.lock().push(wc.to_string());
+            }
+        });
+        let cursor_c = cursor.clone();
+        ctx.hooks.add_action("ui.set_show_mouse_cursor", 10, "test", move |_, p| {
+            if let Some(b) = p.get("show").and_then(|v| v.as_bool()) {
+                cursor_c.store(b, std::sync::atomic::Ordering::SeqCst);
+            }
+        });
+
+        let mut bp = BlueprintGraph::new("BP_MainMenu");
+        let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let cw = bp.add_node("CreateWidget", [200.0, 0.0], BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() });
+        let add = bp.add_node("AddToViewport", [400.0, 0.0], BlueprintNodeKind::AddToViewport { widget_class: String::new(), z_order: 0 });
+        let cur = bp.add_node("ShowCursor", [600.0, 0.0], BlueprintNodeKind::SetShowMouseCursor { show: true });
+        bp.connect(beg, "exec_out", cw, "exec_in");
+        bp.connect(cw, "exec_out", add, "exec_in");
+        bp.connect(cw, "widget", add, "target");
+        bp.connect(add, "exec_out", cur, "exec_in");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(*added.lock(), vec!["WBP_MainMenu".to_string()]);
+        assert!(cursor.load(std::sync::atomic::Ordering::SeqCst));
+    }
 }

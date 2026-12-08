@@ -67,6 +67,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
             let mut ctrl_bp = inv_graph;
             ctrl_bp.name = "BP_REmakeInventoryController".into();
             app.blueprints.write().insert(ctrl_bp);
+            app.blueprints.write().insert(crate::app::horror_main_menu::make_bp_main_menu_actor());
         }
         app.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
         // Leave slots 5..8 free in the Mansion Hallway template so the player explores to pick up Sword Key, Herbs & Ink Ribbon!
