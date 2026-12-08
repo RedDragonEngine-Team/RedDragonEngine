@@ -17,7 +17,8 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
 
 ## Verifica di questa tranche
 
-- Test mirato dei profili aggiunti: superato.
+- Test mirati dei profili aggiunti e della sweep veicolo contro un muro:
+  superati.
 - `cargo check -p engine_gameplay -p engine_editor`: superato.
 - Il test conferma densità relative e modelli meccanici; non pretende di
   validare deformazione o rottura runtime.
@@ -31,7 +32,8 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
 - La matrice è estendibile con override via codice, ma non è ancora caricata da
   un catalogo di asset modificabile senza ricompilare.
 - L'analisi impatti e il danno veicolo non sono ancora connessi a tutte le
-  collisioni runtime di Metallari vs Truzzi.
+  collisioni runtime di Metallari vs Truzzi; la nuova sweep continua arresta e
+  riconcilia la velocità, ma non applica ancora danno o impulso all'entità colpita.
 - Le collisioni OBB continue dei veicoli sono state aggiunte al loop PIE; resta
   da validare visualmente in guida e integrare con risposta a personaggi,
   oggetti mobili e danno.
