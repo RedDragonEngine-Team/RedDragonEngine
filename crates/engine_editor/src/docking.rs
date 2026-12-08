@@ -194,13 +194,18 @@ pub fn draw_ue5_dock_tab_header(
                 } else {
                     Color32::from_rgb(105, 112, 126)
                 };
-                ui.painter().text(
-                    grip_rect.left_center() + Vec2::new(0.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    "⋮⋮",
-                    FontId::proportional(11.0),
-                    grip_col,
-                );
+                // Paint 2x3 crisp vector grip dots (never renders a missing-glyph `□` tofu box!)
+                let gx0 = grip_rect.left() + 3.0;
+                let gy0 = grip_rect.center().y - 4.0;
+                for row in 0..3 {
+                    for col in 0..2 {
+                        ui.painter().circle_filled(
+                            Pos2::new(gx0 + col as f32 * 4.0, gy0 + row as f32 * 4.0),
+                            1.15,
+                            grip_col,
+                        );
+                    }
+                }
                 ui.painter().text(
                     grip_rect.left_center() + Vec2::new(14.0, 0.0),
                     Align2::LEFT_CENTER,
