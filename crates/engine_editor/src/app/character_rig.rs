@@ -447,6 +447,40 @@ impl EditorApp {
             }
         }
         bp.add_macro("CheckAlive");
+        if let Some(m) = bp.macros.iter_mut().find(|m| m.name == "CheckAlive") {
+            m.description = "Verifica se Health > 0; se <= 0 segnala sconfitta del giocatore.".into();
+            let entry_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
+            let exit_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+            if let Some(eid) = entry_id {
+                if let Some(n) = m.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+            }
+            if let Some(xid) = exit_id {
+                if let Some(n) = m.graph.nodes.get_mut(&xid) { n.position = [840.0, 120.0]; }
+            }
+            if let (Some(eid), Some(xid)) = (entry_id, exit_id) {
+                m.graph.links.retain(|l| !(l.from_node == eid && l.to_node == xid));
+            }
+            let get_hp = m.graph.add_node("Get Health", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "Health".into() });
+            let zero = m.graph.add_node("0.0", [80.0, 340.0], BlueprintNodeKind::ConstFloat(0.0));
+            let cmp = m.graph.add_node("Health > 0", [300.0, 260.0], BlueprintNodeKind::CompareGreater);
+            let branch = m.graph.add_node("Branch (Is Alive?)", [360.0, 120.0], BlueprintNodeKind::Branch);
+            let dead_log = m.graph.add_node(
+                "Print Defeated",
+                [590.0, 220.0],
+                BlueprintNodeKind::PrintLog { message: "Player Health <= 0 (Defeated)!".into() },
+            );
+            m.graph.connect(get_hp, "value", cmp, "a");
+            m.graph.connect(zero, "value", cmp, "b");
+            m.graph.connect(cmp, "result", branch, "condition");
+            if let Some(eid) = entry_id {
+                m.graph.connect(eid, "exec_out", branch, "exec_in");
+            }
+            if let Some(xid) = exit_id {
+                m.graph.connect(branch, "true", xid, "exec_in");
+                m.graph.connect(branch, "false", dead_log, "exec_in");
+                m.graph.connect(dead_log, "exec_out", xid, "exec_in");
+            }
+        }
         bp.add_dispatcher("OnPlayerDamaged");
         bp.compile();
         bp
@@ -491,6 +525,18 @@ impl EditorApp {
     pub(crate) fn install_first_person_character_blueprint(&mut self) {
         let mut bp = Self::make_third_person_character_blueprint();
         bp.name = "BP_FirstPersonCharacter".into();
+        // Configure true First-Person defaults (eye-level camera, WalkSpeed 5.0, no third-person boom)
+        bp.variables.insert("WalkSpeed".into(), json!(5.0));
+        bp.variables.insert("CameraDistance".into(), json!(0.0));
+        for v in &mut bp.var_defs {
+            if v.name == "WalkSpeed" {
+                v.default_value = json!(5.0);
+            } else if v.name == "CameraDistance" {
+                v.default_value = json!(0.0);
+            }
+        }
+        bp.components.retain(|c| c.name != "SpringArm" && c.name != "ThirdPersonMesh");
+        bp.compile();
         self.blueprints.write().insert(bp);
         self.active_blueprint_name = "BP_FirstPersonCharacter".into();
 
