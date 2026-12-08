@@ -1528,4 +1528,42 @@ mod tests {
         assert_eq!(*added.lock(), vec!["WBP_MainMenu".to_string()]);
         assert!(cursor.load(std::sync::atomic::Ordering::SeqCst));
     }
+
+    #[test]
+    fn test_ue5_reflected_component_and_entity_get_set_properties() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("BP_FlashlightTest");
+        let cid = bp.add_component(BlueprintComponentKind::SpotLight, None);
+        if let Some(c) = bp.components.iter_mut().find(|c| c.id == cid) {
+            c.name = "FlashlightSpot".into();
+        }
+        assert!(cid > 0);
+        bp.variables.insert("ReadIntensity".into(), json!(0.0));
+
+        let beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let get_comp = bp.add_node("Get FlashlightSpot", [0.0, 120.0], BlueprintNodeKind::GetVariable { name: "FlashlightSpot".into() });
+        let c9 = bp.add_node("9.5", [0.0, 200.0], BlueprintNodeKind::ConstFloat(9.5));
+        let set_int = bp.add_node(
+            "Set Intensity",
+            [240.0, 0.0],
+            BlueprintNodeKind::SetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float },
+        );
+        let get_int = bp.add_node(
+            "Get Intensity",
+            [240.0, 160.0],
+            BlueprintNodeKind::GetTargetProperty { target_name: String::new(), property_name: "Intensity".into(), value_type: PinType::Float },
+        );
+        let save_v = bp.add_node("Set ReadIntensity", [480.0, 0.0], BlueprintNodeKind::SetVariable { name: "ReadIntensity".into() });
+
+        bp.connect(beg, "exec_out", set_int, "exec_in");
+        bp.connect(get_comp, "value", set_int, "target");
+        bp.connect(c9, "value", set_int, "value");
+        bp.connect(set_int, "exec_out", save_v, "exec_in");
+        bp.connect(get_comp, "value", get_int, "target");
+        bp.connect(get_int, "value", save_v, "value");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.components.iter().find(|c| c.name == "FlashlightSpot").unwrap().intensity, 9.5);
+        assert_eq!(bp.variables.get("ReadIntensity").and_then(|v| v.as_f64()), Some(9.5));
+    }
 }

@@ -128,7 +128,9 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ArrayPush { .. }
         | BlueprintNodeKind::ArrayGet { .. }
         | BlueprintNodeKind::ArrayLength { .. }
-        | BlueprintNodeKind::ArrayClear { .. } => Color32::from_rgb(34, 118, 104),
+        | BlueprintNodeKind::ArrayClear { .. }
+        | BlueprintNodeKind::GetTargetProperty { .. }
+        | BlueprintNodeKind::SetTargetProperty { .. } => Color32::from_rgb(34, 118, 104),
         BlueprintNodeKind::MathAdd
         | BlueprintNodeKind::MathSub
         | BlueprintNodeKind::MathMul
@@ -1061,6 +1063,8 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         AddToViewport { .. } => "Aggiunge un Widget Blueprint alla viewport di gioco durante il PIE.",
         RemoveFromParent { .. } => "Rimuove un Widget Blueprint attivo dalla viewport di gioco.",
         SetShowMouseCursor { .. } => "Mostra o nasconde il cursore del mouse in PIE (true per i menu, false per il controllo di gioco).",
+        GetTargetProperty { .. } => "Legge dinamicamente una proprietà riflessa (Details) dal Componente o Reference collegato.",
+        SetTargetProperty { .. } => "Imposta dinamicamente una proprietà riflessa (Details) sul Componente o Reference collegato.",
         GetSelf => "Restituisce un riferimento a questo stesso Blueprint / Actor (`Self`, stile Unreal Engine 5).",
         GetComponentRef { .. } => "Restituisce il riferimento al Component del Blueprint esposto come variabile (es. Mesh, Camera, SpotLight).",
     }

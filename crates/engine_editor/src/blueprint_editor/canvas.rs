@@ -995,6 +995,174 @@ pub(super) fn draw_bp_canvas(
                         // Categorized Game-Dev Node Catalog
                         let catalog = build_node_catalog();
 
+                        // UE5 Signature: Component & Object Reference Reflection Menu!
+                        // When dragging out a `Get <Component / Reference>` or `CreateWidget` pin,
+                        // expose ALL Details properties (Get/Set) & member functions of that exact type!
+                        if menu.context_sensitive {
+                            if let Some(ref fp) = menu.from_pin {
+                                if fp.is_output {
+                                    let src_kind = graph.nodes.get(&fp.node_id).map(|n| n.kind.clone());
+                                    let mut reflected_header: Option<String> = None;
+                                    let mut reflected_actions: Vec<(String, BlueprintNodeKind)> = Vec::new();
+
+                                    let mut push_prop_pair = |target: &str, prop: &str, label: &str, ty: PinType, out: &mut Vec<(String, BlueprintNodeKind)>| {
+                                        out.push((
+                                            format!("Set {}", label),
+                                            BlueprintNodeKind::SetTargetProperty {
+                                                target_name: target.to_string(),
+                                                property_name: prop.to_string(),
+                                                value_type: ty,
+                                            },
+                                        ));
+                                        out.push((
+                                            format!("Get {}", label),
+                                            BlueprintNodeKind::GetTargetProperty {
+                                                target_name: target.to_string(),
+                                                property_name: prop.to_string(),
+                                                value_type: ty,
+                                            },
+                                        ));
+                                    };
+
+                                    match src_kind {
+                                        Some(BlueprintNodeKind::CreateWidget { widget_class }) => {
+                                            reflected_header = Some(format!("Widget ({})", widget_class));
+                                            reflected_actions.push(("Add to Viewport".into(), BlueprintNodeKind::AddToViewport { widget_class: widget_class.clone(), z_order: 0 }));
+                                            reflected_actions.push(("Remove from Parent".into(), BlueprintNodeKind::RemoveFromParent { widget_class }));
+                                            reflected_actions.push(("Set Show Mouse Cursor".into(), BlueprintNodeKind::SetShowMouseCursor { show: true }));
+                                        }
+                                        Some(BlueprintNodeKind::GetVariable { name }) => {
+                                            if let Some(comp) = graph.components.iter().find(|c| c.name == name) {
+                                                use engine_scripting::BlueprintComponentKind;
+                                                reflected_header = Some(format!("{} ({})", comp.name, comp.kind.display_name()));
+                                                let tgt = comp.name.clone();
+                                                match comp.kind {
+                                                    BlueprintComponentKind::PointLight | BlueprintComponentKind::SpotLight => {
+                                                        push_prop_pair(&tgt, "Intensity", "Intensity (Intensità Luce)", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "LightColor", "Light Color (Colore RGB)", PinType::Vec3, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "AttenuationRadius", "Attenuation Radius (Raggio)", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Visible", "Visibility (Accesa/Spenta)", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::Camera => {
+                                                        push_prop_pair(&tgt, "FOV", "Field of View (FOV°)", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Visible", "Active / Visible", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::SpringArm => {
+                                                        push_prop_pair(&tgt, "TargetArmLength", "Target Arm Length", PinType::Float, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::StaticMesh | BlueprintComponentKind::SkeletalMesh => {
+                                                        push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Material", "Material", PinType::String, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "AssetPath", "Mesh Asset Path", PinType::String, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::BoxTrigger | BlueprintComponentKind::SphereTrigger | BlueprintComponentKind::CapsuleCollision => {
+                                                        push_prop_pair(&tgt, "BoxExtent", "Collision Extents", PinType::Vec3, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::Audio => {
+                                                        push_prop_pair(&tgt, "Intensity", "Volume", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Radius", "Attenuation Radius", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "AssetPath", "Audio Clip", PinType::String, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::PreRenderedPlate => {
+                                                        push_prop_pair(&tgt, "AssetPath", "Pre-Rendered Plate Image", PinType::String, &mut reflected_actions);
+                                                        push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                    BlueprintComponentKind::SceneRoot | BlueprintComponentKind::Arrow => {
+                                                        push_prop_pair(&tgt, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                    }
+                                                }
+                                                push_prop_pair(&tgt, "RelativeLocation", "Relative Location", PinType::Vec3, &mut reflected_actions);
+                                                push_prop_pair(&tgt, "RelativeRotation", "Relative Rotation", PinType::Rotator, &mut reflected_actions);
+                                                push_prop_pair(&tgt, "RelativeScale3D", "Relative Scale 3D", PinType::Vec3, &mut reflected_actions);
+                                            } else if let Some(vd) = graph.var_defs.iter().find(|v| v.name == name) {
+                                                if vd.var_type.is_reference() || vd.var_type == PinType::Interface {
+                                                    let sub = if vd.subtype.is_empty() { "Actor" } else { vd.subtype.as_str() };
+                                                    let sub_l = sub.to_lowercase();
+                                                    let def_target = vd.default_value.as_str().unwrap_or(&name).to_string();
+                                                    reflected_header = Some(format!("{} ({})", vd.name, sub));
+
+                                                    if sub_l.starts_with("wbp_") || sub_l.contains("widget") {
+                                                        reflected_actions.push(("Add to Viewport".into(), BlueprintNodeKind::AddToViewport { widget_class: sub.to_string(), z_order: 0 }));
+                                                        reflected_actions.push(("Remove from Parent".into(), BlueprintNodeKind::RemoveFromParent { widget_class: sub.to_string() }));
+                                                        reflected_actions.push(("Set Show Mouse Cursor".into(), BlueprintNodeKind::SetShowMouseCursor { show: true }));
+                                                    } else if sub_l.contains("cutscene") {
+                                                        reflected_actions.push(("Play Cutscene".into(), BlueprintNodeKind::PlayCutscene { cutscene_actor: def_target.clone() }));
+                                                        push_prop_pair(&def_target, "AutoPlay", "AutoPlay", PinType::Bool, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Duration", "Duration (s)", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "DialogueLine", "Dialogue Line", PinType::String, &mut reflected_actions);
+                                                    } else if sub_l.contains("light") {
+                                                        push_prop_pair(&def_target, "Intensity", "Intensity", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "LightColor", "Light Color", PinType::Vec3, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "AttenuationRadius", "Attenuation Radius", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "OuterConeAngle", "Outer Cone Angle", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Visible", "Visibility", PinType::Bool, &mut reflected_actions);
+                                                    } else if sub_l.contains("camera") {
+                                                        push_prop_pair(&def_target, "FOV", "Field of View (FOV)", PinType::Float, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "TrackingSpeed", "Tracking Speed", PinType::Float, &mut reflected_actions);
+                                                    } else if vd.var_type == PinType::Interface || sub_l.starts_with("bpi_") {
+                                                        reflected_actions.push((
+                                                            format!("Send {} Message", sub),
+                                                            BlueprintNodeKind::SendInterfaceMessage {
+                                                                interface_name: sub.to_string(),
+                                                                function_name: "OnInteract".into(),
+                                                                target_entity: def_target.clone(),
+                                                            },
+                                                        ));
+                                                        reflected_actions.push((
+                                                            format!("Does Implement {}?", sub),
+                                                            BlueprintNodeKind::DoesImplementInterface {
+                                                                interface_name: sub.to_string(),
+                                                                target_entity: def_target.clone(),
+                                                            },
+                                                        ));
+                                                    }
+                                                    // Universal Actor Properties & Transform Functions
+                                                    if !sub_l.starts_with("wbp_") && !sub_l.contains("widget") {
+                                                        push_prop_pair(&def_target, "Visible", "Actor Visibility", PinType::Bool, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Location", "Actor Location", PinType::Vec3, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Rotation", "Actor Rotation", PinType::Rotator, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Scale", "Actor Scale 3D", PinType::Vec3, &mut reflected_actions);
+                                                        push_prop_pair(&def_target, "Material", "Actor Material", PinType::String, &mut reflected_actions);
+                                                        reflected_actions.push(("Get Actor Transform".into(), BlueprintNodeKind::GetActorTransform { entity_name: def_target.clone() }));
+                                                        reflected_actions.push(("Set Actor Transform".into(), BlueprintNodeKind::SetActorTransform { entity_name: def_target.clone() }));
+                                                        reflected_actions.push(("Add Actor World Offset".into(), BlueprintNodeKind::AddActorWorldOffset { entity_name: def_target.clone(), delta: [0.0, 0.0, 0.0] }));
+                                                        reflected_actions.push(("Add Actor World Rotation".into(), BlueprintNodeKind::AddActorWorldRotation { entity_name: def_target.clone(), delta: [0.0, 0.0, 0.0] }));
+                                                        reflected_actions.push(("Destroy Actor".into(), BlueprintNodeKind::DestroyEntity { entity_name: def_target }));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+
+                                    if let Some(hdr) = reflected_header {
+                                        let filtered: Vec<(String, BlueprintNodeKind)> = reflected_actions
+                                            .into_iter()
+                                            .filter(|(label, _)| q.is_empty() || label.to_lowercase().contains(&q))
+                                            .collect();
+                                        if !filtered.is_empty() {
+                                            egui::CollapsingHeader::new(
+                                                egui::RichText::new(format!("🎯 {} — Proprietà & Funzioni", hdr))
+                                                    .strong()
+                                                    .color(Color32::from_rgb(76, 198, 255)),
+                                            )
+                                            .default_open(true)
+                                            .show(ui, |ui| {
+                                                for (label, kind) in filtered {
+                                                    if ui.selectable_label(false, &label).clicked() {
+                                                        spawn_and_wire(graph, state, &label, kind, &menu);
+                                                        close_menu = true;
+                                                    }
+                                                }
+                                            });
+                                            ui.separator();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // UE5 Signature "Recommended Exact Matches for <PinType>" right at the top!
                         if menu.context_sensitive {
                             if let Some(ref fp) = menu.from_pin {

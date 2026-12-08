@@ -1074,6 +1074,14 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::SetShowMouseCursor { show } => {
             ui.checkbox(show, "Show Mouse Cursor");
         }
+        BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. }
+        | BlueprintNodeKind::SetTargetProperty { target_name, property_name, .. } => {
+            draw_ue5_picker(ui, "bp_pk_prop_tgt", "Target Component / Actor:", target_name, &pctx.actors, "Target...");
+            ui.horizontal(|ui| {
+                ui.small("Property:");
+                ui.text_edit_singleline(property_name);
+            });
+        }
         BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
             draw_ue5_picker(ui, "bp_pk_call_disp", "Event Dispatcher:", dispatcher_name, &pctx.dispatchers, "Seleziona Dispatcher...");
         }

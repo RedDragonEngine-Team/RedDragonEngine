@@ -335,6 +335,18 @@ pub(crate) fn rust_node_pins(kind: &BlueprintNodeKind) -> (Vec<PinDef>, Vec<PinD
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
+        GetTargetProperty { value_type, .. } => (
+            vec![PinDef::new("target", "Target", ObjectRef)],
+            vec![PinDef::new("value", "Value", *value_type)],
+        ),
+        SetTargetProperty { value_type, .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("target", "Target", ObjectRef),
+                PinDef::new("value", "New Value", *value_type),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
         CallDispatcher { .. } => (
             vec![
                 PinDef::new("exec_in", "In", Exec),
