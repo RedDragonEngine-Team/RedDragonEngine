@@ -83,7 +83,9 @@ preset were aligned to the measured 2.67 m span.
   throttle/steering based on engine/wheel condition. Category presets include
   legacy-safe vehicle mass. The extents are currently
   preset/data fields rather than measured from each rendered asset; runtime
-  character knockdown remains a separate integration gap.
+  collision against zombie character capsules now limits travel and drives
+  damage, knockback, hit reactions and impact SFX. Player and generic character
+  reaction remains unintegrated.
 - The existing idempotent seat-entry and driver lookup behavior in the working
   tree has a corresponding gameplay test.
 

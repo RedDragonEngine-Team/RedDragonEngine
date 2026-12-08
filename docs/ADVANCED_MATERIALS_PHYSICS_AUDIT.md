@@ -39,8 +39,10 @@ del gameplay attraversi una pipeline unica fino a danno, effetti e audio.
   Geometric deformation, localized component choice, VFX and automatic audio
   remain unimplemented.
 - Le collisioni OBB continue dei veicoli e la risposta agli oggetti mobili sono
-  integrate nel loop PIE; resta da validare visualmente in guida e aggiungere
-  reazioni fisiche per i personaggi.
+  integrate nel loop PIE. Una sweep OBB-capsule rileva anche i rig zombie, limita
+  il movimento prima del contatto e inoltra danno, knockback, hit reaction e SFX
+  al sistema di combattimento esistente. Remy e i personaggi generici non sono
+  ancora collegati a questa risposta.
 - Ragdoll fisico nel gameplay, deformazione visibile dei veicoli, distruzione
   runtime generalizzata, audio automatico per ogni impatto e benchmark completi
   CPU/GPU/memoria restano da integrare o misurare.

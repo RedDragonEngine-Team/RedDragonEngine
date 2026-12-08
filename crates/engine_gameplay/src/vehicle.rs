@@ -26,8 +26,33 @@ pub fn resolve_vehicle_motion(
     requested_motion: Vec3,
     rotation: Quat,
 ) -> (Vec3, Option<engine_physics::RaycastHit>) {
+    resolve_vehicle_motion_limited(
+        physics,
+        entity,
+        spec,
+        state,
+        from,
+        requested_motion,
+        rotation,
+        requested_motion.length(),
+    )
+}
+
+/// Variant for callers that cap the cast distance against another swept shape
+/// (for example a pedestrian capsule) but still need impulses based on the full
+/// frame motion distance.
+pub fn resolve_vehicle_motion_limited(
+    physics: &mut PhysicsWorld,
+    entity: EntityId,
+    spec: &VehicleSpec,
+    state: &mut VehicleState,
+    from: Vec3,
+    requested_motion: Vec3,
+    rotation: Quat,
+    impact_reference_distance: f32,
+) -> (Vec3, Option<engine_physics::RaycastHit>) {
     let distance = requested_motion.length();
-    if !distance.is_finite() || distance <= 1e-4 {
+    if !distance.is_finite() || distance <= 1e-4 || !impact_reference_distance.is_finite() {
         return (from, None);
     }
     let extents = spec.collision_half_extents();
@@ -39,7 +64,8 @@ pub fn resolve_vehicle_motion(
         direction * (h.distance - 0.06).clamp(0.0, distance)
     });
     if let Some(target) = hit.as_ref().and_then(|h| h.entity) {
-        let blocked_fraction = (1.0 - resolved_motion.length() / distance).clamp(0.0, 1.0);
+        let blocked_fraction = (1.0 - resolved_motion.length() / impact_reference_distance.max(distance))
+            .clamp(0.0, 1.0);
         if blocked_fraction > 0.0 {
             if let Some((target_mass, target_velocity)) = physics.dynamic_body_mass_and_velocity(target) {
                 let vehicle_mass = spec.effective_mass_kg();
@@ -53,6 +79,58 @@ pub fn resolve_vehicle_motion(
         state.reconcile_blocked_motion(requested_motion, resolved_motion);
     }
     (from + resolved_motion, hit)
+}
+
+/// Conservative continuous sweep of the vehicle OBB against an upright character
+/// capsule. Returns travel distance to the first overlap, if any.
+pub fn vehicle_capsule_sweep_toi(
+    spec: &VehicleSpec,
+    from: Vec3,
+    requested_motion: Vec3,
+    rotation: Quat,
+    capsule_foot: Vec3,
+    capsule_radius: f32,
+    capsule_height: f32,
+) -> Option<f32> {
+    let distance = requested_motion.length();
+    if !from.is_finite() || !requested_motion.is_finite() || !rotation.is_finite()
+        || !capsule_foot.is_finite() || !distance.is_finite() || distance <= 1e-4
+        || capsule_radius <= 0.0 || capsule_height <= capsule_radius * 2.0
+    {
+        return None;
+    }
+    let rotation = rotation.normalize();
+    let extents = spec.collision_half_extents();
+    let vehicle_center = from + Vec3::Y * (extents.y + 0.05);
+    let character_center = capsule_foot + Vec3::Y * (capsule_height * 0.5);
+    let start = rotation.inverse() * (character_center - vehicle_center);
+    let relative_delta = -(rotation.inverse() * requested_motion);
+    let expanded = extents + Vec3::new(capsule_radius, capsule_height * 0.5, capsule_radius);
+
+    let mut entry = 0.0_f32;
+    let mut exit = 1.0_f32;
+    for axis in 0..3 {
+        let p = start[axis];
+        let v = relative_delta[axis];
+        let e = expanded[axis];
+        if v.abs() < 1e-7 {
+            if p.abs() > e {
+                return None;
+            }
+            continue;
+        }
+        let mut t0 = (-e - p) / v;
+        let mut t1 = (e - p) / v;
+        if t0 > t1 {
+            std::mem::swap(&mut t0, &mut t1);
+        }
+        entry = entry.max(t0);
+        exit = exit.min(t1);
+        if entry > exit {
+            return None;
+        }
+    }
+    (exit >= 0.0 && entry <= 1.0).then_some(entry.clamp(0.0, 1.0) * distance)
 }
 
 /// Choose the first reachable, unoccupied exit from world-space foot positions.
@@ -1087,6 +1165,30 @@ mod tests {
         assert!((state.velocity[2] - state.forward_speed).abs() < 1e-5);
         let (_, crate_velocity) = physics.dynamic_body_mass_and_velocity(wall).unwrap();
         assert!(crate_velocity.z > 0.0 && crate_velocity.z < 10.0, "unexpected impact response: {crate_velocity:?}");
+    }
+
+    #[test]
+    fn vehicle_capsule_sweep_finds_character_without_world_collider() {
+        let spec = VehicleSpec::preset(VehicleKind::Sedan);
+        let hit = vehicle_capsule_sweep_toi(
+            &spec,
+            Vec3::ZERO,
+            Vec3::Z * 5.0,
+            Quat::IDENTITY,
+            Vec3::new(0.0, 0.0, 6.0),
+            0.36,
+            1.78,
+        ).expect("character in vehicle path");
+        assert!(hit > 3.0 && hit < 3.5, "unexpected character TOI: {hit}");
+        assert!(vehicle_capsule_sweep_toi(
+            &spec,
+            Vec3::ZERO,
+            Vec3::Z * 5.0,
+            Quat::IDENTITY,
+            Vec3::new(4.0, 0.0, 6.0),
+            0.36,
+            1.78,
+        ).is_none());
     }
 
     #[test]
