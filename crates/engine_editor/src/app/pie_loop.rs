@@ -651,7 +651,7 @@ impl EditorApp {
                 // Standard ThirdPerson / Action RPG locomotion: Death, Jump/Fall & Ground transitions!
                 let is_dead = self.action_rpg.enabled && self.action_rpg.combat_ctrl.life_state.is_dead_or_dying();
                 let airborne = !self.player_ctrl.grounded;
-                let cur_state = self.mannequin_sm.current_state.as_str();
+                let cur_state = self.mannequin_sm.current_state.clone();
                 if is_dead {
                     if cur_state != "Death" && self.mannequin_sm.state_clips.contains_key("Death") {
                         self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
@@ -669,7 +669,7 @@ impl EditorApp {
                     } else if cur_state != "Fall" && self.mannequin_sm.state_clips.contains_key("Jump") {
                         "Jump"
                     } else {
-                        cur_state
+                        cur_state.as_str()
                     };
                     if cur_state != target_air {
                         self.mannequin_sm.blend_from_state = Some(self.mannequin_sm.current_state.clone());
