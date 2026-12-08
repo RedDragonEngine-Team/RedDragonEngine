@@ -246,6 +246,9 @@ impl PhysicsWorld {
     /// Lazily synchronizes the spatial `QueryPipeline` BVH only when colliders were added/removed/stepped.
     pub fn refresh_queries(&mut self) {
         if self.query_dirty {
+            // Rapier normally propagates teleports during a simulation step. Queries
+            // must also see them when the editor has not advanced the simulation.
+            self.rigid_body_set.propagate_modified_body_positions_to_colliders(&mut self.collider_set);
             self.query_pipeline.update(&self.collider_set);
             self.query_dirty = false;
         }
@@ -593,7 +596,7 @@ impl PhysicsWorld {
         Some(Vec3::new(v.x, v.y, v.z))
     }
 
-    pub fn raycast(&self, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<RaycastHit> {
+    pub fn raycast(&mut self, origin: Vec3, dir: Vec3, max_dist: f32) -> Option<RaycastHit> {
         if !origin.is_finite() || !dir.is_finite() || !max_dist.is_finite() || max_dist <= 0.0 {
             return None;
         }
@@ -601,6 +604,7 @@ impl PhysicsWorld {
         if dir.length_squared() < 1e-6 {
             return None;
         }
+        self.refresh_queries();
         let ray = Ray::new(point![origin.x, origin.y, origin.z], vector![dir.x, dir.y, dir.z]);
         let (handle, intersection) = self.query_pipeline.cast_ray_and_get_normal(
             &self.rigid_body_set,
@@ -985,6 +989,28 @@ impl PhysicsWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn raycast_tracks_colliders_without_a_simulation_step() {
+        use super::*;
+        use engine_core::world::Entity;
+
+        let ctx = EngineContext::new();
+        let entity = ctx.world.write().spawn(Entity::new("QueryTarget"));
+        let mut physics = PhysicsWorld::default();
+        physics.add_body(entity, Vec3::ZERO, Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            ..Default::default()
+        });
+        let ray_from = Vec3::new(0.0, 5.0, 0.0);
+        assert_eq!(physics.raycast(ray_from, Vec3::NEG_Y, 10.0).unwrap().entity, Some(entity));
+
+        physics.set_body_transform(entity, Vec3::new(10.0, 0.0, 0.0), Quat::IDENTITY);
+        assert!(physics.raycast(ray_from, Vec3::NEG_Y, 10.0).is_none());
+        assert_eq!(physics.raycast(ray_from + Vec3::X * 10.0, Vec3::NEG_Y, 10.0).unwrap().entity, Some(entity));
+
+        assert!(physics.remove_body(entity));
+        assert!(physics.raycast(ray_from + Vec3::X * 10.0, Vec3::NEG_Y, 10.0).is_none());
+    }
     use super::*;
     use engine_core::world::{Entity, Transform};
     use std::sync::{
