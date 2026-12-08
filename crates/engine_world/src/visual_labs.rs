@@ -268,9 +268,213 @@ pub fn build_visual_lab(ctx: &EngineContext, kind: VisualLabKind) -> LabBuildSum
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CityShowcaseKind {
+    ArchitecturalShowcase,
+    UrbanStreetShowcase,
+    MediterraneanDistrict,
+    HistoricalDistrict,
+    VegetationShowcase,
+    LargeWorldBenchmark,
+}
+
+#[derive(Debug, Clone)]
+pub struct CityShowcaseReport {
+    pub kind: CityShowcaseKind,
+    pub buildings_generated: usize,
+    pub meshes_generated: usize,
+    pub total_vertices: usize,
+    pub total_triangles: usize,
+    pub draw_calls: usize,
+    pub generation_ms: f64,
+}
+
+/// Builds any of the 6 mandatory Procedural City & World Generation showcase scenes
+/// using the real `building_grammar`, `building_arch`, `urban_tile_importer`, and `cartography` systems.
+pub fn build_city_showcase(kind: CityShowcaseKind) -> CityShowcaseReport {
+    use crate::building_arch::{build_hlod_block_mesh, HlodBlockInput};
+    use crate::building_grammar::{
+        emit_grammar_facade_details, emit_grammar_facade_walls, emit_grammar_roof,
+        resolve_building_grammar_zoned, DistrictZoneProfile, VarietyReport,
+    };
+    use crate::urban_tile_importer::{
+        build_bus_stop_shelter_mesh, build_city_car_mesh, build_cypress_tree_mesh,
+        build_olive_tree_mesh, build_palm_tree_mesh, build_scooter_mesh, build_stone_pine_mesh,
+        build_streetlamp_mesh, build_traffic_light_mesh, build_urban_bench_mesh,
+    };
+
+    let t0 = std::time::Instant::now();
+    let mut w_verts = Vec::new();
+    let mut w_idx = Vec::new();
+    let mut r_verts = Vec::new();
+    let mut r_idx = Vec::new();
+    let mut d_verts = Vec::new();
+    let mut d_idx = Vec::new();
+    let mut report = VarietyReport::default();
+    let mut extra_meshes = Vec::new();
+
+    match kind {
+        CityShowcaseKind::ArchitecturalShowcase => {
+            let zones = [
+                DistrictZoneProfile::HistoricCenter,
+                DistrictZoneProfile::Monumental,
+                DistrictZoneProfile::Residential,
+                DistrictZoneProfile::Commercial,
+                DistrictZoneProfile::Coastal,
+                DistrictZoneProfile::Industrial,
+                DistrictZoneProfile::Modern,
+            ];
+            let mut prev = None;
+            for i in 0..14usize {
+                let x = (i % 7) as f32 * 22.0;
+                let z = (i / 7) as f32 * 24.0;
+                let poly = [[x, z], [x + 14.0, z], [x + 14.0, z + 12.0], [x, z + 12.0]];
+                let h = 8.0 + (i % 4) as f32 * 4.5;
+                let spec = resolve_building_grammar_zoned(1000 + i as u64, h, 168.0, prev, zones[i % zones.len()]);
+                prev = Some(spec.archetype);
+                emit_grammar_facade_walls(&poly, 0.0, h, &spec, &mut w_verts, &mut w_idx);
+                emit_grammar_roof(&poly, [x + 7.0, z + 6.0], h, 1000 + i as u64, &spec, true, &mut r_verts, &mut r_idx, &mut d_verts, &mut d_idx, &mut report);
+                emit_grammar_facade_details(&poly, 0.0, h, 1000 + i as u64, &spec, &mut d_verts, &mut d_idx, &mut report);
+                report.total_buildings += 1;
+            }
+        }
+        CityShowcaseKind::UrbanStreetShowcase => {
+            let mut prev = None;
+            for i in 0..8usize {
+                let side = if i < 4 { -14.0_f32 } else { 8.0_f32 };
+                let x = (i % 4) as f32 * 18.0;
+                let poly = [[x, side], [x + 15.0, side], [x + 15.0, side + 10.0], [x, side + 10.0]];
+                let spec = resolve_building_grammar_zoned(2000 + i as u64, 14.0, 150.0, prev, DistrictZoneProfile::Commercial);
+                prev = Some(spec.archetype);
+                emit_grammar_facade_walls(&poly, 0.0, 14.0, &spec, &mut w_verts, &mut w_idx);
+                emit_grammar_roof(&poly, [x + 7.5, side + 5.0], 14.0, 2000 + i as u64, &spec, true, &mut r_verts, &mut r_idx, &mut d_verts, &mut d_idx, &mut report);
+                emit_grammar_facade_details(&poly, 0.0, 14.0, 2000 + i as u64, &spec, &mut d_verts, &mut d_idx, &mut report);
+                report.total_buildings += 1;
+            }
+            extra_meshes.push(build_city_car_mesh());
+            extra_meshes.push(build_scooter_mesh());
+            extra_meshes.push(build_urban_bench_mesh());
+            extra_meshes.push(build_streetlamp_mesh());
+            extra_meshes.push(build_bus_stop_shelter_mesh());
+            extra_meshes.push(build_traffic_light_mesh());
+        }
+        CityShowcaseKind::MediterraneanDistrict | CityShowcaseKind::HistoricalDistrict => {
+            let zone = if kind == CityShowcaseKind::HistoricalDistrict {
+                DistrictZoneProfile::HistoricCenter
+            } else {
+                DistrictZoneProfile::Coastal
+            };
+            let mut prev = None;
+            for i in 0..16usize {
+                let x = (i % 4) as f32 * 20.0;
+                let z = (i / 4) as f32 * 20.0;
+                let poly = [[x, z], [x + 14.0, z], [x + 14.0, z + 13.0], [x, z + 13.0]];
+                let h = if kind == CityShowcaseKind::HistoricalDistrict { 15.0 } else { 10.5 };
+                let spec = resolve_building_grammar_zoned(3000 + i as u64, h, 182.0, prev, zone);
+                prev = Some(spec.archetype);
+                emit_grammar_facade_walls(&poly, 0.0, h, &spec, &mut w_verts, &mut w_idx);
+                emit_grammar_roof(&poly, [x + 7.0, z + 6.5], h, 3000 + i as u64, &spec, true, &mut r_verts, &mut r_idx, &mut d_verts, &mut d_idx, &mut report);
+                emit_grammar_facade_details(&poly, 0.0, h, 3000 + i as u64, &spec, &mut d_verts, &mut d_idx, &mut report);
+                report.total_buildings += 1;
+            }
+            extra_meshes.push(build_palm_tree_mesh());
+            extra_meshes.push(build_olive_tree_mesh());
+        }
+        CityShowcaseKind::VegetationShowcase => {
+            extra_meshes.push(build_palm_tree_mesh());
+            extra_meshes.push(build_cypress_tree_mesh());
+            extra_meshes.push(build_stone_pine_mesh());
+            extra_meshes.push(build_olive_tree_mesh());
+        }
+        CityShowcaseKind::LargeWorldBenchmark => {
+            let mut hlod_inputs = Vec::with_capacity(200);
+            for i in 0..200usize {
+                let x = (i % 20) as f32 * 18.0;
+                let z = (i / 20) as f32 * 18.0;
+                let spec = resolve_building_grammar_zoned(9000 + i as u64, 12.0 + (i % 5) as f32 * 3.0, 144.0, None, DistrictZoneProfile::Residential);
+                hlod_inputs.push(HlodBlockInput {
+                    footprint_xz: vec![[x, z], [x + 12.0, z], [x + 12.0, z + 12.0], [x, z + 12.0]],
+                    base_y: 0.0,
+                    height_m: 12.0 + (i % 5) as f32 * 3.0,
+                    tint: spec.wall_tint,
+                });
+                report.total_buildings += 1;
+            }
+            extra_meshes.push(build_hlod_block_mesh("hlod_large_world_block", &hlod_inputs));
+        }
+    }
+
+    let mut total_vertices = w_verts.len() + r_verts.len() + d_verts.len();
+    let mut total_indices = w_idx.len() + r_idx.len() + d_idx.len();
+    let mut draw_calls = (!w_idx.is_empty() as usize) + (!r_idx.is_empty() as usize) + (!d_idx.is_empty() as usize);
+    for m in &extra_meshes {
+        total_vertices += m.vertices.len();
+        total_indices += m.indices.len();
+        draw_calls += 1;
+    }
+
+    CityShowcaseReport {
+        kind,
+        buildings_generated: report.total_buildings,
+        meshes_generated: draw_calls,
+        total_vertices,
+        total_triangles: total_indices / 3,
+        draw_calls,
+        generation_ms: t0.elapsed().as_secs_f64() * 1000.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_all_6_procedural_city_showcases_and_gps_routing() {
+        for kind in [
+            CityShowcaseKind::ArchitecturalShowcase,
+            CityShowcaseKind::UrbanStreetShowcase,
+            CityShowcaseKind::MediterraneanDistrict,
+            CityShowcaseKind::HistoricalDistrict,
+            CityShowcaseKind::VegetationShowcase,
+            CityShowcaseKind::LargeWorldBenchmark,
+        ] {
+            let rep = build_city_showcase(kind);
+            assert!(rep.total_vertices > 0, "{:?} produced empty geometry", kind);
+            assert!(rep.total_triangles > 0, "{:?} produced zero triangles", kind);
+            if kind == CityShowcaseKind::LargeWorldBenchmark {
+                assert_eq!(rep.buildings_generated, 200);
+                assert_eq!(rep.draw_calls, 1, "HLOD must aggregate 200 buildings into 1 draw call");
+            }
+        }
+
+        // Verify Cartography Search & GPS A* Routing over shared road network
+        let mut map = crate::cartography::CartographicMapData::default();
+        map.roads.push(crate::cartography::CartographicRoad {
+            name: "Via Libertà".into(),
+            class: crate::cartography::RoadClass::Primary,
+            width_m: 12.0,
+            surface: Some("asphalt".into()),
+            points_xz: vec![[0.0, 0.0], [100.0, 0.0], [200.0, 0.0]],
+            bbox_min: [0.0, 0.0],
+            bbox_max: [200.0, 0.0],
+        });
+        map.roads.push(crate::cartography::CartographicRoad {
+            name: "Via Notarbartolo".into(),
+            class: crate::cartography::RoadClass::Secondary,
+            width_m: 10.0,
+            surface: Some("asphalt".into()),
+            points_xz: vec![[100.0, 0.0], [100.0, 120.0]],
+            bbox_min: [100.0, 0.0],
+            bbox_max: [100.0, 120.0],
+        });
+        let hits = map.search_streets_and_pois("notarbartolo", 5);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "Via Notarbartolo");
+
+        let route = map.compute_gps_route([2.0, 0.0], [100.0, 118.0]).expect("GPS route must be found");
+        assert!(route.total_distance_m >= 210.0 && route.total_distance_m <= 230.0);
+        assert_eq!(route.street_names, vec!["Via Libertà", "Via Notarbartolo"]);
+    }
 
     #[test]
     fn test_all_7_visual_quality_labs_build_cleanly() {

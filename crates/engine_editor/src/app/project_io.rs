@@ -364,6 +364,27 @@ impl EditorApp {
                             Some(&self.mannequin_skel),
                         ) {
                             clip.looping = looping;
+                            if clip_key == "Jump" {
+                                // Stabilize Hips translation on Mixamo Jumping.fbx so the baked pre-crouch /
+                                // landing drop doesn't pull the character into the ground while PlayerController
+                                // drives the physical jump arc.
+                                for (bi, bone) in self.mannequin_skel.bones.iter().enumerate() {
+                                    let nl = bone.name.to_lowercase();
+                                    if nl.contains("hips") || nl.contains("pelvis") {
+                                        if let Some(kfs) = clip.tracks.get_mut(&bi) {
+                                            let bind = bone.local_bind_pose.translation;
+                                            let a = bind.y * 0.94;
+                                            let b = bind.y * 1.12;
+                                            let (min_y, max_y) = if a <= b { (a, b) } else { (b, a) };
+                                            for kf in kfs.iter_mut() {
+                                                kf.transform.translation.x = bind.x;
+                                                kf.transform.translation.z = bind.z;
+                                                kf.transform.translation.y = kf.transform.translation.y.clamp(min_y, max_y);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             self.ctx.logger.info(
                                 "FBX-Anim",
                                 format!(

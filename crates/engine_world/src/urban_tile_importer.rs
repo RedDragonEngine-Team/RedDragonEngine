@@ -227,7 +227,7 @@ pub fn import_urban_lidar_tiles_at(
             crate::building_grammar::emit_grammar_facade_walls(&poly, y0, y1, &spec, vbuf, ibuf);
 
             let v_dist = (cx - viewer_local_xz[0]).hypot(cz - viewer_local_xz[1]);
-            let is_lod0 = v_dist < 115.0;
+            let is_lod0 = v_dist < 175.0;
             crate::building_grammar::emit_grammar_roof(
                 &poly,
                 [cx, cz],
@@ -254,14 +254,36 @@ pub fn import_urban_lidar_tiles_at(
                 );
             }
             building_footprints_2d.push(poly.clone());
-            if v_dist < 145.0 {
-                // Register exact same (poly, ground_off, h) into universal Architectural Building Generator!
+            // Generate validated 3D balconies on ALL compatible streamed buildings across the map
+            // (excluding industrial warehouses and monumental churches, and adapting style per archetype!)
+            let balcony_compatible = h >= 5.5
+                && !matches!(
+                    spec.archetype,
+                    crate::building_grammar::BuildingArchetype::MagazzinoOfficina
+                        | crate::building_grammar::BuildingArchetype::ChiesaMonumentale
+                );
+            if balcony_compatible && v_dist < 360.0 {
+                let mut b_profile = arch_profile.clone();
+                b_profile.floor_height_m = spec.floor_h;
+                b_profile.ground_floor_height_m = spec.ground_floor_h;
+                b_profile.slab_color = spec.trim_tint;
+                b_profile.balcony_kind = if spec.has_continuous_balcony {
+                    crate::building_arch::BalconyKind::Continuous
+                } else if matches!(
+                    spec.archetype,
+                    crate::building_grammar::BuildingArchetype::CondominioAnni70
+                        | crate::building_grammar::BuildingArchetype::EdificioPopolare
+                ) {
+                    crate::building_arch::BalconyKind::MasonryParapet
+                } else {
+                    crate::building_arch::BalconyKind::IronRailing
+                };
                 if let Some((ab, rep)) = crate::building_arch::build_arch_building(
                     &format!("urban_bldg_{}", building_count),
                     &poly,
                     ground_off,
                     h,
-                    &arch_profile,
+                    &b_profile,
                 ) {
                     if rep {
                         invalid_fp_repaired += 1;
@@ -332,6 +354,117 @@ pub fn import_urban_lidar_tiles_at(
                 rd_verts.push(Vertex { position: [b[0] - rx, yb, b[1] - rz], normal: [0.0, 1.0, 0.0], uv: [0.0, v_len], color: [1.0; 4] });
                 rd_idx.extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
                 road_segments_2d.push((a, b));
+
+                // Batched 3D Horizontal Road Markings + Vertical Italian Traffic Signs (within 190m of viewer)
+                let seg_vdist = (mx - viewer_local_xz[0]).hypot(mz - viewer_local_xz[1]);
+                if seg_vdist < 190.0 && len >= 4.0 {
+                    let dir_x = dx / len;
+                    let dir_z = dz / len;
+                    let right_x = -dir_z;
+                    let right_z = dir_x;
+                    let rot_road = glam::Quat::from_rotation_y(dir_x.atan2(dir_z));
+                    let ym = (ya + yb) * 0.5 + 0.035; // lifted 3.5cm above asphalt to avoid z-fighting
+
+                    // 1. Dashed white centerlines on two-lane+ roads
+                    if half_w >= 3.0 {
+                        let dashes = ((len / 5.5).floor() as usize).clamp(1, 8);
+                        for di in 0..dashes {
+                            let t = (di as f32 + 0.5) / dashes as f32;
+                            let px = a[0] + dx * t;
+                            let pz = a[1] + dz * t;
+                            push_colored_box(
+                                &mut grammar_detail_v,
+                                &mut grammar_detail_i,
+                                Vec3::new(px, ym, pz),
+                                Vec3::new(0.08, 0.012, 1.15),
+                                rot_road,
+                                [0.95, 0.96, 0.98, 1.0],
+                            );
+                        }
+                    }
+
+                    // 2. Blue paid-parking / white edge stalls along right curb on urban roads
+                    if half_w >= 3.4 && len >= 10.0 && (road_count % 2 == 0) {
+                        let curb_off = half_w - 0.55;
+                        let stall_col = if road_count % 4 == 0 {
+                            [0.14, 0.48, 0.94, 1.0] // Strisce blu (sosta a pagamento)
+                        } else {
+                            [0.92, 0.93, 0.96, 1.0] // Strisce bianche (sosta libera)
+                        };
+                        push_colored_box(
+                            &mut grammar_detail_v,
+                            &mut grammar_detail_i,
+                            Vec3::new(mx + right_x * curb_off, ym, mz + right_z * curb_off),
+                            Vec3::new(0.07, 0.012, (len * 0.36).min(6.0)),
+                            rot_road,
+                            stall_col,
+                        );
+                    }
+
+                    // 3. Zebra crosswalk + STOP line + Vertical Italian Sign at road segment end
+                    if len >= 9.0 && (road_segments_2d.len() % 3 == 0) {
+                        let cw_t = (len - 2.6) / len;
+                        let cwx = a[0] + dx * cw_t;
+                        let cwz = a[1] + dz * cw_t;
+                        let stripes = ((half_w * 2.0 / 0.95).floor() as i32).clamp(3, 8);
+                        for si in 0..stripes {
+                            let off = -half_w + 0.55 + si as f32 * ((half_w * 2.0 - 1.1) / (stripes.max(2) - 1) as f32);
+                            push_colored_box(
+                                &mut grammar_detail_v,
+                                &mut grammar_detail_i,
+                                Vec3::new(cwx + right_x * off, ym, cwz + right_z * off),
+                                Vec3::new(0.22, 0.012, 1.15),
+                                rot_road,
+                                [0.96, 0.97, 0.99, 1.0],
+                            );
+                        }
+                        // STOP line just before crosswalk
+                        let st_t = ((len - 4.4) / len).max(0.1);
+                        push_colored_box(
+                            &mut grammar_detail_v,
+                            &mut grammar_detail_i,
+                            Vec3::new(a[0] + dx * st_t + right_x * (half_w * 0.45), ym, a[1] + dz * st_t + right_z * (half_w * 0.45)),
+                            Vec3::new(half_w * 0.45, 0.012, 0.20),
+                            rot_road,
+                            [0.96, 0.97, 0.99, 1.0],
+                        );
+                        // Vertical Italian Traffic Sign on right sidewalk edge facing oncoming drivers
+                        let sx = cwx + right_x * (half_w + 0.48);
+                        let sz = cwz + right_z * (half_w + 0.48);
+                        let sy = yb;
+                        // Galvanized steel pole
+                        push_colored_box(
+                            &mut grammar_detail_v,
+                            &mut grammar_detail_i,
+                            Vec3::new(sx, sy + 1.35, sz),
+                            Vec3::new(0.035, 1.35, 0.035),
+                            rot_road,
+                            [0.64, 0.66, 0.70, 1.0],
+                        );
+                        // Color-coded Italian sign face (Red STOP / Blue Crosswalk / Red-ring Speed Limit)
+                        let (sign_col, inner_col) = match road_segments_2d.len() % 3 {
+                            0 => ([0.88, 0.12, 0.14, 1.0], [0.98, 0.98, 0.99, 1.0]), // STOP
+                            1 => ([0.10, 0.38, 0.84, 1.0], [0.98, 0.98, 0.99, 1.0]), // Crosswalk / One-Way
+                            _ => ([0.92, 0.16, 0.16, 1.0], [0.97, 0.97, 0.98, 1.0]), // Speed Limit 50/30
+                        };
+                        push_colored_box(
+                            &mut grammar_detail_v,
+                            &mut grammar_detail_i,
+                            Vec3::new(sx, sy + 2.55, sz),
+                            Vec3::new(0.32, 0.32, 0.025),
+                            rot_road,
+                            sign_col,
+                        );
+                        push_colored_box(
+                            &mut grammar_detail_v,
+                            &mut grammar_detail_i,
+                            Vec3::new(sx - dir_x * 0.028, sy + 2.55, sz - dir_z * 0.028),
+                            Vec3::new(0.22, 0.18, 0.01),
+                            rot_road,
+                            inner_col,
+                        );
+                    }
+                }
                 added_any = true;
             }
             if added_any {
@@ -359,7 +492,7 @@ pub fn import_urban_lidar_tiles_at(
         arch_audit.invalid_footprints_repaired = invalid_fp_repaired;
     }
     let mut arch_components_mesh =
-        crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, viewer_local_xz, 145.0);
+        crate::building_arch::build_batched_arch_components_mesh(&arch_buildings, &arch_profile, viewer_local_xz, 360.0);
     // Merge 3D grammar details (recessed windows, shutters, sills, marcapiano, pilasters, shopfronts, parapets & penthouses)
     // into the single batched architectural mesh (zero extra draw calls!)
     if !grammar_detail_v.is_empty() {
@@ -574,27 +707,161 @@ fn push_colored_box(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half:
     }
 }
 
-/// Sculpted 3D compact Italian urban hatchback car (`mesh_city_car`) with cabin, tinted glass, wheels & headlights.
+/// Helper: appends a wheel (octagonal cylinder along local X axis) with tire + alloy rim.
+fn push_wheel(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, radius: f32, half_width: f32) {
+    let segs = 10usize;
+    let tire_col = [0.08, 0.08, 0.10, 1.0];
+    let rim_col = [0.78, 0.80, 0.86, 1.0];
+    // Tread ring (outer cylinder)
+    for i in 0..segs {
+        let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+        let (c0, s0) = (a0.cos(), a0.sin());
+        let (c1, s1) = (a1.cos(), a1.sin());
+        let p00 = center + Vec3::new(-half_width, s0 * radius, c0 * radius);
+        let p01 = center + Vec3::new(half_width, s0 * radius, c0 * radius);
+        let p11 = center + Vec3::new(half_width, s1 * radius, c1 * radius);
+        let p10 = center + Vec3::new(-half_width, s1 * radius, c1 * radius);
+        let base = v.len() as u32;
+        for p in [p00, p01, p11, p10] {
+            v.push(Vertex { position: p.to_array(), normal: [0.0, s0, c0], uv: [0.0, 0.0], color: tire_col });
+        }
+        idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    // Sidewalls + alloy rims on both sides
+    for side in [-1.0_f32, 1.0_f32] {
+        let x = center.x + side * half_width;
+        let rim_x = center.x + side * (half_width + 0.012);
+        let rim_r = radius * 0.58;
+        let n = [side, 0.0, 0.0];
+        let c_tire = v.len() as u32;
+        v.push(Vertex { position: [x, center.y, center.z], normal: n, uv: [0.5, 0.5], color: tire_col });
+        let c_rim = v.len() as u32;
+        v.push(Vertex { position: [rim_x, center.y, center.z], normal: n, uv: [0.5, 0.5], color: rim_col });
+        for i in 0..segs {
+            let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
+            let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+            let b = v.len() as u32;
+            v.push(Vertex { position: [x, center.y + a0.sin() * radius, center.z + a0.cos() * radius], normal: n, uv: [0.0, 0.0], color: tire_col });
+            v.push(Vertex { position: [x, center.y + a1.sin() * radius, center.z + a1.cos() * radius], normal: n, uv: [0.0, 0.0], color: tire_col });
+            let br = v.len() as u32;
+            v.push(Vertex { position: [rim_x, center.y + a0.sin() * rim_r, center.z + a0.cos() * rim_r], normal: n, uv: [0.0, 0.0], color: rim_col });
+            v.push(Vertex { position: [rim_x, center.y + a1.sin() * rim_r, center.z + a1.cos() * rim_r], normal: n, uv: [0.0, 0.0], color: rim_col });
+            if side > 0.0 {
+                idx.extend_from_slice(&[c_tire, b, b + 1, c_rim, br, br + 1]);
+            } else {
+                idx.extend_from_slice(&[c_tire, b + 1, b, c_rim, br + 1, br]);
+            }
+        }
+    }
+}
+
+/// Sculpted 3D compact Italian urban hatchback car (`mesh_city_car`) with OPEN cabin,
+/// full 3D interior (dashboard, gauges, steering wheel, console, gear shifter, seats,
+/// rear-view mirror), A/B/C pillars, cylindrical wheels, headlights & taillights.
 pub fn build_city_car_mesh() -> MeshData {
     let mut v = Vec::new();
     let mut idx = Vec::new();
     let id = glam::Quat::IDENTITY;
-    // Lower chassis & bumper
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.55, 0.0), Vec3::new(0.86, 0.34, 1.88), id, [1.0, 1.0, 1.0, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.30, 0.0), Vec3::new(0.88, 0.12, 1.94), id, [0.10, 0.10, 0.13, 1.0]);
-    // Upper greenhouse cabin + tinted glass windows
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.12, -0.18), Vec3::new(0.76, 0.30, 1.02), id, [0.95, 0.95, 0.98, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.10, -0.18), Vec3::new(0.78, 0.22, 0.92), id, [0.12, 0.16, 0.26, 1.0]);
-    // 4 wheels (dark rubber + alloy rims)
-    for (wx, wz) in [(-0.82, 1.18), (0.82, 1.18), (-0.82, -1.18), (0.82, -1.18)] {
-        push_colored_box(&mut v, &mut idx, Vec3::new(wx, 0.34, wz), Vec3::new(0.14, 0.34, 0.34), id, [0.08, 0.08, 0.10, 1.0]);
-        push_colored_box(&mut v, &mut idx, Vec3::new(wx * 1.04, 0.34, wz), Vec3::new(0.12, 0.19, 0.19), id, [0.78, 0.80, 0.86, 1.0]);
+    let body = [1.0, 1.0, 1.0, 1.0];
+    let trim = [0.11, 0.11, 0.14, 1.0];
+    let cabin_dark = [0.16, 0.17, 0.21, 1.0];
+    let seat_col = [0.24, 0.22, 0.28, 1.0];
+    let dash_col = [0.14, 0.15, 0.19, 1.0];
+    let gauge_glow = [0.15, 0.88, 1.0, 1.0];
+
+    // 1. Floorpan & lower rocker sills (open cabin above y = 0.34)
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.28, 0.0), Vec3::new(0.86, 0.08, 1.92), id, trim);
+    // Front engine bay & sloped hood (+Z is forward)
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.56, 1.32), Vec3::new(0.85, 0.26, 0.58), id, body);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.80, 1.26), Vec3::new(0.82, 0.05, 0.56), glam::Quat::from_rotation_x(0.09), body);
+    // Front grille & bumper
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.52, 1.91), Vec3::new(0.46, 0.12, 0.03), id, trim);
+    // Rear trunk / cargo deck & bumper
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.60, -1.42), Vec3::new(0.85, 0.30, 0.48), id, body);
+    // Left & Right lower door panels (hollow interior between x = -0.74 and +0.74!)
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.81, 0.58, -0.08), Vec3::new(0.06, 0.28, 0.92), id, body);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.81, 0.58, -0.08), Vec3::new(0.06, 0.28, 0.92), id, body);
+    // Interior door armrests
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.73, 0.64, -0.04), Vec3::new(0.04, 0.05, 0.78), id, cabin_dark);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.73, 0.64, -0.04), Vec3::new(0.04, 0.05, 0.78), id, cabin_dark);
+
+    // 2. Thin roof + 6 open-view A/B/C pillars (NO solid box blocking the cockpit!)
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.42, -0.26), Vec3::new(0.72, 0.04, 0.88), id, [0.95, 0.95, 0.98, 1.0]);
+    for sx in [-1.0_f32, 1.0_f32] {
+        // A-pillar (sloped windshield frame)
+        push_colored_box(
+            &mut v, &mut idx,
+            Vec3::new(sx * 0.72, 1.13, 0.72),
+            Vec3::new(0.04, 0.34, 0.045),
+            glam::Quat::from_rotation_x(-0.42),
+            trim,
+        );
+        // B-pillar (center door frame)
+        push_colored_box(
+            &mut v, &mut idx,
+            Vec3::new(sx * 0.74, 1.13, -0.22),
+            Vec3::new(0.035, 0.30, 0.055),
+            id,
+            trim,
+        );
+        // C-pillar (rear hatchback frame)
+        push_colored_box(
+            &mut v, &mut idx,
+            Vec3::new(sx * 0.72, 1.13, -1.08),
+            Vec3::new(0.045, 0.34, 0.07),
+            glam::Quat::from_rotation_x(0.32),
+            body,
+        );
+        // Exterior side mirrors
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx * 0.92, 0.88, 0.62), Vec3::new(0.09, 0.05, 0.06), id, body);
     }
-    // Glowing warm headlights & crimson taillights
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.62, 1.89), Vec3::new(0.18, 0.10, 0.04), id, [1.0, 0.94, 0.68, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.62, 1.89), Vec3::new(0.18, 0.10, 0.04), id, [1.0, 0.94, 0.68, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.64, -1.89), Vec3::new(0.18, 0.10, 0.04), id, [0.95, 0.10, 0.14, 1.0]);
-    push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.64, -1.89), Vec3::new(0.18, 0.10, 0.04), id, [0.95, 0.10, 0.14, 1.0]);
+    // Top windshield header + rear-view mirror
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.38, 0.60), Vec3::new(0.72, 0.035, 0.04), id, trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 1.29, 0.56), Vec3::new(0.11, 0.032, 0.02), id, trim);
+
+    // 3. Full 3D Cockpit Interior (visible in 1st-person cockpit AND through open windows!)
+    // Dashboard & glowing instrument cluster
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.76, 0.68), Vec3::new(0.72, 0.16, 0.22), id, dash_col);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.92, 0.64), Vec3::new(0.22, 0.06, 0.14), id, trim);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.91, 0.56), Vec3::new(0.18, 0.035, 0.015), id, gauge_glow);
+    // Center infotainment screen & console + gear shifter
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.84, 0.56), Vec3::new(0.11, 0.07, 0.02), id, [0.12, 0.65, 0.95, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.48, 0.18), Vec3::new(0.13, 0.14, 0.54), id, cabin_dark);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.68, 0.26), Vec3::new(0.025, 0.09, 0.025), glam::Quat::from_rotation_x(-0.18), [0.75, 0.77, 0.82, 1.0]);
+    // Steering column + steering wheel at driver position (-0.36, 0.88, 0.42)
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.36, 0.84, 0.52), Vec3::new(0.035, 0.035, 0.12), glam::Quat::from_rotation_x(-0.28), trim);
+    let wheel_c = Vec3::new(-0.36, 0.88, 0.41);
+    let wheel_r = 0.165_f32;
+    let wheel_tilt = glam::Quat::from_rotation_x(-0.32);
+    push_colored_box(&mut v, &mut idx, wheel_c, Vec3::new(0.05, 0.05, 0.025), wheel_tilt, trim);
+    for i in 0..8 {
+        let a = (i as f32 / 8.0) * std::f32::consts::TAU;
+        let off = wheel_tilt * Vec3::new(a.cos() * wheel_r, a.sin() * wheel_r, 0.0);
+        push_colored_box(&mut v, &mut idx, wheel_c + off, Vec3::new(0.022, 0.022, 0.022), wheel_tilt, [0.12, 0.12, 0.15, 1.0]);
+    }
+    // Driver & Passenger sculpted bucket seats (cushion + backrest + headrest)
+    for sx in [-0.36_f32, 0.36_f32] {
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.42, -0.02), Vec3::new(0.24, 0.08, 0.26), id, seat_col);
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 0.74, -0.24), Vec3::new(0.23, 0.28, 0.07), glam::Quat::from_rotation_x(-0.16), seat_col);
+        push_colored_box(&mut v, &mut idx, Vec3::new(sx, 1.08, -0.30), Vec3::new(0.11, 0.09, 0.055), id, seat_col);
+    }
+    // Rear bench seat
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.44, -0.78), Vec3::new(0.66, 0.10, 0.24), id, seat_col);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.78, -0.98), Vec3::new(0.66, 0.28, 0.08), glam::Quat::from_rotation_x(-0.14), seat_col);
+
+    // 4. Four cylindrical wheels (rubber + alloy rims)
+    for (wx, wz) in [(-0.84, 1.22), (0.84, 1.22), (-0.84, -1.18), (0.84, -1.18)] {
+        push_wheel(&mut v, &mut idx, Vec3::new(wx, 0.34, wz), 0.34, 0.13);
+    }
+
+    // 5. Glowing warm headlights, crimson taillights & license plate
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.62, 1.91), Vec3::new(0.18, 0.09, 0.03), id, [1.0, 0.94, 0.68, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(-0.56, 0.66, -1.91), Vec3::new(0.18, 0.09, 0.03), id, [0.95, 0.10, 0.14, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.56, 0.66, -1.91), Vec3::new(0.18, 0.09, 0.03), id, [0.95, 0.10, 0.14, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.46, -1.91), Vec3::new(0.22, 0.06, 0.02), id, [0.92, 0.94, 0.98, 1.0]);
+
     let mut m = MeshData::new("mesh_city_car", v, idx);
     m.material_name = "mat_car_red".into();
     m.recalculate_normals();
@@ -654,6 +921,112 @@ pub fn build_urban_bench_mesh() -> MeshData {
     push_colored_box(&mut v, &mut idx, Vec3::new(-0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
     push_colored_box(&mut v, &mut idx, Vec3::new(0.78, 0.26, 0.0), Vec3::new(0.08, 0.26, 0.24), id, [0.14, 0.14, 0.18, 1.0]);
     let mut m = MeshData::new("mesh_urban_bench", v, idx);
+    m.material_name = "mat_iron_dark".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Mediterranean Cypress Tree (`mesh_mediterranean_cypress`).
+pub fn build_cypress_tree_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.75, 0.0), Vec3::new(0.18, 0.75, 0.18), id, [0.36, 0.25, 0.18, 1.0]);
+    for s in 0..8 {
+        let u = s as f32 / 7.0;
+        let y = 1.45 + s as f32 * 0.72;
+        let r = (0.76 * (1.0 - u * 0.78)).max(0.14);
+        let rot = glam::Quat::from_rotation_y(s as f32 * 0.42);
+        let g = 0.28 + u * 0.10;
+        push_colored_box(&mut v, &mut idx, Vec3::new(0.0, y, 0.0), Vec3::new(r, 0.44, r), rot, [0.09, g, 0.14, 1.0]);
+    }
+    let mut m = MeshData::new("mesh_mediterranean_cypress", v, idx);
+    m.material_name = "mat_palm_foliage".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Mediterranean Stone Pine (`mesh_stone_pine`, *Pinus pinea* umbrella canopy).
+pub fn build_stone_pine_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    for s in 0..6 {
+        let y = 0.60 + s as f32 * 1.05;
+        let lean = (s as f32 * 0.18).sin() * 0.16;
+        let r = 0.30 - s as f32 * 0.022;
+        push_colored_box(&mut v, &mut idx, Vec3::new(lean, y, 0.0), Vec3::new(r, 0.56, r), glam::Quat::IDENTITY, [0.46, 0.30, 0.20, 1.0]);
+    }
+    // Wide multi-tier umbrella canopy
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.10, 6.8, 0.0), Vec3::new(2.6, 0.48, 2.4), glam::Quat::IDENTITY, [0.11, 0.38, 0.18, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.10, 7.35, 0.0), Vec3::new(2.1, 0.42, 1.9), glam::Quat::from_rotation_y(0.45), [0.14, 0.44, 0.21, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.10, 7.80, 0.0), Vec3::new(1.3, 0.30, 1.2), glam::Quat::IDENTITY, [0.17, 0.48, 0.24, 1.0]);
+    let mut m = MeshData::new("mesh_stone_pine", v, idx);
+    m.material_name = "mat_palm_foliage".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Mediterranean Olive Tree (`mesh_olive_tree`, gnarled trunk + silvery-green foliage).
+pub fn build_olive_tree_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.65, 0.0), Vec3::new(0.32, 0.65, 0.28), glam::Quat::from_rotation_z(0.10), [0.44, 0.40, 0.36, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.14, 1.45, 0.05), Vec3::new(0.22, 0.55, 0.20), glam::Quat::from_rotation_z(-0.24), [0.44, 0.40, 0.36, 1.0]);
+    for (ox, oy, oz, r) in [(0.0, 2.55, 0.0, 1.35), (-0.95, 2.30, 0.45, 0.92), (0.95, 2.38, -0.35, 0.98), (0.15, 2.95, 0.55, 0.85)] {
+        push_colored_box(&mut v, &mut idx, Vec3::new(ox, oy, oz), Vec3::new(r, 0.58, r), glam::Quat::from_rotation_y(ox), [0.34, 0.46, 0.32, 1.0]);
+    }
+    let mut m = MeshData::new("mesh_olive_tree", v, idx);
+    m.material_name = "mat_palm_foliage".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Classical Iron Streetlamp (`mesh_urban_streetlamp`) with glowing amber lantern.
+pub fn build_streetlamp_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    let iron = [0.13, 0.14, 0.17, 1.0];
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.35, 0.0), Vec3::new(0.16, 0.35, 0.16), id, iron);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 2.85, 0.0), Vec3::new(0.06, 2.40, 0.06), id, iron);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 5.18, 0.48), Vec3::new(0.05, 0.05, 0.52), id, iron);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 5.00, 0.92), Vec3::new(0.15, 0.16, 0.15), id, [1.0, 0.86, 0.48, 1.0]);
+    let mut m = MeshData::new("mesh_urban_streetlamp", v, idx);
+    m.material_name = "mat_streetlamp_amber".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Urban Bus Stop Shelter (`mesh_bus_stop_shelter`) with cantilevered roof, bench & route panel.
+pub fn build_bus_stop_shelter_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    let steel = [0.18, 0.20, 0.25, 1.0];
+    push_colored_box(&mut v, &mut idx, Vec3::new(-1.45, 1.25, -0.55), Vec3::new(0.06, 1.25, 0.06), id, steel);
+    push_colored_box(&mut v, &mut idx, Vec3::new(1.45, 1.25, -0.55), Vec3::new(0.06, 1.25, 0.06), id, steel);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 2.52, 0.0), Vec3::new(1.75, 0.07, 0.85), id, steel);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 0.48, -0.28), Vec3::new(1.15, 0.05, 0.22), id, [0.58, 0.44, 0.28, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(1.52, 1.35, -0.10), Vec3::new(0.06, 0.85, 0.46), id, [0.16, 0.72, 0.96, 1.0]);
+    let mut m = MeshData::new("mesh_bus_stop_shelter", v, idx);
+    m.material_name = "mat_iron_dark".into();
+    m.recalculate_normals();
+    m
+}
+
+/// Sculpted 3D Urban Traffic Light (`mesh_traffic_light`) with 3-aspect red/amber/green head.
+pub fn build_traffic_light_mesh() -> MeshData {
+    let mut v = Vec::new();
+    let mut idx = Vec::new();
+    let id = glam::Quat::IDENTITY;
+    let pole = [0.22, 0.24, 0.28, 1.0];
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 2.4, 0.0), Vec3::new(0.08, 2.4, 0.08), id, pole);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 4.55, 0.95), Vec3::new(0.06, 0.06, 1.0), id, pole);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 4.20, 1.75), Vec3::new(0.18, 0.48, 0.16), id, [0.10, 0.10, 0.12, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 4.48, 1.92), Vec3::new(0.10, 0.10, 0.02), id, [0.98, 0.14, 0.14, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 4.20, 1.92), Vec3::new(0.10, 0.10, 0.02), id, [1.0, 0.76, 0.12, 1.0]);
+    push_colored_box(&mut v, &mut idx, Vec3::new(0.0, 3.92, 1.92), Vec3::new(0.10, 0.10, 0.02), id, [0.16, 0.94, 0.34, 1.0]);
+    let mut m = MeshData::new("mesh_traffic_light", v, idx);
     m.material_name = "mat_iron_dark".into();
     m.recalculate_normals();
     m
@@ -779,5 +1152,28 @@ impl CityStreamingManager {
         let district = import_urban_lidar_tiles_at(&jsons, self.origin_world_xz, viewer_local_xz, eff_radius, self.max_buildings)?;
         self.active_buildings_loaded = district.building_count;
         Ok(district)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_city_car_mesh_has_open_cabin_and_interior() {
+        let m = build_city_car_mesh();
+        assert_eq!(m.name, "mesh_city_car");
+        assert!(m.vertices.len() > 350, "expected detailed open-cabin car mesh, got {} verts", m.vertices.len());
+        assert_eq!(m.indices.len() % 3, 0);
+        // Verify glowing gauge vertices exist inside the driver cockpit around (-0.36, 0.91, 0.56)
+        let has_gauges = m.vertices.iter().any(|v| {
+            v.position[0] < -0.15 && v.position[1] > 0.85 && v.position[1] < 0.98 && v.position[2] > 0.50 && v.color[2] > 0.9
+        });
+        assert!(has_gauges, "city car interior should include glowing dashboard gauges");
+        // Verify driver seat vertices exist around x = -0.36, y = 0.42
+        let has_driver_seat = m.vertices.iter().any(|v| {
+            (v.position[0] + 0.36).abs() < 0.30 && v.position[1] > 0.34 && v.position[1] < 0.52 && v.position[2].abs() < 0.35
+        });
+        assert!(has_driver_seat, "city car interior should include sculpted driver seat");
     }
 }

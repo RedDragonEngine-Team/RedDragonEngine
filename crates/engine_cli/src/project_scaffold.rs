@@ -371,17 +371,12 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                 let mut r = (plaster[0] as i32 + fine + weather + grime).clamp(0, 255) as u8;
                 let mut g = (plaster[1] as i32 + fine + weather + grime).clamp(0, 255) as u8;
                 let mut b = (plaster[2] as i32 + fine + weather + grime).clamp(0, 255) as u8;
-                let mut er = 0u8;
-                let mut eg = 0u8;
-                let mut eb = 0u8;
-                let mut hval = 0.52 + (fine as f32) * 0.004;
 
                 // Molded horizontal stone cornice + shadow lip between stories
                 if y < 22 || (y > 246 && y < 268) || y > 494 {
                     r = (r as f32 * 0.88) as u8;
                     g = (g as f32 * 0.86) as u8;
                     b = (b as f32 * 0.84) as u8;
-                    hval = 0.72;
                 }
                 // Pure painterly anime Palermo plaster (`intonaco`) with subtle trowel grain & weathering
                 // Real 3D windows, shutters, sills, marcapiano, shopfronts & balconies are now generated
@@ -393,11 +388,10 @@ fn generate_urban_pbr_textures(tex_dir: &Path) -> Result<()> {
                 r = (r as i32 + coarse + fine + seam).clamp(32, 245) as u8;
                 g = (g as i32 + coarse + fine + seam).clamp(32, 245) as u8;
                 b = (b as i32 + coarse + fine + seam).clamp(32, 245) as u8;
-                hval = (0.52 + (coarse as f32) * 0.015 + (fine as f32) * 0.012 + (seam as f32) * 0.01).clamp(0.1, 0.95);
-                er = 0; eg = 0; eb = 0;
+                let hval = (0.52 + (coarse as f32) * 0.015 + (fine as f32) * 0.012 + (seam as f32) * 0.01).clamp(0.1, 0.95);
 
                 img.put_pixel(x, y, image::Rgba([r, g, b, 255]));
-                emissive.put_pixel(x, y, image::Rgba([er, eg, eb, 255]));
+                emissive.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
                 if write_height {
                     facade_height[(y * 512 + x) as usize] = hval;
                 }

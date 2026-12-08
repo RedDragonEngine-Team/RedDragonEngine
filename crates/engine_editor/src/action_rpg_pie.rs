@@ -93,6 +93,7 @@ impl Default for FullMapState {
 
 /// Visual category for World-Space Floating Combat Text palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum CombatTextKind {
     Normal,
     Heavy,
@@ -157,6 +158,7 @@ pub struct WeaponTrailSample {
 /// 4-Hit LMB Melee Weapon Combo State Machine with input buffering, active-frame sweep window,
 /// duplicate-hit prevention (`attack_instance_id`) and smooth socket/stance interpolation.
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
 pub struct MeleeComboState {
     /// 0 = idle/sheathed, 1..=4 = active combo step (1: Right Slash, 2: Left Backhand, 3: Overhead Slam, 4: 360 Finisher)
     pub step: u8,
@@ -177,6 +179,7 @@ pub struct MeleeComboState {
     pub debug_draw_hitbox: bool,
 }
 
+#[allow(dead_code)]
 impl MeleeComboState {
     pub fn step_spec(step: u8) -> (&'static str, f32, f32, f32, f32, f32, [f32; 3]) {
         // (name, duration, active_start, active_end, base_damage, crit_chance, trail_rgb)
@@ -255,6 +258,7 @@ impl MeleeComboState {
 
 pub struct ActionRpgPieState {
     pub enabled: bool,
+    pub player_entity_name: String,
     pub project_title: String,
     pub protagonist_name: String,
     pub protagonist_subtitle: String,
@@ -302,6 +306,7 @@ pub struct ActionRpgPieState {
     pub weapon_equipped: bool,
     pub radial_menu: engine_ui::contextual_ui::RadialMenuState,
     pub notifications: engine_ui::contextual_ui::NotificationQueue,
+    #[allow(dead_code)]
     pub tutorials: engine_ui::contextual_ui::ContextualTutorialTracker,
     pub fct_pool: Vec<FloatingCombatText>,
     pub weapon_trail: Vec<WeaponTrailSample>,
@@ -327,6 +332,7 @@ pub struct ActionRpgPieState {
     portrait_tex: Option<egui::TextureHandle>,
     skill_tex: HashMap<String, egui::TextureHandle>,
     icons_attempted: bool,
+    cached_gps_route: Option<([f32; 2], [f32; 2], engine_world::cartography::GpsRoute)>,
     key_was_down: [bool; 24],
     rng_seed: u64,
 }
@@ -335,6 +341,7 @@ impl Default for ActionRpgPieState {
     fn default() -> Self {
         Self {
             enabled: false,
+            player_entity_name: "Remy_Player".into(),
             project_title: String::new(),
             protagonist_name: String::new(),
             protagonist_subtitle: String::new(),
@@ -409,6 +416,7 @@ impl Default for ActionRpgPieState {
             portrait_tex: None,
             skill_tex: HashMap::new(),
             icons_attempted: false,
+            cached_gps_route: None,
             key_was_down: [false; 24],
             rng_seed: 0x1337_BEEF_CAFE_0042,
         }
@@ -672,6 +680,10 @@ impl ActionRpgPieState {
         player_fwd: Vec3,
         candidates: &[(u64, Vec3, bool)],
     ) -> Option<(AttackData, Vec<(u64, f32, Vec3)>)> {
+        if self.active_vehicle_id.is_some() {
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Scendi dal veicolo!", CombatTextKind::Blocked, 0.9);
+            return None;
+        }
         let ab = self.abilities.get(slot_index)?.clone();
         let cd = self.cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
         if cd > 0.01 {
@@ -682,8 +694,13 @@ impl ActionRpgPieState {
             self.spawn_fct(player_pos + Vec3::Y * 2.0, "Furia insufficiente!", CombatTextKind::Blocked, 0.9);
             return None;
         }
+        if self.combat_ctrl.stamina < ab.stamina_cost {
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Stamina insufficiente!", CombatTextKind::Blocked, 0.9);
+            return None;
+        }
 
         self.progression.energy = (self.progression.energy - ab.energy_cost).max(0.0);
+        self.combat_ctrl.stamina = (self.combat_ctrl.stamina - ab.stamina_cost).max(0.0);
         self.cooldowns.insert(ab.attack_id.clone(), ab.cooldown_s);
         let hits = evaluate_attack_hits(player_pos, player_fwd, &ab, &mut self.combo, candidates);
         if !hits.is_empty() {
@@ -714,6 +731,28 @@ impl ActionRpgPieState {
         let was = self.key_was_down[idx];
         self.key_was_down[idx] = down;
         down && !was
+    }
+
+    /// Returns a cached A* GPS route, recomputing only when the player moves >6m or the waypoint changes >1m.
+    pub fn gps_route_cached<'a>(
+        cartography: &engine_world::cartography::CartographicMapData,
+        cache: &'a mut Option<([f32; 2], [f32; 2], engine_world::cartography::GpsRoute)>,
+        player_xz: [f32; 2],
+        wp_xz: [f32; 2],
+    ) -> Option<&'a engine_world::cartography::GpsRoute> {
+        let needs_recompute = match cache {
+            Some((s, g, _)) => {
+                (s[0] - player_xz[0]).hypot(s[1] - player_xz[1]) > 6.0
+                    || (g[0] - wp_xz[0]).hypot(g[1] - wp_xz[1]) > 1.0
+            }
+            None => true,
+        };
+        if needs_recompute {
+            *cache = cartography
+                .compute_gps_route(player_xz, wp_xz)
+                .map(|r| (player_xz, wp_xz, r));
+        }
+        cache.as_ref().map(|(_, _, r)| r)
     }
 
     pub fn tick_timers(&mut self, dt_s: f32) {
@@ -970,7 +1009,7 @@ impl ActionRpgPieState {
         // Diagonal anime brushstroke slash behind header
         painter.line_segment(
             [tl + egui::vec2(86.0 * s, 26.0 * s), tl + egui::vec2(342.0 * s, 26.0 * s)],
-            egui::Stroke::new(2.0, egui::Color32::from_rgba_unmultiplied(156, 46, 255, 110)),
+            egui::Stroke::new(2.0_f32, egui::Color32::from_rgba_unmultiplied(156, 46, 255, 110)),
         );
 
         // Integrated asymmetric portrait frame
@@ -1442,7 +1481,7 @@ impl ActionRpgPieState {
                 if area.polygon_xz.len() >= 3 {
                     let mut pts: Vec<egui::Pos2> = area.polygon_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
                     pts.push(pts[0]);
-                    map_painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, col)));
+                    map_painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5_f32, col)));
                 }
             }
 
@@ -1458,7 +1497,7 @@ impl ActionRpgPieState {
                     }
                     let (w, col) = match r.class {
                         RoadClass::Motorway | RoadClass::Primary => (4.5, egui::Color32::from_rgb(138, 148, 186)),
-                        RoadClass::Secondary | RoadClass::Tertiary => (3.2, egui::Color32::from_rgb(108, 118, 154)),
+                        RoadClass::Secondary | RoadClass::Tertiary => (3.2_f32, egui::Color32::from_rgb(108, 118, 154)),
                         RoadClass::Railway => (2.0, egui::Color32::from_rgb(185, 130, 82)),
                         _ => (2.2, egui::Color32::from_rgb(82, 90, 122)),
                     };
@@ -1468,7 +1507,7 @@ impl ActionRpgPieState {
                     }
                 }
             } else {
-                let road_stroke = egui::Stroke::new(3.0, egui::Color32::from_rgb(104, 114, 158));
+                let road_stroke = egui::Stroke::new(3.0_f32, egui::Color32::from_rgb(104, 114, 158));
                 for &(a, b) in &self.minimap_roads {
                     map_painter.line_segment([to_mm(a[0], a[1]), to_mm(b[0], b[1])], road_stroke);
                 }
@@ -1477,7 +1516,7 @@ impl ActionRpgPieState {
             // Draw Pre-Triangulated Concave Buildings (ZERO missing buildings & ZERO concave glitches!)
             let b_fill = egui::Color32::from_rgb(64, 68, 92);
             let b_fill_vec = egui::Color32::from_rgba_unmultiplied(44, 46, 68, 140);
-            let b_stroke = egui::Stroke::new(0.85, egui::Color32::from_rgb(112, 118, 156));
+            let b_stroke = egui::Stroke::new(0.85_f32, egui::Color32::from_rgb(112, 118, 156));
             let mut mesh = egui::Mesh::default();
             for b in &self.cartography.buildings {
                 if b.bbox_max[0] < player_pos.x - zoom_m - 15.0
@@ -1512,7 +1551,7 @@ impl ActionRpgPieState {
         let play_r_px = (self.cartography.playable_radius_m / zoom_m) * radar_r;
         if play_r_px > 4.0 && play_r_px < radar_r * 3.0 {
             let play_c = to_mm(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
-            map_painter.circle_stroke(play_c, play_r_px, egui::Stroke::new(1.1, egui::Color32::from_rgba_unmultiplied(0, 226, 255, 110)));
+            map_painter.circle_stroke(play_c, play_r_px, egui::Stroke::new(1.1_f32, egui::Color32::from_rgba_unmultiplied(0, 226, 255, 110)));
         }
 
         // POIs, NPCs, Enemies, Boss, Quest Waypoint
@@ -1553,10 +1592,17 @@ impl ActionRpgPieState {
         // Waypoint marker (quest or custom)
         let active_wp = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz);
         if let Some(wp_xz) = active_wp {
+            // Draw cached live GPS street-following route on Minimap (zero per-frame A* cost!)
+            if let Some(route) = Self::gps_route_cached(&self.cartography, &mut self.cached_gps_route, [player_pos.x, player_pos.z], wp_xz) {
+                if route.waypoints_xz.len() >= 2 {
+                    let rpts: Vec<egui::Pos2> = route.waypoints_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    map_painter.add(egui::Shape::line(rpts, egui::Stroke::new(2.2_f32, MetalAnimePalette::CYAN)));
+                }
+            }
             let mut p = to_mm(wp_xz[0], wp_xz[1]);
             let off = p - mm_c;
             if off.length() > radar_r - 5.0 { p = mm_c + off.normalized() * (radar_r - 5.0); }
-            map_painter.circle_stroke(p, 5.2, egui::Stroke::new(1.8, MetalAnimePalette::GOLD));
+            map_painter.circle_stroke(p, 5.2, egui::Stroke::new(1.8_f32, MetalAnimePalette::GOLD));
             map_painter.circle_filled(p, 2.4, MetalAnimePalette::ELECTRIC_PURPLE);
         }
 
@@ -1766,7 +1812,7 @@ impl ActionRpgPieState {
             if a.polygon_xz.len() >= 3 {
                 let mut pts: Vec<egui::Pos2> = a.polygon_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
                 pts.push(pts[0]);
-                mp.add(egui::Shape::line(pts, egui::Stroke::new(2.0, col)));
+                mp.add(egui::Shape::line(pts, egui::Stroke::new(2.0_f32, col)));
             }
         }
 
@@ -1823,7 +1869,7 @@ impl ActionRpgPieState {
         // Playable 3D area boundary highlight
         let play_c = to_scr(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
         let play_r = self.cartography.playable_radius_m * z;
-        mp.circle_stroke(play_c, play_r, egui::Stroke::new(2.0, MetalAnimePalette::CYAN));
+        mp.circle_stroke(play_c, play_r, egui::Stroke::new(2.0_f32, MetalAnimePalette::CYAN));
         mp.text(play_c + egui::vec2(0.0, -play_r - 12.0), egui::Align2::CENTER_BOTTOM, "AREA 3D GIOCABILE", egui::FontId::proportional(10.5), MetalAnimePalette::CYAN);
 
         // District Labels
@@ -1860,13 +1906,19 @@ impl ActionRpgPieState {
             mp.circle_filled(p, if is_boss { 5.5 } else { 3.5 }, if is_boss { MetalAnimePalette::GOLD } else { MetalAnimePalette::CRIMSON });
         }
         if let Some(wp) = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz) {
+            if let Some(route) = Self::gps_route_cached(&self.cartography, &mut self.cached_gps_route, [player_pos.x, player_pos.z], wp) {
+                if route.waypoints_xz.len() >= 2 {
+                    let rpts: Vec<egui::Pos2> = route.waypoints_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
+                    mp.add(egui::Shape::line(rpts, egui::Stroke::new(3.0_f32, MetalAnimePalette::CYAN)));
+                }
+            }
             let p = to_scr(wp[0], wp[1]);
-            mp.circle_stroke(p, 7.0, egui::Stroke::new(2.0, MetalAnimePalette::GOLD));
+            mp.circle_stroke(p, 7.0, egui::Stroke::new(2.0_f32, MetalAnimePalette::GOLD));
         }
         let pp = to_scr(player_pos.x, player_pos.z);
         let p_dir = egui::vec2(player_yaw.sin(), -player_yaw.cos());
         let p_perp = egui::vec2(-p_dir.y, p_dir.x);
-        mp.add(egui::Shape::convex_polygon(vec![pp + p_dir * 9.0, pp - p_dir * 5.0 + p_perp * 6.0, pp - p_dir * 5.0 - p_perp * 6.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.5, MetalAnimePalette::CYAN)));
+        mp.add(egui::Shape::convex_polygon(vec![pp + p_dir * 9.0, pp - p_dir * 5.0 + p_perp * 6.0, pp - p_dir * 5.0 - p_perp * 6.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.5_f32, MetalAnimePalette::CYAN)));
 
         // Right Side Search, Filter & Legend Panel
         let side = egui::Rect::from_min_max(egui::pos2(canvas.right() + 12.0, canvas.top()), map_rect.max - egui::vec2(14.0, 14.0));
@@ -1964,5 +2016,107 @@ mod combo_project_tests {
         assert!(state.weapon_combo_load_error.is_some());
         assert_eq!(state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip, "SavedPunch");
         std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[test]
+    fn ability_cast_blocks_in_vehicle_and_enforces_stamina_cost() {
+        let mut state = ActionRpgPieState::default();
+        state.abilities.push(AttackData {
+            attack_id: "test.slash".into(),
+            display_name: "Test Slash".into(),
+            animation_tag: "anim.test".into(),
+            startup_s: 0.08,
+            active_s: 0.12,
+            recovery_s: 0.16,
+            base_damage: 25.0,
+            stamina_cost: 12.0,
+            energy_cost: 10.0,
+            cooldown_s: 1.0,
+            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep { range_mm: 2400, half_angle_deg: 60 },
+            max_targets: 3,
+            knockback_impulse: 4.0,
+            launch_up_impulse: 0.0,
+            reaction: engine_gameplay::action_combat::HitReaction::Flinch,
+            hitstop_s: 0.04,
+            camera_shake: 0.2,
+            vfx_tag: None,
+            audio_tag: None,
+            next_combo_ids: Vec::new(),
+            cinematic_fov_deg: None,
+            cinematic_time_scale: None,
+        });
+        state.progression.energy = 100.0;
+        state.combat_ctrl.stamina = 100.0;
+        // Seated in vehicle -> cannot cast melee abilities
+        state.active_vehicle_id = Some(engine_core::world::EntityId::new_v4());
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+
+        // On foot with insufficient stamina -> blocked
+        state.active_vehicle_id = None;
+        state.combat_ctrl.stamina = 0.0;
+        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+
+        // On foot with enough stamina & energy -> succeeds and consumes stamina
+        state.combat_ctrl.stamina = 50.0;
+        let cast = state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]);
+        assert!(cast.is_some());
+        assert!((state.combat_ctrl.stamina - 38.0).abs() < 1e-4);
+        assert!((state.progression.energy - 90.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn anime_character_material_tuning_eliminates_plastic_sheen() {
+        let mut skin = engine_core::material::Material::preset(
+            "Remy_Body_Mat",
+            engine_core::material::PhysicalSurfaceType::Dirt,
+        );
+        skin.roughness = 0.1;
+        skin.metallic = 0.5;
+        crate::EditorApp::tune_character_anime_material(&mut skin);
+        assert_eq!(skin.shading_model, engine_core::material::MaterialShadingModel::Subsurface);
+        assert_eq!(skin.metallic, 0.0);
+        assert!(skin.roughness >= 0.70);
+
+        let mut shirt = engine_core::material::Material::preset(
+            "Remy_Top_Mat",
+            engine_core::material::PhysicalSurfaceType::Dirt,
+        );
+        shirt.roughness = 0.15;
+        crate::EditorApp::tune_character_anime_material(&mut shirt);
+        assert_eq!(shirt.metallic, 0.0);
+        assert!(shirt.roughness >= 0.80);
+    }
+
+    #[test]
+    fn bone_role_classification_identifies_driving_and_recoil_bones() {
+        let skel = engine_animation::Skeleton {
+            name: "test".into(),
+            bones: vec![
+                engine_animation::Bone {
+                    name: "mixamorig:Hips".into(),
+                    parent: None,
+                    local_bind_pose: engine_animation::BoneTransform::default(),
+                    inverse_bind_matrix: glam::Mat4::IDENTITY,
+                },
+                engine_animation::Bone {
+                    name: "mixamorig:LeftUpLeg".into(),
+                    parent: Some(0),
+                    local_bind_pose: engine_animation::BoneTransform::default(),
+                    inverse_bind_matrix: glam::Mat4::IDENTITY,
+                },
+                engine_animation::Bone {
+                    name: "mixamorig:Head".into(),
+                    parent: Some(0),
+                    local_bind_pose: engine_animation::BoneTransform::default(),
+                    inverse_bind_matrix: glam::Mat4::IDENTITY,
+                },
+            ],
+            root_transform: glam::Mat4::IDENTITY,
+        };
+        let roles = crate::EditorApp::build_mannequin_bone_roles(&skel);
+        assert_eq!(roles.len(), 3);
+        assert_eq!(roles[0], crate::app::pie_loop::BoneRole::Hips);
+        assert_eq!(roles[1], crate::app::pie_loop::BoneRole::LeftUpLeg);
+        assert_eq!(roles[2], crate::app::pie_loop::BoneRole::Head);
     }
 }

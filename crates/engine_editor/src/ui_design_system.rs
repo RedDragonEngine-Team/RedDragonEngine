@@ -47,7 +47,7 @@ pub fn draw_angled_panel(
     // Subtle metallic top highlight strip
     painter.line_segment(
         [Pos2::new(rect.left() + cut_tl + 2.0, rect.top() + 1.5), Pos2::new(rect.right() - 4.0, rect.top() + 1.5)],
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(220, 225, 255, 48)),
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(220, 225, 255, 48)),
     );
     let mut closed = pts;
     closed.push(closed[0]);
@@ -108,7 +108,7 @@ pub fn draw_slanted_health_bar(
         // Gloss highlight along upper edge
         painter.line_segment(
             [Pos2::new(rect.left() + skew_x + 2.0, rect.top() + 2.0), Pos2::new(fx + skew_x - 2.0, rect.top() + 2.0)],
-            Stroke::new(1.2, Color32::from_rgba_unmultiplied(255, 255, 255, 95)),
+            Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 95)),
         );
     }
 
@@ -172,7 +172,7 @@ pub fn draw_segmented_energy_bar(
         closed.push(closed[0]);
         painter.add(Shape::line(
             closed,
-            Stroke::new(0.9, Color32::from_rgba_unmultiplied(185, 130, 255, 130)),
+            Stroke::new(0.9_f32, Color32::from_rgba_unmultiplied(185, 130, 255, 130)),
         ));
     }
 }
@@ -212,7 +212,7 @@ pub fn draw_compact_boss_bar(
             icon_c + Vec2::new(-r, 0.0),
         ],
         if is_boss { MetalAnimePalette::CRIMSON } else { MetalAnimePalette::ELECTRIC_PURPLE },
-        Stroke::new(1.5, accent),
+        Stroke::new(1.5_f32, accent),
     ));
     painter.text(
         icon_c,
@@ -267,7 +267,7 @@ pub fn draw_compact_boss_bar(
             let tx = bar_r.left() + bar_r.width() * p;
             painter.line_segment(
                 [Pos2::new(tx + 7.0, bar_r.top()), Pos2::new(tx, bar_r.bottom())],
-                Stroke::new(1.5, Color32::from_rgba_unmultiplied(15, 10, 24, 210)),
+                Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(15, 10, 24, 210)),
             );
         }
     }

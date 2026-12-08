@@ -784,6 +784,63 @@ fn push_arch_box(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half: Ve
     }
 }
 
+/// Compact building descriptor for distant HLOD block aggregation.
+#[derive(Debug, Clone)]
+pub struct HlodBlockInput {
+    pub footprint_xz: Vec<[f32; 2]>,
+    pub base_y: f32,
+    pub height_m: f32,
+    pub tint: [f32; 4],
+}
+
+/// Aggregates an entire urban block of `N` buildings into a single low-poly HLOD `MeshData`
+/// (reducing `N` draw calls to **1 draw call** for distant skyline/neighborhood rendering).
+pub fn build_hlod_block_mesh(block_name: impl Into<String>, buildings: &[HlodBlockInput]) -> MeshData {
+    let mut verts: Vec<Vertex> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    for b in buildings {
+        if b.footprint_xz.len() < 3 || b.height_m <= 0.1 {
+            continue;
+        }
+        let y0 = b.base_y;
+        let y1 = b.base_y + b.height_m;
+        let n = b.footprint_xz.len();
+        // Extrude outer shell walls (1 quad per footprint edge)
+        for i in 0..n {
+            let p0 = b.footprint_xz[i];
+            let p1 = b.footprint_xz[(i + 1) % n];
+            let dx = p1[0] - p0[0];
+            let dz = p1[1] - p0[1];
+            let len = dx.hypot(dz);
+            if len < 0.05 { continue; }
+            let normal = [-dz / len, 0.0, dx / len];
+            let base = verts.len() as u32;
+            verts.push(Vertex { position: [p0[0], y0, p0[1]], normal, uv: [0.0, 0.0], color: b.tint });
+            verts.push(Vertex { position: [p1[0], y0, p1[1]], normal, uv: [1.0, 0.0], color: b.tint });
+            verts.push(Vertex { position: [p1[0], y1, p1[1]], normal, uv: [1.0, 1.0], color: b.tint });
+            verts.push(Vertex { position: [p0[0], y1, p0[1]], normal, uv: [0.0, 1.0], color: b.tint });
+            indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        // Simplified flat roof cap via earcut
+        let mut flat = Vec::with_capacity(n * 2);
+        for p in &b.footprint_xz {
+            flat.push(p[0] as f64);
+            flat.push(p[1] as f64);
+        }
+        if let Ok(tris) = earcutr::earcut(&flat, &[], 2) {
+            let rbase = verts.len() as u32;
+            let roof_col = [b.tint[0] * 0.72, b.tint[1] * 0.72, b.tint[2] * 0.74, 1.0];
+            for p in &b.footprint_xz {
+                verts.push(Vertex { position: [p[0], y1, p[1]], normal: [0.0, 1.0, 0.0], uv: [0.5, 0.5], color: roof_col });
+            }
+            for tri in tris.chunks_exact(3) {
+                indices.extend_from_slice(&[rbase + tri[0] as u32, rbase + tri[2] as u32, rbase + tri[1] as u32]);
+            }
+        }
+    }
+    MeshData::new(block_name, verts, indices)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

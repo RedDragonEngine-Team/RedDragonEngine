@@ -30,6 +30,47 @@ pub struct VehicleConfig {
     pub wheels: Vec<WheelSpec>,
 }
 
+impl VehicleConfig {
+    /// Returns the distance between the steering axle and the rearmost axle.
+    /// Wheel anchors use local +Z as forward, matching the vehicle mesh presets.
+    /// Falls back to the full axle span for vehicles without steerable wheels
+    /// (for example rail vehicles) and to a compact-car value for malformed or
+    /// single-axle configurations.
+    pub fn wheelbase_m(&self) -> f32 {
+        const MIN_WHEELBASE_M: f32 = 0.2;
+        const FALLBACK_WHEELBASE_M: f32 = 2.65;
+
+        let (min_z, max_z, wheel_count, steer_z_sum, steer_count) = self.wheels.iter()
+            .filter(|wheel| wheel.local_anchor.z.is_finite())
+            .fold((f32::INFINITY, f32::NEG_INFINITY, 0usize, 0.0f32, 0usize),
+                |(min_z, max_z, count, steer_sum, steer_count), wheel| {
+                    (min_z.min(wheel.local_anchor.z), max_z.max(wheel.local_anchor.z), count + 1,
+                        steer_sum + if wheel.steerable { wheel.local_anchor.z } else { 0.0 },
+                        steer_count + usize::from(wheel.steerable))
+                });
+        if wheel_count == 0 {
+            return FALLBACK_WHEELBASE_M;
+        }
+
+        let wheelbase = if steer_count == 0 {
+            max_z - min_z
+        } else {
+            let steering_axle_z = steer_z_sum / steer_count as f32;
+            let rear_axle_z = self.wheels.iter()
+                .filter(|wheel| wheel.local_anchor.z.is_finite() && wheel.local_anchor.z < steering_axle_z - 0.1)
+                .map(|wheel| wheel.local_anchor.z)
+                .reduce(f32::min);
+            rear_axle_z.map_or(max_z - min_z, |z| (steering_axle_z - z).abs())
+        };
+
+        if wheelbase.is_finite() && wheelbase >= MIN_WHEELBASE_M {
+            wheelbase
+        } else {
+            FALLBACK_WHEELBASE_M
+        }
+    }
+}
+
 impl Default for VehicleConfig {
     fn default() -> Self {
         let w = |x: f32, z: f32, steerable: bool, driven: bool| WheelSpec {
@@ -166,7 +207,7 @@ pub fn step_vehicle_dynamics(
     let new_v_lat = v_lat * (1.0 - (lat_grip * 6.0 * dt).clamp(0.0, 0.95));
 
     let steer_rad = input.steer.clamp(-1.0, 1.0) * cfg.max_steer_deg.to_radians();
-    let wheelbase = 2.65_f32;
+    let wheelbase = cfg.wheelbase_m();
     if new_v_fwd.abs() > 0.1 {
         let yaw_rate = (new_v_fwd / wheelbase) * steer_rad.tan() * lat_grip.min(1.0);
         state.yaw_rad += yaw_rate * dt;

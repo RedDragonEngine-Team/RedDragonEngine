@@ -325,7 +325,7 @@ pub struct InteractionPersistenceDelta {
 // 4. SPATIAL HASH GRID & UNIVERSAL INTERACTION SYSTEM (§4–§7, §26–§30)
 // ============================================================================
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InteractionSystem {
     pub cell_size_m: f32,
     pub authority: AuthorityMode,
@@ -339,6 +339,25 @@ pub struct InteractionSystem {
     pub diagnostics: InteractionDiagnostics,
     pub sim_time_s: f64,
     next_net_id: InteractionNetId,
+}
+
+impl Default for InteractionSystem {
+    fn default() -> Self {
+        Self {
+            cell_size_m: 8.0,
+            authority: AuthorityMode::LocalSinglePlayer,
+            targets: HashMap::new(),
+            spatial_cells: HashMap::new(),
+            active: HashMap::new(),
+            focused_target: HashMap::new(),
+            cooldowns: HashMap::new(),
+            processed_request_keys: HashSet::new(),
+            events: Vec::new(),
+            diagnostics: InteractionDiagnostics::default(),
+            sim_time_s: 0.0,
+            next_net_id: 1,
+        }
+    }
 }
 
 impl InteractionSystem {
@@ -362,18 +381,42 @@ impl InteractionSystem {
     pub fn register_target(&mut self, comp: InteractableComponent) {
         let id = comp.target_id;
         let cell = self.cell_of(comp.position);
+        if let Some(previous) = self.targets.get(&id) {
+            let previous_cell = self.cell_of(previous.position);
+            self.remove_from_cell(previous_cell, id);
+        }
         self.spatial_cells.entry(cell).or_default().push(id);
         self.targets.insert(id, comp);
         self.diagnostics.registered_targets = self.targets.len();
+    }
+
+    fn remove_from_cell(&mut self, cell: IVec3, target_id: ActorId) {
+        if let Some(list) = self.spatial_cells.get_mut(&cell) {
+            list.retain(|&id| id != target_id);
+            if list.is_empty() { self.spatial_cells.remove(&cell); }
+        }
+    }
+
+    /// Move an existing target without leaving stale entries in the spatial index.
+    pub fn update_target_position(&mut self, target_id: ActorId, position: Vec3) -> Result<(), String> {
+        if !position.is_finite() { return Err("Target position must be finite".into()); }
+        let old_position = self.targets.get(&target_id)
+            .ok_or_else(|| format!("Target {target_id} not found"))?.position;
+        let old_cell = self.cell_of(old_position);
+        let new_cell = self.cell_of(position);
+        if old_cell != new_cell {
+            self.remove_from_cell(old_cell, target_id);
+            self.spatial_cells.entry(new_cell).or_default().push(target_id);
+        }
+        self.targets.get_mut(&target_id).unwrap().position = position;
+        Ok(())
     }
 
     /// Safely destroys an interactable entity even mid-interaction, rolling back & freeing all active sessions (§7, §34).
     pub fn unregister_target(&mut self, target_id: ActorId) {
         if let Some(comp) = self.targets.remove(&target_id) {
             let cell = self.cell_of(comp.position);
-            if let Some(list) = self.spatial_cells.get_mut(&cell) {
-                list.retain(|&id| id != target_id);
-            }
+            self.remove_from_cell(cell, target_id);
         }
         let interrupted_ids: Vec<InteractionNetId> = self
             .active
@@ -397,8 +440,8 @@ impl InteractionSystem {
         self.diagnostics.active_interactions = self.active.len();
     }
 
-    /// O(1) spatial query + contextual scoring + hysteresis focus stabilization (§5).
-    /// NEVER scans all registered targets globally!
+    /// Spatial query with contextual scoring and hysteresis focus stabilization.
+    /// Large query volumes scan occupied cells instead of iterating empty space.
     pub fn detect_best_candidate(
         &mut self,
         ctx: &InteractionQueryContext,
@@ -406,65 +449,101 @@ impl InteractionSystem {
         hysteresis_bonus: f32,
     ) -> Option<InteractionCandidate> {
         self.diagnostics.spatial_queries_executed += 1;
+        if !ctx.source_pos.is_finite() || !ctx.source_forward.is_finite()
+            || !search_radius_m.is_finite() || search_radius_m <= 0.0
+            || !self.cell_size_m.is_finite() || self.cell_size_m <= 0.0
+        {
+            if self.focused_target.remove(&ctx.source_id).is_some() {
+                self.events.push(InteractionEvent::FocusChanged { source_id: ctx.source_id, target_id: None });
+            }
+            return None;
+        }
         let r = search_radius_m.max(0.5);
         let span = (r / self.cell_size_m).ceil() as i32;
         let center = self.cell_of(ctx.source_pos);
         let prev_focus = self.focused_target.get(&ctx.source_id).copied();
+        let facing = if ctx.source_forward.length_squared() > 1e-4 {
+            Some(ctx.source_forward.normalize_or_zero())
+        } else {
+            None
+        };
+        let hysteresis_bonus = if hysteresis_bonus.is_finite() { hysteresis_bonus } else { 0.0 };
 
         let mut best: Option<InteractionCandidate> = None;
+        {
+            let mut consider = |ids: &[ActorId]| {
+                for &tid in ids {
+                    let Some(target) = self.targets.get(&tid) else { continue; };
+                    if !target.enabled || tid == ctx.source_id || target.lod == InteractionLod::L3Virtualized
+                        || !target.position.is_finite() || !target.interaction_radius_m.is_finite()
+                    {
+                        continue;
+                    }
+                    let to_t = target.position - ctx.source_pos;
+                    let dist = to_t.length();
+                    if !dist.is_finite() || dist > r.min(target.interaction_radius_m) {
+                        continue;
+                    }
+                    let dir = to_t.normalize_or_zero();
+                    let dot = facing.map_or(1.0, |f| f.dot(dir));
+                    if dot < -0.25 {
+                        continue;
+                    }
 
-        for dz in -span..=span {
-            for dy in -1..=1 {
-                for dx in -span..=span {
-                    let cell = center + IVec3::new(dx, dy, dz);
-                    let Some(ids) = self.spatial_cells.get(&cell) else { continue; };
-                    for &tid in ids {
-                        let Some(target) = self.targets.get(&tid) else { continue; };
-                        if !target.enabled || tid == ctx.source_id || target.lod == InteractionLod::L3Virtualized {
+                    let mut visible_actions = Vec::new();
+                    let mut max_prio = i32::MIN;
+                    for act in &target.actions {
+                        let vis = act.visibility_condition.evaluate(ctx, target.position, &target.state_flags);
+                        if !vis.passed {
                             continue;
                         }
-                        let to_t = target.position - ctx.source_pos;
-                        let dist = to_t.length();
-                        if dist > r.min(target.interaction_radius_m.max(r)) {
-                            continue;
-                        }
-                        let dir = to_t.normalize_or_zero();
-                        let dot = if ctx.source_forward.length_squared() > 1e-4 {
-                            ctx.source_forward.normalize_or_zero().dot(dir)
-                        } else {
-                            1.0
-                        };
-                        if dot < -0.25 {
-                            continue;
-                        }
+                        let avail = act.availability_condition.evaluate(ctx, target.position, &target.state_flags);
+                        max_prio = max_prio.max(act.priority);
+                        visible_actions.push((act.action_id.clone(), act.display_label.clone(), avail.passed, avail.reason));
+                    }
+                    if visible_actions.is_empty() {
+                        continue;
+                    }
 
-                        let mut visible_actions = Vec::new();
-                        let mut max_prio = i32::MIN;
-                        for act in &target.actions {
-                            let vis = act.visibility_condition.evaluate(ctx, target.position, &target.state_flags);
-                            if !vis.passed {
-                                continue;
+                    let mut score = (1.0 - (dist / r).clamp(0.0, 1.0)) * 50.0 + dot * 30.0 + max_prio as f32 * 5.0;
+                    if prev_focus == Some(tid) {
+                        score += hysteresis_bonus;
+                    }
+                    if best.as_ref().map(|b| score > b.score || (score == b.score && tid < b.target_id)).unwrap_or(true) {
+                        best = Some(InteractionCandidate {
+                            target_id: tid,
+                            target_name: target.name.clone(),
+                            score,
+                            distance_m: dist,
+                            visible_actions,
+                        });
+                    }
+                }
+            };
+            let side = span as u128 * 2 + 1;
+            let grid_cells = side * side * side;
+            let scan_cells = grid_cells > (self.spatial_cells.len() as u128 * 4).max(64);
+            if scan_cells {
+                let span = i64::from(span);
+                for (cell, ids) in &self.spatial_cells {
+                    if (i64::from(cell.x) - i64::from(center.x)).abs() <= span
+                        && (i64::from(cell.y) - i64::from(center.y)).abs() <= span
+                        && (i64::from(cell.z) - i64::from(center.z)).abs() <= span
+                    {
+                        consider(ids);
+                    }
+                }
+            } else {
+                for dz in -span..=span {
+                    for dy in -span..=span {
+                        for dx in -span..=span {
+                            if let (Some(x), Some(y), Some(z)) = (
+                                center.x.checked_add(dx), center.y.checked_add(dy), center.z.checked_add(dz),
+                            ) {
+                                if let Some(ids) = self.spatial_cells.get(&IVec3::new(x, y, z)) {
+                                    consider(ids);
+                                }
                             }
-                            let avail = act.availability_condition.evaluate(ctx, target.position, &target.state_flags);
-                            max_prio = max_prio.max(act.priority);
-                            visible_actions.push((act.action_id.clone(), act.display_label.clone(), avail.passed, avail.reason));
-                        }
-                        if visible_actions.is_empty() {
-                            continue;
-                        }
-
-                        let mut score = (1.0 - (dist / r).clamp(0.0, 1.0)) * 50.0 + dot * 30.0 + max_prio as f32 * 5.0;
-                        if prev_focus == Some(tid) {
-                            score += hysteresis_bonus;
-                        }
-                        if best.as_ref().map(|b| score > b.score).unwrap_or(true) {
-                            best = Some(InteractionCandidate {
-                                target_id: tid,
-                                target_name: target.name.clone(),
-                                score,
-                                distance_m: dist,
-                                visible_actions,
-                            });
                         }
                     }
                 }
@@ -517,7 +596,7 @@ impl InteractionSystem {
         request_key: Option<u64>,
     ) -> Result<InteractionNetId, String> {
         if let Some(k) = request_key {
-            if !self.processed_request_keys.insert(k) {
+            if self.processed_request_keys.contains(&k) {
                 return Err("Duplicate interaction request ignored".into());
             }
         }
@@ -533,6 +612,12 @@ impl InteractionSystem {
             let target = self.targets.get(&target_id).ok_or_else(|| "Target not found".to_string())?;
             if !target.enabled {
                 return Err("Target is disabled".into());
+            }
+            if !ctx.source_pos.is_finite() || !target.position.is_finite()
+                || !target.interaction_radius_m.is_finite() || target.interaction_radius_m <= 0.0
+                || ctx.source_pos.distance(target.position) > target.interaction_radius_m
+            {
+                return Err("Target is out of interaction range".into());
             }
             let def = target
                 .actions
@@ -554,6 +639,8 @@ impl InteractionSystem {
         } else {
             None
         };
+
+        if let Some(key) = request_key { self.processed_request_keys.insert(key); }
 
         let net_id = self.next_net_id;
         self.next_net_id += 1;
@@ -691,5 +778,97 @@ impl InteractionSystem {
             }
         }
         restored
+    }
+}
+
+#[cfg(test)]
+mod spatial_tests {
+    use super::*;
+
+    fn target(id: ActorId, position: Vec3, radius: f32) -> InteractableComponent {
+        let mut target = InteractableComponent::new(id, "Target", position, radius);
+        target.actions.push(InteractionDefinition {
+            action_id: "use".into(), display_label: "Use".into(),
+            input_mode: InteractionInputMode::SinglePress, priority: 1,
+            visibility_condition: InteractionCondition::Always,
+            availability_condition: InteractionCondition::Always,
+            duration_s: 0.0, cooldown_s: 0.0,
+            audio_event: None, vfx_event: None, animation_tag: None,
+        });
+        target
+    }
+
+    #[test]
+    fn respects_target_radius_and_searches_all_vertical_cells_in_range() {
+        let mut system = InteractionSystem::new(2.0);
+        let mut ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        system.register_target(target(2, Vec3::new(3.0, 0.0, 0.0), 1.0));
+        assert!(system.detect_best_candidate(&ctx, 8.0, 0.0).is_none());
+        system.unregister_target(2);
+        system.register_target(target(3, Vec3::new(0.0, 5.0, 0.0), 6.0));
+        ctx.source_forward = Vec3::Y;
+        assert_eq!(system.detect_best_candidate(&ctx, 8.0, 0.0).unwrap().target_id, 3);
+    }
+
+    #[test]
+    fn reregistering_a_moved_target_cleans_the_old_cell_and_does_not_duplicate_it() {
+        let mut system = InteractionSystem::new(2.0);
+        system.register_target(target(2, Vec3::ZERO, 3.0));
+        system.register_target(target(2, Vec3::new(20.0, 0.0, 0.0), 3.0));
+        system.register_target(target(2, Vec3::new(20.5, 0.0, 0.0), 3.0));
+        let indexed: Vec<_> = system.spatial_cells.iter().flat_map(|(cell, ids)| ids.iter().map(move |id| (*cell, *id))).collect();
+        assert_eq!(indexed, vec![(IVec3::new(10, 0, 0), 2)]);
+        system.unregister_target(2);
+        assert!(system.spatial_cells.is_empty());
+    }
+
+    #[test]
+    fn moving_target_updates_index_without_losing_its_actions() {
+        let mut system = InteractionSystem::default();
+        assert!(system.cell_size_m > 0.0);
+        system.register_target(target(2, Vec3::ZERO, 3.0));
+        system.update_target_position(2, Vec3::new(24.0, 0.0, 0.0)).unwrap();
+        let old = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        assert!(system.detect_best_candidate(&old, 4.0, 0.0).is_none());
+        let near = InteractionQueryContext { source_pos: Vec3::new(23.0, 0.0, 0.0), ..old };
+        assert_eq!(system.detect_best_candidate(&near, 4.0, 0.0).unwrap().target_id, 2);
+        assert!(system.update_target_position(2, Vec3::splat(f32::NAN)).is_err());
+        assert!(system.update_target_position(999, Vec3::ZERO).is_err());
+        assert_eq!(system.targets[&2].position, Vec3::new(24.0, 0.0, 0.0));
+        assert_eq!(system.targets[&2].actions.len(), 1);
+        assert!(system.detect_best_candidate(&near, f32::INFINITY, 0.0).is_none());
+    }
+
+    #[test]
+    fn direct_requests_respect_range_and_retry_after_failed_validation() {
+        let mut system = InteractionSystem::new(4.0);
+        system.register_target(target(2, Vec3::new(3.0, 0.0, 0.0), 1.0));
+        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_err());
+        system.update_target_position(2, Vec3::new(0.5, 0.0, 0.0)).unwrap();
+        assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_ok());
+        assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_err());
+    }
+
+    #[test]
+    fn visibility_and_action_availability_remain_separate() {
+        let mut system = InteractionSystem::new(4.0);
+        let mut component = target(2, Vec3::X, 2.0);
+        component.actions[0].visibility_condition = InteractionCondition::HasTag("show".into());
+        system.register_target(component);
+        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        assert!(system.detect_best_candidate(&ctx, 2.0, 0.0).is_none());
+        assert!(system.start_interaction(&ctx, 2, "use", None).is_ok());
+    }
+
+    #[test]
+    fn large_sparse_queries_remain_bounded_and_ties_are_stable() {
+        let mut system = InteractionSystem::new(8.0);
+        system.register_target(target(4, Vec3::new(1_000_000.0, 0.0, 0.0), f32::MAX));
+        system.register_target(target(3, Vec3::new(1_000_000.0, 0.0, 0.0), f32::MAX));
+        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        assert_eq!(system.detect_best_candidate(&ctx, f32::MAX, 0.0).unwrap().target_id, 3);
+        assert!(system.detect_best_candidate(&ctx, f32::INFINITY, 0.0).is_none());
+        assert!(matches!(system.events.last(), Some(InteractionEvent::FocusChanged { source_id: 1, target_id: None })));
     }
 }

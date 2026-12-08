@@ -27,12 +27,27 @@ pub enum AttributeProvenance {
 pub enum BuildingArchetype {
     PalazzinaTradizionale,
     PalazzoOttocentesco,
+    PalazzoBarocco,
+    PalazzoLiberty,
     CondominioAnni60,
     CondominioAnni70,
     EdificioCommercialeMisto,
     EdificioPopolare,
     VillaSignorile,
     MagazzinoOfficina,
+    ChiesaMonumentale,
+    EdificioIstituzionale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DistrictZoneProfile {
+    HistoricCenter,
+    Residential,
+    Commercial,
+    Industrial,
+    Coastal,
+    Modern,
+    Monumental,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -48,7 +63,10 @@ pub enum AestheticCondition {
 pub enum RoofStyle {
     FlatTerraceParapet,
     PitchedTerracotta,
+    HipRoofTerracotta,
     TerraceWithPenthouse,
+    MansardRoof,
+    DomeAndLantern,
     IndustrialLowParapet,
 }
 
@@ -91,7 +109,7 @@ fn hash_u64(x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Deterministically selects a geometric `BuildingArchetype` + Palermo-harmonious Art. 74 palette
+/// Deterministically selects a geometric `BuildingArchetype` + Mediterranean-harmonious palette
 /// based on building height, footprint area, seed, and optional neighbor archetype to prevent clones.
 pub fn resolve_building_grammar(
     seed: u64,
@@ -99,34 +117,88 @@ pub fn resolve_building_grammar(
     footprint_area_m2: f32,
     prev_archetype: Option<BuildingArchetype>,
 ) -> BuildingGrammarSpec {
+    resolve_building_grammar_zoned(seed, height_m, footprint_area_m2, prev_archetype, DistrictZoneProfile::Residential)
+}
+
+/// Zone-aware deterministic architectural grammar resolver supporting 12 archetypes,
+/// 7 roof styles, district zoning profiles, and neighbor anti-repetition.
+pub fn resolve_building_grammar_zoned(
+    seed: u64,
+    height_m: f32,
+    footprint_area_m2: f32,
+    prev_archetype: Option<BuildingArchetype>,
+    zone: DistrictZoneProfile,
+) -> BuildingGrammarSpec {
     let h = hash_u64(seed);
-    let mut archetype = if height_m <= 6.8 {
-        if footprint_area_m2 > 220.0 && h % 3 == 0 {
-            BuildingArchetype::MagazzinoOfficina
-        } else if h % 2 == 0 {
-            BuildingArchetype::VillaSignorile
-        } else {
-            BuildingArchetype::PalazzinaTradizionale
+    let mut archetype = match zone {
+        DistrictZoneProfile::HistoricCenter => {
+            if footprint_area_m2 > 420.0 && height_m >= 12.0 && h % 7 == 0 {
+                BuildingArchetype::ChiesaMonumentale
+            } else {
+                match h % 4 {
+                    0 => BuildingArchetype::PalazzoBarocco,
+                    1 => BuildingArchetype::PalazzoOttocentesco,
+                    2 => BuildingArchetype::PalazzoLiberty,
+                    _ => BuildingArchetype::PalazzinaTradizionale,
+                }
+            }
         }
-    } else if height_m <= 13.5 {
-        match h % 4 {
-            0 => BuildingArchetype::PalazzinaTradizionale,
-            1 => BuildingArchetype::PalazzoOttocentesco,
-            2 => BuildingArchetype::EdificioCommercialeMisto,
-            _ => BuildingArchetype::EdificioPopolare,
+        DistrictZoneProfile::Monumental => match h % 4 {
+            0 => BuildingArchetype::ChiesaMonumentale,
+            1 => BuildingArchetype::EdificioIstituzionale,
+            2 => BuildingArchetype::PalazzoBarocco,
+            _ => BuildingArchetype::PalazzoLiberty,
+        },
+        DistrictZoneProfile::Industrial => {
+            if h % 3 != 0 { BuildingArchetype::MagazzinoOfficina } else { BuildingArchetype::EdificioCommercialeMisto }
         }
-    } else if height_m <= 20.5 {
-        match h % 4 {
-            0 => BuildingArchetype::CondominioAnni60,
-            1 => BuildingArchetype::PalazzoOttocentesco,
-            2 => BuildingArchetype::EdificioCommercialeMisto,
-            _ => BuildingArchetype::EdificioPopolare,
-        }
-    } else {
-        match h % 3 {
+        DistrictZoneProfile::Coastal => match h % 3 {
+            0 => BuildingArchetype::VillaSignorile,
+            1 => BuildingArchetype::PalazzinaTradizionale,
+            _ => BuildingArchetype::PalazzoLiberty,
+        },
+        DistrictZoneProfile::Commercial => match h % 3 {
+            0 => BuildingArchetype::EdificioCommercialeMisto,
+            1 => BuildingArchetype::PalazzoLiberty,
+            _ => BuildingArchetype::CondominioAnni60,
+        },
+        DistrictZoneProfile::Modern => match h % 3 {
             0 => BuildingArchetype::CondominioAnni70,
             1 => BuildingArchetype::CondominioAnni60,
             _ => BuildingArchetype::EdificioCommercialeMisto,
+        },
+        DistrictZoneProfile::Residential => {
+            if height_m <= 6.8 {
+                if footprint_area_m2 > 220.0 && h % 3 == 0 {
+                    BuildingArchetype::MagazzinoOfficina
+                } else if h % 2 == 0 {
+                    BuildingArchetype::VillaSignorile
+                } else {
+                    BuildingArchetype::PalazzinaTradizionale
+                }
+            } else if height_m <= 13.5 {
+                match h % 5 {
+                    0 => BuildingArchetype::PalazzinaTradizionale,
+                    1 => BuildingArchetype::PalazzoOttocentesco,
+                    2 => BuildingArchetype::PalazzoLiberty,
+                    3 => BuildingArchetype::EdificioCommercialeMisto,
+                    _ => BuildingArchetype::EdificioPopolare,
+                }
+            } else if height_m <= 20.5 {
+                match h % 5 {
+                    0 => BuildingArchetype::CondominioAnni60,
+                    1 => BuildingArchetype::PalazzoOttocentesco,
+                    2 => BuildingArchetype::PalazzoBarocco,
+                    3 => BuildingArchetype::EdificioCommercialeMisto,
+                    _ => BuildingArchetype::EdificioPopolare,
+                }
+            } else {
+                match h % 3 {
+                    0 => BuildingArchetype::CondominioAnni70,
+                    1 => BuildingArchetype::CondominioAnni60,
+                    _ => BuildingArchetype::EdificioCommercialeMisto,
+                }
+            }
         }
     };
 
@@ -134,13 +206,17 @@ pub fn resolve_building_grammar(
     if prev_archetype == Some(archetype) {
         archetype = match archetype {
             BuildingArchetype::PalazzinaTradizionale => BuildingArchetype::PalazzoOttocentesco,
-            BuildingArchetype::PalazzoOttocentesco => BuildingArchetype::EdificioCommercialeMisto,
+            BuildingArchetype::PalazzoOttocentesco => BuildingArchetype::PalazzoLiberty,
+            BuildingArchetype::PalazzoBarocco => BuildingArchetype::PalazzoOttocentesco,
+            BuildingArchetype::PalazzoLiberty => BuildingArchetype::EdificioCommercialeMisto,
             BuildingArchetype::CondominioAnni60 => BuildingArchetype::CondominioAnni70,
             BuildingArchetype::CondominioAnni70 => BuildingArchetype::EdificioPopolare,
             BuildingArchetype::EdificioCommercialeMisto => BuildingArchetype::CondominioAnni60,
             BuildingArchetype::EdificioPopolare => BuildingArchetype::PalazzinaTradizionale,
             BuildingArchetype::VillaSignorile => BuildingArchetype::PalazzinaTradizionale,
             BuildingArchetype::MagazzinoOfficina => BuildingArchetype::EdificioCommercialeMisto,
+            BuildingArchetype::ChiesaMonumentale => BuildingArchetype::EdificioIstituzionale,
+            BuildingArchetype::EdificioIstituzionale => BuildingArchetype::PalazzoBarocco,
         };
     }
 
@@ -148,7 +224,7 @@ pub fn resolve_building_grammar(
         0 => AestheticCondition::Restored,
         1 => AestheticCondition::WellMaintained,
         2 | 3 => AestheticCondition::Ordinary,
-        _ => AestheticCondition::Weathered,
+        _ => if matches!(zone, DistrictZoneProfile::HistoricCenter) { AestheticCondition::Aged } else { AestheticCondition::Weathered },
     };
     let patina = match condition {
         AestheticCondition::Restored => 1.04,
@@ -199,12 +275,16 @@ pub fn resolve_building_grammar(
         match archetype {
             BuildingArchetype::PalazzinaTradizionale => (RoofStyle::PitchedTerracotta, 3.6, 3.2, true, false, h % 3 == 0, false),
             BuildingArchetype::PalazzoOttocentesco => (RoofStyle::FlatTerraceParapet, 4.2, 3.6, true, false, h % 2 == 0, false),
+            BuildingArchetype::PalazzoBarocco => (RoofStyle::HipRoofTerracotta, 4.5, 3.8, true, true, h % 2 == 0, false),
+            BuildingArchetype::PalazzoLiberty => (RoofStyle::MansardRoof, 4.1, 3.5, true, true, h % 2 == 0, true),
             BuildingArchetype::CondominioAnni60 => (RoofStyle::TerraceWithPenthouse, 3.9, 3.1, false, false, true, true),
             BuildingArchetype::CondominioAnni70 => (RoofStyle::TerraceWithPenthouse, 3.8, 3.1, false, true, h % 2 == 0, false),
             BuildingArchetype::EdificioCommercialeMisto => (RoofStyle::FlatTerraceParapet, 4.4, 3.2, true, false, true, false),
             BuildingArchetype::EdificioPopolare => (RoofStyle::FlatTerraceParapet, 3.4, 3.0, false, true, false, false),
-            BuildingArchetype::VillaSignorile => (RoofStyle::PitchedTerracotta, 3.5, 3.2, true, false, false, false),
+            BuildingArchetype::VillaSignorile => (RoofStyle::HipRoofTerracotta, 3.5, 3.2, true, false, false, false),
             BuildingArchetype::MagazzinoOfficina => (RoofStyle::IndustrialLowParapet, 4.2, 3.4, false, true, true, false),
+            BuildingArchetype::ChiesaMonumentale => (RoofStyle::DomeAndLantern, 5.2, 4.2, true, true, false, false),
+            BuildingArchetype::EdificioIstituzionale => (RoofStyle::MansardRoof, 4.8, 3.9, true, true, false, false),
         };
 
     BuildingGrammarSpec {
@@ -304,10 +384,11 @@ pub fn emit_grammar_roof(
         flat.push(p[1] as f64);
     }
 
-    if spec.roof_style == RoofStyle::PitchedTerracotta && poly.len() <= 10 {
+    if matches!(spec.roof_style, RoofStyle::PitchedTerracotta | RoofStyle::HipRoofTerracotta) && poly.len() <= 12 {
         report.pitched_roofs += 1;
         // Hipped terracotta roof rising to apex above centroid
-        let ridge_h = 1.65 + (hash_u64(seed) % 100) as f32 * 0.012;
+        let ridge_h = if spec.roof_style == RoofStyle::HipRoofTerracotta { 2.15 } else { 1.65 }
+            + (hash_u64(seed) % 100) as f32 * 0.012;
         let apex_idx = r_verts.len() as u32;
         r_verts.push(Vertex {
             position: [centroid_xz[0], y1 + ridge_h, centroid_xz[1]],
@@ -328,6 +409,22 @@ pub fn emit_grammar_roof(
             r_idx.extend_from_slice(&[base, base + 1, apex_idx]);
         }
         return;
+    }
+
+    if spec.roof_style == RoofStyle::DomeAndLantern {
+        report.rooftop_structures += 1;
+        // Octagonal classical drum + ribbed dome + lantern finial (Chiese & Monumenti)
+        let drum_c = Vec3::new(centroid_xz[0], y1 + 1.2, centroid_xz[1]);
+        push_box(detail_verts, detail_idx, drum_c, Vec3::new(2.4, 1.2, 2.4), Quat::IDENTITY, spec.trim_tint);
+        push_box(detail_verts, detail_idx, drum_c, Vec3::new(2.4, 1.2, 2.4), Quat::from_rotation_y(std::f32::consts::FRAC_PI_4), spec.trim_tint);
+        push_box(detail_verts, detail_idx, drum_c + Vec3::Y * 1.9, Vec3::new(1.85, 0.85, 1.85), Quat::from_rotation_y(std::f32::consts::FRAC_PI_4), [0.74, 0.44, 0.34, 1.0]);
+        push_box(detail_verts, detail_idx, drum_c + Vec3::Y * 2.9, Vec3::new(0.55, 0.65, 0.55), Quat::IDENTITY, spec.trim_tint);
+    } else if spec.roof_style == RoofStyle::MansardRoof && is_lod0 {
+        report.rooftop_structures += 1;
+        // Stepped Liberty/Institutional mansard attic cap
+        let mansard_c = Vec3::new(centroid_xz[0], y1 + 0.95, centroid_xz[1]);
+        push_box(detail_verts, detail_idx, mansard_c, Vec3::new(2.6, 0.95, 2.2), Quat::IDENTITY, [0.34, 0.36, 0.42, 1.0]);
+        push_box(detail_verts, detail_idx, mansard_c + Vec3::Y * 1.0, Vec3::new(2.75, 0.10, 2.35), Quat::IDENTITY, spec.trim_tint);
     }
 
     report.flat_terrace_roofs += 1;
@@ -476,16 +573,34 @@ pub fn emit_grammar_facade_details(
                     // Protruding Stone Sill (`Davanzale`) & Lintel
                     push_box(detail_verts, detail_idx, wp + Vec3::Y * -0.80 + on * 0.08, Vec3::new(0.64, 0.06, 0.11), rot, spec.trim_tint);
                     push_box(detail_verts, detail_idx, wp + Vec3::Y * 0.80 + on * 0.06, Vec3::new(0.62, 0.05, 0.08), rot, spec.trim_tint);
-                    // Side Sicilian Shutters (`Persiane`)
-                    for sx in [-1.0_f32, 1.0_f32] {
-                        push_box(
-                            detail_verts,
-                            detail_idx,
-                            wp + tu * (sx * 0.68) + on * 0.05,
-                            Vec3::new(0.16, 0.74, 0.03),
-                            rot,
-                            spec.shutter_tint,
-                        );
+                    // Side Sicilian Shutters (`Persiane`) with varied open/closed/roller-shutter state
+                    match (wh >> 4) % 5 {
+                        0 => {
+                            // Closed shutters across the glass
+                            push_box(detail_verts, detail_idx, wp + on * 0.06, Vec3::new(0.46, 0.68, 0.03), rot, spec.shutter_tint);
+                        }
+                        1 => {
+                            // Half-lowered roller shutter (`Tapparella`)
+                            push_box(detail_verts, detail_idx, wp + Vec3::Y * 0.34 + on * 0.055, Vec3::new(0.46, 0.34, 0.03), rot, [0.42, 0.40, 0.38, 1.0]);
+                        }
+                        _ => {
+                            // Open louvered shutters flanking the window
+                            for sx in [-1.0_f32, 1.0_f32] {
+                                push_box(
+                                    detail_verts,
+                                    detail_idx,
+                                    wp + tu * (sx * 0.68) + on * 0.05,
+                                    Vec3::new(0.16, 0.74, 0.03),
+                                    rot,
+                                    spec.shutter_tint,
+                                );
+                            }
+                        }
+                    }
+                    // Environmental Mediterranean detail: terracotta flowerbox on sill (~22% of windows)
+                    if (wh >> 9) % 9 == 0 {
+                        push_box(detail_verts, detail_idx, wp + Vec3::Y * -0.68 + on * 0.14, Vec3::new(0.32, 0.09, 0.09), rot, [0.74, 0.36, 0.24, 1.0]);
+                        push_box(detail_verts, detail_idx, wp + Vec3::Y * -0.56 + on * 0.14, Vec3::new(0.30, 0.09, 0.09), rot, [0.18, 0.48, 0.22, 1.0]);
                     }
                     report.windows_3d_generated += 1;
                 }
