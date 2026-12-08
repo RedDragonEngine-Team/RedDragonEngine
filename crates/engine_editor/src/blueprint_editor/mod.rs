@@ -103,6 +103,8 @@ pub struct BlueprintEditorState {
     /// Inline / Details rename buffer for the selected Event Dispatcher.
     pub dispatcher_rename_buf: String,
     pub dispatcher_inline_rename: Option<String>,
+    /// Sub-grid drag accumulator for live 16px UE5 grid snapping while dragging nodes.
+    pub drag_accum: Vec2,
 }
 
 impl Default for BlueprintEditorState {
@@ -136,6 +138,7 @@ impl Default for BlueprintEditorState {
             save_requested: false,
             dispatcher_rename_buf: String::new(),
             dispatcher_inline_rename: None,
+            drag_accum: Vec2::ZERO,
         }
     }
 }
@@ -319,6 +322,40 @@ pub fn draw_blueprint_editor(
                     }
                 }
                 _ => {}
+            }
+        }
+        // UE5 Arrow-Key Grid Nudge (`↑ ↓ ← →` moves selected Node / Reroute / Comment by 16px, or 64px with Shift!)
+        if state.node_menu.is_none() {
+            let (dx, dy) = ui.input(|i| {
+                let step = if i.modifiers.shift { 64.0_f32 } else { 16.0_f32 };
+                let mut x = 0.0_f32;
+                let mut y = 0.0_f32;
+                if i.key_pressed(egui::Key::ArrowLeft) { x -= step; }
+                if i.key_pressed(egui::Key::ArrowRight) { x += step; }
+                if i.key_pressed(egui::Key::ArrowUp) { y -= step; }
+                if i.key_pressed(egui::Key::ArrowDown) { y += step; }
+                (x, y)
+            });
+            if dx != 0.0 || dy != 0.0 {
+                match state.selection {
+                    BpSelection::Node(nid) => {
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        state.push_undo(active);
+                        if let Some(n) = active.nodes.get_mut(&nid) {
+                            n.position[0] = ((n.position[0] + dx) / 16.0).round() * 16.0;
+                            n.position[1] = ((n.position[1] + dy) / 16.0).round() * 16.0;
+                        }
+                    }
+                    BpSelection::Comment(cid) => {
+                        let active = active_graph_mut(graph, &state.active_tab);
+                        state.push_undo(active);
+                        if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
+                            c.position[0] = ((c.position[0] + dx) / 16.0).round() * 16.0;
+                            c.position[1] = ((c.position[1] + dy) / 16.0).round() * 16.0;
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
         if ui.input(|i| i.key_pressed(egui::Key::C) && !i.modifiers.ctrl && !i.modifiers.alt) {

@@ -408,6 +408,7 @@ pub(super) fn draw_bp_canvas(
                 } else {
                     state.push_undo(graph);
                     state.selection = BpSelection::Node(nid);
+                    state.drag_accum = Vec2::ZERO;
                 }
             }
             if r_resp.clicked() {
@@ -416,11 +417,25 @@ pub(super) fn draw_bp_canvas(
             }
             if r_resp.dragged_by(egui::PointerButton::Primary) && state.dragging_pin.is_none() {
                 if let Some(n) = graph.nodes.get_mut(&nid) {
-                    n.position[0] += r_resp.drag_delta().x / zoom;
-                    n.position[1] += r_resp.drag_delta().y / zoom;
+                    let delta = r_resp.drag_delta() / zoom;
+                    if state.snap_to_grid {
+                        state.drag_accum += delta;
+                        let sx = (state.drag_accum.x / 16.0).trunc() * 16.0;
+                        let sy = (state.drag_accum.y / 16.0).trunc() * 16.0;
+                        if sx != 0.0 || sy != 0.0 {
+                            state.drag_accum.x -= sx;
+                            state.drag_accum.y -= sy;
+                            n.position[0] = ((n.position[0] + sx) / 16.0).round() * 16.0;
+                            n.position[1] = ((n.position[1] + sy) / 16.0).round() * 16.0;
+                        }
+                    } else {
+                        n.position[0] += delta.x;
+                        n.position[1] += delta.y;
+                    }
                 }
             }
             if r_resp.drag_stopped() && state.snap_to_grid && state.dragging_pin.is_none() {
+                state.drag_accum = Vec2::ZERO;
                 if let Some(n) = graph.nodes.get_mut(&nid) {
                     n.position[0] = (n.position[0] / 16.0).round() * 16.0;
                     n.position[1] = (n.position[1] / 16.0).round() * 16.0;
@@ -605,6 +620,7 @@ pub(super) fn draw_bp_canvas(
         if !pin_captured && state.dragging_pin.is_none() {
             if body_resp.drag_started() {
                 state.push_undo(graph);
+                state.drag_accum = Vec2::ZERO;
             }
             if body_resp.clicked() || body_resp.drag_started() {
                 state.selection = BpSelection::Node(nid);
@@ -612,11 +628,25 @@ pub(super) fn draw_bp_canvas(
             }
             if body_resp.dragged_by(egui::PointerButton::Primary) {
                 if let Some(n) = graph.nodes.get_mut(&nid) {
-                    n.position[0] += body_resp.drag_delta().x / zoom;
-                    n.position[1] += body_resp.drag_delta().y / zoom;
+                    let delta = body_resp.drag_delta() / zoom;
+                    if state.snap_to_grid {
+                        state.drag_accum += delta;
+                        let sx = (state.drag_accum.x / 16.0).trunc() * 16.0;
+                        let sy = (state.drag_accum.y / 16.0).trunc() * 16.0;
+                        if sx != 0.0 || sy != 0.0 {
+                            state.drag_accum.x -= sx;
+                            state.drag_accum.y -= sy;
+                            n.position[0] = ((n.position[0] + sx) / 16.0).round() * 16.0;
+                            n.position[1] = ((n.position[1] + sy) / 16.0).round() * 16.0;
+                        }
+                    } else {
+                        n.position[0] += delta.x;
+                        n.position[1] += delta.y;
+                    }
                 }
             }
             if body_resp.drag_stopped() && state.snap_to_grid {
+                state.drag_accum = Vec2::ZERO;
                 if let Some(n) = graph.nodes.get_mut(&nid) {
                     n.position[0] = (n.position[0] / 16.0).round() * 16.0;
                     n.position[1] = (n.position[1] / 16.0).round() * 16.0;
@@ -713,7 +743,11 @@ pub(super) fn draw_bp_canvas(
     }
     if let Some((li, pt, screen_pos)) = reroute_insert_req {
         state.push_undo(graph);
-        let gp = to_graph(screen_pos);
+        let mut gp = to_graph(screen_pos);
+        if state.snap_to_grid {
+            gp[0] = (gp[0] / 16.0).round() * 16.0;
+            gp[1] = (gp[1] / 16.0).round() * 16.0;
+        }
         if let Some(rid) = graph.insert_reroute_on_link(li, gp, pt) {
             state.selection = BpSelection::Node(rid);
         }
@@ -772,20 +806,22 @@ pub(super) fn draw_bp_canvas(
                     });
 
                     if let Some(ref fp) = menu.from_pin {
+                        let dir_lbl = if fp.is_output { "Output → Input compatibile" } else { "Input ← Output compatibile" };
                         ui.colored_label(
                             pin_color(fp.pin_type),
                             egui::RichText::new(format!(
-                                "Auto-connect from {} ({:?})",
-                                fp.pin_name, fp.pin_type
+                                "🔗 {} ({})",
+                                fp.pin_type.ue5_name(), dir_lbl
                             ))
-                            .small(),
+                            .small()
+                            .strong(),
                         );
                     }
 
                     let search_resp = ui.add_sized(
                         [menu_w - 8.0, 22.0],
                         egui::TextEdit::singleline(&mut state.context_search)
-                            .hint_text("Search nodes (Branch, Damage, Vec3, Comment...)"),
+                            .hint_text("Cerca nodi compatibili (Branch, Vector, Rotator...)"),
                     );
                     if menu.just_opened {
                         search_resp.request_focus();
@@ -800,7 +836,12 @@ pub(super) fn draw_bp_canvas(
                                           kind: BlueprintNodeKind,
                                           menu: &NodeActionMenu| {
                         state.push_undo(graph);
-                        let nid = graph.add_node(title, menu.graph_pos, kind);
+                        let mut gp = menu.graph_pos;
+                        if state.snap_to_grid {
+                            gp[0] = (gp[0] / 16.0).round() * 16.0;
+                            gp[1] = (gp[1] / 16.0).round() * 16.0;
+                        }
+                        let nid = graph.add_node(title, gp, kind);
                         if let Some(ref fp) = menu.from_pin {
                             auto_connect_dragged_pin(graph, fp, nid);
                         }
@@ -823,9 +864,32 @@ pub(super) fn draw_bp_canvas(
                         }
                     };
 
-                    egui::ScrollArea::vertical().max_height(245.0).show(ui, |ui| {
-                        // Quick "Add Comment..." option
-                        if q.is_empty() || "comment".contains(&q) {
+                    let matches_exact_pin_type = |kind: &BlueprintNodeKind| -> bool {
+                        let Some(ref fp) = menu.from_pin else {
+                            return false;
+                        };
+                        if fp.pin_type == PinType::Exec || fp.pin_type == PinType::Any {
+                            return false;
+                        }
+                        let (ins, outs) = kind.pins();
+                        if fp.is_output {
+                            ins.iter().any(|p| p.pin_type == fp.pin_type)
+                        } else {
+                            outs.iter().any(|p| p.pin_type == fp.pin_type)
+                        }
+                    };
+
+                    egui::ScrollArea::vertical().max_height(265.0).show(ui, |ui| {
+                        // Quick "Add Reroute Node" when dragging ANY pin (UE5 workflow!)
+                        if let Some(ref fp) = menu.from_pin {
+                            if q.is_empty() || "reroute".contains(&q) || "ponte".contains(&q) {
+                                if ui.selectable_label(false, format!("● Add Reroute Node ({})", fp.pin_type.ue5_name())).clicked() {
+                                    spawn_and_wire(graph, state, "Reroute", BlueprintNodeKind::Reroute { pin_type: fp.pin_type }, &menu);
+                                    close_menu = true;
+                                }
+                                ui.separator();
+                            }
+                        } else if q.is_empty() || "comment".contains(&q) {
                             let c_resp = ui.selectable_label(false, "💬 [Comment] Add Comment Box Here");
                             c_resp.clone().on_hover_ui(|ui| {
                                 ui.set_max_width(260.0);
@@ -849,6 +913,40 @@ pub(super) fn draw_bp_canvas(
 
                         // Categorized Game-Dev Node Catalog
                         let catalog = build_node_catalog();
+
+                        // UE5 Signature "Recommended Exact Matches for <PinType>" right at the top!
+                        if menu.context_sensitive {
+                            if let Some(ref fp) = menu.from_pin {
+                                let exact_items: Vec<(&str, BlueprintNodeKind)> = catalog
+                                    .iter()
+                                    .filter(|(c, name, kind)| {
+                                        matches_exact_pin_type(kind)
+                                            && (q.is_empty()
+                                                || name.to_lowercase().contains(&q)
+                                                || c.to_lowercase().contains(&q))
+                                    })
+                                    .map(|(_, name, kind)| (*name, kind.clone()))
+                                    .collect();
+                                if !exact_items.is_empty() {
+                                    egui::CollapsingHeader::new(
+                                        egui::RichText::new(format!("⭐ Compatibili con {}", fp.pin_type.ue5_name()))
+                                            .strong()
+                                            .color(pin_color(fp.pin_type)),
+                                    )
+                                    .default_open(true)
+                                    .show(ui, |ui| {
+                                        for (name, kind) in exact_items {
+                                            if ui.selectable_label(false, name).clicked() {
+                                                spawn_and_wire(graph, state, name, kind, &menu);
+                                                close_menu = true;
+                                            }
+                                        }
+                                    });
+                                    ui.separator();
+                                }
+                            }
+                        }
+
                         let mut categories: Vec<&str> = Vec::new();
                         for (cat, _, _) in &catalog {
                             if !categories.contains(cat) {
@@ -871,7 +969,12 @@ pub(super) fn draw_bp_canvas(
                             if items.is_empty() {
                                 continue;
                             }
-                            let open_cat = !q.is_empty() || cat == "Flow Control" || cat == "Actor & World" || cat == "Events";
+                            let auto_open_for_pin = menu.from_pin.is_some() && menu.context_sensitive && items.len() <= 14;
+                            let open_cat = !q.is_empty()
+                                || auto_open_for_pin
+                                || cat == "Flow Control"
+                                || cat == "Actor & World"
+                                || cat == "Events";
                             egui::CollapsingHeader::new(cat)
                                 .default_open(open_cat)
                                 .show(ui, |ui| {
@@ -902,47 +1005,93 @@ pub(super) fn draw_bp_canvas(
 
                         // User Functions, Macros, Variables, Dispatchers
                         if !fn_names.is_empty() {
-                            egui::CollapsingHeader::new("My Functions").default_open(!q.is_empty()).show(ui, |ui| {
-                                for fname in fn_names {
-                                    if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
-                                    let kind = BlueprintNodeKind::CallFunction { function_name: fname.clone() };
-                                    if !matches_pin_filter(&kind) { continue; }
-                                    if ui.selectable_label(false, format!("f Call {}", fname)).clicked() {
-                                        spawn_and_wire(graph, state, &format!("Call {}", fname), kind, &menu);
-                                        close_menu = true;
-                                    }
-                                }
+                            let show_fns = fn_names.iter().any(|fname| {
+                                (q.is_empty() || fname.to_lowercase().contains(&q))
+                                    && matches_pin_filter(&BlueprintNodeKind::CallFunction { function_name: fname.clone() })
                             });
+                            if show_fns {
+                                egui::CollapsingHeader::new("My Functions").default_open(!q.is_empty()).show(ui, |ui| {
+                                    for fname in fn_names {
+                                        if !q.is_empty() && !fname.to_lowercase().contains(&q) { continue; }
+                                        let kind = BlueprintNodeKind::CallFunction { function_name: fname.clone() };
+                                        if !matches_pin_filter(&kind) { continue; }
+                                        if ui.selectable_label(false, format!("f Call {}", fname)).clicked() {
+                                            spawn_and_wire(graph, state, &format!("Call {}", fname), kind, &menu);
+                                            close_menu = true;
+                                        }
+                                    }
+                                });
+                            }
                         }
                         if !mac_names.is_empty() {
-                            egui::CollapsingHeader::new("My Macros").default_open(!q.is_empty()).show(ui, |ui| {
-                                for mname in mac_names {
-                                    if !q.is_empty() && !mname.to_lowercase().contains(&q) { continue; }
-                                    let kind = BlueprintNodeKind::CallMacro { macro_name: mname.clone() };
-                                    if !matches_pin_filter(&kind) { continue; }
-                                    if ui.selectable_label(false, format!("M {}", mname)).clicked() {
-                                        spawn_and_wire(graph, state, &format!("Macro {}", mname), kind, &menu);
-                                        close_menu = true;
-                                    }
-                                }
+                            let show_macs = mac_names.iter().any(|mname| {
+                                (q.is_empty() || mname.to_lowercase().contains(&q))
+                                    && matches_pin_filter(&BlueprintNodeKind::CallMacro { macro_name: mname.clone() })
                             });
+                            if show_macs {
+                                egui::CollapsingHeader::new("My Macros").default_open(!q.is_empty()).show(ui, |ui| {
+                                    for mname in mac_names {
+                                        if !q.is_empty() && !mname.to_lowercase().contains(&q) { continue; }
+                                        let kind = BlueprintNodeKind::CallMacro { macro_name: mname.clone() };
+                                        if !matches_pin_filter(&kind) { continue; }
+                                        if ui.selectable_label(false, format!("M {}", mname)).clicked() {
+                                            spawn_and_wire(graph, state, &format!("Macro {}", mname), kind, &menu);
+                                            close_menu = true;
+                                        }
+                                    }
+                                });
+                            }
                         }
                         if !var_names.is_empty() {
-                            egui::CollapsingHeader::new("My Variables").default_open(!q.is_empty()).show(ui, |ui| {
-                                for vname in var_names {
-                                    if !q.is_empty() && !vname.to_lowercase().contains(&q) { continue; }
-                                    let get_k = BlueprintNodeKind::GetVariable { name: vname.clone() };
-                                    if matches_pin_filter(&get_k) && ui.selectable_label(false, format!("Get {}", vname)).clicked() {
-                                        spawn_and_wire(graph, state, &format!("Get {}", vname), get_k, &menu);
-                                        close_menu = true;
-                                    }
-                                    let set_k = BlueprintNodeKind::SetVariable { name: vname.clone() };
-                                    if matches_pin_filter(&set_k) && ui.selectable_label(false, format!("Set {}", vname)).clicked() {
-                                        spawn_and_wire(graph, state, &format!("Set {}", vname), set_k, &menu);
-                                        close_menu = true;
-                                    }
+                            // Type-aware UE5 variable filtering against each variable's real PinType!
+                            let var_type_map: std::collections::HashMap<String, PinType> = graph
+                                .var_defs
+                                .iter()
+                                .map(|v| (v.name.clone(), v.var_type))
+                                .collect();
+                            let var_type_matches = |vname: &str, is_set: bool| -> bool {
+                                if !menu.context_sensitive {
+                                    return true;
                                 }
+                                let Some(ref fp) = menu.from_pin else {
+                                    return true;
+                                };
+                                if is_set && fp.pin_type == PinType::Exec {
+                                    return true;
+                                }
+                                let vtype = var_type_map.get(vname).copied().unwrap_or(PinType::Any);
+                                if fp.is_output {
+                                    is_set && pins_compatible(fp.pin_type, vtype)
+                                } else {
+                                    !is_set && pins_compatible(vtype, fp.pin_type)
+                                }
+                            };
+                            let has_any_var = var_names.iter().any(|vn| {
+                                (q.is_empty() || vn.to_lowercase().contains(&q))
+                                    && (var_type_matches(vn, false) || var_type_matches(vn, true))
                             });
+                            if has_any_var {
+                                let open_vars = !q.is_empty() || (menu.from_pin.is_some() && menu.context_sensitive);
+                                egui::CollapsingHeader::new("My Variables").default_open(open_vars).show(ui, |ui| {
+                                    for vname in var_names {
+                                        if !q.is_empty() && !vname.to_lowercase().contains(&q) { continue; }
+                                        if var_type_matches(vname, false) {
+                                            let get_k = BlueprintNodeKind::GetVariable { name: vname.clone() };
+                                            if ui.selectable_label(false, format!("Get {}", vname)).clicked() {
+                                                spawn_and_wire(graph, state, &format!("Get {}", vname), get_k, &menu);
+                                                close_menu = true;
+                                            }
+                                        }
+                                        if var_type_matches(vname, true) {
+                                            let set_k = BlueprintNodeKind::SetVariable { name: vname.clone() };
+                                            if ui.selectable_label(false, format!("Set {}", vname)).clicked() {
+                                                spawn_and_wire(graph, state, &format!("Set {}", vname), set_k, &menu);
+                                                close_menu = true;
+                                            }
+                                        }
+                                    }
+                                });
+                            }
                         }
                         if !disp_names.is_empty() {
                             egui::CollapsingHeader::new("Event Dispatchers").default_open(!q.is_empty()).show(ui, |ui| {
