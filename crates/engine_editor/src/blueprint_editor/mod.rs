@@ -95,6 +95,8 @@ pub struct BlueprintEditorState {
     /// Per-Blueprint Editor Undo/Redo history (`Ctrl+Z` / `Ctrl+Y`).
     pub undo_stack: Vec<BlueprintGraph>,
     pub redo_stack: Vec<BlueprintGraph>,
+    /// Set by the Blueprint toolbar `Save` button so `EditorApp` persists `Saved/blueprints.json`.
+    pub save_requested: bool,
 }
 
 impl Default for BlueprintEditorState {
@@ -125,6 +127,7 @@ impl Default for BlueprintEditorState {
             project_content_dir: std::path::PathBuf::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            save_requested: false,
         }
     }
 }

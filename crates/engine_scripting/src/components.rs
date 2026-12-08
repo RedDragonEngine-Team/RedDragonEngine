@@ -214,9 +214,11 @@ pub fn default_components_for_blueprint(bp_name: &str) -> Vec<BlueprintComponent
         comps.push(BlueprintComponent::new(3, "SkeletalMeshComponent", BlueprintComponentKind::SkeletalMesh, Some(2)));
         let mut flash = BlueprintComponent::new(4, "FlashlightSpotComponent", BlueprintComponentKind::SpotLight, Some(2));
         flash.location = [0.16, 1.38, 0.24];
-        flash.rotation_deg = [-6.0, 0.0, 0.0];
-        flash.fov_degrees = 34.0;
-        flash.radius = 2.4;
+        flash.rotation_deg = [-6.0, 180.0, 0.0];
+        flash.color = [1.0, 0.95, 0.86];
+        flash.intensity = 9.5;
+        flash.fov_degrees = 60.0;
+        flash.radius = 16.0;
         comps.push(flash);
         let mut dagger_sock = BlueprintComponent::new(5, "RightHandWeaponSocket", BlueprintComponentKind::Arrow, Some(2));
         dagger_sock.location = [0.24, 1.12, 0.22];

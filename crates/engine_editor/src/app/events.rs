@@ -159,6 +159,12 @@ impl EditorApp {
                             if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
                                 blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
                             }
+                            drop(lib);
+                            if self.bp_state.save_requested {
+                                self.bp_state.save_requested = false;
+                                self.save_current_project();
+                                self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
+                            }
                         }
                         DetachablePanel::UiDesigner => {
                             let wnames: Vec<String> = self.ui_widgets.keys().cloned().collect();

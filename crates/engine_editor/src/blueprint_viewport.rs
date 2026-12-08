@@ -301,6 +301,7 @@ pub fn draw_blueprint_3d_viewport(
                         }
                     }
                 }
+                graph.compile_report.status = engine_scripting::CompileStatus::Dirty;
             }
         } else {
             // Orbit Blueprint viewport camera

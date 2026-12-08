@@ -1576,23 +1576,149 @@ impl EditorApp {
                 self.camera.shake_intensity = self.camera.shake_intensity.max(max_step_shake);
             }
 
-            // Survival Horror Tactical Flashlight [F] toggle & real-time SpotLight follow
-            if self.horror_weapon_enabled {
+            // Live Player Character Blueprint Component Sync (Flashlight + any custom SpotLight/PointLight components!)
+            // Reads the exact Location, Rotation°, Color, Intensity, Radius, Cone Angle & Visibility edited inside
+            // `BP_HorrorSurvivor` (or `BP_ThirdPersonCharacter` / `BP_FirstPersonCharacter` / `BP_StarterCharacter`)
+            // so any rotation or tweak made in the Blueprint Editor Viewport/Details takes effect 1:1 in-game!
+            {
                 let fl_id = egui::Id::new("ue5_horror_flashlight_on");
                 let mut fl_on = self.egui_ctx.data(|d| d.get_temp::<bool>(fl_id).unwrap_or(true));
-                if self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyF)) {
+                if self.horror_weapon_enabled
+                    && self.action_rpg.edge_trigger(12, self.keys_held.contains(&KeyCode::KeyF))
+                {
                     fl_on = !fl_on;
                     self.egui_ctx.data_mut(|d| d.insert_temp(fl_id, fl_on));
                     self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                 }
-                let fl_pos = self.player_ctrl.position + Vec3::Y * 1.38 + fwd_vec * 0.28;
-                let fl_rot = self.player_ctrl.rotation();
+
+                let player_bp_lights: Vec<engine_scripting::BlueprintComponent> = {
+                    let bps = self.blueprints.read();
+                    let player_bp = match self.current_project.template.as_str() {
+                        "SurvivalHorror" => bps.graphs.get("BP_HorrorSurvivor"),
+                        "FirstPerson" => bps.graphs.get("BP_FirstPersonCharacter"),
+                        "ThirdPerson" => bps.graphs.get("BP_ThirdPersonCharacter"),
+                        "StarterBase" => bps.graphs.get("BP_StarterCharacter"),
+                        _ => None,
+                    }
+                    .or_else(|| bps.graphs.get("BP_HorrorSurvivor"))
+                    .or_else(|| bps.graphs.get("BP_FirstPersonCharacter"))
+                    .or_else(|| bps.graphs.get("BP_ThirdPersonCharacter"))
+                    .or_else(|| bps.graphs.get("BP_StarterCharacter"));
+
+                    player_bp
+                        .map(|bp| {
+                            bp.components
+                                .iter()
+                                .filter(|c| {
+                                    matches!(
+                                        c.kind,
+                                        engine_scripting::BlueprintComponentKind::SpotLight
+                                            | engine_scripting::BlueprintComponentKind::PointLight
+                                    )
+                                })
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+
+                let player_pos = self.player_ctrl.position;
+                let player_rot = self.player_ctrl.rotation();
+                let comp_world_xform = |c: &engine_scripting::BlueprintComponent| -> (Vec3, Quat) {
+                    let local_pos = Vec3::from_array(c.location);
+                    let local_rot = Quat::from_euler(
+                        glam::EulerRot::YXZ,
+                        c.rotation_deg[1].to_radians(),
+                        c.rotation_deg[0].to_radians(),
+                        c.rotation_deg[2].to_radians(),
+                    );
+                    (player_pos + player_rot * local_pos, player_rot * local_rot)
+                };
+
                 let mut w = self.ctx.world.write();
-                if let Some(fl_ent) = w.entities.values_mut().find(|e| e.name == "SpotLight_Flashlight") {
-                    fl_ent.transform.position = fl_pos;
-                    fl_ent.transform.rotation = fl_rot;
-                    if let Some(lc) = fl_ent.light.as_mut() {
-                        lc.intensity = if fl_on { 9.5 } else { 0.0 };
+                let mut primary_flashlight_comp_id: Option<u64> = None;
+
+                // 1) Sync `SpotLight_Flashlight` in Survival Horror directly from the Blueprint's primary SpotLight component
+                if self.horror_weapon_enabled {
+                    let fl_comp = player_bp_lights
+                        .iter()
+                        .find(|c| {
+                            c.kind == engine_scripting::BlueprintComponentKind::SpotLight
+                                && c.name.to_lowercase().contains("flashlight")
+                        })
+                        .or_else(|| {
+                            player_bp_lights
+                                .iter()
+                                .find(|c| c.kind == engine_scripting::BlueprintComponentKind::SpotLight)
+                        });
+                    if let Some(fc) = fl_comp {
+                        primary_flashlight_comp_id = Some(fc.id);
+                    }
+                    if let Some(fl_ent) = w.entities.values_mut().find(|e| e.name == "SpotLight_Flashlight") {
+                        if let Some(fc) = fl_comp {
+                            let (wp, wr) = comp_world_xform(fc);
+                            fl_ent.transform.position = wp;
+                            fl_ent.transform.rotation = wr;
+                            fl_ent.active = fc.visible;
+                            if let Some(lc) = fl_ent.light.as_mut() {
+                                lc.color = fc.color;
+                                lc.radius = fc.radius.max(1.0);
+                                let outer = (fc.fov_degrees * 0.5).clamp(5.0, 85.0);
+                                lc.outer_cone_deg = outer;
+                                lc.inner_cone_deg = (outer * 0.55).clamp(2.0, outer - 1.0);
+                                lc.intensity = if fl_on && fc.visible { fc.intensity } else { 0.0 };
+                            }
+                        } else {
+                            // Fallback if user deleted the SpotLight component from the Blueprint
+                            fl_ent.transform.position = player_pos + Vec3::Y * 1.38 + fwd_vec * 0.28;
+                            fl_ent.transform.rotation = player_rot * Quat::from_rotation_y(std::f32::consts::PI);
+                            if let Some(lc) = fl_ent.light.as_mut() {
+                                lc.intensity = if fl_on { 9.5 } else { 0.0 };
+                            }
+                        }
+                    }
+                }
+
+                // 2) Sync ANY additional SpotLight / PointLight components added to the player Blueprint
+                let mut active_extra_names: Vec<String> = Vec::new();
+                for c in &player_bp_lights {
+                    if primary_flashlight_comp_id == Some(c.id) {
+                        continue;
+                    }
+                    let ename = format!("BP_PlayerLight_{}", c.id);
+                    active_extra_names.push(ename.clone());
+                    let (wp, wr) = comp_world_xform(c);
+                    let outer = (c.fov_degrees * 0.5).clamp(5.0, 85.0);
+                    let inner = (outer * 0.55).clamp(2.0, outer - 1.0);
+                    let light_comp = match c.kind {
+                        engine_scripting::BlueprintComponentKind::SpotLight => {
+                            engine_core::world::LightComponent::spot(c.color, c.intensity, c.radius.max(1.0), inner, outer)
+                        }
+                        _ => engine_core::world::LightComponent::point(c.color, c.intensity, c.radius.max(1.0)),
+                    };
+                    if let Some(ent) = w.entities.values_mut().find(|e| e.name == ename) {
+                        ent.transform.position = wp;
+                        ent.transform.rotation = wr;
+                        ent.active = c.visible;
+                        ent.light = Some(light_comp);
+                    } else {
+                        let mut ent = engine_core::world::Entity::new(ename)
+                            .with_class("SpotLightActor")
+                            .with_transform(engine_core::world::Transform {
+                                position: wp,
+                                rotation: wr,
+                                scale: Vec3::ONE,
+                            })
+                            .with_light(light_comp)
+                            .with_tag("BP_PlayerComponentLight");
+                        ent.active = c.visible;
+                        w.spawn(ent);
+                    }
+                }
+                // Deactivate any previously spawned extra player component lights that were removed
+                for ent in w.entities.values_mut() {
+                    if ent.tags.contains("BP_PlayerComponentLight") && !active_extra_names.contains(&ent.name) {
+                        ent.active = false;
                     }
                 }
             }
