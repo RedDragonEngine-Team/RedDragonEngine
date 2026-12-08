@@ -309,6 +309,12 @@ camera sockets. Vehicle-kind/name presets remain the fallback for older actors
 without `VehiclePrefabState`. A focused test checks all four library prefabs;
 seat entry and driving still need end-to-end PIE validation.
 
+Loading an editor project now reconstructs procedural chassis meshes and
+transient articulated children for saved `VehiclePrefabState` actors before
+physics registration, and recreates missing paint materials. A bus restoration
+test checks repeated hydration without duplicate children. Packaged runtime
+restoration and interactive save/reload verification remain open.
+
 PIE also batches vertical raycasts for the active vehicle's wheel anchors,
 ignores its own collider, and applies measured per-wheel compression to city
 car wheel-child offsets. The samples feed spring/damper forces into chassis
