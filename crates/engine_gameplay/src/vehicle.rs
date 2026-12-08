@@ -4,6 +4,61 @@
 //! supporting 3-wheelers, motorcycles, cars, vans, trams, and boats.
 
 use serde::{Deserialize, Serialize};
+use engine_core::world::EntityId;
+use engine_physics::PhysicsWorld;
+use glam::{Quat, Vec3};
+
+/// A rejected exit leaves the occupant and vehicle state unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VehicleExitError {
+    Moving,
+    Obstructed,
+}
+
+/// Choose the first reachable, unoccupied exit from world-space foot positions.
+/// The vehicle is ignored during the sweep from the seat but is included in the
+/// destination clearance check. Candidates must already be projected onto ground.
+pub fn find_vehicle_exit(
+    physics: &mut PhysicsWorld,
+    vehicle: EntityId,
+    vehicle_position: Vec3,
+    speed_mps: f32,
+    candidates: &[Vec3],
+    dt: f32,
+) -> Result<Vec3, VehicleExitError> {
+    if !speed_mps.is_finite() || speed_mps.abs() > 0.5 {
+        return Err(VehicleExitError::Moving);
+    }
+    for &candidate in candidates {
+        if !candidate.is_finite() || (candidate.y - vehicle_position.y).abs() > 0.35 {
+            continue;
+        }
+        // A slightly inset box avoids considering a supporting floor an obstruction.
+        let clearance = physics.overlap_box(
+            candidate + Vec3::Y * 0.9,
+            Quat::IDENTITY,
+            Vec3::new(0.34, 0.84, 0.34),
+            None,
+        );
+        if !clearance.is_empty() {
+            continue;
+        }
+        let moved = physics.move_character_capsule(
+            vehicle_position, candidate - vehicle_position,
+            0.36, 1.75, 0.35, 45.0, dt, Some(vehicle),
+        );
+        let horizontal_error = Vec3::new(
+            moved.position.x - candidate.x, 0.0, moved.position.z - candidate.z,
+        );
+        if !moved.hit_wall
+            && horizontal_error.length_squared() <= 0.05 * 0.05
+            && (moved.position.y - candidate.y).abs() <= 0.35
+        {
+            return Ok(candidate);
+        }
+    }
+    Err(VehicleExitError::Obstructed)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VehicleKind {
@@ -652,6 +707,52 @@ pub fn step_vehicle_physics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vehicle_exit_checks_speed_both_sides_and_clearance() {
+        use engine_core::{world::Entity, EngineContext};
+        use engine_physics::{BodyKind, ColliderShapeDesc, RigidBodyDesc};
+
+        let ctx = EngineContext::new();
+        let mut physics = PhysicsWorld::default();
+        let vehicle = ctx.world.write().spawn(Entity::new("Vehicle"));
+        let floor = ctx.world.write().spawn(Entity::new("Floor"));
+        let left_wall = ctx.world.write().spawn(Entity::new("LeftWall"));
+        let right_wall = ctx.world.write().spawn(Entity::new("RightWall"));
+        let wall = RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [0.2, 1.0, 1.0] },
+            ..Default::default()
+        };
+        let candidates = [Vec3::new(-1.65, 0.0, 0.0), Vec3::new(1.65, 0.0, 0.0)];
+        physics.add_body(vehicle, Vec3::new(0.0, 0.5, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [0.8, 0.5, 1.0] },
+            ..Default::default()
+        });
+        physics.add_body(floor, Vec3::new(0.0, -0.5, 0.0), Quat::IDENTITY, &RigidBodyDesc {
+            kind: BodyKind::Static,
+            shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.5, 10.0] },
+            ..Default::default()
+        });
+        let try_exit = |physics: &mut PhysicsWorld, speed| {
+            find_vehicle_exit(physics, vehicle, Vec3::ZERO, speed, &candidates, 1.0 / 60.0)
+        };
+        assert_eq!(try_exit(&mut physics, 2.0), Err(VehicleExitError::Moving));
+        assert_eq!(try_exit(&mut physics, 0.0), Ok(candidates[0]));
+        assert_eq!(
+            find_vehicle_exit(&mut physics, vehicle, Vec3::ZERO, 0.0, &[Vec3::new(-1.65, 3.0, 0.0)], 1.0 / 60.0),
+            Err(VehicleExitError::Obstructed),
+        );
+        physics.add_body(left_wall, Vec3::new(-1.65, 1.0, 0.0), Quat::IDENTITY, &wall);
+        assert_eq!(try_exit(&mut physics, 0.0), Ok(candidates[1]));
+        physics.add_body(right_wall, Vec3::new(1.65, 1.0, 0.0), Quat::IDENTITY, &wall);
+        assert_eq!(try_exit(&mut physics, 0.0), Err(VehicleExitError::Obstructed));
+        physics.remove_body(left_wall);
+        // A wall between the seat and an otherwise empty destination also blocks exit.
+        physics.add_body(left_wall, Vec3::new(-0.8, 1.0, 0.0), Quat::IDENTITY, &wall);
+        assert_eq!(try_exit(&mut physics, 0.0), Err(VehicleExitError::Obstructed));
+    }
 
     #[test]
     fn test_vehicle_acceleration_and_braking() {

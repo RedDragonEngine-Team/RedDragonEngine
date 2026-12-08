@@ -219,28 +219,43 @@ impl EditorApp {
                         }
                     }
 
-                    // Press [E] (slot 6) to Exit Vehicle safely at an unobstructed exit offset!
+                    // Press [E] (slot 6) to exit only after stopping and checking both sides.
                     if self.action_rpg.edge_trigger(6, self.keys_held.contains(&KeyCode::KeyE)) {
                         let left_exit = next_vpos + v_rot * Vec3::new(-1.65, 0.05, 0.15);
                         let right_exit = next_vpos + v_rot * Vec3::new(1.65, 0.05, 0.15);
-                        let exit_pos = if self.physics.metrics().total_colliders > 0 {
-                            let test_l = self.physics.move_character_capsule(next_vpos + Vec3::Y * 0.4, left_exit - next_vpos, 0.36, 1.75, 0.35, 45.0, dt, Some(vid));
-                            if test_l.hit_wall { right_exit } else { test_l.position }
-                        } else {
-                            left_exit
-                        };
-                        self.player_ctrl.position = Vec3::new(exit_pos.x, self.sample_scene_floor_y(exit_pos.x, exit_pos.z), exit_pos.z);
-                        self.action_rpg.active_vehicle_id = None;
-                        self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
-                        driving_active = false;
-                        self.action_rpg.notifications.push(
-                            "vehicle_exit",
-                            engine_ui::contextual_ui::NotificationKind::Info,
-                            "Sei sceso dal veicolo",
-                            "Veicolo parcheggiato — Modalità combattimento attiva",
-                            5,
-                            2.4,
-                        );
+                        let candidates = [left_exit, right_exit].map(|p| {
+                            Vec3::new(p.x, self.sample_scene_floor_y(p.x, p.z), p.z)
+                        });
+                        match engine_gameplay::vehicle::find_vehicle_exit(
+                            &mut self.physics, vid, next_vpos,
+                            self.action_rpg.active_vehicle_state.forward_speed, &candidates, dt,
+                        ) {
+                            Ok(exit_pos) => {
+                                self.player_ctrl.position = exit_pos;
+                                self.action_rpg.active_vehicle_id = None;
+                                self.action_rpg.hud_mode = engine_ui::contextual_ui::HudContextMode::OnFoot;
+                                driving_active = false;
+                                self.action_rpg.notifications.push(
+                                    "vehicle_exit",
+                                    engine_ui::contextual_ui::NotificationKind::Info,
+                                    "Sei sceso dal veicolo",
+                                    "Veicolo parcheggiato — Modalità combattimento attiva",
+                                    5,
+                                    2.4,
+                                );
+                            }
+                            Err(reason) => {
+                                let message = match reason {
+                                    engine_gameplay::vehicle::VehicleExitError::Moving => "Ferma il veicolo prima di scendere",
+                                    engine_gameplay::vehicle::VehicleExitError::Obstructed => "Non c'è spazio libero per scendere",
+                                };
+                                self.action_rpg.notifications.push(
+                                    "vehicle_exit_blocked",
+                                    engine_ui::contextual_ui::NotificationKind::Info,
+                                    "Uscita non disponibile", message, 5, 2.4,
+                                );
+                            }
+                        }
                     }
                 }
 
