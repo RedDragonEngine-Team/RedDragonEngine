@@ -16,6 +16,7 @@ use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsCategory {
+    MapsAndModes,
     Gameplay,
     Rendering,
     Physics,
@@ -25,7 +26,8 @@ pub(crate) enum SettingsCategory {
 }
 
 impl SettingsCategory {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
+        Self::MapsAndModes,
         Self::Gameplay,
         Self::Rendering,
         Self::Physics,
@@ -36,6 +38,7 @@ impl SettingsCategory {
 
     fn label(self) -> &'static str {
         match self {
+            Self::MapsAndModes => "🗺 Maps & Modes (GameInstance)",
             Self::Gameplay => "🎮 Gameplay & Controls",
             Self::Rendering => "🎨 Rendering & Vulkan",
             Self::Physics => "⚙ Physics (Rapier3D)",
@@ -234,6 +237,9 @@ impl EditorApp {
                         ui.set_min_width(right_w);
                         ui.set_max_width(right_w);
                         match self.settings_tab {
+                            SettingsCategory::MapsAndModes => {
+                                dirty |= self.draw_maps_and_modes_tab(ui);
+                            }
                             SettingsCategory::Gameplay => {
                                 dirty |= draw_gameplay_tab(ui, &mut self.engine_settings);
                             }
@@ -264,6 +270,176 @@ impl EditorApp {
             self.apply_engine_settings_live();
             self.save_engine_settings();
         }
+    }
+
+    /// UE5 "Maps & Modes" Project Settings tab: Default GameModeBase, Global GameInstance Singleton & Subsystems.
+    fn draw_maps_and_modes_tab(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut dirty = false;
+        ui.heading("🗺 Maps & Modes — GameModeBase & Global GameInstance");
+        ui.small("Configura la modalità di gioco predefinita (GameModeBase) e la classe Singleton Globale (GameInstance) che mantiene i dati persistenti in tutte le scene.");
+        ui.separator();
+
+        // Collect all GameModeBase, GameInstance, and GameInstanceSubsystem classes from ClassRegistry
+        let (gm_classes, gi_classes, gis_classes) = {
+            let reg = self.ctx.classes.read();
+            let mut gms = vec!["GameModeBase".to_string()];
+            let mut gis = vec!["GameInstance".to_string()];
+            let mut subs = Vec::new();
+            for (cname, _) in &reg.classes {
+                let chain = reg.inheritance_chain(cname);
+                if cname != "GameModeBase" && chain.iter().any(|p| p == "GameModeBase") {
+                    gms.push(cname.clone());
+                } else if cname != "GameInstance" && chain.iter().any(|p| p == "GameInstance") {
+                    gis.push(cname.clone());
+                } else if cname != "GameInstanceSubsystem" && chain.iter().any(|p| p == "GameInstanceSubsystem") {
+                    subs.push(cname.clone());
+                }
+            }
+            gms.sort();
+            gis.sort();
+            subs.sort();
+            (gms, gis, subs)
+        };
+
+        // 1. Default GameModeBase
+        ui.strong("🎮 Default Modes");
+        egui::Grid::new("settings_maps_modes_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
+            ui.label("Default GameMode (GameModeBase):");
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("settings_default_gamemode")
+                    .width(220.0)
+                    .selected_text(&self.engine_settings.default_game_mode)
+                    .show_ui(ui, |ui| {
+                        for gm in &gm_classes {
+                            if ui.selectable_value(&mut self.engine_settings.default_game_mode, gm.clone(), gm).changed() {
+                                dirty = true;
+                            }
+                        }
+                    });
+                if ui.small_button("➕ Nuovo GameModeBase").clicked() {
+                    let count = self.ctx.classes.read().classes.len();
+                    self.class_picker.open_with_parent("GameModeBase", count);
+                }
+            });
+            ui.end_row();
+
+            // 2. Global GameInstance Singleton
+            ui.label("Global Game Instance Class:");
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("settings_global_game_instance")
+                    .width(220.0)
+                    .selected_text(&self.engine_settings.game_instance_class)
+                    .show_ui(ui, |ui| {
+                        for gi in &gi_classes {
+                            if ui.selectable_value(&mut self.engine_settings.game_instance_class, gi.clone(), gi).changed() {
+                                dirty = true;
+                            }
+                        }
+                    });
+                if ui
+                    .add(egui::Button::new("➕ Crea Global GameInstance").fill(theme::UE5_ADD_GREEN))
+                    .on_hover_text("Crea subito una classe Singleton GameInstance globale per conservare variabili tra tutte le scene")
+                    .clicked()
+                {
+                    let gi_name = self.create_global_game_instance_blueprint();
+                    self.engine_settings.game_instance_class = gi_name.clone();
+                    dirty = true;
+                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(gi_name.clone()));
+                    self.show_toast(format!("✓ Creata e attivata Global GameInstance '{}'", gi_name));
+                }
+                if self.blueprints.read().graphs.contains_key(&self.engine_settings.game_instance_class)
+                    && ui.small_button("📘 Apri Blueprint").clicked()
+                {
+                    let name = self.engine_settings.game_instance_class.clone();
+                    self.active_blueprint_name = name.clone();
+                    self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(name));
+                }
+            });
+            ui.end_row();
+        });
+
+        ui.add_space(12.0);
+        ui.separator();
+
+        // 3. GameInstance Subsystems
+        ui.horizontal(|ui| {
+            ui.strong(format!("🧩 Game Instance Subsystems ({})", gis_classes.len()));
+            if ui.small_button("➕ Crea GameInstanceSubsystem").clicked() {
+                let count = self.ctx.classes.read().classes.len();
+                self.class_picker.open_with_parent("GameInstanceSubsystem", count);
+            }
+        });
+        ui.small("I sottosistemi GameInstance sono singleton modulari creati automaticamente con il GameInstance globale (es. SaveSubsystem, QuestSubsystem, AudioSubsystem).");
+        if gis_classes.is_empty() {
+            ui.colored_label(egui::Color32::from_gray(150), "  Nessun sottosistema creato. Usa '➕ Crea GameInstanceSubsystem' o il Pick Parent Class.");
+        } else {
+            for sub in &gis_classes {
+                ui.horizontal(|ui| {
+                    ui.colored_label(egui::Color32::from_rgb(72, 162, 224), "●");
+                    ui.label(sub);
+                    if self.blueprints.read().graphs.contains_key(sub) && ui.small_button("📘 Apri").clicked() {
+                        self.active_blueprint_name = sub.clone();
+                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(sub.clone()));
+                    }
+                });
+            }
+        }
+        dirty
+    }
+
+    /// Creates a new Global `GameInstance` Blueprint Singleton pre-populated with cross-scene variable examples.
+    pub(crate) fn create_global_game_instance_blueprint(&mut self) -> String {
+        use engine_core::actor_class::{ClassCategory, ClassDef};
+        use engine_scripting::{BlueprintGraph, BlueprintVariable, PinType};
+        use serde_json::json;
+
+        let base = format!("GI_{}_Global", self.project_name.replace(' ', "_"));
+        let mut name = base.clone();
+        let mut idx = 2usize;
+        while self.blueprints.read().graphs.contains_key(&name) {
+            name = format!("{}_{}", base, idx);
+            idx += 1;
+        }
+
+        let mut bp = BlueprintGraph::new(&name);
+        bp.parent_class = "GameInstance".into();
+        for (vn, vt, val, tip) in [
+            ("PlayerScore", PinType::Int, json!(0), "Punteggio persistente tra tutte le scene"),
+            ("CurrentChapter", PinType::String, json!("Chapter_01"), "Capitolo o livello corrente"),
+            ("bHardcoreMode", PinType::Bool, json!(false), "Flag globale modalità difficile"),
+            ("MasterDifficultyScale", PinType::Float, json!(1.0), "Moltiplicatore difficoltà globale"),
+            ("LastCheckpointLocation", PinType::Vec3, json!([0.0, 0.0, 0.0]), "Ultima posizione checkpoint globale"),
+        ] {
+            let mut v = BlueprintVariable::new(vn, vt);
+            v.default_value = val;
+            v.category = "Global Persistent Data".into();
+            v.tooltip = tip.into();
+            v.instance_editable = true;
+            bp.add_variable(v);
+        }
+        bp.add_comment(
+            "Global GameInstance Singleton — Tutte le variabili qui definite persistono in ogni scena!",
+            [20.0, 20.0],
+            [620.0, 140.0],
+            [46, 152, 138],
+        );
+        bp.compile();
+        self.blueprints.write().insert(bp);
+
+        let mut cls = ClassDef::new(
+            &name,
+            Some("GameInstance"),
+            ClassCategory::Custom,
+            "Global Singleton GameInstance persisting variables across all scenes.",
+        );
+        cls.icon = "GI".into();
+        cls.color = [46, 184, 168];
+        cls.placeable = false;
+        cls.blueprint_name = Some(name.clone());
+        cls.folder = "Blueprints".into();
+        self.ctx.classes.write().classes.insert(name.clone(), cls);
+        self.active_blueprint_name = name.clone();
+        name
     }
 }
 

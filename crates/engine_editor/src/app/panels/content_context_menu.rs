@@ -692,7 +692,7 @@ impl EditorApp {
                         w.spawn(light);
                     }
                     if let Ok(mut start) =
-                        classes.instantiate_entity("Actor", "PlayerStart", Vec3::new(0.0, 1.0, 0.0))
+                        classes.instantiate_entity("PlayerStart", "PlayerStart", Vec3::new(0.0, 1.0, 0.0))
                     {
                         start.tags.insert("PlayerStart".into());
                         w.spawn(start);

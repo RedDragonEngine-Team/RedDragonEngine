@@ -14,7 +14,17 @@ pub struct SurvivalHorrorTemplate;
 
 impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
     fn content_folders(&self) -> &'static [&'static str] {
-        &["Maps", "Blueprints", "Meshes", "Materials", "Audio", "UI"]
+        &[
+            "SurvivalHorror/Maps",
+            "SurvivalHorror/Blueprints",
+            "SurvivalHorror/Characters",
+            "SurvivalHorror/Animations",
+            "SurvivalHorror/Mansion/Meshes",
+            "SurvivalHorror/Mansion/Materials",
+            "SurvivalHorror/PreRendered",
+            "SurvivalHorror/Audio",
+            "SurvivalHorror/UI",
+        ]
     }
 
     fn required_plugins(&self) -> &'static [&'static str] {
@@ -87,6 +97,7 @@ impl ProjectTemplateBuilder for SurvivalHorrorTemplate {
         app.bt_editor.install_zombie_behavior_tree();
         app.install_zombie_enemy_blueprint();
         app.install_survival_horror_full_blueprints();
+        app.engine_settings.default_game_mode = "BP_HorrorGameMode".into();
         let _ = app.spawn_zombie_enemy_at(Vec3::new(-1.1, 0.0, -3.6));
         let _ = app.spawn_zombie_enemy_at(Vec3::new(1.4, 0.0, -4.8));
 

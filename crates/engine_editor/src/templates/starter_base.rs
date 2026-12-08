@@ -12,7 +12,17 @@ pub struct StarterBaseTemplate;
 
 impl ProjectTemplateBuilder for StarterBaseTemplate {
     fn content_folders(&self) -> &'static [&'static str] {
-        &["Blueprints", "Meshes", "Materials", "Audio", "Particles", "Maps", "UI", "Props"]
+        &[
+            "StarterBase/Maps",
+            "StarterBase/Blueprints",
+            "StarterBase/Characters",
+            "StarterBase/Meshes",
+            "StarterBase/Materials",
+            "StarterBase/Audio",
+            "StarterBase/Particles",
+            "StarterBase/UI",
+            "StarterBase/Props",
+        ]
     }
 
     fn build(&self, app: &mut EditorApp) {
@@ -70,6 +80,7 @@ impl ProjectTemplateBuilder for StarterBaseTemplate {
             EditorApp::load_remy_gpu_textures(&app.ctx, r);
         }
         app.install_starter_base_blueprints();
+        app.engine_settings.default_game_mode = "BP_StarterGameMode".into();
         app.set_player_visible_in_world(false);
         let ps = app.spawn_player_start(Vec3::new(0.0, 0.0, 2.5), Quat::IDENTITY);
         app.selected_entity = Some(ps);
