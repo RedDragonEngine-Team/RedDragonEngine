@@ -13,6 +13,12 @@
       "alphaMode": "MASK",
       "name": "mandato21_alpha_cutout_masked",
       "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.44999998807907104,
+          0.550000011920929,
+          0.6499999761581421,
+          1.0
+        ],
         "baseColorTexture": {
           "index": 0
         },

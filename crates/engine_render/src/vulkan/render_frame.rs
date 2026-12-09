@@ -344,7 +344,12 @@ impl VulkanRenderer {
                                     let masked = m.blend_mode == MaterialBlendMode::Masked;
                                     let trans = !masked && (m.opacity < 0.98
                                         || matches!(m.blend_mode, MaterialBlendMode::Translucent | MaterialBlendMode::Additive));
-                                    let alpha_params = [m.alpha_cutoff.clamp(0.0, 1.0), if masked { 1.0 } else { 0.0 }, 0.0, 0.0];
+                                    let alpha_params = [
+                                        m.alpha_cutoff.clamp(0.0, 1.0),
+                                        u32::from(masked) as f32,
+                                        u32::from(m.linear_color_factors) as f32,
+                                        u32::from(!m.linear_color_factors || m.albedo_texture.is_some()) as f32,
+                                    ];
                                     (
                                         col,
                                         [m.metallic, m.effective_roughness(), m.emissive_strength, m.ambient_occlusion],
@@ -1123,7 +1128,7 @@ impl VulkanRenderer {
                             }
                             let push = ShadowPush {
                                 light_mvp: (*tile_vp * item.model).to_cols_array_2d(),
-                                alpha_params: [item.color[3], item.alpha_params[0], 0.0, 0.0],
+                                alpha_params: [item.color[3], item.alpha_params[0], item.alpha_params[3], 0.0],
                             };
                             self.device.cmd_push_constants(
                                 cmd,

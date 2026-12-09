@@ -5,7 +5,7 @@ pub use crate::texture_coverage::alpha_coverage_cutoff;
 use crate::texture_coverage::coverage_mips;
 use crate::texture_path::resolve_material_texture_path;
 
-/// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive, effective_alpha_cutoff)`.
+/// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive, effective_alpha_cutoff, srgb_color_maps)`.
 pub type MaterialPbrBatchItem = (
     String,
     Option<std::path::PathBuf>,
@@ -13,6 +13,7 @@ pub type MaterialPbrBatchItem = (
     Option<std::path::PathBuf>,
     Option<std::path::PathBuf>,
     u8,
+    bool,
 );
 
 #[derive(Debug, Clone)]
@@ -57,6 +58,7 @@ pub fn material_pbr_batch<'a>(
                 m.metallic_roughness_texture.as_ref().map(std::path::PathBuf::from),
                 m.emissive_texture.as_ref().map(std::path::PathBuf::from),
                 alpha_coverage_cutoff(m),
+                m.linear_color_factors,
             )
         })
         .collect()
@@ -321,7 +323,7 @@ impl VulkanRenderer {
     ) -> Result<PbrTextureBatchReport> {
         let mut fallback_maps = Vec::new();
         let mut resolved_items = Vec::with_capacity(items.len());
-        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff) in items {
+        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff, srgb) in items {
             let mut resolve_map = |semantic: &str,
                                    path: &Option<std::path::PathBuf>|
              -> Option<std::path::PathBuf> {
@@ -348,6 +350,7 @@ impl VulkanRenderer {
                 resolve_map("metallic/roughness", metallic_roughness),
                 resolve_map("emissive", emissive),
                 *cutoff,
+                *srgb,
             ));
         }
         let uploaded_materials = self.load_resolved_material_pbr_maps_batch(&resolved_items)?;
@@ -380,11 +383,12 @@ impl VulkanRenderer {
         }
 
         // 1. Collect all unique existing (path, slot) pairs not yet cached in VRAM
-        // slot: 0 = Albedo/Emissive (BC1 for opaque sources, RGBA8 when alpha is present), 1 = Normal (BC5), 2 = MetallicRoughness (RGBA8)
+        // Slots: 0 = legacy color, 1 = normal, 2 = metallic/roughness, 3 = native sRGB color.
         let mut to_load: HashSet<(PathBuf, u8, u8)> = HashSet::new();
         let mut uploaded_views: HashMap<(PathBuf, u8, u8), vk::ImageView> = HashMap::new();
-        for (_, alb, norm, mr, em, cutoff) in items {
-            for (opt, slot, alpha_cutoff) in [(alb, 0, *cutoff), (norm, 1, 0), (mr, 2, 0), (em, 0, 0)] {
+        for (_, alb, norm, mr, em, cutoff, srgb) in items {
+            let color_slot = if *srgb { 3 } else { 0 };
+            for (opt, slot, alpha_cutoff) in [(alb, color_slot, *cutoff), (norm, 1, 0), (mr, 2, 0), (em, color_slot, 0)] {
                 if let Some(p) = opt {
                     let key = (p.clone(), slot, alpha_cutoff);
                     if let Some(existing) = self.managed_pbr_images.get(&key) {
@@ -406,7 +410,7 @@ impl VulkanRenderer {
                 if *cutoff != 0 {
                     let img = image::open(p).ok()?.to_rgba8();
                     let (w, h) = img.dimensions();
-                    let mips = coverage_mips(img, *cutoff);
+                    let mips = coverage_mips(img, *cutoff, *slot == 3);
                     return Some((key, DecodedTex::Masked([w, h], mips)));
                 }
                 if *slot == 2 {
@@ -451,7 +455,7 @@ impl VulkanRenderer {
 
         // 3. Synchronize before any upload or descriptor update. This also covers
         // cached-only batches and descriptor resets when every map now falls back.
-        let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em, _)| {
+        let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em, _, _)| {
             alb.is_some()
                 || norm.is_some()
                 || mr.is_some()
@@ -464,6 +468,8 @@ impl VulkanRenderer {
             }
             for (key, tex) in decoded {
                 let label = format!("pbr_tex_s{}", key.1);
+                let srgb = key.1 == 3;
+                let rgba_format = if srgb { vk::Format::R8G8B8A8_SRGB } else { vk::Format::R8G8B8A8_UNORM };
                 match tex {
                     DecodedTex::Bcn(cooked) => {
                         if let Ok(alloc_img) = self.mem_mgr.create_bcn_image(
@@ -472,6 +478,7 @@ impl VulkanRenderer {
                             self.graphics_queue,
                             &label,
                             &cooked,
+                            srgb,
                         ) {
                             let view = alloc_img.view;
                             self.managed_pbr_images.insert(key.clone(), alloc_img);
@@ -481,14 +488,14 @@ impl VulkanRenderer {
                     DecodedTex::Masked(size, mips) => {
                         if let Ok(image) = self.mem_mgr.create_sampled_mip_image(
                             &self.device, self.command_pool, self.graphics_queue,
-                            &label, size, vk::Format::R8G8B8A8_UNORM, &mips,
+                            &label, size, rgba_format, &mips,
                         ) {
                             uploaded_views.insert(key.clone(), image.view);
                             self.managed_pbr_images.insert(key, image);
                         }
                     }
                     DecodedTex::Rgba(w, h, pixels) => {
-                        if let Ok((img_vk, mem_vk, view_vk)) = create_rgba_texture(
+                        if let Ok((img_vk, mem_vk, view_vk)) = create_rgba_texture_with_format(
                             &self.instance,
                             self.physical_device,
                             &self.device,
@@ -497,6 +504,7 @@ impl VulkanRenderer {
                             w,
                             h,
                             &pixels,
+                            rgba_format,
                         ) {
                             self.extra_pbr_textures.push((img_vk, mem_vk, view_vk));
                             uploaded_views.insert(key, view_vk);
@@ -508,11 +516,12 @@ impl VulkanRenderer {
             // 4. Bind maps, or reset an existing material set to defaults when no
             // assigned map resolved/uploaded. Count only materials with real maps.
             let mut bound_count = 0usize;
-            for (mat_name, alb, norm, mr, em, cutoff) in items {
-                let alb_opt = alb.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 0, *cutoff))).copied();
+            for (mat_name, alb, norm, mr, em, cutoff, srgb) in items {
+                let color_slot = if *srgb { 3 } else { 0 };
+                let alb_opt = alb.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), color_slot, *cutoff))).copied();
                 let norm_opt = norm.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 1, 0))).copied();
                 let mr_opt = mr.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 2, 0))).copied();
-                let em_opt = em.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 0, 0))).copied();
+                let em_opt = em.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), color_slot, 0))).copied();
                 let has_actual_map =
                     alb_opt.is_some() || norm_opt.is_some() || mr_opt.is_some() || em_opt.is_some();
                 let existing_ds = self
@@ -522,7 +531,7 @@ impl VulkanRenderer {
                 if !has_actual_map && existing_ds.is_none() {
                     continue;
                 }
-                let alb_v = alb_opt.unwrap_or(self.pbr_albedo_view);
+                let alb_v = alb_opt.unwrap_or(if *srgb { self.pbr_mr_view } else { self.pbr_albedo_view });
                 let norm_v = norm_opt.unwrap_or(self.pbr_normal_view);
                 let mr_v = mr_opt.unwrap_or(self.pbr_mr_view);
                 let em_v = em_opt.unwrap_or(self.pbr_emissive_view);

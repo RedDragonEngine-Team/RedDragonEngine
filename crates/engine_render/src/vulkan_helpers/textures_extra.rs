@@ -15,6 +15,21 @@ pub(crate) unsafe fn create_rgba_texture(
     h: u32,
     pixels: &[u8],
 ) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
+    create_rgba_texture_with_format(instance, pd, device, command_pool, queue, w, h, pixels, vk::Format::R8G8B8A8_UNORM)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn create_rgba_texture_with_format(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    command_pool: vk::CommandPool,
+    queue: vk::Queue,
+    w: u32,
+    h: u32,
+    pixels: &[u8],
+    format: vk::Format,
+) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
     let staging = create_buffer(instance, pd, device, pixels.len() as vk::DeviceSize, vk::BufferUsageFlags::TRANSFER_SRC)?;
     upload_to_buffer(device, &staging, pixels)?;
 
@@ -27,7 +42,7 @@ pub(crate) unsafe fn create_rgba_texture(
     let image = device.create_image(
         &vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
+            .format(format)
             .extent(vk::Extent3D { width: w, height: h, depth: 1 })
             .mip_levels(mip_levels)
             .array_layers(1)
@@ -149,7 +164,7 @@ pub(crate) unsafe fn create_rgba_texture(
         device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::COMPUTE_SHADER,
             vk::DependencyFlags::empty(),
             &[],
             &[],
@@ -174,7 +189,7 @@ pub(crate) unsafe fn create_rgba_texture(
     device.cmd_pipeline_barrier(
         cmd,
         vk::PipelineStageFlags::TRANSFER,
-        vk::PipelineStageFlags::FRAGMENT_SHADER,
+        vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::COMPUTE_SHADER,
         vk::DependencyFlags::empty(),
         &[],
         &[],
@@ -191,7 +206,7 @@ pub(crate) unsafe fn create_rgba_texture(
         &vk::ImageViewCreateInfo::default()
             .image(image)
             .view_type(vk::ImageViewType::TYPE_2D)
-            .format(vk::Format::R8G8B8A8_UNORM)
+            .format(format)
             .subresource_range(sub_all),
         None,
     )?;

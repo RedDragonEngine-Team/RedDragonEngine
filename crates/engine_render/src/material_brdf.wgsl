@@ -22,10 +22,31 @@ fn f_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
 }
 
 
-// Color textures and authored surface factors are stored in sRGB.
+// Decode values authored in sRGB, leaving alpha and other data channels untouched.
 fn material_srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
     let c = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+
+fn material_linear_to_srgb(color: vec3<f32>) -> vec3<f32> {
+    let c = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
+    return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3<f32>(0.0031308));
+}
+
+// In the linear convention, the texture view has already decoded sRGB.
+fn material_albedo(factor: vec3<f32>, vertex: vec3<f32>, texel: vec3<f32>, linear_factors: bool) -> vec3<f32> {
+    let product = factor * vertex * texel;
+    if (linear_factors) {
+        return product;
+    }
+    return material_srgb_to_linear(product);
+}
+
+fn material_emissive(factor: vec3<f32>, texel: vec3<f32>, strength: f32, linear_factors: bool) -> vec3<f32> {
+    if (linear_factors) {
+        return factor * texel * strength;
+    }
+    return material_srgb_to_linear(factor) * material_srgb_to_linear(texel) * strength;
 }
 
 // Fixed dielectric coat used by the legacy ClearCoat shading model.

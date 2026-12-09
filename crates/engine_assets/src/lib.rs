@@ -296,6 +296,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
 
         let mut m = Material::preset(name, PhysicalSurfaceType::Custom);
         m.base_color = pbr.base_color_factor();
+        m.linear_color_factors = true;
         m.emissive = mat.emissive_factor();
         m.emissive_strength = if m.emissive.iter().any(|&value| value > 0.0) { 1.0 } else { 0.0 };
         m.alpha_cutoff = mat.alpha_cutoff().unwrap_or(0.5).clamp(0.0, 1.0);

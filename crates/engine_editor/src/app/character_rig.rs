@@ -703,7 +703,7 @@ impl EditorApp {
                         }
                     }
                     if alb_opt.is_some() || norm_opt.is_some() {
-                        batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff)));
+                        batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff), mats.get(&mname).is_some_and(|mat| mat.linear_color_factors)));
                     }
                 }
             }

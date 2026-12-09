@@ -19,7 +19,7 @@
 use super::resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 use crate::texture_path::resolve_material_texture_path;
 use crate::texture_coverage::{alpha_coverage_cutoff, coverage_mips};
-use crate::vulkan_helpers::create_rgba_texture;
+use crate::vulkan_helpers::create_rgba_texture_with_format;
 use super::resource_manager::AllocatedImage;
 use crate::shaders::{compile_wgsl_to_spirv, compile_wgsl_to_spirv_rtx};
 use crate::view_mode::RenderSettings;
@@ -165,7 +165,7 @@ struct ProdTriGpu {
     // UVs and vertex colors stay per-vertex so ray hits can interpolate them
     // with the same barycentrics as the shading normal. uv01 packs v0.xy/v1.xy.
     uv01: [f32; 4],
-    uv2: [f32; 4],
+    uv2: [f32; 4], // xy = UV, z = emissive strength
     color0: [f32; 4],
     color1: [f32; 4],
     color2: [f32; 4],
@@ -174,7 +174,7 @@ struct ProdTriGpu {
     p2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
-    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = reserved
+    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = linear color factors
     tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
 }
 
@@ -440,9 +440,9 @@ fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, foo
     let mr_tex = sample_pbr_texture(tri.tex_indices.z, uv, mr_lod);
     let em_lod = texture_lod_for_hit(tri, tri.tex_indices.w, footprint);
     let em_tex = sample_pbr_texture(tri.tex_indices.w, uv, em_lod);
-    let raw_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, bary) * albedo_tex.rgb;
-    let base_albedo = material_srgb_to_linear(raw_albedo);
-    let base_emissive = tri.emissive_rough.xyz * material_srgb_to_linear(em_tex.rgb);
+    let linear_factors = tri.inst_mat.w != 0u;
+    let base_albedo = material_albedo(tri.albedo_met.xyz, interpolate_vertex_color(tri, bary), albedo_tex.rgb, linear_factors);
+    let base_emissive = material_emissive(tri.emissive_rough.xyz, em_tex.rgb, tri.uv2.z, linear_factors);
     return RtMaterialSample(
         base_albedo,
         clamp(tri.emissive_rough.w * mr_tex.g, 0.03, 1.0),
@@ -745,7 +745,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
     var albedo = material.albedo;
     var roughness = material.roughness;
-    if (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u) {
+    if (tri.inst_mat.w == 0u && (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u)) {
         let detail = apply_procedural_pbr_detail(hit_pos, n, albedo, roughness, tri.inst_mat.y);
         if (tri.tex_indices.x == 0u) { albedo = detail.xyz; }
         if (tri.tex_indices.z == 0u) { roughness = detail.w; }
@@ -1218,7 +1218,7 @@ pub struct PersistentRtxEngine {
     texture_sampler: vk::Sampler,
     fallback_texture_view: vk::ImageView,
     texture_views: Vec<vk::ImageView>,
-    texture_images: std::collections::HashMap<(PathBuf, u8), RtTextureImage>,
+    texture_images: std::collections::HashMap<(PathBuf, u8, bool), RtTextureImage>,
     accel: Option<PersistentAccel>,
     targets: Option<PersistentFrameTargets>,
     frame_index: u32,
@@ -1355,6 +1355,7 @@ impl PersistentRtxEngine {
                 if let Some(material) = materials.get(material_id) {
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ material.shading_model as u64;
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ material.blend_mode as u64;
+                    h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(material.linear_color_factors);
                     for value in material.base_color.into_iter()
                         .chain([material.metallic, material.effective_roughness(), material.opacity, material.emissive_strength, material.alpha_cutoff, material.ambient_occlusion])
                         .chain(material.emissive)
@@ -1476,8 +1477,8 @@ impl PersistentRtxEngine {
         let mut resolved_texture_maps = 0u32;
         let mut missing_texture_paths = Vec::<String>::new();
         let mut texture_descriptor_overflow = 0u32;
-        let mut texture_indices = std::collections::HashMap::<(PathBuf, u8), u32>::new();
-        let mut active_texture_paths = std::collections::HashSet::<(PathBuf, u8)>::new();
+        let mut texture_indices = std::collections::HashMap::<(PathBuf, u8, bool), u32>::new();
+        let mut active_texture_paths = std::collections::HashSet::<(PathBuf, u8, bool)>::new();
         self.texture_views.fill(self.fallback_texture_view);
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
@@ -1518,7 +1519,9 @@ impl PersistentRtxEngine {
                             }
                         };
                         let cutoff = if map_slot == 0 { alpha_coverage_cutoff(material) } else { 0 };
-                        let key = (path.clone(), cutoff);
+                        let srgb = material.linear_color_factors && matches!(map_slot, 0 | 3);
+                        let key = (path.clone(), cutoff, srgb);
+                        let format = if srgb { vk::Format::R8G8B8A8_SRGB } else { vk::Format::R8G8B8A8_UNORM };
                         active_texture_paths.insert(key.clone());
                         let texture_index = if let Some(index) = texture_indices.get(&key) {
                             Some(*index)
@@ -1535,13 +1538,13 @@ impl PersistentRtxEngine {
                                         let (width, height) = image.dimensions();
                                         let uploaded = unsafe {
                                             if cutoff == 0 {
-                                                create_rgba_texture(instance, physical_device, device, command_pool, graphics_queue, width, height, image.as_raw())
+                                                create_rgba_texture_with_format(instance, physical_device, device, command_pool, graphics_queue, width, height, image.as_raw(), format)
                                                     .map(|(image, memory, view)| RtTextureAllocation::Dedicated(image, memory, view))
                                             } else {
-                                                let mips = coverage_mips(image, cutoff);
+                                                let mips = coverage_mips(image, cutoff, srgb);
                                                 mem.create_sampled_mip_image(
                                                     device, command_pool, graphics_queue, "rt_masked_albedo",
-                                                    [width, height], vk::Format::R8G8B8A8_UNORM, &mips,
+                                                    [width, height], format, &mips,
                                                 ).map(RtTextureAllocation::Managed)
                                             }
                                         };
@@ -1607,7 +1610,7 @@ impl PersistentRtxEngine {
                 continue;
             };
 
-            let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
+            let (albedo_factor, met, rough, em, emiss_str) = if let Some(m) = mat {
                 (m.base_color, m.metallic, m.effective_roughness(), m.emissive, m.emissive_strength)
             } else {
                 ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0; 3], 0.0)
@@ -1617,8 +1620,7 @@ impl PersistentRtxEngine {
             let opacity = mat.map_or(1.0, |m| m.opacity.clamp(0.0, 1.0));
             let alpha_cutoff = mat.map_or(0.5, |m| m.alpha_cutoff.clamp(0.0, 1.0));
             let occlusion = mat.map_or(1.0, |m| m.ambient_occlusion);
-            let alb = [alb_srgb[0], alb_srgb[1], alb_srgb[2]];
-            let em = [srgb_to_lin(emiss_srgb[0]) * emiss_str, srgb_to_lin(emiss_srgb[1]) * emiss_str, srgb_to_lin(emiss_srgb[2]) * emiss_str];
+            let linear_factors = mat.is_some_and(|m| m.linear_color_factors);
             let model = w.world_matrix(eid);
             let nmat = Mat3::from_mat4(model).inverse().transpose();
             let pat = material_pattern_id(ent.material.as_deref());
@@ -1653,16 +1655,16 @@ impl PersistentRtxEngine {
                     n1: [n1.x, n1.y, n1.z, alpha_cutoff],
                     n2: [n2.x, n2.y, n2.z, occlusion],
                     uv01: [v0.uv[0], v0.uv[1], v1.uv[0], v1.uv[1]],
-                    uv2: [v2.uv[0], v2.uv[1], 0.0, 0.0],
+                    uv2: [v2.uv[0], v2.uv[1], emiss_str, 0.0],
                     color0: vertex_color(v0.color),
                     color1: vertex_color(v1.color),
                     color2: vertex_color(v2.color),
                     p0: [p0.x, p0.y, p0.z, 0.0],
                     p1: [p1.x, p1.y, p1.z, 0.0],
                     p2: [p2.x, p2.y, p2.z, 0.0],
-                    albedo_met: [alb[0], alb[1], alb[2], met],
+                    albedo_met: [albedo_factor[0], albedo_factor[1], albedo_factor[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
-                    inst_mat: [eh, pat, clear_coat as u32, 0],
+                    inst_mat: [eh, pat, u32::from(clear_coat), u32::from(linear_factors)],
                     tex_indices: material_tex_indices,
                 });
             }

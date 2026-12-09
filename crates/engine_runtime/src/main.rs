@@ -852,6 +852,7 @@ impl ApplicationHandler for StandaloneGame {
                                     mat.metallic_roughness_texture.as_ref().map(PathBuf::from),
                                     mat.emissive_texture.as_ref().map(PathBuf::from),
                                     engine_render::vulkan_renderer::alpha_coverage_cutoff(mat),
+                                    mat.linear_color_factors,
                                 ));
                                 continue;
                             }
@@ -898,6 +899,7 @@ impl ApplicationHandler for StandaloneGame {
                             pbr_batch.push((
                                 mname, alb_opt, norm_opt, mr_opt, emissive_opt,
                                 engine_render::vulkan_renderer::alpha_coverage_cutoff(mat),
+                                    mat.linear_color_factors,
                             ));
                         }
                     }

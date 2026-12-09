@@ -78,7 +78,9 @@ L'importatore assegna al materiale le mappe base color, normal, metallic/roughne
 
 Il test di import verifica glTF e GLB con dipendenze esterne dopo aver spostato la cartella sorgente. Verifica anche il riuso dello stesso PNG per più slot, l'alpha della texture, l'alpha per vertice e la selezione di UV1. La suite cutout usa ora un [materiale glTF](benchmarks/mandato21_alpha_cutout/alpha_cutout_material.gltf) come sorgente del cutoff e dell'albedo.
 
-Restano da verificare la resa delle mesh reali con più set UV, i sampler authored, la conversione cromatica dei fattori glTF e la trasparenza `BLEND` in RTX. Il flag `doubleSided` è importato come dato del materiale.
+I materiali glTF indicano che i fattori RGB e i colori per vertice sono lineari. Raster e RTX moltiplicano questi valori per l'albedo decodificata dalla vista Vulkan sRGB. Anche la mappa emissive usa una vista sRGB. Normal e metallic/roughness restano UNORM. Il filtro dei mip mascherati lavora in lineare per RGB e tratta separatamente la copertura alpha. I materiali serializzati senza il campo di codifica mantengono il comportamento precedente.
+
+Il test mip verifica che la media fra nero e bianco produca sRGB 188/255, con alpha invariato. Su RTX 3060, la vista Base Color Raster ha prodotto RGB (155, 18, 12) contro il riferimento (154,55; 18,05; 11,59), calcolato a partire dalla texture sRGB, dal fattore del materiale e dal colore per vertice. La suite cutout e i 57 test del renderer sono passati. Restano da verificare la resa delle mesh reali con più set UV, i sampler authored e la trasparenza `BLEND` in RTX. Il flag `doubleSided` è importato come dato del materiale.
 
 ## Limiti noti e prossimi passi
 
