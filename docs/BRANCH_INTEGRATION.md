@@ -25,3 +25,5 @@ La cattura di un tasto per un mapping resta nell'editor dell'asset e la perdita 
 Enhanced Input è esercitabile in editor e PIE. Il runtime standalone mantiene il proprio percorso di input e il formato di export non include ancora gli asset Enhanced Input. Rimangono da verificare i trigger di rilascio a livello di mapping e le pressioni e i rilasci raccolti nello stesso frame host.
 
 Il test dei trigger camera copre l'uscita e il fallback singoli. La sequenza in cui un trigger one-shot viene scavalcato e poi ripristinato dopo l'uscita da un trigger a priorità superiore resta fuori copertura.
+
+La suite `cargo test --workspace --locked --offline` ha superato 544 test sul candidato `b379652`, con zero fallimenti e zero test ignorati. Include i casi di duplicazione degli asset Enhanced Input, snapshot/pin Blueprint, pausa e proprietà dei trigger camera.
