@@ -36,7 +36,11 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::path::PathBuf;
 
+use engine_core::material::MaterialSampler;
+
 const RT_TEXTURE_DESCRIPTOR_COUNT: u32 = 128;
+// Vulkan guarantees at least 16 per-stage samplers. Slot 0 is the legacy default.
+const RT_SAMPLER_DESCRIPTOR_COUNT: u32 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum RtxProductionMode {
@@ -126,6 +130,8 @@ pub struct SceneParityDiagnostics {
     #[serde(default)]
     pub texture_descriptor_overflow: u32,
     #[serde(default)]
+    pub sampler_descriptor_overflow: u32,
+    #[serde(default)]
     pub material_parity_100_percent: bool,
 }
 
@@ -174,7 +180,7 @@ struct ProdTriGpu {
     p2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
-    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = linear color factors
+    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = linear color flag and four packed sampler indices
     tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
 }
 
@@ -293,7 +299,7 @@ struct ProdParams {
 // Albedo Modulation Buffer (FP16 packed: rgb = linear albedo, a = 1.0 if demodulated, 0.0 if direct)
 @group(0) @binding(7) var<storage, read_write> albedo_fp16_out: array<vec2<u32>>;
 @group(0) @binding(8) var pbr_textures: binding_array<texture_2d<f32>, 128>;
-@group(0) @binding(9) var pbr_sampler: sampler;
+@group(0) @binding(9) var pbr_samplers: binding_array<sampler, 16>;
 
 const PI: f32 = 3.14159265359;
 
@@ -392,17 +398,21 @@ fn texture_lod_for_hit(tri: ProdTri, texture_index: u32, ray_footprint_world: f3
     return clamp(log2(max(texel_footprint, 1.0)), 0.0, max_lod);
 }
 
-fn sample_pbr_texture(texture_index: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
+fn material_sampler_index(tri: ProdTri, slot: u32) -> u32 {
+    return (tri.inst_mat.w >> (1u + 4u * slot)) & 15u;
+}
+
+fn sample_pbr_texture(texture_index: u32, sampler_index: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
     if (texture_index == 0u) { return vec4<f32>(1.0); }
     atomicAdd(&ray_counter[1], 1u);
-    return textureSampleLevel(pbr_textures[texture_index], pbr_sampler, uv, lod);
+    return textureSampleLevel(pbr_textures[texture_index], pbr_samplers[sampler_index], uv, lod);
 }
 
 fn apply_normal_map(tri: ProdTri, n_geom: vec3<f32>, uv: vec2<f32>, footprint: f32) -> vec3<f32> {
     let texture_index = tri.tex_indices.y;
     if (texture_index == 0u) { return n_geom; }
     let lod = texture_lod_for_hit(tri, texture_index, footprint);
-    let texel = sample_pbr_texture(texture_index, uv, lod).rgb;
+    let texel = sample_pbr_texture(texture_index, material_sampler_index(tri, 1u), uv, lod).rgb;
     let xy = texel.xy * 2.0 - vec2<f32>(1.0);
     let z = select(texel.z * 2.0 - 1.0, sqrt(max(1.0 - dot(xy, xy), 0.0)), texel.z < 0.05);
     let duv1 = tri.uv01.zw - tri.uv01.xy;
@@ -435,12 +445,12 @@ fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, foo
     let uv = interpolate_uv(tri, bary);
     let alb_lod = texture_lod_for_hit(tri, tri.tex_indices.x, footprint);
     let normal = apply_normal_map(tri, geom_normal, uv, footprint);
-    let albedo_tex = sample_pbr_texture(tri.tex_indices.x, uv, alb_lod);
+    let albedo_tex = sample_pbr_texture(tri.tex_indices.x, material_sampler_index(tri, 0u), uv, alb_lod);
     let mr_lod = texture_lod_for_hit(tri, tri.tex_indices.z, footprint);
-    let mr_tex = sample_pbr_texture(tri.tex_indices.z, uv, mr_lod);
+    let mr_tex = sample_pbr_texture(tri.tex_indices.z, material_sampler_index(tri, 2u), uv, mr_lod);
     let em_lod = texture_lod_for_hit(tri, tri.tex_indices.w, footprint);
-    let em_tex = sample_pbr_texture(tri.tex_indices.w, uv, em_lod);
-    let linear_factors = tri.inst_mat.w != 0u;
+    let em_tex = sample_pbr_texture(tri.tex_indices.w, material_sampler_index(tri, 3u), uv, em_lod);
+    let linear_factors = (tri.inst_mat.w & 1u) != 0u;
     let base_albedo = material_albedo(tri.albedo_met.xyz, interpolate_vertex_color(tri, bary), albedo_tex.rgb, linear_factors);
     let base_emissive = material_emissive(tri.emissive_rough.xyz, em_tex.rgb, tri.uv2.z, linear_factors);
     return RtMaterialSample(
@@ -535,7 +545,7 @@ fn query_intersection(
             let uv = interpolate_uv(tri, bary);
             let footprint = cone_width + candidate.t * cone_spread;
             let lod = texture_lod_for_hit(tri, tri.tex_indices.x, footprint);
-            let texture_alpha = sample_pbr_texture(tri.tex_indices.x, uv, lod).a;
+            let texture_alpha = sample_pbr_texture(tri.tex_indices.x, material_sampler_index(tri, 0u), uv, lod).a;
             if (material_surface_alpha(tri.n0.w, vertex_alpha, texture_alpha) >= tri.n1.w) {
                 rayQueryConfirmIntersection(&query);
             } else {
@@ -745,7 +755,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
     var albedo = material.albedo;
     var roughness = material.roughness;
-    if (tri.inst_mat.w == 0u && (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u)) {
+    if ((tri.inst_mat.w & 1u) == 0u && (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u)) {
         let detail = apply_procedural_pbr_detail(hit_pos, n, albedo, roughness, tri.inst_mat.y);
         if (tri.tex_indices.x == 0u) { albedo = detail.xyz; }
         if (tri.tex_indices.z == 0u) { roughness = detail.w; }
@@ -1216,6 +1226,8 @@ pub struct PersistentRtxEngine {
     params_buf: AllocatedBuffer,
     ray_counter_buf: AllocatedBuffer,
     texture_sampler: vk::Sampler,
+    sampler_handles: std::collections::HashMap<MaterialSampler, vk::Sampler>,
+    sampler_descriptors: [vk::Sampler; RT_SAMPLER_DESCRIPTOR_COUNT as usize],
     fallback_texture_view: vk::ImageView,
     texture_views: Vec<vk::ImageView>,
     texture_images: std::collections::HashMap<(PathBuf, u8, bool), RtTextureImage>,
@@ -1254,7 +1266,7 @@ impl PersistentRtxEngine {
             vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
             sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7),
             vk::DescriptorSetLayoutBinding::default().binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(9).descriptor_type(vk::DescriptorType::SAMPLER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default().binding(9).descriptor_type(vk::DescriptorType::SAMPLER).descriptor_count(RT_SAMPLER_DESCRIPTOR_COUNT).stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
         let res_b = [sb(0), sb(1), sb(2), sb(3)];
@@ -1267,7 +1279,7 @@ impl PersistentRtxEngine {
             vk::DescriptorPoolSize { ty: vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, descriptor_count: 2 },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 32 },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: RT_TEXTURE_DESCRIPTOR_COUNT },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 1 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: RT_SAMPLER_DESCRIPTOR_COUNT },
         ];
         let dpool = unsafe {
             device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(4).pool_sizes(&pool_sizes), None)?
@@ -1321,6 +1333,8 @@ impl PersistentRtxEngine {
             dpool, dsets, qpool, cmd, fence,
             params_buf, ray_counter_buf,
             texture_sampler,
+            sampler_handles: std::collections::HashMap::new(),
+            sampler_descriptors: [texture_sampler; RT_SAMPLER_DESCRIPTOR_COUNT as usize],
             fallback_texture_view,
             texture_views: vec![fallback_texture_view; RT_TEXTURE_DESCRIPTOR_COUNT as usize],
             texture_images: std::collections::HashMap::new(),
@@ -1356,6 +1370,14 @@ impl PersistentRtxEngine {
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ material.shading_model as u64;
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ material.blend_mode as u64;
                     h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(material.linear_color_factors);
+                    for state in material.texture_samplers {
+                        let bits = state.map_or(0, |state|
+                            1 | (state.wrap_u as u64) << 1 | (state.wrap_v as u64) << 3
+                                | (state.mag_filter as u64) << 5 | (state.min_filter as u64) << 6
+                                | (state.mip_filter as u64) << 7
+                        );
+                        h = h.wrapping_mul(0x0100_0000_01b3) ^ bits;
+                    }
                     for value in material.base_color.into_iter()
                         .chain([material.metallic, material.effective_roughness(), material.opacity, material.emissive_strength, material.alpha_cutoff, material.ambient_occlusion])
                         .chain(material.emissive)
@@ -1477,6 +1499,9 @@ impl PersistentRtxEngine {
         let mut resolved_texture_maps = 0u32;
         let mut missing_texture_paths = Vec::<String>::new();
         let mut texture_descriptor_overflow = 0u32;
+        let mut sampler_descriptor_overflow = 0u32;
+        let mut sampler_indices = std::collections::HashMap::<MaterialSampler, u32>::new();
+        self.sampler_descriptors.fill(self.texture_sampler);
         let mut texture_indices = std::collections::HashMap::<(PathBuf, u8, bool), u32>::new();
         let mut active_texture_paths = std::collections::HashSet::<(PathBuf, u8, bool)>::new();
         self.texture_views.fill(self.fallback_texture_view);
@@ -1489,6 +1514,7 @@ impl PersistentRtxEngine {
 
             let mat = ent.material.as_deref().and_then(|id| mats.get(id));
             let mut material_tex_indices = [0u32; 4];
+            let mut sampler_bits = 0u32;
             raster_material_entities += 1;
             if let Some(material_id) = ent.material.as_deref() {
                 if let Some(material) = mat {
@@ -1584,6 +1610,28 @@ impl PersistentRtxEngine {
                         if let Some(index) = texture_index {
                             material_tex_indices[map_slot] = index;
                             resolved_texture_maps += 1;
+                            if let Some(state) = material.texture_samplers[map_slot] {
+                                let sampler_index = if let Some(&slot) = sampler_indices.get(&state) {
+                                    slot
+                                } else if sampler_indices.len() + 1 >= RT_SAMPLER_DESCRIPTOR_COUNT as usize {
+                                    sampler_descriptor_overflow += 1;
+                                    0
+                                } else {
+                                    let handle = if let Some(&handle) = self.sampler_handles.get(&state) {
+                                        handle
+                                    } else {
+                                        let info = super::material_sampler::sampler_info(state);
+                                        let handle = unsafe { device.create_sampler(&info, None)? };
+                                        self.sampler_handles.insert(state, handle);
+                                        handle
+                                    };
+                                    let slot = (sampler_indices.len() + 1) as u32;
+                                    sampler_indices.insert(state, slot);
+                                    self.sampler_descriptors[slot as usize] = handle;
+                                    slot
+                                };
+                                sampler_bits |= sampler_index << (1 + map_slot * 4);
+                            }
                         }
                     }
                 } else if !missing_materials.iter().any(|missing| missing == material_id) {
@@ -1664,7 +1712,7 @@ impl PersistentRtxEngine {
                     p2: [p2.x, p2.y, p2.z, 0.0],
                     albedo_met: [albedo_factor[0], albedo_factor[1], albedo_factor[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
-                    inst_mat: [eh, pat, u32::from(clear_coat), u32::from(linear_factors)],
+                    inst_mat: [eh, pat, u32::from(clear_coat), u32::from(linear_factors) | sampler_bits],
                     tex_indices: material_tex_indices,
                 });
             }
@@ -1702,11 +1750,13 @@ impl PersistentRtxEngine {
             resolved_texture_maps,
             missing_texture_paths: missing_texture_paths.clone(),
             texture_descriptor_overflow,
+            sampler_descriptor_overflow,
             material_parity_100_percent: unassigned_material_entities == 0
                 && raster_material_entities == resolved_material_entities
                 && resolved_texture_maps == assigned_texture_maps
                 && missing_texture_paths.is_empty()
-                && texture_descriptor_overflow == 0,
+                && texture_descriptor_overflow == 0
+                && sampler_descriptor_overflow == 0,
         };
         if tris.is_empty() && masked_tris.is_empty() {
             tris.push(ProdTriGpu {
@@ -1940,7 +1990,9 @@ impl PersistentRtxEngine {
         let rt_texture_infos: Vec<vk::DescriptorImageInfo> = self.texture_views.iter()
             .map(|&view| vk::DescriptorImageInfo::default().image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
             .collect();
-        let rt_sampler_info = [vk::DescriptorImageInfo::default().sampler(self.texture_sampler)];
+        let rt_sampler_info = self.sampler_descriptors.map(|sampler|
+            vk::DescriptorImageInfo::default().sampler(sampler)
+        );
 
         let mut w0 = vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1);
         w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
@@ -2166,6 +2218,9 @@ impl PersistentRtxEngine {
             texture.free(device, mem);
         }
         device.destroy_sampler(self.texture_sampler, None);
+        for (_, sampler) in self.sampler_handles.drain() {
+            device.destroy_sampler(sampler, None);
+        }
         device.destroy_fence(self.fence, None);
         device.free_command_buffers(command_pool, &[self.cmd]);
         device.destroy_query_pool(self.qpool, None);

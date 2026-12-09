@@ -162,6 +162,10 @@ var albedo_tex: texture_2d<f32>;
 @group(0) @binding(4)
 var albedo_sampler: sampler;
 
+@group(0) @binding(9) var normal_sampler: sampler;
+@group(0) @binding(10) var mr_sampler: sampler;
+@group(0) @binding(11) var emissive_sampler: sampler;
+
 @group(0) @binding(5)
 var normal_tex: texture_2d<f32>;
 
@@ -640,7 +644,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Tangent-space Normal Map perturbation (supports BOTH RGBA8 RGB and BC5 2-channel XY normal maps!)
     let gi_quality = scene.gi_px.w;
-    let n_raw = textureSample(normal_tex, albedo_sampler, in.uv).rgb;
+    let n_raw = textureSample(normal_tex, normal_sampler, in.uv).rgb;
     let n_xy = n_raw.xy * 2.0 - vec2<f32>(1.0);
     let n_z = select(n_raw.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(n_xy, n_xy))), n_raw.z < 0.05);
     let n_sample = vec3<f32>(n_xy, n_z);
@@ -661,8 +665,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
-    let mr_sample = textureSample(mr_tex, albedo_sampler, in.uv);
-    let emissive_sample = textureSample(emissive_tex, albedo_sampler, in.uv).rgb;
+    let mr_sample = textureSample(mr_tex, mr_sampler, in.uv);
+    let emissive_sample = textureSample(emissive_tex, emissive_sampler, in.uv).rgb;
 
     // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
     let albedo = material_albedo(obj_base_color.rgb, in.color.rgb, tex_sample.rgb, linear_factors);

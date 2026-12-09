@@ -42,6 +42,35 @@ impl<'a> GltfImages<'a> {
     }
 }
 
+pub(crate) fn material_sampler(sampler: gltf::texture::Sampler<'_>) -> engine_core::material::MaterialSampler {
+    use engine_core::material::{MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap};
+    use gltf::texture::{MagFilter, MinFilter, WrappingMode};
+
+    let wrap = |value| match value {
+        WrappingMode::Repeat => TextureWrap::Repeat,
+        WrappingMode::ClampToEdge => TextureWrap::ClampToEdge,
+        WrappingMode::MirroredRepeat => TextureWrap::MirroredRepeat,
+    };
+    let (min_filter, mip_filter) = match sampler.min_filter() {
+        Some(MinFilter::Nearest) => (TextureFilter::Nearest, TextureMipFilter::Disabled),
+        Some(MinFilter::Linear) => (TextureFilter::Linear, TextureMipFilter::Disabled),
+        Some(MinFilter::NearestMipmapNearest) => (TextureFilter::Nearest, TextureMipFilter::Nearest),
+        Some(MinFilter::LinearMipmapNearest) => (TextureFilter::Linear, TextureMipFilter::Nearest),
+        Some(MinFilter::NearestMipmapLinear) => (TextureFilter::Nearest, TextureMipFilter::Linear),
+        Some(MinFilter::LinearMipmapLinear) | None => (TextureFilter::Linear, TextureMipFilter::Linear),
+    };
+    MaterialSampler {
+        wrap_u: wrap(sampler.wrap_s()),
+        wrap_v: wrap(sampler.wrap_t()),
+        mag_filter: match sampler.mag_filter() {
+            Some(MagFilter::Nearest) => TextureFilter::Nearest,
+            Some(MagFilter::Linear) | None => TextureFilter::Linear,
+        },
+        min_filter,
+        mip_filter,
+    }
+}
+
 fn rgba8(data: &Data) -> image::RgbaImage {
     let (channels, bytes_per_channel) = match data.format {
         Format::R8 => (1, 1),
@@ -187,7 +216,7 @@ pub fn copy_gltf_with_dependencies(source: &Path, target: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_core::material::MaterialBlendMode;
+    use engine_core::material::{MaterialBlendMode, MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap};
     use serde_json::json;
 
     #[test]
@@ -234,7 +263,11 @@ mod tests {
                 { "bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4" }
             ],
             "images": [{ "uri": "color%20map.png" }],
-            "textures": [{ "source": 0 }],
+            "samplers": [
+                { "wrapS": 33071, "wrapT": 33648, "magFilter": 9728, "minFilter": 9985 },
+                { "wrapS": 10497, "wrapT": 10497, "magFilter": 9729, "minFilter": 9728 }
+            ],
+            "textures": [{ "source": 0, "sampler": 0 }, { "source": 0, "sampler": 1 }],
             "materials": [{
                 "name": "MaskedLeaf",
                 "alphaMode": "MASK",
@@ -243,7 +276,7 @@ mod tests {
                 "pbrMetallicRoughness": {
                     "baseColorFactor": [1, 1, 1, 0.8],
                     "baseColorTexture": { "index": 0, "texCoord": 1 },
-                    "metallicRoughnessTexture": { "index": 0, "texCoord": 1 }
+                    "metallicRoughnessTexture": { "index": 1, "texCoord": 1 }
                 },
                 "normalTexture": { "index": 0, "texCoord": 0 },
                 "emissiveFactor": [0.2, 0.4, 0.5],
@@ -282,6 +315,16 @@ mod tests {
             assert!(masked.double_sided);
             assert_eq!(masked.albedo_texture, masked.metallic_roughness_texture);
             assert_eq!(masked.albedo_texture, masked.emissive_texture);
+            assert_eq!(masked.texture_samplers[0], Some(MaterialSampler {
+                wrap_u: TextureWrap::ClampToEdge,
+                wrap_v: TextureWrap::MirroredRepeat,
+                mag_filter: TextureFilter::Nearest,
+                min_filter: TextureFilter::Linear,
+                mip_filter: TextureMipFilter::Nearest,
+            }));
+            assert!(masked.texture_samplers[1].is_none());
+            assert_eq!(masked.texture_samplers[2].unwrap().mip_filter, TextureMipFilter::Disabled);
+            assert_eq!(masked.texture_samplers[3], masked.texture_samplers[0]);
             assert!(masked.normal_texture.is_none(), "Unsupported UV stream must be reported");
             assert!(bundle.warnings.iter().any(|message| message.contains("TEXCOORD_0")));
             assert_eq!(bundle.meshes[0].vertices[0].uv, [0.25, 0.25]);

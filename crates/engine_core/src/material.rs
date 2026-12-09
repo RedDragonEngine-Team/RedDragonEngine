@@ -908,6 +908,39 @@ impl StructuralMaterialProperties {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TextureWrap {
+    #[default]
+    Repeat,
+    ClampToEdge,
+    MirroredRepeat,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TextureFilter {
+    Nearest,
+    #[default]
+    Linear,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TextureMipFilter {
+    Disabled,
+    Nearest,
+    #[default]
+    Linear,
+}
+
+/// Sampler state for a texture reference. None on a material uses the legacy sampler.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MaterialSampler {
+    pub wrap_u: TextureWrap,
+    pub wrap_v: TextureWrap,
+    pub mag_filter: TextureFilter,
+    pub min_filter: TextureFilter,
+    pub mip_filter: TextureMipFilter,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(from = "MaterialSerde")]
 pub struct Material {
@@ -943,6 +976,9 @@ pub struct Material {
     pub normal_texture: Option<String>,
     pub metallic_roughness_texture: Option<String>,
     pub emissive_texture: Option<String>,
+    /// Base color, normal, metallic/roughness and emissive, in this order.
+    #[serde(default)]
+    pub texture_samplers: [Option<MaterialSampler>; 4],
     /// Physical & functional properties beyond visual PBR.
     pub physical: PhysicalSurfaceProperties,
     /// Structural response profile used by SI impact and destruction systems.
@@ -985,6 +1021,8 @@ struct MaterialSerde {
     normal_texture: Option<String>,
     metallic_roughness_texture: Option<String>,
     emissive_texture: Option<String>,
+    #[serde(default)]
+    texture_samplers: [Option<MaterialSampler>; 4],
     physical: PhysicalSurfaceProperties,
     #[serde(default)]
     structural: Option<StructuralMaterialProperties>,
@@ -1018,6 +1056,7 @@ impl From<MaterialSerde> for Material {
             normal_texture: value.normal_texture,
             metallic_roughness_texture: value.metallic_roughness_texture,
             emissive_texture: value.emissive_texture,
+            texture_samplers: value.texture_samplers,
             physical: value.physical,
             structural,
             retro_nearest_filter: value.retro_nearest_filter,
@@ -1200,6 +1239,7 @@ impl Material {
             normal_texture: None,
             metallic_roughness_texture: None,
             emissive_texture: None,
+            texture_samplers: [None; 4],
             physical,
             structural,
             retro_nearest_filter: false,

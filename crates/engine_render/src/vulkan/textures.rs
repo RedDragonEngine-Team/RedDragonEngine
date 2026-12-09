@@ -1,11 +1,12 @@
 //! Vulkan GPU Texture, Mesh Upload, PBR Map Binding & egui Font/Texture Manager.
 
 use super::*;
+use engine_core::material::MaterialSampler;
 pub use crate::texture_coverage::alpha_coverage_cutoff;
 use crate::texture_coverage::coverage_mips;
 use crate::texture_path::resolve_material_texture_path;
 
-/// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive, effective_alpha_cutoff, srgb_color_maps)`.
+/// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive, effective_alpha_cutoff, srgb_color_maps, samplers)`.
 pub type MaterialPbrBatchItem = (
     String,
     Option<std::path::PathBuf>,
@@ -14,6 +15,7 @@ pub type MaterialPbrBatchItem = (
     Option<std::path::PathBuf>,
     u8,
     bool,
+    [Option<MaterialSampler>; 4],
 );
 
 #[derive(Debug, Clone)]
@@ -59,12 +61,30 @@ pub fn material_pbr_batch<'a>(
                 m.emissive_texture.as_ref().map(std::path::PathBuf::from),
                 alpha_coverage_cutoff(m),
                 m.linear_color_factors,
+                m.texture_samplers,
             )
         })
         .collect()
 }
 
 impl VulkanRenderer {
+    fn resolve_pbr_samplers(&mut self, states: [Option<MaterialSampler>; 4]) -> Result<[vk::Sampler; 4]> {
+        let mut handles = [self.pbr_albedo_sampler; 4];
+        for (handle, state) in handles.iter_mut().zip(states) {
+            let Some(state) = state else { continue };
+            if let Some(&cached) = self.pbr_samplers.get(&state) {
+                *handle = cached;
+            } else {
+                let sampler = unsafe {
+                    self.device.create_sampler(&super::material_sampler::sampler_info(state), None)?
+                };
+                self.pbr_samplers.insert(state, sampler);
+                *handle = sampler;
+            }
+        }
+        Ok(handles)
+    }
+
     pub fn invalidate_mesh(&mut self, name: &str) {
         self.shadow_cache.invalidate_all();
         self.scene_cache.batches_dirty = true;
@@ -211,6 +231,9 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                 ],
                 &[],
             );
@@ -323,7 +346,7 @@ impl VulkanRenderer {
     ) -> Result<PbrTextureBatchReport> {
         let mut fallback_maps = Vec::new();
         let mut resolved_items = Vec::with_capacity(items.len());
-        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff, srgb) in items {
+        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff, srgb, samplers) in items {
             let mut resolve_map = |semantic: &str,
                                    path: &Option<std::path::PathBuf>|
              -> Option<std::path::PathBuf> {
@@ -351,6 +374,7 @@ impl VulkanRenderer {
                 resolve_map("emissive", emissive),
                 *cutoff,
                 *srgb,
+                *samplers,
             ));
         }
         let uploaded_materials = self.load_resolved_material_pbr_maps_batch(&resolved_items)?;
@@ -386,7 +410,7 @@ impl VulkanRenderer {
         // Slots: 0 = legacy color, 1 = normal, 2 = metallic/roughness, 3 = native sRGB color.
         let mut to_load: HashSet<(PathBuf, u8, u8)> = HashSet::new();
         let mut uploaded_views: HashMap<(PathBuf, u8, u8), vk::ImageView> = HashMap::new();
-        for (_, alb, norm, mr, em, cutoff, srgb) in items {
+        for (_, alb, norm, mr, em, cutoff, srgb, _) in items {
             let color_slot = if *srgb { 3 } else { 0 };
             for (opt, slot, alpha_cutoff) in [(alb, color_slot, *cutoff), (norm, 1, 0), (mr, 2, 0), (em, color_slot, 0)] {
                 if let Some(p) = opt {
@@ -455,7 +479,7 @@ impl VulkanRenderer {
 
         // 3. Synchronize before any upload or descriptor update. This also covers
         // cached-only batches and descriptor resets when every map now falls back.
-        let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em, _, _)| {
+        let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em, _, _, _)| {
             alb.is_some()
                 || norm.is_some()
                 || mr.is_some()
@@ -516,7 +540,7 @@ impl VulkanRenderer {
             // 4. Bind maps, or reset an existing material set to defaults when no
             // assigned map resolved/uploaded. Count only materials with real maps.
             let mut bound_count = 0usize;
-            for (mat_name, alb, norm, mr, em, cutoff, srgb) in items {
+            for (mat_name, alb, norm, mr, em, cutoff, srgb, samplers) in items {
                 let color_slot = if *srgb { 3 } else { 0 };
                 let alb_opt = alb.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), color_slot, *cutoff))).copied();
                 let norm_opt = norm.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 1, 0))).copied();
@@ -562,7 +586,11 @@ impl VulkanRenderer {
                 let albedo_img_info = [vk::DescriptorImageInfo::default()
                     .image_view(alb_v)
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-                let albedo_samp_info = [vk::DescriptorImageInfo::default().sampler(self.pbr_albedo_sampler)];
+                let [albedo_sampler, normal_sampler, mr_sampler, emissive_sampler] = self.resolve_pbr_samplers(*samplers)?;
+                let albedo_samp_info = [vk::DescriptorImageInfo::default().sampler(albedo_sampler)];
+                let normal_samp_info = [vk::DescriptorImageInfo::default().sampler(normal_sampler)];
+                let mr_samp_info = [vk::DescriptorImageInfo::default().sampler(mr_sampler)];
+                let emissive_samp_info = [vk::DescriptorImageInfo::default().sampler(emissive_sampler)];
                 let normal_img_info = [vk::DescriptorImageInfo::default()
                     .image_view(norm_v)
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
@@ -588,6 +616,9 @@ impl VulkanRenderer {
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&normal_samp_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&mr_samp_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&emissive_samp_info),
                     ],
                     &[],
                 );
