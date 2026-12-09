@@ -61,6 +61,12 @@ Il caricamento degli asset DragonVault del progetto, la risoluzione dei socket a
 
 La suite del workspace sul codice finale passa con 567 test. Un’esecuzione precedente aveva superato la soglia temporale del benchmark di culling in `engine_world/src/landscape_demos.rs`. Il benchmark è passato al riesame senza modifiche alla vegetazione.
 
+## Controllo visivo del DragonFX Showcase
+
+Lo Showcase distribuiva particelle con una nuvola comune anche su asset con geometrie differenti. Fendente, fascio, sfera e vortice ora usano profili distinti. Il fendente contiene le scintille nella fascia curva, mentre il vortice usa nastri a elica e i pennacchi conici sono rappresentati con particelle. Il launcher verifica la build incrementale prima di avviare l'eseguibile.
+
+Il test geometrico e la cattura Vulkan release sono passati. Le immagini mostrano il [fendente](screenshots/mandato20-dragonfx-slash.png) e il [vortice](screenshots/mandato20-dragonfx-vortex.png) in isolamento. La demo riproduce le catture con `target/release/dragonfx-demo.exe --capture-demo target/mandato20-dragonfx-shapes`. La verifica visiva copre gli effetti segnalati e va estesa al catalogo completo.
+
 ## Evidenze ancora richieste
 
 Il DragonScript Playground, il launcher Windows, i sette mini-game, il content pack da 100 Blueprint, i manuali e gli screenshot richiesti restano da realizzare. La parità grafica fra PIE e standalone, la campagna di esportazione e le regressioni dei mandati precedenti richiedono smoke test dedicati. Il completamento dipende dalla Definition of Done del mandato per ogni funzionalità.
