@@ -653,6 +653,52 @@ fn paint_ui_draw_cmd(
                         painter.add(Shape::convex_polygon(pts, fcol, Stroke::new(sw, scol)));
                     }
                 }
+                ShapeKind::Arc { radius, start_deg, end_deg, thickness } => {
+                    let segs = 24usize;
+                    let rad = *radius * scale;
+                    let pts: Vec<Pos2> = (0..=segs)
+                        .map(|i| {
+                            let a = (start_deg + (end_deg - start_deg) * (i as f32 / segs as f32)).to_radians();
+                            r.center() + Vec2::new(a.cos() * rad, a.sin() * rad)
+                        })
+                        .collect();
+                    painter.add(Shape::line(pts, Stroke::new((*thickness * scale).max(1.0), scol)));
+                }
+                ShapeKind::Ring { inner_radius, outer_radius } => {
+                    let mid = (*inner_radius + *outer_radius) * 0.5 * scale;
+                    let w = ((*outer_radius - *inner_radius).abs() * scale).max(1.0);
+                    painter.circle_stroke(r.center(), mid, Stroke::new(w, fcol));
+                }
+                ShapeKind::Sector { radius, start_deg, end_deg } => {
+                    let segs = 20usize;
+                    let rad = *radius * scale;
+                    let mut pts = Vec::with_capacity(segs + 2);
+                    pts.push(r.center());
+                    for i in 0..=segs {
+                        let a = (start_deg + (end_deg - start_deg) * (i as f32 / segs as f32)).to_radians();
+                        pts.push(r.center() + Vec2::new(a.cos() * rad, a.sin() * rad));
+                    }
+                    painter.add(Shape::convex_polygon(pts, fcol, Stroke::new(sw, scol)));
+                }
+                ShapeKind::Polyline { points, thickness, closed } => {
+                    let pts: Vec<Pos2> = points.iter().map(|[x, y]| r.min + Vec2::new(*x * scale, *y * scale)).collect();
+                    if pts.len() >= 2 {
+                        if *closed {
+                            painter.add(Shape::closed_line(pts, Stroke::new((*thickness * scale).max(1.0), scol)));
+                        } else {
+                            painter.add(Shape::line(pts, Stroke::new((*thickness * scale).max(1.0), scol)));
+                        }
+                    }
+                }
+                ShapeKind::Bezier { p0, p1, p2, p3, thickness } => {
+                    let pts: Vec<Pos2> = (0..=16)
+                        .map(|i| {
+                            let p = engine_ui::eval_cubic_bezier(*p0, *p1, *p2, *p3, i as f32 / 16.0);
+                            r.min + Vec2::new(p[0] * scale, p[1] * scale)
+                        })
+                        .collect();
+                    painter.add(Shape::line(pts, Stroke::new((*thickness * scale).max(1.0), scol)));
+                }
             }
         }
         _ => {}

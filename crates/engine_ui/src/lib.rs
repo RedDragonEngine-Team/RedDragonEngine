@@ -10,17 +10,26 @@
 //! - Agent-Ready UI Design System (`agent_ui`: `PDA_UITheme`, `PDA_UIAnimationProfile`,
 //!   `UiLifecycleState`, Semantic Gameplay Tags, `UiLayoutLinter` & Pre/Post Validation Hooks).
 
+pub mod advanced_widgets;
 pub mod agent_ui;
 pub mod animation;
+pub mod binding;
+pub mod builder;
 pub mod contextual_ui;
 pub mod data_viz;
 pub mod input_bridge;
 pub mod interaction;
 pub mod layout;
+pub mod paint;
 pub mod prefab;
+pub mod responsive;
 pub mod style;
+pub mod text_i18n;
+pub mod world_space;
 #[cfg(test)]
 mod tests_framework;
+#[cfg(test)]
+mod tests_mandato13;
 
 use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};
@@ -56,7 +65,7 @@ impl UiColor {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct UiRect {
     pub x: f32,
     pub y: f32,
@@ -152,6 +161,183 @@ pub enum ShapeKind {
     Ellipse,
     Line { end_offset: [f32; 2], thickness: f32 },
     Polygon { points: Vec<[f32; 2]> },
+    Arc { radius: f32, start_deg: f32, end_deg: f32, thickness: f32 },
+    Ring { inner_radius: f32, outer_radius: f32 },
+    Sector { radius: f32, start_deg: f32, end_deg: f32 },
+    Polyline { points: Vec<[f32; 2]>, thickness: f32, closed: bool },
+    Bezier { p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], thickness: f32 },
+}
+
+impl ShapeKind {
+    /// Exact analytical / geometric hit-test in viewport coordinates against `rect`.
+    /// Non-rectangular widgets (Circle, Ring, Sector, Arc, Polygon, Ellipse, RoundedRect,
+    /// Polyline, Bezier) test their actual shape rather than only their bounding box.
+    pub fn hit_test_point(&self, rect: UiRect, x: f32, y: f32) -> bool {
+        let cx = rect.x + rect.width * 0.5;
+        let cy = rect.y + rect.height * 0.5;
+        match self {
+            Self::Rectangle => rect.contains_point(x, y),
+            Self::RoundedRect { radius } => {
+                if !rect.contains_point(x, y) {
+                    return false;
+                }
+                let r = radius.clamp(0.0, rect.width.min(rect.height) * 0.5);
+                if r <= 0.001 {
+                    return true;
+                }
+                let rx = (x - cx).abs() - (rect.width * 0.5 - r);
+                let ry = (y - cy).abs() - (rect.height * 0.5 - r);
+                if rx <= 0.0 || ry <= 0.0 {
+                    true
+                } else {
+                    rx * rx + ry * ry <= r * r
+                }
+            }
+            Self::Circle { radius } => {
+                let dx = x - cx;
+                let dy = y - cy;
+                dx * dx + dy * dy <= radius * radius
+            }
+            Self::Ellipse => {
+                let rx = (rect.width * 0.5).max(0.001);
+                let ry = (rect.height * 0.5).max(0.001);
+                let nx = (x - cx) / rx;
+                let ny = (y - cy) / ry;
+                nx * nx + ny * ny <= 1.0
+            }
+            Self::Ring { inner_radius, outer_radius } => {
+                let dx = x - cx;
+                let dy = y - cy;
+                let d2 = dx * dx + dy * dy;
+                d2 >= inner_radius * inner_radius && d2 <= outer_radius * outer_radius
+            }
+            Self::Sector { radius, start_deg, end_deg } => {
+                let dx = x - cx;
+                let dy = y - cy;
+                if dx * dx + dy * dy > radius * radius {
+                    return false;
+                }
+                angle_in_arc(dy.atan2(dx).to_degrees(), *start_deg, *end_deg)
+            }
+            Self::Arc { radius, start_deg, end_deg, thickness } => {
+                let dx = x - cx;
+                let dy = y - cy;
+                let d = dx.hypot(dy);
+                let half_t = (thickness * 0.5).max(1.5);
+                if (d - *radius).abs() > half_t {
+                    return false;
+                }
+                angle_in_arc(dy.atan2(dx).to_degrees(), *start_deg, *end_deg)
+            }
+            Self::Line { end_offset, thickness } => {
+                let p0 = [rect.x, rect.y];
+                let p1 = [rect.x + end_offset[0], rect.y + end_offset[1]];
+                point_segment_dist_sq([x, y], p0, p1) <= (thickness * 0.5).max(2.0).powi(2)
+            }
+            Self::Polygon { points } => {
+                if points.len() < 3 {
+                    return false;
+                }
+                // Even-odd ray-casting in local coordinates
+                let lx = x - rect.x;
+                let ly = y - rect.y;
+                let mut inside = false;
+                let mut j = points.len() - 1;
+                for i in 0..points.len() {
+                    let (xi, yi) = (points[i][0], points[i][1]);
+                    let (xj, yj) = (points[j][0], points[j][1]);
+                    let intersect = ((yi > ly) != (yj > ly))
+                        && (lx < (xj - xi) * (ly - yi) / ((yj - yi) + 1e-7) + xi);
+                    if intersect {
+                        inside = !inside;
+                    }
+                    j = i;
+                }
+                inside
+            }
+            Self::Polyline { points, thickness, closed } => {
+                if points.len() < 2 {
+                    return false;
+                }
+                let thresh2 = (thickness * 0.5).max(2.0).powi(2);
+                let lx = x - rect.x;
+                let ly = y - rect.y;
+                for w in points.windows(2) {
+                    if point_segment_dist_sq([lx, ly], w[0], w[1]) <= thresh2 {
+                        return true;
+                    }
+                }
+                if *closed {
+                    let first = points[0];
+                    let last = points[points.len() - 1];
+                    if point_segment_dist_sq([lx, ly], last, first) <= thresh2 {
+                        return true;
+                    }
+                }
+                false
+            }
+            Self::Bezier { p0, p1, p2, p3, thickness } => {
+                let thresh2 = (thickness * 0.5).max(2.0).powi(2);
+                let lx = x - rect.x;
+                let ly = y - rect.y;
+                let mut prev = *p0;
+                const STEPS: usize = 16;
+                for i in 1..=STEPS {
+                    let t = i as f32 / STEPS as f32;
+                    let cur = eval_cubic_bezier(*p0, *p1, *p2, *p3, t);
+                    if point_segment_dist_sq([lx, ly], prev, cur) <= thresh2 {
+                        return true;
+                    }
+                    prev = cur;
+                }
+                false
+            }
+        }
+    }
+}
+
+pub fn eval_cubic_bezier(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], t: f32) -> [f32; 2] {
+    let u = 1.0 - t;
+    let uu = u * u;
+    let tt = t * t;
+    let uuu = uu * u;
+    let ttt = tt * t;
+    [
+        uuu * p0[0] + 3.0 * uu * t * p1[0] + 3.0 * u * tt * p2[0] + ttt * p3[0],
+        uuu * p0[1] + 3.0 * uu * t * p1[1] + 3.0 * u * tt * p2[1] + ttt * p3[1],
+    ]
+}
+
+fn angle_in_arc(deg: f32, start_deg: f32, end_deg: f32) -> bool {
+    let norm = |a: f32| a.rem_euclid(360.0);
+    let a = norm(deg);
+    let s = norm(start_deg);
+    let e = norm(end_deg);
+    if (end_deg - start_deg).abs() >= 360.0 {
+        return true;
+    }
+    if s <= e {
+        a >= s && a <= e
+    } else {
+        a >= s || a <= e
+    }
+}
+
+fn point_segment_dist_sq(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let abx = b[0] - a[0];
+    let aby = b[1] - a[1];
+    let len2 = abx * abx + aby * aby;
+    if len2 <= 1e-6 {
+        let dx = p[0] - a[0];
+        let dy = p[1] - a[1];
+        return dx * dx + dy * dy;
+    }
+    let t = (((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / len2).clamp(0.0, 1.0);
+    let px = a[0] + abx * t;
+    let py = a[1] + aby * t;
+    let dx = p[0] - px;
+    let dy = p[1] - py;
+    dx * dx + dy * dy
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -812,7 +998,7 @@ impl UiTree {
             Widget::new(
                 "QuestObjectiveText",
                 WidgetKind::Text {
-                    content: "Explore Palermo District".into(),
+                    content: "Explore Current Objective".into(),
                     font_size: 13.0,
                     color: UiColor::rgba(0.95, 0.85, 0.45, 1.0),
                 },

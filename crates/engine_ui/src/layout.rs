@@ -230,9 +230,13 @@ pub fn solve_flex_layout(
     out
 }
 
-/// Dirty flags distinguishing layout, style, paint, and data invalidation.
+/// Granular dirty flags distinguishing layout, style, paint, data, text, geometry, transform,
+/// visibility, interaction, and resource invalidation.
+///
+/// Compositing-only changes (`TRANSFORM | PAINT | STYLE | DATA`) bypass layout completely and
+/// patch cached draw commands in `O(dirty_widgets)`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct UiDirtyFlags(u8);
+pub struct UiDirtyFlags(u16);
 
 impl UiDirtyFlags {
     pub const CLEAN: Self = Self(0);
@@ -240,23 +244,42 @@ impl UiDirtyFlags {
     pub const STYLE: Self = Self(1 << 1);
     pub const PAINT: Self = Self(1 << 2);
     pub const DATA: Self = Self(1 << 3);
-    pub const ALL: Self = Self(0x0F);
+    pub const TEXT: Self = Self(1 << 4);
+    pub const GEOMETRY: Self = Self(1 << 5);
+    pub const TRANSFORM: Self = Self(1 << 6);
+    pub const VISIBILITY: Self = Self(1 << 7);
+    pub const INTERACTION: Self = Self(1 << 8);
+    pub const RESOURCE: Self = Self(1 << 9);
+    pub const ALL: Self = Self(0x03FF);
+
+    /// Flags that require re-running the layout pass.
+    pub const LAYOUT_MASK: Self = Self(
+        Self::LAYOUT.0 | Self::GEOMETRY.0 | Self::VISIBILITY.0 | Self::TEXT.0,
+    );
 
     pub const fn is_clean(self) -> bool { self.0 == 0 }
     pub const fn has(self, f: Self) -> bool { (self.0 & f.0) != 0 }
+    pub const fn needs_layout(self) -> bool { (self.0 & Self::LAYOUT_MASK.0) != 0 }
+    pub const fn is_compositing_only(self) -> bool { !self.is_clean() && !self.needs_layout() }
     pub fn mark(&mut self, f: Self) { self.0 |= f.0; }
     pub fn clear(&mut self) { self.0 = 0; }
 }
 
-/// Retained incremental draw-list cache avoiding full tree rebuilds when static UI hasn't changed!
+/// Retained incremental draw-list cache avoiding full tree rebuilds when static UI hasn't changed,
+/// and supporting O(dirty_widgets) partial patching when only data/style/transform/paint changed!
 #[derive(Debug, Default)]
 pub struct UiLayoutCache {
     last_viewport: (u32, u32),
     dirty: UiDirtyFlags,
+    dirty_widgets: HashMap<WidgetId, UiDirtyFlags>,
     cached_commands: Vec<UiDrawCommand>,
+    command_index: HashMap<WidgetId, usize>,
     cached_rects: HashMap<WidgetId, UiRect>,
     pub cache_hits: u64,
     pub cache_misses: u64,
+    pub layout_rebuilds: u64,
+    pub partial_patches: u64,
+    pub last_layout_us: u64,
 }
 
 impl UiLayoutCache {
@@ -264,25 +287,103 @@ impl UiLayoutCache {
         self.dirty.mark(flags);
     }
 
+    /// Marks a single widget dirty with granular flags. If only `DATA`, `STYLE`, `PAINT`,
+    /// `TRANSFORM`, `INTERACTION`, or `RESOURCE` are set, the next frame patches only the
+    /// affected widget(s) in-place without re-running layout!
+    pub fn invalidate_widget(&mut self, id: WidgetId, flags: UiDirtyFlags) {
+        self.dirty.mark(flags);
+        self.dirty_widgets.entry(id).or_default().mark(flags);
+    }
+
+    pub fn dirty_widget_count(&self) -> usize {
+        self.dirty_widgets.len()
+    }
+
     pub fn resolved_rect(&self, id: WidgetId) -> Option<UiRect> {
         self.cached_rects.get(&id).copied()
     }
 
-    /// Returns the cached draw list in O(1) when clean, or rebuilds incrementally when dirty/resized.
+    /// Returns the cached draw list in O(1) when clean, patches dirty widgets in O(k) when
+    /// compositing-only flags are set, or rebuilds layout when structural/layout flags are set.
     pub fn get_or_build(&mut self, tree: &UiTree, viewport_w: f32, viewport_h: f32) -> &[UiDrawCommand] {
         let vp_key = (viewport_w.round() as u32, viewport_h.round() as u32);
-        if !self.dirty.is_clean() || self.last_viewport != vp_key || self.cached_commands.is_empty() {
-            self.cached_commands = tree.build_draw_list(viewport_w, viewport_h);
-            self.cached_rects.clear();
-            for cmd in &self.cached_commands {
-                self.cached_rects.insert(cmd.widget_id, cmd.resolved_rect);
-            }
-            self.last_viewport = vp_key;
-            self.dirty.clear();
-            self.cache_misses += 1;
-        } else {
+        let resized = self.last_viewport != vp_key;
+
+        if self.dirty.is_clean() && !resized && !self.cached_commands.is_empty() {
             self.cache_hits += 1;
+            self.last_layout_us = 0;
+            return &self.cached_commands;
         }
+
+        let t0 = std::time::Instant::now();
+
+        // Fast path: compositing/data/style-only invalidation on specific widgets -> O(dirty_widgets)!
+        if !resized
+            && !self.cached_commands.is_empty()
+            && self.dirty.is_compositing_only()
+            && !self.dirty_widgets.is_empty()
+        {
+            let mut z_changed = false;
+            for (&wid, &_wflags) in &self.dirty_widgets {
+                if let (Some(&idx), Some(w)) = (self.command_index.get(&wid), tree.widgets.get(&wid)) {
+                    let cmd = &mut self.cached_commands[idx];
+                    if cmd.z_index != w.style.z_index {
+                        z_changed = true;
+                    }
+                    cmd.z_index = w.style.z_index;
+                    cmd.opacity = w.style.opacity.clamp(0.0, 1.0);
+                    cmd.style = w.style.clone();
+                    let mut kind = w.kind.clone();
+                    if let Some(key) = &w.binding_key {
+                        match &mut kind {
+                            crate::WidgetKind::ProgressBar { value, .. }
+                            | crate::WidgetKind::RadialGauge { value, .. }
+                            | crate::WidgetKind::Slider { value, .. } => {
+                                if let Some(&v) = tree.data.floats.get(key) {
+                                    *value = v;
+                                }
+                            }
+                            crate::WidgetKind::Text { content, .. } => {
+                                if let Some(txt) = tree.data.texts.get(key) {
+                                    *content = txt.clone();
+                                } else if let Some(&v) = tree.data.floats.get(key) {
+                                    *content = format!("{:.0}", v);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    cmd.kind = kind;
+                }
+            }
+            if z_changed {
+                self.cached_commands.sort_by_key(|c| c.z_index);
+                self.command_index.clear();
+                for (i, c) in self.cached_commands.iter().enumerate() {
+                    self.command_index.insert(c.widget_id, i);
+                }
+            }
+            self.dirty.clear();
+            self.dirty_widgets.clear();
+            self.partial_patches += 1;
+            self.last_layout_us = t0.elapsed().as_micros() as u64;
+            return &self.cached_commands;
+        }
+
+        // Full layout pass (structural change, resize, or first build)
+        self.cached_commands = tree.build_draw_list(viewport_w, viewport_h);
+        self.cached_rects.clear();
+        self.command_index.clear();
+        for (i, cmd) in self.cached_commands.iter().enumerate() {
+            self.cached_rects.insert(cmd.widget_id, cmd.resolved_rect);
+            self.command_index.insert(cmd.widget_id, i);
+        }
+        self.last_viewport = vp_key;
+        self.dirty.clear();
+        self.dirty_widgets.clear();
+        self.cache_misses += 1;
+        self.layout_rebuilds += 1;
+        self.last_layout_us = t0.elapsed().as_micros() as u64;
         &self.cached_commands
     }
 }

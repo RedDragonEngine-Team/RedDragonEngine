@@ -163,8 +163,11 @@ enum Commands {
     Entities,
     /// Run repeatable Release benchmark suite (Sponza DDC, BCn VRAM, 10k scaling, Physics, Streaming).
     Bench,
-    /// Run repeatable Release UI Framework benchmark suite (10k widgets, Layout Cache, 100k Table, 100k Chart, Animations).
-    BenchUi,
+    /// Run repeatable Release UI Framework benchmark suite (100..10k widgets, Layout Cache, Paint Batching, 1M Table, 100k Chart).
+    BenchUi {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run repeatable Release Physics Framework benchmark suite (1k bodies P50/P95/P99, Raycasts, Sweeps, Vehicles, Destruction).
     BenchPhysics,
     /// Run repeatable Release Collision Precision & Scalability benchmark suite (10k colliders, 50km accuracy, .ecol DDC).
@@ -587,8 +590,8 @@ fn main() -> anyhow::Result<()> {
         Commands::Bench => {
             bench::run_all_benchmarks()?;
         }
-        Commands::BenchUi => {
-            bench_ui::run_ui_benchmarks()?;
+        Commands::BenchUi { out } => {
+            bench_ui::run_ui_benchmarks(out.as_deref())?;
         }
         Commands::BenchPhysics => {
             bench_physics::run_physics_benchmarks()?;

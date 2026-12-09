@@ -27,6 +27,8 @@ impl McpServer {
             "ui.validate_layout" => Some(self.tool_ui_validate_layout(agent_id, args)),
             "ui.refactor_widget" => Some(self.tool_ui_refactor_widget(agent_id, args)),
             "ui.control_view" => Some(self.tool_ui_control_view(agent_id, args)),
+            "ui.profile_tree" => Some(self.tool_ui_profile_tree(agent_id, args)),
+            "ui.list_themes" => Some(self.tool_ui_list_themes(agent_id)),
             _ => None,
         }
     }
@@ -182,5 +184,32 @@ impl McpServer {
             "command": command
         }));
         Ok(json!({ "queued": true, "semantic_tag": semantic_tag, "command": command }))
+    }
+
+    fn tool_ui_profile_tree(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let path = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'path' to .ui.json asset"))?;
+        let w = args.get("width").and_then(|v| v.as_f64()).unwrap_or(1920.0) as f32;
+        let h = args.get("height").and_then(|v| v.as_f64()).unwrap_or(1080.0) as f32;
+        let tree = UiTree::load_from_file(Path::new(path))?;
+        let mut cache = engine_ui::layout::UiLayoutCache::default();
+        let mut paint = engine_ui::paint::UiPaintCompiler::new();
+        let draw_list = cache.get_or_build(&tree, w, h).to_vec();
+        let vp = engine_ui::UiRect { x: 0.0, y: 0.0, width: w, height: h };
+        let pstats = paint.compile(&draw_list, vp, 1);
+        let snap = engine_ui::builder::UiDebuggerSnapshot::capture(&tree, &cache, &draw_list, pstats, vp);
+        self.coordinator
+            .record_activity(agent_id, "ui.profile_tree", format!("Profiled UI asset {}", path), &self.ctx);
+        Ok(json!(snap))
+    }
+
+    fn tool_ui_list_themes(&self, agent_id: &str) -> anyhow::Result<Value> {
+        let reg = engine_ui::style::ThemeRegistry::with_builtin_themes();
+        let names: Vec<&String> = reg.themes.keys().collect();
+        self.coordinator
+            .record_activity(agent_id, "ui.list_themes", "Listed built-in UI themes", &self.ctx);
+        Ok(json!({ "active": reg.active_theme, "themes": names }))
     }
 }

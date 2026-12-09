@@ -125,6 +125,32 @@ impl VirtualTable {
         self.index_dirty = true;
     }
 
+    pub fn resize_column(&mut self, col_idx: usize, new_width: f32) -> bool {
+        if let Some(col) = self.columns.get_mut(col_idx) {
+            if col.resizable {
+                col.width = ColumnWidth::Fixed(new_width.clamp(col.min_width, col.max_width));
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn reorder_column(&mut self, from_idx: usize, to_idx: usize) -> bool {
+        if from_idx >= self.columns.len() || to_idx >= self.columns.len() || from_idx == to_idx {
+            return false;
+        }
+        let col = self.columns.remove(from_idx);
+        self.columns.insert(to_idx, col);
+        for row in &mut self.rows {
+            if from_idx < row.cells.len() && to_idx < row.cells.len() {
+                let cell = row.cells.remove(from_idx);
+                row.cells.insert(to_idx, cell);
+            }
+        }
+        self.index_dirty = true;
+        true
+    }
+
     pub fn rebuild_view_index_if_dirty(&mut self) {
         if !self.index_dirty {
             return;
@@ -197,6 +223,9 @@ pub enum ChartKind {
     Donut,
     Sparkline,
     ProfilerTimeline,
+    Gauge,
+    Radar,
+    Heatmap,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
