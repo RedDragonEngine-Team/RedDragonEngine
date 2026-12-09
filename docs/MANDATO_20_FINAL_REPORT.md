@@ -77,7 +77,19 @@ L’inventario contiene 192 VFX, 30 skill con 46 fasi, 40 materiali e 24 moduli.
 
 Lo Showcase riproduce tutte le fasi delle skill nell’ordine dichiarato, usa il colore del materiale di layer dove presente e separa le sagome di fendente orizzontale, verticale, diagonale, incrociato e multiplo. Anelli, cilindri, spline e nubi hanno distribuzioni di particelle dedicate. L’anteprima del materiale mostra il campione sulla sfera senza aggiungere una nuvola generica.
 
-Restano somiglianze visibili tra alcuni effetti con lo stesso profilo primario, fra cui le scie `Ice Trail` e `Wind Trail`, e fra `Teleport In` e `Teleport Out`. Un fermo immagine per fase verifica la disponibilità e la silhouette iniziale. La fedeltà richiede ancora la riproduzione dei layer secondari, dei moduli e delle curve temporali, oltre a una verifica in movimento per ogni effetto. Le catture sono riproducibili con `target/release/dragonfx-demo.exe --capture-catalog target/mandato20-catalog-final`.
+La prima verifica evidenziava scie e teletrasporti simili. Le dieci tavole precedenti documentano quello stato iniziale.
+
+### Direzione, spire e movimento
+
+Il vertex shader normalizzava anche i dati delle particelle, alterando il numero che seleziona il trattamento di fuoco, nastri, fasci e scintille. Il pass Vulkan delle particelle conserva ora modalità, variante e fase e usa un identificatore distinto dal materiale ClearCoat. Lo Showcase disegna il fendente lungo un arco con una testa luminosa e una coda che si assottiglia. Le scintille seguono la stessa trasformazione. I colpi incrociati e multipli partono a intervalli distinti. I due asset Multi-Slash dichiarano la forma Arc anche nei rispettivi file DragonVault.
+
+Tornado di fuoco e vento differiscono per sezione, numero di spire e particelle secondarie. Il vortice d'acqua usa nastri continui che si stringono verso l'alto. Otto scie usano traiettorie distinte. I teletrasporti in ingresso e in uscita hanno flussi opposti. Lo Showcase carica i layer con i rispettivi materiali e budget, applica i profili di qualità e libera le risorse quando termina una fase. Due skill sovrapposte possono avanzare e terminare in modo indipendente. Il manifest include 227 riferimenti a moduli richiesti da layer secondari, prima assenti dalle dipendenze di 178 VFX.
+
+Il pannello Niagara dell'editor usa un simulatore isolato con l'asset attivo, proietta i triangoli dei batch alpha e additivi e permette di ruotare la vista. Playback, avanzamento di un frame e scrubbing usano la durata del sistema. Il test di regressione confronta i vertici prima e dopo un riavvolgimento e verifica l'aggiornamento dopo la disattivazione degli emettitori. Le maschere del riquadro egui approssimano l'aspetto dei frammenti. La scena Vulkan applica gli shader runtime.
+
+Per riprodurre le sequenze, eseguire `target/release/dragonfx-demo.exe --capture-temporal target/dragonfx-temporale` con una directory di destinazione vuota. Si possono aggiungere uno o più ID del catalogo per limitare la cattura. L'indice JSON registra il tempo di ogni campione. Quattro campioni per fase permettono di confrontare direzione e dissolvenza. Rimangono da verificare la fedeltà dei moduli e delle curve di ogni asset, la rifrazione dei materiali e la parità visiva con un progetto esportato.
+
+La verifica temporale comprende 1.112 fotogrammi di 192 VFX, 46 fasi di skill e 40 materiali. [Fendenti](screenshots/mandato20-dragonfx-fendenti.jpg) e [spirali](screenshots/mandato20-dragonfx-spirali.jpg).
 
 ## Evidenze ancora richieste
 

@@ -158,6 +158,8 @@ var<storage, read> gpu_objects: array<GpuObjectData>;
 @group(1) @binding(1)
 var<storage, read> visible_indices: array<u32>;
 
+const VFX_SHADING_MODEL: u32 = 6u;
+
 struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) normal: vec3<f32>,
@@ -198,7 +200,13 @@ fn vs_main(in: VsIn, @builtin(instance_index) instance_index: u32) -> VsOut {
     out.clip_pos = clip;
     out.world_pos = wp.xyz;
     let n3 = (model_mat * vec4<f32>(in.normal, 0.0)).xyz;
-    out.world_normal = normalize(n3 + vec3<f32>(0.0, 0.0001, 0.0));
+    // The Niagara draw stores mode, variant, and phase in the normal attribute.
+    // Preserve those attributes verbatim for particles and transform actual mesh normals.
+    if (obj.emissive_flags.w == f32(VFX_SHADING_MODEL)) {
+        out.world_normal = in.normal;
+    } else {
+        out.world_normal = normalize(n3 + vec3<f32>(0.0, 0.0001, 0.0));
+    }
     out.uv = in.uv;
     out.color = in.color;
     out.inst_id = resolved_id;
@@ -536,7 +544,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // 1 = Unlit viewport mode OR Material Unlit shading model
     let shading_model = u32(obj_emissive_flags.w + 0.5);
-    if (shading_model == 2u) {
+    if (shading_model == VFX_SHADING_MODEL) {
         // Advanced Multi-Mode Procedural VFX Shader (§7 Fire, §8 Anime/SDF/Ribbons/Beams, §15 Soft Fade & Decals)
         // `in.world_normal.x` = vfx_mode (0..7), `in.world_normal.y` = variant/temp, `in.world_normal.z` = phase/rot
         let vfx_mode = u32(clamp(in.world_normal.x, 0.0, 7.0) + 0.5);

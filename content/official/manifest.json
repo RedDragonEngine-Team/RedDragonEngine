@@ -3208,6 +3208,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -3275,6 +3280,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -3346,6 +3356,11 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -3413,6 +3428,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -3558,6 +3578,11 @@
           "asset_id": "rde.official.vfx.eclipse_crescent",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": "rde.official.vfx.eclipse_crescent",
@@ -3625,6 +3650,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -3696,6 +3726,11 @@
           "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -3765,6 +3800,11 @@
           "asset_id": "rde.official.vfx_module.filament",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -3827,6 +3867,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -3967,6 +4012,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4105,6 +4155,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4167,6 +4222,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4236,6 +4296,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4371,6 +4436,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4440,6 +4510,11 @@
           "asset_id": "rde.official.vfx_module.filament",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4502,6 +4577,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.surface_emission",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4573,6 +4653,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4635,6 +4720,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4701,6 +4791,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4763,6 +4858,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4829,6 +4929,11 @@
           "asset_id": "rde.official.vfx_module.stretch",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -4891,6 +4996,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -4957,6 +5067,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5019,6 +5134,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.taper",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -5085,6 +5205,11 @@
           "asset_id": "rde.official.vfx_module.twist",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5147,6 +5272,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -5213,6 +5343,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5247,8 +5382,8 @@
       "id": "rde.official.vfx.multi_slash",
       "content_type": "vfx",
       "title": "Multi-Slash",
-      "short_description": "Combat & Weapon VFX (ProceduralSurface / Sphere, GpuSimulated, 1400 particles)",
-      "description": "Multi-layer declarative Combat & Weapon visual effect using ProceduralSurface on Sphere with Low/Medium/High/Ultra quality profiles.",
+      "short_description": "Combat & Weapon VFX (ProceduralSurface / Arc, GpuSimulated, 1400 particles)",
+      "description": "Multi-layer declarative Combat & Weapon visual effect using ProceduralSurface on Arc with Low/Medium/High/Ultra quality profiles.",
       "category": "VFX",
       "subcategory": "Combat & Weapon",
       "tags": [
@@ -5282,19 +5417,24 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
-      "content_hash": "da19a327f72ae6ad79d2d6ab510ec5ff609bed93b29802d911f0eda351fe2376",
-      "size_bytes": 2051,
+      "content_hash": "f5d7896fd3976f20457e4f0787857f8ff6580225d500a0b5d17ac270dbce27e1",
+      "size_bytes": 2045,
       "payload_path": "vfx/multi_slash.vfx.json",
       "schema_version": 1,
       "version": {
         "major": 2,
         "minor": 0,
-        "patch": 0
+        "patch": 1
       },
-      "revision": 2,
+      "revision": 3,
       "cooked_format_version": 1,
       "author": "RedDragon Official",
       "publisher": "RedDragonEngine",
@@ -5349,6 +5489,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -5420,6 +5565,11 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5489,6 +5639,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5551,6 +5706,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -5617,6 +5777,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5679,6 +5844,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -5750,6 +5920,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5814,6 +5989,11 @@
           "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -5876,6 +6056,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6009,6 +6194,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.taper",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6282,6 +6472,11 @@
           "asset_id": "rde.official.vfx_module.growth",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -6351,6 +6546,11 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -6413,6 +6613,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6479,6 +6684,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -6541,6 +6751,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6607,6 +6822,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -6669,6 +6889,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6738,6 +6963,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.impact_event",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -6873,6 +7103,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -6935,6 +7170,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dissolve",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7001,6 +7241,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7063,6 +7308,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dissolve",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7129,6 +7379,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7191,6 +7446,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7257,6 +7517,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7319,6 +7584,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dissolve",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7385,6 +7655,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7447,6 +7722,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7513,6 +7793,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7577,6 +7862,11 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7634,6 +7924,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7700,6 +7995,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7762,6 +8062,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7828,6 +8133,11 @@
           "asset_id": "rde.official.vfx_module.spline_motion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -7890,6 +8200,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.surface_emission",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -7956,6 +8271,11 @@
           "asset_id": "rde.official.vfx_module.orbit",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8018,6 +8338,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8084,6 +8409,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8148,6 +8478,11 @@
           "asset_id": "rde.official.vfx_module.stretch",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8210,6 +8545,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8281,6 +8621,11 @@
           "asset_id": "rde.official.vfx_module.taper",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8345,6 +8690,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8407,6 +8757,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8478,6 +8833,11 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8540,6 +8900,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8611,6 +8976,11 @@
           "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8680,6 +9050,11 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8742,6 +9117,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8808,6 +9188,11 @@
           "asset_id": "rde.official.vfx_module.surface_emission",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8870,6 +9255,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -8936,6 +9326,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -8998,6 +9393,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.twist",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9064,6 +9464,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9126,6 +9531,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9192,6 +9602,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9254,6 +9669,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9325,6 +9745,11 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9387,6 +9812,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9453,6 +9883,11 @@
           "asset_id": "rde.official.vfx_module.twist",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9515,6 +9950,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9581,6 +10021,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9643,6 +10088,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dissolve",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9709,6 +10159,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9771,6 +10226,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9837,6 +10297,11 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -9899,6 +10364,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -9970,6 +10440,11 @@
           "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10034,6 +10509,11 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10096,6 +10576,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.growth",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10167,6 +10652,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10229,6 +10719,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.taper",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10295,6 +10790,11 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10357,6 +10857,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10423,6 +10928,11 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10485,6 +10995,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10556,6 +11071,11 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10625,6 +11145,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10687,6 +11212,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10758,6 +11288,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10827,6 +11362,11 @@
           "asset_id": "rde.official.vfx_module.lightning",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -10889,6 +11429,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -10955,6 +11500,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11017,6 +11567,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11083,6 +11638,11 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11140,6 +11700,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11206,6 +11771,11 @@
           "asset_id": "rde.official.vfx_module.stretch",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11268,6 +11838,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11344,6 +11919,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11406,6 +11986,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11541,6 +12126,11 @@
           "asset_id": "rde.official.vfx_module.surface_emission",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11603,6 +12193,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.surface_emission",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11674,6 +12269,11 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11741,6 +12341,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11812,6 +12417,11 @@
           "asset_id": "rde.official.vfx_module.orbit",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -11874,6 +12484,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -11945,6 +12560,11 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12014,6 +12634,11 @@
           "asset_id": "rde.official.vfx_module.filament",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12078,6 +12703,11 @@
           "asset_id": "rde.official.vfx_module.reassembly",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12140,6 +12770,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12211,6 +12846,11 @@
           "asset_id": "rde.official.vfx_module.impact_event",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12273,6 +12913,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shape_morph",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12403,6 +13048,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12465,6 +13115,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12531,6 +13186,11 @@
           "asset_id": "rde.official.vfx_module.expansion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12593,6 +13253,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.taper",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12659,6 +13324,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12721,6 +13391,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12787,6 +13462,11 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12849,6 +13529,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -12915,6 +13600,11 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -12972,6 +13662,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -13038,6 +13733,11 @@
           "asset_id": "rde.official.vfx_module.turbulence",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -13095,6 +13795,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -13161,6 +13866,11 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -13218,6 +13928,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -13284,6 +13999,11 @@
           "asset_id": "rde.official.vfx_module.orbit",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
         }
       ],
       "base_asset_id": null,
@@ -13341,6 +14061,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -13405,6 +14130,11 @@
         },
         {
           "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -15107,6 +15837,21 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "7f237a968aa13dcc1c70ea42092ae3110a1b00225da0a65d78920e20fd34429c",
@@ -15173,6 +15918,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -15243,6 +15998,21 @@
           "asset_id": "rde.official.vfx_module.erosion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "27ee8dac5c7884db513dc4f6451ad36e3fbf0cf214aec08f8b79785aea20295a",
@@ -15309,6 +16079,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -15379,6 +16164,21 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "db366e9b1642198242931bc25f077b2272117bca8097ff9ad2c737a4fa1cb49e",
@@ -15445,6 +16245,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.filament",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -15515,6 +16330,16 @@
           "asset_id": "rde.official.vfx_module.lightning",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "478db53922661fd27c2c0790a1432acf401629577e7246849852027700a09223",
@@ -15581,6 +16406,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -15651,6 +16486,21 @@
           "asset_id": "rde.official.vfx_module.dissolve",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "3dfc2233f32d377a1eb56fca82de7aa2ba54cb40b165983b565076b651235529",
@@ -15717,6 +16567,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -15787,6 +16647,21 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "93c17be40f128c966ac37f3063e7a611f4c1950e24a0e997f0c2379fde43c350",
@@ -15853,6 +16728,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.impact_event",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -15923,6 +16808,16 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "ba43eaf6e4274ff0b28e8d9ceda2c048ef09e0f94d5ad1c7a86127b71d39612e",
@@ -15938,12 +16833,12 @@
       "version": {
         "major": 3,
         "minor": 0,
-        "patch": 0
+        "patch": 1
       },
-      "revision": 3,
+      "revision": 4,
       "cooked_format_version": 1,
       "title": "[HERO] Spectral Multi-Slash",
-      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 3000 particles)",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Arc \u00b7 3000 particles)",
       "description": "Flagship multi-layer Hero VFX 'Spectral Multi-Slash' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
       "category": "VFX",
       "subcategory": "Hero/Combat",
@@ -15991,10 +16886,25 @@
           "asset_id": "rde.official.vfx_module.color_pulse",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
-      "content_hash": "2f2eb331a5bf3fffc6a3b56954adf1c99daf410ad23287a4f2cdae01a3a78252",
-      "size_bytes": 3372,
+      "content_hash": "7b923606247c428c6eca81831da7e9604ba5d7208b968a3e9b965a0276afb718",
+      "size_bytes": 3363,
       "source_provider": "official",
       "payload_path": "hero_vfx/spectral_multi_slash.vfx.json",
       "external_refs": []
@@ -16057,6 +16967,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -16127,6 +17047,16 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "711fb5087aa92355d24f0adb70da688bf9a71c8fb6f3af5600bef366a9b66199",
@@ -16193,6 +17123,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16263,6 +17208,16 @@
           "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "baa8b57b86023a98d9b68c291e12d7c93ba1f794a97e6ade19415314319fc19c",
@@ -16329,6 +17284,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16399,6 +17369,21 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "7f3a0b7713c2bbf8f30f765ab6760b98ee6c1f6fbea43749c6e8040af1791102",
@@ -16465,6 +17450,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16535,6 +17530,21 @@
           "asset_id": "rde.official.vfx_module.curl_noise",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "56002ede2067354861d79419206bf997b87f103cd98fd94b2d0d2591ebb85e92",
@@ -16601,6 +17611,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16671,6 +17696,16 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "695fbc7b58a9b4882299002c12dd61687e0ee4f2943868e2434b2d998b18c900",
@@ -16737,6 +17772,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16807,6 +17857,21 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "26e86fd2259d6aaee7945b9f0d1c86ab879808201854b022b32a644a77c4c91b",
@@ -16873,6 +17938,21 @@
         },
         {
           "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }
@@ -16943,6 +18023,21 @@
           "asset_id": "rde.official.vfx_module.shockwave",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "93512700916207464e63a2f98f56024894fe872bd8aec4f773ec3fa8675b937d",
@@ -17009,6 +18104,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.impact_event",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
         }
@@ -17079,6 +18184,16 @@
           "asset_id": "rde.official.vfx_module.dispersion",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "bbe21c9e06f12bfbb4cd2bbb4732843cd2c424bccf3e195632c6d69e24fb20b3",
@@ -17147,6 +18262,16 @@
           "asset_id": "rde.official.vfx_module.hdr_gradient",
           "min_version": null,
           "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
         }
       ],
       "content_hash": "b69265e2a3824ee23e02593f717c2aaeaff47420962b8e36f67e21af38645c54",
@@ -17213,6 +18338,16 @@
         },
         {
           "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
           "min_version": null,
           "optional": false
         }

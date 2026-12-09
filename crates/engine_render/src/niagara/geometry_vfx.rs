@@ -7,7 +7,7 @@ use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-/// GPU VFX procedural shader modes encoded in `Vertex::normal[0]` when `shading_model == 2u`:
+/// GPU VFX procedural shader modes encoded in `Vertex::normal[0]` for Niagara draw batches:
 /// - `0.0`: Soft Volumetric Glow / Smoke / Fog Wisp
 /// - `1.0`: Realistic Curl-Turbulent Blackbody Fire Tongue (§7)
 /// - `2.0`: Anime Cel/Fresnel Slash & Ribbon Trail (§8)

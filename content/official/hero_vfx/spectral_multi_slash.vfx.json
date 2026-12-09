@@ -51,7 +51,7 @@
     {
       "name": "Spectral Multi-Slash Core Geometry",
       "renderer": "ProceduralSurface",
-      "shape": "Sphere",
+      "shape": "Arc",
       "particle_budget": 3000,
       "material_ref": "rde.official.vfx_material.energy_filament",
       "modules": [
@@ -63,7 +63,7 @@
     {
       "name": "Spectral Multi-Slash Energy Ribbons",
       "renderer": "Ribbon",
-      "shape": "Sphere",
+      "shape": "Arc",
       "particle_budget": 600,
       "material_ref": "rde.official.vfx_material.energy_filament",
       "modules": [
@@ -74,7 +74,7 @@
     {
       "name": "Spectral Multi-Slash Secondary Debris & Sparks",
       "renderer": "Billboard",
-      "shape": "Sphere",
+      "shape": "Arc",
       "particle_budget": 1000,
       "material_ref": "rde.official.vfx_material.energy_filament",
       "modules": [

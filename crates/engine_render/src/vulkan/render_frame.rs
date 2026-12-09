@@ -1389,7 +1389,7 @@ impl VulkanRenderer {
                 model: Mat4::IDENTITY.to_cols_array_2d(),
                 base_color: [1.0, 1.0, 1.0, 1.0],
                 pbr_params: [0.0, 1.0, 1.0, 1.0],
-                emissive_flags: [0.0, 0.0, 0.0, 2.0],
+                emissive_flags: [0.0, 0.0, 0.0, 6.0], // VFX_SHADING_MODEL in SCENE_WGSL
             };
             if let (Some(pvb), Some(pib)) = (self.frames[slot].particle_vb.raw(), self.frames[slot].particle_ib.raw()) {
                 if particle_index_count > 0 {

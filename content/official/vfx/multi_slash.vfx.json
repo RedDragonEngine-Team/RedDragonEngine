@@ -11,7 +11,7 @@
     {
       "name": "Multi-Slash Primary",
       "renderer": "ProceduralSurface",
-      "shape": "Sphere",
+      "shape": "Arc",
       "particle_budget": 1400,
       "material_ref": "rde.official.vfx_material.slash_trail",
       "modules": [
@@ -23,7 +23,7 @@
     {
       "name": "Multi-Slash Secondary Sparks",
       "renderer": "Billboard",
-      "shape": "Sphere",
+      "shape": "Arc",
       "particle_budget": 350,
       "material_ref": "rde.official.vfx_material.slash_trail",
       "modules": [
