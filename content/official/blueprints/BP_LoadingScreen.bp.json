@@ -3,8 +3,8 @@
   "parent_class": "UserWidget",
   "implemented_interfaces": [],
   "nodes": {
-    "8533cdb1-a197-4c40-93f1-c2d000394b22": {
-      "id": "8533cdb1-a197-4c40-93f1-c2d000394b22",
+    "d0a613ff-0091-4c47-8e90-14bb013ba7fc": {
+      "id": "d0a613ff-0091-4c47-8e90-14bb013ba7fc",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,45 +12,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "c8f0799d-e137-45ba-bf97-0e0798f9a9a6": {
-      "id": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55": {
-      "id": "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "3eafa5e6-50f7-4181-a41b-e28d2c6566a6": {
-      "id": "3eafa5e6-50f7-4181-a41b-e28d2c6566a6",
-      "title": "Event RefreshHUD",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "RefreshHUD"
-        }
-      }
-    },
-    "6f88efb1-6e44-42cf-b226-4806ff5a99df": {
-      "id": "6f88efb1-6e44-42cf-b226-4806ff5a99df",
+    "4ce588fb-dda1-42ca-a9b5-7f0f47121bb0": {
+      "id": "4ce588fb-dda1-42ca-a9b5-7f0f47121bb0",
       "title": "Update HUD Text",
       "position": [
         260.0,
@@ -62,25 +25,62 @@
           "text": "BP_LoadingScreen Ready"
         }
       }
+    },
+    "6ffe7741-2e39-4402-84bf-788df7267f13": {
+      "id": "6ffe7741-2e39-4402-84bf-788df7267f13",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b9a4317d-62a7-43d2-8d96-423739de013d": {
+      "id": "b9a4317d-62a7-43d2-8d96-423739de013d",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "8566c9ad-bd24-4f90-9844-e900f7ba5020": {
+      "id": "8566c9ad-bd24-4f90-9844-e900f7ba5020",
+      "title": "Event RefreshHUD",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "RefreshHUD"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "3eafa5e6-50f7-4181-a41b-e28d2c6566a6",
+      "from_node": "8566c9ad-bd24-4f90-9844-e900f7ba5020",
       "from_pin": "exec_out",
-      "to_node": "6f88efb1-6e44-42cf-b226-4806ff5a99df",
+      "to_node": "4ce588fb-dda1-42ca-a9b5-7f0f47121bb0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8533cdb1-a197-4c40-93f1-c2d000394b22",
+      "from_node": "d0a613ff-0091-4c47-8e90-14bb013ba7fc",
       "from_pin": "exec_out",
-      "to_node": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
+      "to_node": "b9a4317d-62a7-43d2-8d96-423739de013d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55",
+      "from_node": "6ffe7741-2e39-4402-84bf-788df7267f13",
       "from_pin": "value",
-      "to_node": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
+      "to_node": "b9a4317d-62a7-43d2-8d96-423739de013d",
       "to_pin": "value"
     }
   ],
@@ -106,8 +106,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "UI",
+      "tooltip": "Emesso quando BP_LoadingScreen cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8327c168-0c91-4f33-a909-ffda2a9731f7",
+      "title": "1. BP_LoadingScreen — Schermata di caricamento con barra progresso",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "c0023387-3a31-488c-89e6-25d7379ffa5e",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,8 +3,41 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "605f70f5-9a28-465c-b157-08a9f592fed3": {
-      "id": "605f70f5-9a28-465c-b157-08a9f592fed3",
+    "8a85b7f5-fa0c-48ee-a62c-234a8bb94ef7": {
+      "id": "8a85b7f5-fa0c-48ee-a62c-234a8bb94ef7",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "909867cb-6cb7-4082-adb1-0148690c0ea7": {
+      "id": "909867cb-6cb7-4082-adb1-0148690c0ea7",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    },
+    "cac157a4-14f0-4026-8b99-e974aa3bb4c7": {
+      "id": "cac157a4-14f0-4026-8b99-e974aa3bb4c7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "12bbed2f-fbe9-4cae-8573-726768391823": {
+      "id": "12bbed2f-fbe9-4cae-8573-726768391823",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -16,8 +49,8 @@
         }
       }
     },
-    "b42396e8-7d11-4950-a948-485eec5a74a0": {
-      "id": "b42396e8-7d11-4950-a948-485eec5a74a0",
+    "694c67f8-6db7-4139-8784-132d1f548bef": {
+      "id": "694c67f8-6db7-4139-8784-132d1f548bef",
       "title": "Get HasKey",
       "position": [
         40.0,
@@ -29,30 +62,8 @@
         }
       }
     },
-    "3e550809-7ab5-4909-8e7c-93178ce55426": {
-      "id": "3e550809-7ab5-4909-8e7c-93178ce55426",
-      "title": "Branch HasKey?",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": "Branch"
-    },
-    "b0f89abc-b24d-48fc-a254-72a5ce045c09": {
-      "id": "b0f89abc-b24d-48fc-a254-72a5ce045c09",
-      "title": "Locked Log",
-      "position": [
-        500.0,
-        140.0
-      ],
-      "kind": {
-        "PrintLog": {
-          "message": "BP_MiniGame_Puzzle_GateValidator: Locked"
-        }
-      }
-    },
-    "72dc5792-54fd-4cae-a519-cf35894ecddb": {
-      "id": "72dc5792-54fd-4cae-a519-cf35894ecddb",
+    "7f192908-327c-48d3-8979-af4f467dd993": {
+      "id": "7f192908-327c-48d3-8979-af4f467dd993",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -62,28 +73,8 @@
         "ConstBool": true
       }
     },
-    "7f543372-a79f-45d4-ab13-19007f4453bd": {
-      "id": "7f543372-a79f-45d4-ab13-19007f4453bd",
-      "title": "True",
-      "position": [
-        320.0,
-        160.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "de12b1e7-55e9-4c2d-8294-38e2c3c1ffb3": {
-      "id": "de12b1e7-55e9-4c2d-8294-38e2c3c1ffb3",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "e2d7abe8-37c0-431d-895b-59d569a7756b": {
-      "id": "e2d7abe8-37c0-431d-895b-59d569a7756b",
+    "b694f05e-ccf4-4370-ad53-84984dcfc2c5": {
+      "id": "b694f05e-ccf4-4370-ad53-84984dcfc2c5",
       "title": "Set Unlocked",
       "position": [
         500.0,
@@ -95,61 +86,70 @@
         }
       }
     },
-    "6e46cf82-207d-42ac-8321-e65f294bcaa7": {
-      "id": "6e46cf82-207d-42ac-8321-e65f294bcaa7",
-      "title": "Event TryUnlock",
+    "07432dc9-1d8b-4d3b-83bb-c8c204ee314a": {
+      "id": "07432dc9-1d8b-4d3b-83bb-c8c204ee314a",
+      "title": "Branch HasKey?",
       "position": [
-        40.0,
+        260.0,
         60.0
       ],
+      "kind": "Branch"
+    },
+    "299863bb-70d2-434e-a473-64970084baff": {
+      "id": "299863bb-70d2-434e-a473-64970084baff",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
       "kind": {
-        "EventCustom": {
-          "event_name": "TryUnlock"
+        "PrintLog": {
+          "message": "BP_MiniGame_Puzzle_GateValidator: Locked"
         }
       }
     }
   },
   "links": [
     {
-      "from_node": "6e46cf82-207d-42ac-8321-e65f294bcaa7",
+      "from_node": "909867cb-6cb7-4082-adb1-0148690c0ea7",
       "from_pin": "exec_out",
-      "to_node": "3e550809-7ab5-4909-8e7c-93178ce55426",
+      "to_node": "07432dc9-1d8b-4d3b-83bb-c8c204ee314a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b42396e8-7d11-4950-a948-485eec5a74a0",
+      "from_node": "694c67f8-6db7-4139-8784-132d1f548bef",
       "from_pin": "value",
-      "to_node": "3e550809-7ab5-4909-8e7c-93178ce55426",
+      "to_node": "07432dc9-1d8b-4d3b-83bb-c8c204ee314a",
       "to_pin": "condition"
     },
     {
-      "from_node": "3e550809-7ab5-4909-8e7c-93178ce55426",
+      "from_node": "07432dc9-1d8b-4d3b-83bb-c8c204ee314a",
       "from_pin": "true",
-      "to_node": "e2d7abe8-37c0-431d-895b-59d569a7756b",
+      "to_node": "b694f05e-ccf4-4370-ad53-84984dcfc2c5",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7f543372-a79f-45d4-ab13-19007f4453bd",
+      "from_node": "8a85b7f5-fa0c-48ee-a62c-234a8bb94ef7",
       "from_pin": "value",
-      "to_node": "e2d7abe8-37c0-431d-895b-59d569a7756b",
+      "to_node": "b694f05e-ccf4-4370-ad53-84984dcfc2c5",
       "to_pin": "value"
     },
     {
-      "from_node": "3e550809-7ab5-4909-8e7c-93178ce55426",
+      "from_node": "07432dc9-1d8b-4d3b-83bb-c8c204ee314a",
       "from_pin": "false",
-      "to_node": "b0f89abc-b24d-48fc-a254-72a5ce045c09",
+      "to_node": "299863bb-70d2-434e-a473-64970084baff",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "de12b1e7-55e9-4c2d-8294-38e2c3c1ffb3",
+      "from_node": "cac157a4-14f0-4026-8b99-e974aa3bb4c7",
       "from_pin": "exec_out",
-      "to_node": "605f70f5-9a28-465c-b157-08a9f592fed3",
+      "to_node": "12bbed2f-fbe9-4cae-8573-726768391823",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "72dc5792-54fd-4cae-a519-cf35894ecddb",
+      "from_node": "7f192908-327c-48d3-8979-af4f467dd993",
       "from_pin": "value",
-      "to_node": "605f70f5-9a28-465c-b157-08a9f592fed3",
+      "to_node": "12bbed2f-fbe9-4cae-8573-726768391823",
       "to_pin": "value"
     }
   ],
@@ -190,8 +190,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Puzzle",
+      "tooltip": "Emesso quando BP_MiniGame_Puzzle_GateValidator cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "be79e5fb-f765-4a19-aa00-5ef2364cefd5",
+      "title": "1. BP_MiniGame_Puzzle_GateValidator — Validatore soluzione puzzle che apre il varco",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "4f837d30-01ca-47bb-be5a-81d1e6a26eaf",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

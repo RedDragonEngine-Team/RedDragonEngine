@@ -3,19 +3,21 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "c75bcecb-27dc-4b72-a42f-7dc486656531": {
-      "id": "c75bcecb-27dc-4b72-a42f-7dc486656531",
-      "title": "ReadyTrue",
+    "ffa11376-d445-41a0-9f13-36aa40fe357d": {
+      "id": "ffa11376-d445-41a0-9f13-36aa40fe357d",
+      "title": "Event Interact",
       "position": [
-        120.0,
-        380.0
+        40.0,
+        60.0
       ],
       "kind": {
-        "ConstBool": true
+        "EventCustom": {
+          "event_name": "Interact"
+        }
       }
     },
-    "b60c351a-e975-49d2-a37b-6c058838a620": {
-      "id": "b60c351a-e975-49d2-a37b-6c058838a620",
+    "ca0a0070-d5fa-4398-9623-c803089ee125": {
+      "id": "ca0a0070-d5fa-4398-9623-c803089ee125",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -30,21 +32,41 @@
         }
       }
     },
-    "925ba54f-a318-42dd-9e86-3acf026b5d71": {
-      "id": "925ba54f-a318-42dd-9e86-3acf026b5d71",
-      "title": "Event Interact",
+    "3bd41a1b-4739-4787-b0a4-348ee1329d9e": {
+      "id": "3bd41a1b-4739-4787-b0a4-348ee1329d9e",
+      "title": "Event BeginPlay",
       "position": [
         40.0,
-        60.0
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "727a5aa5-3aec-43b3-985e-d9ff9daf1082": {
+      "id": "727a5aa5-3aec-43b3-985e-d9ff9daf1082",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
       ],
       "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "f7ca0812-f4b8-4890-b04b-e25433916612": {
-      "id": "f7ca0812-f4b8-4890-b04b-e25433916612",
+    "c08e52ce-3019-464c-b9e5-b9f346ddf59d": {
+      "id": "c08e52ce-3019-464c-b9e5-b9f346ddf59d",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "93f24703-0d9a-4bb0-a997-5b799cf8f400": {
+      "id": "93f24703-0d9a-4bb0-a997-5b799cf8f400",
       "title": "Count Interaction",
       "position": [
         260.0,
@@ -56,53 +78,31 @@
           "delta": 1.0
         }
       }
-    },
-    "b7a7c183-2006-4bb9-b02f-51f671bfa95c": {
-      "id": "b7a7c183-2006-4bb9-b02f-51f671bfa95c",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "55dbb62c-a4b0-4b29-8d30-22d00fa11ecc": {
-      "id": "55dbb62c-a4b0-4b29-8d30-22d00fa11ecc",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "925ba54f-a318-42dd-9e86-3acf026b5d71",
+      "from_node": "ffa11376-d445-41a0-9f13-36aa40fe357d",
       "from_pin": "exec_out",
-      "to_node": "f7ca0812-f4b8-4890-b04b-e25433916612",
+      "to_node": "93f24703-0d9a-4bb0-a997-5b799cf8f400",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f7ca0812-f4b8-4890-b04b-e25433916612",
+      "from_node": "93f24703-0d9a-4bb0-a997-5b799cf8f400",
       "from_pin": "exec_out",
-      "to_node": "b60c351a-e975-49d2-a37b-6c058838a620",
+      "to_node": "ca0a0070-d5fa-4398-9623-c803089ee125",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b7a7c183-2006-4bb9-b02f-51f671bfa95c",
+      "from_node": "3bd41a1b-4739-4787-b0a4-348ee1329d9e",
       "from_pin": "exec_out",
-      "to_node": "55dbb62c-a4b0-4b29-8d30-22d00fa11ecc",
+      "to_node": "727a5aa5-3aec-43b3-985e-d9ff9daf1082",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c75bcecb-27dc-4b72-a42f-7dc486656531",
+      "from_node": "c08e52ce-3019-464c-b9e5-b9f346ddf59d",
       "from_pin": "value",
-      "to_node": "55dbb62c-a4b0-4b29-8d30-22d00fa11ecc",
+      "to_node": "727a5aa5-3aec-43b3-985e-d9ff9daf1082",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Inventory",
+      "tooltip": "Emesso quando BP_EquipmentController cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "bf37f0b0-a5ba-41fe-a9a2-d6ddc49d31fc",
+      "title": "1. BP_EquipmentController — Gestore slot equipaggiamento arma/armatura",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "885f5748-416f-46f4-b5b1-936dfa22716b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

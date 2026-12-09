@@ -3,30 +3,8 @@
   "parent_class": "GameModeBase",
   "implemented_interfaces": [],
   "nodes": {
-    "f1a0b7c3-8d81-477c-af9d-553e3b3797b4": {
-      "id": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
-      "title": "Mark Activated",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Activated"
-        }
-      }
-    },
-    "70b55603-dc2e-4ecb-a443-fed8ad988798": {
-      "id": "70b55603-dc2e-4ecb-a443-fed8ad988798",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "3c4bf001-e587-40e3-8099-a2bcd4efc240": {
-      "id": "3c4bf001-e587-40e3-8099-a2bcd4efc240",
+    "e344d580-9a10-4b14-be22-e3e5b819058c": {
+      "id": "e344d580-9a10-4b14-be22-e3e5b819058c",
       "title": "True",
       "position": [
         120.0,
@@ -36,19 +14,22 @@
         "ConstBool": true
       }
     },
-    "ad02d15e-0c19-4aee-89ae-e90597e78b4f": {
-      "id": "ad02d15e-0c19-4aee-89ae-e90597e78b4f",
-      "title": "ReadyTrue",
+    "2c43eed4-5fb0-4e37-90bd-f29b3ef446d3": {
+      "id": "2c43eed4-5fb0-4e37-90bd-f29b3ef446d3",
+      "title": "Persist Flag",
       "position": [
-        120.0,
-        380.0
+        700.0,
+        60.0
       ],
       "kind": {
-        "ConstBool": true
+        "SetPersistenceFlag": {
+          "key": "cp_Score",
+          "value": true
+        }
       }
     },
-    "b3b9ca90-bed3-4074-8fa6-e611155479e5": {
-      "id": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+    "77c4ba0c-7c10-403c-b6b1-92789ccdd554": {
+      "id": "77c4ba0c-7c10-403c-b6b1-92789ccdd554",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -60,8 +41,45 @@
         }
       }
     },
-    "a8863d56-08e4-406f-85b8-5287fcfd5414": {
-      "id": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+    "1d42a006-5795-41ef-882c-b1a6e6b3fc1c": {
+      "id": "1d42a006-5795-41ef-882c-b1a6e6b3fc1c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "feca8367-df09-418d-b952-8d1789580993": {
+      "id": "feca8367-df09-418d-b952-8d1789580993",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "8d073926-1bca-4d94-a65a-7321cd596228": {
+      "id": "8d073926-1bca-4d94-a65a-7321cd596228",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "f9cffd61-b002-474a-aadb-a5ca383c2398": {
+      "id": "f9cffd61-b002-474a-aadb-a5ca383c2398",
       "title": "Inc SaveCount",
       "position": [
         480.0,
@@ -74,75 +92,57 @@
         }
       }
     },
-    "7463eb1e-933c-42a4-aa80-653a50922cc9": {
-      "id": "7463eb1e-933c-42a4-aa80-653a50922cc9",
-      "title": "Event SaveCheckpoint",
+    "718f6d20-2066-4b31-ba6c-f2b71ff3f3f3": {
+      "id": "718f6d20-2066-4b31-ba6c-f2b71ff3f3f3",
+      "title": "Event BeginPlay",
       "position": [
         40.0,
-        60.0
+        300.0
       ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "7e327fa6-cef5-4510-a0af-1c4893af2752": {
-      "id": "7e327fa6-cef5-4510-a0af-1c4893af2752",
-      "title": "Persist Flag",
-      "position": [
-        700.0,
-        60.0
-      ],
-      "kind": {
-        "SetPersistenceFlag": {
-          "key": "cp_Score",
-          "value": true
-        }
-      }
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "7463eb1e-933c-42a4-aa80-653a50922cc9",
+      "from_node": "8d073926-1bca-4d94-a65a-7321cd596228",
       "from_pin": "exec_out",
-      "to_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "to_node": "feca8367-df09-418d-b952-8d1789580993",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "3c4bf001-e587-40e3-8099-a2bcd4efc240",
+      "from_node": "e344d580-9a10-4b14-be22-e3e5b819058c",
       "from_pin": "value",
-      "to_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "to_node": "feca8367-df09-418d-b952-8d1789580993",
       "to_pin": "value"
     },
     {
-      "from_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "from_node": "feca8367-df09-418d-b952-8d1789580993",
       "from_pin": "exec_out",
-      "to_node": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+      "to_node": "f9cffd61-b002-474a-aadb-a5ca383c2398",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+      "from_node": "f9cffd61-b002-474a-aadb-a5ca383c2398",
       "from_pin": "exec_out",
-      "to_node": "7e327fa6-cef5-4510-a0af-1c4893af2752",
+      "to_node": "2c43eed4-5fb0-4e37-90bd-f29b3ef446d3",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "70b55603-dc2e-4ecb-a443-fed8ad988798",
+      "from_node": "718f6d20-2066-4b31-ba6c-f2b71ff3f3f3",
       "from_pin": "exec_out",
-      "to_node": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+      "to_node": "77c4ba0c-7c10-403c-b6b1-92789ccdd554",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ad02d15e-0c19-4aee-89ae-e90597e78b4f",
+      "from_node": "1d42a006-5795-41ef-882c-b1a6e6b3fc1c",
       "from_pin": "value",
-      "to_node": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+      "to_node": "77c4ba0c-7c10-403c-b6b1-92789ccdd554",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "Activated": false,
-    "SaveCount": 0
+    "SaveCount": 0,
+    "Activated": false
   },
   "var_defs": [
     {
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameRules",
+      "tooltip": "Emesso quando BP_ScoreManager cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f39b6516-9a16-4fff-99f5-b5711d96e90b",
+      "title": "1. BP_ScoreManager — Gestore punteggio, combo e record persistente",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "98b706e7-8288-40b5-a37a-ec90abdea4d6",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

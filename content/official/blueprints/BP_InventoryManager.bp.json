@@ -3,21 +3,26 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "d1dbdf89-aa05-4527-b1ab-5a02eb10fd30": {
-      "id": "d1dbdf89-aa05-4527-b1ab-5a02eb10fd30",
-      "title": "Mark PickedUp",
+    "8d2e6254-54ee-460a-aa72-6bf19089fccc": {
+      "id": "8d2e6254-54ee-460a-aa72-6bf19089fccc",
+      "title": "Event BeginPlay",
       "position": [
-        660.0,
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "7a3e5040-0b0b-4529-b5e7-f024b6931775": {
+      "id": "7a3e5040-0b0b-4529-b5e7-f024b6931775",
+      "title": "DoOnce",
+      "position": [
+        240.0,
         60.0
       ],
-      "kind": {
-        "SetVariable": {
-          "name": "PickedUp"
-        }
-      }
+      "kind": "DoOnce"
     },
-    "40794b53-eb4d-4b6c-88f7-da4fffc7166a": {
-      "id": "40794b53-eb4d-4b6c-88f7-da4fffc7166a",
+    "5152c488-ff77-4479-b259-cb365b79f4d1": {
+      "id": "5152c488-ff77-4479-b259-cb365b79f4d1",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -27,21 +32,8 @@
         "ConstBool": true
       }
     },
-    "e8f19c6c-2700-4809-99e6-46824f200af7": {
-      "id": "e8f19c6c-2700-4809-99e6-46824f200af7",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "c0ebafcc-23fd-4b62-b664-67280ee0cba6": {
-      "id": "c0ebafcc-23fd-4b62-b664-67280ee0cba6",
+    "074f80c2-5af6-4afb-b08e-46a146b14c7d": {
+      "id": "074f80c2-5af6-4afb-b08e-46a146b14c7d",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -53,26 +45,8 @@
         }
       }
     },
-    "584a24eb-78f3-4e24-864a-64f044536897": {
-      "id": "584a24eb-78f3-4e24-864a-64f044536897",
-      "title": "DoOnce",
-      "position": [
-        240.0,
-        60.0
-      ],
-      "kind": "DoOnce"
-    },
-    "01f29652-62ca-4280-89bc-1a179cca0079": {
-      "id": "01f29652-62ca-4280-89bc-1a179cca0079",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "da814456-0dc6-42c2-97fe-43216ba054da": {
-      "id": "da814456-0dc6-42c2-97fe-43216ba054da",
+    "3aa13ba3-7611-44d2-9f84-a4af363353ec": {
+      "id": "3aa13ba3-7611-44d2-9f84-a4af363353ec",
       "title": "True",
       "position": [
         480.0,
@@ -82,8 +56,34 @@
         "ConstBool": true
       }
     },
-    "a1a8e766-126c-438b-9613-423189b1370e": {
-      "id": "a1a8e766-126c-438b-9613-423189b1370e",
+    "f4129b92-81cb-4b56-8e58-85b8bb3eb6f9": {
+      "id": "f4129b92-81cb-4b56-8e58-85b8bb3eb6f9",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e33b7e8d-8615-4cb1-aefc-59db6bb43ddc": {
+      "id": "e33b7e8d-8615-4cb1-aefc-59db6bb43ddc",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "9c62a629-3845-45f0-8425-c819f528df52": {
+      "id": "9c62a629-3845-45f0-8425-c819f528df52",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -99,39 +99,39 @@
   },
   "links": [
     {
-      "from_node": "c0ebafcc-23fd-4b62-b664-67280ee0cba6",
+      "from_node": "074f80c2-5af6-4afb-b08e-46a146b14c7d",
       "from_pin": "exec_out",
-      "to_node": "584a24eb-78f3-4e24-864a-64f044536897",
+      "to_node": "7a3e5040-0b0b-4529-b5e7-f024b6931775",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "584a24eb-78f3-4e24-864a-64f044536897",
+      "from_node": "7a3e5040-0b0b-4529-b5e7-f024b6931775",
       "from_pin": "exec_out",
-      "to_node": "a1a8e766-126c-438b-9613-423189b1370e",
+      "to_node": "9c62a629-3845-45f0-8425-c819f528df52",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a1a8e766-126c-438b-9613-423189b1370e",
+      "from_node": "9c62a629-3845-45f0-8425-c819f528df52",
       "from_pin": "exec_out",
-      "to_node": "d1dbdf89-aa05-4527-b1ab-5a02eb10fd30",
+      "to_node": "e33b7e8d-8615-4cb1-aefc-59db6bb43ddc",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "da814456-0dc6-42c2-97fe-43216ba054da",
+      "from_node": "3aa13ba3-7611-44d2-9f84-a4af363353ec",
       "from_pin": "value",
-      "to_node": "d1dbdf89-aa05-4527-b1ab-5a02eb10fd30",
+      "to_node": "e33b7e8d-8615-4cb1-aefc-59db6bb43ddc",
       "to_pin": "value"
     },
     {
-      "from_node": "01f29652-62ca-4280-89bc-1a179cca0079",
+      "from_node": "8d2e6254-54ee-460a-aa72-6bf19089fccc",
       "from_pin": "exec_out",
-      "to_node": "e8f19c6c-2700-4809-99e6-46824f200af7",
+      "to_node": "f4129b92-81cb-4b56-8e58-85b8bb3eb6f9",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "40794b53-eb4d-4b6c-88f7-da4fffc7166a",
+      "from_node": "5152c488-ff77-4479-b259-cb365b79f4d1",
       "from_pin": "value",
-      "to_node": "e8f19c6c-2700-4809-99e6-46824f200af7",
+      "to_node": "f4129b92-81cb-4b56-8e58-85b8bb3eb6f9",
       "to_pin": "value"
     }
   ],
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Inventory",
+      "tooltip": "Emesso quando BP_InventoryManager cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "9d4b49d7-975a-44f4-936c-b7e7fadf887a",
+      "title": "1. BP_InventoryManager — Gestore inventario generico con array e capacità",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "c8c17153-8438-45a3-b568-5e9d00f5eec7",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

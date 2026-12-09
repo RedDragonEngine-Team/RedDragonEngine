@@ -3,55 +3,8 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "5bc11830-41b6-4a48-aa41-d6c98771c6b2": {
-      "id": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
-      "title": "Raise Alert",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "AlertLevel",
-          "delta": 1.0
-        }
-      }
-    },
-    "5ce4bc11-3ad7-46ed-8d3a-540b22545402": {
-      "id": "5ce4bc11-3ad7-46ed-8d3a-540b22545402",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "0718516a-f3fa-4ceb-8357-82428e61006e": {
-      "id": "0718516a-f3fa-4ceb-8357-82428e61006e",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "aca71560-34e8-4744-9635-5e05d28f3e5c": {
-      "id": "aca71560-34e8-4744-9635-5e05d28f3e5c",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "aa2b9417-ddf0-4890-a7e1-3543c94bedd0": {
-      "id": "aa2b9417-ddf0-4890-a7e1-3543c94bedd0",
+    "3710d1f8-6a01-4cb0-a00b-121f9798994b": {
+      "id": "3710d1f8-6a01-4cb0-a00b-121f9798994b",
       "title": "Event OnPerception",
       "position": [
         40.0,
@@ -63,8 +16,8 @@
         }
       }
     },
-    "897fd102-ee16-4eae-b9a2-00914475bff2": {
-      "id": "897fd102-ee16-4eae-b9a2-00914475bff2",
+    "c5035e5a-209e-498c-b38f-ec4d32725db8": {
+      "id": "c5035e5a-209e-498c-b38f-ec4d32725db8",
       "title": "AI State Log",
       "position": [
         480.0,
@@ -75,31 +28,78 @@
           "message": "BP_ChaserEnemy alerted"
         }
       }
+    },
+    "10ff6a78-9733-4454-bd56-43d573ad4fa6": {
+      "id": "10ff6a78-9733-4454-bd56-43d573ad4fa6",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "49e4a1ab-e33c-4241-8361-33c24021f44c": {
+      "id": "49e4a1ab-e33c-4241-8361-33c24021f44c",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "f19d6f21-e91c-4003-869d-3d25755c8ac4": {
+      "id": "f19d6f21-e91c-4003-869d-3d25755c8ac4",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "5dd62608-0a85-4efb-b366-56cf7841aa58": {
+      "id": "5dd62608-0a85-4efb-b366-56cf7841aa58",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "aa2b9417-ddf0-4890-a7e1-3543c94bedd0",
+      "from_node": "3710d1f8-6a01-4cb0-a00b-121f9798994b",
       "from_pin": "exec_out",
-      "to_node": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
+      "to_node": "5dd62608-0a85-4efb-b366-56cf7841aa58",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
+      "from_node": "5dd62608-0a85-4efb-b366-56cf7841aa58",
       "from_pin": "exec_out",
-      "to_node": "897fd102-ee16-4eae-b9a2-00914475bff2",
+      "to_node": "c5035e5a-209e-498c-b38f-ec4d32725db8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "aca71560-34e8-4744-9635-5e05d28f3e5c",
+      "from_node": "10ff6a78-9733-4454-bd56-43d573ad4fa6",
       "from_pin": "exec_out",
-      "to_node": "0718516a-f3fa-4ceb-8357-82428e61006e",
+      "to_node": "49e4a1ab-e33c-4241-8361-33c24021f44c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5ce4bc11-3ad7-46ed-8d3a-540b22545402",
+      "from_node": "f19d6f21-e91c-4003-869d-3d25755c8ac4",
       "from_pin": "value",
-      "to_node": "0718516a-f3fa-4ceb-8357-82428e61006e",
+      "to_node": "49e4a1ab-e33c-4241-8361-33c24021f44c",
       "to_pin": "value"
     }
   ],
@@ -140,8 +140,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_ChaserEnemy cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8767d6ee-e172-4751-98b7-3c7e37a3b3e2",
+      "title": "1. BP_ChaserEnemy — Nemico inseguitore con attacco ravvicinato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "41656fd9-5f2c-471c-b041-4324b738b59b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

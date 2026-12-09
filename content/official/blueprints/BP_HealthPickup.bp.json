@@ -3,8 +3,30 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "fed9b3d2-2fb1-4ec6-bf87-b768827e4470": {
-      "id": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+    "e7c06bd2-2710-4c39-a15b-70028f700008": {
+      "id": "e7c06bd2-2710-4c39-a15b-70028f700008",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "3f763a4d-910d-4e5c-8a77-a7a71f39decd": {
+      "id": "3f763a4d-910d-4e5c-8a77-a7a71f39decd",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "5b309c8c-60d8-48c6-8c8b-9f84a77070dc": {
+      "id": "5b309c8c-60d8-48c6-8c8b-9f84a77070dc",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -17,65 +39,8 @@
         }
       }
     },
-    "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e": {
-      "id": "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "237bad83-dd12-4a23-beb7-730e82f2324e": {
-      "id": "237bad83-dd12-4a23-beb7-730e82f2324e",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "89dd44c9-24c1-4c42-b310-d30512b50e5b": {
-      "id": "89dd44c9-24c1-4c42-b310-d30512b50e5b",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "0db1e39e-8f32-4839-a67e-142af2a2b968": {
-      "id": "0db1e39e-8f32-4839-a67e-142af2a2b968",
-      "title": "Mark PickedUp",
-      "position": [
-        660.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "PickedUp"
-        }
-      }
-    },
-    "8558e9bd-2260-4d1c-b314-465bc9bcb5af": {
-      "id": "8558e9bd-2260-4d1c-b314-465bc9bcb5af",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "0dc67cfb-9624-4fe4-90d3-886e2f83908e": {
-      "id": "0dc67cfb-9624-4fe4-90d3-886e2f83908e",
+    "d70e2faa-41bb-4dfb-9e76-04d6caa17ad0": {
+      "id": "d70e2faa-41bb-4dfb-9e76-04d6caa17ad0",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -87,8 +52,43 @@
         }
       }
     },
-    "f0361d1b-bc2c-455b-9831-9feea76d8cdb": {
-      "id": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+    "e77aacd7-774c-4cb8-898b-9b4aa220f14c": {
+      "id": "e77aacd7-774c-4cb8-898b-9b4aa220f14c",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a28939b3-94f5-4e76-ac9c-f16fb8223dbb": {
+      "id": "a28939b3-94f5-4e76-ac9c-f16fb8223dbb",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "b4c68b29-c44b-496f-a8bf-3b7b2270097c": {
+      "id": "b4c68b29-c44b-496f-a8bf-3b7b2270097c",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "572379b0-e977-4204-906d-ae55acdf547c": {
+      "id": "572379b0-e977-4204-906d-ae55acdf547c",
       "title": "DoOnce",
       "position": [
         240.0,
@@ -99,39 +99,39 @@
   },
   "links": [
     {
-      "from_node": "0dc67cfb-9624-4fe4-90d3-886e2f83908e",
+      "from_node": "d70e2faa-41bb-4dfb-9e76-04d6caa17ad0",
       "from_pin": "exec_out",
-      "to_node": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+      "to_node": "572379b0-e977-4204-906d-ae55acdf547c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+      "from_node": "572379b0-e977-4204-906d-ae55acdf547c",
       "from_pin": "exec_out",
-      "to_node": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+      "to_node": "5b309c8c-60d8-48c6-8c8b-9f84a77070dc",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+      "from_node": "5b309c8c-60d8-48c6-8c8b-9f84a77070dc",
       "from_pin": "exec_out",
-      "to_node": "0db1e39e-8f32-4839-a67e-142af2a2b968",
+      "to_node": "a28939b3-94f5-4e76-ac9c-f16fb8223dbb",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e",
+      "from_node": "3f763a4d-910d-4e5c-8a77-a7a71f39decd",
       "from_pin": "value",
-      "to_node": "0db1e39e-8f32-4839-a67e-142af2a2b968",
+      "to_node": "a28939b3-94f5-4e76-ac9c-f16fb8223dbb",
       "to_pin": "value"
     },
     {
-      "from_node": "8558e9bd-2260-4d1c-b314-465bc9bcb5af",
+      "from_node": "e77aacd7-774c-4cb8-898b-9b4aa220f14c",
       "from_pin": "exec_out",
-      "to_node": "237bad83-dd12-4a23-beb7-730e82f2324e",
+      "to_node": "b4c68b29-c44b-496f-a8bf-3b7b2270097c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "89dd44c9-24c1-4c42-b310-d30512b50e5b",
+      "from_node": "e7c06bd2-2710-4c39-a15b-70028f700008",
       "from_pin": "value",
-      "to_node": "237bad83-dd12-4a23-beb7-730e82f2324e",
+      "to_node": "b4c68b29-c44b-496f-a8bf-3b7b2270097c",
       "to_pin": "value"
     }
   ],
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Pickups",
+      "tooltip": "Emesso quando BP_HealthPickup cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "50790682-cf99-4bc7-9c8d-41f115d1cac4",
+      "title": "1. BP_HealthPickup — Medikit che ripristina HP e si disattiva",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "595f535f-1f18-474c-934c-a2910de38ec7",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,8 +3,19 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "0c307a73-d9da-45c3-bbb9-095e059ee994": {
-      "id": "0c307a73-d9da-45c3-bbb9-095e059ee994",
+    "e6d71e8e-9d70-4e55-830f-143a2fc2ae1a": {
+      "id": "e6d71e8e-9d70-4e55-830f-143a2fc2ae1a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "5b91621c-f872-429e-bf8f-92371103478d": {
+      "id": "5b91621c-f872-429e-bf8f-92371103478d",
       "title": "Count Hit",
       "position": [
         500.0,
@@ -17,8 +28,17 @@
         }
       }
     },
-    "62d7ec57-1379-499a-b468-7ddf3cf517c9": {
-      "id": "62d7ec57-1379-499a-b468-7ddf3cf517c9",
+    "0ecbf26f-73e5-40dc-b9ca-d5b04aa13fd5": {
+      "id": "0ecbf26f-73e5-40dc-b9ca-d5b04aa13fd5",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "7ab2c4bc-c652-4d61-a1a6-ef3ba732c4f6": {
+      "id": "7ab2c4bc-c652-4d61-a1a6-ef3ba732c4f6",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -30,17 +50,8 @@
         }
       }
     },
-    "7ea34aed-1186-46fa-8ab4-e00259131367": {
-      "id": "7ea34aed-1186-46fa-8ab4-e00259131367",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "bfef754b-c272-4ec7-87e9-d326aced4df0": {
-      "id": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+    "8ceb93b6-7030-4127-9fe7-9a6306645001": {
+      "id": "8ceb93b6-7030-4127-9fe7-9a6306645001",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -52,8 +63,8 @@
         }
       }
     },
-    "d91e33cb-01fb-4070-916e-5e57828c49f2": {
-      "id": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+    "51752df5-c716-4fe7-9aeb-e1303ca90257": {
+      "id": "51752df5-c716-4fe7-9aeb-e1303ca90257",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -65,42 +76,31 @@
           "amount": 35.0
         }
       }
-    },
-    "d94615f7-337b-4e5c-9a0d-494f332358bb": {
-      "id": "d94615f7-337b-4e5c-9a0d-494f332358bb",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "62d7ec57-1379-499a-b468-7ddf3cf517c9",
+      "from_node": "7ab2c4bc-c652-4d61-a1a6-ef3ba732c4f6",
       "from_pin": "exec_out",
-      "to_node": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+      "to_node": "51752df5-c716-4fe7-9aeb-e1303ca90257",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+      "from_node": "51752df5-c716-4fe7-9aeb-e1303ca90257",
       "from_pin": "exec_out",
-      "to_node": "0c307a73-d9da-45c3-bbb9-095e059ee994",
+      "to_node": "5b91621c-f872-429e-bf8f-92371103478d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7ea34aed-1186-46fa-8ab4-e00259131367",
+      "from_node": "0ecbf26f-73e5-40dc-b9ca-d5b04aa13fd5",
       "from_pin": "exec_out",
-      "to_node": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+      "to_node": "8ceb93b6-7030-4127-9fe7-9a6306645001",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d94615f7-337b-4e5c-9a0d-494f332358bb",
+      "from_node": "e6d71e8e-9d70-4e55-830f-143a2fc2ae1a",
       "from_pin": "value",
-      "to_node": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+      "to_node": "8ceb93b6-7030-4127-9fe7-9a6306645001",
       "to_pin": "value"
     }
   ],
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Hazards",
+      "tooltip": "Emesso quando BP_LaserTrap cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "7b58f62f-8348-4b05-aff2-96aeda568df7",
+      "title": "1. BP_LaserTrap — Barriera laser a impulsi con danno",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "555c9e7a-7486-4c7b-aee2-150afbb53877",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

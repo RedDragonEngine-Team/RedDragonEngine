@@ -3,8 +3,8 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "6f1c299f-4139-433f-be7a-29ad8772b292": {
-      "id": "6f1c299f-4139-433f-be7a-29ad8772b292",
+    "070c0b7b-76b0-42b8-b20e-8c870d3ba5c4": {
+      "id": "070c0b7b-76b0-42b8-b20e-8c870d3ba5c4",
       "title": "Event AdvanceObjective",
       "position": [
         40.0,
@@ -16,42 +16,8 @@
         }
       }
     },
-    "218dbe7e-7f32-4098-8fc1-731bad25cee7": {
-      "id": "218dbe7e-7f32-4098-8fc1-731bad25cee7",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "983bb02f-39bb-47c0-9c2e-11b093e5fe37": {
-      "id": "983bb02f-39bb-47c0-9c2e-11b093e5fe37",
-      "title": "Increment Step",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "CompletedSteps",
-          "delta": 1.0
-        }
-      }
-    },
-    "9a4a0c86-18ab-4c18-ba59-799a7f9837f2": {
-      "id": "9a4a0c86-18ab-4c18-ba59-799a7f9837f2",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "931a9fc5-6507-4917-bf1b-9e711cf94a2b": {
-      "id": "931a9fc5-6507-4917-bf1b-9e711cf94a2b",
+    "b0d8ca4d-d3ad-4036-89ef-cfa318a1b71b": {
+      "id": "b0d8ca4d-d3ad-4036-89ef-cfa318a1b71b",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -63,8 +29,28 @@
         }
       }
     },
-    "b467fac2-87ba-462c-b005-cdb9564d0658": {
-      "id": "b467fac2-87ba-462c-b005-cdb9564d0658",
+    "37d4130f-93b4-480b-8e0f-32df648bdc57": {
+      "id": "37d4130f-93b4-480b-8e0f-32df648bdc57",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "e41fc0a5-a879-4a73-8fc9-1f5ce2eccff1": {
+      "id": "e41fc0a5-a879-4a73-8fc9-1f5ce2eccff1",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "9738f7db-0f26-4189-a0f0-790d686f43cd": {
+      "id": "9738f7db-0f26-4189-a0f0-790d686f43cd",
       "title": "Notify Quest",
       "position": [
         480.0,
@@ -76,31 +62,45 @@
           "amount": 1
         }
       }
+    },
+    "e93612d2-e404-483e-901d-63c40c46345b": {
+      "id": "e93612d2-e404-483e-901d-63c40c46345b",
+      "title": "Increment Step",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CompletedSteps",
+          "delta": 1.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "6f1c299f-4139-433f-be7a-29ad8772b292",
+      "from_node": "070c0b7b-76b0-42b8-b20e-8c870d3ba5c4",
       "from_pin": "exec_out",
-      "to_node": "983bb02f-39bb-47c0-9c2e-11b093e5fe37",
+      "to_node": "e93612d2-e404-483e-901d-63c40c46345b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "983bb02f-39bb-47c0-9c2e-11b093e5fe37",
+      "from_node": "e93612d2-e404-483e-901d-63c40c46345b",
       "from_pin": "exec_out",
-      "to_node": "b467fac2-87ba-462c-b005-cdb9564d0658",
+      "to_node": "9738f7db-0f26-4189-a0f0-790d686f43cd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9a4a0c86-18ab-4c18-ba59-799a7f9837f2",
+      "from_node": "e41fc0a5-a879-4a73-8fc9-1f5ce2eccff1",
       "from_pin": "exec_out",
-      "to_node": "931a9fc5-6507-4917-bf1b-9e711cf94a2b",
+      "to_node": "b0d8ca4d-d3ad-4036-89ef-cfa318a1b71b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "218dbe7e-7f32-4098-8fc1-731bad25cee7",
+      "from_node": "37d4130f-93b4-480b-8e0f-32df648bdc57",
       "from_pin": "value",
-      "to_node": "931a9fc5-6507-4917-bf1b-9e711cf94a2b",
+      "to_node": "b0d8ca4d-d3ad-4036-89ef-cfa318a1b71b",
       "to_pin": "value"
     }
   ],
@@ -156,8 +156,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ActionRPG",
+      "tooltip": "Emesso quando BP_MiniGame_ActionRPG_Quest cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "273c8140-6e9f-407f-a0c8-5bd083fe4428",
+      "title": "1. BP_MiniGame_ActionRPG_Quest — Missione principale Action RPG con 3 step",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "94d3b199-1d10-4a47-8c5e-1797cde5ab5b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

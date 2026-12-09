@@ -3,8 +3,69 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "822ebc8a-827f-4ba5-be54-cb1cb2f23563": {
-      "id": "822ebc8a-827f-4ba5-be54-cb1cb2f23563",
+    "67ccebc1-71b6-4287-8eeb-a06e064fa0ca": {
+      "id": "67ccebc1-71b6-4287-8eeb-a06e064fa0ca",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "ec2f51dd-1f76-4e1c-869c-df0e2d3732ad": {
+      "id": "ec2f51dd-1f76-4e1c-869c-df0e2d3732ad",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e4f27c36-3261-4f6c-be54-abfb88d9b217": {
+      "id": "e4f27c36-3261-4f6c-be54-abfb88d9b217",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9ec08e43-bef0-4ba2-b4ef-8f20a0584948": {
+      "id": "9ec08e43-bef0-4ba2-b4ef-8f20a0584948",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "1da5d470-9df3-4da2-b639-29cc0d5b4486": {
+      "id": "1da5d470-9df3-4da2-b639-29cc0d5b4486",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_SpeedBuff",
+          "tag": "SpeedBuff"
+        }
+      }
+    },
+    "76a171ca-a9e3-42df-929d-a9193bc9b1fa": {
+      "id": "76a171ca-a9e3-42df-929d-a9193bc9b1fa",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -16,8 +77,8 @@
         }
       }
     },
-    "c370fbd3-1a89-41bc-9e4b-040978ca65e0": {
-      "id": "c370fbd3-1a89-41bc-9e4b-040978ca65e0",
+    "26e4aa6a-e646-4cd8-b919-9214f8d9679a": {
+      "id": "26e4aa6a-e646-4cd8-b919-9214f8d9679a",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -32,98 +93,37 @@
           }
         }
       }
-    },
-    "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1": {
-      "id": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_SpeedBuff",
-          "tag": "SpeedBuff"
-        }
-      }
-    },
-    "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e": {
-      "id": "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "2f6583e6-b801-44a4-ba99-bbf6c8fa0003": {
-      "id": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "b923cc82-6110-49df-9abd-a60974c0fadb": {
-      "id": "b923cc82-6110-49df-9abd-a60974c0fadb",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "24d55aa7-6308-4415-8c32-4894ee49ced0": {
-      "id": "24d55aa7-6308-4415-8c32-4894ee49ced0",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "822ebc8a-827f-4ba5-be54-cb1cb2f23563",
+      "from_node": "76a171ca-a9e3-42df-929d-a9193bc9b1fa",
       "from_pin": "exec_out",
-      "to_node": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
+      "to_node": "9ec08e43-bef0-4ba2-b4ef-8f20a0584948",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
+      "from_node": "9ec08e43-bef0-4ba2-b4ef-8f20a0584948",
       "from_pin": "exec_out",
-      "to_node": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
+      "to_node": "1da5d470-9df3-4da2-b639-29cc0d5b4486",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
+      "from_node": "1da5d470-9df3-4da2-b639-29cc0d5b4486",
       "from_pin": "exec_out",
-      "to_node": "c370fbd3-1a89-41bc-9e4b-040978ca65e0",
+      "to_node": "26e4aa6a-e646-4cd8-b919-9214f8d9679a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e",
+      "from_node": "67ccebc1-71b6-4287-8eeb-a06e064fa0ca",
       "from_pin": "exec_out",
-      "to_node": "b923cc82-6110-49df-9abd-a60974c0fadb",
+      "to_node": "ec2f51dd-1f76-4e1c-869c-df0e2d3732ad",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "24d55aa7-6308-4415-8c32-4894ee49ced0",
+      "from_node": "e4f27c36-3261-4f6c-be54-abfb88d9b217",
       "from_pin": "value",
-      "to_node": "b923cc82-6110-49df-9abd-a60974c0fadb",
+      "to_node": "ec2f51dd-1f76-4e1c-869c-df0e2d3732ad",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameplayEffects",
+      "tooltip": "Emesso quando BP_BuffSpeedAura cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f30141ca-ec58-4315-8fc1-5226c1ef8312",
+      "title": "1. BP_BuffSpeedAura — Buff temporaneo di velocità con timer",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "2b8b091c-bd1c-43ce-bb48-bfb598a3ae6d",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,22 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "a81e2223-1be7-41c5-b4f9-4c398f6777ce": {
-      "id": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
-      "title": "Count Interaction",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ActivationCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "533e020f-df78-4240-ba8b-0d8ed1730b7a": {
-      "id": "533e020f-df78-4240-ba8b-0d8ed1730b7a",
+    "dc694d36-bd3a-484b-ac80-c6d029881a02": {
+      "id": "dc694d36-bd3a-484b-ac80-c6d029881a02",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -33,8 +19,22 @@
         }
       }
     },
-    "16b70c40-2781-4e8e-b23b-430b950204f2": {
-      "id": "16b70c40-2781-4e8e-b23b-430b950204f2",
+    "8d61cdc1-b1c5-402b-a325-e4a5e9d1f112": {
+      "id": "8d61cdc1-b1c5-402b-a325-e4a5e9d1f112",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "73af0194-bf48-4922-8676-daad47aa64a6": {
+      "id": "73af0194-bf48-4922-8676-daad47aa64a6",
       "title": "Event Interact",
       "position": [
         40.0,
@@ -46,17 +46,8 @@
         }
       }
     },
-    "22abb093-3b74-47b1-b896-e0f15446f681": {
-      "id": "22abb093-3b74-47b1-b896-e0f15446f681",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "343c78f0-996d-4c3d-b7e9-d04d1d29fef4": {
-      "id": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+    "0befe3d0-fe7e-4a9c-8d1a-d412c4502e44": {
+      "id": "0befe3d0-fe7e-4a9c-8d1a-d412c4502e44",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -68,8 +59,8 @@
         }
       }
     },
-    "83627f7c-4c99-43f2-bd74-6bed98cd3f3e": {
-      "id": "83627f7c-4c99-43f2-bd74-6bed98cd3f3e",
+    "47b80ebb-ce8e-4914-8c5d-a56c16ad490e": {
+      "id": "47b80ebb-ce8e-4914-8c5d-a56c16ad490e",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -78,31 +69,40 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "6618681e-a12a-4687-a201-e9e34d2454fc": {
+      "id": "6618681e-a12a-4687-a201-e9e34d2454fc",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "16b70c40-2781-4e8e-b23b-430b950204f2",
+      "from_node": "73af0194-bf48-4922-8676-daad47aa64a6",
       "from_pin": "exec_out",
-      "to_node": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
+      "to_node": "8d61cdc1-b1c5-402b-a325-e4a5e9d1f112",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
+      "from_node": "8d61cdc1-b1c5-402b-a325-e4a5e9d1f112",
       "from_pin": "exec_out",
-      "to_node": "533e020f-df78-4240-ba8b-0d8ed1730b7a",
+      "to_node": "dc694d36-bd3a-484b-ac80-c6d029881a02",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "22abb093-3b74-47b1-b896-e0f15446f681",
+      "from_node": "6618681e-a12a-4687-a201-e9e34d2454fc",
       "from_pin": "exec_out",
-      "to_node": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+      "to_node": "0befe3d0-fe7e-4a9c-8d1a-d412c4502e44",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "83627f7c-4c99-43f2-bd74-6bed98cd3f3e",
+      "from_node": "47b80ebb-ce8e-4914-8c5d-a56c16ad490e",
       "from_pin": "value",
-      "to_node": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+      "to_node": "0befe3d0-fe7e-4a9c-8d1a-d412c4502e44",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Interactables",
+      "tooltip": "Emesso quando BP_UsableTerminal cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0d3adc64-ea94-4d54-82f5-84319f780bbb",
+      "title": "1. BP_UsableTerminal — Terminale utilizzabile che apre porte o log",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "dcc2f2c7-a32c-46a2-a1c0-ae5e6814b755",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,8 +3,44 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "70a154d3-ad27-4723-9780-bd31a29dad24": {
-      "id": "70a154d3-ad27-4723-9780-bd31a29dad24",
+    "69bb94e2-b660-461c-91e6-bbf998bbe7c1": {
+      "id": "69bb94e2-b660-461c-91e6-bbf998bbe7c1",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a62ae5c9-1c63-4594-8d16-3f972791a21e": {
+      "id": "a62ae5c9-1c63-4594-8d16-3f972791a21e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "455469ca-8084-4349-b98a-29cd0dd320e7": {
+      "id": "455469ca-8084-4349-b98a-29cd0dd320e7",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Fighter",
+          "tag": "Fighter"
+        }
+      }
+    },
+    "f33589b9-30b9-48c6-a2cc-b79124a9c634": {
+      "id": "f33589b9-30b9-48c6-a2cc-b79124a9c634",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -20,19 +56,8 @@
         }
       }
     },
-    "f30e1f4e-a32a-4c15-9add-bcc06ec341e2": {
-      "id": "f30e1f4e-a32a-4c15-9add-bcc06ec341e2",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0": {
-      "id": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+    "c7cb4f71-da07-49bc-a457-6381e8912cd7": {
+      "id": "c7cb4f71-da07-49bc-a457-6381e8912cd7",
       "title": "Use Charge",
       "position": [
         260.0,
@@ -45,8 +70,8 @@
         }
       }
     },
-    "2a832da7-cbd8-4e50-9b97-6fae99923feb": {
-      "id": "2a832da7-cbd8-4e50-9b97-6fae99923feb",
+    "babc32e3-c4dd-4fb3-b9ea-dfe8655e4ace": {
+      "id": "babc32e3-c4dd-4fb3-b9ea-dfe8655e4ace",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -58,78 +83,53 @@
         }
       }
     },
-    "c67de332-460b-4612-ad58-ddfa5f901443": {
-      "id": "c67de332-460b-4612-ad58-ddfa5f901443",
-      "title": "Event BeginPlay",
+    "4f62e153-fc06-4386-942a-7ff9fd1aa4d4": {
+      "id": "4f62e153-fc06-4386-942a-7ff9fd1aa4d4",
+      "title": "ReadyTrue",
       "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "beabdce0-598c-4ac2-87b7-e40d3f784792": {
-      "id": "beabdce0-598c-4ac2-87b7-e40d3f784792",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "a26df23f-6add-41c6-9137-875935911dac": {
-      "id": "a26df23f-6add-41c6-9137-875935911dac",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Fighter",
-          "tag": "Fighter"
-        }
+        "ConstBool": true
       }
     }
   },
   "links": [
     {
-      "from_node": "2a832da7-cbd8-4e50-9b97-6fae99923feb",
+      "from_node": "babc32e3-c4dd-4fb3-b9ea-dfe8655e4ace",
       "from_pin": "exec_out",
-      "to_node": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+      "to_node": "c7cb4f71-da07-49bc-a457-6381e8912cd7",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+      "from_node": "c7cb4f71-da07-49bc-a457-6381e8912cd7",
       "from_pin": "exec_out",
-      "to_node": "a26df23f-6add-41c6-9137-875935911dac",
+      "to_node": "455469ca-8084-4349-b98a-29cd0dd320e7",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a26df23f-6add-41c6-9137-875935911dac",
+      "from_node": "455469ca-8084-4349-b98a-29cd0dd320e7",
       "from_pin": "exec_out",
-      "to_node": "70a154d3-ad27-4723-9780-bd31a29dad24",
+      "to_node": "f33589b9-30b9-48c6-a2cc-b79124a9c634",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c67de332-460b-4612-ad58-ddfa5f901443",
+      "from_node": "69bb94e2-b660-461c-91e6-bbf998bbe7c1",
       "from_pin": "exec_out",
-      "to_node": "beabdce0-598c-4ac2-87b7-e40d3f784792",
+      "to_node": "a62ae5c9-1c63-4594-8d16-3f972791a21e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f30e1f4e-a32a-4c15-9add-bcc06ec341e2",
+      "from_node": "4f62e153-fc06-4386-942a-7ff9fd1aa4d4",
       "from_pin": "value",
-      "to_node": "beabdce0-598c-4ac2-87b7-e40d3f784792",
+      "to_node": "a62ae5c9-1c63-4594-8d16-3f972791a21e",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "ChargesUsed": 0,
-    "Power": 20.0
+    "Power": 20.0,
+    "ChargesUsed": 0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ArenaFighter",
+      "tooltip": "Emesso quando BP_MiniGame_ArenaFighter_Fighter cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "ede71958-4e9c-41c9-945e-331c2fc07bea",
+      "title": "1. BP_MiniGame_ArenaFighter_Fighter — Combattente Arena Fighter con combo e parata",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "cce15d31-ca9a-4842-8b45-57b267ce1fce",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

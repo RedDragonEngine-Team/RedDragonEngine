@@ -3,8 +3,32 @@
   "parent_class": "UserWidget",
   "implemented_interfaces": [],
   "nodes": {
-    "1b5f3bc2-3bd4-48f8-a308-6a1b31d5b00c": {
-      "id": "1b5f3bc2-3bd4-48f8-a308-6a1b31d5b00c",
+    "aa2acf8f-ebf7-4386-8d7f-6bbd0aa71f21": {
+      "id": "aa2acf8f-ebf7-4386-8d7f-6bbd0aa71f21",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "2ecf600e-bc51-44a8-a196-c9d929b9cff5": {
+      "id": "2ecf600e-bc51-44a8-a196-c9d929b9cff5",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "dbe34ce2-eec2-40e4-a2ce-227c6ea5dd8a": {
+      "id": "dbe34ce2-eec2-40e4-a2ce-227c6ea5dd8a",
       "title": "Update HUD Text",
       "position": [
         260.0,
@@ -17,8 +41,8 @@
         }
       }
     },
-    "9470815a-c004-4d21-9b23-ec935c527aad": {
-      "id": "9470815a-c004-4d21-9b23-ec935c527aad",
+    "483864b9-9b03-4e7a-af88-7a8abc3cdb86": {
+      "id": "483864b9-9b03-4e7a-af88-7a8abc3cdb86",
       "title": "Event RefreshHUD",
       "position": [
         40.0,
@@ -30,32 +54,8 @@
         }
       }
     },
-    "5d7de37c-215c-44ed-8087-c7e89ceb9cfe": {
-      "id": "5d7de37c-215c-44ed-8087-c7e89ceb9cfe",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "be553051-d0a1-495a-adad-d3f1d552d79a": {
-      "id": "be553051-d0a1-495a-adad-d3f1d552d79a",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "779243df-7ef4-417c-8768-a7b2430ed7f3": {
-      "id": "779243df-7ef4-417c-8768-a7b2430ed7f3",
+    "04d8c86d-f885-49e8-9985-2f92c5443f4a": {
+      "id": "04d8c86d-f885-49e8-9985-2f92c5443f4a",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -66,21 +66,21 @@
   },
   "links": [
     {
-      "from_node": "9470815a-c004-4d21-9b23-ec935c527aad",
+      "from_node": "483864b9-9b03-4e7a-af88-7a8abc3cdb86",
       "from_pin": "exec_out",
-      "to_node": "1b5f3bc2-3bd4-48f8-a308-6a1b31d5b00c",
+      "to_node": "dbe34ce2-eec2-40e4-a2ce-227c6ea5dd8a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "779243df-7ef4-417c-8768-a7b2430ed7f3",
+      "from_node": "04d8c86d-f885-49e8-9985-2f92c5443f4a",
       "from_pin": "exec_out",
-      "to_node": "be553051-d0a1-495a-adad-d3f1d552d79a",
+      "to_node": "aa2acf8f-ebf7-4386-8d7f-6bbd0aa71f21",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5d7de37c-215c-44ed-8087-c7e89ceb9cfe",
+      "from_node": "2ecf600e-bc51-44a8-a196-c9d929b9cff5",
       "from_pin": "value",
-      "to_node": "be553051-d0a1-495a-adad-d3f1d552d79a",
+      "to_node": "aa2acf8f-ebf7-4386-8d7f-6bbd0aa71f21",
       "to_pin": "value"
     }
   ],
@@ -106,8 +106,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "UI",
+      "tooltip": "Emesso quando BP_PlayerHUD cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "286d2bb2-041e-4e6c-bc7a-64bacb03ded4",
+      "title": "1. BP_PlayerHUD — HUD giocatore con aggiornamento salute e stato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "d4a42eee-c915-473b-84f3-c1886c8a8c5f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

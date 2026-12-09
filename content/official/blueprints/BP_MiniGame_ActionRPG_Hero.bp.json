@@ -3,8 +3,17 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "80071d7a-2f24-4c08-93eb-7707e5dda574": {
-      "id": "80071d7a-2f24-4c08-93eb-7707e5dda574",
+    "78de3905-34a9-45a4-b24d-e52f7ce87ac1": {
+      "id": "78de3905-34a9-45a4-b24d-e52f7ce87ac1",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "0726784d-e6a4-494c-9315-e2fc1c950833": {
+      "id": "0726784d-e6a4-494c-9315-e2fc1c950833",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -16,22 +25,32 @@
         }
       }
     },
-    "c5b2518f-4b50-4f66-b75f-d94422cb34c9": {
-      "id": "c5b2518f-4b50-4f66-b75f-d94422cb34c9",
-      "title": "Use Charge",
+    "04d1306f-96e1-44f4-913a-5ee33417cb10": {
+      "id": "04d1306f-96e1-44f4-913a-5ee33417cb10",
+      "title": "Set Ready",
       "position": [
         260.0,
-        60.0
+        300.0
       ],
       "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "8099549f-9c63-4279-8814-600f830215af": {
-      "id": "8099549f-9c63-4279-8814-600f830215af",
+    "53e48e9a-513f-44bf-a178-911f359c0f03": {
+      "id": "53e48e9a-513f-44bf-a178-911f359c0f03",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "71918e32-c4a1-4587-99ca-b513b011370d": {
+      "id": "71918e32-c4a1-4587-99ca-b513b011370d",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -44,32 +63,8 @@
         }
       }
     },
-    "8c0b1404-bdca-4562-9d0a-ac6f3c25f576": {
-      "id": "8c0b1404-bdca-4562-9d0a-ac6f3c25f576",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "4e05fab8-2925-4215-8f48-360d55abe1c9": {
-      "id": "4e05fab8-2925-4215-8f48-360d55abe1c9",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "618cae58-222a-4b94-ad03-5f2e601f1d0c": {
-      "id": "618cae58-222a-4b94-ad03-5f2e601f1d0c",
+    "ebc78d45-102c-46fe-a656-22ecc72c1595": {
+      "id": "ebc78d45-102c-46fe-a656-22ecc72c1595",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -85,51 +80,56 @@
         }
       }
     },
-    "778bf3ae-3448-4872-8abe-3f92d9dcb632": {
-      "id": "778bf3ae-3448-4872-8abe-3f92d9dcb632",
-      "title": "Event BeginPlay",
+    "5b4a0790-df20-466f-be94-e9216fd61876": {
+      "id": "5b4a0790-df20-466f-be94-e9216fd61876",
+      "title": "Use Charge",
       "position": [
-        40.0,
-        300.0
+        260.0,
+        60.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "80071d7a-2f24-4c08-93eb-7707e5dda574",
+      "from_node": "0726784d-e6a4-494c-9315-e2fc1c950833",
       "from_pin": "exec_out",
-      "to_node": "c5b2518f-4b50-4f66-b75f-d94422cb34c9",
+      "to_node": "5b4a0790-df20-466f-be94-e9216fd61876",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c5b2518f-4b50-4f66-b75f-d94422cb34c9",
+      "from_node": "5b4a0790-df20-466f-be94-e9216fd61876",
       "from_pin": "exec_out",
-      "to_node": "8099549f-9c63-4279-8814-600f830215af",
+      "to_node": "71918e32-c4a1-4587-99ca-b513b011370d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8099549f-9c63-4279-8814-600f830215af",
+      "from_node": "71918e32-c4a1-4587-99ca-b513b011370d",
       "from_pin": "exec_out",
-      "to_node": "618cae58-222a-4b94-ad03-5f2e601f1d0c",
+      "to_node": "ebc78d45-102c-46fe-a656-22ecc72c1595",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "778bf3ae-3448-4872-8abe-3f92d9dcb632",
+      "from_node": "78de3905-34a9-45a4-b24d-e52f7ce87ac1",
       "from_pin": "exec_out",
-      "to_node": "8c0b1404-bdca-4562-9d0a-ac6f3c25f576",
+      "to_node": "04d1306f-96e1-44f4-913a-5ee33417cb10",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4e05fab8-2925-4215-8f48-360d55abe1c9",
+      "from_node": "53e48e9a-513f-44bf-a178-911f359c0f03",
       "from_pin": "value",
-      "to_node": "8c0b1404-bdca-4562-9d0a-ac6f3c25f576",
+      "to_node": "04d1306f-96e1-44f4-913a-5ee33417cb10",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "ChargesUsed": 0,
-    "Power": 35.0
+    "Power": 35.0,
+    "ChargesUsed": 0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ActionRPG",
+      "tooltip": "Emesso quando BP_MiniGame_ActionRPG_Hero cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "05bcb165-6587-4e43-add9-0e24cd36a0cd",
+      "title": "1. BP_MiniGame_ActionRPG_Hero — Eroe Action RPG con skill, mana e XP",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "17cb174b-de29-435c-8a47-8c6df73bf9ec",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

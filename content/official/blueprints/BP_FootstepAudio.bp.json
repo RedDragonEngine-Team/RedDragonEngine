@@ -3,8 +3,45 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "1659be59-dae7-4784-aef6-3f183e815612": {
-      "id": "1659be59-dae7-4784-aef6-3f183e815612",
+    "96807db8-d41e-491b-8bb4-174626f3c5e6": {
+      "id": "96807db8-d41e-491b-8bb4-174626f3c5e6",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "935f2264-62c7-4aa0-9978-afffb3765a59": {
+      "id": "935f2264-62c7-4aa0-9978-afffb3765a59",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "f78c1cc1-1605-4bef-9e55-1da98a1553f3": {
+      "id": "f78c1cc1-1605-4bef-9e55-1da98a1553f3",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "0c1e0155-e415-42d8-b179-4f3be4e5980f": {
+      "id": "0c1e0155-e415-42d8-b179-4f3be4e5980f",
       "title": "Count Cue",
       "position": [
         700.0,
@@ -17,8 +54,17 @@
         }
       }
     },
-    "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d": {
-      "id": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+    "04f1f36f-d7d3-441d-9935-f3f6644436de": {
+      "id": "04f1f36f-d7d3-441d-9935-f3f6644436de",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c8f7c38e-cf66-40e6-b594-61594a0b1787": {
+      "id": "c8f7c38e-cf66-40e6-b594-61594a0b1787",
       "title": "Spawn Cue VFX",
       "position": [
         480.0,
@@ -31,28 +77,8 @@
         }
       }
     },
-    "6fa03d63-b9a0-4b50-98f4-aecfe6b87240": {
-      "id": "6fa03d63-b9a0-4b50-98f4-aecfe6b87240",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "4bd0f8fc-e274-4a90-b1ff-8d2510f98737": {
-      "id": "4bd0f8fc-e274-4a90-b1ff-8d2510f98737",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "0618b0cc-4405-47b3-b3b1-3d48a823e3c8": {
-      "id": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+    "9e73e2c5-ea68-41e6-95a0-cea72a8773c8": {
+      "id": "9e73e2c5-ea68-41e6-95a0-cea72a8773c8",
       "title": "Play Surface SFX",
       "position": [
         260.0,
@@ -63,63 +89,37 @@
           "surface": "Rock"
         }
       }
-    },
-    "9669571d-fdfd-4a42-8608-41fc0f6920f9": {
-      "id": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1": {
-      "id": "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1",
-      "title": "Event PlayCue",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "PlayCue"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1",
+      "from_node": "96807db8-d41e-491b-8bb4-174626f3c5e6",
       "from_pin": "exec_out",
-      "to_node": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+      "to_node": "9e73e2c5-ea68-41e6-95a0-cea72a8773c8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+      "from_node": "9e73e2c5-ea68-41e6-95a0-cea72a8773c8",
       "from_pin": "exec_out",
-      "to_node": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+      "to_node": "c8f7c38e-cf66-40e6-b594-61594a0b1787",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+      "from_node": "c8f7c38e-cf66-40e6-b594-61594a0b1787",
       "from_pin": "exec_out",
-      "to_node": "1659be59-dae7-4784-aef6-3f183e815612",
+      "to_node": "0c1e0155-e415-42d8-b179-4f3be4e5980f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6fa03d63-b9a0-4b50-98f4-aecfe6b87240",
+      "from_node": "04f1f36f-d7d3-441d-9935-f3f6644436de",
       "from_pin": "exec_out",
-      "to_node": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
+      "to_node": "935f2264-62c7-4aa0-9978-afffb3765a59",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4bd0f8fc-e274-4a90-b1ff-8d2510f98737",
+      "from_node": "f78c1cc1-1605-4bef-9e55-1da98a1553f3",
       "from_pin": "value",
-      "to_node": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
+      "to_node": "935f2264-62c7-4aa0-9978-afffb3765a59",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Audio",
+      "tooltip": "Emesso quando BP_FootstepAudio cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "affd445e-ed89-4a1f-b2fb-23671475ff4c",
+      "title": "1. BP_FootstepAudio — Audio passi basato su superficie fisica",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "848b41ad-52f9-4499-9103-d4e97b87debb",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

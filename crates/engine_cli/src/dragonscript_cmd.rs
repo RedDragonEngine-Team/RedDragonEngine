@@ -456,12 +456,30 @@ fn build_pack_blueprint(spec: &PackSpec) -> (BlueprintGraph, &'static str) {
         }
     };
 
-    // Always add a lightweight BeginPlay initializer so every pack Blueprint is valid on spawn too
+    // Always add a lightweight BeginPlay initializer + UE5 Comment Boxes + OnStateChanged Dispatcher
     let bp_ev = bp.add_node("Event BeginPlay", [40.0, 300.0], BlueprintNodeKind::EventBeginPlay);
     let bp_init = bp.add_node("Set Ready", [260.0, 300.0], BlueprintNodeKind::SetVariable { name: "Initialized".into() });
     let c_ready = bp.add_node("ReadyTrue", [120.0, 380.0], BlueprintNodeKind::ConstBool(true));
     bp.connect(bp_ev, "exec_out", bp_init, "exec_in");
     bp.connect(c_ready, "value", bp_init, "value");
+    bp.add_comment(
+        format!("1. {} — {}", spec.id, spec.description),
+        [16.0, -24.0],
+        [920.0, 275.0],
+        [42, 92, 152],
+    );
+    bp.add_comment(
+        "2. Lifecycle Initialization (BeginPlay)",
+        [16.0, 268.0],
+        [460.0, 175.0],
+        [44, 128, 78],
+    );
+    bp.dispatchers.push(engine_scripting::EventDispatcher {
+        name: "OnStateChanged".into(),
+        params: vec![("Tag".into(), PinType::String)],
+        category: spec.category.to_string(),
+        tooltip: format!("Emesso quando {} cambia stato a runtime", spec.id),
+    });
 
     bp.compile();
     (bp, trigger_event)

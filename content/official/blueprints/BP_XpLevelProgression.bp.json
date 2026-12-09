@@ -3,8 +3,19 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "d81ecd9c-5f58-4b4b-9989-89815edc0cf8": {
-      "id": "d81ecd9c-5f58-4b4b-9989-89815edc0cf8",
+    "13c7b7e7-c0b1-48a5-889f-e5ac2c551d5b": {
+      "id": "13c7b7e7-c0b1-48a5-889f-e5ac2c551d5b",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b1d0f50a-64b3-4d2f-af08-af889c7cbd9d": {
+      "id": "b1d0f50a-64b3-4d2f-af08-af889c7cbd9d",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,8 +23,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "401811a9-a92d-421f-934e-ee7c990f7174": {
-      "id": "401811a9-a92d-421f-934e-ee7c990f7174",
+    "db64c7b0-24cd-43c1-aa88-835773cd35ed": {
+      "id": "db64c7b0-24cd-43c1-aa88-835773cd35ed",
       "title": "Increment Step",
       "position": [
         260.0,
@@ -26,32 +37,8 @@
         }
       }
     },
-    "65e8ef83-c619-495b-abb1-d9661a947b0c": {
-      "id": "65e8ef83-c619-495b-abb1-d9661a947b0c",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "00eaf1d0-66f2-422e-8696-0284fb4a2df5": {
-      "id": "00eaf1d0-66f2-422e-8696-0284fb4a2df5",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "9dd8817d-d838-4809-8dfd-6df832737a1d": {
-      "id": "9dd8817d-d838-4809-8dfd-6df832737a1d",
+    "d40e17d4-7031-4b56-842f-769e2bf8f5a6": {
+      "id": "d40e17d4-7031-4b56-842f-769e2bf8f5a6",
       "title": "Event AdvanceObjective",
       "position": [
         40.0,
@@ -63,8 +50,21 @@
         }
       }
     },
-    "f536bb96-5984-4046-814e-52e3112349d5": {
-      "id": "f536bb96-5984-4046-814e-52e3112349d5",
+    "1c434f5d-c819-443f-8de2-ba7e41906edd": {
+      "id": "1c434f5d-c819-443f-8de2-ba7e41906edd",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "c7eb5963-d993-475c-a403-7050e3d065f0": {
+      "id": "c7eb5963-d993-475c-a403-7050e3d065f0",
       "title": "Notify Quest",
       "position": [
         480.0,
@@ -80,34 +80,34 @@
   },
   "links": [
     {
-      "from_node": "9dd8817d-d838-4809-8dfd-6df832737a1d",
+      "from_node": "d40e17d4-7031-4b56-842f-769e2bf8f5a6",
       "from_pin": "exec_out",
-      "to_node": "401811a9-a92d-421f-934e-ee7c990f7174",
+      "to_node": "db64c7b0-24cd-43c1-aa88-835773cd35ed",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "401811a9-a92d-421f-934e-ee7c990f7174",
+      "from_node": "db64c7b0-24cd-43c1-aa88-835773cd35ed",
       "from_pin": "exec_out",
-      "to_node": "f536bb96-5984-4046-814e-52e3112349d5",
+      "to_node": "c7eb5963-d993-475c-a403-7050e3d065f0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d81ecd9c-5f58-4b4b-9989-89815edc0cf8",
+      "from_node": "b1d0f50a-64b3-4d2f-af08-af889c7cbd9d",
       "from_pin": "exec_out",
-      "to_node": "65e8ef83-c619-495b-abb1-d9661a947b0c",
+      "to_node": "1c434f5d-c819-443f-8de2-ba7e41906edd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "00eaf1d0-66f2-422e-8696-0284fb4a2df5",
+      "from_node": "13c7b7e7-c0b1-48a5-889f-e5ac2c551d5b",
       "from_pin": "value",
-      "to_node": "65e8ef83-c619-495b-abb1-d9661a947b0c",
+      "to_node": "1c434f5d-c819-443f-8de2-ba7e41906edd",
       "to_pin": "value"
     }
   ],
   "variables": {
     "RequiredSteps": 100,
-    "CompletedSteps": 0,
-    "RewardXP": 1.0
+    "RewardXP": 1.0,
+    "CompletedSteps": 0
   },
   "var_defs": [
     {
@@ -156,8 +156,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Progression",
+      "tooltip": "Emesso quando BP_XpLevelProgression cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5f005eae-c6a6-4348-bf67-8f3a7f1d946b",
+      "title": "1. BP_XpLevelProgression — Sistema XP e passaggio di livello",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "ed113a4e-b3f2-4a30-a22e-094edb73d6b8",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

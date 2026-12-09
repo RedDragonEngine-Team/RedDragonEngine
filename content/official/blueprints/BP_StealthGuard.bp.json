@@ -3,21 +3,8 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "a97ccf29-7f53-408f-a088-b103ee047076": {
-      "id": "a97ccf29-7f53-408f-a088-b103ee047076",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "364c7a47-086b-4230-9f8c-4ca5c2143376": {
-      "id": "364c7a47-086b-4230-9f8c-4ca5c2143376",
+    "e0cd3060-e93d-499b-a787-d1b90bb68cdf": {
+      "id": "e0cd3060-e93d-499b-a787-d1b90bb68cdf",
       "title": "AI State Log",
       "position": [
         480.0,
@@ -29,8 +16,8 @@
         }
       }
     },
-    "08306658-51bc-47ae-9391-cfbbe261eeb7": {
-      "id": "08306658-51bc-47ae-9391-cfbbe261eeb7",
+    "8bab224c-ffa8-4931-a9b6-0626c1945efc": {
+      "id": "8bab224c-ffa8-4931-a9b6-0626c1945efc",
       "title": "Event OnPerception",
       "position": [
         40.0,
@@ -42,8 +29,41 @@
         }
       }
     },
-    "8447d111-e1ab-4689-bdfd-973f74b8391f": {
-      "id": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+    "f51e6c19-b319-4dad-ab9c-de7db5021b7e": {
+      "id": "f51e6c19-b319-4dad-ab9c-de7db5021b7e",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "6cc5ce5c-d042-4bce-a24e-4ec6e3e3cce9": {
+      "id": "6cc5ce5c-d042-4bce-a24e-4ec6e3e3cce9",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "34cc1027-72ea-4eea-b7fd-42f16645d43a": {
+      "id": "34cc1027-72ea-4eea-b7fd-42f16645d43a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "d15941cb-f596-43de-9b6a-698d70581771": {
+      "id": "d15941cb-f596-43de-9b6a-698d70581771",
       "title": "Raise Alert",
       "position": [
         260.0,
@@ -55,57 +75,37 @@
           "delta": 1.0
         }
       }
-    },
-    "780ecbce-4ff9-49dd-82c2-583f3078b923": {
-      "id": "780ecbce-4ff9-49dd-82c2-583f3078b923",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "353c8adf-9f3d-49b9-afd0-a700b0b43afd": {
-      "id": "353c8adf-9f3d-49b9-afd0-a700b0b43afd",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "08306658-51bc-47ae-9391-cfbbe261eeb7",
+      "from_node": "8bab224c-ffa8-4931-a9b6-0626c1945efc",
       "from_pin": "exec_out",
-      "to_node": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+      "to_node": "d15941cb-f596-43de-9b6a-698d70581771",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+      "from_node": "d15941cb-f596-43de-9b6a-698d70581771",
       "from_pin": "exec_out",
-      "to_node": "364c7a47-086b-4230-9f8c-4ca5c2143376",
+      "to_node": "e0cd3060-e93d-499b-a787-d1b90bb68cdf",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "780ecbce-4ff9-49dd-82c2-583f3078b923",
+      "from_node": "f51e6c19-b319-4dad-ab9c-de7db5021b7e",
       "from_pin": "exec_out",
-      "to_node": "a97ccf29-7f53-408f-a088-b103ee047076",
+      "to_node": "6cc5ce5c-d042-4bce-a24e-4ec6e3e3cce9",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "353c8adf-9f3d-49b9-afd0-a700b0b43afd",
+      "from_node": "34cc1027-72ea-4eea-b7fd-42f16645d43a",
       "from_pin": "value",
-      "to_node": "a97ccf29-7f53-408f-a088-b103ee047076",
+      "to_node": "6cc5ce5c-d042-4bce-a24e-4ec6e3e3cce9",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "MoveSpeed": 2.0,
-    "AlertLevel": 0.0
+    "AlertLevel": 0.0,
+    "MoveSpeed": 2.0
   },
   "var_defs": [
     {
@@ -140,8 +140,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_StealthGuard cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "88e0684e-e537-442c-a038-63974e4d9195",
+      "title": "1. BP_StealthGuard — Guardia con stato allerta e sospetto",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "c347e001-ac36-470f-aff2-cfffadbc31d3",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

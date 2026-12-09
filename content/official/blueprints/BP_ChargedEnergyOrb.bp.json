@@ -3,8 +3,82 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "12a2ee53-d0de-40e0-ae42-dc6a99b77abe": {
-      "id": "12a2ee53-d0de-40e0-ae42-dc6a99b77abe",
+    "3f8b9419-eb53-4376-ba6e-ae3e7eac2cbc": {
+      "id": "3f8b9419-eb53-4376-ba6e-ae3e7eac2cbc",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_EnergyOrb",
+          "tag": "EnergyOrb"
+        }
+      }
+    },
+    "237ac238-4d2a-4acf-a250-6f6d18931821": {
+      "id": "237ac238-4d2a-4acf-a250-6f6d18931821",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "52d64068-e9d4-4d1f-ae87-2130bfe59134": {
+      "id": "52d64068-e9d4-4d1f-ae87-2130bfe59134",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "12ede253-a90d-461e-82f2-896204149fd6": {
+      "id": "12ede253-a90d-461e-82f2-896204149fd6",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "1bbdb4b6-16a8-4d54-a148-63e93d0fd444": {
+      "id": "1bbdb4b6-16a8-4d54-a148-63e93d0fd444",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c731c127-6a26-4a04-8794-890a872b35ba": {
+      "id": "c731c127-6a26-4a04-8794-890a872b35ba",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "c2d9b863-a25f-4dbf-8e30-e1d13421bc00": {
+      "id": "c2d9b863-a25f-4dbf-8e30-e1d13421bc00",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -19,111 +93,37 @@
           }
         }
       }
-    },
-    "a991ef4a-00ab-464c-bd4b-df4c0c408fee": {
-      "id": "a991ef4a-00ab-464c-bd4b-df4c0c408fee",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "037151b7-b97f-45a4-82e1-f62add8075c5": {
-      "id": "037151b7-b97f-45a4-82e1-f62add8075c5",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "4f5b043f-3db1-41b7-a970-ba645e27f990": {
-      "id": "4f5b043f-3db1-41b7-a970-ba645e27f990",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc": {
-      "id": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46": {
-      "id": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_EnergyOrb",
-          "tag": "EnergyOrb"
-        }
-      }
-    },
-    "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f": {
-      "id": "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f",
+      "from_node": "52d64068-e9d4-4d1f-ae87-2130bfe59134",
       "from_pin": "exec_out",
-      "to_node": "037151b7-b97f-45a4-82e1-f62add8075c5",
+      "to_node": "c731c127-6a26-4a04-8794-890a872b35ba",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "037151b7-b97f-45a4-82e1-f62add8075c5",
+      "from_node": "c731c127-6a26-4a04-8794-890a872b35ba",
       "from_pin": "exec_out",
-      "to_node": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
+      "to_node": "3f8b9419-eb53-4376-ba6e-ae3e7eac2cbc",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
+      "from_node": "3f8b9419-eb53-4376-ba6e-ae3e7eac2cbc",
       "from_pin": "exec_out",
-      "to_node": "12a2ee53-d0de-40e0-ae42-dc6a99b77abe",
+      "to_node": "c2d9b863-a25f-4dbf-8e30-e1d13421bc00",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4f5b043f-3db1-41b7-a970-ba645e27f990",
+      "from_node": "1bbdb4b6-16a8-4d54-a148-63e93d0fd444",
       "from_pin": "exec_out",
-      "to_node": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
+      "to_node": "12ede253-a90d-461e-82f2-896204149fd6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a991ef4a-00ab-464c-bd4b-df4c0c408fee",
+      "from_node": "237ac238-4d2a-4acf-a250-6f6d18931821",
       "from_pin": "value",
-      "to_node": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
+      "to_node": "12ede253-a90d-461e-82f2-896204149fd6",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_ChargedEnergyOrb cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "76edfcbb-09d3-4979-a2ff-a92cdb1d29db",
+      "title": "1. BP_ChargedEnergyOrb — Skill sfera energetica caricata con VFX e cooldown",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "66e124f8-f5ae-4777-b661-861ca8f5c817",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

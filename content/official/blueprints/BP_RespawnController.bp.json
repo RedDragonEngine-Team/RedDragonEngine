@@ -3,19 +3,34 @@
   "parent_class": "GameModeBase",
   "implemented_interfaces": [],
   "nodes": {
-    "417bd6a6-6b56-4376-96db-36b8c31d4001": {
-      "id": "417bd6a6-6b56-4376-96db-36b8c31d4001",
-      "title": "ReadyTrue",
+    "b42d5f8d-75e3-40a3-90d3-bc6fba575dc7": {
+      "id": "b42d5f8d-75e3-40a3-90d3-bc6fba575dc7",
+      "title": "Event NextRound",
       "position": [
-        120.0,
-        380.0
+        40.0,
+        60.0
       ],
       "kind": {
-        "ConstBool": true
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
       }
     },
-    "46007afe-e2cf-4787-a6a7-8473d120b2fb": {
-      "id": "46007afe-e2cf-4787-a6a7-8473d120b2fb",
+    "f94d0b0d-fb6f-4bc3-8818-cb463653dc87": {
+      "id": "f94d0b0d-fb6f-4bc3-8818-cb463653dc87",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "91b2ca34-ca6e-4a85-b579-59089c31047d": {
+      "id": "91b2ca34-ca6e-4a85-b579-59089c31047d",
       "title": "Advance Round",
       "position": [
         260.0,
@@ -28,43 +43,8 @@
         }
       }
     },
-    "aa731288-9391-4ab0-b9ab-20ca0e708dd9": {
-      "id": "aa731288-9391-4ab0-b9ab-20ca0e708dd9",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "0bca3fe1-1029-41f8-96fc-6bf091ef8577": {
-      "id": "0bca3fe1-1029-41f8-96fc-6bf091ef8577",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "b00e3514-d45c-466d-a359-80d0eb862585": {
-      "id": "b00e3514-d45c-466d-a359-80d0eb862585",
-      "title": "Event NextRound",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "NextRound"
-        }
-      }
-    },
-    "30027130-1dca-4c34-afce-4720bfc9f8aa": {
-      "id": "30027130-1dca-4c34-afce-4720bfc9f8aa",
+    "fcd1d91c-5481-48d1-8a73-de770d4c1208": {
+      "id": "fcd1d91c-5481-48d1-8a73-de770d4c1208",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -78,37 +58,57 @@
           }
         }
       }
+    },
+    "de84ee54-32a1-45f9-8b2c-4517639f2043": {
+      "id": "de84ee54-32a1-45f9-8b2c-4517639f2043",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "01ddb682-9de2-4488-8c76-38569203078a": {
+      "id": "01ddb682-9de2-4488-8c76-38569203078a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "b00e3514-d45c-466d-a359-80d0eb862585",
+      "from_node": "b42d5f8d-75e3-40a3-90d3-bc6fba575dc7",
       "from_pin": "exec_out",
-      "to_node": "46007afe-e2cf-4787-a6a7-8473d120b2fb",
+      "to_node": "91b2ca34-ca6e-4a85-b579-59089c31047d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "46007afe-e2cf-4787-a6a7-8473d120b2fb",
+      "from_node": "91b2ca34-ca6e-4a85-b579-59089c31047d",
       "from_pin": "exec_out",
-      "to_node": "30027130-1dca-4c34-afce-4720bfc9f8aa",
+      "to_node": "fcd1d91c-5481-48d1-8a73-de770d4c1208",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "aa731288-9391-4ab0-b9ab-20ca0e708dd9",
+      "from_node": "de84ee54-32a1-45f9-8b2c-4517639f2043",
       "from_pin": "exec_out",
-      "to_node": "0bca3fe1-1029-41f8-96fc-6bf091ef8577",
+      "to_node": "f94d0b0d-fb6f-4bc3-8818-cb463653dc87",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "417bd6a6-6b56-4376-96db-36b8c31d4001",
+      "from_node": "01ddb682-9de2-4488-8c76-38569203078a",
       "from_pin": "value",
-      "to_node": "0bca3fe1-1029-41f8-96fc-6bf091ef8577",
+      "to_node": "f94d0b0d-fb6f-4bc3-8818-cb463653dc87",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "TargetRounds": 3,
-    "CurrentRound": 1
+    "CurrentRound": 1,
+    "TargetRounds": 3
   },
   "var_defs": [
     {
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameRules",
+      "tooltip": "Emesso quando BP_RespawnController cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "983800c5-8ac4-4a21-9fa5-c11807f5d85c",
+      "title": "1. BP_RespawnController — Gestore respawn con ritardo e reset HP",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "410a418f-5b06-4aa3-a7d4-cb1dd706d33d",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

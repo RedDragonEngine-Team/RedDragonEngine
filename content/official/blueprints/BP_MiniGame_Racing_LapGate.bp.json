@@ -3,41 +3,8 @@
   "parent_class": "TriggerVolume",
   "implemented_interfaces": [],
   "nodes": {
-    "9d9f66d5-8736-4ee7-b8eb-eba303e592e0": {
-      "id": "9d9f66d5-8736-4ee7-b8eb-eba303e592e0",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "f744db25-719a-4f58-bffb-2536449938f1": {
-      "id": "f744db25-719a-4f58-bffb-2536449938f1",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "1acbe3e1-b68b-4e24-bb66-b4efed433494": {
-      "id": "1acbe3e1-b68b-4e24-bb66-b4efed433494",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "3455154e-6288-478f-96a9-3273450645fc": {
-      "id": "3455154e-6288-478f-96a9-3273450645fc",
+    "528de7ce-086d-4cec-9e80-5007927a4d41": {
+      "id": "528de7ce-086d-4cec-9e80-5007927a4d41",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -52,8 +19,54 @@
         }
       }
     },
-    "26e764ed-66f5-4e9f-bc08-bf0faf6c140f": {
-      "id": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+    "378cd8bb-a1a4-4939-b777-cd165d23bb03": {
+      "id": "378cd8bb-a1a4-4939-b777-cd165d23bb03",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "21f80720-e4a8-49e1-9984-90296f03165a": {
+      "id": "21f80720-e4a8-49e1-9984-90296f03165a",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "f6821d5b-2677-4f85-bc21-226c01a6d042": {
+      "id": "f6821d5b-2677-4f85-bc21-226c01a6d042",
+      "title": "Event NextRound",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
+      }
+    },
+    "07dcfb72-d9f7-462c-bc1b-9105420a08aa": {
+      "id": "07dcfb72-d9f7-462c-bc1b-9105420a08aa",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "2a32c0a3-3d54-42c5-b28c-a9d0a04e5c2f": {
+      "id": "2a32c0a3-3d54-42c5-b28c-a9d0a04e5c2f",
       "title": "Advance Round",
       "position": [
         260.0,
@@ -65,44 +78,31 @@
           "delta": 1.0
         }
       }
-    },
-    "8b9c951e-b68e-4de0-8201-c316241253b0": {
-      "id": "8b9c951e-b68e-4de0-8201-c316241253b0",
-      "title": "Event NextRound",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "NextRound"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "8b9c951e-b68e-4de0-8201-c316241253b0",
+      "from_node": "f6821d5b-2677-4f85-bc21-226c01a6d042",
       "from_pin": "exec_out",
-      "to_node": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+      "to_node": "2a32c0a3-3d54-42c5-b28c-a9d0a04e5c2f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+      "from_node": "2a32c0a3-3d54-42c5-b28c-a9d0a04e5c2f",
       "from_pin": "exec_out",
-      "to_node": "3455154e-6288-478f-96a9-3273450645fc",
+      "to_node": "528de7ce-086d-4cec-9e80-5007927a4d41",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9d9f66d5-8736-4ee7-b8eb-eba303e592e0",
+      "from_node": "378cd8bb-a1a4-4939-b777-cd165d23bb03",
       "from_pin": "exec_out",
-      "to_node": "f744db25-719a-4f58-bffb-2536449938f1",
+      "to_node": "21f80720-e4a8-49e1-9984-90296f03165a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "1acbe3e1-b68b-4e24-bb66-b4efed433494",
+      "from_node": "07dcfb72-d9f7-462c-bc1b-9105420a08aa",
       "from_pin": "value",
-      "to_node": "f744db25-719a-4f58-bffb-2536449938f1",
+      "to_node": "21f80720-e4a8-49e1-9984-90296f03165a",
       "to_pin": "value"
     }
   ],
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Racing",
+      "tooltip": "Emesso quando BP_MiniGame_Racing_LapGate cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "85bba738-809c-4859-8256-8ed95113ae10",
+      "title": "1. BP_MiniGame_Racing_LapGate — Traguardo giri con cronometro e vittoria",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "d3f7c1e2-71fb-4f68-94c4-30dd6abaacbc",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

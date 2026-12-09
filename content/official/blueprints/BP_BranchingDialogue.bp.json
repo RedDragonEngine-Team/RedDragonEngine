@@ -3,8 +3,21 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "d51c8a33-06a8-47f1-8a9c-879653bdd9a7": {
-      "id": "d51c8a33-06a8-47f1-8a9c-879653bdd9a7",
+    "37bea312-ebb7-4e7d-8855-1a57360111e3": {
+      "id": "37bea312-ebb7-4e7d-8855-1a57360111e3",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "7f46a019-8acf-462a-a6be-47158feb1439": {
+      "id": "7f46a019-8acf-462a-a6be-47158feb1439",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,8 +25,35 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "09025d76-9e54-4a33-a647-5202c75995db": {
-      "id": "09025d76-9e54-4a33-a647-5202c75995db",
+    "918a5584-d3cd-4935-9b51-132ab17742bf": {
+      "id": "918a5584-d3cd-4935-9b51-132ab17742bf",
+      "title": "Notify Quest",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "NotifyQuestEvent": {
+          "event_key": "Dialogue",
+          "amount": 1
+        }
+      }
+    },
+    "a0a1bccd-e1dc-4cba-8646-faf4a5c3ac6e": {
+      "id": "a0a1bccd-e1dc-4cba-8646-faf4a5c3ac6e",
+      "title": "Event AdvanceObjective",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
+    },
+    "a275c44c-9cd4-431d-8bd9-765d11fb1667": {
+      "id": "a275c44c-9cd4-431d-8bd9-765d11fb1667",
       "title": "Increment Step",
       "position": [
         260.0,
@@ -26,34 +66,8 @@
         }
       }
     },
-    "f5ab6489-cc58-40e4-9eb2-27f87372ee71": {
-      "id": "f5ab6489-cc58-40e4-9eb2-27f87372ee71",
-      "title": "Event AdvanceObjective",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "AdvanceObjective"
-        }
-      }
-    },
-    "c4ccb231-a2f9-4abf-abcb-77c6f2c72493": {
-      "id": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "d846b089-a3d2-4743-809e-09e982693b45": {
-      "id": "d846b089-a3d2-4743-809e-09e982693b45",
+    "5b7e05d9-cee5-4a46-914a-e683a0785803": {
+      "id": "5b7e05d9-cee5-4a46-914a-e683a0785803",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -62,51 +76,37 @@
       "kind": {
         "ConstBool": true
       }
-    },
-    "05bc78a7-8456-4026-be47-af84b19fe4e4": {
-      "id": "05bc78a7-8456-4026-be47-af84b19fe4e4",
-      "title": "Notify Quest",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "NotifyQuestEvent": {
-          "event_key": "Dialogue",
-          "amount": 1
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "f5ab6489-cc58-40e4-9eb2-27f87372ee71",
+      "from_node": "a0a1bccd-e1dc-4cba-8646-faf4a5c3ac6e",
       "from_pin": "exec_out",
-      "to_node": "09025d76-9e54-4a33-a647-5202c75995db",
+      "to_node": "a275c44c-9cd4-431d-8bd9-765d11fb1667",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "09025d76-9e54-4a33-a647-5202c75995db",
+      "from_node": "a275c44c-9cd4-431d-8bd9-765d11fb1667",
       "from_pin": "exec_out",
-      "to_node": "05bc78a7-8456-4026-be47-af84b19fe4e4",
+      "to_node": "918a5584-d3cd-4935-9b51-132ab17742bf",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d51c8a33-06a8-47f1-8a9c-879653bdd9a7",
+      "from_node": "7f46a019-8acf-462a-a6be-47158feb1439",
       "from_pin": "exec_out",
-      "to_node": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
+      "to_node": "37bea312-ebb7-4e7d-8855-1a57360111e3",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d846b089-a3d2-4743-809e-09e982693b45",
+      "from_node": "5b7e05d9-cee5-4a46-914a-e683a0785803",
       "from_pin": "value",
-      "to_node": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
+      "to_node": "37bea312-ebb7-4e7d-8855-1a57360111e3",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "CompletedSteps": 0,
     "RewardXP": 0.0,
+    "CompletedSteps": 0,
     "RequiredSteps": 3
   },
   "var_defs": [
@@ -156,8 +156,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Narrative",
+      "tooltip": "Emesso quando BP_BranchingDialogue cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c592f1ef-a43f-4b15-b247-895899c62ac5",
+      "title": "1. BP_BranchingDialogue — Dialogo a scelte multiple con SwitchOnInt",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "9aa7cd44-0f45-4d74-a164-73e9b3e07109",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

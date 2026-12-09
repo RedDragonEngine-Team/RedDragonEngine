@@ -3,57 +3,19 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2": {
-      "id": "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2",
-      "title": "Persist Flag",
+    "2099e76b-8bd1-4c18-87a1-45951686a0ad": {
+      "id": "2099e76b-8bd1-4c18-87a1-45951686a0ad",
+      "title": "ReadyTrue",
       "position": [
-        700.0,
-        60.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetPersistenceFlag": {
-          "key": "cp_Checkpoint",
-          "value": true
-        }
+        "ConstBool": true
       }
     },
-    "f786e803-21e1-4063-8651-ed21dd9400ac": {
-      "id": "f786e803-21e1-4063-8651-ed21dd9400ac",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "005e3e96-408b-43ad-b0c7-cd855d29e3b6": {
-      "id": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
-      "title": "Mark Activated",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Activated"
-        }
-      }
-    },
-    "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef": {
-      "id": "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "e80418e0-15db-4e77-8a02-04a093a1b4bb": {
-      "id": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+    "83a13bc5-4383-4fea-981a-fe660b1de8d9": {
+      "id": "83a13bc5-4383-4fea-981a-fe660b1de8d9",
       "title": "Inc SaveCount",
       "position": [
         480.0,
@@ -66,8 +28,54 @@
         }
       }
     },
-    "8c93b545-444c-4710-8010-dfcbb275dede": {
-      "id": "8c93b545-444c-4710-8010-dfcbb275dede",
+    "6f57b92d-f346-4bbd-8447-a7a23f3b208a": {
+      "id": "6f57b92d-f346-4bbd-8447-a7a23f3b208a",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "38efbf87-1cdf-4dcc-975b-4af7fd9f14d3": {
+      "id": "38efbf87-1cdf-4dcc-975b-4af7fd9f14d3",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "7db33f0f-6ad7-46df-aefc-fabcefc9d44f": {
+      "id": "7db33f0f-6ad7-46df-aefc-fabcefc9d44f",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "95fe6a44-7e95-4f7d-a1d9-9d0a6823bb08": {
+      "id": "95fe6a44-7e95-4f7d-a1d9-9d0a6823bb08",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "b6fabf58-5ead-411e-a24f-3141f4971b26": {
+      "id": "b6fabf58-5ead-411e-a24f-3141f4971b26",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -79,70 +87,62 @@
         }
       }
     },
-    "9361ba4b-6310-49a9-9c6c-41521d402d4a": {
-      "id": "9361ba4b-6310-49a9-9c6c-41521d402d4a",
-      "title": "ReadyTrue",
+    "150c8b44-b0f4-4663-b110-2a39719fbed4": {
+      "id": "150c8b44-b0f4-4663-b110-2a39719fbed4",
+      "title": "Persist Flag",
       "position": [
-        120.0,
-        380.0
+        700.0,
+        60.0
       ],
       "kind": {
-        "ConstBool": true
-      }
-    },
-    "999a284b-f157-4ab6-830f-b979165e24d9": {
-      "id": "999a284b-f157-4ab6-830f-b979165e24d9",
-      "title": "True",
-      "position": [
-        120.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
+        "SetPersistenceFlag": {
+          "key": "cp_Checkpoint",
+          "value": true
+        }
       }
     }
   },
   "links": [
     {
-      "from_node": "f786e803-21e1-4063-8651-ed21dd9400ac",
+      "from_node": "38efbf87-1cdf-4dcc-975b-4af7fd9f14d3",
       "from_pin": "exec_out",
-      "to_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "to_node": "95fe6a44-7e95-4f7d-a1d9-9d0a6823bb08",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "999a284b-f157-4ab6-830f-b979165e24d9",
+      "from_node": "7db33f0f-6ad7-46df-aefc-fabcefc9d44f",
       "from_pin": "value",
-      "to_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "to_node": "95fe6a44-7e95-4f7d-a1d9-9d0a6823bb08",
       "to_pin": "value"
     },
     {
-      "from_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "from_node": "95fe6a44-7e95-4f7d-a1d9-9d0a6823bb08",
       "from_pin": "exec_out",
-      "to_node": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+      "to_node": "83a13bc5-4383-4fea-981a-fe660b1de8d9",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+      "from_node": "83a13bc5-4383-4fea-981a-fe660b1de8d9",
       "from_pin": "exec_out",
-      "to_node": "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2",
+      "to_node": "150c8b44-b0f4-4663-b110-2a39719fbed4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef",
+      "from_node": "6f57b92d-f346-4bbd-8447-a7a23f3b208a",
       "from_pin": "exec_out",
-      "to_node": "8c93b545-444c-4710-8010-dfcbb275dede",
+      "to_node": "b6fabf58-5ead-411e-a24f-3141f4971b26",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9361ba4b-6310-49a9-9c6c-41521d402d4a",
+      "from_node": "2099e76b-8bd1-4c18-87a1-45951686a0ad",
       "from_pin": "value",
-      "to_node": "8c93b545-444c-4710-8010-dfcbb275dede",
+      "to_node": "b6fabf58-5ead-411e-a24f-3141f4971b26",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "SaveCount": 0,
-    "Activated": false
+    "Activated": false,
+    "SaveCount": 0
   },
   "var_defs": [
     {
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Persistence",
+      "tooltip": "Emesso quando BP_Checkpoint cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f1a99174-b106-4892-bf5e-ccc5b48ab19c",
+      "title": "1. BP_Checkpoint — Checkpoint persistente con salvataggio stato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "6dd5e02c-452f-4234-a170-93f737dbd5eb",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

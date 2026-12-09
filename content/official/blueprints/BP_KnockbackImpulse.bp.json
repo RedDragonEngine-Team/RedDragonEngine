@@ -3,22 +3,21 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "99a07ad1-775f-4ac7-a104-25e1e7c15b51": {
-      "id": "99a07ad1-775f-4ac7-a104-25e1e7c15b51",
-      "title": "Count Hit",
+    "6b6cccd8-47b0-42d1-b5ff-8ade07692e9c": {
+      "id": "6b6cccd8-47b0-42d1-b5ff-8ade07692e9c",
+      "title": "Set Ready",
       "position": [
-        500.0,
-        60.0
+        260.0,
+        300.0
       ],
       "kind": {
-        "IncrementVar": {
-          "name": "HitCount",
-          "delta": 1.0
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "36c29168-adfe-4f47-aad8-5c604a1947b7": {
-      "id": "36c29168-adfe-4f47-aad8-5c604a1947b7",
+    "b4be6e98-8c4b-44ca-a605-8569552f53e1": {
+      "id": "b4be6e98-8c4b-44ca-a605-8569552f53e1",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -26,8 +25,32 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5": {
-      "id": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+    "20987f49-c03b-4314-9415-bb7fa88bdde6": {
+      "id": "20987f49-c03b-4314-9415-bb7fa88bdde6",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "a61dc8d7-0995-4619-bf7d-5b9f307a872e": {
+      "id": "a61dc8d7-0995-4619-bf7d-5b9f307a872e",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "51235fe7-ed53-4587-8792-7a42a702624f": {
+      "id": "51235fe7-ed53-4587-8792-7a42a702624f",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -40,73 +63,50 @@
         }
       }
     },
-    "c59f0b3a-c54a-41e6-87c5-a0c039239c67": {
-      "id": "c59f0b3a-c54a-41e6-87c5-a0c039239c67",
-      "title": "Event OnTrigger",
+    "6e0941f1-4587-491f-888b-1b605e7400e0": {
+      "id": "6e0941f1-4587-491f-888b-1b605e7400e0",
+      "title": "Count Hit",
       "position": [
-        40.0,
+        500.0,
         60.0
       ],
       "kind": {
-        "EventCustom": {
-          "event_name": "OnTrigger"
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
         }
-      }
-    },
-    "800cc064-3b75-446f-939a-0669133878bb": {
-      "id": "800cc064-3b75-446f-939a-0669133878bb",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "6a32cccc-fcab-4dac-8985-028aaf8c8467": {
-      "id": "6a32cccc-fcab-4dac-8985-028aaf8c8467",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
       }
     }
   },
   "links": [
     {
-      "from_node": "c59f0b3a-c54a-41e6-87c5-a0c039239c67",
+      "from_node": "20987f49-c03b-4314-9415-bb7fa88bdde6",
       "from_pin": "exec_out",
-      "to_node": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+      "to_node": "51235fe7-ed53-4587-8792-7a42a702624f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+      "from_node": "51235fe7-ed53-4587-8792-7a42a702624f",
       "from_pin": "exec_out",
-      "to_node": "99a07ad1-775f-4ac7-a104-25e1e7c15b51",
+      "to_node": "6e0941f1-4587-491f-888b-1b605e7400e0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "36c29168-adfe-4f47-aad8-5c604a1947b7",
+      "from_node": "b4be6e98-8c4b-44ca-a605-8569552f53e1",
       "from_pin": "exec_out",
-      "to_node": "800cc064-3b75-446f-939a-0669133878bb",
+      "to_node": "6b6cccd8-47b0-42d1-b5ff-8ade07692e9c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6a32cccc-fcab-4dac-8985-028aaf8c8467",
+      "from_node": "a61dc8d7-0995-4619-bf7d-5b9f307a872e",
       "from_pin": "value",
-      "to_node": "800cc064-3b75-446f-939a-0669133878bb",
+      "to_node": "6b6cccd8-47b0-42d1-b5ff-8ade07692e9c",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "DamageAmount": 15.0,
-    "HitCount": 0
+    "HitCount": 0,
+    "DamageAmount": 15.0
   },
   "var_defs": [
     {
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Physics",
+      "tooltip": "Emesso quando BP_KnockbackImpulse cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3188a36c-a72b-4653-bca0-e5bae9fc6ea5",
+      "title": "1. BP_KnockbackImpulse — Impulso fisico direzionale su impatto",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "317732a3-ed6f-4e7f-8060-d6466539b34f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,8 +3,55 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "bf14062e-9eae-4793-8f9c-9840a0af9657": {
-      "id": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+    "33c905dc-b8e6-4709-b42e-dc9228dfe371": {
+      "id": "33c905dc-b8e6-4709-b42e-dc9228dfe371",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "074b4abb-5a9d-426e-91aa-6bcf47f4fcfd": {
+      "id": "074b4abb-5a9d-426e-91aa-6bcf47f4fcfd",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f41bd6de-798f-458d-9a3c-bbce59504c5f": {
+      "id": "f41bd6de-798f-458d-9a3c-bbce59504c5f",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "049c8671-c5ef-468b-a6de-34fe479a662c": {
+      "id": "049c8671-c5ef-468b-a6de-34fe479a662c",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "26059655-fecf-44f5-a2bc-ea9936e5bb1e": {
+      "id": "26059655-fecf-44f5-a2bc-ea9936e5bb1e",
       "title": "Mark Activated",
       "position": [
         260.0,
@@ -16,8 +63,8 @@
         }
       }
     },
-    "0a428724-4388-4f37-baeb-60edc9112cfe": {
-      "id": "0a428724-4388-4f37-baeb-60edc9112cfe",
+    "c8732bde-4049-4fec-9ad1-9452656ec405": {
+      "id": "c8732bde-4049-4fec-9ad1-9452656ec405",
       "title": "Persist Flag",
       "position": [
         700.0,
@@ -30,32 +77,19 @@
         }
       }
     },
-    "ffafbe23-708d-4379-9c22-4f4afd7d007e": {
-      "id": "ffafbe23-708d-4379-9c22-4f4afd7d007e",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "34128559-c4e3-4372-a9d7-4283d10b63ee": {
-      "id": "34128559-c4e3-4372-a9d7-4283d10b63ee",
-      "title": "True",
+    "b0119c91-531c-48ba-b025-acafe2437589": {
+      "id": "b0119c91-531c-48ba-b025-acafe2437589",
+      "title": "ReadyTrue",
       "position": [
         120.0,
-        180.0
+        380.0
       ],
       "kind": {
         "ConstBool": true
       }
     },
-    "bf815eef-8ef1-473c-a690-5422a5b38dfa": {
-      "id": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+    "3d0370a6-093e-4839-994f-6177c6eba219": {
+      "id": "3d0370a6-093e-4839-994f-6177c6eba219",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -66,77 +100,43 @@
           "name": "Initialized"
         }
       }
-    },
-    "3836c86d-e5c0-4e2d-990b-f4ff68f3864b": {
-      "id": "3836c86d-e5c0-4e2d-990b-f4ff68f3864b",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "d3ee20e6-9390-411c-a19a-449863645652": {
-      "id": "d3ee20e6-9390-411c-a19a-449863645652",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf": {
-      "id": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
-      "title": "Inc SaveCount",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "SaveCount",
-          "delta": 1.0
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "ffafbe23-708d-4379-9c22-4f4afd7d007e",
+      "from_node": "049c8671-c5ef-468b-a6de-34fe479a662c",
       "from_pin": "exec_out",
-      "to_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "to_node": "26059655-fecf-44f5-a2bc-ea9936e5bb1e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "34128559-c4e3-4372-a9d7-4283d10b63ee",
+      "from_node": "074b4abb-5a9d-426e-91aa-6bcf47f4fcfd",
       "from_pin": "value",
-      "to_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "to_node": "26059655-fecf-44f5-a2bc-ea9936e5bb1e",
       "to_pin": "value"
     },
     {
-      "from_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "from_node": "26059655-fecf-44f5-a2bc-ea9936e5bb1e",
       "from_pin": "exec_out",
-      "to_node": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
+      "to_node": "33c905dc-b8e6-4709-b42e-dc9228dfe371",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
+      "from_node": "33c905dc-b8e6-4709-b42e-dc9228dfe371",
       "from_pin": "exec_out",
-      "to_node": "0a428724-4388-4f37-baeb-60edc9112cfe",
+      "to_node": "c8732bde-4049-4fec-9ad1-9452656ec405",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d3ee20e6-9390-411c-a19a-449863645652",
+      "from_node": "f41bd6de-798f-458d-9a3c-bbce59504c5f",
       "from_pin": "exec_out",
-      "to_node": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+      "to_node": "3d0370a6-093e-4839-994f-6177c6eba219",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "3836c86d-e5c0-4e2d-990b-f4ff68f3864b",
+      "from_node": "b0119c91-531c-48ba-b025-acafe2437589",
       "from_pin": "value",
-      "to_node": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+      "to_node": "3d0370a6-093e-4839-994f-6177c6eba219",
       "to_pin": "value"
     }
   ],
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Progression",
+      "tooltip": "Emesso quando BP_AchievementTracker cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "0d69869a-d0cc-43e5-b6dd-209b8b59e4ca",
+      "title": "1. BP_AchievementTracker — Sblocco obiettivi con persistenza",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "da9b5226-67b3-4556-8ec8-1012c60bbe4c",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

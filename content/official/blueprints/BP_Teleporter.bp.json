@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "06aedb48-ad90-46e8-9d2b-85a2051ee679": {
-      "id": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+    "2ec7bf0f-68b2-4eb9-af24-9c063fa1a8ee": {
+      "id": "2ec7bf0f-68b2-4eb9-af24-9c063fa1a8ee",
       "title": "Count Interaction",
       "position": [
         260.0,
@@ -17,8 +17,41 @@
         }
       }
     },
-    "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb": {
-      "id": "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb",
+    "a865845e-2675-4a20-8200-277c4f29a92e": {
+      "id": "a865845e-2675-4a20-8200-277c4f29a92e",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "fd7f55c8-5e59-4d08-ad3c-ee45526fcd8f": {
+      "id": "fd7f55c8-5e59-4d08-ad3c-ee45526fcd8f",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "e666454c-1680-4042-bbb2-240b2d98e34f": {
+      "id": "e666454c-1680-4042-bbb2-240b2d98e34f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "83df11af-2c76-429f-a664-1ccbf82f2dfe": {
+      "id": "83df11af-2c76-429f-a664-1ccbf82f2dfe",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -33,8 +66,8 @@
         }
       }
     },
-    "9ec7df7b-b267-4fd9-948d-9a8c98b28789": {
-      "id": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+    "4b46e597-e976-4e0b-9fb5-c7296fe857a1": {
+      "id": "4b46e597-e976-4e0b-9fb5-c7296fe857a1",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -45,64 +78,31 @@
           "name": "Initialized"
         }
       }
-    },
-    "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e": {
-      "id": "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "03998ad7-ed47-432c-9a7a-47fafff8946c": {
-      "id": "03998ad7-ed47-432c-9a7a-47fafff8946c",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "88c96ffd-94bc-43a8-9252-6741b4d5ea8e": {
-      "id": "88c96ffd-94bc-43a8-9252-6741b4d5ea8e",
-      "title": "Event Interact",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "88c96ffd-94bc-43a8-9252-6741b4d5ea8e",
+      "from_node": "fd7f55c8-5e59-4d08-ad3c-ee45526fcd8f",
       "from_pin": "exec_out",
-      "to_node": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+      "to_node": "2ec7bf0f-68b2-4eb9-af24-9c063fa1a8ee",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+      "from_node": "2ec7bf0f-68b2-4eb9-af24-9c063fa1a8ee",
       "from_pin": "exec_out",
-      "to_node": "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb",
+      "to_node": "83df11af-2c76-429f-a664-1ccbf82f2dfe",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e",
+      "from_node": "a865845e-2675-4a20-8200-277c4f29a92e",
       "from_pin": "exec_out",
-      "to_node": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+      "to_node": "4b46e597-e976-4e0b-9fb5-c7296fe857a1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "03998ad7-ed47-432c-9a7a-47fafff8946c",
+      "from_node": "e666454c-1680-4042-bbb2-240b2d98e34f",
       "from_pin": "value",
-      "to_node": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+      "to_node": "4b46e597-e976-4e0b-9fb5-c7296fe857a1",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_Teleporter cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e0e40718-b65f-44a7-8afd-6be7ae4ec10c",
+      "title": "1. BP_Teleporter — Teletrasporto istantaneo verso destinazione",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "131aed6b-c370-4617-ad95-8bca6f5b2c6b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

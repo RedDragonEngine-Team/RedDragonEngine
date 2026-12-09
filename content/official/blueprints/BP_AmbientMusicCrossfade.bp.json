@@ -3,30 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "a16c0a07-ae3f-4bdc-a1de-a6741730a66a": {
-      "id": "a16c0a07-ae3f-4bdc-a1de-a6741730a66a",
-      "title": "Event PlayCue",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "PlayCue"
-        }
-      }
-    },
-    "10394ab8-c29a-44e8-b962-6fc643aff005": {
-      "id": "10394ab8-c29a-44e8-b962-6fc643aff005",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0": {
-      "id": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+    "d726b64f-05e9-495d-beef-7389e34a285a": {
+      "id": "d726b64f-05e9-495d-beef-7389e34a285a",
       "title": "Play Surface SFX",
       "position": [
         260.0,
@@ -38,22 +16,8 @@
         }
       }
     },
-    "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3": {
-      "id": "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3",
-      "title": "Count Cue",
-      "position": [
-        700.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "TriggerCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "4ec60686-3a24-4a38-a853-4d24f21478de": {
-      "id": "4ec60686-3a24-4a38-a853-4d24f21478de",
+    "4789fa1c-51ee-46a4-b7ac-e47a4e29265e": {
+      "id": "4789fa1c-51ee-46a4-b7ac-e47a4e29265e",
       "title": "Spawn Cue VFX",
       "position": [
         480.0,
@@ -66,8 +30,31 @@
         }
       }
     },
-    "9841f972-6ef2-4948-944a-6aa1bfdd21e8": {
-      "id": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+    "b42182ff-e7c0-4b09-a4ca-9dd1be946bd7": {
+      "id": "b42182ff-e7c0-4b09-a4ca-9dd1be946bd7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "65618c6f-98d6-49cb-8b86-0a98b86096bf": {
+      "id": "65618c6f-98d6-49cb-8b86-0a98b86096bf",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "259908d6-a2d5-4119-bcc6-50fa4b3e7d00": {
+      "id": "259908d6-a2d5-4119-bcc6-50fa4b3e7d00",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -79,8 +66,21 @@
         }
       }
     },
-    "97e38419-fce8-4233-a741-82f0b46fbb64": {
-      "id": "97e38419-fce8-4233-a741-82f0b46fbb64",
+    "e1327b39-638c-4260-b6c8-83508b7c70ba": {
+      "id": "e1327b39-638c-4260-b6c8-83508b7c70ba",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "1a0b7080-e363-4406-9ce8-d1a7dff55721": {
+      "id": "1a0b7080-e363-4406-9ce8-d1a7dff55721",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -93,33 +93,33 @@
   },
   "links": [
     {
-      "from_node": "a16c0a07-ae3f-4bdc-a1de-a6741730a66a",
+      "from_node": "e1327b39-638c-4260-b6c8-83508b7c70ba",
       "from_pin": "exec_out",
-      "to_node": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+      "to_node": "d726b64f-05e9-495d-beef-7389e34a285a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+      "from_node": "d726b64f-05e9-495d-beef-7389e34a285a",
       "from_pin": "exec_out",
-      "to_node": "4ec60686-3a24-4a38-a853-4d24f21478de",
+      "to_node": "4789fa1c-51ee-46a4-b7ac-e47a4e29265e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4ec60686-3a24-4a38-a853-4d24f21478de",
+      "from_node": "4789fa1c-51ee-46a4-b7ac-e47a4e29265e",
       "from_pin": "exec_out",
-      "to_node": "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3",
+      "to_node": "65618c6f-98d6-49cb-8b86-0a98b86096bf",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "10394ab8-c29a-44e8-b962-6fc643aff005",
+      "from_node": "b42182ff-e7c0-4b09-a4ca-9dd1be946bd7",
       "from_pin": "exec_out",
-      "to_node": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+      "to_node": "259908d6-a2d5-4119-bcc6-50fa4b3e7d00",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "97e38419-fce8-4233-a741-82f0b46fbb64",
+      "from_node": "1a0b7080-e363-4406-9ce8-d1a7dff55721",
       "from_pin": "value",
-      "to_node": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+      "to_node": "259908d6-a2d5-4119-bcc6-50fa4b3e7d00",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Audio",
+      "tooltip": "Emesso quando BP_AmbientMusicCrossfade cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e3a0b2fd-846c-4f57-a7a8-0808d65a7503",
+      "title": "1. BP_AmbientMusicCrossfade — Transizione musica ambientale su trigger",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "b96982bb-fb25-44a7-baaa-07cfa54a76fa",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

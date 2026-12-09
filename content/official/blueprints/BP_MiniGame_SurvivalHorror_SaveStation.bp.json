@@ -3,8 +3,17 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "67a876ad-a9ce-4067-b123-2fd6640e8a8f": {
-      "id": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+    "5cb6ee20-b6b5-4bab-8873-2f944f0c9766": {
+      "id": "5cb6ee20-b6b5-4bab-8873-2f944f0c9766",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "332685f8-390d-4970-b13a-6f316ee49032": {
+      "id": "332685f8-390d-4970-b13a-6f316ee49032",
       "title": "Mark Activated",
       "position": [
         260.0,
@@ -16,33 +25,19 @@
         }
       }
     },
-    "417eea60-786d-40e0-98bc-70967da86889": {
-      "id": "417eea60-786d-40e0-98bc-70967da86889",
-      "title": "Persist Flag",
-      "position": [
-        700.0,
-        60.0
-      ],
-      "kind": {
-        "SetPersistenceFlag": {
-          "key": "cp_SaveStation",
-          "value": true
-        }
-      }
-    },
-    "38dbeb34-29d0-464e-aa1e-26f9172bc454": {
-      "id": "38dbeb34-29d0-464e-aa1e-26f9172bc454",
-      "title": "ReadyTrue",
+    "9a645b8b-72ed-4e44-967d-08f4062233c7": {
+      "id": "9a645b8b-72ed-4e44-967d-08f4062233c7",
+      "title": "True",
       "position": [
         120.0,
-        380.0
+        180.0
       ],
       "kind": {
         "ConstBool": true
       }
     },
-    "924ce336-66a4-4033-a9d7-5e0d5d0e47e7": {
-      "id": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+    "554076df-e625-4a07-beee-3739eccd2c40": {
+      "id": "554076df-e625-4a07-beee-3739eccd2c40",
       "title": "Inc SaveCount",
       "position": [
         480.0,
@@ -55,17 +50,21 @@
         }
       }
     },
-    "474e3344-1033-46f6-be46-05ec8b553638": {
-      "id": "474e3344-1033-46f6-be46-05ec8b553638",
-      "title": "Event BeginPlay",
+    "e17af17a-4379-4107-8bdb-e27a08aa3b9f": {
+      "id": "e17af17a-4379-4107-8bdb-e27a08aa3b9f",
+      "title": "Event SaveCheckpoint",
       "position": [
         40.0,
-        300.0
+        60.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
     },
-    "13d14573-54b6-42cd-912f-a0d1dd27f9c8": {
-      "id": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+    "18a58c4e-c92c-45ff-8219-4ed059a8f164": {
+      "id": "18a58c4e-c92c-45ff-8219-4ed059a8f164",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -77,66 +76,67 @@
         }
       }
     },
-    "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c": {
-      "id": "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c",
-      "title": "True",
+    "dc7d1265-5fe2-4642-8416-60733beeb2de": {
+      "id": "dc7d1265-5fe2-4642-8416-60733beeb2de",
+      "title": "Persist Flag",
       "position": [
-        120.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "9b7163b8-e601-4622-9c78-853c9d7c3ea5": {
-      "id": "9b7163b8-e601-4622-9c78-853c9d7c3ea5",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
+        700.0,
         60.0
       ],
       "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
+        "SetPersistenceFlag": {
+          "key": "cp_SaveStation",
+          "value": true
         }
+      }
+    },
+    "7c34a3a1-36c6-447d-b929-9d8eca406e94": {
+      "id": "7c34a3a1-36c6-447d-b929-9d8eca406e94",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
       }
     }
   },
   "links": [
     {
-      "from_node": "9b7163b8-e601-4622-9c78-853c9d7c3ea5",
+      "from_node": "e17af17a-4379-4107-8bdb-e27a08aa3b9f",
       "from_pin": "exec_out",
-      "to_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "to_node": "332685f8-390d-4970-b13a-6f316ee49032",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c",
+      "from_node": "9a645b8b-72ed-4e44-967d-08f4062233c7",
       "from_pin": "value",
-      "to_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "to_node": "332685f8-390d-4970-b13a-6f316ee49032",
       "to_pin": "value"
     },
     {
-      "from_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "from_node": "332685f8-390d-4970-b13a-6f316ee49032",
       "from_pin": "exec_out",
-      "to_node": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+      "to_node": "554076df-e625-4a07-beee-3739eccd2c40",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+      "from_node": "554076df-e625-4a07-beee-3739eccd2c40",
       "from_pin": "exec_out",
-      "to_node": "417eea60-786d-40e0-98bc-70967da86889",
+      "to_node": "dc7d1265-5fe2-4642-8416-60733beeb2de",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "474e3344-1033-46f6-be46-05ec8b553638",
+      "from_node": "5cb6ee20-b6b5-4bab-8873-2f944f0c9766",
       "from_pin": "exec_out",
-      "to_node": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+      "to_node": "18a58c4e-c92c-45ff-8219-4ed059a8f164",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "38dbeb34-29d0-464e-aa1e-26f9172bc454",
+      "from_node": "7c34a3a1-36c6-447d-b929-9d8eca406e94",
       "from_pin": "value",
-      "to_node": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+      "to_node": "18a58c4e-c92c-45ff-8219-4ed059a8f164",
       "to_pin": "value"
     }
   ],
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_SurvivalHorror",
+      "tooltip": "Emesso quando BP_MiniGame_SurvivalHorror_SaveStation cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f96d4650-0464-4f57-bf42-a2949b8a1cbb",
+      "title": "1. BP_MiniGame_SurvivalHorror_SaveStation — Stazione salvataggio con persistenza stato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "56268879-86c0-4e72-9450-5a23f70fb07f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

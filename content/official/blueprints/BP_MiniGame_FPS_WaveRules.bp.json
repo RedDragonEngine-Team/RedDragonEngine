@@ -3,17 +3,21 @@
   "parent_class": "GameModeBase",
   "implemented_interfaces": [],
   "nodes": {
-    "f76b6b26-e129-4ad8-9a08-2d9a276d939b": {
-      "id": "f76b6b26-e129-4ad8-9a08-2d9a276d939b",
-      "title": "Event BeginPlay",
+    "29e3f785-de33-4ce2-8f17-a8ee0ac01b19": {
+      "id": "29e3f785-de33-4ce2-8f17-a8ee0ac01b19",
+      "title": "Set Ready",
       "position": [
-        40.0,
+        260.0,
         300.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
     },
-    "63b3f798-9783-4c32-9c1c-ceaaf9a30b83": {
-      "id": "63b3f798-9783-4c32-9c1c-ceaaf9a30b83",
+    "c8596ae6-bf29-47be-90e2-c61950e52180": {
+      "id": "c8596ae6-bf29-47be-90e2-c61950e52180",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -23,22 +27,8 @@
         "ConstBool": true
       }
     },
-    "c46230ca-86ef-4afd-9292-4f3eef31a4ea": {
-      "id": "c46230ca-86ef-4afd-9292-4f3eef31a4ea",
-      "title": "Advance Round",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "CurrentRound",
-          "delta": 1.0
-        }
-      }
-    },
-    "7fba7770-2f3a-43cb-a8b2-8e75c704fdc3": {
-      "id": "7fba7770-2f3a-43cb-a8b2-8e75c704fdc3",
+    "756b2b35-1d2f-4357-86d0-5ca4bcdfcde5": {
+      "id": "756b2b35-1d2f-4357-86d0-5ca4bcdfcde5",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -53,8 +43,17 @@
         }
       }
     },
-    "f33b327c-de59-4167-9478-47a515f849eb": {
-      "id": "f33b327c-de59-4167-9478-47a515f849eb",
+    "2150ae91-4486-453a-96a4-513c531c4db2": {
+      "id": "2150ae91-4486-453a-96a4-513c531c4db2",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "2cd58bcf-9f75-4ded-9e17-f7c21b171ad7": {
+      "id": "2cd58bcf-9f75-4ded-9e17-f7c21b171ad7",
       "title": "Event NextRound",
       "position": [
         40.0,
@@ -66,49 +65,50 @@
         }
       }
     },
-    "0d7620a4-2e3b-4e09-ac43-6795b8581a8d": {
-      "id": "0d7620a4-2e3b-4e09-ac43-6795b8581a8d",
-      "title": "Set Ready",
+    "0b046bf6-4bef-4e37-b2dc-f64da55e07bb": {
+      "id": "0b046bf6-4bef-4e37-b2dc-f64da55e07bb",
+      "title": "Advance Round",
       "position": [
         260.0,
-        300.0
+        60.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
         }
       }
     }
   },
   "links": [
     {
-      "from_node": "f33b327c-de59-4167-9478-47a515f849eb",
+      "from_node": "2cd58bcf-9f75-4ded-9e17-f7c21b171ad7",
       "from_pin": "exec_out",
-      "to_node": "c46230ca-86ef-4afd-9292-4f3eef31a4ea",
+      "to_node": "0b046bf6-4bef-4e37-b2dc-f64da55e07bb",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c46230ca-86ef-4afd-9292-4f3eef31a4ea",
+      "from_node": "0b046bf6-4bef-4e37-b2dc-f64da55e07bb",
       "from_pin": "exec_out",
-      "to_node": "7fba7770-2f3a-43cb-a8b2-8e75c704fdc3",
+      "to_node": "756b2b35-1d2f-4357-86d0-5ca4bcdfcde5",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f76b6b26-e129-4ad8-9a08-2d9a276d939b",
+      "from_node": "2150ae91-4486-453a-96a4-513c531c4db2",
       "from_pin": "exec_out",
-      "to_node": "0d7620a4-2e3b-4e09-ac43-6795b8581a8d",
+      "to_node": "29e3f785-de33-4ce2-8f17-a8ee0ac01b19",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "63b3f798-9783-4c32-9c1c-ceaaf9a30b83",
+      "from_node": "c8596ae6-bf29-47be-90e2-c61950e52180",
       "from_pin": "value",
-      "to_node": "0d7620a4-2e3b-4e09-ac43-6795b8581a8d",
+      "to_node": "29e3f785-de33-4ce2-8f17-a8ee0ac01b19",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "CurrentRound": 1,
-    "TargetRounds": 5
+    "TargetRounds": 5,
+    "CurrentRound": 1
   },
   "var_defs": [
     {
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_FPS",
+      "tooltip": "Emesso quando BP_MiniGame_FPS_WaveRules cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "daf04d48-c4e9-4aa3-9328-5eb8767ffa13",
+      "title": "1. BP_MiniGame_FPS_WaveRules — Gestore ondate FPS con contatore nemici",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "34aa5ef5-de86-4cc8-b986-95f86f37a9ed",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

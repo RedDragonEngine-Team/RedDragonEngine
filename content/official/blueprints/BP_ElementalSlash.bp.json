@@ -3,30 +3,46 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "fab823ac-1e77-442f-a3d0-2372a64bb397": {
-      "id": "fab823ac-1e77-442f-a3d0-2372a64bb397",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca": {
-      "id": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
-      "title": "Play Surface SFX",
+    "8ec5f275-2403-4cc8-971b-2b82cf682881": {
+      "id": "8ec5f275-2403-4cc8-971b-2b82cf682881",
+      "title": "Set Ready",
       "position": [
         260.0,
-        60.0
+        300.0
       ],
       "kind": {
-        "PlaySoundSurface": {
-          "surface": "Rock"
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "fe12cb56-1f4c-4c76-91c8-f8a897ab975b": {
-      "id": "fe12cb56-1f4c-4c76-91c8-f8a897ab975b",
+    "b8f29f45-d0c2-457e-8866-0ef4d0ca5f19": {
+      "id": "b8f29f45-d0c2-457e-8866-0ef4d0ca5f19",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "06c0ad46-7214-472e-99bd-a7aac4c89c89": {
+      "id": "06c0ad46-7214-472e-99bd-a7aac4c89c89",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "e1639bcc-b48e-41cb-9a67-d60e4e5b9deb": {
+      "id": "e1639bcc-b48e-41cb-9a67-d60e4e5b9deb",
       "title": "Event PlayCue",
       "position": [
         40.0,
@@ -38,8 +54,8 @@
         }
       }
     },
-    "9f1c2556-fe75-4c73-bef8-d89a950a2a89": {
-      "id": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+    "eddbe7af-b4dd-45d5-8916-9edd4586bfab": {
+      "id": "eddbe7af-b4dd-45d5-8916-9edd4586bfab",
       "title": "Spawn Cue VFX",
       "position": [
         480.0,
@@ -52,74 +68,58 @@
         }
       }
     },
-    "624afa9e-1849-4533-b5af-80640def30e6": {
-      "id": "624afa9e-1849-4533-b5af-80640def30e6",
-      "title": "Set Ready",
+    "a56b8607-477f-4a97-b50d-8ee98b269f5c": {
+      "id": "a56b8607-477f-4a97-b50d-8ee98b269f5c",
+      "title": "Play Surface SFX",
       "position": [
         260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "577e72c1-0b82-4ed5-9c33-4a436d0ce824": {
-      "id": "577e72c1-0b82-4ed5-9c33-4a436d0ce824",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "271d3f18-3849-4337-8ae8-6c8e73c8b1b4": {
-      "id": "271d3f18-3849-4337-8ae8-6c8e73c8b1b4",
-      "title": "Count Cue",
-      "position": [
-        700.0,
         60.0
       ],
       "kind": {
-        "IncrementVar": {
-          "name": "TriggerCount",
-          "delta": 1.0
+        "PlaySoundSurface": {
+          "surface": "Rock"
         }
       }
+    },
+    "7b588af3-6fc7-4b4c-955c-02608ac3f535": {
+      "id": "7b588af3-6fc7-4b4c-955c-02608ac3f535",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "fe12cb56-1f4c-4c76-91c8-f8a897ab975b",
+      "from_node": "e1639bcc-b48e-41cb-9a67-d60e4e5b9deb",
       "from_pin": "exec_out",
-      "to_node": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
+      "to_node": "a56b8607-477f-4a97-b50d-8ee98b269f5c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
+      "from_node": "a56b8607-477f-4a97-b50d-8ee98b269f5c",
       "from_pin": "exec_out",
-      "to_node": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+      "to_node": "eddbe7af-b4dd-45d5-8916-9edd4586bfab",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+      "from_node": "eddbe7af-b4dd-45d5-8916-9edd4586bfab",
       "from_pin": "exec_out",
-      "to_node": "271d3f18-3849-4337-8ae8-6c8e73c8b1b4",
+      "to_node": "b8f29f45-d0c2-457e-8866-0ef4d0ca5f19",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "fab823ac-1e77-442f-a3d0-2372a64bb397",
+      "from_node": "7b588af3-6fc7-4b4c-955c-02608ac3f535",
       "from_pin": "exec_out",
-      "to_node": "624afa9e-1849-4533-b5af-80640def30e6",
+      "to_node": "8ec5f275-2403-4cc8-971b-2b82cf682881",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "577e72c1-0b82-4ed5-9c33-4a436d0ce824",
+      "from_node": "06c0ad46-7214-472e-99bd-a7aac4c89c89",
       "from_pin": "value",
-      "to_node": "624afa9e-1849-4533-b5af-80640def30e6",
+      "to_node": "8ec5f275-2403-4cc8-971b-2b82cf682881",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_ElementalSlash cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3f235a83-f974-4547-bec8-4723474eb026",
+      "title": "1. BP_ElementalSlash — Fendente elementale DragonFX con danno",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "cb216ea3-1b52-49ff-ae0b-4ce6d9893472",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

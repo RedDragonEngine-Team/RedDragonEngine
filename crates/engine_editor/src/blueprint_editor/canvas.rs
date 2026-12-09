@@ -500,6 +500,60 @@ pub(super) fn draw_bp_canvas(
         );
         painter.rect_stroke(nrect, 7.0 * zoom, Stroke::new(if selected || executed { 2.2_f32 } else { 1.1_f32 }, border_col));
 
+        // Live Debugger Breakpoint Dot (F9) & Paused Ring + Profiler Heatmap Glow (§44, §45)
+        if selected && ui.input(|i| i.key_pressed(egui::Key::F9)) {
+            graph.debugger.toggle_breakpoint(nid);
+        }
+        let is_breakpointed = graph.debugger.breakpoints.contains(&nid);
+        let is_paused_here = graph.debugger.paused_at == Some(nid);
+        if is_breakpointed || is_paused_here {
+            let bp_center = Pos2::new(nrect.left() + 2.0 * zoom, nrect.top() + 2.0 * zoom);
+            painter.circle_filled(bp_center, 7.0 * zoom, Color32::from_rgb(220, 42, 42));
+            painter.circle_stroke(
+                bp_center,
+                7.0 * zoom,
+                Stroke::new(1.5_f32, if is_paused_here { Color32::from_rgb(255, 230, 75) } else { Color32::WHITE }),
+            );
+            if is_paused_here {
+                painter.rect_stroke(
+                    nrect.expand(3.0 * zoom),
+                    8.0 * zoom,
+                    Stroke::new(2.5_f32, Color32::from_rgb(255, 224, 64)),
+                );
+            }
+        }
+        if graph.profiler.enabled {
+            if let Some(sample) = graph.profiler.per_node.get(&nid) {
+                if sample.calls > 0 {
+                    let heat = graph.profiler.heatmap_intensity(nid);
+                    let heat_col = Color32::from_rgb(
+                        (80.0 + heat * 175.0) as u8,
+                        (210.0 - heat * 145.0).max(55.0) as u8,
+                        (110.0 - heat * 80.0).max(30.0) as u8,
+                    );
+                    painter.rect_stroke(
+                        nrect.expand(1.5 * zoom),
+                        8.0 * zoom,
+                        Stroke::new(2.0_f32, heat_col),
+                    );
+                    let badge_txt = format!("{}x · {:.1}µs", sample.calls, sample.avg_us());
+                    let badge_rect = Rect::from_min_size(
+                        Pos2::new(nrect.right() - 78.0 * zoom, nrect.top() - 16.0 * zoom),
+                        Vec2::new(78.0 * zoom, 14.0 * zoom),
+                    );
+                    painter.rect_filled(badge_rect, Rounding::same(3.0 * zoom), Color32::from_rgba_unmultiplied(18, 20, 26, 225));
+                    painter.rect_stroke(badge_rect, Rounding::same(3.0 * zoom), Stroke::new(1.0_f32, heat_col));
+                    painter.text(
+                        badge_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        badge_txt,
+                        egui::FontId::proportional((9.0 * zoom).clamp(7.5, 12.0)),
+                        heat_col,
+                    );
+                }
+            }
+        }
+
         // Header title + optional UE5 italic subtitle (e.g. "Custom Event" / "Interface Event" / "from Persistent Level")
         let subtitle: Option<&str> = match &kind {
             BlueprintNodeKind::EventCustom { .. } => Some("Custom Event"),

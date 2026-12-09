@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f": {
-      "id": "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f",
+    "bcb4671d-e05a-4040-8ec0-2c870c3e9f20": {
+      "id": "bcb4671d-e05a-4040-8ec0-2c870c3e9f20",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,43 +12,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee": {
-      "id": "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee",
-      "title": "Get HasKey",
-      "position": [
-        40.0,
-        180.0
-      ],
-      "kind": {
-        "GetVariable": {
-          "name": "HasKey"
-        }
-      }
-    },
-    "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1": {
-      "id": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
-      "title": "Set Unlocked",
-      "position": [
-        500.0,
-        20.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Unlocked"
-        }
-      }
-    },
-    "c635f2ab-06d2-409b-b001-294575e370be": {
-      "id": "c635f2ab-06d2-409b-b001-294575e370be",
-      "title": "Branch HasKey?",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": "Branch"
-    },
-    "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12": {
-      "id": "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12",
+    "fc2b3850-2868-4e14-9bf7-821249ba9f6d": {
+      "id": "fc2b3850-2868-4e14-9bf7-821249ba9f6d",
       "title": "Event TryUnlock",
       "position": [
         40.0,
@@ -60,8 +25,32 @@
         }
       }
     },
-    "4517776b-e679-4004-8c27-253cf52c8e71": {
-      "id": "4517776b-e679-4004-8c27-253cf52c8e71",
+    "4c6b2f23-bb90-4515-9cf1-a01fbb04d32b": {
+      "id": "4c6b2f23-bb90-4515-9cf1-a01fbb04d32b",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
+    },
+    "28c962b0-85c4-4815-83a9-d03624b455e5": {
+      "id": "28c962b0-85c4-4815-83a9-d03624b455e5",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "62d2b9c7-0bcc-4b98-a440-f4b2ce0507dd": {
+      "id": "62d2b9c7-0bcc-4b98-a440-f4b2ce0507dd",
       "title": "Locked Log",
       "position": [
         500.0,
@@ -73,8 +62,8 @@
         }
       }
     },
-    "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77": {
-      "id": "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77",
+    "fdb91f74-5425-4afc-992c-3406457f54cc": {
+      "id": "fdb91f74-5425-4afc-992c-3406457f54cc",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -84,8 +73,17 @@
         "ConstBool": true
       }
     },
-    "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5": {
-      "id": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+    "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d": {
+      "id": "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "a1df0694-ebca-4fd4-8d4f-5955c4b38767": {
+      "id": "a1df0694-ebca-4fd4-8d4f-5955c4b38767",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -97,65 +95,67 @@
         }
       }
     },
-    "bc87c61f-9167-464d-b099-77ffbfbb56b0": {
-      "id": "bc87c61f-9167-464d-b099-77ffbfbb56b0",
-      "title": "True",
+    "63430197-79e5-42eb-be9d-c7e1603e4887": {
+      "id": "63430197-79e5-42eb-be9d-c7e1603e4887",
+      "title": "Get HasKey",
       "position": [
-        320.0,
-        160.0
+        40.0,
+        180.0
       ],
       "kind": {
-        "ConstBool": true
+        "GetVariable": {
+          "name": "HasKey"
+        }
       }
     }
   },
   "links": [
     {
-      "from_node": "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12",
+      "from_node": "fc2b3850-2868-4e14-9bf7-821249ba9f6d",
       "from_pin": "exec_out",
-      "to_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "to_node": "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee",
+      "from_node": "63430197-79e5-42eb-be9d-c7e1603e4887",
       "from_pin": "value",
-      "to_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "to_node": "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d",
       "to_pin": "condition"
     },
     {
-      "from_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "from_node": "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d",
       "from_pin": "true",
-      "to_node": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
+      "to_node": "4c6b2f23-bb90-4515-9cf1-a01fbb04d32b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "bc87c61f-9167-464d-b099-77ffbfbb56b0",
+      "from_node": "28c962b0-85c4-4815-83a9-d03624b455e5",
       "from_pin": "value",
-      "to_node": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
+      "to_node": "4c6b2f23-bb90-4515-9cf1-a01fbb04d32b",
       "to_pin": "value"
     },
     {
-      "from_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "from_node": "2d971d00-34fe-44eb-a2ea-54b6ccabdf6d",
       "from_pin": "false",
-      "to_node": "4517776b-e679-4004-8c27-253cf52c8e71",
+      "to_node": "62d2b9c7-0bcc-4b98-a440-f4b2ce0507dd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f",
+      "from_node": "bcb4671d-e05a-4040-8ec0-2c870c3e9f20",
       "from_pin": "exec_out",
-      "to_node": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+      "to_node": "a1df0694-ebca-4fd4-8d4f-5955c4b38767",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77",
+      "from_node": "fdb91f74-5425-4afc-992c-3406457f54cc",
       "from_pin": "value",
-      "to_node": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+      "to_node": "a1df0694-ebca-4fd4-8d4f-5955c4b38767",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "HasKey": true,
-    "Unlocked": false
+    "Unlocked": false,
+    "HasKey": true
   },
   "var_defs": [
     {
@@ -190,8 +190,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_SurvivalHorror",
+      "tooltip": "Emesso quando BP_MiniGame_SurvivalHorror_LockedDoor cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "b84d92b9-a228-42e2-abec-ede0004def64",
+      "title": "1. BP_MiniGame_SurvivalHorror_LockedDoor — Porta chiusa a chiave Survival Horror",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "7ea222a5-9734-49bf-bb80-b66471bd7213",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

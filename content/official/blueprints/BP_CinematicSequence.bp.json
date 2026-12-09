@@ -3,21 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "5e488f51-fccc-430e-a11e-1839a206e6c6": {
-      "id": "5e488f51-fccc-430e-a11e-1839a206e6c6",
-      "title": "Camera Shake",
+    "8d2578e8-b66a-4098-93d3-e5e8ef423b1d": {
+      "id": "8d2578e8-b66a-4098-93d3-e5e8ef423b1d",
+      "title": "Set Ready",
       "position": [
         260.0,
-        60.0
+        300.0
       ],
       "kind": {
-        "CameraShake": {
-          "intensity": 6.0
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d": {
-      "id": "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d",
+    "f6e4d76a-b538-47a3-aea1-f783dc8aff0a": {
+      "id": "f6e4d76a-b538-47a3-aea1-f783dc8aff0a",
       "title": "Count Camera",
       "position": [
         480.0,
@@ -30,21 +30,8 @@
         }
       }
     },
-    "589d523b-8c7c-44cc-9783-a5ab5867059c": {
-      "id": "589d523b-8c7c-44cc-9783-a5ab5867059c",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "dee30473-2f7f-40ef-b622-a16d110221fe": {
-      "id": "dee30473-2f7f-40ef-b622-a16d110221fe",
+    "52e8d10f-520a-4b70-9a2a-8e0043a7d715": {
+      "id": "52e8d10f-520a-4b70-9a2a-8e0043a7d715",
       "title": "Event TriggerCamera",
       "position": [
         40.0,
@@ -56,8 +43,8 @@
         }
       }
     },
-    "b5d87982-ef9d-4813-9e80-41d0ac720682": {
-      "id": "b5d87982-ef9d-4813-9e80-41d0ac720682",
+    "5d956c32-49a9-43d9-a997-86f99c4d1bd2": {
+      "id": "5d956c32-49a9-43d9-a997-86f99c4d1bd2",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -65,8 +52,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "f717de58-c197-4c95-95bd-2ef1be7456a3": {
-      "id": "f717de58-c197-4c95-95bd-2ef1be7456a3",
+    "28333846-2a7e-452a-8040-d7474552ad9c": {
+      "id": "28333846-2a7e-452a-8040-d7474552ad9c",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -75,31 +62,44 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "9803ed01-deaf-4de5-a8cb-04db510bfcbd": {
+      "id": "9803ed01-deaf-4de5-a8cb-04db510bfcbd",
+      "title": "Camera Shake",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "CameraShake": {
+          "intensity": 6.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "dee30473-2f7f-40ef-b622-a16d110221fe",
+      "from_node": "52e8d10f-520a-4b70-9a2a-8e0043a7d715",
       "from_pin": "exec_out",
-      "to_node": "5e488f51-fccc-430e-a11e-1839a206e6c6",
+      "to_node": "9803ed01-deaf-4de5-a8cb-04db510bfcbd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5e488f51-fccc-430e-a11e-1839a206e6c6",
+      "from_node": "9803ed01-deaf-4de5-a8cb-04db510bfcbd",
       "from_pin": "exec_out",
-      "to_node": "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d",
+      "to_node": "f6e4d76a-b538-47a3-aea1-f783dc8aff0a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b5d87982-ef9d-4813-9e80-41d0ac720682",
+      "from_node": "5d956c32-49a9-43d9-a997-86f99c4d1bd2",
       "from_pin": "exec_out",
-      "to_node": "589d523b-8c7c-44cc-9783-a5ab5867059c",
+      "to_node": "8d2578e8-b66a-4098-93d3-e5e8ef423b1d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f717de58-c197-4c95-95bd-2ef1be7456a3",
+      "from_node": "28333846-2a7e-452a-8040-d7474552ad9c",
       "from_pin": "value",
-      "to_node": "589d523b-8c7c-44cc-9783-a5ab5867059c",
+      "to_node": "8d2578e8-b66a-4098-93d3-e5e8ef423b1d",
       "to_pin": "value"
     }
   ],
@@ -125,8 +125,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Cinematics",
+      "tooltip": "Emesso quando BP_CinematicSequence cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "46c11d19-4606-4582-a43d-d481357e0c3e",
+      "title": "1. BP_CinematicSequence — Sequenza cinematica con play_once e fade",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "e4846ab5-84ca-469e-84d9-e1b0cc1d4e08",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

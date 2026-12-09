@@ -3,44 +3,8 @@
   "parent_class": "GameModeBase",
   "implemented_interfaces": [],
   "nodes": {
-    "90aea66c-5f8e-48ec-a58c-9fbfce430487": {
-      "id": "90aea66c-5f8e-48ec-a58c-9fbfce430487",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "c4dca59a-5ad6-433e-a10a-92535b4e454b": {
-      "id": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "9a772e10-dec3-420c-8a62-6c834d65184b": {
-      "id": "9a772e10-dec3-420c-8a62-6c834d65184b",
-      "title": "Advance Round",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "CurrentRound",
-          "delta": 1.0
-        }
-      }
-    },
-    "af4e86e4-c903-445c-912e-713abc2b5c1c": {
-      "id": "af4e86e4-c903-445c-912e-713abc2b5c1c",
+    "e6e52274-d32e-48ed-8443-589cf0843ca2": {
+      "id": "e6e52274-d32e-48ed-8443-589cf0843ca2",
       "title": "Event NextRound",
       "position": [
         40.0,
@@ -52,19 +16,8 @@
         }
       }
     },
-    "6e3a8728-f136-4e47-8806-0fc73efd1536": {
-      "id": "6e3a8728-f136-4e47-8806-0fc73efd1536",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "4b691c6b-5986-422a-b536-efd9ffd08c68": {
-      "id": "4b691c6b-5986-422a-b536-efd9ffd08c68",
+    "22bc291c-9b3a-4f97-83ea-422ec06343d0": {
+      "id": "22bc291c-9b3a-4f97-83ea-422ec06343d0",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -78,31 +31,78 @@
           }
         }
       }
+    },
+    "35fbb21d-a68e-473d-b429-a99aefa6ef4b": {
+      "id": "35fbb21d-a68e-473d-b429-a99aefa6ef4b",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "ac3c52e8-d6c3-40db-9bb6-973b67d2b029": {
+      "id": "ac3c52e8-d6c3-40db-9bb6-973b67d2b029",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "cd750268-41fe-4579-9190-e68c6bbd905c": {
+      "id": "cd750268-41fe-4579-9190-e68c6bbd905c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "439b877c-63df-491d-b34c-c0d5d266f15f": {
+      "id": "439b877c-63df-491d-b34c-c0d5d266f15f",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "af4e86e4-c903-445c-912e-713abc2b5c1c",
+      "from_node": "e6e52274-d32e-48ed-8443-589cf0843ca2",
       "from_pin": "exec_out",
-      "to_node": "9a772e10-dec3-420c-8a62-6c834d65184b",
+      "to_node": "35fbb21d-a68e-473d-b429-a99aefa6ef4b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9a772e10-dec3-420c-8a62-6c834d65184b",
+      "from_node": "35fbb21d-a68e-473d-b429-a99aefa6ef4b",
       "from_pin": "exec_out",
-      "to_node": "4b691c6b-5986-422a-b536-efd9ffd08c68",
+      "to_node": "22bc291c-9b3a-4f97-83ea-422ec06343d0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "90aea66c-5f8e-48ec-a58c-9fbfce430487",
+      "from_node": "439b877c-63df-491d-b34c-c0d5d266f15f",
       "from_pin": "exec_out",
-      "to_node": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
+      "to_node": "ac3c52e8-d6c3-40db-9bb6-973b67d2b029",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6e3a8728-f136-4e47-8806-0fc73efd1536",
+      "from_node": "cd750268-41fe-4579-9190-e68c6bbd905c",
       "from_pin": "value",
-      "to_node": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
+      "to_node": "ac3c52e8-d6c3-40db-9bb6-973b67d2b029",
       "to_pin": "value"
     }
   ],
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ArenaFighter",
+      "tooltip": "Emesso quando BP_MiniGame_ArenaFighter_Rules cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "d42c9fda-c270-4fb6-b083-d6dc776e8362",
+      "title": "1. BP_MiniGame_ArenaFighter_Rules — Regole Arena Fighter: round, KO e timer",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "7191ec76-2ae1-40dc-9954-95c3f27a792c",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

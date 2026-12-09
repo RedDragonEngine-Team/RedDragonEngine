@@ -3,8 +3,19 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "574c72eb-4733-4cfe-ba25-32e721cdd05d": {
-      "id": "574c72eb-4733-4cfe-ba25-32e721cdd05d",
+    "9545baf8-7002-4cbb-9e37-c6210f43def0": {
+      "id": "9545baf8-7002-4cbb-9e37-c6210f43def0",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "7953f496-7e6c-4662-8c6a-5492987be7da": {
+      "id": "7953f496-7e6c-4662-8c6a-5492987be7da",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -16,22 +27,8 @@
         }
       }
     },
-    "1a7db92a-7c26-4c36-b893-61923836ea80": {
-      "id": "1a7db92a-7c26-4c36-b893-61923836ea80",
-      "title": "Count Hit",
-      "position": [
-        500.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "HitCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "90ee84f9-29b4-4d34-91db-b4e38e182fef": {
-      "id": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+    "0ab83896-34bf-429b-897d-17f47791ea83": {
+      "id": "0ab83896-34bf-429b-897d-17f47791ea83",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -44,19 +41,8 @@
         }
       }
     },
-    "25ae14be-f08d-487d-bdbd-21b7905b75c8": {
-      "id": "25ae14be-f08d-487d-bdbd-21b7905b75c8",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "a95683f0-779f-4c30-8c96-7caa4fa922b2": {
-      "id": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+    "1aad9458-c471-4e44-9e1d-4f082122dd22": {
+      "id": "1aad9458-c471-4e44-9e1d-4f082122dd22",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -68,8 +54,22 @@
         }
       }
     },
-    "a9eb0317-5d53-4d1c-8ede-0d9de20cd845": {
-      "id": "a9eb0317-5d53-4d1c-8ede-0d9de20cd845",
+    "1441ff3e-5719-4779-8b0f-d45d3a4b514e": {
+      "id": "1441ff3e-5719-4779-8b0f-d45d3a4b514e",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "54b3f3b3-2706-455b-a10b-42a55eaf8523": {
+      "id": "54b3f3b3-2706-455b-a10b-42a55eaf8523",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -80,33 +80,33 @@
   },
   "links": [
     {
-      "from_node": "574c72eb-4733-4cfe-ba25-32e721cdd05d",
+      "from_node": "7953f496-7e6c-4662-8c6a-5492987be7da",
       "from_pin": "exec_out",
-      "to_node": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+      "to_node": "0ab83896-34bf-429b-897d-17f47791ea83",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+      "from_node": "0ab83896-34bf-429b-897d-17f47791ea83",
       "from_pin": "exec_out",
-      "to_node": "1a7db92a-7c26-4c36-b893-61923836ea80",
+      "to_node": "1441ff3e-5719-4779-8b0f-d45d3a4b514e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a9eb0317-5d53-4d1c-8ede-0d9de20cd845",
+      "from_node": "54b3f3b3-2706-455b-a10b-42a55eaf8523",
       "from_pin": "exec_out",
-      "to_node": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+      "to_node": "1aad9458-c471-4e44-9e1d-4f082122dd22",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "25ae14be-f08d-487d-bdbd-21b7905b75c8",
+      "from_node": "9545baf8-7002-4cbb-9e37-c6210f43def0",
       "from_pin": "value",
-      "to_node": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+      "to_node": "1aad9458-c471-4e44-9e1d-4f082122dd22",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "DamageAmount": 18.0,
-    "HitCount": 0
+    "HitCount": 0,
+    "DamageAmount": 18.0
   },
   "var_defs": [
     {
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ArenaFighter",
+      "tooltip": "Emesso quando BP_MiniGame_ArenaFighter_Hitbox cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "26ba7781-5bbe-4da8-ade0-69b9f092cdd9",
+      "title": "1. BP_MiniGame_ArenaFighter_Hitbox — Trigger colpo Arena Fighter con knockback",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "ecabe856-b0c4-4934-b7b9-a4e28589ccbb",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

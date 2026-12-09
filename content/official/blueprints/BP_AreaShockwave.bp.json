@@ -3,22 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "05f1741d-e1d3-4608-accc-96eb72d9d9ce": {
-      "id": "05f1741d-e1d3-4608-accc-96eb72d9d9ce",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "72fa4532-f87e-49d2-ae66-977ae7845f7d": {
-      "id": "72fa4532-f87e-49d2-ae66-977ae7845f7d",
+    "bb29e69c-7147-4d44-badd-4ba26635d5f1": {
+      "id": "bb29e69c-7147-4d44-badd-4ba26635d5f1",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -34,8 +20,21 @@
         }
       }
     },
-    "9094acee-4d7f-4ea2-9252-cd3dc1a50143": {
-      "id": "9094acee-4d7f-4ea2-9252-cd3dc1a50143",
+    "189888f0-6e75-4387-b3d9-07e7ce3e4e72": {
+      "id": "189888f0-6e75-4387-b3d9-07e7ce3e4e72",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "12875df1-2cda-45f1-a207-ba30e974442b": {
+      "id": "12875df1-2cda-45f1-a207-ba30e974442b",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -43,8 +42,22 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "4043ffcf-6492-458a-bbe2-488d4759aa3d": {
-      "id": "4043ffcf-6492-458a-bbe2-488d4759aa3d",
+    "49c018a6-8b62-4805-a6e4-88698d0a4f7c": {
+      "id": "49c018a6-8b62-4805-a6e4-88698d0a4f7c",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "d608e9be-39fe-4b52-ab12-071fd88f0bf0": {
+      "id": "d608e9be-39fe-4b52-ab12-071fd88f0bf0",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -56,8 +69,19 @@
         }
       }
     },
-    "deee7953-afae-4c0c-99e7-fdb0b8c377c9": {
-      "id": "deee7953-afae-4c0c-99e7-fdb0b8c377c9",
+    "df42cbc8-e935-4ec1-bae0-6f205855e1f1": {
+      "id": "df42cbc8-e935-4ec1-bae0-6f205855e1f1",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "42fdcac1-e00b-426c-8d01-2c1b5434a52a": {
+      "id": "42fdcac1-e00b-426c-8d01-2c1b5434a52a",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -69,61 +93,37 @@
           "tag": "Shockwave"
         }
       }
-    },
-    "903288d7-56a3-4441-86a2-1b39390f4bab": {
-      "id": "903288d7-56a3-4441-86a2-1b39390f4bab",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "143e3bc3-e753-41bf-a3a1-29fcaa213775": {
-      "id": "143e3bc3-e753-41bf-a3a1-29fcaa213775",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "143e3bc3-e753-41bf-a3a1-29fcaa213775",
+      "from_node": "189888f0-6e75-4387-b3d9-07e7ce3e4e72",
       "from_pin": "exec_out",
-      "to_node": "05f1741d-e1d3-4608-accc-96eb72d9d9ce",
+      "to_node": "49c018a6-8b62-4805-a6e4-88698d0a4f7c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "05f1741d-e1d3-4608-accc-96eb72d9d9ce",
+      "from_node": "49c018a6-8b62-4805-a6e4-88698d0a4f7c",
       "from_pin": "exec_out",
-      "to_node": "deee7953-afae-4c0c-99e7-fdb0b8c377c9",
+      "to_node": "42fdcac1-e00b-426c-8d01-2c1b5434a52a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "deee7953-afae-4c0c-99e7-fdb0b8c377c9",
+      "from_node": "42fdcac1-e00b-426c-8d01-2c1b5434a52a",
       "from_pin": "exec_out",
-      "to_node": "72fa4532-f87e-49d2-ae66-977ae7845f7d",
+      "to_node": "bb29e69c-7147-4d44-badd-4ba26635d5f1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9094acee-4d7f-4ea2-9252-cd3dc1a50143",
+      "from_node": "12875df1-2cda-45f1-a207-ba30e974442b",
       "from_pin": "exec_out",
-      "to_node": "4043ffcf-6492-458a-bbe2-488d4759aa3d",
+      "to_node": "d608e9be-39fe-4b52-ab12-071fd88f0bf0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "903288d7-56a3-4441-86a2-1b39390f4bab",
+      "from_node": "df42cbc8-e935-4ec1-bae0-6f205855e1f1",
       "from_pin": "value",
-      "to_node": "4043ffcf-6492-458a-bbe2-488d4759aa3d",
+      "to_node": "d608e9be-39fe-4b52-ab12-071fd88f0bf0",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_AreaShockwave cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4c1ec613-92e2-4a02-a16a-77465de60b8b",
+      "title": "1. BP_AreaShockwave — Skill onda d'urto ad area con camera shake",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "2c84cfee-3eab-45b0-8862-c6fe2b205c07",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

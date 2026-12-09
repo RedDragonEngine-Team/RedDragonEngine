@@ -3,8 +3,35 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "54e19da5-ed28-47fa-ae33-c130486eaa60": {
-      "id": "54e19da5-ed28-47fa-ae33-c130486eaa60",
+    "725edbd5-d10d-4474-8f30-f8752d9dcd28": {
+      "id": "725edbd5-d10d-4474-8f30-f8752d9dcd28",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "5f56627d-179d-418c-863a-61afa84ef2b5": {
+      "id": "5f56627d-179d-418c-863a-61afa84ef2b5",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "258bb794-a1e7-4430-8bdd-156f44659bf0": {
+      "id": "258bb794-a1e7-4430-8bdd-156f44659bf0",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -17,8 +44,28 @@
         }
       }
     },
-    "72147565-6f03-4913-a39d-8bd4ff5dc3ed": {
-      "id": "72147565-6f03-4913-a39d-8bd4ff5dc3ed",
+    "a5cd0fe6-00a6-4ad2-ae82-fd48f65ed8a0": {
+      "id": "a5cd0fe6-00a6-4ad2-ae82-fd48f65ed8a0",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3220f28f-d009-4a9b-832b-12c0c0c51d45": {
+      "id": "3220f28f-d009-4a9b-832b-12c0c0c51d45",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f8acb85c-a871-409f-be98-474025568e4b": {
+      "id": "f8acb85c-a871-409f-be98-474025568e4b",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -34,44 +81,8 @@
         }
       }
     },
-    "5322500b-de78-47b0-8672-9ac43b4db9a0": {
-      "id": "5322500b-de78-47b0-8672-9ac43b4db9a0",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "32ebcced-a86a-4ed8-9883-cc5fbf8e29da": {
-      "id": "32ebcced-a86a-4ed8-9883-cc5fbf8e29da",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "63de6163-61e3-489b-8c2f-42cd8b9b2a6e": {
-      "id": "63de6163-61e3-489b-8c2f-42cd8b9b2a6e",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "b30e245d-06ad-456c-b63d-bc74b5a72058": {
-      "id": "b30e245d-06ad-456c-b63d-bc74b5a72058",
+    "873375e0-f1ae-4e1d-a4da-24f685549e84": {
+      "id": "873375e0-f1ae-4e1d-a4da-24f685549e84",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -82,54 +93,43 @@
           "name": "Initialized"
         }
       }
-    },
-    "aa5a18e7-e6da-4146-859f-a0c097c397da": {
-      "id": "aa5a18e7-e6da-4146-859f-a0c097c397da",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "32ebcced-a86a-4ed8-9883-cc5fbf8e29da",
+      "from_node": "5f56627d-179d-418c-863a-61afa84ef2b5",
       "from_pin": "exec_out",
-      "to_node": "63de6163-61e3-489b-8c2f-42cd8b9b2a6e",
+      "to_node": "725edbd5-d10d-4474-8f30-f8752d9dcd28",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "63de6163-61e3-489b-8c2f-42cd8b9b2a6e",
+      "from_node": "725edbd5-d10d-4474-8f30-f8752d9dcd28",
       "from_pin": "exec_out",
-      "to_node": "54e19da5-ed28-47fa-ae33-c130486eaa60",
+      "to_node": "258bb794-a1e7-4430-8bdd-156f44659bf0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "54e19da5-ed28-47fa-ae33-c130486eaa60",
+      "from_node": "258bb794-a1e7-4430-8bdd-156f44659bf0",
       "from_pin": "exec_out",
-      "to_node": "72147565-6f03-4913-a39d-8bd4ff5dc3ed",
+      "to_node": "f8acb85c-a871-409f-be98-474025568e4b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5322500b-de78-47b0-8672-9ac43b4db9a0",
+      "from_node": "a5cd0fe6-00a6-4ad2-ae82-fd48f65ed8a0",
       "from_pin": "exec_out",
-      "to_node": "b30e245d-06ad-456c-b63d-bc74b5a72058",
+      "to_node": "873375e0-f1ae-4e1d-a4da-24f685549e84",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "aa5a18e7-e6da-4146-859f-a0c097c397da",
+      "from_node": "3220f28f-d009-4a9b-832b-12c0c0c51d45",
       "from_pin": "value",
-      "to_node": "b30e245d-06ad-456c-b63d-bc74b5a72058",
+      "to_node": "873375e0-f1ae-4e1d-a4da-24f685549e84",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "ChargesUsed": 0,
-    "Power": 50.0
+    "Power": 50.0,
+    "ChargesUsed": 0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_EnergyShield cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "37c5f246-b8b8-4430-9bb8-f9f0c55c548a",
+      "title": "1. BP_EnergyShield — Scudo energetico temporaneo con assorbimento",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "25436357-c04c-4921-b60f-0fb6dc37b15b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

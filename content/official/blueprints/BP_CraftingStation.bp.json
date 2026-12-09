@@ -3,69 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "d61caf93-54d3-4e00-8a3a-6305bc086400": {
-      "id": "d61caf93-54d3-4e00-8a3a-6305bc086400",
-      "title": "Get HasKey",
-      "position": [
-        40.0,
-        180.0
-      ],
-      "kind": {
-        "GetVariable": {
-          "name": "HasKey"
-        }
-      }
-    },
-    "aea3b3eb-a391-480b-a4ff-45c8f7dccfec": {
-      "id": "aea3b3eb-a391-480b-a4ff-45c8f7dccfec",
-      "title": "True",
-      "position": [
-        320.0,
-        160.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "63f1c88d-1f3b-428f-8231-18eb5c083085": {
-      "id": "63f1c88d-1f3b-428f-8231-18eb5c083085",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "c9c9dd48-ec39-4e07-866e-253f33786e7d": {
-      "id": "c9c9dd48-ec39-4e07-866e-253f33786e7d",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "4d60671d-8de7-43a7-89e7-be7a0569488b": {
-      "id": "4d60671d-8de7-43a7-89e7-be7a0569488b",
-      "title": "Set Unlocked",
-      "position": [
-        500.0,
-        20.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Unlocked"
-        }
-      }
-    },
-    "691c3a29-2c1d-406a-bb47-015289d5f31f": {
-      "id": "691c3a29-2c1d-406a-bb47-015289d5f31f",
+    "3f526251-df0c-433e-aea2-41d53a829922": {
+      "id": "3f526251-df0c-433e-aea2-41d53a829922",
       "title": "Event TryUnlock",
       "position": [
         40.0,
@@ -77,8 +16,41 @@
         }
       }
     },
-    "9b953647-1420-4d8d-9f8c-bdd4e26cb769": {
-      "id": "9b953647-1420-4d8d-9f8c-bdd4e26cb769",
+    "3c6b3c48-d36c-4f83-a2ed-2508c8edf514": {
+      "id": "3c6b3c48-d36c-4f83-a2ed-2508c8edf514",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "8eebd142-15ee-4d86-9927-e24e7de0131b": {
+      "id": "8eebd142-15ee-4d86-9927-e24e7de0131b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "1170be60-fd25-40f5-a940-ed4135639ebc": {
+      "id": "1170be60-fd25-40f5-a940-ed4135639ebc",
+      "title": "Get HasKey",
+      "position": [
+        40.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "HasKey"
+        }
+      }
+    },
+    "335f28de-4d6a-4633-8dc2-cfe8439eea15": {
+      "id": "335f28de-4d6a-4633-8dc2-cfe8439eea15",
       "title": "Locked Log",
       "position": [
         500.0,
@@ -90,8 +62,8 @@
         }
       }
     },
-    "9dc67d3c-5f13-42dd-95f9-694cf9eb4587": {
-      "id": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+    "cba4ae19-aac7-4299-a347-2ccc178392d0": {
+      "id": "cba4ae19-aac7-4299-a347-2ccc178392d0",
       "title": "Branch HasKey?",
       "position": [
         260.0,
@@ -99,63 +71,91 @@
       ],
       "kind": "Branch"
     },
-    "4f480c0e-7954-442c-b431-2d55546a4ef5": {
-      "id": "4f480c0e-7954-442c-b431-2d55546a4ef5",
-      "title": "Event BeginPlay",
+    "a1b7c282-4c08-464c-8e77-c9173872e174": {
+      "id": "a1b7c282-4c08-464c-8e77-c9173872e174",
+      "title": "ReadyTrue",
       "position": [
-        40.0,
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b0d2e9eb-2434-4e30-ac19-c2d97d318676": {
+      "id": "b0d2e9eb-2434-4e30-ac19-c2d97d318676",
+      "title": "Set Ready",
+      "position": [
+        260.0,
         300.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "f4845842-b176-48c2-ba01-7f29e07f855d": {
+      "id": "f4845842-b176-48c2-ba01-7f29e07f855d",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "691c3a29-2c1d-406a-bb47-015289d5f31f",
+      "from_node": "3f526251-df0c-433e-aea2-41d53a829922",
       "from_pin": "exec_out",
-      "to_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "to_node": "cba4ae19-aac7-4299-a347-2ccc178392d0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d61caf93-54d3-4e00-8a3a-6305bc086400",
+      "from_node": "1170be60-fd25-40f5-a940-ed4135639ebc",
       "from_pin": "value",
-      "to_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "to_node": "cba4ae19-aac7-4299-a347-2ccc178392d0",
       "to_pin": "condition"
     },
     {
-      "from_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "from_node": "cba4ae19-aac7-4299-a347-2ccc178392d0",
       "from_pin": "true",
-      "to_node": "4d60671d-8de7-43a7-89e7-be7a0569488b",
+      "to_node": "f4845842-b176-48c2-ba01-7f29e07f855d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "aea3b3eb-a391-480b-a4ff-45c8f7dccfec",
+      "from_node": "3c6b3c48-d36c-4f83-a2ed-2508c8edf514",
       "from_pin": "value",
-      "to_node": "4d60671d-8de7-43a7-89e7-be7a0569488b",
+      "to_node": "f4845842-b176-48c2-ba01-7f29e07f855d",
       "to_pin": "value"
     },
     {
-      "from_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "from_node": "cba4ae19-aac7-4299-a347-2ccc178392d0",
       "from_pin": "false",
-      "to_node": "9b953647-1420-4d8d-9f8c-bdd4e26cb769",
+      "to_node": "335f28de-4d6a-4633-8dc2-cfe8439eea15",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4f480c0e-7954-442c-b431-2d55546a4ef5",
+      "from_node": "8eebd142-15ee-4d86-9927-e24e7de0131b",
       "from_pin": "exec_out",
-      "to_node": "63f1c88d-1f3b-428f-8231-18eb5c083085",
+      "to_node": "b0d2e9eb-2434-4e30-ac19-c2d97d318676",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c9c9dd48-ec39-4e07-866e-253f33786e7d",
+      "from_node": "a1b7c282-4c08-464c-8e77-c9173872e174",
       "from_pin": "value",
-      "to_node": "63f1c88d-1f3b-428f-8231-18eb5c083085",
+      "to_node": "b0d2e9eb-2434-4e30-ac19-c2d97d318676",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "Unlocked": false,
-    "HasKey": true
+    "HasKey": true,
+    "Unlocked": false
   },
   "var_defs": [
     {
@@ -190,8 +190,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Economy",
+      "tooltip": "Emesso quando BP_CraftingStation cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "a7b697a6-74d0-4cee-a448-a657922e2f1e",
+      "title": "1. BP_CraftingStation — Banco crafting con consumo materiali",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "375ac176-762b-47b2-8fdd-04ce630cda8f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

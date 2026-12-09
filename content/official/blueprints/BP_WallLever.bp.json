@@ -3,8 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b": {
-      "id": "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b",
+    "ee71a18c-3ace-4eff-9fe2-dc59d90437c8": {
+      "id": "ee71a18c-3ace-4eff-9fe2-dc59d90437c8",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "23f6f8c2-a680-48c3-aed7-5b9a62cc5dea": {
+      "id": "23f6f8c2-a680-48c3-aed7-5b9a62cc5dea",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -19,21 +32,19 @@
         }
       }
     },
-    "8c9dd9e0-7945-4188-aa56-72c78c4224e6": {
-      "id": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
-      "title": "Set Ready",
+    "2ccf5716-ec2d-4196-8265-46c01c03bc26": {
+      "id": "2ccf5716-ec2d-4196-8265-46c01c03bc26",
+      "title": "ReadyTrue",
       "position": [
-        260.0,
-        300.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
+        "ConstBool": true
       }
     },
-    "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579": {
-      "id": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+    "6b049e0f-0f3a-4f3a-aa59-68340c67b3a1": {
+      "id": "6b049e0f-0f3a-4f3a-aa59-68340c67b3a1",
       "title": "Count Interaction",
       "position": [
         260.0,
@@ -46,63 +57,52 @@
         }
       }
     },
-    "eb206438-be30-4235-bc10-e4f10d1d20c1": {
-      "id": "eb206438-be30-4235-bc10-e4f10d1d20c1",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "02919f6a-bb32-4067-a591-971d096e8fe7": {
-      "id": "02919f6a-bb32-4067-a591-971d096e8fe7",
-      "title": "Event Interact",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
-        }
-      }
-    },
-    "0263a4c8-cca5-4beb-9115-ae373782df13": {
-      "id": "0263a4c8-cca5-4beb-9115-ae373782df13",
+    "d9063b31-7bfb-4d42-bd92-1a60cc4b4a11": {
+      "id": "d9063b31-7bfb-4d42-bd92-1a60cc4b4a11",
       "title": "Event BeginPlay",
       "position": [
         40.0,
         300.0
       ],
       "kind": "EventBeginPlay"
+    },
+    "38446c98-82fe-47b3-9cdc-fd2e572ed2f6": {
+      "id": "38446c98-82fe-47b3-9cdc-fd2e572ed2f6",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "02919f6a-bb32-4067-a591-971d096e8fe7",
+      "from_node": "ee71a18c-3ace-4eff-9fe2-dc59d90437c8",
       "from_pin": "exec_out",
-      "to_node": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+      "to_node": "6b049e0f-0f3a-4f3a-aa59-68340c67b3a1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+      "from_node": "6b049e0f-0f3a-4f3a-aa59-68340c67b3a1",
       "from_pin": "exec_out",
-      "to_node": "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b",
+      "to_node": "23f6f8c2-a680-48c3-aed7-5b9a62cc5dea",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0263a4c8-cca5-4beb-9115-ae373782df13",
+      "from_node": "d9063b31-7bfb-4d42-bd92-1a60cc4b4a11",
       "from_pin": "exec_out",
-      "to_node": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
+      "to_node": "38446c98-82fe-47b3-9cdc-fd2e572ed2f6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "eb206438-be30-4235-bc10-e4f10d1d20c1",
+      "from_node": "2ccf5716-ec2d-4196-8265-46c01c03bc26",
       "from_pin": "value",
-      "to_node": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
+      "to_node": "38446c98-82fe-47b3-9cdc-fd2e572ed2f6",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_WallLever cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "07803f56-8f14-4855-b2df-1758d28c48a2",
+      "title": "1. BP_WallLever — Leva meccanica che attiva un canale eventi",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "de43db3f-cf5d-4fa5-b435-1cad51142911",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

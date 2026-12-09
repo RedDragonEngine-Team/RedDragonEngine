@@ -3,8 +3,17 @@
   "parent_class": "Pawn",
   "implemented_interfaces": [],
   "nodes": {
-    "784c27f0-a32f-446f-b5c4-c0173deefebf": {
-      "id": "784c27f0-a32f-446f-b5c4-c0173deefebf",
+    "fe6680c8-f355-446c-8a0c-1fd0d44f8cfc": {
+      "id": "fe6680c8-f355-446c-8a0c-1fd0d44f8cfc",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "e33d3c73-fc40-43c8-a533-76d62016d0e4": {
+      "id": "e33d3c73-fc40-43c8-a533-76d62016d0e4",
       "title": "Accelerate",
       "position": [
         260.0,
@@ -17,17 +26,8 @@
         }
       }
     },
-    "069efb70-ca1d-4675-9942-94a83d0a844b": {
-      "id": "069efb70-ca1d-4675-9942-94a83d0a844b",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "730cc1bc-0357-49e8-9099-ff9b76385918": {
-      "id": "730cc1bc-0357-49e8-9099-ff9b76385918",
+    "913bea7a-885d-45d7-8881-1c10feeec153": {
+      "id": "913bea7a-885d-45d7-8881-1c10feeec153",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -37,8 +37,8 @@
         "ConstBool": true
       }
     },
-    "fba70418-4563-41c5-a41a-9b987f06b9dd": {
-      "id": "fba70418-4563-41c5-a41a-9b987f06b9dd",
+    "02d26e0a-71c9-43b2-a643-9aa5bc397d1a": {
+      "id": "02d26e0a-71c9-43b2-a643-9aa5bc397d1a",
       "title": "Event Throttle",
       "position": [
         40.0,
@@ -50,8 +50,8 @@
         }
       }
     },
-    "3cb60d89-5b25-496b-abc5-21bd9b4bace3": {
-      "id": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+    "15a19bf6-0eb9-4cca-b682-f4fc32d2f812": {
+      "id": "15a19bf6-0eb9-4cca-b682-f4fc32d2f812",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -66,21 +66,21 @@
   },
   "links": [
     {
-      "from_node": "fba70418-4563-41c5-a41a-9b987f06b9dd",
+      "from_node": "02d26e0a-71c9-43b2-a643-9aa5bc397d1a",
       "from_pin": "exec_out",
-      "to_node": "784c27f0-a32f-446f-b5c4-c0173deefebf",
+      "to_node": "e33d3c73-fc40-43c8-a533-76d62016d0e4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "069efb70-ca1d-4675-9942-94a83d0a844b",
+      "from_node": "fe6680c8-f355-446c-8a0c-1fd0d44f8cfc",
       "from_pin": "exec_out",
-      "to_node": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+      "to_node": "15a19bf6-0eb9-4cca-b682-f4fc32d2f812",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "730cc1bc-0357-49e8-9099-ff9b76385918",
+      "from_node": "913bea7a-885d-45d7-8881-1c10feeec153",
       "from_pin": "value",
-      "to_node": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+      "to_node": "15a19bf6-0eb9-4cca-b682-f4fc32d2f812",
       "to_pin": "value"
     }
   ],
@@ -121,8 +121,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Racing",
+      "tooltip": "Emesso quando BP_MiniGame_Racing_Car cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "b0089bab-cc87-49c1-948c-f069f83416f7",
+      "title": "1. BP_MiniGame_Racing_Car — Auto da corsa con turbo e velocità massima",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "7a815395-e12d-435a-ac9f-372ede7993ba",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

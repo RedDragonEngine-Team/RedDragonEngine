@@ -3,8 +3,30 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "264644de-b77d-499e-8b53-227eb8899540": {
-      "id": "264644de-b77d-499e-8b53-227eb8899540",
+    "59ba4b04-75c8-4820-9e23-cebe0d3b0d11": {
+      "id": "59ba4b04-75c8-4820-9e23-cebe0d3b0d11",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "eb9c1af6-6ee9-4e56-9890-ea0faf7f0cbd": {
+      "id": "eb9c1af6-6ee9-4e56-9890-ea0faf7f0cbd",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "b2f3458b-be50-4a27-b899-8f4b7545f12b": {
+      "id": "b2f3458b-be50-4a27-b899-8f4b7545f12b",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -16,8 +38,19 @@
         }
       }
     },
-    "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0": {
-      "id": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+    "f79ab64c-a6cc-4c58-83cc-943528e99608": {
+      "id": "f79ab64c-a6cc-4c58-83cc-943528e99608",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "50988266-3f51-437b-b34c-37e065505b69": {
+      "id": "50988266-3f51-437b-b34c-37e065505b69",
       "title": "Use Charge",
       "position": [
         260.0,
@@ -30,8 +63,8 @@
         }
       }
     },
-    "caff5e8f-da82-406c-9761-aad7cc704398": {
-      "id": "caff5e8f-da82-406c-9761-aad7cc704398",
+    "91607ac0-305a-40f3-9eed-0f1c69188bac": {
+      "id": "91607ac0-305a-40f3-9eed-0f1c69188bac",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -44,41 +77,8 @@
         }
       }
     },
-    "2c32ce29-8f40-45a3-a6d2-955a68f11ec2": {
-      "id": "2c32ce29-8f40-45a3-a6d2-955a68f11ec2",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "f1d3f7e6-83ab-4ed4-a64b-4016532941a6": {
-      "id": "f1d3f7e6-83ab-4ed4-a64b-4016532941a6",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f": {
-      "id": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "bc5fa1c7-6b90-4bf7-a486-92710efe96ca": {
-      "id": "bc5fa1c7-6b90-4bf7-a486-92710efe96ca",
+    "7d84145f-cb50-4e76-b179-31188a782fe2": {
+      "id": "7d84145f-cb50-4e76-b179-31188a782fe2",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -97,33 +97,33 @@
   },
   "links": [
     {
-      "from_node": "264644de-b77d-499e-8b53-227eb8899540",
+      "from_node": "b2f3458b-be50-4a27-b899-8f4b7545f12b",
       "from_pin": "exec_out",
-      "to_node": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+      "to_node": "50988266-3f51-437b-b34c-37e065505b69",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+      "from_node": "50988266-3f51-437b-b34c-37e065505b69",
       "from_pin": "exec_out",
-      "to_node": "caff5e8f-da82-406c-9761-aad7cc704398",
+      "to_node": "91607ac0-305a-40f3-9eed-0f1c69188bac",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "caff5e8f-da82-406c-9761-aad7cc704398",
+      "from_node": "91607ac0-305a-40f3-9eed-0f1c69188bac",
       "from_pin": "exec_out",
-      "to_node": "bc5fa1c7-6b90-4bf7-a486-92710efe96ca",
+      "to_node": "7d84145f-cb50-4e76-b179-31188a782fe2",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f1d3f7e6-83ab-4ed4-a64b-4016532941a6",
+      "from_node": "59ba4b04-75c8-4820-9e23-cebe0d3b0d11",
       "from_pin": "exec_out",
-      "to_node": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
+      "to_node": "eb9c1af6-6ee9-4e56-9890-ea0faf7f0cbd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "2c32ce29-8f40-45a3-a6d2-955a68f11ec2",
+      "from_node": "f79ab64c-a6cc-4c58-83cc-943528e99608",
       "from_pin": "value",
-      "to_node": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
+      "to_node": "eb9c1af6-6ee9-4e56-9890-ea0faf7f0cbd",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Movement",
+      "tooltip": "Emesso quando BP_DashAbility cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e3ba2055-5af8-4f65-bb2e-ce6854e95052",
+      "title": "1. BP_DashAbility — Dash direzionale con impulso e cooldown",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "48566462-1136-42ed-b66f-c96986c86b86",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

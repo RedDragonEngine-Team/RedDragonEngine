@@ -3,8 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "f838f371-72c5-4bba-8b5a-200f225b5f2f": {
-      "id": "f838f371-72c5-4bba-8b5a-200f225b5f2f",
+    "5e62589c-aeb1-4d3b-aa45-9947fa051883": {
+      "id": "5e62589c-aeb1-4d3b-aa45-9947fa051883",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "a884b120-abc0-4e90-9ea5-3a0731994499": {
+      "id": "a884b120-abc0-4e90-9ea5-3a0731994499",
       "title": "Count Hit",
       "position": [
         500.0,
@@ -17,8 +30,8 @@
         }
       }
     },
-    "d6890fb2-70c2-4070-9672-ac49a0d3451f": {
-      "id": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+    "9c1071a3-85c4-4b26-8b07-460a8034dc8e": {
+      "id": "9c1071a3-85c4-4b26-8b07-460a8034dc8e",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -31,17 +44,8 @@
         }
       }
     },
-    "c88cf24c-daa0-4104-9131-bfb56c37050d": {
-      "id": "c88cf24c-daa0-4104-9131-bfb56c37050d",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "8d25bb81-bebf-4299-a45d-809d26e9eb73": {
-      "id": "8d25bb81-bebf-4299-a45d-809d26e9eb73",
+    "7d71db30-4649-4b10-875b-7b50fd2d1dd2": {
+      "id": "7d71db30-4649-4b10-875b-7b50fd2d1dd2",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -53,21 +57,8 @@
         }
       }
     },
-    "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b": {
-      "id": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "aa66b880-4c2e-4616-8ecf-1cc61b6fb243": {
-      "id": "aa66b880-4c2e-4616-8ecf-1cc61b6fb243",
+    "c49fe67f-42e4-4d72-b6da-b25f6500c95a": {
+      "id": "c49fe67f-42e4-4d72-b6da-b25f6500c95a",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -76,37 +67,46 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "d0234c5e-2207-4903-a866-e9a69e88a7e0": {
+      "id": "d0234c5e-2207-4903-a866-e9a69e88a7e0",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "8d25bb81-bebf-4299-a45d-809d26e9eb73",
+      "from_node": "7d71db30-4649-4b10-875b-7b50fd2d1dd2",
       "from_pin": "exec_out",
-      "to_node": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+      "to_node": "9c1071a3-85c4-4b26-8b07-460a8034dc8e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+      "from_node": "9c1071a3-85c4-4b26-8b07-460a8034dc8e",
       "from_pin": "exec_out",
-      "to_node": "f838f371-72c5-4bba-8b5a-200f225b5f2f",
+      "to_node": "a884b120-abc0-4e90-9ea5-3a0731994499",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c88cf24c-daa0-4104-9131-bfb56c37050d",
+      "from_node": "d0234c5e-2207-4903-a866-e9a69e88a7e0",
       "from_pin": "exec_out",
-      "to_node": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
+      "to_node": "5e62589c-aeb1-4d3b-aa45-9947fa051883",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "aa66b880-4c2e-4616-8ecf-1cc61b6fb243",
+      "from_node": "c49fe67f-42e4-4d72-b6da-b25f6500c95a",
       "from_pin": "value",
-      "to_node": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
+      "to_node": "5e62589c-aeb1-4d3b-aa45-9947fa051883",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "DamageAmount": 100.0,
-    "HitCount": 0
+    "HitCount": 0,
+    "DamageAmount": 100.0
   },
   "var_defs": [
     {
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_FPS",
+      "tooltip": "Emesso quando BP_MiniGame_FPS_TargetRange cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "236d5aff-0ec4-454e-b580-1a1ed4d56b3c",
+      "title": "1. BP_MiniGame_FPS_TargetRange — Bersaglio reattivo FPS con punteggio",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "e29f82fc-67cf-4002-a240-0bcf1247ded7",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

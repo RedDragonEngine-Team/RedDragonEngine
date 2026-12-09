@@ -3,8 +3,45 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "d079be19-63f7-474c-b8d6-5ca1e7863d61": {
-      "id": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+    "99b12fa3-709e-4593-9386-581af86cdb50": {
+      "id": "99b12fa3-709e-4593-9386-581af86cdb50",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "417d3c3e-2756-42ee-b19a-4846820ffe0f": {
+      "id": "417d3c3e-2756-42ee-b19a-4846820ffe0f",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "2133f647-831d-45de-b03e-bc302303f7c1": {
+      "id": "2133f647-831d-45de-b03e-bc302303f7c1",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "efc51d85-3be6-4811-9171-01dc66b42dc7": {
+      "id": "efc51d85-3be6-4811-9171-01dc66b42dc7",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -17,34 +54,8 @@
         }
       }
     },
-    "530920ad-15f2-485d-a80f-7438ba32b3fd": {
-      "id": "530920ad-15f2-485d-a80f-7438ba32b3fd",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "e834c124-b347-4b1a-9674-7da38e7cf87a": {
-      "id": "e834c124-b347-4b1a-9674-7da38e7cf87a",
-      "title": "Mark PickedUp",
-      "position": [
-        660.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "PickedUp"
-        }
-      }
-    },
-    "19607043-7be4-433f-a7ca-ccda44af322b": {
-      "id": "19607043-7be4-433f-a7ca-ccda44af322b",
+    "86641ecf-c50a-4839-8b15-ac609a26e739": {
+      "id": "86641ecf-c50a-4839-8b15-ac609a26e739",
       "title": "DoOnce",
       "position": [
         240.0,
@@ -52,8 +63,8 @@
       ],
       "kind": "DoOnce"
     },
-    "3741e86a-beed-4e25-8bba-9b7ad6ea8270": {
-      "id": "3741e86a-beed-4e25-8bba-9b7ad6ea8270",
+    "2037c922-c63b-4f1e-b99c-631688d7bd47": {
+      "id": "2037c922-c63b-4f1e-b99c-631688d7bd47",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -61,8 +72,19 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "750db251-a64d-4b1c-883b-2a1ce5831a02": {
-      "id": "750db251-a64d-4b1c-883b-2a1ce5831a02",
+    "2f8d6ab9-04f3-4301-910d-56a6fdbcf959": {
+      "id": "2f8d6ab9-04f3-4301-910d-56a6fdbcf959",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "da3a15e3-a08b-4487-a56a-74c380c3824b": {
+      "id": "da3a15e3-a08b-4487-a56a-74c380c3824b",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -73,71 +95,49 @@
           "event_name": "OnPickup"
         }
       }
-    },
-    "e6542e2a-a32d-482d-aa38-0bdfb885eb5d": {
-      "id": "e6542e2a-a32d-482d-aa38-0bdfb885eb5d",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "ff365e90-8259-4d35-a516-de8354919977": {
-      "id": "ff365e90-8259-4d35-a516-de8354919977",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "750db251-a64d-4b1c-883b-2a1ce5831a02",
+      "from_node": "da3a15e3-a08b-4487-a56a-74c380c3824b",
       "from_pin": "exec_out",
-      "to_node": "19607043-7be4-433f-a7ca-ccda44af322b",
+      "to_node": "86641ecf-c50a-4839-8b15-ac609a26e739",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "19607043-7be4-433f-a7ca-ccda44af322b",
+      "from_node": "86641ecf-c50a-4839-8b15-ac609a26e739",
       "from_pin": "exec_out",
-      "to_node": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+      "to_node": "efc51d85-3be6-4811-9171-01dc66b42dc7",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+      "from_node": "efc51d85-3be6-4811-9171-01dc66b42dc7",
       "from_pin": "exec_out",
-      "to_node": "e834c124-b347-4b1a-9674-7da38e7cf87a",
+      "to_node": "99b12fa3-709e-4593-9386-581af86cdb50",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ff365e90-8259-4d35-a516-de8354919977",
+      "from_node": "2f8d6ab9-04f3-4301-910d-56a6fdbcf959",
       "from_pin": "value",
-      "to_node": "e834c124-b347-4b1a-9674-7da38e7cf87a",
+      "to_node": "99b12fa3-709e-4593-9386-581af86cdb50",
       "to_pin": "value"
     },
     {
-      "from_node": "3741e86a-beed-4e25-8bba-9b7ad6ea8270",
+      "from_node": "2037c922-c63b-4f1e-b99c-631688d7bd47",
       "from_pin": "exec_out",
-      "to_node": "530920ad-15f2-485d-a80f-7438ba32b3fd",
+      "to_node": "417d3c3e-2756-42ee-b19a-4846820ffe0f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e6542e2a-a32d-482d-aa38-0bdfb885eb5d",
+      "from_node": "2133f647-831d-45de-b03e-bc302303f7c1",
       "from_pin": "value",
-      "to_node": "530920ad-15f2-485d-a80f-7438ba32b3fd",
+      "to_node": "417d3c3e-2756-42ee-b19a-4846820ffe0f",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "StatValue": 50.0,
-    "PickedUp": false
+    "PickedUp": false,
+    "StatValue": 50.0
   },
   "var_defs": [
     {
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Pickups",
+      "tooltip": "Emesso quando BP_EnergyPickup cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "51fd4849-6f62-47c1-94a5-6cf2ac536e58",
+      "title": "1. BP_EnergyPickup — Cella energetica che ricarica energia/mana",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "8da07af9-bbdc-40ea-bf49-fb1ef0d79612",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

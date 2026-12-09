@@ -3,8 +3,59 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "619ade5c-88e7-441d-adfe-7d67f98a0125": {
-      "id": "619ade5c-88e7-441d-adfe-7d67f98a0125",
+    "40063e61-fb64-4267-b38e-61d03e4a028a": {
+      "id": "40063e61-fb64-4267-b38e-61d03e4a028a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "503fff92-041a-4bb3-b8b5-5f1a80c24c66": {
+      "id": "503fff92-041a-4bb3-b8b5-5f1a80c24c66",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "3a04821e-1272-4311-8b24-beb3e8fe0860": {
+      "id": "3a04821e-1272-4311-8b24-beb3e8fe0860",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "cd6336b3-db02-4ee1-99df-f66954657162": {
+      "id": "cd6336b3-db02-4ee1-99df-f66954657162",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_BouncePad",
+          "tag": "BouncePad"
+        }
+      }
+    },
+    "213aace1-9895-4cbd-81a7-d56d05e142d2": {
+      "id": "213aace1-9895-4cbd-81a7-d56d05e142d2",
       "title": "Count Cue",
       "position": [
         700.0,
@@ -17,8 +68,8 @@
         }
       }
     },
-    "cc05a420-1e71-4826-8ffc-68dc36e0e9d3": {
-      "id": "cc05a420-1e71-4826-8ffc-68dc36e0e9d3",
+    "24ff111b-27c5-4912-b163-288953d9b341": {
+      "id": "24ff111b-27c5-4912-b163-288953d9b341",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -26,32 +77,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "7f34425e-fde8-4e0e-bdd3-d4a01dc76742": {
-      "id": "7f34425e-fde8-4e0e-bdd3-d4a01dc76742",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "351e0abf-2880-46ce-bd01-9aa7ffe3a6a8": {
-      "id": "351e0abf-2880-46ce-bd01-9aa7ffe3a6a8",
-      "title": "Event PlayCue",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "PlayCue"
-        }
-      }
-    },
-    "6661f7f6-d7a2-4e2d-9907-b2da6089e904": {
-      "id": "6661f7f6-d7a2-4e2d-9907-b2da6089e904",
+    "ea30c3bd-4d42-4563-a87b-9ed66cdc83bd": {
+      "id": "ea30c3bd-4d42-4563-a87b-9ed66cdc83bd",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -62,64 +89,37 @@
           "name": "Initialized"
         }
       }
-    },
-    "1852b72b-1c8f-43e3-8e50-067f10ae124a": {
-      "id": "1852b72b-1c8f-43e3-8e50-067f10ae124a",
-      "title": "Play Surface SFX",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "PlaySoundSurface": {
-          "surface": "Rock"
-        }
-      }
-    },
-    "e1c289db-e36e-4110-a04e-4a32d69ef692": {
-      "id": "e1c289db-e36e-4110-a04e-4a32d69ef692",
-      "title": "Spawn Cue VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_BouncePad",
-          "tag": "BouncePad"
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "351e0abf-2880-46ce-bd01-9aa7ffe3a6a8",
+      "from_node": "503fff92-041a-4bb3-b8b5-5f1a80c24c66",
       "from_pin": "exec_out",
-      "to_node": "1852b72b-1c8f-43e3-8e50-067f10ae124a",
+      "to_node": "3a04821e-1272-4311-8b24-beb3e8fe0860",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "1852b72b-1c8f-43e3-8e50-067f10ae124a",
+      "from_node": "3a04821e-1272-4311-8b24-beb3e8fe0860",
       "from_pin": "exec_out",
-      "to_node": "e1c289db-e36e-4110-a04e-4a32d69ef692",
+      "to_node": "cd6336b3-db02-4ee1-99df-f66954657162",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e1c289db-e36e-4110-a04e-4a32d69ef692",
+      "from_node": "cd6336b3-db02-4ee1-99df-f66954657162",
       "from_pin": "exec_out",
-      "to_node": "619ade5c-88e7-441d-adfe-7d67f98a0125",
+      "to_node": "213aace1-9895-4cbd-81a7-d56d05e142d2",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "cc05a420-1e71-4826-8ffc-68dc36e0e9d3",
+      "from_node": "24ff111b-27c5-4912-b163-288953d9b341",
       "from_pin": "exec_out",
-      "to_node": "6661f7f6-d7a2-4e2d-9907-b2da6089e904",
+      "to_node": "ea30c3bd-4d42-4563-a87b-9ed66cdc83bd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7f34425e-fde8-4e0e-bdd3-d4a01dc76742",
+      "from_node": "40063e61-fb64-4267-b38e-61d03e4a028a",
       "from_pin": "value",
-      "to_node": "6661f7f6-d7a2-4e2d-9907-b2da6089e904",
+      "to_node": "ea30c3bd-4d42-4563-a87b-9ed66cdc83bd",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Platformer",
+      "tooltip": "Emesso quando BP_MiniGame_Platformer_BouncePad cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4efb32d2-c7ca-451e-adce-34b3c3efdced",
+      "title": "1. BP_MiniGame_Platformer_BouncePad — Molle elastiche con impulso verticale",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "5dddae64-d250-422a-aaf7-be2deeebbcc0",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

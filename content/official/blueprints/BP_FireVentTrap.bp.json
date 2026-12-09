@@ -3,33 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "4c41bcb6-c084-4b7b-8560-b9c109d37d1b": {
-      "id": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
-      "title": "Apply Damage",
+    "adbbcedc-fded-49ce-b88b-e067f6b58b05": {
+      "id": "adbbcedc-fded-49ce-b88b-e067f6b58b05",
+      "title": "Event OnTrigger",
       "position": [
-        260.0,
+        40.0,
         60.0
       ],
       "kind": {
-        "ApplyDamage": {
-          "target_name": "Player",
-          "amount": 18.0
+        "EventCustom": {
+          "event_name": "OnTrigger"
         }
       }
     },
-    "6e441258-8410-4403-99c5-00ebfc18ff60": {
-      "id": "6e441258-8410-4403-99c5-00ebfc18ff60",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40": {
-      "id": "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40",
+    "0b054cff-f26f-472a-a588-9bb080107d14": {
+      "id": "0b054cff-f26f-472a-a588-9bb080107d14",
       "title": "Count Hit",
       "position": [
         500.0,
@@ -42,21 +30,8 @@
         }
       }
     },
-    "c40723e2-5b54-4d06-9b4b-b53768d73374": {
-      "id": "c40723e2-5b54-4d06-9b4b-b53768d73374",
-      "title": "Event OnTrigger",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "OnTrigger"
-        }
-      }
-    },
-    "156bedf9-bb8a-428d-902e-cba6fda34557": {
-      "id": "156bedf9-bb8a-428d-902e-cba6fda34557",
+    "43363ff5-ae06-4d4b-a6cb-66c74f4e9721": {
+      "id": "43363ff5-ae06-4d4b-a6cb-66c74f4e9721",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -64,8 +39,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "52398f3f-d069-401a-8ef6-f4711c221198": {
-      "id": "52398f3f-d069-401a-8ef6-f4711c221198",
+    "76cc62df-e8e5-463a-a71d-70adc32405e1": {
+      "id": "76cc62df-e8e5-463a-a71d-70adc32405e1",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -76,31 +51,56 @@
           "name": "Initialized"
         }
       }
+    },
+    "69b74153-3329-4f6a-b484-a07070b8f4cd": {
+      "id": "69b74153-3329-4f6a-b484-a07070b8f4cd",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 18.0
+        }
+      }
+    },
+    "056b7137-9c98-48cb-b792-87062c180a76": {
+      "id": "056b7137-9c98-48cb-b792-87062c180a76",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "c40723e2-5b54-4d06-9b4b-b53768d73374",
+      "from_node": "adbbcedc-fded-49ce-b88b-e067f6b58b05",
       "from_pin": "exec_out",
-      "to_node": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
+      "to_node": "69b74153-3329-4f6a-b484-a07070b8f4cd",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
+      "from_node": "69b74153-3329-4f6a-b484-a07070b8f4cd",
       "from_pin": "exec_out",
-      "to_node": "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40",
+      "to_node": "0b054cff-f26f-472a-a588-9bb080107d14",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "156bedf9-bb8a-428d-902e-cba6fda34557",
+      "from_node": "43363ff5-ae06-4d4b-a6cb-66c74f4e9721",
       "from_pin": "exec_out",
-      "to_node": "52398f3f-d069-401a-8ef6-f4711c221198",
+      "to_node": "76cc62df-e8e5-463a-a71d-70adc32405e1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6e441258-8410-4403-99c5-00ebfc18ff60",
+      "from_node": "056b7137-9c98-48cb-b792-87062c180a76",
       "from_pin": "value",
-      "to_node": "52398f3f-d069-401a-8ef6-f4711c221198",
+      "to_node": "76cc62df-e8e5-463a-a71d-70adc32405e1",
       "to_pin": "value"
     }
   ],
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Hazards",
+      "tooltip": "Emesso quando BP_FireVentTrap cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "1303be63-d5e6-4d95-9064-eca8b7ddd277",
+      "title": "1. BP_FireVentTrap — Getto di fuoco temporizzato con VFX",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "0dead712-8452-4654-a04c-1cce4248f4b2",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

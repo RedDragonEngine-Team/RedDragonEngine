@@ -119,7 +119,7 @@ pub(super) fn draw_bp_toolbar(
 
                 ui.separator();
 
-                // UE5 Play / Simulate BeginPlay + Debug Object dropdown
+                // UE5 Play / Simulate BeginPlay + Live Debugger + Profiler Heatmap + Sandbox Trust
                 if ui
                     .add(
                         egui::Button::new(egui::RichText::new("▶ Play").color(Color32::WHITE).strong())
@@ -130,6 +130,76 @@ pub(super) fn draw_bp_toolbar(
                 {
                     graph.compile();
                     graph.execute_event("BeginPlay", 0.016, ctx);
+                }
+
+                // Live Visual Debugger controls (Resume / Step Over / Toggle Breakpoint F9)
+                if graph.debugger.paused_at.is_some() {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("▶ Resume").color(Color32::BLACK).strong())
+                                .fill(Color32::from_rgb(245, 205, 65)),
+                        )
+                        .on_hover_text("Riprende l'esecuzione dal breakpoint")
+                        .clicked()
+                    {
+                        graph.debugger.resume();
+                    }
+                    if ui
+                        .small_button("⏭ Step")
+                        .on_hover_text("Esegue il prossimo nodo singolo")
+                        .clicked()
+                    {
+                        graph.debugger.step_over();
+                    }
+                }
+                if let BpSelection::Node(sel_nid) = state.selection {
+                    let has_bp = graph.debugger.breakpoints.contains(&sel_nid);
+                    if ui
+                        .selectable_label(has_bp, "🔴 BP (F9)")
+                        .on_hover_text("Attiva/Disattiva Breakpoint sul nodo selezionato (F9)")
+                        .clicked()
+                    {
+                        graph.debugger.toggle_breakpoint(sel_nid);
+                    }
+                }
+                if ui
+                    .selectable_label(graph.profiler.enabled, "🔥 Heatmap")
+                    .on_hover_text("Mostra heatmap live per-nodo (chiamate e microsecondi)")
+                    .clicked()
+                {
+                    graph.profiler.enabled = !graph.profiler.enabled;
+                }
+                if graph.profiler.enabled && graph.profiler.total_exec_steps > 0 && ui.small_button("↺").on_hover_text("Azzera statistiche profiler").clicked() {
+                    graph.profiler.reset();
+                }
+
+                // Sandbox Trust Tier selector
+                let trust_lbl = match graph.execution_budget.trust_level {
+                    engine_scripting::sandbox::ScriptTrustLevel::EngineInternal => "🛡 Engine",
+                    engine_scripting::sandbox::ScriptTrustLevel::ProjectAuthor => "🛡 Project",
+                    engine_scripting::sandbox::ScriptTrustLevel::ModSandbox => "🛡 Mod",
+                    engine_scripting::sandbox::ScriptTrustLevel::Untrusted => "🛡 Untrusted",
+                };
+                egui::ComboBox::from_id_salt("ue5_bp_sandbox_trust")
+                    .selected_text(egui::RichText::new(trust_lbl).small())
+                    .width(92.0)
+                    .show_ui(ui, |ui| {
+                        for (tier, lbl) in [
+                            (engine_scripting::sandbox::ScriptTrustLevel::ProjectAuthor, "Project Author"),
+                            (engine_scripting::sandbox::ScriptTrustLevel::ModSandbox, "Mod Sandbox"),
+                            (engine_scripting::sandbox::ScriptTrustLevel::Untrusted, "Untrusted (Read-Only)"),
+                            (engine_scripting::sandbox::ScriptTrustLevel::EngineInternal, "Engine Internal"),
+                        ] {
+                            if ui.selectable_label(graph.execution_budget.trust_level == tier, lbl).clicked() {
+                                graph.execution_budget = engine_scripting::sandbox::ExecutionBudget::for_trust(tier);
+                            }
+                        }
+                    });
+                if !graph.profiler.violations.is_empty() {
+                    ui.colored_label(
+                        Color32::from_rgb(255, 105, 105),
+                        format!("⚠ {} Sandbox", graph.profiler.violations.len()),
+                    );
                 }
 
                 let debug_lbl = state

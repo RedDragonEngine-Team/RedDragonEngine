@@ -3,8 +3,8 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "232f91e7-e60b-403d-beff-2df0381aa830": {
-      "id": "232f91e7-e60b-403d-beff-2df0381aa830",
+    "d176b9f1-9ba4-4093-8b15-5ccd68e0e047": {
+      "id": "d176b9f1-9ba4-4093-8b15-5ccd68e0e047",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -16,8 +16,8 @@
         }
       }
     },
-    "640bf3d7-3720-4e4d-b8b9-6b62d3eedfe7": {
-      "id": "640bf3d7-3720-4e4d-b8b9-6b62d3eedfe7",
+    "f7b61f6f-908c-4810-bd69-6b335859bc11": {
+      "id": "f7b61f6f-908c-4810-bd69-6b335859bc11",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -29,22 +29,8 @@
         }
       }
     },
-    "7df72127-fe45-4798-91d6-540a8d171e7e": {
-      "id": "7df72127-fe45-4798-91d6-540a8d171e7e",
-      "title": "Count Hit",
-      "position": [
-        500.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "HitCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "e9a61ca3-46d9-45d5-a2b6-3c3aafa8d0fb": {
-      "id": "e9a61ca3-46d9-45d5-a2b6-3c3aafa8d0fb",
+    "1e69c1a4-67a7-481d-8882-87b6658323c2": {
+      "id": "1e69c1a4-67a7-481d-8882-87b6658323c2",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -57,8 +43,17 @@
         }
       }
     },
-    "207ae5fe-e515-4999-9964-fd3f9eb48768": {
-      "id": "207ae5fe-e515-4999-9964-fd3f9eb48768",
+    "921e95b8-bb8b-4278-bf78-95ea9c8c0144": {
+      "id": "921e95b8-bb8b-4278-bf78-95ea9c8c0144",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "8a752d03-293a-48bc-8bde-3d59df1aa4c8": {
+      "id": "8a752d03-293a-48bc-8bde-3d59df1aa4c8",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -68,45 +63,50 @@
         "ConstBool": true
       }
     },
-    "d4913b5d-93f2-4716-9fca-e8574391dd8c": {
-      "id": "d4913b5d-93f2-4716-9fca-e8574391dd8c",
-      "title": "Event BeginPlay",
+    "ab4eddc3-e596-4c96-8b70-e000b0b14ffe": {
+      "id": "ab4eddc3-e596-4c96-8b70-e000b0b14ffe",
+      "title": "Count Hit",
       "position": [
-        40.0,
-        300.0
+        500.0,
+        60.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "640bf3d7-3720-4e4d-b8b9-6b62d3eedfe7",
+      "from_node": "f7b61f6f-908c-4810-bd69-6b335859bc11",
       "from_pin": "exec_out",
-      "to_node": "e9a61ca3-46d9-45d5-a2b6-3c3aafa8d0fb",
+      "to_node": "1e69c1a4-67a7-481d-8882-87b6658323c2",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e9a61ca3-46d9-45d5-a2b6-3c3aafa8d0fb",
+      "from_node": "1e69c1a4-67a7-481d-8882-87b6658323c2",
       "from_pin": "exec_out",
-      "to_node": "7df72127-fe45-4798-91d6-540a8d171e7e",
+      "to_node": "ab4eddc3-e596-4c96-8b70-e000b0b14ffe",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d4913b5d-93f2-4716-9fca-e8574391dd8c",
+      "from_node": "921e95b8-bb8b-4278-bf78-95ea9c8c0144",
       "from_pin": "exec_out",
-      "to_node": "232f91e7-e60b-403d-beff-2df0381aa830",
+      "to_node": "d176b9f1-9ba4-4093-8b15-5ccd68e0e047",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "207ae5fe-e515-4999-9964-fd3f9eb48768",
+      "from_node": "8a752d03-293a-48bc-8bde-3d59df1aa4c8",
       "from_pin": "value",
-      "to_node": "232f91e7-e60b-403d-beff-2df0381aa830",
+      "to_node": "d176b9f1-9ba4-4093-8b15-5ccd68e0e047",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "HitCount": 0,
-    "DamageAmount": 6.0
+    "DamageAmount": 6.0,
+    "HitCount": 0
   },
   "var_defs": [
     {
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameplayEffects",
+      "tooltip": "Emesso quando BP_PoisonDebuff cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "1eebc41e-2272-4a76-947c-c0ac61484745",
+      "title": "1. BP_PoisonDebuff — Debuff veleno con danno periodico nel tempo",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "68882e44-3297-4e68-9b70-e002057ff4f2",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

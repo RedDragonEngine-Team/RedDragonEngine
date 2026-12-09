@@ -3,21 +3,8 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "80141a64-eba9-4e42-97fc-b10b3317d77f": {
-      "id": "80141a64-eba9-4e42-97fc-b10b3317d77f",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc": {
-      "id": "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc",
+    "5459f0bb-d2d6-4468-bdf4-05558ae25551": {
+      "id": "5459f0bb-d2d6-4468-bdf4-05558ae25551",
       "title": "AI State Log",
       "position": [
         480.0,
@@ -29,8 +16,8 @@
         }
       }
     },
-    "bfe4788e-f829-4047-b66a-228e0d1ed1a4": {
-      "id": "bfe4788e-f829-4047-b66a-228e0d1ed1a4",
+    "3aba6cde-acdd-4034-96f1-22f20e12647c": {
+      "id": "3aba6cde-acdd-4034-96f1-22f20e12647c",
       "title": "Event OnPerception",
       "position": [
         40.0,
@@ -42,8 +29,8 @@
         }
       }
     },
-    "f1ce6656-810b-4215-b14d-8fc6343a89a3": {
-      "id": "f1ce6656-810b-4215-b14d-8fc6343a89a3",
+    "c46520bd-1315-4121-a986-8995099335e2": {
+      "id": "c46520bd-1315-4121-a986-8995099335e2",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -51,8 +38,21 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "f801c9e8-f3af-48b1-b7f0-8c28615c0688": {
-      "id": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+    "38d0f96b-c4ce-451b-912e-ed93c71dcf8b": {
+      "id": "38d0f96b-c4ce-451b-912e-ed93c71dcf8b",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "48dbfd9b-2d50-4624-9ce8-d00f2055639f": {
+      "id": "48dbfd9b-2d50-4624-9ce8-d00f2055639f",
       "title": "Raise Alert",
       "position": [
         260.0,
@@ -65,8 +65,8 @@
         }
       }
     },
-    "0dbc53d1-43f4-49be-b4cc-1f5eddd49208": {
-      "id": "0dbc53d1-43f4-49be-b4cc-1f5eddd49208",
+    "282d6797-3777-4bc3-aea0-5d5951943e68": {
+      "id": "282d6797-3777-4bc3-aea0-5d5951943e68",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -79,27 +79,27 @@
   },
   "links": [
     {
-      "from_node": "bfe4788e-f829-4047-b66a-228e0d1ed1a4",
+      "from_node": "3aba6cde-acdd-4034-96f1-22f20e12647c",
       "from_pin": "exec_out",
-      "to_node": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+      "to_node": "48dbfd9b-2d50-4624-9ce8-d00f2055639f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+      "from_node": "48dbfd9b-2d50-4624-9ce8-d00f2055639f",
       "from_pin": "exec_out",
-      "to_node": "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc",
+      "to_node": "5459f0bb-d2d6-4468-bdf4-05558ae25551",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f1ce6656-810b-4215-b14d-8fc6343a89a3",
+      "from_node": "c46520bd-1315-4121-a986-8995099335e2",
       "from_pin": "exec_out",
-      "to_node": "80141a64-eba9-4e42-97fc-b10b3317d77f",
+      "to_node": "38d0f96b-c4ce-451b-912e-ed93c71dcf8b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0dbc53d1-43f4-49be-b4cc-1f5eddd49208",
+      "from_node": "282d6797-3777-4bc3-aea0-5d5951943e68",
       "from_pin": "value",
-      "to_node": "80141a64-eba9-4e42-97fc-b10b3317d77f",
+      "to_node": "38d0f96b-c4ce-451b-912e-ed93c71dcf8b",
       "to_pin": "value"
     }
   ],
@@ -140,8 +140,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_PatrolEnemy cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "e7e5820a-5ed6-417e-8901-f78917a95ac7",
+      "title": "1. BP_PatrolEnemy — Nemico che pattuglia tra waypoint",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "e5d0905e-fa83-43f2-b82e-1bd208faf3e9",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

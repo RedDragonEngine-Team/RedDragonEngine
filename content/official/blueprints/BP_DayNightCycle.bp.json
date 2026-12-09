@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "bc666dc6-f1e0-494d-8a82-32487b1fa437": {
-      "id": "bc666dc6-f1e0-494d-8a82-32487b1fa437",
+    "65aae041-e253-4037-8af2-ed7913c88ae1": {
+      "id": "65aae041-e253-4037-8af2-ed7913c88ae1",
       "title": "Get Phase",
       "position": [
         260.0,
@@ -16,39 +16,8 @@
         }
       }
     },
-    "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf": {
-      "id": "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf",
-      "title": "Event Tick",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": "EventTick"
-    },
-    "95a30a64-dcb4-4403-ac34-f5c65a9eeda1": {
-      "id": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
-      "title": "Scale",
-      "position": [
-        600.0,
-        180.0
-      ],
-      "kind": "MathMul"
-    },
-    "a35c9e00-1336-4ee9-b5f1-beae866265e6": {
-      "id": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
-      "title": "Set CurrentOffset",
-      "position": [
-        780.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "CurrentOffset"
-        }
-      }
-    },
-    "28db7060-85f5-47e0-9ee8-a5ee283a26ef": {
-      "id": "28db7060-85f5-47e0-9ee8-a5ee283a26ef",
+    "b259ddfb-1e52-4ea7-9b98-76d1c06ad0ea": {
+      "id": "b259ddfb-1e52-4ea7-9b98-76d1c06ad0ea",
       "title": "Amplitude",
       "position": [
         440.0,
@@ -60,17 +29,26 @@
         }
       }
     },
-    "99cfcece-e420-4690-b755-5dd92288f1ce": {
-      "id": "99cfcece-e420-4690-b755-5dd92288f1ce",
-      "title": "Event BeginPlay",
+    "58766a63-3b9d-4b39-845d-1b6f85e27e46": {
+      "id": "58766a63-3b9d-4b39-845d-1b6f85e27e46",
+      "title": "Event Tick",
       "position": [
         40.0,
-        300.0
+        60.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": "EventTick"
     },
-    "47faa4ef-c9e6-408c-a7eb-8aedb117256d": {
-      "id": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+    "f58c7b58-ed07-44de-b3bd-92b178522b36": {
+      "id": "f58c7b58-ed07-44de-b3bd-92b178522b36",
+      "title": "Sin",
+      "position": [
+        440.0,
+        180.0
+      ],
+      "kind": "MathSin"
+    },
+    "7e95dee3-42ab-4baf-a68c-e01fc6644cc1": {
+      "id": "7e95dee3-42ab-4baf-a68c-e01fc6644cc1",
       "title": "Advance Phase",
       "position": [
         260.0,
@@ -83,8 +61,26 @@
         }
       }
     },
-    "6ecba4e1-e366-490a-8fee-a05d8fa4563c": {
-      "id": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+    "26583f33-feaf-4f0e-80c6-9f65fa47614c": {
+      "id": "26583f33-feaf-4f0e-80c6-9f65fa47614c",
+      "title": "Scale",
+      "position": [
+        600.0,
+        180.0
+      ],
+      "kind": "MathMul"
+    },
+    "832c3883-f35c-46de-b0db-a499ad589888": {
+      "id": "832c3883-f35c-46de-b0db-a499ad589888",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "e00bf227-3eaa-462d-a7c3-5b40f97fcb06": {
+      "id": "e00bf227-3eaa-462d-a7c3-5b40f97fcb06",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -96,17 +92,21 @@
         }
       }
     },
-    "ba371835-68be-4595-96f4-a5e7808e1a14": {
-      "id": "ba371835-68be-4595-96f4-a5e7808e1a14",
-      "title": "Sin",
+    "c4c23ada-cab1-414f-93eb-69ed588565d9": {
+      "id": "c4c23ada-cab1-414f-93eb-69ed588565d9",
+      "title": "Set CurrentOffset",
       "position": [
-        440.0,
-        180.0
+        780.0,
+        60.0
       ],
-      "kind": "MathSin"
+      "kind": {
+        "SetVariable": {
+          "name": "CurrentOffset"
+        }
+      }
     },
-    "236562f1-965f-4474-a3d2-2433c73698f4": {
-      "id": "236562f1-965f-4474-a3d2-2433c73698f4",
+    "57a15450-9d11-477d-9a7c-0a10e8dd8bb6": {
+      "id": "57a15450-9d11-477d-9a7c-0a10e8dd8bb6",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -119,51 +119,51 @@
   },
   "links": [
     {
-      "from_node": "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf",
+      "from_node": "58766a63-3b9d-4b39-845d-1b6f85e27e46",
       "from_pin": "exec_out",
-      "to_node": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+      "to_node": "7e95dee3-42ab-4baf-a68c-e01fc6644cc1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+      "from_node": "7e95dee3-42ab-4baf-a68c-e01fc6644cc1",
       "from_pin": "exec_out",
-      "to_node": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
+      "to_node": "c4c23ada-cab1-414f-93eb-69ed588565d9",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "bc666dc6-f1e0-494d-8a82-32487b1fa437",
+      "from_node": "65aae041-e253-4037-8af2-ed7913c88ae1",
       "from_pin": "value",
-      "to_node": "ba371835-68be-4595-96f4-a5e7808e1a14",
+      "to_node": "f58c7b58-ed07-44de-b3bd-92b178522b36",
       "to_pin": "x"
     },
     {
-      "from_node": "ba371835-68be-4595-96f4-a5e7808e1a14",
+      "from_node": "f58c7b58-ed07-44de-b3bd-92b178522b36",
       "from_pin": "result",
-      "to_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "to_node": "26583f33-feaf-4f0e-80c6-9f65fa47614c",
       "to_pin": "a"
     },
     {
-      "from_node": "28db7060-85f5-47e0-9ee8-a5ee283a26ef",
+      "from_node": "b259ddfb-1e52-4ea7-9b98-76d1c06ad0ea",
       "from_pin": "value",
-      "to_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "to_node": "26583f33-feaf-4f0e-80c6-9f65fa47614c",
       "to_pin": "b"
     },
     {
-      "from_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "from_node": "26583f33-feaf-4f0e-80c6-9f65fa47614c",
       "from_pin": "result",
-      "to_node": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
+      "to_node": "c4c23ada-cab1-414f-93eb-69ed588565d9",
       "to_pin": "value"
     },
     {
-      "from_node": "99cfcece-e420-4690-b755-5dd92288f1ce",
+      "from_node": "832c3883-f35c-46de-b0db-a499ad589888",
       "from_pin": "exec_out",
-      "to_node": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+      "to_node": "e00bf227-3eaa-462d-a7c3-5b40f97fcb06",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "236562f1-965f-4474-a3d2-2433c73698f4",
+      "from_node": "57a15450-9d11-477d-9a7c-0a10e8dd8bb6",
       "from_pin": "value",
-      "to_node": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+      "to_node": "e00bf227-3eaa-462d-a7c3-5b40f97fcb06",
       "to_pin": "value"
     }
   ],
@@ -204,14 +204,61 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "World",
+      "tooltip": "Emesso quando BP_DayNightCycle cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3810c8ba-6bc1-41af-a11e-f5e5771f5e5f",
+      "title": "1. BP_DayNightCycle — Ciclo giorno/notte con ora del giorno continua",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "6411e831-9c94-4e83-8524-43aa9ab3848b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",
     "messages": [
-      "Warning: Variable 'CurrentOffset' is not declared in My Blueprint",
-      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+      "Warning: Variable 'Initialized' is not declared in My Blueprint",
+      "Warning: Variable 'CurrentOffset' is not declared in My Blueprint"
     ]
   },
   "execution_budget": {
