@@ -92,6 +92,18 @@ pub struct MeshValidationReport {
     pub zero_length_normals: usize,
     pub non_manifold_edges: usize,
     pub uv_out_of_unit_square: usize,
+    #[serde(default)]
+    pub invalid_skin_weights: usize,
+    #[serde(default)]
+    pub invalid_bone_influences: usize,
+    #[serde(default)]
+    pub degenerate_tangent_frames: usize,
+    #[serde(default)]
+    pub non_unit_normals: usize,
+    #[serde(default)]
+    pub trailing_indices: usize,
+    #[serde(default)]
+    pub stale_bounds: bool,
     pub estimated_ram_bytes: usize,
     pub recommended_lod_levels: usize,
     pub warnings: Vec<String>,
@@ -106,29 +118,39 @@ impl MeshValidationReport {
 
 /// Inspects any `MeshData` for geometric, topological, and numeric issues without mutating it.
 pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
+    analyze_mesh_with_bone_count(mesh, None)
+}
+
+/// When a skin binding is known, validate each active joint against its palette.
+pub fn analyze_mesh_with_bone_count(mesh: &MeshData, bone_count: Option<usize>) -> MeshValidationReport {
     let vcount = mesh.vertices.len();
     let mut non_finite = 0usize;
     let mut zero_normals = 0usize;
     let mut uv_oob = 0usize;
+    let mut non_unit_normals = 0usize;
     let mut min_p = Vec3::splat(f32::INFINITY);
     let mut max_p = Vec3::splat(f32::NEG_INFINITY);
 
     for v in &mesh.vertices {
-        let p_ok = v.position.iter().all(|c| c.is_finite());
-        let n_ok = v.normal.iter().all(|c| c.is_finite());
-        let uv_ok = v.uv.iter().all(|c| c.is_finite());
-        if !p_ok || !n_ok || !uv_ok {
-            non_finite += 1;
-            continue;
-        }
         let p = Vec3::from_array(v.position);
-        min_p = min_p.min(p);
-        max_p = max_p.max(p);
         let n = Vec3::from_array(v.normal);
-        if n.length_squared() < 1e-4 {
-            zero_normals += 1;
+        let uv_ok = v.uv.iter().all(|c| c.is_finite());
+        if !p.is_finite() || !n.is_finite() || !uv_ok || !v.color.iter().all(|c| c.is_finite()) {
+            non_finite += 1;
         }
-        if v.uv[0] < 0.0 || v.uv[0] > 1.0 || v.uv[1] < 0.0 || v.uv[1] > 1.0 {
+        if p.is_finite() {
+            min_p = min_p.min(p);
+            max_p = max_p.max(p);
+        }
+        if n.is_finite() {
+            let length = n.length_squared();
+            if length < 1e-4 {
+                zero_normals += 1;
+            } else if (length - 1.0).abs() > 0.02 {
+                non_unit_normals += 1;
+            }
+        }
+        if uv_ok && v.uv.iter().any(|&uv| !(0.0..=1.0).contains(&uv)) {
             uv_oob += 1;
         }
     }
@@ -140,6 +162,7 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
 
     let mut oob_indices = 0usize;
     let mut degenerate_tris = 0usize;
+    let mut degenerate_tangent_frames = 0usize;
     let mut edge_counts: HashMap<(u32, u32), u32> = HashMap::new();
 
     for tri in mesh.indices.chunks_exact(3) {
@@ -148,15 +171,19 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
             oob_indices += 1;
             continue;
         }
-        if a == b || b == c || c == a {
+        let [va, vb, vc] = [a, b, c].map(|index| &mesh.vertices[index as usize]);
+        if triangle_is_degenerate(va, vb, vc) {
             degenerate_tris += 1;
             continue;
         }
-        let pa = Vec3::from_array(mesh.vertices[a as usize].position);
-        let pb = Vec3::from_array(mesh.vertices[b as usize].position);
-        let pc = Vec3::from_array(mesh.vertices[c as usize].position);
-        if (pb - pa).cross(pc - pa).length_squared() < 1e-12 {
-            degenerate_tris += 1;
+        let [ua, ub, uc] = [va, vb, vc].map(|v| glam::Vec2::from_array(v.uv).as_dvec2());
+        if ua.is_finite() && ub.is_finite() && uc.is_finite() {
+            let u = ub - ua;
+            let v = uc - ua;
+            let uv_scale_sq = u.length_squared().max(v.length_squared());
+            if u.perp_dot(v).abs() <= 1e-8 * uv_scale_sq {
+                degenerate_tangent_frames += 1;
+            }
         }
         for (u, v) in [(a, b), (b, c), (c, a)] {
             let key = if u < v { (u, v) } else { (v, u) };
@@ -167,6 +194,25 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
     let non_manifold_edges = edge_counts.values().filter(|&&cnt| cnt > 2).count();
     let tri_count = mesh.indices.len() / 3;
     let extent = max_p - min_p;
+    let bounds = mesh.aabb();
+    let bounds_tolerance = extent.max_element().max(1.0) * 1e-5;
+    let stale_bounds = vcount != 0 && (
+        !bounds.min.is_finite() || !bounds.max.is_finite()
+            || (bounds.min - min_p).abs().max_element() > bounds_tolerance
+            || (bounds.max - max_p).abs().max_element() > bounds_tolerance
+    );
+    let trailing_indices = mesh.indices.len() % 3;
+    let mut invalid_skin_weights = 0;
+    let invalid_bone_influences = bone_count.map_or(0, |count| count_invalid_bone_influences(mesh, count));
+    for skin in &mesh.skin_weights {
+        let sum: f32 = skin.weights.iter().sum();
+        if skin.weights.iter().any(|&weight| !weight.is_finite() || !(0.0..=1.0).contains(&weight))
+            || (sum - 1.0).abs() > 0.01
+        {
+            invalid_skin_weights += 1;
+        }
+
+    }
 
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
@@ -182,6 +228,9 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
     if degenerate_tris > 0 {
         warnings.push(format!("{} degenerate / zero-area triangles detected", degenerate_tris));
     }
+    if tri_count != 0 && oob_indices + degenerate_tris == tri_count {
+        errors.push("No usable base triangles remain".into());
+    }
     if zero_normals > 0 {
         warnings.push(format!("{} vertices have zero-length normals (recompute recommended)", zero_normals));
     }
@@ -193,6 +242,60 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
     }
     if uv_oob > 0 {
         warnings.push(format!("{} vertices have UV coordinates outside [0, 1] (verify tiling/lightmap UVs)", uv_oob));
+    }
+
+    if trailing_indices != 0 {
+        errors.push(format!("{trailing_indices} trailing indices do not form a triangle"));
+    }
+    if stale_bounds {
+        warnings.push("Effective bounds differ from finite vertex positions; rebuild bounds before culling".into());
+    }
+    if non_unit_normals > 0 {
+        warnings.push(format!("{non_unit_normals} vertex normals are not unit length"));
+    }
+    if degenerate_tangent_frames > 0 {
+        warnings.push(format!("{degenerate_tangent_frames} triangles have collapsed UV frames; normal mapping needs a fallback"));
+    }
+    if !mesh.skin_weights.is_empty() && mesh.skin_weights.len() != vcount {
+        errors.push(format!("Skin weights have {} rows for {vcount} vertices", mesh.skin_weights.len()));
+    }
+    if invalid_skin_weights > 0 {
+        errors.push(format!("{invalid_skin_weights} skin rows contain invalid weights or do not sum to one"));
+    }
+    if invalid_bone_influences > 0 {
+        errors.push(format!("{invalid_bone_influences} active influences reference joints outside the bound skin"));
+    }
+    let mut last_distance = 0.0;
+    let mut last_triangles = tri_count;
+    for (level, (distance, indices)) in mesh.lod_meshes.iter().enumerate() {
+        let lod = level + 1;
+        if !distance.is_finite() || *distance <= last_distance {
+            errors.push(format!("LOD {lod} must have a finite, positive threshold after the preceding threshold"));
+        }
+        if distance.is_finite() {
+            last_distance = *distance;
+        }
+        let count = indices.len() / 3;
+        if indices.is_empty() || indices.len() % 3 != 0 {
+            errors.push(format!("LOD {lod} index list is empty or does not consist of complete triangles"));
+        }
+        if indices.iter().any(|&index| index as usize >= vcount) {
+            errors.push(format!("LOD {lod} references vertices outside the base vertex stream"));
+        }
+        let lod_degenerate = indices.chunks_exact(3).filter(|tri| {
+            let get = |index: u32| mesh.vertices.get(index as usize);
+            match (get(tri[0]), get(tri[1]), get(tri[2])) {
+                (Some(a), Some(b), Some(c)) => triangle_is_degenerate(a, b, c),
+                _ => false,
+            }
+        }).count();
+        if lod_degenerate > 0 {
+            warnings.push(format!("LOD {lod} contains {lod_degenerate} degenerate triangles"));
+        }
+        if count > last_triangles {
+            warnings.push(format!("LOD {lod} has more triangles than the preceding level"));
+        }
+        last_triangles = count;
     }
 
     let recommended_lod_levels = if tri_count >= 50_000 {
@@ -220,11 +323,114 @@ pub fn analyze_mesh(mesh: &MeshData) -> MeshValidationReport {
         zero_length_normals: zero_normals,
         non_manifold_edges,
         uv_out_of_unit_square: uv_oob,
+        invalid_skin_weights,
+        invalid_bone_influences,
+        degenerate_tangent_frames,
+        non_unit_normals,
+        trailing_indices,
+        stale_bounds,
         estimated_ram_bytes,
         recommended_lod_levels,
         warnings,
         errors,
     }
+}
+
+pub(crate) fn count_invalid_bone_influences(mesh: &MeshData, bone_count: usize) -> usize {
+    mesh.skin_weights.iter()
+        .flat_map(|skin| skin.joints.into_iter().zip(skin.weights))
+        .filter(|&(joint, weight)| weight > 0.0 && usize::from(joint) >= bone_count)
+        .count()
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportedAssetValidationReport {
+    pub source: String,
+    pub meshes: Vec<MeshValidationReport>,
+    pub unresolved_material_slots: Vec<String>,
+    pub unresolved_texture_dependencies: Vec<String>,
+    pub import_warnings: Vec<String>,
+    pub skeleton_warnings: Vec<String>,
+    pub valid: bool,
+}
+
+/// Audit the source bundle without changing the model or any project content.
+pub fn validate_imported_bundle(
+    bundle: &crate::ImportedAssetBundle,
+    project_root: Option<&Path>,
+) -> ImportedAssetValidationReport {
+    let meshes: Vec<_> = bundle.meshes.iter().map(analyze_mesh).collect();
+    let local_materials: std::collections::HashSet<_> = bundle.materials.iter().map(|m| m.name.as_str()).collect();
+    let unresolved_material_slots: Vec<_> = bundle.meshes.iter()
+        .filter(|mesh| mesh.material_name != "default" && !local_materials.contains(mesh.material_name.as_str()))
+        .map(|mesh| format!("{}: {}", mesh.name, mesh.material_name))
+        .collect();
+    let mut unresolved_texture_dependencies = Vec::new();
+    for material in &bundle.materials {
+        for (semantic, path) in [
+            ("base color", &material.albedo_texture),
+            ("normal", &material.normal_texture),
+            ("metallic/roughness", &material.metallic_roughness_texture),
+            ("emissive", &material.emissive_texture),
+        ] {
+            if let Some(path) = path {
+                if let Err(error) = crate::texture_path::resolve_material_texture_path(path, project_root) {
+                    unresolved_texture_dependencies.push(format!("{} ({semantic}): {error}", material.name));
+                }
+            }
+        }
+    }
+    let skeleton_warnings = bundle.skeletons.iter().flat_map(|skeleton| validate_skeleton(skeleton, 256)).collect();
+    let valid = !meshes.is_empty()
+        && meshes.iter().all(MeshValidationReport::is_valid)
+        && unresolved_material_slots.is_empty()
+        && unresolved_texture_dependencies.is_empty()
+        && !bundle.warnings.iter().any(|message| message.contains("] ERROR: "));
+    ImportedAssetValidationReport {
+        source: bundle.source_path.clone(),
+        meshes,
+        unresolved_material_slots,
+        unresolved_texture_dependencies,
+        import_warnings: bundle.warnings.clone(),
+        skeleton_warnings,
+        valid,
+    }
+}
+
+fn triangle_is_degenerate(a: &engine_core::mesh::Vertex, b: &engine_core::mesh::Vertex, c: &engine_core::mesh::Vertex) -> bool {
+    // Repeated indices are degenerate even if the vertex positions are invalid.
+    if std::ptr::eq(a, b) || std::ptr::eq(b, c) || std::ptr::eq(c, a) {
+        return true;
+    }
+    let [a, b, c] = [a, b, c].map(|v| Vec3::from_array(v.position).as_dvec3());
+    if !a.is_finite() || !b.is_finite() || !c.is_finite() {
+        return false;
+    }
+    let ab = b - a;
+    let ac = c - a;
+    let edge_sq = ab.length_squared().max(ac.length_squared()).max((c - b).length_squared());
+    ab.cross(ac).length_squared() <= edge_sq * edge_sq * 1e-16
+}
+
+/// Remove degenerate base triangles without changing vertex streams, LODs, or
+/// skinning. Keep the original indices if removal would empty the mesh.
+pub fn remove_degenerate_triangles(mesh: &mut MeshData) -> usize {
+    if mesh.indices.len() % 3 != 0 {
+        return 0;
+    }
+    let indices: Vec<_> = mesh.indices.chunks_exact(3).filter(|tri| {
+        let get = |index: u32| mesh.vertices.get(index as usize);
+        match (get(tri[0]), get(tri[1]), get(tri[2])) {
+            (Some(a), Some(b), Some(c)) => !triangle_is_degenerate(a, b, c),
+            _ => true,
+        }
+    }).flatten().copied().collect();
+    if indices.is_empty() {
+        return 0;
+    }
+    let removed = (mesh.indices.len() - indices.len()) / 3;
+    mesh.indices = indices;
+    removed
 }
 
 /// Summary of repairs applied (or previewed in dry-run mode) by `repair_mesh_with_report`.
@@ -239,6 +445,12 @@ pub struct MeshRepairReport {
 
 /// Repairs non-finite vertex attributes, drops out-of-bounds & degenerate triangles, and fixes zero normals.
 pub fn repair_mesh_with_report(mesh: &mut MeshData, dry_run: bool) -> MeshRepairReport {
+    if dry_run {
+        let mut copy = mesh.clone();
+        let mut report = repair_mesh_with_report(&mut copy, false);
+        report.dry_run = true;
+        return report;
+    }
     let mut report = MeshRepairReport {
         dry_run,
         ..Default::default()
@@ -252,25 +464,25 @@ pub fn repair_mesh_with_report(mesh: &mut MeshData, dry_run: bool) -> MeshRepair
         for c in &mut v.position {
             if !c.is_finite() {
                 bad = true;
-                if !dry_run {
-                    *c = 0.0;
-                }
+                *c = 0.0;
             }
         }
         for c in &mut v.normal {
             if !c.is_finite() {
                 bad = true;
-                if !dry_run {
-                    *c = 0.0;
-                }
+                *c = 0.0;
             }
         }
         for c in &mut v.uv {
             if !c.is_finite() {
                 bad = true;
-                if !dry_run {
-                    *c = 0.0;
-                }
+                *c = 0.0;
+            }
+        }
+        for c in &mut v.color {
+            if !c.is_finite() {
+                bad = true;
+                *c = 1.0;
             }
         }
         if bad {
@@ -288,30 +500,19 @@ pub fn repair_mesh_with_report(mesh: &mut MeshData, dry_run: bool) -> MeshRepair
             report.removed_oob_triangles += 1;
             continue;
         }
-        if a == b || b == c || c == a {
-            report.removed_degenerate_triangles += 1;
-            continue;
-        }
-        let pa = Vec3::from_array(mesh.vertices[a as usize].position);
-        let pb = Vec3::from_array(mesh.vertices[b as usize].position);
-        let pc = Vec3::from_array(mesh.vertices[c as usize].position);
-        if (pb - pa).cross(pc - pa).length_squared() < 1e-12 {
+        if triangle_is_degenerate(&mesh.vertices[a as usize], &mesh.vertices[b as usize], &mesh.vertices[c as usize]) {
             report.removed_degenerate_triangles += 1;
             continue;
         }
         clean_indices.extend_from_slice(&[a, b, c]);
     }
 
-    if !dry_run {
-        mesh.indices = clean_indices;
-        if needs_normals {
-            mesh.recalculate_normals();
-            report.recomputed_normals = true;
-        }
-        mesh.recalculate_bounds();
-    } else {
-        report.recomputed_normals = needs_normals;
+    mesh.indices = clean_indices;
+    if needs_normals {
+        mesh.recalculate_normals();
+        report.recomputed_normals = true;
     }
+    mesh.recalculate_bounds();
 
     report
 }
@@ -606,6 +807,38 @@ mod tests {
 
         let after = analyze_mesh(&mesh);
         assert!(after.is_valid(), "Repaired mesh must pass validation: {:?}", after.errors);
+    }
+
+    #[test]
+    fn mesh_validation_reports_lod_skin_bounds_and_uv_issues_without_rewriting_streams() {
+        use engine_core::mesh::{SkinWeight, Vertex};
+        let vertex = |position| Vertex {
+            position, normal: [0.0, 0.0, 2.0], uv: [0.0, 0.0], color: [1.0; 4],
+        };
+        let mut mesh = MeshData::new(
+            "tiny",
+            vec![vertex([0.0; 3]), vertex([1e-5, 0.0, 0.0]), vertex([0.0, 1e-5, 0.0])],
+            vec![0, 1, 2, 0, 0, 1],
+        );
+        // Make the old bounds observably stale without making the triangle degenerate.
+        mesh.vertices[1].position[0] = 1e-4;
+        mesh.skin_weights = vec![SkinWeight { joints: [4, 500, 0, 0], weights: [0.5, 0.0, 0.0, 0.0] }];
+        mesh.lod_meshes = vec![(5.0, vec![0, 1, 7]), (3.0, vec![0, 1])];
+        let report = analyze_mesh_with_bone_count(&mesh, Some(4));
+        assert_eq!(report.degenerate_triangles, 1);
+        assert_eq!(report.degenerate_tangent_frames, 1);
+        assert_eq!(report.invalid_skin_weights, 1);
+        assert_eq!(report.invalid_bone_influences, 1);
+        assert_eq!(report.non_unit_normals, 3);
+        assert!(report.stale_bounds);
+        assert!(report.errors.iter().any(|message| message.starts_with("LOD 1 references")));
+        assert!(report.errors.iter().any(|message| message.starts_with("LOD 2 must")));
+        let lods = mesh.lod_meshes.clone();
+        assert_eq!(remove_degenerate_triangles(&mut mesh), 1);
+        assert_eq!(mesh.indices, [0, 1, 2]);
+        assert_eq!(mesh.vertices.len(), 3);
+        assert_eq!(mesh.lod_meshes, lods);
+        assert_eq!(mesh.skin_weights.len(), 1);
     }
 
     #[test]
