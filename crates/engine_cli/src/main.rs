@@ -18,6 +18,7 @@ mod bench_ui;
 mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
+mod blueprint_file;
 mod project_scaffold;
 mod showcase_cmd;
 mod validate_gameplay;
@@ -212,6 +213,8 @@ enum Commands {
     },
     /// Compile and validate a Blueprint graph.
     BpCompile { blueprint: String },
+    /// Validate a standalone Blueprint graph JSON file without running the editor.
+    BpValidateFile { path: PathBuf },
     /// Trigger an event (e.g. BeginPlay or custom event) on a Blueprint.
     BpTrigger { blueprint: String, event_name: String },
     /// Export a Blueprint graph as JSON.
@@ -678,6 +681,9 @@ fn main() -> anyhow::Result<()> {
         Commands::BpCompile { blueprint } => {
             let resp = call_live_tool(&cli.addr, "engine.bp_compile", json!({ "blueprint": blueprint }))?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
+        }
+        Commands::BpValidateFile { path } => {
+            blueprint_file::validate(&path)?;
         }
         Commands::BpTrigger { blueprint, event_name } => {
             let resp = call_live_tool(&cli.addr, "engine.bp_trigger", json!({ "blueprint": blueprint, "event_name": event_name }))?;
