@@ -7,6 +7,10 @@ edition.workspace = true
 name = "engine-runtime"
 path = "src/main.rs"
 
+[[bin]]
+name = "dragonfx-demo"
+path = "src/bin/dragonfx_demo.rs"
+
 [features]
 default = ["plugin_prerendered_bg", "plugin_survival_horror"]
 plugin_prerendered_bg = ["dep:plugin_prerendered_bg"]
