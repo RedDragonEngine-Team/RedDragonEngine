@@ -286,7 +286,7 @@ impl VulkanRenderer {
 
     /// Ultra-fast parallel batch uploader for heavy multi-material projects (e.g. Crytek Sponza).
     /// - Deduplicates shared `(path, slot)` across materials & across scene reloads (`managed_pbr_images`)
-    /// - Uses `.etex` DDC cache + multi-core `rayon` BC1 (Albedo/Emissive, -87.5% VRAM) and BC5 (Normal, -75% VRAM) compression
+    /// - Uses `.etex` DDC cache + multi-core `rayon` BC1 (opaque Albedo/Emissive, -87.5% VRAM) and BC5 (Normal, -75% VRAM) compression
     /// - Uploads pre-baked mip chains directly into `gpu-allocator` `DEVICE_LOCAL` VRAM (zero `vkCmdBlitImage`!)
     pub fn load_material_pbr_maps_batch(
         &mut self,
@@ -373,7 +373,7 @@ impl VulkanRenderer {
         }
 
         // 1. Collect all unique existing (path, slot) pairs not yet cached in VRAM
-        // slot: 0 = Albedo/Emissive (BC1), 1 = Normal (BC5), 2 = MetallicRoughness (RGBA8)
+        // slot: 0 = Albedo/Emissive (BC1 for opaque sources, RGBA8 when alpha is present), 1 = Normal (BC5), 2 = MetallicRoughness (RGBA8)
         let mut to_load: HashSet<(PathBuf, u8)> = HashSet::new();
         let mut uploaded_views: HashMap<(PathBuf, u8), vk::ImageView> = HashMap::new();
         for (_, alb, norm, mr, em) in items {
@@ -403,7 +403,7 @@ impl VulkanRenderer {
                 let (profile, tag) = if *slot == 1 {
                     (TextureProfile::NormalMap, "bc5_norm_v1")
                 } else {
-                    (TextureProfile::AlbedoSrgb, "bc1_alb_v1")
+                    (TextureProfile::AlbedoSrgb, "bc1_opaque_color_v2")
                 };
                 let etex_path = engine_assets::cooked::source_file_fingerprint(p, tag)
                     .ok()
@@ -420,7 +420,10 @@ impl VulkanRenderer {
                 }
                 let img = image::open(p).ok()?.to_rgba8();
                 let (w, h) = img.dimensions();
-                if w >= 4 && h >= 4 {
+                // BC1 RGB discards alpha. Preserve all alpha values so authored
+                // cutoffs still work after texture upload and mip generation.
+                let can_compress = *slot == 1 || img.pixels().all(|pixel| pixel[3] == 255);
+                if can_compress && w >= 4 && h >= 4 {
                     if let Ok(cooked) = cook_rgba_to_bcn(img.as_raw(), w, h, profile) {
                         if let Some(ref ep) = etex_path {
                             let _ = save_cooked_bcn_file(ep, &cooked);

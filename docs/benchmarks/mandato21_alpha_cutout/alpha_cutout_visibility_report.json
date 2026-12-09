@@ -1,6 +1,6 @@
 {
-  "alpha_cutoff": 0.5,
-  "command": "cargo run --release --example dragon_graphics_ultimate -- --mandato21-alpha-cutout",
+  "alpha_cutoff": 0.65,
+  "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout",
   "gpu_name": "NVIDIA GeForce RTX 3060",
   "material_blend_mode": "Masked",
   "opaque_backing_rgba": [
@@ -18,17 +18,17 @@
       18,
       255
     ],
-    "transparent_cell_rgba": [
+    "rejected_cell_rgba": [
       244,
       30,
       18,
-      0
+      140
     ]
   },
   "production_rtx": {
-    "gpu_rejected_alpha_candidates": 176768,
-    "gpu_texture_samples": 457326,
-    "gpu_total_ms": 5.654336,
+    "gpu_rejected_alpha_candidates": 157729,
+    "gpu_texture_samples": 463180,
+    "gpu_total_ms": 0.751264,
     "pixels": {
       "height": 720,
       "min_required_rgb_distance": 24.0,
@@ -37,7 +37,7 @@
         101.2,
         106.72
       ],
-      "opaque_transparent_rgb_distance": 206.2701490763993,
+      "opaque_transparent_rgb_distance": 219.90734776264296,
       "opaque_uv": [
         0.5,
         0.5
@@ -45,9 +45,9 @@
       "passed": true,
       "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_production_rtx.png",
       "transparent_rgb_mean": [
-        48.4,
-        100.12,
-        146.88
+        33.08,
+        71.04,
+        115.8
       ],
       "transparent_uv": [
         0.5,
@@ -83,5 +83,32 @@
     ],
     "width": 1440
   },
-  "texture": "\\\\?\\C:\\Users\\Marco\\RedDragonEngine\\docs\\benchmarks\\mandato21_alpha_cutout\\alpha_checker_rgba.png"
+  "raster_instanced": {
+    "gpu_driven_draw_calls": 2,
+    "height": 860,
+    "min_required_rgb_distance": 24.0,
+    "opaque_rgb_mean": [
+      255.0,
+      86.64,
+      87.24
+    ],
+    "opaque_transparent_rgb_distance": 258.30501350148046,
+    "opaque_uv": [
+      0.5,
+      0.5
+    ],
+    "passed": true,
+    "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster_instanced.png",
+    "transparent_rgb_mean": [
+      0.6,
+      48.8,
+      111.12
+    ],
+    "transparent_uv": [
+      0.5,
+      0.6428571343421936
+    ],
+    "width": 1440
+  },
+  "texture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_checker_rgba.png"
 }

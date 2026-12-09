@@ -23,6 +23,10 @@ fn f_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
 
 
 // Color textures and authored surface factors are stored in sRGB.
+fn material_surface_alpha(opacity: f32, vertex_alpha: f32, texture_alpha: f32) -> f32 {
+    return clamp(clamp(opacity, 0.0, 1.0) * vertex_alpha * texture_alpha, 0.0, 1.0);
+}
+
 fn material_srgb_to_linear(color: vec3<f32>) -> vec3<f32> {
     let c = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));

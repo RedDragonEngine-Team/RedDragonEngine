@@ -511,7 +511,7 @@ fn query_intersection(
             let footprint = cone_width + candidate.t * cone_spread;
             let lod = texture_lod_for_hit(tri, tri.tex_indices.x, footprint);
             let texture_alpha = sample_pbr_texture(tri.tex_indices.x, uv, lod).a;
-            if (tri.n0.w * vertex_alpha * texture_alpha >= tri.n1.w) {
+            if (material_surface_alpha(tri.n0.w, vertex_alpha, texture_alpha) >= tri.n1.w) {
                 rayQueryConfirmIntersection(&query);
             } else {
                 atomicAdd(&ray_counter[2], 1u);

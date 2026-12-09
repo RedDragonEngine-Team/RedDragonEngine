@@ -58,11 +58,13 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 
 `Material` espone `alpha_cutoff` (default 0,5 per retrocompatibilità dei file serializzati). Il BLAS production separa le primitive opaque da quelle `Masked`; il ray query valuta alpha del materiale, colore vertex e alpha albedo per ogni candidato non opaque, confermando o rigettando l'intersezione. Il contatore `gpu_rejected_alpha_candidates` rende osservabile il test nel runtime.
 
-La suite sintetica `--mandato21-alpha-cutout` crea una scacchiera RGBA, la sovrappone a un backing opaco e controlla i campioni ai centri di celle opache e trasparenti nelle catture raster e RTX. Esecuzione verificata su NVIDIA GeForce RTX 3060: entrambe le catture superano la distanza RGB minima di 24; il ray query rigetta 176.768 candidati alpha e campiona 457.326 volte le texture. Tempi RTX misurati: 5,65 ms per il frame 1280×720. Queste prove verificano un cutout statico e sintetico, non vegetazione animata, mip alpha o alpha cutoff variabile nella pipeline raster.
+Raster e RTX moltiplicano opacità del materiale, alpha del vertice e alpha della texture tramite la stessa funzione WGSL. Raster applica il cutoff del materiale sia con i draw tradizionali sia con le istanze GPU. Il caricamento PBR conserva in RGBA8 le sorgenti con pixel parzialmente o totalmente trasparenti. Le sorgenti opache restano idonee per BC1.
 
-Report e catture: [report](benchmarks/mandato21_alpha_cutout/alpha_cutout_visibility_report.json), [Raster](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster.png), [Production RTX](benchmarks/mandato21_alpha_cutout/alpha_cutout_production_rtx.png).
+Su RTX 3060 la suite `--mandato21-alpha-cutout` ha distinto il piano rosso dal fondale blu in tutte e tre le catture. Il cutoff 0,65 scarta le celle con alpha 140/255, che supererebbero la soglia Raster legacy. Raster con istanze GPU ha emesso due draw. Production RTX ha scartato 157.729 candidati alpha. Restano da verificare le ombre Raster delle superfici mascherate, la copertura alpha a distanza e la vegetazione animata.
 
-Verifica: `cargo check -p engine_render --release --lib`, `cargo check --release -p dragon_graphics_ultimate` e `cargo test -p engine_render --release --lib rtx_production` completati; suite alpha eseguita sul runtime Vulkan RTX 3060.
+[Report](benchmarks/mandato21_alpha_cutout/alpha_cutout_visibility_report.json) · [Raster](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster.png) · [Raster con istanze GPU](benchmarks/mandato21_alpha_cutout/alpha_cutout_raster_instanced.png) · [Production RTX](benchmarks/mandato21_alpha_cutout/alpha_cutout_production_rtx.png).
+
+`cargo test -p engine_render --release --lib` ha superato tutti i 55 test. La suite si ripete con `cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout`.
 
 ## Limiti noti e prossimi passi
 

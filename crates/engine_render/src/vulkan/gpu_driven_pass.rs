@@ -5,7 +5,7 @@
 //! - Per-Frame-in-Flight (`MAX_FRAMES_IN_FLIGHT = 3`) mutable GPU buffers (`cull_ubo`, `object_ssbo`,
 //!   `indirect_cmd_ssbo`, `visible_indices_ssbo`) + dedicated Compute (Set 0) & Graphics (Set 1) descriptor sets.
 //!   Eliminates all cross-frame write races at 1, 2, and 3 FIF!
-//! - `GpuObjectData` (144 bytes, 16-byte aligned) replaces per-entity `ObjectPush` push constants.
+//! - `GpuObjectData` (160 bytes, 16-byte aligned) replaces per-entity `ObjectPush` push constants.
 //! - `cs_cull_compact` frustum-culls every instance in parallel, atomically increments `indirect_cmds[batch_id].instance_count`,
 //!   and compacts surviving object indices into `visible_indices[first_instance + local_slot]`.
 //! - Graphics pass binds Set 1 ONCE per frame and issues batched `vkCmdDrawIndexedIndirect` (multi-draw where supported)
@@ -23,7 +23,7 @@ pub const INITIAL_INDIRECT_COMMANDS: usize = 4_096;
 pub const MAX_GPU_INSTANCES: usize = INITIAL_GPU_INSTANCES;
 pub const MAX_INDIRECT_COMMANDS: usize = INITIAL_INDIRECT_COMMANDS;
 
-/// 144-byte GPU-resident per-object record replacing per-entity `ObjectPush` push constants (Mandato 11D §4).
+/// 160-byte GPU-resident per-object record replacing per-entity `ObjectPush` push constants (Mandato 11D §4).
 /// Layout matches `struct GpuObjectData` in both `GPU_CULL_BATCH_COMPACT_WGSL` and `SCENE_WGSL` byte-for-byte.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -32,6 +32,7 @@ pub struct GpuObjectData {
     pub base_color: [f32; 4],
     pub pbr_params: [f32; 4],
     pub emissive_flags: [f32; 4],
+    pub alpha_params: [f32; 4],
     pub bound_sphere: [f32; 4], // xyz = world center, w = world radius
     pub batch_id: u32,
     pub material_id: u32,
@@ -57,6 +58,7 @@ struct GpuObjectData {
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,
     emissive_flags: vec4<f32>,
+    alpha_params: vec4<f32>,
     bound_sphere: vec4<f32>,
     batch_id: u32,
     material_id: u32,
@@ -723,7 +725,7 @@ mod tests {
 
     #[test]
     fn gpu_object_data_layout_and_batch_cull_shader_compile_to_spirv() {
-        assert_eq!(std::mem::size_of::<GpuObjectData>(), 144);
+        assert_eq!(std::mem::size_of::<GpuObjectData>(), 160);
         let spv = crate::shaders::compile_wgsl_to_spirv(
             GPU_CULL_BATCH_COMPACT_WGSL,
             "cs_cull_compact",
