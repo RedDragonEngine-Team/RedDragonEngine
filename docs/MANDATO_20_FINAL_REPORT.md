@@ -71,6 +71,14 @@ Lo Showcase distribuiva particelle con una nuvola comune anche su asset con geom
 
 Il test geometrico e la cattura Vulkan release sono passati. Le immagini mostrano il [fendente](screenshots/mandato20-dragonfx-slash.png) e il [vortice](screenshots/mandato20-dragonfx-vortex.png) in isolamento. La demo riproduce le catture con `target/release/dragonfx-demo.exe --capture-demo target/mandato20-dragonfx-shapes`. La verifica visiva copre gli effetti segnalati e va estesa al catalogo completo.
 
+### Verifica del catalogo ufficiale
+
+L’inventario contiene 192 VFX, 30 skill con 46 fasi, 40 materiali e 24 moduli. Il test di catalogo controlla i riferimenti di ogni layer e fase. La build Release ha prodotto 278 schermate Vulkan, confrontate con l’elenco atteso senza file mancanti. I moduli sono stati verificati come dipendenze di layer e rimangono esclusi dalla cattura autonoma. Dieci tavole consentono il confronto delle forme nel primo frame di ogni anteprima. [Hero](screenshots/mandato20-dragonfx-catalog-hero.jpg), [skill](screenshots/mandato20-dragonfx-catalog-skills.jpg), [standard](screenshots/mandato20-dragonfx-catalog-standard.jpg).
+
+Lo Showcase riproduce tutte le fasi delle skill nell’ordine dichiarato, usa il colore del materiale di layer dove presente e separa le sagome di fendente orizzontale, verticale, diagonale, incrociato e multiplo. Anelli, cilindri, spline e nubi hanno distribuzioni di particelle dedicate. L’anteprima del materiale mostra il campione sulla sfera senza aggiungere una nuvola generica.
+
+Restano somiglianze visibili tra alcuni effetti con lo stesso profilo primario, fra cui le scie `Ice Trail` e `Wind Trail`, e fra `Teleport In` e `Teleport Out`. Un fermo immagine per fase verifica la disponibilità e la silhouette iniziale. La fedeltà richiede ancora la riproduzione dei layer secondari, dei moduli e delle curve temporali, oltre a una verifica in movimento per ogni effetto. Le catture sono riproducibili con `target/release/dragonfx-demo.exe --capture-catalog target/mandato20-catalog-final`.
+
 ## Evidenze ancora richieste
 
 Il DragonScript Playground, il launcher Windows, i sette mini-game, il content pack da 100 Blueprint, i manuali e gli screenshot richiesti restano da realizzare. La parità grafica fra PIE e standalone, la campagna di esportazione e le regressioni dei mandati precedenti richiedono smoke test dedicati. Il completamento dipende dalla Definition of Done del mandato per ogni funzionalità.
