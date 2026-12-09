@@ -8,6 +8,7 @@ pub mod budget;
 pub mod geometry_vfx;
 pub mod graph;
 pub mod interop;
+pub mod nextgen_vfx;
 pub mod preset_catalog;
 pub mod sim;
 pub mod soa_sim;

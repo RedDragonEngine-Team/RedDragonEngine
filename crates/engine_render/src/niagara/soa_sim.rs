@@ -11,10 +11,11 @@ use glam::Vec3;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Parallel chunk threshold: below 8,192 particles single-thread avoids thread-pool wake overhead;
-/// at 10k..1M particles `rayon` saturates all CPU cores with linear cache-aligned slices.
-const PARALLEL_THRESHOLD: usize = 8_192;
-const PARALLEL_CHUNK_SIZE: usize = 8_192;
+/// Parallel chunk threshold: tuned empirically (Mandato 15 §33) so 10k-particle workloads stay
+/// single-threaded (avoiding rayon wake-up overhead on unbalanced 2-chunk splits), while 32k..1M
+/// particles saturate all CPU cores with L2-friendly 16k slices.
+const PARALLEL_THRESHOLD: usize = 32_768;
+const PARALLEL_CHUNK_SIZE: usize = 16_384;
 
 /// Compact 32-byte GPU-ready particle for Vulkan Compute & Instanced Storage Buffers.
 #[repr(C)]

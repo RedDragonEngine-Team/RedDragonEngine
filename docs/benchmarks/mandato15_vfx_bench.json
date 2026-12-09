@@ -1,0 +1,207 @@
+{
+  "gpu_name": "Intel(R) Iris(R) Xe Graphics",
+  "graph_and_geometry_vfx": {
+    "collisions_10k_sdf_aabb_heightfield_ms": 0.24420000000000003,
+    "curve_lut64_max_error": 0.003098726272583008,
+    "lightning_50_bolts_ms": 0.102,
+    "lightning_50_bolts_segments": 2517,
+    "mesh_particles_2000_build_ms": 0.484,
+    "mesh_particles_2000_tris": 16000,
+    "ribbon_256_tris": 510,
+    "ribbon_build_ms": 0.0156,
+    "spirv_bytes": 3064,
+    "spirv_compile_cached_ms": 0.0053,
+    "spirv_compile_uncached_ms": 1.7313999999999998
+  },
+  "real_vulkan_gpu_particle_compute": [
+    {
+      "gpu_compute_avg_ms": 0.0186666662109375,
+      "gpu_throughput_m_particles_per_sec": 53.57142987932482,
+      "particles": 1000,
+      "per_frame_cpu_upload_bytes": 112,
+      "persistent_vram_mb": 0.0611419677734375,
+      "workgroups_x": 16
+    },
+    {
+      "gpu_compute_avg_ms": 0.05436979033927916,
+      "gpu_throughput_m_particles_per_sec": 183.92566786809095,
+      "particles": 10000,
+      "per_frame_cpu_upload_bytes": 112,
+      "persistent_vram_mb": 0.6104583740234375,
+      "workgroups_x": 157
+    },
+    {
+      "gpu_compute_avg_ms": 0.5808263747085571,
+      "gpu_throughput_m_particles_per_sec": 172.16849019670855,
+      "particles": 100000,
+      "per_frame_cpu_upload_bytes": 112,
+      "persistent_vram_mb": 6.1036224365234375,
+      "workgroups_x": 1563
+    },
+    {
+      "gpu_compute_avg_ms": 4.139711704488374,
+      "gpu_throughput_m_particles_per_sec": 120.78135766263338,
+      "particles": 500000,
+      "per_frame_cpu_upload_bytes": 112,
+      "persistent_vram_mb": 30.517684936523438,
+      "workgroups_x": 7813
+    },
+    {
+      "gpu_compute_avg_ms": 8.624492844996643,
+      "gpu_throughput_m_particles_per_sec": 115.94884684496358,
+      "particles": 1000000,
+      "per_frame_cpu_upload_bytes": 112,
+      "persistent_vram_mb": 61.03526306152344,
+      "workgroups_x": 15625
+    }
+  ],
+  "showcase_screenshot": "docs/screenshots/mandato15_vfx_showcase.png",
+  "soa_particle_scaling": [
+    {
+      "compact_gpu_vram_mb": 0.030517578125,
+      "draw_calls": 2,
+      "one_pct_low_fps": 222222.2222222222,
+      "p95_ms": 0.0044,
+      "p99_ms": 0.0045000000000000005,
+      "pack_gpu_ms": 0.0132,
+      "particles": 1000,
+      "sim_fps_equiv": 216528.32912306054,
+      "sim_step_avg_ms": 0.004618333333333328,
+      "soa_ram_mb": 0.06103515625,
+      "spawn_ms": 0.0527,
+      "throughput_m_particles_per_sec": 216.52832912306053,
+      "zero_nan_inf": true
+    },
+    {
+      "compact_gpu_vram_mb": 0.30517578125,
+      "draw_calls": 2,
+      "one_pct_low_fps": 19230.76923076923,
+      "p95_ms": 0.049,
+      "p99_ms": 0.052,
+      "pack_gpu_ms": 0.0979,
+      "particles": 10000,
+      "sim_fps_equiv": 21673.168617251864,
+      "sim_step_avg_ms": 0.04613999999999995,
+      "soa_ram_mb": 0.6103515625,
+      "spawn_ms": 0.3944,
+      "throughput_m_particles_per_sec": 216.73168617251864,
+      "zero_nan_inf": true
+    },
+    {
+      "compact_gpu_vram_mb": 3.0517578125,
+      "draw_calls": 2,
+      "one_pct_low_fps": 1393.1457230426304,
+      "p95_ms": 0.6769000000000001,
+      "p99_ms": 0.7178,
+      "pack_gpu_ms": 1.0226,
+      "particles": 100000,
+      "sim_fps_equiv": 1800.941892609835,
+      "sim_step_avg_ms": 0.555265,
+      "soa_ram_mb": 6.103515625,
+      "spawn_ms": 3.479,
+      "throughput_m_particles_per_sec": 180.09418926098348,
+      "zero_nan_inf": true
+    },
+    {
+      "compact_gpu_vram_mb": 15.2587890625,
+      "draw_calls": 2,
+      "one_pct_low_fps": 177.22640673460344,
+      "p95_ms": 5.0157,
+      "p99_ms": 5.6425,
+      "pack_gpu_ms": 6.899,
+      "particles": 500000,
+      "sim_fps_equiv": 250.8482852847379,
+      "sim_step_avg_ms": 3.986473333333333,
+      "soa_ram_mb": 30.517578125,
+      "spawn_ms": 44.0727,
+      "throughput_m_particles_per_sec": 125.42414264236896,
+      "zero_nan_inf": true
+    },
+    {
+      "compact_gpu_vram_mb": 30.517578125,
+      "draw_calls": 2,
+      "one_pct_low_fps": 106.46565950152778,
+      "p95_ms": 9.0557,
+      "p99_ms": 9.3927,
+      "pack_gpu_ms": 13.0598,
+      "particles": 1000000,
+      "sim_fps_equiv": 118.34552949762325,
+      "sim_step_avg_ms": 8.449833333333332,
+      "soa_ram_mb": 61.03515625,
+      "spawn_ms": 90.8929,
+      "throughput_m_particles_per_sec": 118.34552949762325,
+      "zero_nan_inf": true
+    }
+  ],
+  "specialized_scenarios": {
+    "anime_combat_multiphase": {
+      "active_instances": 8,
+      "active_particles": 399,
+      "additive_tris": 4542,
+      "alpha_tris": 0,
+      "cpu_sim_avg_ms": 0.069425,
+      "cpu_sim_p95_ms": 0.0856,
+      "cpu_sim_p99_ms": 0.0857,
+      "dual_mesh_batch_build_ms": 0.39080000000000004,
+      "dynamic_lights": 8,
+      "overdraw_estimate": 0.0,
+      "vulkan_draw_calls": 2
+    },
+    "editor_timeline_scrub_2048_particles_us": 0.262,
+    "explosions_and_debris": {
+      "active_instances": 5,
+      "active_particles": 914,
+      "additive_tris": 1636,
+      "alpha_tris": 192,
+      "cpu_sim_avg_ms": 0.23186666666666664,
+      "cpu_sim_p95_ms": 0.2902,
+      "cpu_sim_p99_ms": 0.34299999999999997,
+      "dual_mesh_batch_build_ms": 0.1682,
+      "dynamic_lights": 5,
+      "overdraw_estimate": 0.0,
+      "vulkan_draw_calls": 2
+    },
+    "multi_emitter_fire": {
+      "active_instances": 8,
+      "active_particles": 642,
+      "additive_tris": 996,
+      "alpha_tris": 288,
+      "cpu_sim_avg_ms": 0.09741833333333332,
+      "cpu_sim_p95_ms": 0.1835,
+      "cpu_sim_p99_ms": 0.2106,
+      "dual_mesh_batch_build_ms": 0.1008,
+      "dynamic_lights": 8,
+      "overdraw_estimate": 0.0,
+      "vulkan_draw_calls": 2
+    },
+    "preset_library_load_ms": 0.3379,
+    "preset_library_total_effects": 133,
+    "scrub_verified_samples": 204800,
+    "urban_gameplay_scene": {
+      "active_instances": 14,
+      "active_particles": 524,
+      "additive_tris": 1164,
+      "alpha_tris": 582,
+      "cpu_sim_avg_ms": 0.07577166666666664,
+      "cpu_sim_p95_ms": 0.1305,
+      "cpu_sim_p99_ms": 0.1343,
+      "dual_mesh_batch_build_ms": 0.1325,
+      "dynamic_lights": 5,
+      "overdraw_estimate": 0.0,
+      "vulkan_draw_calls": 2
+    },
+    "volumetric_smoke": {
+      "active_instances": 10,
+      "active_particles": 508,
+      "additive_tris": 0,
+      "alpha_tris": 1016,
+      "cpu_sim_avg_ms": 0.07211,
+      "cpu_sim_p95_ms": 0.1308,
+      "cpu_sim_p99_ms": 0.1344,
+      "dual_mesh_batch_build_ms": 0.0809,
+      "dynamic_lights": 0,
+      "overdraw_estimate": 0.0,
+      "vulkan_draw_calls": 2
+    }
+  }
+}

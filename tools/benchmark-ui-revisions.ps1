@@ -28,6 +28,13 @@ foreach ($revision in $Revisions) {
     tar.exe -xf $archive -C $source
     if ($LASTEXITCODE -ne 0) { throw "Unable to extract $commit" }
 
+    # Archives preserve commit-time timestamps. Refresh the snapshot's inputs so Cargo
+    # rebuilds the relocated workspace crates while reusing downloaded dependencies.
+    $snapshotTime = [DateTime]::UtcNow
+    Get-ChildItem -LiteralPath $source -File -Recurse | ForEach-Object {
+        $_.LastWriteTimeUtc = $snapshotTime
+    }
+
     cargo build --locked --release --manifest-path (Join-Path $source 'Cargo.toml') --target-dir $build -p engine_cli
     if ($LASTEXITCODE -ne 0) { throw "Unable to build $commit" }
     $binary = Join-Path $case 'engine-cli.exe'

@@ -398,4 +398,65 @@ mod tests {
             VfxLodTier::Medium
         );
     }
+
+    #[test]
+    fn mandato_15_nextgen_vfx_params_curves_shapes_showcases_and_spirv() {
+        use crate::niagara::graph::VfxNodeKind;
+        use crate::niagara::nextgen_vfx::*;
+        use crate::vulkan_renderer::gpu_vfx_pass::compile_gpu_vfx_compute_spirv;
+
+        // 1. Both Stylized Anime VFX shader & Persistent GPU Particle Compute shader compile to valid SPIR-V 1.3!
+        let anime_spv = compile_stylized_anime_vfx_spirv().expect("Anime VFX WGSL must compile to SPIR-V");
+        let gpu_sim_spv = compile_gpu_vfx_compute_spirv().expect("GPU VFX Compute WGSL must compile to SPIR-V");
+        assert!(anime_spv.len() > 64 && gpu_sim_spv.len() > 64);
+
+        // 2. All 8 Showcases (A-H) build valid procedural 3D meshes, HDR gradients & typed ParamBlocks!
+        for kind in ShowcaseVfxKind::ALL {
+            let s = build_showcase_vfx(kind);
+            assert!(!s.primary_mesh.vertices.is_empty(), "{:?} must generate 3D mesh", kind);
+            assert!(!s.primary_mesh.indices.is_empty());
+            assert!(s.layers.enabled_count() >= 3);
+            let hdr = s.gradient.sample_hdr(0.0);
+            assert!(hdr[0].is_finite() && (hdr[0] > 1.0 || hdr[1] > 1.0 || hdr[2] > 1.0), "HDR intensity > 1.0");
+        }
+
+        // 3. Compiled ParamSlotId + AudioReactiveSnapshot (zero string lookup on hotpath, NaN guard!)
+        let mut s = build_showcase_vfx(ShowcaseVfxKind::GoldenAscension);
+        let inten_slot = s.params.resolve_slot("Intensity").unwrap();
+        let turb_slot = s.params.resolve_slot("Turbulence").unwrap();
+        assert!(!s.params.set(inten_slot, VfxParamValue::Float(f32::NAN)));
+        let audio = AudioReactiveSnapshot { amplitude: 0.7, bass: 0.8, mid: 0.4, treble: 0.5, beat_impulse: 1.0 };
+        audio.apply_to_params(&mut s.params, inten_slot, turb_slot);
+        assert!(s.params.get_float(inten_slot, 0.0) > 2.5);
+
+        // 4. Hermite curve + PingPong wrap + LUT64
+        let curve = VfxCurve {
+            keys: vec![
+                VfxKeyframe { time: 0.0, value: 0.0, in_tangent: 0.0, out_tangent: 2.0, interp: CurveInterp::Hermite },
+                VfxKeyframe { time: 1.0, value: 1.0, in_tangent: 0.0, out_tangent: 0.0, interp: CurveInterp::Hermite },
+            ],
+            wrap: CurveWrapMode::PingPong,
+        };
+        assert!(curve.sample(0.5) > 0.5);
+        assert!((curve.sample(1.5) - curve.sample(0.5)).abs() < 1e-4);
+        let lut = curve.bake_lut64();
+        assert!(lut[63] > 0.99);
+
+        // 5. Emission shapes deterministic sampling
+        let mut rng = FastRng::new(42);
+        for shape in [
+            EmissionShape::Torus { major_radius: 2.0, minor_radius: 0.3 },
+            EmissionShape::Helix { radius: 1.0, height: 3.0, turns: 2.0 },
+            EmissionShape::Spiral { max_radius: 2.0, turns: 3.0 },
+            EmissionShape::Capsule { radius: 0.5, half_height: 1.0 },
+        ] {
+            let (p, n) = shape.sample(&mut rng);
+            assert!(p.is_finite() && n.is_finite());
+        }
+
+        // 6. Explicit CPU/GPU Node Compatibility Matrix
+        assert!(VfxNodeKind::Vortex { strength: 5.0, pull: 1.0 }.backend_support().gpu);
+        assert!(!VfxNodeKind::TriggerAudio { sound_tag: "hit".into(), volume: 1.0 }.backend_support().gpu);
+        assert!(VfxNodeKind::TriggerAudio { sound_tag: "hit".into(), volume: 1.0 }.backend_support().hybrid);
+    }
 }

@@ -9,6 +9,10 @@
 //!   Complete Urban Gameplay Scene, and Editor Preview / Shader Cache hit times.
 
 use anyhow::Result;
+use engine_core::camera::Camera;
+use engine_core::perf_budget::{FramePacingConfig, PresentModePreference};
+use engine_core::world::{Entity, Transform};
+use engine_core::EngineContext;
 use engine_render::niagara::geometry_vfx::{
     append_octahedron_mesh_particle, generate_lightning_bolt, RibbonTrail,
 };
@@ -16,13 +20,110 @@ use engine_render::niagara::graph::{
     VfxCompilerCache, VfxEdge, VfxGraph, VfxNode, VfxNodeKind, VfxPortType,
 };
 use engine_render::niagara::interop::VfxSimulationCache;
+use engine_render::niagara::nextgen_vfx::{build_showcase_vfx, ShowcaseVfxKind};
 use engine_render::niagara::soa_sim::{
     sample_lut64, FastRng, FloatCurve, SoaParticleBuffer, VfxCollisionStrategy, VfxForceField,
 };
 use engine_render::niagara::VfxController;
+use engine_render::vulkan_renderer::VulkanRenderer;
 use glam::Vec3;
-use serde_json::json;
+use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Instant;
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Window, WindowId};
+
+struct HiddenVulkanVfxBench {
+    gpu_name: String,
+    gpu_scaling: Vec<Value>,
+    showcase_screenshot: Option<String>,
+    window: Option<Arc<Window>>,
+}
+
+impl ApplicationHandler for HiddenVulkanVfxBench {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let attrs = Window::default_attributes()
+            .with_title("RedDragonEngine Vulkan GPU VFX Bench (Hidden)")
+            .with_inner_size(LogicalSize::new(1280.0, 720.0))
+            .with_visible(false);
+        let win = Arc::new(event_loop.create_window(attrs).expect("create hidden vfx bench window"));
+        let sz = win.inner_size();
+        self.window = Some(win.clone());
+
+        let pacing = FramePacingConfig {
+            vsync: false,
+            present_mode: PresentModePreference::Auto,
+            fps_cap: 0,
+            low_latency: false,
+            background_throttling: false,
+            background_fps_cap: 0,
+            frames_in_flight: 2,
+        };
+        let mut renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
+            .expect("VulkanRenderer init for bench-vfx");
+        self.gpu_name = renderer.gpu_name.clone();
+
+        // 1. REAL Vulkan 1.3 Persistent GPU Particle Compute Scaling (1k -> 1M particles, ZERO per-frame CPU particle upload!)
+        for &count in &[1_000usize, 10_000, 100_000, 500_000, 1_000_000] {
+            let iters = if count >= 500_000 { 15 } else { 30 };
+            if let Ok((avg_gpu_ms, workgroups, vram_bytes, upload_bytes)) =
+                renderer.benchmark_gpu_vfx_compute(count, 5, iters)
+            {
+                self.gpu_scaling.push(json!({
+                    "particles": count,
+                    "gpu_compute_avg_ms": avg_gpu_ms,
+                    "gpu_throughput_m_particles_per_sec": (count as f64 / (avg_gpu_ms / 1000.0).max(1e-6)) / 1_000_000.0,
+                    "workgroups_x": workgroups,
+                    "persistent_vram_mb": vram_bytes as f64 / (1024.0 * 1024.0),
+                    "per_frame_cpu_upload_bytes": upload_bytes,
+                }));
+            }
+        }
+
+        // 2. REAL Vulkan 1.3 Visual Validation Render of Showcases A-H -> docs/screenshots/mandato15_vfx_showcase.png (§39)
+        let ctx = EngineContext::new();
+        ctx.logger.set_stdout(false);
+        {
+            let mut w = ctx.world.write();
+            w.entities.clear();
+            w.invalidate_caches();
+            w.spawn(Entity::new("ShowcaseFloor").with_mesh("plane", "metal").with_transform(Transform::from_xyz(0.0, -0.2, 0.0)));
+            let mats = ["gold", "glass", "metal", "default"];
+            for (idx, kind) in ShowcaseVfxKind::ALL.iter().enumerate() {
+                let assembly = build_showcase_vfx(*kind);
+                let mesh_name = format!("vfx_showcase_{}", idx);
+                ctx.insert_mesh(mesh_name.clone(), assembly.primary_mesh);
+                let x = ((idx % 4) as f32 - 1.5) * 4.5;
+                let z = ((idx / 4) as f32 - 0.5) * 5.0;
+                w.spawn(
+                    Entity::new(assembly.name)
+                        .with_mesh(mesh_name, mats[idx % mats.len()])
+                        .with_transform(Transform::from_xyz(x, 0.5, z)),
+                );
+            }
+            w.prepare_indexes();
+        }
+        let mut cam = Camera::default();
+        cam.position = Vec3::new(0.0, 6.5, 13.5);
+        cam.target = Vec3::new(0.0, 1.0, 0.0);
+        for _ in 0..4 {
+            let _ = renderer.render_frame(&ctx, &cam, None, None, &[], 1.0, 1.0 / 60.0);
+        }
+        let shot_path = std::path::PathBuf::from("docs/screenshots/mandato15_vfx_showcase.png");
+        if let Some(p) = shot_path.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        if renderer.request_screenshot_png(&ctx, &shot_path).is_ok() {
+            self.showcase_screenshot = Some(shot_path.to_string_lossy().to_string());
+        }
+        event_loop.exit();
+    }
+
+    fn window_event(&mut self, _el: &ActiveEventLoop, _id: WindowId, _ev: WindowEvent) {}
+}
 
 fn percentile_ms(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
@@ -308,6 +409,27 @@ pub fn run_vfx_benchmarks() -> Result<()> {
         }),
     );
 
-    println!("{}", serde_json::to_string_pretty(&serde_json::Value::Object(report))?);
+    // 4. REAL Vulkan 1.3 Persistent GPU Particle Compute Benchmark + Showcase Visual Validation PNG (§4, §38, §39)
+    let mut vk_vfx = HiddenVulkanVfxBench {
+        gpu_name: String::new(),
+        gpu_scaling: Vec::new(),
+        showcase_screenshot: None,
+        window: None,
+    };
+    if let Ok(event_loop) = EventLoop::new() {
+        event_loop.set_control_flow(ControlFlow::Poll);
+        let _ = event_loop.run_app(&mut vk_vfx);
+    }
+    report.insert("gpu_name".into(), json!(vk_vfx.gpu_name));
+    report.insert("real_vulkan_gpu_particle_compute".into(), json!(vk_vfx.gpu_scaling));
+    report.insert("showcase_screenshot".into(), json!(vk_vfx.showcase_screenshot));
+
+    let json_str = serde_json::to_string_pretty(&serde_json::Value::Object(report))?;
+    let out_path = std::path::Path::new("docs/benchmarks/mandato15_vfx_bench.json");
+    if let Some(p) = out_path.parent() {
+        let _ = std::fs::create_dir_all(p);
+    }
+    let _ = std::fs::write(out_path, &json_str);
+    println!("{}", json_str);
     Ok(())
 }
