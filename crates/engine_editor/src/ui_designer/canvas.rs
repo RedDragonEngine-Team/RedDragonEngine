@@ -282,6 +282,7 @@ fn paint_ui_draw_cmd(
     }
 
     // WYSIWYG Resident Evil Remake Inventory & RE0 Main Menu Widget Blueprint skins inside the UMG Designer Canvas!
+    #[cfg(feature = "plugin_survival_horror")]
     if !interactive
         && (crate::app::remake_inventory_ui::try_draw_remake_designer_widget(
             painter,

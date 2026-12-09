@@ -69,7 +69,9 @@ use engine_world::tiled_navmesh::{NavTileCoord, TiledNavMesh, TiledNavMeshConfig
 use engine_world::optimization::ChunkStreamer;
 use engine_world::terrain::{Terrain, TerrainBrush};
 use glam::{Quat, Vec3};
+#[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
+#[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::SurvivalHorrorPlugin;
 use serde_json::json;
 use std::collections::HashSet;
@@ -269,6 +271,7 @@ struct PieSceneSnapshot {
     player_cam_yaw: f32,
     player_cam_pitch: f32,
     player_cam_distance: f32,
+    #[cfg(feature = "plugin_survival_horror")]
     remake_inventory: plugin_survival_horror::RemakeInventory,
 }
 
@@ -308,6 +311,7 @@ pub(crate) struct EditorApp {
     horror_weapon_enabled: bool,
     horror_pistol_equipped: bool,
     horror_ammo: u32,
+    #[cfg(feature = "plugin_survival_horror")]
     remake_inventory: plugin_survival_horror::RemakeInventory,
     horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState,
     horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
@@ -374,6 +378,7 @@ pub(crate) struct EditorApp {
     mat_editor_state: material_editor::MaterialEditorState,
     project_browser: project_browser::ProjectBrowserState,
     export_dialog: export_dialog::ExportDialogState,
+    #[cfg(feature = "plugin_prerendered_bg")]
     pub(crate) prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin,
     current_project: ProjectManifest,
     active_level_path: Option<std::path::PathBuf>,
@@ -560,9 +565,36 @@ impl EditorApp {
             });
         });
 
+        #[allow(unused_mut)]
         let mut plugins = PluginManager::new();
-        let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
-        let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
+        #[cfg(feature = "plugin_prerendered_bg")]
+        {
+            let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
+            ctx.editor_extensions.write().register(
+                engine_core::plugin_sdk::RegisteredExtension {
+                    plugin_id: "plugin_prerendered_bg".into(),
+                    extension_id: "prerendered_bg.inspector".into(),
+                    kind: engine_core::plugin_sdk::EditorExtensionKind::Inspector,
+                    title: "Pre-Rendered Background Inspector".into(),
+                    menu_path: Some("Window/Pre-Rendered Background".into()),
+                    icon: Some("CAM".into()),
+                },
+            );
+        }
+        #[cfg(feature = "plugin_survival_horror")]
+        {
+            let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
+            ctx.editor_extensions.write().register(
+                engine_core::plugin_sdk::RegisteredExtension {
+                    plugin_id: "plugin_survival_horror".into(),
+                    extension_id: "survival_horror.inventory_overlay".into(),
+                    kind: engine_core::plugin_sdk::EditorExtensionKind::Panel,
+                    title: "Survival Horror Inventory & Menu".into(),
+                    menu_path: Some("Window/Survival Horror".into()),
+                    icon: Some("SH".into()),
+                },
+            );
+        }
 
         let mut physics = PhysicsWorld::default();
         let mut terrain = Terrain::new("Minimal_Floor", 36, 36, 0.8);
@@ -1004,6 +1036,7 @@ impl EditorApp {
             horror_weapon_enabled: false,
             horror_pistol_equipped: false,
             horror_ammo: 12,
+            #[cfg(feature = "plugin_survival_horror")]
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
@@ -1065,6 +1098,7 @@ impl EditorApp {
             mat_editor_state: material_editor::MaterialEditorState::default(),
             project_browser: project_browser::ProjectBrowserState::default(),
             export_dialog: export_dialog::ExportDialogState::default(),
+            #[cfg(feature = "plugin_prerendered_bg")]
             prerendered_bg: plugin_prerendered_bg::PreRenderedBgPlugin::new(),
             current_project: ProjectManifest::new("EngineProject", "StarterBase", false),
             active_level_path: None,

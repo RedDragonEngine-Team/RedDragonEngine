@@ -556,6 +556,7 @@ pub struct ExportProjectContext {
     pub material_interactions: MaterialInteractionMatrix,
     pub active_widget_name: String,
     pub remy_dir: Option<PathBuf>,
+    #[cfg(feature = "plugin_prerendered_bg")]
     pub prerendered_bg: Option<plugin_prerendered_bg::PreRenderedBgPlugin>,
 }
 
@@ -857,6 +858,7 @@ fn run_export_worker(
     }
 
     // Export Pre-Rendered Background Camera Zones & Plates if active in this level!
+    #[cfg(feature = "plugin_prerendered_bg")]
     if let Some(ref pre) = proj.prerendered_bg {
         if pre.enabled && !pre.zones.is_empty() {
             pre.save_to_file(&export_dir.join("game.prerendered_zones.json"))

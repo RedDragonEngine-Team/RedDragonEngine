@@ -1737,41 +1737,48 @@ impl EditorApp {
                                                 ui.small("Doppio click per aprire nell'Animation Blueprint / Montage / Blend Space Editor.");
                                             }
                                             "PreRendered" => {
-                                                let zones_snap = self.prerendered_bg.zones.clone();
-                                                let mut preview_zone: Option<plugin_prerendered_bg::PreRenderedCameraZone> = None;
-                                                ui.horizontal_wrapped(|ui| {
-                                                    for z in &zones_snap {
-                                                        if !q.is_empty() && !z.id.to_lowercase().contains(&q) { continue; }
-                                                        let resp = ue5_panels::draw_ue5_asset_tile(
-                                                            ui,
-                                                            &z.id,
-                                                            &z.display_title,
-                                                            "CAM",
-                                                            Color32::from_rgb(76, 168, 224),
-                                                            None,
-                                                            self.prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str()),
-                                                        );
-                                                        if resp.clicked() { self.selected_asset_name = Some(z.id.clone()); }
-                                                        if resp.double_clicked() { preview_zone = Some(z.clone()); }
+                                                #[cfg(feature = "plugin_prerendered_bg")]
+                                                {
+                                                    let zones_snap = self.prerendered_bg.zones.clone();
+                                                    let mut preview_zone: Option<plugin_prerendered_bg::PreRenderedCameraZone> = None;
+                                                    ui.horizontal_wrapped(|ui| {
+                                                        for z in &zones_snap {
+                                                            if !q.is_empty() && !z.id.to_lowercase().contains(&q) { continue; }
+                                                            let resp = ue5_panels::draw_ue5_asset_tile(
+                                                                ui,
+                                                                &z.id,
+                                                                &z.display_title,
+                                                                "CAM",
+                                                                Color32::from_rgb(76, 168, 224),
+                                                                None,
+                                                                self.prerendered_bg.active_zone_id.as_deref() == Some(z.id.as_str()),
+                                                            );
+                                                            if resp.clicked() { self.selected_asset_name = Some(z.id.clone()); }
+                                                            if resp.double_clicked() { preview_zone = Some(z.clone()); }
+                                                        }
+                                                    });
+                                                    if let Some(z) = preview_zone {
+                                                        self.prerendered_bg.enabled = true;
+                                                        self.prerendered_bg.active_zone_id = Some(z.id.clone());
+                                                        self.camera.position = z.camera_pos;
+                                                        self.camera.target = z.camera_target;
+                                                        self.camera.fov_degrees = z.fov_degrees;
+                                                        let ws = crate::packager::resolve_workspace_root();
+                                                        if let Some(r) = self.renderer.as_mut() {
+                                                            r.prerendered_mode = true;
+                                                            let _ = r.load_prerendered_plate(
+                                                                &ws.join(&z.background_plate_path),
+                                                                z.depth_mask_path.as_deref().map(|d| ws.join(d)).as_deref(),
+                                                            );
+                                                        }
+                                                        self.show_toast(format!("🎬 Anteprima inquadratura '{}'", z.display_title));
                                                     }
-                                                });
-                                                if let Some(z) = preview_zone {
-                                                    self.prerendered_bg.enabled = true;
-                                                    self.prerendered_bg.active_zone_id = Some(z.id.clone());
-                                                    self.camera.position = z.camera_pos;
-                                                    self.camera.target = z.camera_target;
-                                                    self.camera.fov_degrees = z.fov_degrees;
-                                                    let ws = crate::packager::resolve_workspace_root();
-                                                    if let Some(r) = self.renderer.as_mut() {
-                                                        r.prerendered_mode = true;
-                                                        let _ = r.load_prerendered_plate(
-                                                            &ws.join(&z.background_plate_path),
-                                                            z.depth_mask_path.as_deref().map(|d| ws.join(d)).as_deref(),
-                                                        );
-                                                    }
-                                                    self.show_toast(format!("🎬 Anteprima inquadratura '{}'", z.display_title));
+                                                    ui.small("Doppio click su una Camera Zone per attivare subito il fondale pre-renderizzato nella Viewport.");
                                                 }
-                                                ui.small("Doppio click su una Camera Zone per attivare subito il fondale pre-renderizzato nella Viewport.");
+                                                #[cfg(not(feature = "plugin_prerendered_bg"))]
+                                                {
+                                                    ui.small("Plugin `plugin_prerendered_bg` non abilitato in questa build.");
+                                                }
                                             }
                                             "Weapons" => {
                                                 let mut open_bp: Option<String> = None;

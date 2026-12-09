@@ -106,6 +106,7 @@ impl EditorApp {
                     material_interactions: self.physics.material_interactions.clone(),
                     active_widget_name: self.active_widget_name.clone(),
                     remy_dir,
+                    #[cfg(feature = "plugin_prerendered_bg")]
                     prerendered_bg: self.prerendered_bg.enabled.then(|| self.prerendered_bg.clone()),
                 };
                 let job = crate::packager::start_async_export(

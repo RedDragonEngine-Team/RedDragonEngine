@@ -714,17 +714,20 @@ impl EditorApp {
     /// Registers the Survival Horror kit's procedural tactical pistol and gunmetal PBR material,
     /// and spawns the `Remy_Pistol` entity attached to `Remy_Player`'s RightHand socket.
     pub(crate) fn ensure_player_pistol_attached(&self) {
-        if !self.ctx.contains_mesh("Remy_Pistol") {
-            self.ctx.insert_mesh(
-                "Remy_Pistol",
-                plugin_survival_horror::weapons::procedural_tactical_pistol_mesh(),
-            );
-        }
-        if !self.ctx.contains_mesh("Remy_DefenseDagger") {
-            self.ctx.insert_mesh(
-                "Remy_DefenseDagger",
-                plugin_survival_horror::weapons::procedural_defense_dagger_mesh(),
-            );
+        #[cfg(feature = "plugin_survival_horror")]
+        {
+            if !self.ctx.contains_mesh("Remy_Pistol") {
+                self.ctx.insert_mesh(
+                    "Remy_Pistol",
+                    plugin_survival_horror::weapons::procedural_tactical_pistol_mesh(),
+                );
+            }
+            if !self.ctx.contains_mesh("Remy_DefenseDagger") {
+                self.ctx.insert_mesh(
+                    "Remy_DefenseDagger",
+                    plugin_survival_horror::weapons::procedural_defense_dagger_mesh(),
+                );
+            }
         }
         {
             let mut mats = self.ctx.materials.write();

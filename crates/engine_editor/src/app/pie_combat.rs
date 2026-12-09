@@ -26,7 +26,10 @@ impl EditorApp {
             return;
         }
         self.horror_ammo -= 1;
-        self.remake_inventory.sync_ammo_from_game(self.horror_ammo);
+        #[cfg(feature = "plugin_survival_horror")]
+        {
+            self.remake_inventory.sync_ammo_from_game(self.horror_ammo);
+        }
 
         // 1. Trigger `Shooting` animation on Remy
         let clip_dur = self
@@ -250,7 +253,8 @@ impl EditorApp {
                 player_cam_yaw: self.player_ctrl.cam_yaw,
                 player_cam_pitch: self.player_ctrl.cam_pitch,
                 player_cam_distance: self.player_ctrl.cam_distance,
-                remake_inventory: self.remake_inventory.clone(),
+                #[cfg(feature = "plugin_survival_horror")]
+            remake_inventory: self.remake_inventory.clone(),
             });
             let initial_max_hp = if self.action_rpg.enabled {
                 self.action_rpg.player_combatant.max_health()
@@ -346,6 +350,7 @@ impl EditorApp {
         // Execute `BeginPlay` on Actor Blueprints actually placed in the current level (e.g. `BP_MainMenu`
         // inside `MainMenu.scene.json` -> `CreateWidget(WBP_MainMenu) -> AddToViewport -> SetShowMouseCursor(true)`).
         // When playing `HotelRoom_204.scene.json` directly (no `BP_MainMenu` placed), enters gameplay immediately!
+        #[cfg(feature = "plugin_survival_horror")]
         if self.current_project.template == "SurvivalHorror" {
             self.load_horror_saves_and_options();
         }
@@ -473,7 +478,12 @@ impl EditorApp {
         self.horror_intro_cutscene.stop();
         self.scene_cam_director.reset();
         if let Some(r) = self.renderer.as_mut() {
+            #[cfg(feature = "plugin_prerendered_bg")]
             if !self.prerendered_bg.enabled {
+                r.prerendered_mode = false;
+            }
+            #[cfg(not(feature = "plugin_prerendered_bg"))]
+            {
                 r.prerendered_mode = false;
             }
         }
@@ -506,12 +516,15 @@ impl EditorApp {
             self.player_ctrl.cam_yaw = snap.player_cam_yaw;
             self.player_ctrl.cam_pitch = snap.player_cam_pitch;
             self.player_ctrl.cam_distance = snap.player_cam_distance;
-            self.remake_inventory = snap.remake_inventory;
-            self.horror_pistol_equipped = self
-                .remake_inventory
-                .equipped_weapon()
-                .map(|w| w.kind == plugin_survival_horror::RemakeItemKind::Handgun)
-                .unwrap_or(false);
+            #[cfg(feature = "plugin_survival_horror")]
+            {
+                self.remake_inventory = snap.remake_inventory;
+                self.horror_pistol_equipped = self
+                    .remake_inventory
+                    .equipped_weapon()
+                    .map(|w| w.kind == plugin_survival_horror::RemakeItemKind::Handgun)
+                    .unwrap_or(false);
+            }
         }
         // Clear PIE-only locomotion authority and debug state together with the restored player.
         self.character_debug.reset_runtime_for_pie(self.player_ctrl.position);

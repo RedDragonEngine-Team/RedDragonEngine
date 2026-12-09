@@ -300,6 +300,7 @@ impl EditorApp {
                             vp_rect,
                             &world_ro,
                             self.selected_entity,
+                            #[cfg(feature = "plugin_prerendered_bg")]
                             &self.prerendered_bg,
                         );
                     }
@@ -386,7 +387,12 @@ impl EditorApp {
                     // Optional Live UMG HUD Preview inside viewport (executes Widget Blueprint Graph on Button clicks!)
                     // Strictly hidden during Cutscenes and Main Menu / Loading Screen!
                     if self.show_hud_overlay && !self.horror_intro_cutscene.active && !self.horror_main_menu.is_open() {
-                        if self.pie_active && self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
+                        #[cfg(feature = "plugin_survival_horror")]
+                        let handled_horror_inv = self.pie_active && self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory";
+                        #[cfg(not(feature = "plugin_survival_horror"))]
+                        let handled_horror_inv = false;
+                        #[cfg(feature = "plugin_survival_horror")]
+                        if handled_horror_inv {
                             // Sync editable Blueprint Variables (`GreenHerbHeal`, `AutoDefense`) live into REmake Inventory!
                             if let Some(wg) = self.widget_graphs.get("WBP_Inventory") {
                                 crate::app::remake_inventory_ui::sync_blueprint_vars_to_remake_inventory(
@@ -477,7 +483,8 @@ impl EditorApp {
                                 }
                                 plugin_survival_horror::RemakeInventoryAction::None => {}
                             }
-                        } else if self.current_project.template != "SurvivalHorror" && !self.horror_weapon_enabled {
+                        }
+                        if !handled_horror_inv && self.current_project.template != "SurvivalHorror" && !self.horror_weapon_enabled {
                             let clicked_hook = if let Some(tree) = self.ui_widgets.get(&self.active_widget_name) {
                                 ui_designer::render_ui_tree_overlay(ui, vp_rect, tree, &self.ctx)
                             } else {
@@ -900,6 +907,7 @@ impl EditorApp {
                     }
 
                     // 7c. EVOCATIVE RESIDENT EVIL MAIN MENU, LOADING SCREEN, TYPEWRITER SAVE/LOAD & OPTIONS OVERLAY
+                    #[cfg(feature = "plugin_survival_horror")]
                     if self.horror_main_menu.is_open() && !self.project_browser.open {
                         if self.pie_mouse_captured {
                             self.set_pie_mouse_capture(false);
