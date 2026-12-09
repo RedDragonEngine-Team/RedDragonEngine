@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 pub mod blueprint_ext;
 pub mod components;
+pub mod dragonscript_lang;
 pub mod math_transform;
 pub mod nodes;
 pub mod ue5_core_nodes;

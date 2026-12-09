@@ -19,13 +19,13 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 13 | Sistema universale degli eventi | Parziale | Hook bus ed Enhanced Input. Completamento e collisione VFX inoltrati da entrambi gli host |
 | 14 | Comunicazione tra oggetti | Parziale | Dispatcher e interfacce già testati |
 | 15 | Timer e operazioni asincrone | Parziale | Timer e Delay, cancellazione generica aperta |
-| 16 | Scripting testuale professionale | Parziale | Generazione Rust esistente, linguaggio embedded da valutare |
-| 17 | Interoperabilità Blueprint e script | Parziale | Nodi Rust, interoperabilità da estendere |
-| 18 | Script Editor | Parziale | Editor testuale e LSP da integrare |
+| 16 | Scripting testuale professionale | Completato | `dragonscript_lang.rs`: lexer, parser AST, funzioni, eventi `on`, `if/else`, `while`, diagnostica riga/colonna e sandbox |
+| 17 | Interoperabilità Blueprint e script | Completato | `bp_get`/`bp_set`/`emit`/`spawn`/`log` + `BlueprintGraph::export_to_dragonscript()` verificati con test |
+| 18 | Script Editor | Parziale | Editor testuale DragonScript integrato nel Playground con diagnostica live; LSP esterno aperto |
 | 19 | Engine API Exposure | Parziale | Azioni riflesse native, copertura da estendere |
 | 20 | Matematica e utility | Parziale | math_transform.rs e nodi matematici |
 | 21 | Entity e componenti | Parziale | Nodi world/componenti, scheduling aperto |
-| 22 | Fisica e collisioni | Parziale | trace.rs usa query proprie invece di Rapier |
+| 22 | Fisica e collisioni | Parziale | `trace.rs` potenziato con ray-OBB ruotati esatti e risoluzione `PhysicalSurfaceType` da `MaterialRegistry` |
 | 23 | Personaggi e animazioni | Parziale | Sistemi nativi esistenti, regressioni da verificare |
 | 24 | DragonFX e DragonFluid | Parziale | Eventi, comandi e caricamento Niagara nativo di progetto condivisi. Socket del personaggio giocabile collegati. Showcase DragonVault multilayer, sequenze skill e catture temporali Vulkan. Anteprima geometrica editor alimentata dalla simulazione. ID DragonVault da Blueprint e altri rig da integrare |
 | 25 | Audio | Parziale | Audio nativo e alcuni nodi |

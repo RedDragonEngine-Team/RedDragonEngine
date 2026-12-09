@@ -16,6 +16,7 @@ use engine_core::perf_budget::{FramePacingConfig, PresentModePreference};
 use engine_core::world::{Entity, EntityId, LightComponent, Transform};
 use engine_core::EngineContext;
 use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_scripting::dragonscript_lang::{DragonScriptProgram, ScriptDiagnostic};
 use engine_scripting::sandbox::{ExecutionBudget, PersistentBlueprintSnapshot, ScriptTrustLevel};
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, NodeId};
 use glam::{Quat, Vec3};
@@ -80,6 +81,13 @@ enum SidebarTab {
     Pack100,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InspectorTab {
+    VisualGraph,
+    DragonScriptCode,
+    ProfilerHotspots,
+}
+
 struct PackCatalogEntry {
     id: String,
     category: String,
@@ -112,6 +120,9 @@ struct PlaygroundApp {
     active_title: String,
     active_accent: [f32; 3],
     sidebar_tab: SidebarTab,
+    inspector_tab: InspectorTab,
+    script_source: String,
+    script_diagnostic: Option<ScriptDiagnostic>,
     search_filter: String,
     auto_tick: bool,
     saved_snapshot: Option<PersistentBlueprintSnapshot>,
@@ -190,6 +201,9 @@ impl PlaygroundApp {
             active_title: "3. Interaction Lab".into(),
             active_accent: [0.30, 0.95, 0.58],
             sidebar_tab: SidebarTab::Labs,
+            inspector_tab: InspectorTab::VisualGraph,
+            script_source: String::new(),
+            script_diagnostic: None,
             search_filter: String::new(),
             auto_tick: true,
             saved_snapshot: None,
@@ -249,6 +263,13 @@ impl PlaygroundApp {
         self.event_log.push(msg.into());
     }
 
+    fn sync_script_from_active_bp(&mut self) {
+        if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
+            self.script_source = bp.export_to_dragonscript();
+            self.script_diagnostic = None;
+        }
+    }
+
     fn select_lab(&mut self, idx: usize) {
         if let Some(lab) = LABS.get(idx) {
             self.active_bp_id = lab.bp_id.to_string();
@@ -257,6 +278,7 @@ impl PlaygroundApp {
             self.active_accent = lab.accent;
             self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
+            self.sync_script_from_active_bp();
         }
     }
 
@@ -268,6 +290,7 @@ impl PlaygroundApp {
             self.active_accent = mg.accent;
             self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
+            self.sync_script_from_active_bp();
         }
     }
 
@@ -574,6 +597,25 @@ impl PlaygroundApp {
             node_rects.insert(nid, nr);
         }
 
+        // Draw UE5 Comment Boxes behind nodes & wires!
+        for c in &bp.comments {
+            let ctl = to_screen(c.position[0], c.position[1]);
+            let crect = egui::Rect::from_min_size(ctl, egui::vec2(c.size[0] * scale, c.size[1] * scale));
+            let base = egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 32);
+            let hdr_col = egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 125);
+            p.rect_filled(crect, egui::Rounding::same(5.0 * scale), base);
+            let chdr = egui::Rect::from_min_size(crect.min, egui::vec2(crect.width(), 16.0 * scale));
+            p.rect_filled(chdr, egui::Rounding { nw: 5.0 * scale, ne: 5.0 * scale, sw: 0.0, se: 0.0 }, hdr_col);
+            p.rect_stroke(crect, egui::Rounding::same(5.0 * scale), egui::Stroke::new(1.0_f32, hdr_col));
+            p.text(
+                chdr.left_center() + egui::vec2(6.0 * scale, 0.0),
+                egui::Align2::LEFT_CENTER,
+                &c.title,
+                egui::FontId::proportional((9.5 * scale).clamp(7.5, 11.5)),
+                egui::Color32::from_rgb(235, 240, 248),
+            );
+        }
+
         // Draw Cubic Bezier wires first
         for link in &bp.links {
             if let (Some(a), Some(b)) = (node_rects.get(&link.from_node), node_rects.get(&link.to_node)) {
@@ -650,6 +692,10 @@ impl PlaygroundApp {
                 );
             }
 
+            // Pin circles on left/right edges
+            p.circle_filled(egui::pos2(nr.left() + 4.0 * scale, nr.center().y + 6.0 * scale), 2.8 * scale, egui::Color32::from_rgb(220, 224, 232));
+            p.circle_filled(egui::pos2(nr.right() - 4.0 * scale, nr.center().y + 6.0 * scale), 2.8 * scale, egui::Color32::from_rgb(220, 224, 232));
+
             // Clickable Breakpoint dot in top-left corner of node
             let bp_dot = egui::pos2(nr.left() + 2.0, nr.top() + 2.0);
             if has_bp || paused {
@@ -683,6 +729,8 @@ impl PlaygroundApp {
         let mut do_restore_snap = false;
         let mut do_save_variant = false;
         let mut do_reset_bp = false;
+        let mut do_run_script = false;
+        let mut do_sync_script = false;
 
         let out = self.egui_ctx.run(raw, |ctx| {
             egui::TopBottomPanel::top("ds_top").show(ctx, |ui| {
@@ -796,9 +844,71 @@ impl PlaygroundApp {
                     });
                     ui.separator();
 
-                    // REAL Visual Node Graph Canvas!
-                    ui.small("Visual Blueprint Graph (clicca un nodo per Breakpoint 🔴 · trascina per Pan):");
-                    Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan);
+                    // 3-Way Inspector Tabs: Visual Graph | DragonScript Code Editor | Profiler & Hotspots
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::VisualGraph, "🧩 Visual Graph");
+                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::DragonScriptCode, "📜 DragonScript");
+                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::ProfilerHotspots, "🔥 Profiler");
+                    });
+                    ui.separator();
+
+                    match self.inspector_tab {
+                        InspectorTab::VisualGraph => {
+                            ui.small("Visual Blueprint Graph (clicca un nodo per Breakpoint 🔴 · trascina per Pan):");
+                            Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan);
+                        }
+                        InspectorTab::DragonScriptCode => {
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(egui::Button::new(egui::RichText::new("▶ Compila & Esegui").color(egui::Color32::WHITE).strong()).fill(egui::Color32::from_rgb(42, 128, 196)))
+                                    .clicked()
+                                {
+                                    do_run_script = true;
+                                }
+                                if ui.button("↻ Rigenera da Blueprint").clicked() {
+                                    do_sync_script = true;
+                                }
+                            });
+                            if let Some(diag) = &self.script_diagnostic {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(255, 110, 110),
+                                    format!("Errore riga {}:{} — {}", diag.line, diag.column, diag.message),
+                                );
+                            }
+                            egui::ScrollArea::vertical().id_salt("ds_code_scroll").max_height(235.0).show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut self.script_source)
+                                        .code_editor()
+                                        .desired_rows(12)
+                                        .desired_width(f32::INFINITY),
+                                );
+                            });
+                        }
+                        InspectorTab::ProfilerHotspots => {
+                            let max_steps = bp.execution_budget.max_exec_steps.max(1);
+                            let usage = (bp.profiler.total_exec_steps as f32 / max_steps as f32).clamp(0.0, 1.0);
+                            ui.label(format!(
+                                "Step Budget: {} / {} ({:?}) · Tempo totale: {} µs",
+                                bp.profiler.total_exec_steps,
+                                max_steps,
+                                bp.execution_budget.trust_level,
+                                bp.profiler.total_time_us
+                            ));
+                            ui.add(egui::ProgressBar::new(usage).show_percentage());
+                            ui.separator();
+                            ui.strong("Top Hotspots per Nodo:");
+                            egui::ScrollArea::vertical().id_salt("ds_hotspots").max_height(195.0).show(ui, |ui| {
+                                for (nid, sample) in bp.profiler.hotspots(10) {
+                                    let title = bp.nodes.get(&nid).map(|n| n.title.as_str()).unwrap_or("Node");
+                                    let heat = bp.profiler.heatmap_intensity(nid);
+                                    ui.horizontal(|ui| {
+                                        ui.label(format!("{title}: {}x ({:.1} µs avg)", sample.calls, sample.avg_us()));
+                                        ui.add(egui::ProgressBar::new(heat).desired_width(110.0));
+                                    });
+                                }
+                            });
+                        }
+                    }
 
                     ui.separator();
                     ui.horizontal(|ui| {
@@ -866,6 +976,34 @@ impl PlaygroundApp {
             self.active_title = id;
             self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
+            self.sync_script_from_active_bp();
+        }
+        if do_sync_script {
+            self.sync_script_from_active_bp();
+        }
+        if do_run_script {
+            match DragonScriptProgram::compile(&self.script_source) {
+                Ok(prog) => {
+                    self.script_diagnostic = None;
+                    let ev = self.active_trigger_event.clone();
+                    if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
+                        let logs = prog.execute_on_blueprint(&ev, bp, &self.ctx);
+                        let viols = bp.profiler.violations.len();
+                        self.status_banner = format!(
+                            "✓ DragonScript eseguito ({} log, {} violazioni sandbox).",
+                            logs.len(),
+                            viols
+                        );
+                        for l in logs {
+                            self.push_log(format!("[DragonScript] {l}"));
+                        }
+                    }
+                }
+                Err(diag) => {
+                    self.status_banner = format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
+                    self.script_diagnostic = Some(diag);
+                }
+            }
         }
         if let Some(ev) = pending_event {
             self.trigger_active_event(&ev);
@@ -913,11 +1051,12 @@ impl PlaygroundApp {
     fn run_capture_demo(&mut self, dir: &Path) {
         let _ = std::fs::create_dir_all(dir);
         let shots = [
-            (2usize, "mandato20-dragonscript-playground-lab.png"),
-            (4usize, "mandato20-dragonscript-ability-lab.png"),
-            (13usize, "mandato20-dragonscript-persistence-lab.png"),
+            (2usize, InspectorTab::VisualGraph, "mandato20-dragonscript-playground-lab.png"),
+            (4usize, InspectorTab::DragonScriptCode, "mandato20-dragonscript-ability-lab.png"),
+            (13usize, InspectorTab::ProfilerHotspots, "mandato20-dragonscript-persistence-lab.png"),
         ];
-        for (lab_idx, fname) in shots {
+        for (lab_idx, tab, fname) in shots {
+            self.inspector_tab = tab;
             self.select_lab(lab_idx);
             let ev = self.active_trigger_event.clone();
             self.trigger_active_event(&ev);
