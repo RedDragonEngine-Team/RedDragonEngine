@@ -336,7 +336,7 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     let texel = 1.0 / 2048.0;
     let quality = scene.gi_px.w;
 
-    // Low (iGPU): ultra-fast 1-tap shadow
+    // Low: single-tap shadow
     if (quality < 0.5) {
         let s = textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
         return vec2<f32>(s, mix(0.72, 1.0, s));

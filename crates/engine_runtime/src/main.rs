@@ -1813,7 +1813,7 @@ mod runtime_physics_tests {
             "present_mode": "Mailbox",
             "background_throttling": true,
             "background_fps_cap": 27,
-            "engine_settings": { "color_levels": 32.0 },
+            "engine_settings": { "color_levels": 32.0, "gi_quality": "Ultra" },
         })).unwrap();
         assert_eq!(config.frame_pacing.effective_fps_cap(true), 173);
         assert_eq!((config.window_width, config.window_height), (9611, 191));
@@ -1822,6 +1822,9 @@ mod runtime_physics_tests {
         assert!(config.frame_pacing.vsync);
         assert_eq!(config.engine_settings.video_effects.color_levels, 32.0);
         assert_eq!(config.engine_settings.video_effects.vertex_snap_grid, 0.0);
+        let mut renderer_settings = engine_render::view_mode::RenderSettings::default();
+        renderer_settings.apply_engine_video_settings(&config.engine_settings);
+        assert_eq!(renderer_settings.gi_quality, engine_render::gi::GiQuality::Ultra);
     }
 
     #[test]

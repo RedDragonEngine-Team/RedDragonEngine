@@ -44,6 +44,38 @@ impl GameplayCameraMode {
     }
 }
 
+/// Global illumination quality selected independently of the output device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[repr(u32)]
+pub enum GiQuality {
+    Low = 0,
+    Medium = 1,
+    #[default]
+    High = 2,
+    Ultra = 3,
+}
+
+impl GiQuality {
+    pub const ALL: [Self; 4] = [Self::Low, Self::Medium, Self::High, Self::Ultra];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+            Self::Ultra => "Ultra",
+        }
+    }
+
+    pub fn update_interval_frames(self) -> u32 {
+        match self {
+            Self::Low => 4,
+            Self::Medium => 2,
+            Self::High | Self::Ultra => 1,
+        }
+    }
+}
+
 /// Independent visual effects. A zero value disables the corresponding effect.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,6 +154,7 @@ pub struct EngineSettings {
 
     // 2. Rendering & Vulkan 1.3
     pub gi_intensity: f32,
+    pub gi_quality: GiQuality,
     pub gi_bounce_strength: f32,
     pub gi_ao_strength: f32,
     pub sun_intensity: f32,
@@ -178,6 +211,7 @@ impl Default for EngineSettings {
             invert_y: false,
 
             gi_intensity: 0.72,
+            gi_quality: GiQuality::default(),
             gi_bounce_strength: 1.1,
             gi_ao_strength: 0.65,
             sun_intensity: 2.4,
@@ -265,11 +299,13 @@ mod tests {
         s.camera_mode = GameplayCameraMode::FixedCamera;
         s.frame_pacing.vsync = true;
         s.frame_pacing.fps_cap = 2_500;
+        s.gi_quality = GiQuality::Ultra;
         let json = serde_json::to_string(&s).unwrap();
         let back: EngineSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.movement_mode, MovementMode::Modern);
         assert_eq!(back.camera_mode, GameplayCameraMode::FixedCamera);
         assert_eq!(back.frame_pacing, s.frame_pacing);
+        assert_eq!(back.gi_quality, GiQuality::Ultra);
         assert!((back.walk_speed - 3.4).abs() < 1e-4);
     }
 
