@@ -24,11 +24,47 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[idx.min(sorted.len() - 1)]
 }
 
+fn measure_mixer(mixer: &LiveAudioMixer) -> Result<Value> {
+    const WARMUP: usize = 20;
+    const SAMPLES: usize = 200;
+    for _ in 0..WARMUP {
+        let _ = mixer.render_offline_block(512);
+    }
+    let mut block_us = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
+        let t0 = Instant::now();
+        let out = mixer.render_offline_block(512);
+        ensure!(out.len() == 1024);
+        std::hint::black_box(out);
+        block_us.push(t0.elapsed().as_secs_f64() * 1_000_000.0);
+    }
+    block_us.sort_by(f64::total_cmp);
+    let avg = block_us.iter().sum::<f64>() / SAMPLES as f64;
+    let stddev = (block_us.iter().map(|sample| (sample - avg).powi(2))
+        .sum::<f64>() / SAMPLES as f64).sqrt();
+    let budget = 512.0 * 1_000_000.0 / mixer.sample_rate as f64;
+    Ok(json!({
+        "sample_rate_hz": mixer.sample_rate,
+        "warmup_blocks": WARMUP,
+        "measured_blocks": SAMPLES,
+        "rt_budget_us": budget,
+        "avg_block_us": avg,
+        "median_block_us": percentile(&block_us, 0.5),
+        "stddev_block_us": stddev,
+        "p95_block_us": percentile(&block_us, 0.95),
+        "p99_block_us": percentile(&block_us, 0.99),
+        "cpu_load_pct": avg * 100.0 / budget,
+        "active_voices": mixer.active_voice_count(),
+        "virtual_voices": mixer.virtual_voice_count(),
+    }))
+}
+
 pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let t_total = Instant::now();
 
     // 1. RT Block Mixing Benchmark (64 active + 32 virtualized voices, 512-frame blocks)
     let mixer = LiveAudioMixer::start_headless();
+    let idle_mixer = measure_mixer(&mixer)?;
     let buf = StereoBuffer::from_mono(vec![0.15; 44_100], 44_100);
     for i in 0..96 {
         mixer.push_voice_ex(
@@ -43,21 +79,7 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             None,
         );
     }
-    for _ in 0..20 {
-        let _ = mixer.render_offline_block(512);
-    }
-    let mut block_us = Vec::with_capacity(200);
-    for _ in 0..200 {
-        let t0 = Instant::now();
-        let out = mixer.render_offline_block(512);
-        ensure!(out.len() == 1024);
-        block_us.push(t0.elapsed().as_secs_f64() * 1_000_000.0);
-    }
-    block_us.sort_by(|a, b| a.total_cmp(b));
-    let avg_block_us = block_us.iter().sum::<f64>() / block_us.len() as f64;
-    let p95_block_us = percentile(&block_us, 0.95);
-    let p99_block_us = percentile(&block_us, 0.99);
-    let budget_us = (512.0 / mixer.sample_rate as f64) * 1_000_000.0;
+    let loaded_mixer = measure_mixer(&mixer)?;
 
     // 2. 1,000-Emitter Acoustic LOD Cache Benchmark
     let mut acoustic = AcousticWorld::default();
@@ -119,16 +141,8 @@ pub fn run_audio_benchmarks(out_path: Option<&Path>) -> Result<Value> {
 
     let report = json!({
         "build_profile": if cfg!(debug_assertions) { "debug" } else { "release" },
-        "rt_mixer_512_frames": {
-            "sample_rate_hz": mixer.sample_rate,
-            "rt_budget_us": budget_us,
-            "avg_block_us": avg_block_us,
-            "p95_block_us": p95_block_us,
-            "p99_block_us": p99_block_us,
-            "cpu_load_pct": (avg_block_us / budget_us) * 100.0,
-            "active_voices": mixer.active_voice_count(),
-            "virtual_voices": mixer.virtual_voice_count(),
-        },
+        "rt_mixer_512_frames": loaded_mixer,
+        "idle_mixer_512_frames": idle_mixer,
         "acoustic_lod_1k_emitters": {
             "cold_us": acoustic_1k_cold_us,
             "warm_cached_us": acoustic_1k_warm_us,
