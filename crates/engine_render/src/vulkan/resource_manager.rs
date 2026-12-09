@@ -207,6 +207,101 @@ impl VulkanMemoryManager {
         })
     }
 
+    /// Batched device-local upload for a mesh's Vertex + Index buffers using a single command buffer
+    /// and a dedicated transfer `vk::Fence` — eliminates 2 `vkQueueWaitIdle` stalls per mesh (Mandato 11 P8).
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn create_device_local_buffer_pair_fenced(
+        &mut self,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+        queue: vk::Queue,
+        transfer_fence: vk::Fence,
+        vb_name: &str,
+        vb_bytes: &[u8],
+        ib_name: &str,
+        ib_bytes: &[u8],
+        frame_counter: u64,
+    ) -> Result<(AllocatedBuffer, AllocatedBuffer)> {
+        let vb_size = (vb_bytes.len() as vk::DeviceSize).max(16);
+        let ib_size = (ib_bytes.len() as vk::DeviceSize).max(16);
+        let staging_vb = self.create_host_buffer(
+            device,
+            "staging_mesh_vb",
+            vb_bytes,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
+        let staging_ib = self.create_host_buffer(
+            device,
+            "staging_mesh_ib",
+            ib_bytes,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
+
+        let alloc_gpu_buf = |mgr: &mut Self, name: &str, size: vk::DeviceSize, usage: vk::BufferUsageFlags| -> Result<AllocatedBuffer> {
+            let buffer = device.create_buffer(
+                &vk::BufferCreateInfo::default()
+                    .size(size)
+                    .usage(usage | vk::BufferUsageFlags::TRANSFER_DST)
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE),
+                None,
+            )?;
+            let req = device.get_buffer_memory_requirements(buffer);
+            let allocation = mgr
+                .allocator
+                .as_mut()
+                .context("Allocator dropped")?
+                .allocate(&AllocationCreateDesc {
+                    name,
+                    requirements: req,
+                    location: MemoryLocation::GpuOnly,
+                    linear: true,
+                    allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+                })?;
+            device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+            mgr.stats.allocated_bytes += req.size;
+            mgr.stats.device_local_bytes += req.size;
+            mgr.stats.live_buffers += 1;
+            Ok(AllocatedBuffer {
+                buffer,
+                allocation: Some(allocation),
+                size,
+                host_visible: false,
+            })
+        };
+
+        let gpu_vb = alloc_gpu_buf(self, vb_name, vb_size, vk::BufferUsageFlags::VERTEX_BUFFER)?;
+        let gpu_ib = alloc_gpu_buf(self, ib_name, ib_size, vk::BufferUsageFlags::INDEX_BUFFER)?;
+
+        let cmd = device.allocate_command_buffers(
+            &vk::CommandBufferAllocateInfo::default()
+                .command_pool(command_pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(1),
+        )?[0];
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
+        let vb_region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(vb_bytes.len() as vk::DeviceSize)];
+        let ib_region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(ib_bytes.len() as vk::DeviceSize)];
+        device.cmd_copy_buffer(cmd, staging_vb.buffer, gpu_vb.buffer, &vb_region);
+        device.cmd_copy_buffer(cmd, staging_ib.buffer, gpu_ib.buffer, &ib_region);
+        device.end_command_buffer(cmd)?;
+
+        let cmds = [cmd];
+        let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+        device.reset_fences(&[transfer_fence])?;
+        device.queue_submit(queue, &submit, transfer_fence)?;
+        device.wait_for_fences(&[transfer_fence], true, u64::MAX)?;
+        device.free_command_buffers(command_pool, &cmds);
+
+        // Defer staging destruction safely rather than blocking the device
+        self.defer_free_buffer(frame_counter, staging_vb);
+        self.defer_free_buffer(frame_counter, staging_ib);
+
+        Ok((gpu_vb, gpu_ib))
+    }
+
     /// Uploads a pre-compressed `CookedBcnTexture` (BC1/BC4/BC5 with full pre-baked mip chain)
     /// directly into `GpuOnly` sub-allocated VRAM in a single command buffer submit!
     /// Eliminates runtime `vkCmdBlitImage` mipmap generation and reduces VRAM by 75%–87.5%.

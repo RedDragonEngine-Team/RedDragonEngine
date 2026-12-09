@@ -143,6 +143,11 @@ impl Drop for VulkanRenderer {
                 self.device.destroy_image(t.image, None);
                 self.device.free_memory(t.memory, None);
             }
+            for (_, t) in self.deferred_ui_textures.drain(..) {
+                self.device.destroy_image_view(t.view, None);
+                self.device.destroy_image(t.image, None);
+                self.device.free_memory(t.memory, None);
+            }
             destroy_buffer(&self.device, GpuBuffer {
                 buffer: self.scene_ubo.buffer,
                 memory: self.scene_ubo.memory,
@@ -238,6 +243,7 @@ impl Drop for VulkanRenderer {
             self.device.destroy_descriptor_pool(self.ui_desc_pool, None);
             self.device.destroy_descriptor_set_layout(self.ui_desc_layout, None);
 
+            self.device.destroy_fence(self.transfer_fence, None);
             for f in self.frames.drain(..) {
                 self.device.destroy_fence(f.in_flight, None);
                 self.device.destroy_semaphore(f.image_available, None);
