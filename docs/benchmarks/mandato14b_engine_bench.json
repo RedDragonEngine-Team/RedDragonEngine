@@ -1,0 +1,150 @@
+{
+  "chart_100k_downsample_us": 251.7,
+  "chart_100k_output_points": 512,
+  "engine_wide_lifecycle": {
+    "baseline_ram_bytes": 32880,
+    "dedup_100_aliases_resident_meshes": 4,
+    "dedup_saved_bytes": 2946080,
+    "ecs_100k_spawn_and_index_ms": 213.5925,
+    "final_ram_bytes": 32880,
+    "leaked_bytes": 0,
+    "peak_ram_bytes": 33536,
+    "scene_switch_500_cycles_ms": 0.9128,
+    "total_evictions": 500
+  },
+  "gpu_name": "Intel(R) Iris(R) Xe Graphics",
+  "mandate": "Mandato 14B — Engine-Wide Architecture, Resource Lifecycle & Statistical UI GPU Benchmark",
+  "real_vulkan_ui_gpu": [
+    {
+      "avg_fps": 1051.618704090271,
+      "avg_gpu_ms": 0.5099722097717286,
+      "indices": 1914,
+      "p50_ms": 0.8472999930381775,
+      "p95_ms": 1.1385999917984009,
+      "p99_ms": 2.7276999950408936,
+      "repetitions": 1,
+      "run_fps": [
+        1051.618704090271
+      ],
+      "scenario": "vulkan_ui_high_density_mmo_hud",
+      "stddev_fps": 0.0,
+      "vertices": 1276,
+      "vulkan_ui_draw_calls": 5,
+      "widgets": 57
+    },
+    {
+      "avg_fps": 983.5597979768175,
+      "avg_gpu_ms": 0.547239569972992,
+      "indices": 11970,
+      "p50_ms": 0.9715999960899353,
+      "p95_ms": 1.451200008392334,
+      "p99_ms": 1.5951999425888062,
+      "repetitions": 1,
+      "run_fps": [
+        983.5597979768175
+      ],
+      "scenario": "vulkan_ui_1000_widgets",
+      "stddev_fps": 0.0,
+      "vertices": 7980,
+      "vulkan_ui_draw_calls": 1,
+      "widgets": 1001
+    },
+    {
+      "avg_fps": 209.8496831508962,
+      "avg_gpu_ms": 0.7247899128604891,
+      "indices": 119430,
+      "p50_ms": 3.649199962615967,
+      "p95_ms": 5.73829984664917,
+      "p99_ms": 18.5447998046875,
+      "repetitions": 3,
+      "run_fps": [
+        205.93236220207592,
+        186.98415745561928,
+        236.63252979499342
+      ],
+      "scenario": "vulkan_ui_10000_widgets",
+      "stddev_fps": 20.457260676009913,
+      "vertices": 79620,
+      "vulkan_ui_draw_calls": 1,
+      "widgets": 10001
+    }
+  ],
+  "viewport": [
+    1920.0,
+    1080.0
+  ],
+  "virtual_tables": [
+    {
+      "logical_rows": 100000,
+      "materialize_and_layout_us": 60.4,
+      "materialized_draw_commands": 31,
+      "scroll_query_us": 0.174,
+      "visible_rows_materialized": 30
+    },
+    {
+      "logical_rows": 1000000,
+      "materialize_and_layout_us": 77.5,
+      "materialized_draw_commands": 31,
+      "scroll_query_us": 0.284,
+      "visible_rows_materialized": 30
+    }
+  ],
+  "widget_scaling": [
+    {
+      "batch_merges": 100,
+      "dirty_10pct_patch_ms": 0.001,
+      "dirty_1pct_patch_ms": 0.0035,
+      "draw_calls": 1,
+      "initial_layout_ms": 0.06999999999999999,
+      "paint_compile_ms": 0.026,
+      "paint_static_hit_us": 0.011000000000000001,
+      "static_cache_hit_us": 0.008,
+      "theme_switch_ms": 0.0033,
+      "upload_bytes": 21216,
+      "vertex_count": 816,
+      "widget_count": 100
+    },
+    {
+      "batch_merges": 1000,
+      "dirty_10pct_patch_ms": 0.0138,
+      "dirty_1pct_patch_ms": 0.0027,
+      "draw_calls": 1,
+      "initial_layout_ms": 0.4504,
+      "paint_compile_ms": 0.09179999999999999,
+      "paint_static_hit_us": 0.019,
+      "static_cache_hit_us": 0.008,
+      "theme_switch_ms": 0.0096,
+      "upload_bytes": 207480,
+      "vertex_count": 7980,
+      "widget_count": 1000
+    },
+    {
+      "batch_merges": 5000,
+      "dirty_10pct_patch_ms": 0.4839,
+      "dirty_1pct_patch_ms": 0.0678,
+      "draw_calls": 1,
+      "initial_layout_ms": 3.0368,
+      "paint_compile_ms": 1.3278999999999999,
+      "paint_static_hit_us": 0.012,
+      "static_cache_hit_us": 0.017,
+      "theme_switch_ms": 0.6261,
+      "upload_bytes": 1035320,
+      "vertex_count": 39820,
+      "widget_count": 5000
+    },
+    {
+      "batch_merges": 10000,
+      "dirty_10pct_patch_ms": 0.3833,
+      "dirty_1pct_patch_ms": 0.0498,
+      "draw_calls": 1,
+      "initial_layout_ms": 6.028300000000001,
+      "paint_compile_ms": 2.3229,
+      "paint_static_hit_us": 0.016,
+      "static_cache_hit_us": 0.017,
+      "theme_switch_ms": 0.491,
+      "upload_bytes": 2070120,
+      "vertex_count": 79620,
+      "widget_count": 10000
+    }
+  ]
+}

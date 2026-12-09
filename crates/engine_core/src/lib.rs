@@ -204,6 +204,36 @@ impl EngineContext {
         self.asset_registry.read().named_mesh_count()
     }
 
+    /// Production scene-transition cleanup: clears all entities, invalidates ECS/render caches,
+    /// and releases all unpinned scene assets from `AssetRegistry` (Mandato 14B §2 & §4).
+    /// Returns `(evicted_mesh_count, reclaimed_bytes)`.
+    pub fn clear_scene_and_release_assets(&self) -> (usize, usize) {
+        {
+            let mut w = self.world.write();
+            w.entities.clear();
+            w.invalidate_caches();
+        }
+        self.asset_registry.write().release_unpinned_scene_assets()
+    }
+
+    /// Reclaims unpinned meshes that are NOT referenced by any live entity in `self.world`,
+    /// preserving shared assets still in use across scene transitions.
+    pub fn reclaim_unreferenced_scene_assets(&self) -> (usize, usize) {
+        let active: std::collections::HashSet<String> = {
+            let w = self.world.read();
+            w.entities
+                .values()
+                .filter_map(|e| e.mesh.clone())
+                .collect()
+        };
+        self.asset_registry.write().release_unreferenced_scene_assets(&active)
+    }
+
+    /// Captures a live `MemoryInspectorSnapshot` from the authoritative `AssetRegistry`.
+    pub fn memory_inspector_snapshot(&self, top_n: usize) -> asset_registry::MemoryInspectorSnapshot {
+        self.asset_registry.read().memory_inspector_snapshot(top_n)
+    }
+
     /// Registers a mesh in the single authoritative `AssetRegistry` + `AssetCatalog` (ZERO RAM duplication).
     pub fn register_mesh_shared(
         &self,

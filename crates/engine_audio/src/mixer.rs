@@ -149,6 +149,10 @@ pub struct LiveAudioMixer {
     stream_holder: Mutex<Option<cpal::Stream>>,
 }
 
+// SAFETY: Every field except `stream_holder` (`cpal::Stream`) is natively `Send + Sync`.
+// `stream_holder` is wrapped in a `parking_lot::Mutex` and is only accessed on open/reopen/drop,
+// never from the real-time audio callback (which only touches `Arc<Mutex<MixerSharedState>>` via
+// non-blocking `try_lock()` and atomic `Arc<AudioRtTelemetry>`).
 unsafe impl Send for LiveAudioMixer {}
 unsafe impl Sync for LiveAudioMixer {}
 
