@@ -47,6 +47,42 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId};
 
+type VfxCommandQueue = Arc<Mutex<Vec<(&'static str, serde_json::Value)>>>;
+
+fn register_vfx_commands(ctx: &EngineContext) -> VfxCommandQueue {
+    let commands = VfxCommandQueue::default();
+    for (hook, action) in engine_render::niagara::commands::HOOK_ACTIONS {
+        let queue = Arc::clone(&commands);
+        ctx.hooks.add_action(hook, 10, action, move |_, payload| {
+            queue.lock().unwrap().push((action, payload.clone()));
+        });
+    }
+    commands
+}
+
+fn apply_vfx_commands(
+    commands: &VfxCommandQueue,
+    niagara: &mut NiagaraSystem,
+    ctx: &EngineContext,
+    camera_target: Vec3,
+    player_position: Vec3,
+) {
+    let pending = std::mem::take(&mut *commands.lock().unwrap());
+    for (action, payload) in pending {
+        engine_render::niagara::commands::apply(
+            &mut niagara.vfx,
+            ctx,
+            action,
+            &payload,
+            &engine_render::niagara::commands::HostDefaults {
+                spawn_position: camera_target,
+                attachment_entity: "Remy_Player",
+                attachment_position: player_position,
+            },
+        );
+    }
+}
+
 fn sync_runtime_scene_colliders(
     ctx: &EngineContext,
     physics: &mut PhysicsWorld,
@@ -157,6 +193,7 @@ pub(crate) struct StandaloneGame {
     game_session: engine_gameplay::session::GameSession,
     niagara: NiagaraSystem,
     pub(crate) blueprints: BlueprintLibrary,
+    vfx_commands: VfxCommandQueue,
     last_synced_entity_count: usize,
     pub(crate) hud: Option<UiTree>,
     pub(crate) has_survival_inventory: bool,
@@ -237,6 +274,7 @@ impl StandaloneGame {
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default();
         let ctx = EngineContext::new();
+        let vfx_commands = register_vfx_commands(&ctx);
         let fracture_queue = Arc::new(Mutex::new(Vec::new()));
         let fracture_queue_hook = Arc::clone(&fracture_queue);
         ctx.hooks.add_action("physics.fracture", 20, "runtime_fracture_queue", move |_, payload| {
@@ -653,6 +691,7 @@ impl StandaloneGame {
             ),
             niagara: NiagaraSystem::new(),
             blueprints,
+            vfx_commands,
             last_synced_entity_count,
             hud,
             has_survival_inventory,
@@ -1380,6 +1419,13 @@ impl ApplicationHandler for StandaloneGame {
                     sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "runtime change-tracker");
                     self.last_synced_entity_count = entity_count;
                 }
+                apply_vfx_commands(
+                    &self.vfx_commands,
+                    &mut self.niagara,
+                    &self.ctx,
+                    self.camera.target,
+                    self.player_ctrl.position,
+                );
                 self.niagara.update_with_camera(dt, self.camera.position);
                 for (_, tag) in self.niagara.vfx.finished_instance_ids.drain(..) {
                     self.blueprints.dispatch_vfx_finished(&tag, dt, &self.ctx);
@@ -1878,6 +1924,48 @@ mod runtime_physics_tests {
         let after_despawn = sync_runtime_scene_colliders(&ctx, &mut physics, "test despawn");
         assert_eq!(after_despawn.colliders_active, 0);
         assert!(!physics.has_body(entity));
+    }
+}
+
+#[cfg(test)]
+mod runtime_vfx_tests {
+    use super::*;
+    use engine_scripting::BlueprintNodeKind;
+
+    #[test]
+    fn begin_play_vfx_commands_reach_the_native_runtime_in_order() {
+        let ctx = EngineContext::new();
+        let commands = register_vfx_commands(&ctx);
+        let mut graph = BlueprintGraph::new("VfxStartup");
+        let begin = graph.add_node("Begin", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
+        let spawn = graph.add_node(
+            "Spawn",
+            [0.0; 2],
+            BlueprintNodeKind::SpawnVfxAtLocation {
+                system_name: "NS_Fire_Campfire".into(),
+                location: [1.0, 2.0, 3.0],
+                scale: 1.5,
+                tag: "StartupFire".into(),
+            },
+        );
+        let pause = graph.add_node(
+            "Pause",
+            [0.0; 2],
+            BlueprintNodeKind::PauseVfx {
+                instance_tag: "StartupFire".into(),
+            },
+        );
+        graph.connect(begin, "exec_out", spawn, "exec_in");
+        graph.connect(spawn, "exec_out", pause, "exec_in");
+        graph.execute_event("BeginPlay", 0.0, &ctx);
+
+        let mut niagara = NiagaraSystem::new();
+        apply_vfx_commands(&commands, &mut niagara, &ctx, Vec3::ZERO, Vec3::ZERO);
+        let instance = niagara.vfx.instances.iter().find(|i| i.tag == "StartupFire").unwrap();
+        assert_eq!(instance.world_pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(instance.scale, 1.5);
+        assert!(instance.paused);
+        assert!(commands.lock().unwrap().is_empty());
     }
 }
 
