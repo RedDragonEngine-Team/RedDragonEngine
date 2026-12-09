@@ -262,6 +262,7 @@ pub struct VulkanRenderer {
     pub gpu_driven_indirect_enabled: bool,
     pub last_render_graph_passes: Vec<String>,
     pub upload_scheduler: AsyncUploadScheduler,
+    pub staging_ring: async_upload::VulkanStagingRing,
     transfer_fence: vk::Fence,
     deferred_ui_textures: Vec<(u64, UiTexture)>,
     entity_lod_state: HashMap<engine_core::world::EntityId, usize>,
@@ -466,6 +467,12 @@ impl VulkanRenderer {
             }
             let transfer_fence =
                 device.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let staging_ring = async_upload::VulkanStagingRing::new(
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+            )?;
             let mut render_finished_sems = Vec::with_capacity(swapchain_images.len());
             for _ in 0..swapchain_images.len() {
                 render_finished_sems.push(device.create_semaphore(&sem_info, None)?);
@@ -880,6 +887,7 @@ impl VulkanRenderer {
                 gpu_driven_indirect_enabled: true,
                 last_render_graph_passes: Vec::new(),
                 upload_scheduler: AsyncUploadScheduler::default(),
+                staging_ring,
                 transfer_fence,
                 deferred_ui_textures: Vec::new(),
                 entity_lod_state: HashMap::new(),

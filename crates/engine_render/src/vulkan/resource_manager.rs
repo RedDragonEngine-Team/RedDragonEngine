@@ -302,6 +302,46 @@ impl VulkanMemoryManager {
         Ok((gpu_vb, gpu_ib))
     }
 
+    /// Allocates an uninitialized `DEVICE_LOCAL` buffer for truly non-blocking `VulkanStagingRing` copy (Mandato 11B §7).
+    pub unsafe fn alloc_device_local_buffer(
+        &mut self,
+        device: &ash::Device,
+        name: &str,
+        byte_len: usize,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<AllocatedBuffer> {
+        let size = (byte_len as vk::DeviceSize).max(16);
+        let buffer = device.create_buffer(
+            &vk::BufferCreateInfo::default()
+                .size(size)
+                .usage(usage | vk::BufferUsageFlags::TRANSFER_DST)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE),
+            None,
+        )?;
+        let req = device.get_buffer_memory_requirements(buffer);
+        let allocation = self
+            .allocator
+            .as_mut()
+            .context("Allocator dropped")?
+            .allocate(&AllocationCreateDesc {
+                name,
+                requirements: req,
+                location: MemoryLocation::GpuOnly,
+                linear: true,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            })?;
+        device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+        self.stats.allocated_bytes += req.size;
+        self.stats.device_local_bytes += req.size;
+        self.stats.live_buffers += 1;
+        Ok(AllocatedBuffer {
+            buffer,
+            allocation: Some(allocation),
+            size,
+            host_visible: false,
+        })
+    }
+
     /// Uploads a pre-compressed `CookedBcnTexture` (BC1/BC4/BC5 with full pre-baked mip chain)
     /// directly into `GpuOnly` sub-allocated VRAM in a single command buffer submit!
     /// Eliminates runtime `vkCmdBlitImage` mipmap generation and reduces VRAM by 75%–87.5%.

@@ -246,6 +246,7 @@ impl Drop for VulkanRenderer {
             if let Some(ref mut gdp) = self.gpu_driven_pass {
                 gdp.destroy(&self.device);
             }
+            self.staging_ring.destroy(&self.device);
             self.device.destroy_fence(self.transfer_fence, None);
             for f in self.frames.drain(..) {
                 self.device.destroy_fence(f.in_flight, None);

@@ -335,6 +335,8 @@ impl VulkanRenderer {
             self.frame_counter = self.frame_counter.wrapping_add(1);
             self.mem_mgr.drain_deferred(&self.device, self.frame_counter);
             self.upload_scheduler.poll_completions(self.frame_counter);
+            self.staging_ring.poll_completed(&self.device);
+            ctx.profiler.add_upload_wait_ms(self.staging_ring.last_wait_ms);
             // Drain deferred egui UI textures safely after all in-flight frames have completed
             let cur_fc = self.frame_counter;
             let mut still_pending_ui = Vec::new();

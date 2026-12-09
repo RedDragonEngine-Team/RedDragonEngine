@@ -522,18 +522,41 @@ impl VulkanRenderer {
                 )?;
                 (vb, ib)
             } else {
-                // Single batched fenced upload for VB + IB (0 queue_wait_idle calls!)
-                self.mem_mgr.create_device_local_buffer_pair_fenced(
+                // Truly non-blocking async staging ring upload (0 wait_for_fences / 0 queue_wait_idle!)
+                let gpu_vb = self.mem_mgr.alloc_device_local_buffer(
                     &self.device,
-                    self.command_pool,
-                    self.graphics_queue,
-                    self.transfer_fence,
                     &format!("vb_static_{}", name),
-                    vb_bytes,
+                    vb_bytes.len(),
+                    vk::BufferUsageFlags::VERTEX_BUFFER,
+                )?;
+                let gpu_ib = self.mem_mgr.alloc_device_local_buffer(
+                    &self.device,
                     &format!("ib_{}", name),
-                    ib_slice,
-                    self.frame_counter,
-                )?
+                    ib_slice.len(),
+                    vk::BufferUsageFlags::INDEX_BUFFER,
+                )?;
+                let submitted_async = self.staging_ring.submit_async_copies(
+                    &self.device,
+                    self.graphics_queue,
+                    &[(vb_bytes, gpu_vb.buffer), (ib_slice, gpu_ib.buffer)],
+                )?;
+                if submitted_async {
+                    (gpu_vb, gpu_ib)
+                } else {
+                    self.mem_mgr.free_buffer_immediate(&self.device, gpu_vb);
+                    self.mem_mgr.free_buffer_immediate(&self.device, gpu_ib);
+                    self.mem_mgr.create_device_local_buffer_pair_fenced(
+                        &self.device,
+                        self.command_pool,
+                        self.graphics_queue,
+                        self.transfer_fence,
+                        &format!("vb_static_{}", name),
+                        vb_bytes,
+                        &format!("ib_{}", name),
+                        ib_slice,
+                        self.frame_counter,
+                    )?
+                }
             };
             self.mesh_cache.insert(
                 name.to_string(),
