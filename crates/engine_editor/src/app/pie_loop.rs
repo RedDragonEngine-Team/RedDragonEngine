@@ -1742,16 +1742,31 @@ impl EditorApp {
                 && (input.jump || !self.player_ctrl.grounded);
 
             // The persistent UniversalCharacterMotor is the sole movement and capsule-sweep writer.
-            let mut wish = if self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank {
-                self.player_ctrl.yaw -= input.right * self.player_ctrl.tank_turn_speed * dt;
-                Vec3::new(self.player_ctrl.yaw.sin(), 0.0, self.player_ctrl.yaw.cos()) * input.forward
+            let is_tank_mode = self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank;
+            let mut forced_facing_yaw: Option<f32> = None;
+            let mut wish = if is_tank_mode {
+                // Tank controls (REmake / Survival Horror): always rotate motor.yaw_rad directly so turning
+                // works seamlessly in Idle, while Aiming, walking forward, or stepping backward!
+                self.character_debug.motor.yaw_rad -= input.right * self.player_ctrl.tank_turn_speed * dt;
+                self.player_ctrl.yaw = self.character_debug.motor.yaw_rad;
+                let tank_yaw = self.character_debug.motor.yaw_rad;
+                forced_facing_yaw = Some(tank_yaw);
+                Vec3::new(tank_yaw.sin(), 0.0, tank_yaw.cos()) * input.forward
+            } else if aiming_horror {
+                // Modern mode while aiming weapon: allow smooth in-place turning with A/D (Left/Right)
+                self.character_debug.motor.yaw_rad -= input.right * self.player_ctrl.tank_turn_speed * dt;
+                self.player_ctrl.yaw = self.character_debug.motor.yaw_rad;
+                forced_facing_yaw = Some(self.character_debug.motor.yaw_rad);
+                Vec3::ZERO
             } else {
                 camera_relative_wish(self.camera.target - self.camera.position, input.forward, input.right)
             };
             if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
                 wish = self.action_rpg.combat_ctrl.dodge_dir.with_y(0.0).normalize_or_zero();
             }
-            let aim_dir_world = self.player_ctrl.strafe_lock_yaw.map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos()))
+            let aim_dir_world = forced_facing_yaw
+                .map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos()))
+                .or_else(|| self.player_ctrl.strafe_lock_yaw.map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos())))
                 .or_else(|| (self.player_ctrl.camera_mode == engine_core::settings::GameplayCameraMode::FirstPerson)
                     .then(|| (self.camera.target - self.camera.position).with_y(0.0).normalize_or_zero()));
             let root_authority = match self.character_debug.pending_root_motion_mode {
@@ -1818,7 +1833,11 @@ impl EditorApp {
                     &mut self.character_debug.platform_tracker, motor.platform.entity, support_xform,
                     motor.position, dt);
                 motor.position += carry_delta;
-                motor.yaw_rad += carry_yaw;
+                if let Some(target_yaw) = forced_facing_yaw {
+                    motor.yaw_rad = target_yaw + carry_yaw;
+                } else {
+                    motor.yaw_rad += carry_yaw;
+                }
             }
             let motor = &self.character_debug.motor;
             self.character_debug.sync_controller_from_motor(&mut self.player_ctrl);
