@@ -266,6 +266,7 @@ pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
         }),
         ToneMapperKind::AgX => {
             // AgX-inspired inset matrix + sigmoid contrast curve preserving highlight hue!
+            // Decode sigmoid's built-in 2.2 encoding back to linear so trailing `linear_to_srgb_f32` matches WGSL!
             let r = 0.842479 * c[0] + 0.078433 * c[1] + 0.079223 * c[2];
             let g = 0.042328 * c[0] + 0.878468 * c[1] + 0.079166 * c[2];
             let b = 0.042375 * c[0] + 0.078433 * c[1] + 0.879142 * c[2];
@@ -277,7 +278,7 @@ pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
                     + 0.4298 * x2
                     + 0.1191 * x
                     - 0.00232;
-                y.clamp(0.0, 1.0)
+                y.clamp(0.0, 1.0).powf(2.2)
             })
         }
         ToneMapperKind::Neutral => {

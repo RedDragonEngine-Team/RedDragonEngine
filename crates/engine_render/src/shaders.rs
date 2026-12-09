@@ -94,8 +94,13 @@ struct SceneUniforms {
     gi_nz: vec4<f32>,                     // xyz=-Z bounce RGB, w=gi_ao_strength
     local_shadow_vp: array<mat4x4<f32>, 3>, // Atlas Tiles 1, 2, 3 shadow view-proj matrices
     local_shadow_idx: vec4<f32>,          // xyz=local light index for tile 1,2,3 (-1 if none), w=active count
-    sun_color_sh: vec4<f32>,              // xyz=directional sun RGB color, w=1.0 if sun casts shadows else 0.0
+    sun_color_sh: vec4<f32>,              // xyz=directional sun RGB color, w=1.0 if sun casts shadows + tm_id*10
     character_contact_ao: vec4<f32>,      // xyz=active player foot world position, w=contact shadow strength (0..1)
+    grading_wb_contrast: vec4<f32>,       // xyz=white balance RGB, w=contrast
+    grading_lift_vib: vec4<f32>,          // xyz=lift RGB, w=vibrance
+    grading_gamma_ab: vec4<f32>,          // xyz=gamma RGB, w=ab_split_x_px (<0 disabled)
+    grading_gain_flags: vec4<f32>,        // xyz=gain RGB, w=ablation bitmask
+    rt_and_viewport: vec4<f32>,           // xy=viewport px, z=rt_refl_boost, w=rt_shadow_boost
 };
 
 @group(0) @binding(0)
@@ -227,13 +232,20 @@ fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
 }
 
 fn agx_tonemap(x: vec3<f32>) -> vec3<f32> {
-    // Troy Sobotka AgX-inspired inset + sigmoid curve for natural highlight desaturation
-    let v = max(x, vec3<f32>(1e-5));
-    let log_v = clamp((log2(v) + 10.0) / 16.5, vec3<f32>(0.0), vec3<f32>(1.0));
+    // True Troy Sobotka AgX inset matrix + sigmoid contrast curve for hue-preserving highlight roll-off!
+    // NOTE: Sobotka's polynomial sigmoid already outputs ~sRGB-encoded (gamma 2.2) values; decode back
+    // to linear here so the pipeline's single trailing `linear_to_srgb()` does NOT double-gamma-encode!
+    let c = max(x, vec3<f32>(0.0));
+    let inset = vec3<f32>(
+        0.842479 * c.r + 0.078433 * c.g + 0.079223 * c.b,
+        0.042328 * c.r + 0.878468 * c.g + 0.079166 * c.b,
+        0.042375 * c.r + 0.078433 * c.g + 0.879142 * c.b,
+    );
+    let log_v = clamp((log2(max(inset, vec3<f32>(1e-6))) + 12.47393) / 16.5, vec3<f32>(0.0), vec3<f32>(1.0));
     let x2 = log_v * log_v;
     let x4 = x2 * x2;
     let sig = 15.5 * x4 * x2 - 40.14 * x4 * log_v + 31.96 * x4 - 6.868 * x2 * log_v + 0.4298 * x2 + 0.1191 * log_v - 0.00232;
-    return clamp(sig, vec3<f32>(0.0), vec3<f32>(1.0));
+    return pow(clamp(sig, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
 }
 
 fn filmic_tonemap(x: vec3<f32>) -> vec3<f32> {
@@ -537,6 +549,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         discard;
     }
 
+    // Decode live Feature Ablation & A/B Split-Screen flags from GPU uniform!
+    let ablation_mask = u32(scene.grading_gain_flags.w + 0.5);
+    let enable_normal_maps = (ablation_mask & 1u) != 0u;
+    let enable_contact_shadows = (ablation_mask & 2u) != 0u;
+    let enable_ssr_reflections = (ablation_mask & 4u) != 0u;
+    let enable_gi_bounce = (ablation_mask & 8u) != 0u;
+    let enable_anti_tiling = (ablation_mask & 32u) != 0u;
+    let ab_split_x = scene.grading_gamma_ab.w;
+    let is_ab_legacy_left = ab_split_x >= 0.0 && in.clip_pos.x < ab_split_x;
+
     // Tangent-space Normal Map perturbation (supports BOTH RGBA8 RGB and BC5 2-channel XY normal maps!)
     let gi_quality = scene.gi_px.w;
     let n_raw = textureSample(normal_tex, albedo_sampler, in.uv).rgb;
@@ -544,7 +566,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let n_z = select(n_raw.z * 2.0 - 1.0, sqrt(max(0.0, 1.0 - dot(n_xy, n_xy))), n_raw.z < 0.05);
     let n_sample = vec3<f32>(n_xy, n_z);
     var n = n_geom;
-    if (abs(n_sample.x) > 0.025 || abs(n_sample.y) > 0.025) {
+    if (enable_normal_maps && !is_ab_legacy_left && (abs(n_sample.x) > 0.025 || abs(n_sample.y) > 0.025)) {
         let dp1 = dpdx(in.world_pos);
         let dp2 = dpdy(in.world_pos);
         let duv1 = dpdx(in.uv);
@@ -934,7 +956,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // UE5-style Analytical Character Capsule & Foot Contact Shadow (anchors character firmly to any floor!)
     var char_contact = 1.0;
-    if (scene.character_contact_ao.w > 0.01 && n_geom.y > 0.45) {
+    if (enable_contact_shadows && !is_ab_legacy_left && scene.character_contact_ao.w > 0.01 && n_geom.y > 0.45) {
         let foot = scene.character_contact_ao.xyz;
         let dy = foot.y - in.world_pos.y;
         if (dy > -0.10 && dy < 2.2) {
@@ -947,7 +969,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     direct = direct * mix(1.0, char_contact, 0.72);
 
-    let scalar_ao = clamp(height_ao * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
+    let eff_ao_height = select(1.0, height_ao, enable_contact_shadows && !is_ab_legacy_left);
+    let scalar_ao = clamp(eff_ao_height * geom_macro_ao * sky_occ * mat_ao * char_contact, 0.10, 1.0);
 
     // 7 = Ambient Occlusion Only Debug View
     if (mode == 7u) {
@@ -958,21 +981,31 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
     let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
 
-    // 6-Axis Directional Irradiance (in Linear space, balanced so shadows have deep dramatic relief!)
+    // 6-Axis Directional Irradiance + Live Multi-Bounce Strength (`scene.gi_pz.w`)
     let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
-    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * 0.58;
-    let ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao;
+    let gi_bounce_mult = clamp(scene.gi_pz.w, 0.0, 2.5);
+    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * 0.58 * gi_bounce_mult;
+    let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao, enable_gi_bounce && !is_ab_legacy_left);
 
     let refl = reflect(-v, n);
     let ibl_env = srgb_to_linear(sample_ambient_cube(refl));
     let smooth_factor = (1.0 - eff_roughness) * (1.0 - eff_roughness);
     let ibl_sun = pow(max(dot(refl, l), 0.0), mix(64.0, 3.0, eff_roughness)) * scene.sun_dir_int.w * 0.35 * smooth_factor;
-    let ibl_spec = (ibl_env * 0.85 * smooth_factor + vec3<f32>(ibl_sun)) * f_ibl * scene.sky_gi.w * spec_occ;
+    let rt_refl_mult = max(scene.rt_and_viewport.z, 0.5);
+    let ibl_spec_raw = (ibl_env * 0.85 * smooth_factor + vec3<f32>(ibl_sun)) * f_ibl * max(scene.sky_gi.w, 0.35) * spec_occ * rt_refl_mult;
+    let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_ssr_reflections && !is_ab_legacy_left);
+
+    // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
+    var anti_tile_mod = 1.0;
+    if (enable_anti_tiling && !is_ab_legacy_left) {
+        let w_n = sin(in.world_pos.x * 0.43 + in.world_pos.z * 0.31) * cos(in.world_pos.z * 0.57 - in.world_pos.x * 0.27);
+        anti_tile_mod = 1.0 + w_n * 0.045;
+    }
 
     // 6 = GI & Indirect Only Debug View (UE5 Lumen Overview!)
     if (mode == 6u) {
-        let gi_vis = linear_to_srgb(aces_tonemap((gi_irrad * colored_ao + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w)));
+        let gi_vis = linear_to_srgb(apply_tonemap((gi_irrad * colored_ao + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
         return vec4<f32>(gi_vis, 1.0);
     }
 
@@ -991,7 +1024,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let emissive = srgb_to_linear(obj_emissive_flags.xyz) * emissive_sample * obj_pbr_params.z;
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
-    var color = (direct + ambient_gi + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
+    let legacy_amb = base_albedo * 0.14;
+    let combined_lin = select(
+        (direct + ambient_gi + ibl_spec) * anti_tile_mod,
+        direct + legacy_amb,
+        is_ab_legacy_left,
+    );
+    var color = combined_lin * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
 
     // Atmospheric Aerial Perspective & Sun In-Scattering Haze (High/Ultra)
     let fog_d = scene.gi_nx.w;
@@ -1011,16 +1050,44 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let fade = clamp(1.0 - length(in.world_pos.xz - scene.cam_pos_exp.xz) / 38.0, 0.0, 1.0);
         color = mix(color, vec3<f32>(0.18, 0.21, 0.26), line * fade * 0.32);
     }
-    // Real-time Post-Processing: HDR Bloom glow + ACES Filmic Tone Mapping + Linear->sRGB + Saturation
+    // Real-time Post-Processing: HDR Bloom glow + White Balance + Lift/Gamma/Gain + Tone Mapping + Contrast/Vibrance/Vignette
     let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     if (luma > 1.0 && scene.post_fx.x > 0.001) {
         color = color + color * (luma - 1.0) * scene.post_fx.x;
     }
-    color = apply_tonemap(color, tm_id);
+    if (!is_ab_legacy_left) {
+        // Linear White Balance + Lift/Gain/Gamma grading
+        color = max(color * scene.grading_wb_contrast.xyz * scene.grading_gain_flags.xyz + scene.grading_lift_vib.xyz, vec3<f32>(0.0));
+        color = pow(color, vec3<f32>(1.0) / max(scene.grading_gamma_ab.xyz, vec3<f32>(0.25)));
+        color = apply_tonemap(color, tm_id);
+    } else {
+        color = reinhard_tonemap(color);
+    }
     color = linear_to_srgb(color);
 
-    let grey = vec3<f32>(dot(color, vec3<f32>(0.299, 0.587, 0.114)));
-    color = clamp(mix(grey, color, max(scene.post_fx.z, 0.0)), vec3<f32>(0.0), vec3<f32>(1.0));
+    if (!is_ab_legacy_left) {
+        // Filmic Contrast around mid-grey (0.5)
+        color = clamp((color - vec3<f32>(0.5)) * scene.grading_wb_contrast.w + vec3<f32>(0.5), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Saturation & Vibrance
+        let grey = vec3<f32>(dot(color, vec3<f32>(0.299, 0.587, 0.114)));
+        let max_c = max(color.r, max(color.g, color.b));
+        let min_c = min(color.r, min(color.g, color.b));
+        let sat_est = max_c - min_c;
+        let vib_boost = 1.0 + (scene.grading_lift_vib.w - 1.0) * (1.0 - sat_est);
+        color = clamp(mix(grey, color, max(scene.post_fx.z * vib_boost, 0.0)), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Real Screen-Space Vignette (`scene.post_fx.y`)
+        if (scene.post_fx.y > 0.005) {
+            let vp_uv = in.clip_pos.xy / max(scene.rt_and_viewport.xy, vec2<f32>(1.0));
+            let dv = vp_uv - vec2<f32>(0.5, 0.5);
+            let vig = clamp(1.0 - dot(dv, dv) * scene.post_fx.y * 1.45, 0.25, 1.0);
+            color = color * vig;
+        }
+    }
+
+    // Crisp 2px golden split-screen divider when A/B comparison is active!
+    if (ab_split_x >= 0.0 && abs(in.clip_pos.x - ab_split_x) < 1.5) {
+        color = vec3<f32>(0.98, 0.78, 0.24);
+    }
 
     if (scene.post_fx.w > 0.01) {
         let scan = 1.0 - scene.post_fx.w * (0.5 + 0.5 * sin(in.clip_pos.y * 3.14159));
@@ -1058,6 +1125,13 @@ struct SceneUniforms {
     gi_nz: vec4<f32>,
     local_shadow_vp: array<mat4x4<f32>, 3>,
     local_shadow_idx: vec4<f32>,
+    sun_color_sh: vec4<f32>,
+    character_contact_ao: vec4<f32>,
+    grading_wb_contrast: vec4<f32>,
+    grading_lift_vib: vec4<f32>,
+    grading_gamma_ab: vec4<f32>,
+    grading_gain_flags: vec4<f32>,
+    rt_and_viewport: vec4<f32>,
 };
 
 @group(0) @binding(0)

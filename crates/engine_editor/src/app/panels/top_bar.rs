@@ -1966,6 +1966,64 @@ impl EditorApp {
                                                     }
                                                 },
                                             );
+                                            draw_menu_submenu(
+                                                ui,
+                                                MenuIcon::LabVisual,
+                                                Color32::from_rgb(245, 188, 62),
+                                                "Profilo Grafico (Mandato 21)",
+                                                |ui| {
+                                                    configure_dropdown_ui(ui, 240.0, 280.0);
+                                                    for prof in engine_render::graphics_profiles::GraphicsProfileKind::ALL {
+                                                        let active = r.settings.graphics_profile == prof;
+                                                        if draw_menu_row(
+                                                            ui,
+                                                            MenuIcon::Gauge,
+                                                            Color32::from_rgb(245, 188, 62),
+                                                            prof.label(),
+                                                            if active { Some("✓") } else { None },
+                                                            "",
+                                                        ) {
+                                                            r.settings.apply_graphics_profile(prof);
+                                                            ui.close_menu();
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            draw_menu_submenu(
+                                                ui,
+                                                MenuIcon::LabVisual,
+                                                Color32::from_rgb(255, 158, 61),
+                                                "Directional Art Lighting (11 Preset)",
+                                                |ui| {
+                                                    configure_dropdown_ui(ui, 240.0, 280.0);
+                                                    for lp in engine_render::lighting_presets::DirectionalLightingPreset::ALL {
+                                                        if draw_menu_row(
+                                                            ui,
+                                                            MenuIcon::LabVisual,
+                                                            Color32::from_rgb(255, 158, 61),
+                                                            lp.label(),
+                                                            None,
+                                                            "",
+                                                        ) {
+                                                            let mut w = self.ctx.world.write();
+                                                            lp.apply_to_world(&mut w, &mut r.settings);
+                                                            ui.close_menu();
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                            let ab_on = r.settings.ab_comparison.enabled;
+                                            if draw_menu_row(
+                                                ui,
+                                                MenuIcon::LabVisual,
+                                                Color32::from_rgb(92, 224, 168),
+                                                "Confronto A/B Split-Screen GPU",
+                                                if ab_on { Some("ON") } else { Some("OFF") },
+                                                "",
+                                            ) {
+                                                r.settings.ab_comparison.enabled = !ab_on;
+                                                ui.close_menu();
+                                            }
                                         }
                                     });
                                     ui.menu_button("Layout", |ui| {
