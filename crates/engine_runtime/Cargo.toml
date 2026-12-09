@@ -11,6 +11,10 @@ path = "src/main.rs"
 name = "dragonfx-demo"
 path = "src/bin/dragonfx_demo.rs"
 
+[[bin]]
+name = "dragonscript-demo"
+path = "src/bin/dragonscript_demo.rs"
+
 [features]
 default = ["plugin_prerendered_bg", "plugin_survival_horror"]
 plugin_prerendered_bg = ["dep:plugin_prerendered_bg"]

@@ -1,0 +1,9 @@
+{
+  "name": "DragonScript_Playground",
+  "engine": "RedDragonEngine",
+  "schema_version": 1,
+  "blueprint_pack": "../../content/official/blueprints/manifest.json",
+  "launcher": "../../AVVIA_DRAGONSCRIPT_DEMO.bat",
+  "laboratories": 15,
+  "minigames": 7
+}

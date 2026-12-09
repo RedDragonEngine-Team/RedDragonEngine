@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "title": "DragonScript & Blueprint 2.0 Playground",
+  "laboratories": [
+    { "id": 1, "name": "Entity & Component Lab", "blueprint": "BP_SpawnPoint" },
+    { "id": 2, "name": "Physics Lab", "blueprint": "BP_KnockbackImpulse" },
+    { "id": 3, "name": "Interaction Lab", "blueprint": "BP_AutoDoor" },
+    { "id": 4, "name": "Combat Arena", "blueprint": "BP_FourHitCombo" },
+    { "id": 5, "name": "Ability Lab", "blueprint": "BP_ChargedEnergyOrb" },
+    { "id": 6, "name": "Animation Lab", "blueprint": "BP_DashAbility" },
+    { "id": 7, "name": "VFX & Audio Lab", "blueprint": "BP_ElementalSlash" },
+    { "id": 8, "name": "UI Lab", "blueprint": "BP_PlayerHUD" },
+    { "id": 9, "name": "Inventory & Equipment Lab", "blueprint": "BP_InventoryManager" },
+    { "id": 10, "name": "Dialogue & Quest Lab", "blueprint": "BP_ThreeObjectiveQuest" },
+    { "id": 11, "name": "Vehicle Lab", "blueprint": "BP_DrivableVehicle" },
+    { "id": 12, "name": "AI Lab", "blueprint": "BP_PatrolEnemy" },
+    { "id": 13, "name": "World & Streaming Lab", "blueprint": "BP_DayNightCycle" },
+    { "id": 14, "name": "Save & Persistence Lab", "blueprint": "BP_Checkpoint" },
+    { "id": 15, "name": "Performance Lab", "blueprint": "BP_MovingPlatform" }
+  ],
+  "minigames": [
+    { "name": "Arena Fighter", "blueprints": ["BP_MiniGame_ArenaFighter_Rules", "BP_MiniGame_ArenaFighter_Fighter", "BP_MiniGame_ArenaFighter_Hitbox"] },
+    { "name": "Action RPG", "blueprints": ["BP_MiniGame_ActionRPG_Hero", "BP_MiniGame_ActionRPG_Quest", "BP_MiniGame_ActionRPG_Loot"] },
+    { "name": "Survival Horror", "blueprints": ["BP_MiniGame_SurvivalHorror_Survivor", "BP_MiniGame_SurvivalHorror_LockedDoor", "BP_MiniGame_SurvivalHorror_SaveStation"] },
+    { "name": "Racing", "blueprints": ["BP_MiniGame_Racing_Car", "BP_MiniGame_Racing_LapGate", "BP_MiniGame_Racing_BoostPad"] },
+    { "name": "FPS", "blueprints": ["BP_MiniGame_FPS_Weapon", "BP_MiniGame_FPS_TargetRange", "BP_MiniGame_FPS_WaveRules"] },
+    { "name": "Platformer", "blueprints": ["BP_MiniGame_Platformer_Controller", "BP_MiniGame_Platformer_BouncePad", "BP_MiniGame_Platformer_GoalFlag"] },
+    { "name": "Puzzle Game", "blueprints": ["BP_MiniGame_Puzzle_SwitchMatrix", "BP_MiniGame_Puzzle_PushBlock", "BP_MiniGame_Puzzle_GateValidator"] }
+  ]
+}
