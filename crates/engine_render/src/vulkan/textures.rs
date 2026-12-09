@@ -1,6 +1,7 @@
 //! Vulkan GPU Texture, Mesh Upload, PBR Map Binding & egui Font/Texture Manager.
 
 use super::*;
+use crate::texture_path::resolve_material_texture_path;
 
 /// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive)`.
 pub type MaterialPbrBatchItem = (
@@ -10,6 +11,34 @@ pub type MaterialPbrBatchItem = (
     Option<std::path::PathBuf>,
     Option<std::path::PathBuf>,
 );
+
+#[derive(Debug, Clone)]
+pub struct PbrTextureMapIssue {
+    pub material_name: String,
+    pub semantic: String,
+    pub requested_path: std::path::PathBuf,
+    pub resolution: crate::texture_path::TexturePathResolutionError,
+}
+
+impl std::fmt::Display for PbrTextureMapIssue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "material '{}' {} map '{}': {}",
+            self.material_name,
+            self.semantic,
+            self.requested_path.display(),
+            self.resolution
+        )
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PbrTextureBatchReport {
+    pub uploaded_materials: usize,
+    /// Maps that fell back to the renderer's default texture due to path errors.
+    pub fallback_maps: Vec<PbrTextureMapIssue>,
+}
 
 /// Builds a deduplicated PBR texture upload batch from any iterator of `Material` references.
 pub fn material_pbr_batch<'a>(
@@ -263,6 +292,73 @@ impl VulkanRenderer {
         &mut self,
         items: &[MaterialPbrBatchItem],
     ) -> Result<usize> {
+        self.load_material_pbr_maps_batch_detailed_with_project_root(items, None)
+            .map(|report| report.uploaded_materials)
+    }
+
+    /// Resolves each relative PBR map against `project_root` first, then the shared
+    /// workspace/project fallback rules, before uploading the batch.
+    pub fn load_material_pbr_maps_batch_with_project_root(
+        &mut self,
+        items: &[MaterialPbrBatchItem],
+        project_root: Option<&std::path::Path>,
+    ) -> Result<usize> {
+        self.load_material_pbr_maps_batch_detailed_with_project_root(items, project_root)
+            .map(|report| report.uploaded_materials)
+    }
+
+    /// Loads all resolvable PBR maps and returns explicit diagnostics for paths that
+    /// use a default texture fallback. One bad map does not cancel other uploads.
+    pub fn load_material_pbr_maps_batch_detailed_with_project_root(
+        &mut self,
+        items: &[MaterialPbrBatchItem],
+        project_root: Option<&std::path::Path>,
+    ) -> Result<PbrTextureBatchReport> {
+        let mut fallback_maps = Vec::new();
+        let mut resolved_items = Vec::with_capacity(items.len());
+        for (material_name, albedo, normal, metallic_roughness, emissive) in items {
+            let mut resolve_map = |semantic: &str,
+                                   path: &Option<std::path::PathBuf>|
+             -> Option<std::path::PathBuf> {
+                path.as_ref().and_then(|path| {
+                        let raw = path.to_string_lossy();
+                        match resolve_material_texture_path(&raw, project_root) {
+                            Ok(path) => Some(path),
+                            Err(resolution) => {
+                                fallback_maps.push(PbrTextureMapIssue {
+                                    material_name: material_name.clone(),
+                                    semantic: semantic.to_owned(),
+                                    requested_path: path.clone(),
+                                    resolution,
+                                });
+                                None
+                            }
+                        }
+                    })
+            };
+            resolved_items.push((
+                material_name.clone(),
+                resolve_map("albedo", albedo),
+                resolve_map("normal", normal),
+                resolve_map("metallic/roughness", metallic_roughness),
+                resolve_map("emissive", emissive),
+            ));
+        }
+        let uploaded_materials = self.load_resolved_material_pbr_maps_batch(&resolved_items)?;
+        let report = PbrTextureBatchReport {
+            uploaded_materials,
+            fallback_maps,
+        };
+        for issue in &report.fallback_maps {
+            eprintln!("[Vulkan][PBR] fallback to default texture: {issue}");
+        }
+        Ok(report)
+    }
+
+    fn load_resolved_material_pbr_maps_batch(
+        &mut self,
+        items: &[MaterialPbrBatchItem],
+    ) -> Result<usize> {
         use engine_assets::texture_bcn::{
             cook_rgba_to_bcn, load_cooked_bcn_file, save_cooked_bcn_file, CookedBcnTexture,
             TextureProfile,
@@ -283,21 +379,15 @@ impl VulkanRenderer {
         for (_, alb, norm, mr, em) in items {
             for (opt, slot) in [(alb, 0u8), (norm, 1u8), (mr, 2u8), (em, 0u8)] {
                 if let Some(p) = opt {
-                    if p.exists() {
-                        let key = (p.clone(), slot);
-                        if let Some(existing) = self.managed_pbr_images.get(&key) {
-                            uploaded_views.insert(key, existing.view);
-                        } else {
-                            to_load.insert(key);
-                        }
+                    let key = (p.clone(), slot);
+                    if let Some(existing) = self.managed_pbr_images.get(&key) {
+                        uploaded_views.insert(key, existing.view);
+                    } else {
+                        to_load.insert(key);
                     }
                 }
             }
         }
-        if to_load.is_empty() && uploaded_views.is_empty() {
-            return Ok(0);
-        }
-
         // 2. Parallel multi-core DDC load or BCn compression (Saved/DDC/textures/<hash>.etex)
         let ddc_tex_dir = PathBuf::from("Saved/DDC/textures");
         let _ = std::fs::create_dir_all(&ddc_tex_dir);
@@ -342,9 +432,17 @@ impl VulkanRenderer {
             })
             .collect();
 
-        // 3. Single GPU wait + upload each new texture ONCE into sub-allocated DEVICE_LOCAL VRAM
+        // 3. Synchronize before any upload or descriptor update. This also covers
+        // cached-only batches and descriptor resets when every map now falls back.
+        let descriptor_work = items.iter().any(|(mat_name, alb, norm, mr, em)| {
+            alb.is_some()
+                || norm.is_some()
+                || mr.is_some()
+                || em.is_some()
+                || self.material_textures.contains_key(mat_name)
+        });
         unsafe {
-            if !decoded.is_empty() {
+            if !decoded.is_empty() || descriptor_work {
                 self.device.device_wait_idle()?;
             }
             for ((path, slot), tex) in decoded {
@@ -381,14 +479,21 @@ impl VulkanRenderer {
                 }
             }
 
-            // 4. Bind descriptor sets for every material that actually has at least one uploaded map
+            // 4. Bind maps, or reset an existing material set to defaults when no
+            // assigned map resolved/uploaded. Count only materials with real maps.
             let mut bound_count = 0usize;
             for (mat_name, alb, norm, mr, em) in items {
                 let alb_opt = alb.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 0))).copied();
                 let norm_opt = norm.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 1))).copied();
                 let mr_opt = mr.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 2))).copied();
                 let em_opt = em.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 0))).copied();
-                if alb_opt.is_none() && norm_opt.is_none() && mr_opt.is_none() && em_opt.is_none() {
+                let has_actual_map =
+                    alb_opt.is_some() || norm_opt.is_some() || mr_opt.is_some() || em_opt.is_some();
+                let existing_ds = self
+                    .material_textures
+                    .get(mat_name)
+                    .map(|&(_, _, _, descriptor_set)| descriptor_set);
+                if !has_actual_map && existing_ds.is_none() {
                     continue;
                 }
                 let alb_v = alb_opt.unwrap_or(self.pbr_albedo_view);
@@ -396,7 +501,7 @@ impl VulkanRenderer {
                 let mr_v = mr_opt.unwrap_or(self.pbr_mr_view);
                 let em_v = em_opt.unwrap_or(self.pbr_emissive_view);
 
-                let ds = if let Some(&(_, _, _, existing_ds)) = self.material_textures.get(mat_name) {
+                let ds = if let Some(existing_ds) = existing_ds {
                     existing_ds
                 } else {
                     let new_ds = self.device.allocate_descriptor_sets(
@@ -451,7 +556,9 @@ impl VulkanRenderer {
                     ],
                     &[],
                 );
-                bound_count += 1;
+                if has_actual_map {
+                    bound_count += 1;
+                }
             }
             Ok(bound_count)
         }

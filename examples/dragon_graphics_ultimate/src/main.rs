@@ -25,7 +25,7 @@ use engine_render::vulkan_renderer::rtx_pipeline::{
     RtxDebugMode, RT_FLAGS_ALL, RT_FLAG_CONTACT_AO, RT_FLAG_GI, RT_FLAG_REFLECTIONS,
 };
 use engine_render::vulkan_renderer::rtx_production::{RayBudgetPreset, RtxProductionMode};
-use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_render::vulkan_renderer::{material_pbr_batch, VulkanRenderer};
 use glam::{Quat, Vec3};
 use serde_json::json;
 use std::path::PathBuf;
@@ -754,14 +754,29 @@ impl ShowcaseApp {
     }
 
     fn run_mandato21_part6_aaa_quality_suite(&mut self) -> anyhow::Result<()> {
-        let out_dir = PathBuf::from("docs/benchmarks/mandato21_part6");
+        let out_dir = std::env::var_os("DRAGON_RENDER_BENCHMARK_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("docs/benchmarks/mandato21_part6"));
         std::fs::create_dir_all(&out_dir)?;
 
         // 1. P0 #1: FULL REAL WORLD OF METALLARI VS TRUZZI (Palermo LiDAR City + Buildings + Roads + Vehicles + Palms!)
         let (mvt_ent_count, player_pos) = self.hydrate_full_metallari_vs_truzzi_world()?;
+        let pbr_batch = {
+            let world = self.ctx.world.read();
+            let materials = self.ctx.materials.read();
+            let names: std::collections::BTreeSet<_> = world.entities.values()
+                .filter(|entity| entity.active && entity.mesh.is_some())
+                .filter_map(|entity| entity.material.as_deref())
+                .collect();
+            material_pbr_batch(names.into_iter().filter_map(|name| materials.get(name)))
+        };
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());
         };
+        let raster_pbr = r.load_material_pbr_maps_batch_detailed_with_project_root(
+            &pbr_batch,
+            Some(std::path::Path::new("projects/MetallariVsTruzzi")),
+        )?;
         let mvt_cam = Camera {
             position: player_pos + Vec3::new(0.0, 4.2, 11.5),
             target: player_pos + Vec3::new(0.0, 2.2, -12.0),
@@ -891,6 +906,8 @@ impl ShowcaseApp {
             "rt_hw_enabled": r.rt_hw_enabled,
             "metallari_vs_truzzi_full_world": {
                 "entities_loaded": mvt_ent_count,
+                "raster_pbr_material_descriptors": raster_pbr.uploaded_materials,
+                "raster_pbr_path_fallbacks": raster_pbr.fallback_maps.iter().map(ToString::to_string).collect::<Vec<_>>(),
                 "player_spawn_pos": [player_pos.x, player_pos.y, player_pos.z],
                 "rtx_full_world_triangles": mvt_rtx_metrics.scene_triangles,
                 "scene_parity_diagnostics": mvt_rtx_metrics.scene_parity,
