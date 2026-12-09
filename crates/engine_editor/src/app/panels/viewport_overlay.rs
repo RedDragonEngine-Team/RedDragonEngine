@@ -82,24 +82,153 @@ impl EditorApp {
                     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner_bar), |ui| {
                         let ue_blue = Color32::from_rgb(46, 168, 255);
                         let pill_bg = Color32::from_rgb(42, 45, 52);
-                        let pill_stroke = egui::Stroke::new(1.0_f32, Color32::from_rgb(56, 60, 68));
-                        let icon_idle = Color32::from_rgb(206, 210, 218);
+                        let pill_hover = Color32::from_rgb(56, 60, 70);
+                        let pill_open = Color32::from_rgb(34, 78, 128);
+                        let pill_stroke = egui::Stroke::new(1.0_f32, Color32::from_rgb(58, 62, 72));
+                        let icon_idle = Color32::from_rgb(212, 216, 224);
 
-                        // Apply sleek UE5.6 pill button visuals locally inside the viewport toolbar
-                        {
-                            let v = ui.visuals_mut();
-                            v.widgets.inactive.weak_bg_fill = pill_bg;
-                            v.widgets.inactive.bg_fill = pill_bg;
-                            v.widgets.inactive.bg_stroke = pill_stroke;
-                            v.widgets.inactive.rounding = egui::Rounding::same(4.0);
-                            v.widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 60, 70);
-                            v.widgets.hovered.bg_fill = Color32::from_rgb(56, 60, 70);
-                            v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, Color32::from_rgb(84, 92, 106));
-                            v.widgets.hovered.rounding = egui::Rounding::same(4.0);
-                            v.widgets.active.weak_bg_fill = Color32::from_rgb(34, 82, 138);
-                            v.widgets.active.bg_fill = Color32::from_rgb(34, 82, 138);
-                            v.widgets.active.rounding = egui::Rounding::same(4.0);
+                        #[derive(Clone, Copy)]
+                        enum VpPillIcon {
+                            None,
+                            Camera,
+                            CamSpeed,
+                            LitSphere,
+                            Eye,
+                            Gauge,
+                            Gear,
                         }
+
+                        // Helper: crisp vector downward chevron `v` (never renders as a missing-glyph box!)
+                        let paint_chevron = |p: &egui::Painter, c: egui::Pos2, col: Color32| {
+                            let pts = vec![
+                                c + egui::vec2(-3.0, -1.4),
+                                c + egui::vec2(0.0, 1.8),
+                                c + egui::vec2(3.0, -1.4),
+                            ];
+                            p.add(egui::Shape::line(pts, egui::Stroke::new(1.3_f32, col)));
+                        };
+
+                        // Helper: paints crisp UE5.6 vector icons matching 1.PNG
+                        let paint_pill_icon = |p: &egui::Painter, r: egui::Rect, kind: VpPillIcon, col: Color32| {
+                            let c = r.center();
+                            let st = egui::Stroke::new(1.3_f32, col);
+                            match kind {
+                                VpPillIcon::None => {}
+                                VpPillIcon::Camera => {
+                                    let body = egui::Rect::from_center_size(c + egui::vec2(-1.8, 0.0), egui::vec2(8.5, 6.4));
+                                    p.rect_filled(body, 1.4, col);
+                                    let lens = vec![
+                                        egui::pos2(body.right() + 0.4, c.y - 1.4),
+                                        egui::pos2(body.right() + 3.8, c.y - 3.2),
+                                        egui::pos2(body.right() + 3.8, c.y + 3.2),
+                                        egui::pos2(body.right() + 0.4, c.y + 1.4),
+                                    ];
+                                    p.add(egui::Shape::convex_polygon(lens, col, egui::Stroke::NONE));
+                                }
+                                VpPillIcon::CamSpeed => {
+                                    let body = egui::Rect::from_center_size(c + egui::vec2(-1.5, -2.0), egui::vec2(7.0, 4.8));
+                                    p.rect_filled(body, 1.2, col);
+                                    let lens = vec![
+                                        egui::pos2(body.right() + 0.3, body.center().y - 1.1),
+                                        egui::pos2(body.right() + 3.0, body.center().y - 2.3),
+                                        egui::pos2(body.right() + 3.0, body.center().y + 2.3),
+                                        egui::pos2(body.right() + 0.3, body.center().y + 1.1),
+                                    ];
+                                    p.add(egui::Shape::convex_polygon(lens, col, egui::Stroke::NONE));
+                                    // Forward speed arrow underneath
+                                    let ay = c.y + 3.6;
+                                    p.line_segment([egui::pos2(c.x - 5.2, ay), egui::pos2(c.x + 4.4, ay)], st);
+                                    p.line_segment([egui::pos2(c.x + 2.0, ay - 2.2), egui::pos2(c.x + 4.6, ay)], st);
+                                    p.line_segment([egui::pos2(c.x + 2.0, ay + 2.2), egui::pos2(c.x + 4.6, ay)], st);
+                                }
+                                VpPillIcon::LitSphere => {
+                                    p.circle_filled(c, 5.6, Color32::from_rgb(92, 98, 110));
+                                    p.circle_filled(c + egui::vec2(-1.0, -1.0), 4.1, col);
+                                    p.circle_filled(c + egui::vec2(-2.1, -2.1), 1.6, Color32::WHITE);
+                                    p.circle_stroke(c, 5.6, egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 110)));
+                                }
+                                VpPillIcon::Eye => {
+                                    ue5_panels::paint_ui_icon(p, r, ue5_panels::UiIconKind::EyeOpen, col);
+                                }
+                                VpPillIcon::Gauge => {
+                                    // Crisp UE5.6 speedometer/gauge icon
+                                    let mut arc = Vec::with_capacity(11);
+                                    for i in 0..=10 {
+                                        let ang = std::f32::consts::PI + (i as f32 / 10.0) * std::f32::consts::PI;
+                                        arc.push(c + egui::vec2(ang.cos() * 5.6, ang.sin() * 5.6 + 2.2));
+                                    }
+                                    p.add(egui::Shape::line(arc, st));
+                                    p.circle_filled(c + egui::vec2(0.0, 2.2), 1.5, col);
+                                    p.line_segment([c + egui::vec2(0.0, 2.2), c + egui::vec2(3.4, -2.0)], egui::Stroke::new(1.4_f32, ue_blue));
+                                }
+                                VpPillIcon::Gear => {
+                                    p.circle_stroke(c, 3.3, egui::Stroke::new(1.7_f32, col));
+                                    for i in 0..8 {
+                                        let ang = i as f32 * std::f32::consts::TAU / 8.0;
+                                        let p0 = c + egui::vec2(ang.cos() * 3.8, ang.sin() * 3.8);
+                                        let p1 = c + egui::vec2(ang.cos() * 5.9, ang.sin() * 5.9);
+                                        p.line_segment([p0, p1], egui::Stroke::new(1.7_f32, col));
+                                    }
+                                }
+                            }
+                        };
+
+                        // Helper: sleek UE5.6 rounded pill button with vector icon + label + vector chevron + dropdown popup
+                        let draw_vp_pill = |ui: &mut egui::Ui,
+                                            id_salt: &str,
+                                            icon: VpPillIcon,
+                                            label: Option<&str>,
+                                            tip: &str,
+                                            add_contents: &mut dyn FnMut(&mut egui::Ui)| {
+                            let popup_id = ui.make_persistent_id(id_salt);
+                            let is_open = ui.memory(|m| m.is_popup_open(popup_id));
+                            let has_icon = !matches!(icon, VpPillIcon::None);
+                            let text_w = label.map(|l| l.chars().count() as f32 * 6.2 + 4.0).unwrap_or(0.0);
+                            let w = (if has_icon { 18.0 } else { 4.0 }) + text_w + 14.0;
+                            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::click());
+                            let bg = if is_open {
+                                pill_open
+                            } else if resp.hovered() {
+                                pill_hover
+                            } else {
+                                pill_bg
+                            };
+                            let p = ui.painter_at(rect);
+                            p.rect_filled(rect, egui::Rounding::same(4.0), bg);
+                            p.rect_stroke(rect, egui::Rounding::same(4.0), pill_stroke);
+
+                            let mut x = rect.left() + 6.0;
+                            if has_icon {
+                                let ir = egui::Rect::from_center_size(egui::pos2(x + 6.0, rect.center().y), egui::vec2(14.0, 14.0));
+                                paint_pill_icon(&p, ir, icon, if is_open { Color32::WHITE } else { icon_idle });
+                                x += 15.0;
+                            }
+                            if let Some(txt) = label {
+                                p.text(
+                                    egui::pos2(x, rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    txt,
+                                    egui::FontId::proportional(10.8),
+                                    Color32::from_rgb(232, 236, 244),
+                                );
+                            }
+                            paint_chevron(&p, egui::pos2(rect.right() - 7.5, rect.center().y + 0.5), Color32::from_rgb(168, 174, 186));
+
+                            let resp = resp.on_hover_text(tip);
+                            if resp.clicked() {
+                                ui.memory_mut(|m| m.toggle_popup(popup_id));
+                            }
+                            egui::popup_below_widget(
+                                ui,
+                                popup_id,
+                                &resp,
+                                egui::PopupCloseBehavior::CloseOnClickOutside,
+                                |ui| {
+                                    ui.set_min_width(165.0);
+                                    add_contents(ui);
+                                },
+                            );
+                        };
 
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
@@ -173,7 +302,7 @@ impl EditorApp {
                                 ui.painter().line_segment([sc + egui::vec2(-5.5, 0.0), sc + egui::vec2(5.5, 0.0)], egui::Stroke::new(1.0_f32, sp_fg));
                                 ui.painter().line_segment([sc + egui::vec2(0.0, -5.5), sc + egui::vec2(0.0, 5.5)], egui::Stroke::new(1.0_f32, sp_fg));
                             }
-                            if sp_resp.on_hover_text(format!("Coordinate Space: {} (Click to Toggle World / Local)", self.gizmo_space.label())).clicked() {
+                            if sp_resp.on_hover_text(format!("Coordinate Space: {} (Toggle World / Local)", self.gizmo_space.label())).clicked() {
                                 self.gizmo_space = match self.gizmo_space {
                                     gizmo::GizmoSpace::World => gizmo::GizmoSpace::Local,
                                     gizmo::GizmoSpace::Local => gizmo::GizmoSpace::World,
@@ -182,7 +311,7 @@ impl EditorApp {
 
                             ui.separator();
 
-                            // Grid Location Snap (Blue grid icon when active + value dropdown)
+                            // Grid Location Snap (Blue grid icon + crisp pill with vector chevron)
                             let grid_on = self.grid_snap > 0.001;
                             let (gr, gresp) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::click());
                             let gcol = if grid_on { ue_blue } else { Color32::from_rgb(138, 144, 156) };
@@ -193,18 +322,21 @@ impl EditorApp {
                             if gresp.on_hover_text("Toggle Location Grid Snap").clicked() {
                                 self.grid_snap = if grid_on { 0.0 } else { 0.25 };
                             }
-                            let snap_lbl = if !grid_on { "Off ▾".to_string() } else { format!("{:.2} ▾", self.grid_snap) };
-                            ui.menu_button(egui::RichText::new(snap_lbl).size(10.5), |ui| {
+                            let snap_lbl = if !grid_on { "Off".to_string() } else { format!("{:.2}", self.grid_snap) };
+                            let mut cur_grid = self.grid_snap;
+                            draw_vp_pill(ui, "vp_grid_snap_pop", VpPillIcon::None, Some(&snap_lbl), "Location Grid Snap", &mut |ui| {
                                 ui.small("Location Grid Snap");
+                                ui.separator();
                                 for (lbl, v) in [("Off (Smooth)", 0.0), ("0.10 m", 0.1), ("0.25 m", 0.25), ("0.50 m", 0.5), ("1.00 m", 1.0)] {
-                                    if ui.selectable_label((self.grid_snap - v).abs() < 0.001, lbl).clicked() {
-                                        self.grid_snap = v;
-                                        ui.close_menu();
+                                    if ui.selectable_label((cur_grid - v).abs() < 0.001, lbl).clicked() {
+                                        cur_grid = v;
+                                        ui.memory_mut(|m| m.close_popup());
                                     }
                                 }
                             });
+                            self.grid_snap = cur_grid;
 
-                            // Rotation Snap (Blue arc icon when active + value dropdown)
+                            // Rotation Snap
                             let rot_on = self.rot_snap_deg > 0.1;
                             let (rr, rresp) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::click());
                             let rcol = if rot_on { ue_blue } else { Color32::from_rgb(138, 144, 156) };
@@ -213,18 +345,21 @@ impl EditorApp {
                             if rresp.on_hover_text("Toggle Rotation Snap").clicked() {
                                 self.rot_snap_deg = if rot_on { 0.0 } else { 5.0 };
                             }
-                            let rot_lbl = if !rot_on { "Off ▾".to_string() } else { format!("{:.0}° ▾", self.rot_snap_deg) };
-                            ui.menu_button(egui::RichText::new(rot_lbl).size(10.5), |ui| {
+                            let rot_lbl = if !rot_on { "Off".to_string() } else { format!("{:.0}°", self.rot_snap_deg) };
+                            let mut cur_rot = self.rot_snap_deg;
+                            draw_vp_pill(ui, "vp_rot_snap_pop", VpPillIcon::None, Some(&rot_lbl), "Rotation Snap", &mut |ui| {
                                 ui.small("Rotation Snap");
+                                ui.separator();
                                 for (lbl, v) in [("Off", 0.0), ("5°", 5.0), ("15°", 15.0), ("30°", 30.0), ("45°", 45.0), ("90°", 90.0)] {
-                                    if ui.selectable_label((self.rot_snap_deg - v).abs() < 0.1, lbl).clicked() {
-                                        self.rot_snap_deg = v;
-                                        ui.close_menu();
+                                    if ui.selectable_label((cur_rot - v).abs() < 0.1, lbl).clicked() {
+                                        cur_rot = v;
+                                        ui.memory_mut(|m| m.close_popup());
                                     }
                                 }
                             });
+                            self.rot_snap_deg = cur_rot;
 
-                            // Scale Snap (Blue box icon when active + value dropdown)
+                            // Scale Snap
                             let sc_on = self.scale_snap > 0.001;
                             let (sr, sresp) = ui.allocate_exact_size(egui::vec2(18.0, 20.0), egui::Sense::click());
                             let scol = if sc_on { ue_blue } else { Color32::from_rgb(138, 144, 156) };
@@ -233,76 +368,88 @@ impl EditorApp {
                             if sresp.on_hover_text("Toggle Scale Snap").clicked() {
                                 self.scale_snap = if sc_on { 0.0 } else { 0.25 };
                             }
-                            let sc_lbl = if !sc_on { "Off ▾".to_string() } else { format!("{:.2} ▾", self.scale_snap) };
-                            ui.menu_button(egui::RichText::new(sc_lbl).size(10.5), |ui| {
+                            let sc_lbl = if !sc_on { "Off".to_string() } else { format!("{:.2}", self.scale_snap) };
+                            let mut cur_sc = self.scale_snap;
+                            draw_vp_pill(ui, "vp_scale_snap_pop", VpPillIcon::None, Some(&sc_lbl), "Scale Snap", &mut |ui| {
                                 ui.small("Scale Snap");
+                                ui.separator();
                                 for (lbl, v) in [("Off", 0.0), ("0.10", 0.1), ("0.25", 0.25), ("0.50", 0.5)] {
-                                    if ui.selectable_label((self.scale_snap - v).abs() < 0.001, lbl).clicked() {
-                                        self.scale_snap = v;
-                                        ui.close_menu();
+                                    if ui.selectable_label((cur_sc - v).abs() < 0.001, lbl).clicked() {
+                                        cur_sc = v;
+                                        ui.memory_mut(|m| m.close_popup());
                                     }
                                 }
                             });
+                            self.scale_snap = cur_sc;
 
-                            // ─── RIGHT SIDE: Perspective, Cam Speed, Lit, Show (Eye), GI, Settings (exact 1.PNG order!) ───
+                            // ─── RIGHT SIDE: Perspective, Cam Speed, Lit, Show (Eye), GI (Gauge), Settings (Gear) ───
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.spacing_mut().item_spacing.x = 5.0;
 
-                                // 6. Viewport Settings / Layout Pill (`⚙ ▾`)
-                                ui.menu_button(egui::RichText::new("⚙ ▾").size(11.0).color(icon_idle), |ui| {
+                                // 6. Viewport Settings Pill (crisp vector Gear icon + chevron)
+                                let mut focus_req = false;
+                                let mut reset_cam_req = false;
+                                let mut show_gizmo_tmp = self.show_gizmo;
+                                let mut show_hud_tmp = self.show_hud_overlay;
+                                draw_vp_pill(ui, "vp_settings_pop", VpPillIcon::Gear, None, "Viewport Settings", &mut |ui| {
                                     ui.strong("Viewport Settings");
                                     ui.separator();
                                     if ui.button("Focus Selected (F)").clicked() {
-                                        if let Some(sel) = self.selected_entity {
-                                            let w = self.ctx.world.read();
-                                            let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, sel);
-                                        }
-                                        ui.close_menu();
+                                        focus_req = true;
+                                        ui.memory_mut(|m| m.close_popup());
                                     }
                                     if ui.button("Reset Camera Position").clicked() {
-                                        self.camera.position = Vec3::new(0.0, 4.0, 9.0);
-                                        self.camera.target = Vec3::ZERO;
-                                        ui.close_menu();
+                                        reset_cam_req = true;
+                                        ui.memory_mut(|m| m.close_popup());
                                     }
-                                    ui.checkbox(&mut self.show_gizmo, "Show Transform Gizmos");
-                                    ui.checkbox(&mut self.show_hud_overlay, "Show UMG HUD Overlay");
+                                    ui.checkbox(&mut show_gizmo_tmp, "Show Transform Gizmos");
+                                    ui.checkbox(&mut show_hud_tmp, "Show UMG HUD Overlay");
                                 });
-
-                                // 5. GI / Scalability Pill (`⚡ GI ▾`)
-                                if let Some(r) = self.renderer.as_mut() {
-                                    ui.menu_button(
-                                        egui::RichText::new(format!("⚡ GI: {} ▾", r.settings.gi_quality.label()))
-                                            .size(10.8)
-                                            .color(Color32::from_rgb(228, 232, 240)),
-                                        |ui| {
-                                            ui.strong("Dynamic Global Illumination (6-Axis)");
-                                            ui.horizontal(|ui| {
-                                                for q in engine_render::gi::GiQuality::ALL {
-                                                    ui.selectable_value(&mut r.settings.gi_quality, q, q.label());
-                                                }
-                                            });
-                                            ui.separator();
-                                            ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.2).text("GI Intensity"));
-                                            ui.add(egui::Slider::new(&mut r.settings.gi_bounce_strength, 0.0..=2.5).text("Color Bounce"));
-                                            ui.add(egui::Slider::new(&mut r.settings.gi_ao_strength, 0.0..=1.0).text("Cavity & Sky AO"));
-                                            ui.add(egui::Slider::new(&mut r.settings.fog_density, 0.0..=0.04).text("Sun Haze / Fog"));
-                                            ui.add(egui::Slider::new(&mut r.settings.sun_intensity, 0.0..=5.0).text("Sun Intensity"));
-                                        },
-                                    );
+                                self.show_gizmo = show_gizmo_tmp;
+                                self.show_hud_overlay = show_hud_tmp;
+                                if focus_req {
+                                    if let Some(sel) = self.selected_entity {
+                                        let w = self.ctx.world.read();
+                                        let _ = crate::viewport_helpers::focus_camera_on_entity(&mut self.camera, &w, sel);
+                                    }
+                                }
+                                if reset_cam_req {
+                                    self.camera.position = Vec3::new(0.0, 4.0, 9.0);
+                                    self.camera.target = Vec3::ZERO;
                                 }
 
-                                // 4. Show Flags Pill (`Show ▾` with eye icon)
-                                ui.menu_button(
-                                    egui::RichText::new("◎ Show ▾").size(10.8).color(icon_idle),
-                                    |ui| {
-                                        ui.strong("Show Flags");
+                                // 5. GI / Scalability Pill (crisp vector Gauge icon + chevron, matching 1.PNG!)
+                                if let Some(r) = self.renderer.as_mut() {
+                                    let gi_tip = format!("Dynamic Global Illumination ({})", r.settings.gi_quality.label());
+                                    draw_vp_pill(ui, "vp_gi_pop", VpPillIcon::Gauge, None, &gi_tip, &mut |ui| {
+                                        ui.strong("Dynamic Global Illumination (6-Axis)");
+                                        ui.horizontal(|ui| {
+                                            for q in engine_render::gi::GiQuality::ALL {
+                                                ui.selectable_value(&mut r.settings.gi_quality, q, q.label());
+                                            }
+                                        });
                                         ui.separator();
-                                        ui.checkbox(&mut self.show_gizmo, "Transform Gizmos");
-                                        ui.checkbox(&mut self.show_hud_overlay, "UMG HUD");
-                                    },
-                                );
+                                        ui.add(egui::Slider::new(&mut r.settings.gi_intensity, 0.0..=2.2).text("GI Intensity"));
+                                        ui.add(egui::Slider::new(&mut r.settings.gi_bounce_strength, 0.0..=2.5).text("Color Bounce"));
+                                        ui.add(egui::Slider::new(&mut r.settings.gi_ao_strength, 0.0..=1.0).text("Cavity & Sky AO"));
+                                        ui.add(egui::Slider::new(&mut r.settings.fog_density, 0.0..=0.04).text("Sun Haze / Fog"));
+                                        ui.add(egui::Slider::new(&mut r.settings.sun_intensity, 0.0..=5.0).text("Sun Intensity"));
+                                    });
+                                }
 
-                                // 3. Lit / View Mode Pill (`◉ Lit ▾`)
+                                // 4. Show Flags Pill (crisp vector Eye icon + chevron, matching 1.PNG!)
+                                let mut sg = self.show_gizmo;
+                                let mut sh = self.show_hud_overlay;
+                                draw_vp_pill(ui, "vp_show_pop", VpPillIcon::Eye, None, "Show Flags", &mut |ui| {
+                                    ui.strong("Show Flags");
+                                    ui.separator();
+                                    ui.checkbox(&mut sg, "Transform Gizmos");
+                                    ui.checkbox(&mut sh, "UMG HUD");
+                                });
+                                self.show_gizmo = sg;
+                                self.show_hud_overlay = sh;
+
+                                // 3. Lit / View Mode Pill (crisp shaded 3D Sphere icon + Lit + chevron)
                                 if let Some(r) = self.renderer.as_mut() {
                                     let short_mode = match r.settings.view_mode {
                                         ViewportMode::Lit => "Lit",
@@ -310,69 +457,59 @@ impl EditorApp {
                                         ViewportMode::Wireframe => "Wireframe",
                                         _ => r.settings.view_mode.label(),
                                     };
-                                    ui.menu_button(
-                                        egui::RichText::new(format!("◉ {} ▾", short_mode))
-                                            .size(11.0)
-                                            .color(Color32::from_rgb(232, 236, 244)),
-                                        |ui| {
-                                            ui.strong("View Mode");
-                                            ui.separator();
-                                            for m in ViewportMode::ALL {
-                                                if ui.selectable_label(r.settings.view_mode == m, m.label()).clicked() {
-                                                    r.settings.view_mode = m;
-                                                    ui.close_menu();
-                                                }
+                                    draw_vp_pill(ui, "vp_lit_pop", VpPillIcon::LitSphere, Some(short_mode), "View Mode (Lit / Unlit / Wireframe)", &mut |ui| {
+                                        ui.strong("View Mode");
+                                        ui.separator();
+                                        for m in ViewportMode::ALL {
+                                            if ui.selectable_label(r.settings.view_mode == m, m.label()).clicked() {
+                                                r.settings.view_mode = m;
+                                                ui.memory_mut(|m| m.close_popup());
                                             }
-                                        },
-                                    );
+                                        }
+                                    });
                                 }
 
-                                // 2. Camera Speed selector (`▶ 10 ▾`)
-                                ui.menu_button(
-                                    egui::RichText::new(format!("Cam {:.0} ▾", self.camera_fly_speed))
-                                        .size(10.5)
-                                        .color(icon_idle),
-                                    |ui| {
-                                        ui.small("Viewport Camera Speed");
-                                        for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
-                                            if ui.selectable_label((self.camera_fly_speed - spd).abs() < 0.5, lbl).clicked() {
-                                                self.camera_fly_speed = spd;
-                                                ui.close_menu();
-                                            }
+                                // 2. Camera Speed Pill (crisp vector Camera+Arrow icon + speed + chevron)
+                                let spd_lbl = format!("{:.0}", self.camera_fly_speed);
+                                let mut cur_spd = self.camera_fly_speed;
+                                draw_vp_pill(ui, "vp_camspeed_pop", VpPillIcon::CamSpeed, Some(&spd_lbl), "Viewport Camera Speed", &mut |ui| {
+                                    ui.small("Viewport Camera Speed");
+                                    ui.separator();
+                                    for (lbl, spd) in [("1 (Slow)", 4.0), ("2 (Normal)", 10.0), ("4 (Fast)", 22.0), ("8 (Ultra)", 45.0)] {
+                                        if ui.selectable_label((cur_spd - spd).abs() < 0.5, lbl).clicked() {
+                                            cur_spd = spd;
+                                            ui.memory_mut(|m| m.close_popup());
                                         }
-                                    },
-                                );
+                                    }
+                                });
+                                self.camera_fly_speed = cur_spd;
 
-                                // 1. Perspective Pill (`▣ Perspective ▾`)
-                                ui.menu_button(
-                                    egui::RichText::new("▣ Perspective ▾")
-                                        .size(11.0)
-                                        .color(Color32::from_rgb(232, 236, 244)),
-                                    |ui| {
-                                        ui.strong("Camera View");
-                                        ui.separator();
-                                        if ui.button("Perspective (Default)").clicked() {
-                                            self.camera.position = Vec3::new(0.0, 4.0, 9.0);
-                                            self.camera.target = Vec3::ZERO;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Top (Overhead)").clicked() {
-                                            self.camera.position = Vec3::new(0.0, 18.0, 0.01);
-                                            self.camera.target = Vec3::ZERO;
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Front").clicked() {
-                                            self.camera.position = Vec3::new(0.0, 2.0, 12.0);
-                                            self.camera.target = Vec3::new(0.0, 2.0, 0.0);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Side (Right)").clicked() {
-                                            self.camera.position = Vec3::new(12.0, 2.0, 0.0);
-                                            self.camera.target = Vec3::new(0.0, 2.0, 0.0);
-                                            ui.close_menu();
-                                        }
-                                    },
-                                );
+                                // 1. Perspective Pill (crisp vector Video Camera icon + Perspective + chevron)
+                                let mut cam_preset: Option<(Vec3, Vec3)> = None;
+                                draw_vp_pill(ui, "vp_persp_pop", VpPillIcon::Camera, Some("Perspective"), "Camera View (Perspective / Ortho)", &mut |ui| {
+                                    ui.strong("Camera View");
+                                    ui.separator();
+                                    if ui.button("Perspective (Default)").clicked() {
+                                        cam_preset = Some((Vec3::new(0.0, 4.0, 9.0), Vec3::ZERO));
+                                        ui.memory_mut(|m| m.close_popup());
+                                    }
+                                    if ui.button("Top (Overhead)").clicked() {
+                                        cam_preset = Some((Vec3::new(0.0, 18.0, 0.01), Vec3::ZERO));
+                                        ui.memory_mut(|m| m.close_popup());
+                                    }
+                                    if ui.button("Front").clicked() {
+                                        cam_preset = Some((Vec3::new(0.0, 2.0, 12.0), Vec3::new(0.0, 2.0, 0.0)));
+                                        ui.memory_mut(|m| m.close_popup());
+                                    }
+                                    if ui.button("Side (Right)").clicked() {
+                                        cam_preset = Some((Vec3::new(12.0, 2.0, 0.0), Vec3::new(0.0, 2.0, 0.0)));
+                                        ui.memory_mut(|m| m.close_popup());
+                                    }
+                                });
+                                if let Some((pos, tgt)) = cam_preset {
+                                    self.camera.position = pos;
+                                    self.camera.target = tgt;
+                                }
                             });
                         });
                     });
