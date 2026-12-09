@@ -1,16 +1,175 @@
 //! Mandato 13 — Real Retained UI Engine & Virtualized Data Benchmark Runner (`engine-cli bench-ui`).
 
 use anyhow::Result;
+use engine_core::camera::Camera;
+use engine_core::perf_budget::{analyze_frame_pacing, FramePacingConfig, PresentModePreference};
+use engine_core::EngineContext;
+use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_ui::builder::UiBuilder;
 use engine_ui::data_viz::{CellValue, ChartSeries, ColumnWidth, TableColumn, TableRow, VirtualTable};
+use engine_ui::genre_widgets::build_high_density_mmo_style_hud;
 use engine_ui::layout::{UiDirtyFlags, UiLayoutCache};
 use engine_ui::paint::UiPaintCompiler;
 use engine_ui::prefab::apply_theme_to_tree;
 use engine_ui::style::ThemeTokens;
 use engine_ui::{UiColor, UiRect};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Window, WindowId};
+
+/// Converts `UiPaintCompiler`'s retained GPU batches into `egui::ClippedPrimitive` meshes
+/// so they execute as REAL `vkCmdDrawIndexed` calls on `VulkanRenderer::ui_pipeline`!
+fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::ClippedPrimitive> {
+    let mut out = Vec::with_capacity(paint.batches.len());
+    for batch in &paint.batches {
+        let start = batch.index_offset as usize;
+        let end = (start + batch.index_count as usize).min(paint.indices.len());
+        if start >= end {
+            continue;
+        }
+        let mut mesh = egui::epaint::Mesh::default();
+        mesh.texture_id = egui::TextureId::default();
+        mesh.vertices = paint
+            .vertices
+            .iter()
+            .map(|v| egui::epaint::Vertex {
+                pos: egui::pos2(v.pos[0], v.pos[1]),
+                uv: egui::pos2(v.uv[0], v.uv[1]),
+                color: egui::Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3]),
+            })
+            .collect();
+        mesh.indices = paint.indices[start..end].to_vec();
+        let clip = egui::Rect::from_min_size(
+            egui::pos2(batch.clip_rect.x, batch.clip_rect.y),
+            egui::vec2(batch.clip_rect.width, batch.clip_rect.height),
+        );
+        out.push(egui::ClippedPrimitive {
+            clip_rect: clip,
+            primitive: egui::epaint::Primitive::Mesh(mesh),
+        });
+    }
+    out
+}
+
+struct HiddenVulkanUiBench {
+    results: Vec<Value>,
+    gpu_name: String,
+    window: Option<Arc<Window>>,
+}
+
+impl ApplicationHandler for HiddenVulkanUiBench {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let attrs = Window::default_attributes()
+            .with_title("RedDragonEngine Vulkan UI Benchmark (Hidden)")
+            .with_inner_size(LogicalSize::new(1280.0, 720.0))
+            .with_visible(false);
+        let win = Arc::new(event_loop.create_window(attrs).expect("create hidden bench window"));
+        let sz = win.inner_size();
+        self.window = Some(win.clone());
+
+        let pacing = FramePacingConfig {
+            vsync: false,
+            present_mode: PresentModePreference::Auto,
+            fps_cap: 0,
+            low_latency: false,
+            background_throttling: false,
+            background_fps_cap: 0,
+            frames_in_flight: 2,
+        };
+        let mut renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
+            .expect("VulkanRenderer init for bench-ui");
+        self.gpu_name = renderer.gpu_name.clone();
+
+        // Register a 2x2 solid white UI texture on TextureId::default() so vkCmdDrawIndexed actually runs!
+        let mut tex_delta = egui::TexturesDelta::default();
+        tex_delta.set.push((
+            egui::TextureId::default(),
+            egui::epaint::ImageDelta::full(
+                egui::ImageData::Color(Arc::new(egui::ColorImage::new([2, 2], egui::Color32::WHITE))),
+                egui::TextureOptions::LINEAR,
+            ),
+        ));
+        let _ = renderer.update_egui_textures(&tex_delta);
+
+        let ctx = EngineContext::new();
+        ctx.logger.set_stdout(false);
+        let camera = Camera::default();
+        let vp = UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 };
+
+        let cases: Vec<(&str, engine_ui::UiTree)> = vec![
+            ("vulkan_ui_high_density_mmo_hud", build_high_density_mmo_style_hud()),
+            ("vulkan_ui_1000_widgets", {
+                let mut b = UiBuilder::new();
+                b.hud_layer("R", |ui| {
+                    for i in 0..1_000usize {
+                        ui.progress_bar(format!("W_{i}"), (i % 100) as f32, 100.0, UiColor::ACCENT, UiRect { x: (i % 50) as f32 * 24.0, y: (i / 50) as f32 * 18.0, width: 20.0, height: 14.0 });
+                    }
+                });
+                b.build()
+            }),
+            ("vulkan_ui_10000_widgets", {
+                let mut b = UiBuilder::new();
+                b.hud_layer("R", |ui| {
+                    for i in 0..10_000usize {
+                        ui.progress_bar(format!("W_{i}"), (i % 100) as f32, 100.0, UiColor::ACCENT, UiRect { x: (i % 100) as f32 * 12.0, y: (i / 100) as f32 * 7.0, width: 10.0, height: 6.0 });
+                    }
+                });
+                b.build()
+            }),
+        ];
+
+        for (name, tree) in cases {
+            let mut cache = UiLayoutCache::default();
+            let mut paint = UiPaintCompiler::new();
+            let cmds = cache.get_or_build(&tree, vp.width, vp.height);
+            let pstats = paint.compile(cmds, vp, 1);
+            let prims = paint_batches_to_clipped_primitives(&paint);
+
+            let warmup = 10usize;
+            let measure = 60usize;
+            let mut ftimes = Vec::with_capacity(measure);
+            let mut gpu_ms = Vec::with_capacity(measure);
+            let mut wall_start = Instant::now();
+
+            for f in 0..(warmup + measure) {
+                if f == warmup { wall_start = Instant::now(); }
+                ctx.profiler.begin_frame();
+                let _ = renderer.render_frame(&ctx, &camera, None, None, &prims, 1.0, 1.0 / 60.0);
+                let fm = ctx.profiler.end_frame();
+                if f >= warmup {
+                    ftimes.push(fm.total_frame_ms as f32);
+                    gpu_ms.push(fm.gpu_frame_ms);
+                }
+            }
+            let wall_s = wall_start.elapsed().as_secs_f64().max(1e-6);
+            let avg_fps = measure as f64 / wall_s;
+            let pacing_rep = analyze_frame_pacing(&ftimes);
+            let avg_gpu_ms = gpu_ms.iter().sum::<f64>() / gpu_ms.len().max(1) as f64;
+
+            self.results.push(json!({
+                "scenario": name,
+                "widgets": tree.widgets.len(),
+                "vulkan_ui_draw_calls": prims.len(),
+                "vertices": pstats.vertex_count,
+                "indices": pstats.index_count,
+                "avg_fps": avg_fps,
+                "p50_ms": pacing_rep.p50_ms,
+                "p95_ms": pacing_rep.p95_ms,
+                "p99_ms": pacing_rep.p99_ms,
+                "avg_gpu_ms": avg_gpu_ms,
+            }));
+        }
+        event_loop.exit();
+    }
+
+    fn window_event(&mut self, _el: &ActiveEventLoop, _id: WindowId, _ev: WindowEvent) {}
+}
 
 pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     let vp = UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
@@ -144,13 +303,22 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     let pts = series.downsample(512);
     let chart_100k_downsample_us = tc.elapsed().as_secs_f64() * 1_000_000.0;
 
+    // REAL Live Vulkan 1.3 GPU UI Benchmark (hidden window, zero desktop disturbance!)
+    let mut vk_bench = HiddenVulkanUiBench { results: Vec::new(), gpu_name: String::new(), window: None };
+    if let Ok(event_loop) = EventLoop::new() {
+        event_loop.set_control_flow(ControlFlow::Poll);
+        let _ = event_loop.run_app(&mut vk_bench);
+    }
+
     let report = json!({
-        "mandate": "Mandato 13 — Next-Gen Retained UI Engine",
+        "mandate": "Mandato 13B — Advanced UI Toolkit & Real Vulkan GPU UI Benchmark",
+        "gpu_name": vk_bench.gpu_name,
         "viewport": [vp.width, vp.height],
         "widget_scaling": widget_scaling,
         "virtual_tables": virtual_tables,
         "chart_100k_downsample_us": chart_100k_downsample_us,
         "chart_100k_output_points": pts.len(),
+        "real_vulkan_ui_gpu": vk_bench.results,
     });
 
     let json_str = serde_json::to_string_pretty(&report)?;

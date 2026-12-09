@@ -15,21 +15,28 @@ pub mod agent_ui;
 pub mod animation;
 pub mod binding;
 pub mod builder;
+pub mod containers;
 pub mod contextual_ui;
 pub mod data_viz;
+pub mod genre_widgets;
+pub mod headless;
 pub mod input_bridge;
 pub mod interaction;
 pub mod layout;
+pub mod media;
 pub mod paint;
 pub mod prefab;
 pub mod responsive;
 pub mod style;
 pub mod text_i18n;
+pub mod typography;
 pub mod world_space;
 #[cfg(test)]
 mod tests_framework;
 #[cfg(test)]
 mod tests_mandato13;
+#[cfg(test)]
+mod tests_mandato13b;
 
 use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};

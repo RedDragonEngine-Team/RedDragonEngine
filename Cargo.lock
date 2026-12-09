@@ -925,6 +925,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "egui",
  "engine_ai",
  "engine_animation",
  "engine_assets",

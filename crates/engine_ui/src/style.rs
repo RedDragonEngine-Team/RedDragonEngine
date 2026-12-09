@@ -72,7 +72,7 @@ pub enum ImageFit {
     Tile,
 }
 
-/// Bitflag set of simultaneously active widget interaction & semantic states.
+/// Bitflag set of simultaneously active widget interaction & semantic states (30 states).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct WidgetStateFlags(u32);
 
@@ -92,6 +92,22 @@ impl WidgetStateFlags {
     pub const WARNING: Self = Self(1 << 11);
     pub const SUCCESS: Self = Self(1 << 12);
     pub const LOADING: Self = Self(1 << 13);
+    pub const ACTIVE: Self = Self(1 << 14);
+    pub const INDETERMINATE: Self = Self(1 << 15);
+    pub const READ_ONLY: Self = Self(1 << 16);
+    pub const INVALID: Self = Self(1 << 17);
+    pub const REQUIRED: Self = Self(1 << 18);
+    pub const COLLAPSED: Self = Self(1 << 19);
+    pub const HIGHLIGHTED: Self = Self(1 << 20);
+    pub const LOCKED: Self = Self(1 << 21);
+    pub const UNLOCKED: Self = Self(1 << 22);
+    pub const COOLDOWN: Self = Self(1 << 23);
+    pub const EMPTY: Self = Self(1 << 24);
+    pub const FILLED: Self = Self(1 << 25);
+    pub const CUSTOM_0: Self = Self(1 << 26);
+    pub const CUSTOM_1: Self = Self(1 << 27);
+    pub const CUSTOM_2: Self = Self(1 << 28);
+    pub const CUSTOM_3: Self = Self(1 << 29);
 
     #[inline]
     pub const fn contains(self, flag: Self) -> bool {
@@ -104,6 +120,10 @@ impl WidgetStateFlags {
     #[inline]
     pub const fn without(self, flag: Self) -> Self {
         Self(self.0 & !flag.0)
+    }
+    #[inline]
+    pub const fn bits(self) -> u32 {
+        self.0
     }
 }
 
@@ -508,6 +528,143 @@ impl ThemeRegistry {
             .get(&self.active_theme)
             .or_else(|| self.themes.values().next())
             .expect("ThemeRegistry always has at least one theme")
+    }
+}
+
+// ============================================================================
+// COMPILED CSS-INSPIRED STYLE SELECTORS & DESIGN SYSTEM VARIANTS
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ControlVariant {
+    Primary,
+    Secondary,
+    Ghost,
+    Outline,
+    Danger,
+    Custom(u16),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ControlSize {
+    Small,
+    Medium,
+    Large,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ControlDensity {
+    Compact,
+    Comfortable,
+}
+
+/// Pre-compiled selector matching widget type, class, semantic tag, required state bitmask,
+/// variant, size, and breakpoint with deterministic CSS-style specificity scoring.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StyleSelector {
+    pub widget_type: Option<String>,
+    pub class_name: Option<String>,
+    pub semantic_tag: Option<String>,
+    pub required_states: WidgetStateFlags,
+    pub variant: Option<ControlVariant>,
+    pub size: Option<ControlSize>,
+    pub breakpoint: Option<crate::responsive::BreakpointKind>,
+}
+
+impl StyleSelector {
+    /// Deterministic specificity score `(id/tag, class/variant/state, type)`.
+    pub fn specificity(&self) -> u32 {
+        let mut s = 0u32;
+        if self.semantic_tag.is_some() { s += 1000; }
+        if self.class_name.is_some() { s += 100; }
+        if self.variant.is_some() { s += 50; }
+        if self.size.is_some() { s += 25; }
+        if self.breakpoint.is_some() { s += 20; }
+        s += self.required_states.bits().count_ones() * 10;
+        if self.widget_type.is_some() { s += 1; }
+        s
+    }
+
+    pub fn matches(
+        &self,
+        widget_type: &str,
+        class_name: Option<&str>,
+        semantic_tag: Option<&str>,
+        state: WidgetStateFlags,
+        variant: Option<ControlVariant>,
+        size: Option<ControlSize>,
+        breakpoint: Option<crate::responsive::BreakpointKind>,
+    ) -> bool {
+        if let Some(wt) = &self.widget_type {
+            if wt != widget_type { return false; }
+        }
+        if let Some(cn) = &self.class_name {
+            if class_name != Some(cn.as_str()) { return false; }
+        }
+        if let Some(tag) = &self.semantic_tag {
+            if semantic_tag != Some(tag.as_str()) { return false; }
+        }
+        if !state.contains(self.required_states) {
+            return false;
+        }
+        if self.variant.is_some() && self.variant != variant {
+            return false;
+        }
+        if self.size.is_some() && self.size != size {
+            return false;
+        }
+        if self.breakpoint.is_some() && self.breakpoint != breakpoint {
+            return false;
+        }
+        true
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StyleRule {
+    pub selector: StyleSelector,
+    pub override_style: StateStyleOverride,
+    pub order: u32,
+}
+
+/// Pre-sorted compiled StyleSheet avoiding string parsing on every frame.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CompiledStyleSheet {
+    rules: Vec<StyleRule>,
+}
+
+impl CompiledStyleSheet {
+    pub fn add_rule(&mut self, selector: StyleSelector, override_style: StateStyleOverride) {
+        let order = self.rules.len() as u32;
+        self.rules.push(StyleRule { selector, override_style, order });
+        self.rules.sort_by_key(|r| (r.selector.specificity(), r.order));
+    }
+
+    /// Resolves all matching rules in ascending `(specificity, source_order)` so higher-specificity
+    /// rules deterministically override lower-specificity rules!
+    pub fn resolve(
+        &self,
+        mut base: ResolvedVisualStyle,
+        widget_type: &str,
+        class_name: Option<&str>,
+        semantic_tag: Option<&str>,
+        state: WidgetStateFlags,
+        variant: Option<ControlVariant>,
+        size: Option<ControlSize>,
+        breakpoint: Option<crate::responsive::BreakpointKind>,
+    ) -> ResolvedVisualStyle {
+        for r in &self.rules {
+            if r.selector.matches(widget_type, class_name, semantic_tag, state, variant, size, breakpoint) {
+                let o = &r.override_style;
+                if let Some(v) = o.background { base.background = v; }
+                if let Some(v) = o.border_color { base.border_color = v; }
+                if let Some(v) = o.text_color { base.text_color = v; }
+                if let Some(v) = o.opacity { base.opacity = v; }
+                if let Some(v) = o.scale { base.scale = v; }
+                if let Some(v) = o.border_width { base.border_width = v; }
+            }
+        }
+        base
     }
 }
 
