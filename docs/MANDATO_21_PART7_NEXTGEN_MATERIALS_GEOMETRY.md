@@ -56,6 +56,20 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 
 ## Limiti noti e prossimi passi
 
+Il benchmark carica ora i descriptor delle texture dei materiali di scena anche prima della cattura Raster. Il resolver condiviso cerca prima nella root del progetto quando è disponibile, poi nella directory di lavoro, poi in un solo progetto compatibile. Le mappe mancanti o ambigue sono riportate come fallback senza interrompere il caricamento delle altre.
+
+Raster e RTX condividono le funzioni WGSL per Fresnel, GGX, Smith e decodifica sRGB dei colori dei materiali. Il lobo dielettrico ClearCoat esistente è usato dalla luce solare diretta in entrambi i percorsi, anche nei raggi secondari RTX. Sul percorso RTX, il dettaglio procedurale di fallback si applica al colore o alla roughness solo se manca la relativa mappa. Le trasformazioni RTX includono la gerarchia di scena, come in Raster. Per le normal map RTX, il verso della bitangente deriva dalla geometria trasformata e dalle UV. Il calcolo del mip usa anche l'angolo tra le tangenti.
+
+Nella nuova esecuzione su RTX 3060, Raster ha caricato 17 descriptor di materiale con texture e ha riportato zero fallback di percorso. RTX ha risolto 63 riferimenti a mappe, estratto tutte le 55 entità e contato 9.081.744 campioni texture nel frame Balanced da 12,33 ms GPU. Facciate, pavimentazione e personaggi mostrano texture in entrambe le catture. Restano differenze visibili nelle ombre e nel rilievo della piazza. Le dimensioni delle immagini differiscono (1440×860 Raster e 1920×1080 RTX), quindi il confronto è qualitativo. [Report RTX 3060](benchmarks/mandato21_part7/rtx3060_part6_aaa_quality_benchmark.json) · [Raster](benchmarks/mandato21_part7/mvt_01_palermo_full_world_raster.png) · [Hybrid RTX](benchmarks/mandato21_part7/mvt_02_palermo_full_world_hybrid_rtx.png).
+
+Per ripetere il benchmark dalla root del repository:
+
+```powershell
+cargo build --release -p dragon_graphics_ultimate
+$env:DRAGON_RENDER_BENCHMARK_DIR = 'docs/benchmarks/mandato21_part7'
+.\target\release\dragon_graphics_ultimate.exe --mandato21-part6
+```
+
 1. Correggere l'aspetto RT della cattura Palermo: controllare orientamento TBN/sRGB e contrasto/luce rispetto alla raster; ripetere il confronto per altre scene e camere.
 2. Spostare la cache GPU texture e il resolver a ID stabili condivisi, così Raster e RT non duplicano upload/VRAM; integrare rimozioni/hot reload con deferred destruction.
 3. Estendere la definizione materiale canonica e il percorso RT a AO, opacity/alpha-test, height, clear coat, transmission e gli altri slot richiesti; aggiungere tangenti o mantenere la generazione TBN con test UV degeneri.

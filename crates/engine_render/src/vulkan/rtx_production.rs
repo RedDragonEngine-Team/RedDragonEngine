@@ -17,6 +17,7 @@
 //!    frame query pool so `total_gpu_ms == blas_tlas_ms + rayquery_ms + temporal_ms + resolve_ms`.
 
 use super::resource_manager::{AllocatedBuffer, VulkanMemoryManager};
+use crate::texture_path::resolve_material_texture_path;
 use crate::vulkan_helpers::create_rgba_texture;
 use crate::shaders::{compile_wgsl_to_spirv, compile_wgsl_to_spirv_rtx};
 use crate::view_mode::RenderSettings;
@@ -168,7 +169,7 @@ struct ProdTriGpu {
     p2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
-    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clearcoat_x100, w = wetness_x100
+    inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clear coat enabled, w = reserved
     tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
 }
 
@@ -204,7 +205,7 @@ struct ProdParamsGpu {
     budget_cfg: [u32; 4],      // x=gi_spp, y=sh_spp, z=ao_spp, w=refl_rough_max_x1000
 }
 
-const PROD_RT_WGSL: &str = r#"
+const PROD_RT_WGSL: &str = concat!(r#"
 enable wgpu_ray_query;
 
 struct ProdTri {
@@ -327,22 +328,6 @@ fn sample_ggx_half(n: vec3<f32>, roughness: f32, u1: f32, u2: f32) -> vec3<f32> 
     return normalize(build_onb(n) * vec3<f32>(sin_theta * cos(phi), sin_theta * sin(phi), cos_theta));
 }
 
-fn d_ggx(ndh: f32, r: f32) -> f32 {
-    let a = max(r * r, 0.003);
-    let a2 = a * a;
-    let denom = ndh * ndh * (a2 - 1.0) + 1.0;
-    return a2 / max(PI * denom * denom, 0.00001);
-}
-
-fn g_smith(ndv: f32, ndl: f32, r: f32) -> f32 {
-    let k = ((r + 1.0) * (r + 1.0)) / 8.0;
-    return (ndv / max(ndv * (1.0 - k) + k, 0.0001)) * (ndl / max(ndl * (1.0 - k) + k, 0.0001));
-}
-
-fn f_schlick(cos_t: f32, f0: vec3<f32>) -> vec3<f32> {
-    return f0 + (vec3<f32>(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
-}
-
 fn interpolate_uv(tri: ProdTri, bary: vec2<f32>) -> vec2<f32> {
     let b0 = 1.0 - bary.x - bary.y;
     return tri.uv01.xy * b0 + tri.uv01.zw * bary.x + tri.uv2.xy * bary.y;
@@ -351,16 +336,6 @@ fn interpolate_uv(tri: ProdTri, bary: vec2<f32>) -> vec2<f32> {
 fn interpolate_vertex_color(tri: ProdTri, bary: vec2<f32>) -> vec3<f32> {
     let b0 = 1.0 - bary.x - bary.y;
     return tri.color0.xyz * b0 + tri.color1.xyz * bary.x + tri.color2.xyz * bary.y;
-}
-
-fn srgb_channel_to_linear(c: f32) -> f32 {
-    let x = clamp(c, 0.0, 1.0);
-    if (x <= 0.04045) { return x / 12.92; }
-    return pow((x + 0.055) / 1.055, 2.4);
-}
-
-fn srgb_rgb_to_linear(c: vec3<f32>) -> vec3<f32> {
-    return vec3<f32>(srgb_channel_to_linear(c.r), srgb_channel_to_linear(c.g), srgb_channel_to_linear(c.b));
 }
 
 fn texture_lod_for_hit(tri: ProdTri, texture_index: u32, ray_footprint_world: f32) -> f32 {
@@ -377,11 +352,12 @@ fn texture_lod_for_hit(tri: ProdTri, texture_index: u32, ray_footprint_world: f3
     let inv_det = 1.0 / det;
     let dpdu = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
     let dpdv = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
+    let surface_area = length(cross(dpdu, dpdv));
+    if (surface_area < 1e-12) { return 0.0; }
     let size = textureDimensions(pbr_textures[texture_index], 0);
-    let texel_footprint = max(
-        ray_footprint_world * f32(size.x) / max(length(dpdu), 1e-6),
-        ray_footprint_world * f32(size.y) / max(length(dpdv), 1e-6),
-    );
+    // UV gradient lengths account for skew between the surface tangents.
+    let texel_footprint = ray_footprint_world / surface_area
+        * max(f32(size.x) * length(dpdv), f32(size.y) * length(dpdu));
     let max_lod = f32(max(textureNumLevels(pbr_textures[texture_index]), 1u) - 1u);
     return clamp(log2(max(texel_footprint, 1.0)), 0.0, max_lod);
 }
@@ -407,9 +383,12 @@ fn apply_normal_map(tri: ProdTri, n_geom: vec3<f32>, uv: vec2<f32>, footprint: f
     if (abs(det) < 1e-8) { return n_geom; }
     let inv_det = 1.0 / det;
     let dpdu = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
-    let tangent = normalize(dpdu - n_geom * dot(dpdu, n_geom));
-    let handedness = select(-1.0, 1.0, det > 0.0);
-    let bitangent = normalize(cross(n_geom, tangent)) * handedness;
+    let dpdv = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
+    let projected_tangent = dpdu - n_geom * dot(dpdu, n_geom);
+    if (dot(projected_tangent, projected_tangent) < 1e-12) { return n_geom; }
+    let tangent = normalize(projected_tangent);
+    let cross_axis = cross(n_geom, tangent);
+    let bitangent = cross_axis * select(-1.0, 1.0, dot(cross_axis, dpdv) >= 0.0);
     return normalize(tangent * xy.x + bitangent * xy.y + n_geom * max(z, 0.1));
 }
 
@@ -431,8 +410,8 @@ fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, foo
     let em_lod = texture_lod_for_hit(tri, tri.tex_indices.w, footprint);
     let em_tex = sample_pbr_texture(tri.tex_indices.w, uv, em_lod);
     let raw_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, bary) * albedo_tex.rgb;
-    let base_albedo = srgb_rgb_to_linear(raw_albedo);
-    let base_emissive = tri.emissive_rough.xyz * srgb_rgb_to_linear(em_tex.rgb);
+    let base_albedo = material_srgb_to_linear(raw_albedo);
+    let base_emissive = tri.emissive_rough.xyz * material_srgb_to_linear(em_tex.rgb);
     return RtMaterialSample(
         base_albedo,
         clamp(tri.emissive_rough.w * mr_tex.g, 0.03, 1.0),
@@ -520,6 +499,7 @@ fn eval_direct(
     albedo: vec3<f32>,
     metallic: f32,
     roughness: f32,
+    clear_coat: bool,
     sh_spp: u32,
     enable_shadows: bool,
     seed: ptr<function, u32>,
@@ -555,7 +535,11 @@ fn eval_direct(
         let f = f_schlick(hdv, f0);
         let spec = (d_ggx(ndh, roughness) * g_smith(ndv, ndl, roughness) * f) / max(4.0 * ndv * ndl, 0.001);
         let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
-        total_lit = total_lit + (kd * albedo * (1.0 / PI) + spec) * params.sun_col_rad.xyz * sun_int * PI * sun_vis * ndl;
+        var shaded_spec = spec;
+        if (clear_coat) {
+            shaded_spec = shaded_spec + clear_coat_specular(ndh, hdv, ndv, ndl);
+        }
+        total_lit = total_lit + (kd * albedo * (1.0 / PI) + shaded_spec) * params.sun_col_rad.xyz * sun_int * PI * sun_vis * ndl;
     }
 
     // 2. Rectangular Area Light + RT Soft Shadows
@@ -647,7 +631,7 @@ fn trace_secondary(
     let hpos = origin + dir * hit.t;
     let material = sample_rt_material(tri, b, hn, cone_width + hit.t * cone_spread);
     hn = material.normal;
-    let d_res = eval_direct(hpos, hn, -dir, material.albedo, material.metallic, max(material.roughness, 0.28), 1u, true, seed, local_rays);
+    let d_res = eval_direct(hpos, hn, -dir, material.albedo, material.metallic, max(material.roughness, 0.28), tri.inst_mat.z != 0u, 1u, true, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), material.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
     // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
     return clamp_secondary_firefly(d_res + material.emissive + sky_fill, 3.8);
@@ -707,9 +691,13 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let material = sample_rt_material(tri, b, n, hit.t * primary_ray_spread);
     n = material.normal;
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
-    let det = apply_procedural_pbr_detail(hit_pos, n, material.albedo, clamp(material.roughness, 0.03, 0.98), tri.inst_mat.y);
-    let albedo = det.xyz;
-    let roughness = det.w;
+    var albedo = material.albedo;
+    var roughness = material.roughness;
+    if (tri.tex_indices.x == 0u || tri.tex_indices.z == 0u) {
+        let detail = apply_procedural_pbr_detail(hit_pos, n, albedo, roughness, tri.inst_mat.y);
+        if (tri.tex_indices.x == 0u) { albedo = detail.xyz; }
+        if (tri.tex_indices.z == 0u) { roughness = detail.w; }
+    }
     let metallic = material.metallic;
     let emissive = material.emissive;
     let v = -ray_dir;
@@ -722,7 +710,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let refl_rough_max = f32(params.budget_cfg.w) * 0.001;
 
     // 1. Direct + RT Soft Shadows
-    let direct = eval_direct(hit_pos, n, v, albedo, metallic, roughness, sh_spp, enable_shadows, &seed, &local_rays);
+    let direct = eval_direct(hit_pos, n, v, albedo, metallic, roughness, tri.inst_mat.z != 0u, sh_spp, enable_shadows, &seed, &local_rays);
 
     // 2. Short-range RT Contact AO (R2 low-discrepancy stratified!)
     var contact_ao = 1.0;
@@ -781,7 +769,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&ray_counter[0], local_rays);
 }
-"#;
+"#, include_str!("../material_brdf.wgsl"));
 
 const PROD_TEMPORAL_SVGF_WGSL: &str = r#"
 struct ProdParams {
@@ -1085,37 +1073,6 @@ fn material_pattern_id(mat_name: Option<&str>) -> u32 {
     }
 }
 
-fn resolve_material_texture_path(raw: &str) -> std::result::Result<PathBuf, String> {
-    let path = PathBuf::from(raw);
-    if path.is_absolute() {
-        return path.canonicalize().map_err(|error| error.to_string());
-    }
-    if path.is_file() {
-        return path.canonicalize().map_err(|error| error.to_string());
-    }
-
-    let projects_dir = std::env::current_dir()
-        .map_err(|error| error.to_string())?
-        .join("projects");
-    let entries = std::fs::read_dir(&projects_dir).map_err(|error| error.to_string())?;
-    let mut candidates = Vec::<PathBuf>::new();
-    for entry in entries.flatten() {
-        let project_root = entry.path();
-        if !project_root.is_dir() { continue; }
-        let candidate = project_root.join(&path);
-        if candidate.is_file() {
-            if let Ok(canonical) = candidate.canonicalize() {
-                if !candidates.contains(&canonical) { candidates.push(canonical); }
-            }
-        }
-    }
-    match candidates.as_slice() {
-        [only] => Ok(only.clone()),
-        [] => Err(format!("texture path not found: {raw}")),
-        _ => Err(format!("texture path is ambiguous across projects: {raw}")),
-    }
-}
-
 struct PersistentAccel {
     scene_sig: u64,
     tri_count: u32,
@@ -1299,11 +1256,7 @@ impl PersistentRtxEngine {
         for (&id, e) in &w.entities {
             if !e.active || e.mesh.is_none() { continue; }
             h = h.wrapping_mul(0x0100_0000_01b3) ^ (id.as_u128() as u64);
-            for value in [
-                e.transform.position.x, e.transform.position.y, e.transform.position.z,
-                e.transform.rotation.x, e.transform.rotation.y, e.transform.rotation.z, e.transform.rotation.w,
-                e.transform.scale.x, e.transform.scale.y, e.transform.scale.z,
-            ] {
+            for value in w.world_matrix(id).to_cols_array() {
                 h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(value.to_bits());
             }
             if let Some(mesh_name) = &e.mesh {
@@ -1312,8 +1265,9 @@ impl PersistentRtxEngine {
             if let Some(material_id) = &e.material {
                 for byte in material_id.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
                 if let Some(material) = materials.get(material_id) {
+                    h = h.wrapping_mul(0x0100_0000_01b3) ^ material.shading_model as u64;
                     for value in material.base_color.into_iter()
-                        .chain([material.metallic, material.roughness, material.opacity, material.emissive_strength])
+                        .chain([material.metallic, material.effective_roughness(), material.opacity, material.emissive_strength])
                         .chain(material.emissive)
                     {
                         h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(value.to_bits());
@@ -1466,7 +1420,7 @@ impl PersistentRtxEngine {
                     ];
                     for (map_slot, raw_path) in paths.into_iter().enumerate() {
                         let Some(raw_path) = raw_path else { continue };
-                        let path = match resolve_material_texture_path(raw_path) {
+                        let path = match resolve_material_texture_path(raw_path, None) {
                             Ok(path) => path,
                             Err(error) => {
                                 let item = format!("{raw_path} ({error})");
@@ -1547,13 +1501,14 @@ impl PersistentRtxEngine {
             };
 
             let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
-                (m.base_color, m.metallic, m.roughness, m.emissive, m.emissive_strength)
+                (m.base_color, m.metallic, m.effective_roughness(), m.emissive, m.emissive_strength)
             } else {
                 ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0; 3], 0.0)
             };
+            let clear_coat = mat.is_some_and(|m| m.shading_model == engine_core::material::MaterialShadingModel::ClearCoat);
             let alb = [alb_srgb[0], alb_srgb[1], alb_srgb[2]];
             let em = [srgb_to_lin(emiss_srgb[0]) * emiss_str, srgb_to_lin(emiss_srgb[1]) * emiss_str, srgb_to_lin(emiss_srgb[2]) * emiss_str];
-            let model = Mat4::from_scale_rotation_translation(ent.transform.scale, ent.transform.rotation, ent.transform.position);
+            let model = w.world_matrix(eid);
             let nmat = Mat3::from_mat4(model).inverse().transpose();
             let pat = material_pattern_id(ent.material.as_deref());
             let eh = eid.as_u128() as u32;
@@ -1598,7 +1553,7 @@ impl PersistentRtxEngine {
                     p2: [p2.x, p2.y, p2.z, 0.0],
                     albedo_met: [alb[0], alb[1], alb[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
-                    inst_mat: [eh, pat, 0, 0],
+                    inst_mat: [eh, pat, clear_coat as u32, 0],
                     tex_indices: material_tex_indices,
                 });
             }

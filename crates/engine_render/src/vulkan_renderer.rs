@@ -48,7 +48,9 @@ use growable_buffer::GrowableGpuBuffer;
 use render_frame::UiDraw;
 pub use resource_manager::GpuMemoryStats;
 pub use scene_cache::{MaterialId, MeshId, RenderSceneCache};
-pub use textures::{material_pbr_batch, MaterialPbrBatchItem};
+pub use textures::{
+    material_pbr_batch, MaterialPbrBatchItem, PbrTextureBatchReport, PbrTextureMapIssue,
+};
 use resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 
 #[repr(C)]

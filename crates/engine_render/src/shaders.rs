@@ -118,7 +118,7 @@ pub fn compile_wgsl_to_spirv_rtx(
 
 /// Unified Vulkan 3D PBR + Dynamic GI + viewport modes and configurable video effects.
 /// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
-pub const SCENE_WGSL: &str = r#"
+pub const SCENE_WGSL: &str = concat!(r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -409,29 +409,6 @@ fn sample_ambient_cube(dir: vec3<f32>) -> vec3<f32> {
 // Physical Cook-Torrance GGX Microfacet PBR functions (UE5 / Filament standard)
 const PI: f32 = 3.14159265;
 
-fn d_ggx(ndh: f32, roughness: f32) -> f32 {
-    let a = roughness * roughness;
-    let a2 = a * a;
-    let denom = ndh * ndh * (a2 - 1.0) + 1.0;
-    return a2 / max(PI * denom * denom, 0.0001);
-}
-
-fn g_schlick_ggx(ndv: f32, roughness: f32) -> f32 {
-    let r = roughness + 1.0;
-    let k = (r * r) * 0.125;
-    return ndv / max(ndv * (1.0 - k) + k, 0.0001);
-}
-
-fn g_smith(ndv: f32, ndl: f32, roughness: f32) -> f32 {
-    return g_schlick_ggx(ndv, roughness) * g_schlick_ggx(ndl, roughness);
-}
-
-fn f_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
-    let t = clamp(1.0 - cos_theta, 0.0, 1.0);
-    let t2 = t * t;
-    return f0 + (vec3<f32>(1.0) - f0) * (t2 * t2 * t);
-}
-
 fn f_schlick_roughness(cos_theta: f32, f0: vec3<f32>, roughness: f32) -> vec3<f32> {
     let t = clamp(1.0 - cos_theta, 0.0, 1.0);
     let t2 = t * t;
@@ -677,10 +654,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
     let mr_sample = textureSample(mr_tex, albedo_sampler, in.uv);
-    let emissive_sample = srgb_to_linear(textureSample(emissive_tex, albedo_sampler, in.uv).rgb);
+    let emissive_sample = material_srgb_to_linear(textureSample(emissive_tex, albedo_sampler, in.uv).rgb);
 
     // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
-    let albedo = srgb_to_linear(raw_albedo);
+    let albedo = material_srgb_to_linear(raw_albedo);
 
     // 1 = Unlit viewport mode OR Material Unlit shading model
     let shading_model = u32(obj_emissive_flags.w + 0.5);
@@ -844,7 +821,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(linear_to_srgb(aces_tonemap(sky)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
-        let unlit_col = albedo + srgb_to_linear(obj_emissive_flags.xyz) * obj_pbr_params.z;
+        let unlit_col = albedo + material_srgb_to_linear(obj_emissive_flags.xyz) * obj_pbr_params.z;
         return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
     }
     // 2 = Wireframe
@@ -936,11 +913,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // ClearCoat secondary dielectric GGX lobe (shading_model == 2)
     if (shading_model == 2u) {
-        let cc_d = d_ggx(ndh, 0.08);
-        let cc_f = f_schlick(hdv, vec3<f32>(0.04));
-        let cc_g = g_smith(ndv, max(ndl, 0.001), 0.08);
-        let cc_spec = (cc_d * cc_g * cc_f) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
-        direct = direct + cc_spec * ndl * sun_radiance * shadow_vis * 0.75;
+        let coat = clear_coat_specular(ndh, hdv, ndv, max(ndl, 0.001));
+        direct = direct + coat * ndl * sun_radiance * shadow_vis;
     }
 
     // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Matte Skin/Cloth + Anisotropic Hair + Crisp Ink Edge
@@ -1159,7 +1133,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex)
-    let emissive = srgb_to_linear(obj_emissive_flags.xyz) * emissive_sample * obj_pbr_params.z;
+    let emissive = material_srgb_to_linear(obj_emissive_flags.xyz) * emissive_sample * obj_pbr_params.z;
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
     let legacy_amb = base_albedo * 0.14;
@@ -1240,7 +1214,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, alpha);
 }
-"#;
+"#, include_str!("material_brdf.wgsl"));
 
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = r#"

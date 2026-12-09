@@ -1,0 +1,76 @@
+{
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "mandato": "MANDATO_21_PART6_AAA_IMAGE_QUALITY",
+  "metallari_vs_truzzi_full_world": {
+    "entities_loaded": 71,
+    "hybrid_rtx_1080p_balanced_gpu_ms": 12.332608,
+    "hybrid_rtx_1080p_balanced_gpu_texture_samples": 9081744,
+    "hybrid_rtx_1080p_device_local_vram_bytes": 1254525392,
+    "hybrid_rtx_1080p_gpu_texture_vram_bytes": 171323904,
+    "hybrid_rtx_1080p_perf_100f_avg_ms": 7.938761599999999,
+    "hybrid_rtx_1080p_perf_100f_p99_ms": 8.168576,
+    "hybrid_rtx_1080p_perf_fps": 125.96423099542378,
+    "player_spawn_pos": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "raster_2000f_1pct_low_fps": 234.1426865531855,
+    "raster_2000f_avg_fps": 280.4816284673589,
+    "raster_2000f_avg_frame_ms": 3.5652959000000073,
+    "raster_2000f_avg_gpu_ms": 3.286206944000003,
+    "raster_2000f_p50_ms": 3.4757,
+    "raster_2000f_p99_ms": 4.2709,
+    "raster_pbr_material_descriptors": 17,
+    "raster_pbr_path_fallbacks": [],
+    "rtx_full_world_triangles": 2600020,
+    "scene_parity_diagnostics": {
+      "assigned_texture_maps": 63,
+      "material_parity_100_percent": true,
+      "missing_materials": [],
+      "missing_meshes_in_registry": [],
+      "missing_texture_paths": [],
+      "parity_100_percent": true,
+      "raster_active_mesh_entities": 55,
+      "raster_material_entities": 55,
+      "resolved_material_entities": 55,
+      "resolved_texture_maps": 63,
+      "rtx_extracted_entities": 55,
+      "texture_descriptor_overflow": 0,
+      "unassigned_material_entities": 0,
+      "unique_meshes_resolved_from_registry": 35
+    }
+  },
+  "rt_hw_enabled": true,
+  "rtx_quality_profiles_1080p": [
+    {
+      "actual_rays_per_pixel": 4.798898533950617,
+      "avg_gpu_total_ms": 4.7127360000000005,
+      "effective_gpu_fps": 212.1909650784597,
+      "gpu_actual_rays_traced": 9950996,
+      "preset": "1-SPP Performance (60 FPS Target)"
+    },
+    {
+      "actual_rays_per_pixel": 8.081203703703704,
+      "avg_gpu_total_ms": 7.6830191999999995,
+      "effective_gpu_fps": 130.15716529772567,
+      "gpu_actual_rays_traced": 16757184,
+      "preset": "Balanced (2-SPP)"
+    },
+    {
+      "actual_rays_per_pixel": 13.725220389660494,
+      "avg_gpu_total_ms": 12.329508799999997,
+      "effective_gpu_fps": 81.10623190438862,
+      "gpu_actual_rays_traced": 28460617,
+      "preset": "High Quality (4-SPP)"
+    }
+  ],
+  "status": "MANDATO_21_PART6_VERIFIED",
+  "stress_test_100_switches": {
+    "switches_completed": 100,
+    "vram_end_mb": 82.93891906738281,
+    "vram_max_mb": 184.0527801513672,
+    "vram_start_mb": 184.0131378173828,
+    "zero_vram_leak": true
+  }
+}
