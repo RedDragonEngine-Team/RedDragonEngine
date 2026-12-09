@@ -283,6 +283,12 @@ impl EditorApp {
                 out_hit_actor_var: "LastExaminedActor".into(),
                 out_hit_distance_var: "LastExaminedDist".into(),
                 log_hit: true,
+                trace_channel: "Visibility".into(),
+                trace_complex: false,
+                ignore_self: true,
+                ignore_actors: String::new(),
+                draw_debug: "None".into(),
+                debug_duration: 1.5,
             },
         );
         let n_call_interact = surv.add_node(

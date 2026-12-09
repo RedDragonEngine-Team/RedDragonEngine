@@ -342,6 +342,12 @@ impl EditorApp {
                 out_hit_actor_var: "LastHitActor".into(),
                 out_hit_distance_var: "LastHitDistance".into(),
                 log_hit: true,
+                trace_channel: "Visibility".into(),
+                trace_complex: false,
+                ignore_self: true,
+                ignore_actors: String::new(),
+                draw_debug: "None".into(),
+                debug_duration: 1.5,
             },
         );
         let n_call_interact = bp.add_node(
