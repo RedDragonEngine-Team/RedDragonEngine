@@ -1011,12 +1011,16 @@ impl EnhancedInputSubsystem {
     }
 
     /// UE5 `AddMappingContext(Context, Priority)`: activates or updates priority of a context.
+    /// Higher priority evaluates first; on equal priority, the most-recently-added context takes precedence!
     pub fn add_mapping_context(&mut self, context_name: &str, priority: i32) {
         self.active_contexts.retain(|(n, _)| n != context_name);
-        self.active_contexts.push((context_name.to_string(), priority));
-        // Higher priority first (deterministic tie-break by name)
+        let insert_pos = self
+            .active_contexts
+            .iter()
+            .position(|(_, p)| *p <= priority)
+            .unwrap_or(self.active_contexts.len());
         self.active_contexts
-            .sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            .insert(insert_pos, (context_name.to_string(), priority));
     }
 
     /// UE5 `RemoveMappingContext(Context)`: deactivates a mapping context.

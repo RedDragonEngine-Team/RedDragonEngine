@@ -382,6 +382,21 @@ impl EditorApp {
                 active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean));
                 active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean.replace('_', "")));
             }
+            // UE5 GameMode & Default Pawn lifecycle: always execute `BeginPlay` on the active
+            // Player Character Blueprint & GameMode Blueprint in gameplay levels (not pure MainMenu)!
+            if !placed_bp_names.contains("BP_MainMenu") {
+                if !self.engine_settings.default_game_mode.is_empty() {
+                    active_bp_targets.insert(self.engine_settings.default_game_mode.clone());
+                }
+                let default_pawn_bp = match self.current_project.template.as_str() {
+                    "SurvivalHorror" => "BP_HorrorSurvivor",
+                    "FirstPerson" => "BP_FirstPersonCharacter",
+                    "ThirdPerson" => "BP_ThirdPersonCharacter",
+                    "StarterBase" => "BP_StarterCharacter",
+                    _ => "BP_ThirdPersonCharacter",
+                };
+                active_bp_targets.insert(default_pawn_bp.to_string());
+            }
             for (bp_name, graph) in &bps.graphs {
                 if placed_bp_names.contains(bp_name) {
                     for comp in &graph.components {
