@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "asset_id": "rde.official.vfx.wind_trail",
+  "display_name": "Wind Trail",
+  "family": "Trails & Movement",
+  "base_asset_id": null,
+  "execution_mode": "Stateless",
+  "duration_s": 1.8,
+  "looping": true,
+  "layers": [
+    {
+      "name": "Wind Trail Primary",
+      "renderer": "Ribbon",
+      "shape": "Spline",
+      "particle_budget": 480,
+      "material_ref": "rde.official.vfx_material.wind_streak",
+      "modules": [
+        "rde.official.vfx_module.trail",
+        "rde.official.vfx_module.taper"
+      ]
+    },
+    {
+      "name": "Wind Trail Secondary Sparks",
+      "renderer": "Billboard",
+      "shape": "Spline",
+      "particle_budget": 120,
+      "material_ref": "rde.official.vfx_material.wind_streak",
+      "modules": [
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    }
+  ],
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.25,
+        0.85,
+        1.0,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 5.0,
+      "min": 0.1,
+      "max": 15.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0
+    },
+    "Speed": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    "Turbulence": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 5.0
+    }
+  },
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "Ultra": {
+      "density_scale": 1.35,
+      "secondary_layers": true,
+      "lights": true
+    }
+  },
+  "quality_gate": {
+    "silhouette_verified": true,
+    "temporal_stability": true,
+    "fixed_quality_ready": true
+  }
+}

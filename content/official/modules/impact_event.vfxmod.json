@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.impact_event",
+  "display_name": "Collision Impact Sub-Emitter",
+  "stage": "Event",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": false,
+  "cpu_compatible": true,
+  "default_params": {
+    "max_depth": 2
+  }
+}

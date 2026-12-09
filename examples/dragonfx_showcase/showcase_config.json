@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "showcase_name": "DragonFX Showcase",
+  "catalog_mode": "dynamic_dragonvault_query",
+  "environments": [
+    {
+      "id": "energy_arena",
+      "title": "Energy Arena",
+      "description": "High-contrast dark arena for spheres, auras, beams, slashes, and transformations.",
+      "default_vault_filter": { "category": "VFX", "subcategory": "Anime Energy" },
+      "lighting_preset": "dramatic_rim_hdr"
+    },
+    {
+      "id": "combat_arena",
+      "title": "Combat Arena",
+      "description": "Controllable character, Target Dummy, and dynamic DragonVault Skill assignment.",
+      "default_vault_filter": { "category": "Skills & Abilities" },
+      "lighting_preset": "arena_neutral"
+    },
+    {
+      "id": "elemental_laboratory",
+      "title": "Elemental Laboratory",
+      "description": "Fire, water, ice, wind, and lightning interactive test bays.",
+      "default_vault_filter": { "category": "VFX", "tags": ["fire", "water", "ice", "wind", "lightning"] },
+      "lighting_preset": "studio_clean"
+    },
+    {
+      "id": "destruction_zone",
+      "title": "Destruction Zone",
+      "description": "Explosions, impacts, debris, smoke, and dust reactions.",
+      "default_vault_filter": { "category": "VFX", "subcategory": "Explosion & Destruction" },
+      "lighting_preset": "overcast_outdoor"
+    },
+    {
+      "id": "atmospheric_garden",
+      "title": "Atmospheric Garden",
+      "description": "Rain, snowfall, mist, floating dust, fireflies, and falling leaves.",
+      "default_vault_filter": { "category": "VFX", "subcategory": "Atmospheric & Environmental" },
+      "lighting_preset": "twilight_ambient"
+    },
+    {
+      "id": "material_studio",
+      "title": "Material Studio",
+      "description": "Inspect all 40 shared VFX materials, HDR ramps, Fresnel, dissolve, and refraction.",
+      "default_vault_filter": { "category": "Materials" },
+      "lighting_preset": "neutral_pbr_calib"
+    },
+    {
+      "id": "performance_arena",
+      "title": "Performance Arena",
+      "description": "Reproducible Fixed Quality vs Adaptive Quality stress tests (1k to 1M GPU particles).",
+      "default_vault_filter": { "category": "VFX" },
+      "lighting_preset": "minimal_benchmark"
+    },
+    {
+      "id": "cinematic_stage",
+      "title": "Cinematic Stage",
+      "description": "Automated camera cuts, orbit shots, slow motion, and HDR capture stage.",
+      "default_vault_filter": { "category": "VFX", "subcategory": "Magic & Cosmic" },
+      "lighting_preset": "cinematic_three_point"
+    }
+  ],
+  "target_dummy": {
+    "enabled": true,
+    "modes": ["Hit", "Block", "Parry", "Shield", "ProjectileImpact", "BeamImpact", "MeleeImpact", "Knockback"],
+    "authoritative_gameplay_separated": true
+  },
+  "surface_laboratory": ["Metal", "Stone", "Wood", "Ground", "Water", "Glass", "EnergyBarrier"],
+  "interactive_controls": {
+    "playback": ["Play", "Stop", "Pause", "Restart", "Loop", "SlowMotion", "FrameStep", "TimelineSeek"],
+    "dynamic_parameter_ui_from_metadata": true,
+    "quality_tiers": ["Low", "Medium", "High", "Ultra"]
+  }
+}

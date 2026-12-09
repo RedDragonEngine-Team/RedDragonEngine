@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.lightning",
+  "display_name": "Recursive Lightning Branch",
+  "stage": "Shape",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "subdivisions": 4,
+    "jitter": 0.35
+  }
+}

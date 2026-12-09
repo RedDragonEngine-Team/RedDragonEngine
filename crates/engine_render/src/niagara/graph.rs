@@ -869,10 +869,24 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
 
     /// Compiles this `VfxGraph` directly into a `GpuVfxComputePass`-compatible Vulkan 1.3 SPIR-V
     /// compute shader (`cs_vfx_simulate` with alive-compaction + `indirect_cmd` + `alive_indices`).
-    /// Returns `(CompiledVfxShader, diagnostics)` where `diagnostics` explicitly lists any CPU/Hybrid-only
-    /// nodes (zero silent ignores, Mandato 16 §27).
+    /// Uses `FixedQuality` by default so particle size is NEVER silently reduced unless `AdaptiveQuality`
+    /// is explicitly requested (Mandato 17 §4).
     pub fn compile_to_gpu_vfx_pass_spirv(&self) -> Result<(CompiledVfxShader, Vec<String>)> {
-        let content_hash = self.content_hash();
+        self.compile_to_gpu_vfx_pass_spirv_with_mode(
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality,
+        )
+    }
+
+    /// Compiles this `VfxGraph` with explicit `VfxQualityMode` (`FixedQuality` vs `AdaptiveQuality`, Mandato 17 §4).
+    pub fn compile_to_gpu_vfx_pass_spirv_with_mode(
+        &self,
+        quality_mode: crate::niagara::dragonfx_ultra::VfxQualityMode,
+    ) -> Result<(CompiledVfxShader, Vec<String>)> {
+        let mode_salt: u64 = match quality_mode {
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality => 0xF1ED_0001,
+            crate::niagara::dragonfx_ultra::VfxQualityMode::AdaptiveQuality => 0xADAF_0002,
+        };
+        let content_hash = self.content_hash() ^ mode_salt;
         let (folded, constants_folded) = self.fold_constants()?;
         let order = folded.validate_and_topo_sort()?;
         let node_map: HashMap<u32, &VfxNode> = folded.nodes.iter().map(|n| (n.id, n)).collect();
@@ -953,6 +967,15 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             }
         }
 
+        // Explicit FixedQuality vs AdaptiveQuality particle sizing (Mandato 17 §4)
+        let size_line = match quality_mode {
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality => {
+                "        p.size_seed_flags = vec4<f32>(0.08 + s1 * 0.14, s0, 1.0, 0.0);"
+            }
+            crate::niagara::dragonfx_ultra::VfxQualityMode::AdaptiveQuality => {
+                "        let density_scale = clamp(1.0 / sqrt(max(f32(total) / 20000.0, 1.0)), 0.35, 1.0);\n        p.size_seed_flags = vec4<f32>((0.08 + s1 * 0.14) * density_scale, s0, 1.0, 0.0);"
+            }
+        };
         let wgsl = format!(
             r#"struct GpuVfxParticle {{
     pos_age: vec4<f32>,
@@ -1019,9 +1042,8 @@ fn cs_vfx_simulate(@builtin(global_invocation_id) gid: vec3<u32>) {{
         vel = vec3<f32>(cos(angle) * 1.5, 2.5 + s1 * 4.0, sin(angle) * 1.5);
         life = 1.2 + s2 * 2.5;
         age = s0 * 0.25;
-        // Overdraw-aware adaptive particle size attenuation for dense systems (Mandato 16 §32)
-        let density_scale = clamp(1.0 / sqrt(max(f32(total) / 20000.0, 1.0)), 0.35, 1.0);
-        p.size_seed_flags = vec4<f32>((0.07 + s1 * 0.11) * density_scale, s0, 1.0, 0.0);
+        // Overdraw-aware adaptive particle size attenuation ONLY in AdaptiveQuality mode (Mandato 17 §4)
+{size_line}
     }}
 
     // Dynamically compiled VfxGraph body ({graph_name}):
@@ -1041,6 +1063,7 @@ fn cs_vfx_simulate(@builtin(global_invocation_id) gid: vec3<u32>) {{
 "#,
             graph_name = self.name,
             graph_body = graph_body,
+            size_line = size_line,
         );
 
         let module = naga::front::wgsl::parse_str(&wgsl)

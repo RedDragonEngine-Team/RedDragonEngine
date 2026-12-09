@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.cinematic_finisher",
+  "display_name": "Cinematic Finisher",
+  "category": "Ultimate",
+  "resource_cost": 80.0,
+  "cooldown_s": 35.0,
+  "base_damage": 340.0,
+  "phases": [
+    {
+      "phase": "Charge",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.energy_compression",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 0.25
+    },
+    {
+      "phase": "Release",
+      "duration_s": 1.1,
+      "cancellable": false,
+      "vfx_asset_id": "rde.official.vfx.crimson_nova",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 0.25
+    },
+    {
+      "phase": "Impact",
+      "duration_s": 1.1,
+      "cancellable": false,
+      "vfx_asset_id": "rde.official.vfx.multi_stage_explosion",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

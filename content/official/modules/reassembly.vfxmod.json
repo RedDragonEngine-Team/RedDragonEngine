@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.reassembly",
+  "display_name": "Energetic Reassembly",
+  "stage": "Shape",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "pull_strength": 8.0
+  }
+}

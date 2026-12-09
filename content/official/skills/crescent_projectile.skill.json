@@ -1,31 +1,26 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "skill_id": "rde.official.skill.crescent_projectile",
   "display_name": "Crescent Projectile",
   "category": "Offense",
-  "tags": [
-    "slash",
-    "projectile",
-    "burst"
-  ],
   "resource_cost": 20.0,
   "cooldown_s": 3.5,
   "base_damage": 95.0,
   "phases": [
     {
       "phase": "Charge",
-      "duration_s": 0.8,
+      "duration_s": 0.7,
       "cancellable": true,
       "vfx_asset_id": "rde.official.vfx.eclipse_crescent",
-      "hitbox_radius_m": 2.0,
+      "hitbox_radius_m": 2.2,
       "damage_multiplier": 0.25
     },
     {
       "phase": "Release",
-      "duration_s": 1.2,
+      "duration_s": 1.1,
       "cancellable": false,
       "vfx_asset_id": "rde.official.vfx.fractured_nova",
-      "hitbox_radius_m": 2.0,
+      "hitbox_radius_m": 2.2,
       "damage_multiplier": 1.0
     }
   ]

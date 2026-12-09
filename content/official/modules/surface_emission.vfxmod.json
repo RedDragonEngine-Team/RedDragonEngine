@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.surface_emission",
+  "display_name": "Mesh Surface Emission",
+  "stage": "Spawn",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "normal_offset": 0.02
+  }
+}

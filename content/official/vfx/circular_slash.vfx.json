@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "asset_id": "rde.official.vfx.circular_slash",
+  "display_name": "Circular Slash",
+  "family": "Combat & Weapon",
+  "base_asset_id": null,
+  "execution_mode": "Stateless",
+  "duration_s": 0.9,
+  "looping": false,
+  "layers": [
+    {
+      "name": "Circular Slash Primary",
+      "renderer": "ProceduralSurface",
+      "shape": "Ring",
+      "particle_budget": 840,
+      "material_ref": "rde.official.vfx_material.slash_trail",
+      "modules": [
+        "rde.official.vfx_module.orbit",
+        "rde.official.vfx_module.dissolve"
+      ]
+    },
+    {
+      "name": "Circular Slash Secondary Sparks",
+      "renderer": "Billboard",
+      "shape": "Ring",
+      "particle_budget": 210,
+      "material_ref": "rde.official.vfx_material.slash_trail",
+      "modules": [
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    }
+  ],
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.25,
+        0.85,
+        1.0,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 5.0,
+      "min": 0.1,
+      "max": 15.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0
+    },
+    "Speed": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    "Turbulence": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 5.0
+    }
+  },
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "Ultra": {
+      "density_scale": 1.35,
+      "secondary_layers": true,
+      "lights": true
+    }
+  },
+  "quality_gate": {
+    "silhouette_verified": true,
+    "temporal_stability": true,
+    "fixed_quality_ready": true
+  }
+}

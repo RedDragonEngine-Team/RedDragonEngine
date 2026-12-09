@@ -1231,6 +1231,23 @@ impl VulkanRenderer {
         warmup: usize,
         iterations: usize,
     ) -> Result<(f64, f64, u32, usize, usize)> {
+        self.benchmark_gpu_vfx_with_graph_mode(
+            custom_graph,
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality,
+            particle_count,
+            warmup,
+            iterations,
+        )
+    }
+
+    pub fn benchmark_gpu_vfx_with_graph_mode(
+        &self,
+        custom_graph: Option<&crate::niagara::graph::VfxGraph>,
+        quality_mode: crate::niagara::dragonfx_ultra::VfxQualityMode,
+        particle_count: usize,
+        warmup: usize,
+        iterations: usize,
+    ) -> Result<(f64, f64, u32, usize, usize)> {
         let mut pass = gpu_vfx_pass::GpuVfxComputePass::new(
             &self.instance,
             self.physical_device,
@@ -1239,7 +1256,7 @@ impl VulkanRenderer {
             particle_count,
         )?;
         if let Some(g) = custom_graph {
-            let _ = pass.swap_compute_graph(&self.device, g)?;
+            let _ = pass.swap_compute_graph_with_mode(&self.device, g, quality_mode)?;
         }
         let cmd_alloc = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.command_pool)

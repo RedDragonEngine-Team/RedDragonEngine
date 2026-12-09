@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "sequence_id": "showcase.cinematic.dragonfx_reel",
+  "display_name": "DragonFX Ultra Official Reel",
+  "duration_s": 24.0,
+  "shots": [
+    { "start_s": 0.0, "end_s": 6.0, "environment": "energy_arena", "camera": "orbit_slow", "time_scale": 0.5, "vault_asset_id": "rde.official.vfx.celestial_wave" },
+    { "start_s": 6.0, "end_s": 12.0, "environment": "combat_arena", "camera": "tracking_closeup", "time_scale": 0.35, "vault_asset_id": "rde.official.skill.crescent_projectile" },
+    { "start_s": 12.0, "end_s": 18.0, "environment": "elemental_laboratory", "camera": "dolly_pan", "time_scale": 0.75, "vault_asset_id": "rde.official.vfx.fire_tornado" },
+    { "start_s": 18.0, "end_s": 24.0, "environment": "cinematic_stage", "camera": "orbit_wide", "time_scale": 0.6, "vault_asset_id": "rde.official.vfx.cosmic_singularity" }
+  ]
+}

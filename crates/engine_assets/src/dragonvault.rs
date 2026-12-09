@@ -1154,7 +1154,15 @@ impl VaultContentPack {
         let mut local_ids = HashSet::new();
         for e in &self.entries {
             let _ = ContentId::parse(&e.metadata.id)?;
+            // Reject Windows drive prefixes (e.g. C:\ or D:/), absolute paths, and traversal (§52)
+            let p_bytes = e.relative_payload_path.as_bytes();
+            if (p_bytes.len() >= 2 && p_bytes[1] == b':') || e.relative_payload_path.starts_with('/') || e.relative_payload_path.starts_with('\\') {
+                bail!("Security policy rejected absolute or drive-prefixed path '{}'", e.relative_payload_path);
+            }
             validate_safe_relative_path(&e.relative_payload_path)?;
+            if !local_ids.insert(e.metadata.id.clone()) {
+                bail!("Security policy rejected duplicate entry ID '{}' in pack '{}'", e.metadata.id, self.pack_id);
+            }
             if let Some(desc) = registry.get(&e.metadata.content_type) {
                 if e.metadata.size_bytes > desc.max_payload_bytes {
                     bail!(
@@ -1166,7 +1174,6 @@ impl VaultContentPack {
                     );
                 }
             }
-            local_ids.insert(e.metadata.id.clone());
         }
         Ok(())
     }
@@ -1220,6 +1227,118 @@ impl VaultContentPack {
 
         let provider = DirectoryContentProvider::installed_packs(&pack_dir);
         index.index_provider(&provider)
+    }
+}
+
+/// Persistent LZ4-compressed DragonVault 2.0 catalog cache header + payload (§44).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistentVaultCache {
+    schema_version: u32,
+    manifest_revision: u64,
+    records: Vec<ContentMetadata>,
+    by_category: HashMap<String, Vec<usize>>,
+    by_type: HashMap<String, Vec<usize>>,
+    by_tag: HashMap<String, Vec<usize>>,
+    by_provider: HashMap<String, Vec<usize>>,
+    token_index: HashMap<String, Vec<usize>>,
+}
+
+impl DragonVaultIndex {
+    /// Saves the pre-built catalog + inverted indexes as an LZ4-compressed persistent cache (§44).
+    /// Eliminates cold-scan rebuilds on editor/runtime warm startup!
+    pub fn save_persistent_index(&self, cache_path: &Path, manifest_revision: u64) -> Result<usize> {
+        let payload = PersistentVaultCache {
+            schema_version: 2,
+            manifest_revision,
+            records: self.records.clone(),
+            by_category: self.by_category.clone(),
+            by_type: self.by_type.clone(),
+            by_tag: self.by_tag.clone(),
+            by_provider: self.by_provider.clone(),
+            token_index: self.token_index.clone(),
+        };
+        let raw = serde_json::to_vec(&payload)?;
+        let compressed = lz4_flex::compress_prepend_size(&raw);
+        let digest = blake3::hash(&compressed);
+        let mut out = Vec::with_capacity(8 + 32 + compressed.len());
+        out.extend_from_slice(b"RDEVC002");
+        out.extend_from_slice(digest.as_bytes());
+        out.extend_from_slice(&compressed);
+        if let Some(parent) = cache_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(cache_path, &out)?;
+        Ok(out.len())
+    }
+
+    /// Loads a validated persistent LZ4 catalog cache directly into memory (warm startup §44).
+    pub fn load_persistent_index(cache_path: &Path) -> Result<(Self, u64)> {
+        let bytes = fs::read(cache_path)
+            .with_context(|| format!("Reading DragonVault persistent cache {}", cache_path.display()))?;
+        if bytes.len() < 40 || &bytes[0..8] != b"RDEVC002" {
+            bail!("Invalid or outdated DragonVault persistent cache magic");
+        }
+        let expected_hash = &bytes[8..40];
+        let compressed = &bytes[40..];
+        let actual = blake3::hash(compressed);
+        if actual.as_bytes() != expected_hash {
+            bail!("DragonVault persistent cache checksum mismatch (corrupted cache)");
+        }
+        let raw = lz4_flex::decompress_size_prepended(compressed)
+            .map_err(|e| anyhow::anyhow!("LZ4 decompress error: {}", e))?;
+        let cache: PersistentVaultCache = serde_json::from_slice(&raw)?;
+        if cache.schema_version != 2 {
+            bail!("Unsupported DragonVault cache schema {}", cache.schema_version);
+        }
+        let mut id_to_slot = HashMap::with_capacity(cache.records.len());
+        for (i, r) in cache.records.iter().enumerate() {
+            id_to_slot.insert(r.id.clone(), i);
+        }
+        Ok((
+            Self {
+                type_registry: ContentTypeRegistry::with_builtin_types(),
+                records: cache.records,
+                id_to_slot,
+                by_category: cache.by_category,
+                by_type: cache.by_type,
+                by_tag: cache.by_tag,
+                by_provider: cache.by_provider,
+                token_index: cache.token_index,
+            },
+            cache.manifest_revision,
+        ))
+    }
+
+    /// Detects any cyclic dependencies across all indexed assets using 3-color DFS (§52).
+    pub fn detect_dependency_cycles(&self) -> Vec<String> {
+        // 0 = unvisited, 1 = visiting, 2 = done
+        let mut color: HashMap<&str, u8> = HashMap::new();
+        let mut cycles = Vec::new();
+        fn dfs<'a>(
+            idx: &'a DragonVaultIndex,
+            id: &'a str,
+            color: &mut HashMap<&'a str, u8>,
+            cycles: &mut Vec<String>,
+        ) {
+            color.insert(id, 1);
+            if let Some(meta) = idx.get(id) {
+                for dep in &meta.dependencies {
+                    let dep_id = dep.asset_id.as_str();
+                    match color.get(dep_id).copied().unwrap_or(0) {
+                        1 => cycles.push(format!("{} -> {}", id, dep_id)),
+                        0 => dfs(idx, dep_id, color, cycles),
+                        _ => {}
+                    }
+                }
+            }
+            color.insert(id, 2);
+        }
+        for r in &self.records {
+            if color.get(r.id.as_str()).copied().unwrap_or(0) == 0 {
+                dfs(self, r.id.as_str(), &mut color, &mut cycles);
+            }
+        }
+        cycles
     }
 }
 
@@ -1382,12 +1501,24 @@ mod tests {
             official_dir.display()
         );
         let mut idx = open_default_dragonvault(None).unwrap();
-        // Verify all 34 real standalone declarative files on disk are indexed & readable
-        assert!(idx.len() >= 34, "Expected >=34 official assets, got {}", idx.len());
+        // Verify all 254 real standalone declarative files on disk (160 VFX + 30 Skills + 40 Materials + 24 Modules)
+        assert_eq!(idx.len(), 254, "Expected 254 official assets, got {}", idx.len());
+        assert!(
+            idx.detect_dependency_cycles().is_empty(),
+            "Official DragonVault catalog must have zero dependency cycles"
+        );
         for rec in idx.all_records() {
             let p = rec.payload_path.as_ref().expect("official payload_path");
             assert!(p.exists(), "Missing official payload file: {}", p.display());
         }
+        // Verify Persistent LZ4 Index save & warm load roundtrip (§44)
+        let cache_file = std::env::temp_dir().join("rde_mandato17_vault_cache.bin");
+        let saved_bytes = idx.save_persistent_index(&cache_file, 2).unwrap();
+        assert!(saved_bytes > 40);
+        let (reloaded, rev) = DragonVaultIndex::load_persistent_index(&cache_file).unwrap();
+        assert_eq!(rev, 2);
+        assert_eq!(reloaded.len(), idx.len());
+        let _ = fs::remove_file(&cache_file);
 
         // Workflow A: Create/save custom VFX -> register in DragonVault -> reopen & verify
         let tmp_dir = std::env::temp_dir().join("rde_mandato16_wf_test");

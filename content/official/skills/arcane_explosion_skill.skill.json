@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.arcane_explosion_skill",
+  "display_name": "Arcane Explosion",
+  "category": "Area",
+  "resource_cost": 45.0,
+  "cooldown_s": 13.0,
+  "base_damage": 195.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.arcane_explosion",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

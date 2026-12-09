@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.critical_strike_skill",
+  "display_name": "Critical Strike",
+  "category": "Melee",
+  "resource_cost": 22.0,
+  "cooldown_s": 6.0,
+  "base_damage": 150.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.critical_strike",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

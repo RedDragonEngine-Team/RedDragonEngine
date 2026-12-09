@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
   "material_id": "rde.official.vfx_material.slash_trail",
+  "family": "Trails",
   "base_shader": "rde.shader.vfx_stylized_hdr",
   "blend_mode": "Additive",
-  "hdr_intensity": 5.0,
+  "hdr_intensity": 5.4,
   "base_color": [
     0.98,
     0.15,
@@ -15,5 +16,6 @@
     0.0,
     1.6
   ],
-  "soft_particle_fade_m": 0.35
+  "soft_particle_fade_m": 0.35,
+  "refraction_enabled": false
 }

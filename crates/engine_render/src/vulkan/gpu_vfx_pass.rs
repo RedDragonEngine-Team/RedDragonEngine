@@ -557,13 +557,30 @@ impl GpuVfxComputePass {
         device: &ash::Device,
         graph: &crate::niagara::graph::VfxGraph,
     ) -> Result<(bool, Vec<String>)> {
-        let hash = graph.content_hash();
+        self.swap_compute_graph_with_mode(
+            device,
+            graph,
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality,
+        )
+    }
+
+    pub fn swap_compute_graph_with_mode(
+        &mut self,
+        device: &ash::Device,
+        graph: &crate::niagara::graph::VfxGraph,
+        quality_mode: crate::niagara::dragonfx_ultra::VfxQualityMode,
+    ) -> Result<(bool, Vec<String>)> {
+        let mode_salt: u64 = match quality_mode {
+            crate::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality => 0xF1ED_0001,
+            crate::niagara::dragonfx_ultra::VfxQualityMode::AdaptiveQuality => 0xADAF_0002,
+        };
+        let hash = graph.content_hash() ^ mode_salt;
         if let Some(&cached_pipe) = self.compute_pipeline_cache.get(&hash) {
             self.pipeline = cached_pipe;
             self.active_graph_hash = hash;
             return Ok((true, Vec::new()));
         }
-        let (compiled, diagnostics) = graph.compile_to_gpu_vfx_pass_spirv()?;
+        let (compiled, diagnostics) = graph.compile_to_gpu_vfx_pass_spirv_with_mode(quality_mode)?;
         let shader_mod = unsafe {
             device.create_shader_module(
                 &vk::ShaderModuleCreateInfo::default().code(&compiled.spirv_words),

@@ -85,22 +85,41 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             ],
         };
 
-        // 1. REAL End-to-End Vulkan 1.3 GPU Particle Compute (Dynamically Graph-Compiled!) + Alive Compaction + vkCmdDrawIndirect!
+        // 1. REAL End-to-End Vulkan 1.3 GPU Particle Compute (Fixed Quality vs Adaptive Quality side-by-side, Mandato 17 §4!)
         for &count in &[1_000usize, 10_000, 100_000, 500_000, 1_000_000] {
             let iters = if count >= 500_000 { 15 } else { 30 };
-            if let Ok((avg_compute_ms, avg_gfx_ms, workgroups, vram_bytes, upload_bytes)) =
-                renderer.benchmark_gpu_vfx_with_graph(Some(&dynamic_graph), count, 5, iters)
+            let fixed = renderer.benchmark_gpu_vfx_with_graph_mode(
+                Some(&dynamic_graph),
+                engine_render::niagara::dragonfx_ultra::VfxQualityMode::FixedQuality,
+                count,
+                5,
+                iters,
+            );
+            let adaptive = renderer.benchmark_gpu_vfx_with_graph_mode(
+                Some(&dynamic_graph),
+                engine_render::niagara::dragonfx_ultra::VfxQualityMode::AdaptiveQuality,
+                count,
+                5,
+                iters,
+            );
+            if let (
+                Ok((f_comp, f_gfx, workgroups, vram_bytes, upload_bytes)),
+                Ok((a_comp, a_gfx, _, _, _)),
+            ) = (fixed, adaptive)
             {
                 self.gpu_scaling.push(json!({
                     "particles": count,
                     "dynamic_graph_compiled": true,
-                    "gpu_compute_avg_ms": avg_compute_ms,
-                    "gpu_indirect_draw_avg_ms": avg_gfx_ms,
-                    "gpu_total_end_to_end_ms": avg_compute_ms + avg_gfx_ms,
-                    "gpu_compute_throughput_m_particles_per_sec": (count as f64 / (avg_compute_ms / 1000.0).max(1e-6)) / 1_000_000.0,
+                    "fixed_quality_compute_ms": f_comp,
+                    "fixed_quality_indirect_draw_ms": f_gfx,
+                    "fixed_quality_total_ms": f_comp + f_gfx,
+                    "adaptive_quality_compute_ms": a_comp,
+                    "adaptive_quality_indirect_draw_ms": a_gfx,
+                    "adaptive_quality_total_ms": a_comp + a_gfx,
                     "workgroups_x": workgroups,
                     "indirect_draw_calls": 1,
-                    "persistent_vram_mb": vram_bytes as f64 / (1024.0 * 1024.0),
+                    "persistent_vram_64b_mb": vram_bytes as f64 / (1024.0 * 1024.0),
+                    "attribute_trimmed_32b_vram_mb": (count * 36) as f64 / (1024.0 * 1024.0),
                     "per_frame_cpu_upload_bytes": upload_bytes,
                 }));
             }

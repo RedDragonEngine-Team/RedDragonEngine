@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "project_name": "DragonFX Showcase",
+  "engine_version": "0.2.0",
+  "description": "Official standalone interactive demo showcasing DragonFX Ultra (160 VFX + 30 Skills), DragonVault 2.0 dynamic enumeration, Target Dummy Surface Lab, and Fixed vs Adaptive Quality benchmarking.",
+  "uses_dragonvault_official": true,
+  "hardcoded_effect_list": false,
+  "default_environment": "energy_arena",
+  "environments_manifest": "showcase_config.json",
+  "cinematic_sequence": "cinematic_showcase.seq.json"
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.energy_barrage",
+  "display_name": "Energy Barrage",
+  "category": "Offense",
+  "resource_cost": 38.0,
+  "cooldown_s": 9.0,
+  "base_damage": 165.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.infinite_barrage",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}
