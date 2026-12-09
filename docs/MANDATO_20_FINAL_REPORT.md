@@ -57,7 +57,9 @@ Il dispatch nativo condiviso in `engine_render/src/niagara/commands.rs` applica 
 
 PIE e standalone usano lo stesso aggiornamento degli attachment prima della simulazione Niagara. Lo standalone risolve i socket del personaggio giocabile dalla posa animata del frame e usa il transform dell’entità quando manca una posa o un socket compatibile. Le matrici globali vengono calcolate solo quando un effetto attivo richiede un socket del rig. Il test headless copre due pose successive e il fallback all’entità.
 
-Il caricamento degli asset DragonVault del progetto, la risoluzione dei socket animati su altri rig e le prove grafiche DragonFX restano aperti.
+Editor e standalone caricano i sistemi Niagara nativi salvati in `Content/Particles/*.vfx.json`, usando gli envelope versionati generati dall’editor. Il packager copia la cartella quando è attiva l’inclusione degli asset del progetto. I nodi risolvono il sistema tramite il nome interno. File incompatibili o illeggibili producono un avviso e gli altri effetti restano disponibili. Il test di avvio verifica lo spawn di un sistema presente solo su disco, anche accanto a un file malformato.
+
+La risoluzione di asset dichiarativi attraverso gli ID DragonVault, la risoluzione dei socket animati su altri rig e le prove grafiche DragonFX negli host di gioco restano aperte.
 
 La suite del workspace sul codice finale passa con 567 test. Un’esecuzione precedente aveva superato la soglia temporale del benchmark di culling in `engine_world/src/landscape_demos.rs`. Il benchmark è passato al riesame senza modifiche alla vegetazione.
 

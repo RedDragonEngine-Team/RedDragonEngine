@@ -625,6 +625,11 @@ impl EditorApp {
         self.reset_project_state();
         self.project_name = manifest.name.clone();
         self.current_project = manifest.clone();
+        engine_render::niagara::interop::load_project_systems(
+            &mut self.niagara.vfx,
+            &manifest.content_dir(),
+            &self.ctx.logger,
+        );
         let variants_path = manifest.saved_dir().join("entity_mesh_variants.json");
         if variants_path.exists() {
             let variants = std::fs::read_to_string(&variants_path)
