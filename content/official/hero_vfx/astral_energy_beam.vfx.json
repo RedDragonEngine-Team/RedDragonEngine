@@ -1,0 +1,163 @@
+{
+  "schema_version": 3,
+  "tier": "HeroVFX",
+  "asset_id": "rde.official.hero_vfx.astral_energy_beam",
+  "display_name": "Astral Energy Beam",
+  "family": "Anime Energy",
+  "execution_mode": "GpuSimulated",
+  "timeline_phases": [
+    {
+      "phase": "Anticipation",
+      "start_s": 0.0,
+      "end_s": 0.25
+    },
+    {
+      "phase": "Charge",
+      "start_s": 0.25,
+      "end_s": 0.85
+    },
+    {
+      "phase": "Build",
+      "start_s": 0.85,
+      "end_s": 1.35
+    },
+    {
+      "phase": "Peak",
+      "start_s": 1.35,
+      "end_s": 1.85
+    },
+    {
+      "phase": "Impact",
+      "start_s": 1.85,
+      "end_s": 2.15
+    },
+    {
+      "phase": "Decay",
+      "start_s": 2.15,
+      "end_s": 2.85
+    },
+    {
+      "phase": "Dissipation",
+      "start_s": 2.85,
+      "end_s": 3.45
+    },
+    {
+      "phase": "Residue",
+      "start_s": 3.45,
+      "end_s": 4.2
+    }
+  ],
+  "layers": [
+    {
+      "name": "Astral Energy Beam Core Geometry",
+      "renderer": "Beam",
+      "shape": "Cylinder",
+      "particle_budget": 4200,
+      "material_ref": "rde.official.vfx_material.energy_beam_core",
+      "modules": [
+        "rde.official.vfx_module.shape_morph",
+        "rde.official.vfx_module.stretch",
+        "rde.official.vfx_module.filament"
+      ]
+    },
+    {
+      "name": "Astral Energy Beam Energy Ribbons",
+      "renderer": "Ribbon",
+      "shape": "Cylinder",
+      "particle_budget": 840,
+      "material_ref": "rde.official.vfx_material.energy_beam_core",
+      "modules": [
+        "rde.official.vfx_module.trail",
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    },
+    {
+      "name": "Astral Energy Beam Secondary Debris & Sparks",
+      "renderer": "Billboard",
+      "shape": "Cylinder",
+      "particle_budget": 1400,
+      "material_ref": "rde.official.vfx_material.energy_beam_core",
+      "modules": [
+        "rde.official.vfx_module.dispersion"
+      ]
+    }
+  ],
+  "dynamic_light": {
+    "enabled": true,
+    "intensity_peak": 12.0,
+    "radius_m": 14.0
+  },
+  "screen_distortion": {
+    "enabled": true,
+    "strength": 0.35
+  },
+  "cinematic_camera_impulse": {
+    "enabled": true,
+    "shake_amplitude": 0.4,
+    "hit_stop_s": 0.045
+  },
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false,
+      "distortion": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true,
+      "distortion": false
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true,
+      "distortion": true
+    },
+    "Ultra": {
+      "density_scale": 1.4,
+      "secondary_layers": true,
+      "lights": true,
+      "distortion": true
+    }
+  },
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.3,
+        0.85,
+        1.0,
+        6.0
+      ]
+    },
+    "SecondaryColor": {
+      "type": "HdrColor",
+      "default": [
+        1.0,
+        0.35,
+        0.15,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 6.5,
+      "min": 0.2,
+      "max": 20.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.2,
+      "max": 8.0
+    },
+    "DurationScale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.25,
+      "max": 4.0
+    }
+  }
+}

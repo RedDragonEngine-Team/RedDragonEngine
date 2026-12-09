@@ -19,6 +19,7 @@ mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
 mod project_scaffold;
+mod showcase_cmd;
 mod validate_gameplay;
 mod validate_locomotion;
 mod validate_physics;
@@ -378,6 +379,13 @@ enum Commands {
     Vault {
         #[command(subcommand)]
         action: vault_cmd::VaultAction,
+    },
+    /// DragonFX Showcase 3.0 dynamic catalog & 14-environment launcher.
+    Showcase {
+        #[arg(long)]
+        env: Option<String>,
+        #[arg(long)]
+        list: bool,
     },
 }
 
@@ -891,6 +899,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Vault { action } => {
             vault_cmd::run_vault_command(action)?;
+        }
+        Commands::Showcase { env, list } => {
+            showcase_cmd::run_showcase(env.as_deref(), list)?;
         }
     }
     Ok(())

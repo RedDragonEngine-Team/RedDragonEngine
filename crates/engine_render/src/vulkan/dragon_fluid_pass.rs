@@ -12,6 +12,21 @@ use crate::vulkan_renderer::GpuBuffer;
 use anyhow::Result;
 use ash::vk;
 
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct DragonFluidValidationMetrics {
+    pub grid_w: u32,
+    pub grid_h: u32,
+    pub total_cells: usize,
+    pub nan_or_inf_count: usize,
+    pub mean_abs_divergence: f32,
+    pub max_abs_divergence: f32,
+    pub max_density: f32,
+    pub mean_density: f32,
+    pub max_velocity: f32,
+    pub obstacle_cells_total: usize,
+    pub obstacle_cells_zeroed: usize,
+}
+
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct DragonFluidUniforms {
@@ -215,6 +230,14 @@ impl DragonFluidGpuPass {
         let field_b = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
         let aux_a = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
         let aux_b = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
+        // Zero-initialize all fluid ping-pong grids so uninitialized VRAM never injects garbage density/velocity (Mandato 18 §11 audit fix!)
+        for buf in [&field_a, &field_b, &aux_a, &aux_b] {
+            unsafe {
+                let ptr = device.map_memory(buf.memory, 0, cell_bytes, vk::MemoryMapFlags::empty())?;
+                std::ptr::write_bytes(ptr as *mut u8, 0, cell_bytes as usize);
+                device.unmap_memory(buf.memory);
+            }
+        }
 
         let bindings = [
             vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
@@ -315,6 +338,69 @@ impl DragonFluidGpuPass {
 
     pub fn vram_bytes(&self) -> usize {
         (self.grid_w as usize) * (self.grid_h as usize) * 16 * 4 + std::mem::size_of::<DragonFluidUniforms>()
+    }
+
+    /// Scientific validation readback of real GPU fluid output (ONLY for audit/benchmark, §11):
+    /// checks NaN/Inf count, divergence, density bounds, max velocity, and SDF obstacle zeroing!
+    pub fn readback_scientific_validation(&self, device: &ash::Device) -> Result<DragonFluidValidationMetrics> {
+        let cells = (self.grid_w as usize) * (self.grid_h as usize);
+        let byte_len = (cells * 16) as vk::DeviceSize;
+        let mut field_data = vec![[0.0f32; 4]; cells];
+        let mut aux_data = vec![[0.0f32; 4]; cells];
+        unsafe {
+            let ptr_f = device.map_memory(self.field_b.memory, 0, byte_len, vk::MemoryMapFlags::empty())?;
+            std::ptr::copy_nonoverlapping(ptr_f as *const [f32; 4], field_data.as_mut_ptr(), cells);
+            device.unmap_memory(self.field_b.memory);
+
+            let ptr_a = device.map_memory(self.aux_b.memory, 0, byte_len, vk::MemoryMapFlags::empty())?;
+            std::ptr::copy_nonoverlapping(ptr_a as *const [f32; 4], aux_data.as_mut_ptr(), cells);
+            device.unmap_memory(self.aux_b.memory);
+        }
+
+        let mut nan_or_inf = 0usize;
+        let mut sum_abs_div = 0.0f64;
+        let mut max_abs_div = 0.0f32;
+        let mut max_density = 0.0f32;
+        let mut sum_density = 0.0f64;
+        let mut max_vel = 0.0f32;
+        let mut obstacle_cells = 0usize;
+        let mut obstacle_zeroed = 0usize;
+
+        for i in 0..cells {
+            let f = field_data[i];
+            let a = aux_data[i];
+            if f.iter().any(|v| !v.is_finite()) || a.iter().any(|v| !v.is_finite()) {
+                nan_or_inf += 1;
+                continue;
+            }
+            let spd = (f[0] * f[0] + f[1] * f[1]).sqrt();
+            max_vel = max_vel.max(spd);
+            max_density = max_density.max(f[2]);
+            sum_density += f[2] as f64;
+            let ad = a[1].abs();
+            max_abs_div = max_abs_div.max(ad);
+            sum_abs_div += ad as f64;
+            if a[2] < 0.0 {
+                obstacle_cells += 1;
+                if spd < 1e-4 {
+                    obstacle_zeroed += 1;
+                }
+            }
+        }
+
+        Ok(DragonFluidValidationMetrics {
+            grid_w: self.grid_w,
+            grid_h: self.grid_h,
+            total_cells: cells,
+            nan_or_inf_count: nan_or_inf,
+            mean_abs_divergence: (sum_abs_div / cells.max(1) as f64) as f32,
+            max_abs_divergence: max_abs_div,
+            max_density,
+            mean_density: (sum_density / cells.max(1) as f64) as f32,
+            max_velocity: max_vel,
+            obstacle_cells_total: obstacle_cells,
+            obstacle_cells_zeroed: obstacle_zeroed,
+        })
     }
 
     pub fn destroy(self, device: &ash::Device) {

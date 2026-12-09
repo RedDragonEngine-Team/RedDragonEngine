@@ -1,0 +1,65 @@
+﻿{
+  "categories": {
+    "Materials": 40,
+    "Skills & Abilities": 30,
+    "VFX": 216
+  },
+  "dynamic_dragonvault_total_assets": 286,
+  "environments": [
+    "energy_arena",
+    "anime_combat_arena",
+    "fire_laboratory",
+    "fluid_simulation_lab",
+    "lightning_chamber",
+    "water_ice_laboratory",
+    "destruction_zone",
+    "atmospheric_garden",
+    "magic_cosmic_arena",
+    "portal_laboratory",
+    "vehicle_effects_track",
+    "material_studio",
+    "performance_arena",
+    "cinematic_stage"
+  ],
+  "environments_count": 14,
+  "hero_vfx_count": 32,
+  "showcase": "DragonFX Showcase 2.0",
+  "surface_interaction_samples": [
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Metal",
+      "vfx_id": "rde.official.vfx.metal_sparks"
+    },
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Wood",
+      "vfx_id": "rde.official.vfx.wood_impact"
+    },
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Glass",
+      "vfx_id": "rde.official.vfx.glass_impact"
+    },
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Water",
+      "vfx_id": "rde.official.vfx.water_splash"
+    },
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Ice",
+      "vfx_id": "rde.official.vfx.ice_shard_burst"
+    },
+    {
+      "camera_shake": 0.6749999523162842,
+      "hit_stop_s": 0.054999999701976776,
+      "surface": "Concrete",
+      "vfx_id": "rde.official.vfx.stone_impact"
+    }
+  ]
+}

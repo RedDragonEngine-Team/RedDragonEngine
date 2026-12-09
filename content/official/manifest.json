@@ -15046,6 +15046,2182 @@
       "max_engine_version": null,
       "source_provider": "official",
       "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.celestial_energy_charge",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Celestial Energy Charge",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 3200 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Celestial Energy Charge' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "proceduralsurface",
+        "celestial_energy_charge"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.energy_beam_core",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.reassembly",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "7f237a968aa13dcc1c70ea42092ae3110a1b00225da0a65d78920e20fd34429c",
+      "size_bytes": 3401,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/celestial_energy_charge.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.crimson_ascension_aura",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Crimson Ascension Aura",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 ProceduralSurface/Cylinder \u00b7 4096 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Crimson Ascension Aura' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "proceduralsurface",
+        "crimson_ascension_aura"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.aura_shell",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "6d5a64ca8c3b7a56f1245cc893aced6da17e20b01656f9aa472c134345ee2030",
+      "size_bytes": 3383,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/crimson_ascension_aura.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.void_gravity_sphere",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Void Gravity Sphere",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 3600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Void Gravity Sphere' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "proceduralsurface",
+        "void_gravity_sphere"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.void_rift",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.reassembly",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "27ee8dac5c7884db513dc4f6451ad36e3fbf0cf214aec08f8b79785aea20295a",
+      "size_bytes": 3354,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/void_gravity_sphere.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.solar_plasma_orb",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Solar Plasma Orb",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 Billboard/Sphere \u00b7 3000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Solar Plasma Orb' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "billboard",
+        "solar_plasma_orb"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.plasma_core",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "ab7785a56d22eacb90178d0f01fcfa42d6588cec1f3b4bd509af8b53e9ef5761",
+      "size_bytes": 3343,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/solar_plasma_orb.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.thunder_god_transformation",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Thunder God Transformation",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 Ribbon/Cylinder \u00b7 4500 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Thunder God Transformation' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "ribbon",
+        "thunder_god_transformation"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.lightning_gold",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "db366e9b1642198242931bc25f077b2272117bca8097ff9ad2c737a4fa1cb49e",
+      "size_bytes": 3400,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/thunder_god_transformation.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.astral_energy_beam",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Astral Energy Beam",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 Beam/Cylinder \u00b7 4200 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Astral Energy Beam' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "beam",
+        "astral_energy_beam"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.energy_beam_core",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shape_morph",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.filament",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "8405743c26707c24734ebc2c7a42dca45feefd359343d40224b3d0893c8f1d7a",
+      "size_bytes": 3366,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/astral_energy_beam.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.twin_beam_collision",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Twin Beam Collision",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 Beam/Sphere \u00b7 5000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Twin Beam Collision' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "beam",
+        "twin_beam_collision"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.plasma_arc",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "478db53922661fd27c2c0790a1432acf401629577e7246849852027700a09223",
+      "size_bytes": 3350,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/twin_beam_collision.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.dimensional_energy_burst",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Dimensional Energy Burst",
+      "short_description": "AAA Hero VFX (Anime Energy \u00b7 8-phase timeline \u00b7 InstancedMesh/Sphere \u00b7 4800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Dimensional Energy Burst' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Anime Energy",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "anime_energy",
+        "instancedmesh",
+        "dimensional_energy_burst"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.void_rift",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "4a9fd485051e0f2cd109a2f3ffdf210666cfb828ccd46e6af004222edc6e345d",
+      "size_bytes": 3378,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/dimensional_energy_burst.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.phantom_crescent_slash",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Phantom Crescent Slash",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Arc \u00b7 1800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Phantom Crescent Slash' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "proceduralsurface",
+        "phantom_crescent_slash"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.slash_trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.bend",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.twist",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dissolve",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "3dfc2233f32d377a1eb56fca82de7aa2ba54cb40b165983b565076b651235529",
+      "size_bytes": 3357,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/phantom_crescent_slash.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.inferno_blade_combo",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Inferno Blade Combo",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 Ribbon/Arc \u00b7 2600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Inferno Blade Combo' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "ribbon",
+        "inferno_blade_combo"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.fire_stylized",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.bend",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "7e1e9606e9d82dd6bc1fee70a20e634f9efa02b9c1bfdbc6631aed519e91ac39",
+      "size_bytes": 3338,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/inferno_blade_combo.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.lightning_cross_slash",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Lightning Cross Slash",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Arc \u00b7 2400 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Lightning Cross Slash' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "proceduralsurface",
+        "lightning_cross_slash"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.lightning_arc",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.bend",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "93c17be40f128c966ac37f3063e7a611f4c1950e24a0e997f0c2379fde43c350",
+      "size_bytes": 3359,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/lightning_cross_slash.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.ground_shattering_punch",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Ground Shattering Punch",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 InstancedMesh/Ring \u00b7 3400 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Ground Shattering Punch' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "instancedmesh",
+        "ground_shattering_punch"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.dust_ground",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.impact_event",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "cc3fe82cf1ce3268397607ab3fc5632667c59ced8c5733a1806e1388f1da0c19",
+      "size_bytes": 3376,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/ground_shattering_punch.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.meteor_impact_kick",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Meteor Impact Kick",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Cone \u00b7 3200 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Meteor Impact Kick' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "proceduralsurface",
+        "meteor_impact_kick"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.dissolve_burn",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "ba43eaf6e4274ff0b28e8d9ceda2c048ef09e0f94d5ad1c7a86127b71d39612e",
+      "size_bytes": 3352,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/meteor_impact_kick.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.spectral_multi_slash",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Spectral Multi-Slash",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 3000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Spectral Multi-Slash' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "proceduralsurface",
+        "spectral_multi_slash"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.energy_filament",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.bend",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "2f2eb331a5bf3fffc6a3b56954adf1c99daf410ad23287a4f2cdae01a3a78252",
+      "size_bytes": 3372,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/spectral_multi_slash.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.sonic_dash",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Sonic Dash",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 Ribbon/Cylinder \u00b7 1600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Sonic Dash' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "ribbon",
+        "sonic_dash"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.wind_streak",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "615514457a88eb1acf2e229d4a7bed44d5bef74e86cb1ad2698c371f9cd196fb",
+      "size_bytes": 3306,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/sonic_dash.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.ultimate_shockwave",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Ultimate Shockwave",
+      "short_description": "AAA Hero VFX (Combat \u00b7 8-phase timeline \u00b7 ProceduralSurface/Ring \u00b7 4000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Ultimate Shockwave' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Combat",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "combat",
+        "proceduralsurface",
+        "ultimate_shockwave"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.shockwave_refraction",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "711fb5087aa92355d24f0adb70da688bf9a71c8fb6f3af5600bef366a9b66199",
+      "size_bytes": 3375,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/ultimate_shockwave.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.volumetric_firestorm",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Volumetric Firestorm",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Volume/Helix \u00b7 5000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Volumetric Firestorm' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "volume",
+        "volumetric_firestorm"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.fire_realistic",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "34d2f570785e38a38b35046da5146b92a515b23696d91979c8b80ead860889be",
+      "size_bytes": 3361,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/volumetric_firestorm.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.phoenix_flame_eruption",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Phoenix Flame Eruption",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Ribbon/Cone \u00b7 4400 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Phoenix Flame Eruption' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "ribbon",
+        "phoenix_flame_eruption"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.fire_stylized",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.spline_motion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "baa8b57b86023a98d9b68c291e12d7c93ba1f794a97e6ade19415314319fc19c",
+      "size_bytes": 3372,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/phoenix_flame_eruption.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.black_smoke_column",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Black Smoke Column",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Volume/Cylinder \u00b7 3600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Black Smoke Column' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "volume",
+        "black_smoke_column"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.smoke_dense",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.expansion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "27ed340c974cebc242f32cf782aa80f4185e0793d4329e6c8fe85096bbc7e2b8",
+      "size_bytes": 3361,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/black_smoke_column.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.electric_thunderstorm",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Electric Thunderstorm",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Ribbon/Box \u00b7 4200 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Electric Thunderstorm' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "ribbon",
+        "electric_thunderstorm"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.lightning_arc",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "7f3a0b7713c2bbf8f30f765ab6760b98ee6c1f6fbea43749c6e8040af1791102",
+      "size_bytes": 3361,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/electric_thunderstorm.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.frozen_crystal_explosion",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Frozen Crystal Explosion",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 InstancedMesh/Sphere \u00b7 3400 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Frozen Crystal Explosion' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "instancedmesh",
+        "frozen_crystal_explosion"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.ice_crystal",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.growth",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "d20662370419da942162b0d7065b743335f67580b34fbd91b84a41ae6e157d7d",
+      "size_bytes": 3380,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/frozen_crystal_explosion.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.water_vortex_hero",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Water Vortex Hero",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Ribbon/Helix \u00b7 3800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Water Vortex Hero' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "ribbon",
+        "water_vortex_hero"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.water_energy",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.twist",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "56002ede2067354861d79419206bf997b87f103cd98fd94b2d0d2591ebb85e92",
+      "size_bytes": 3338,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/water_vortex_hero.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.sandstorm_hero",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Sandstorm",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Volume/Box \u00b7 4500 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Sandstorm' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "volume",
+        "sandstorm_hero"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.dust_ground",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.curl_noise",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.turbulence",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "0df26cb444b14b44f6103ef994920aa0022111ce96b049d871a00f5b2d39d86c",
+      "size_bytes": 3303,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/sandstorm_hero.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.wind_tornado_hero",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Wind Tornado Hero",
+      "short_description": "AAA Hero VFX (Elemental \u00b7 8-phase timeline \u00b7 Ribbon/Helix \u00b7 4000 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Wind Tornado Hero' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Elemental",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "elemental",
+        "ribbon",
+        "wind_tornado_hero"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.wind_vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.twist",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "695fbc7b58a9b4882299002c12dd61687e0ee4f2943868e2434b2d998b18c900",
+      "size_bytes": 3335,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/wind_tornado_hero.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.event_horizon_portal",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Event Horizon Portal",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Ring \u00b7 3800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Event Horizon Portal' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "event_horizon_portal"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.void_rift",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "d491597a28d46e0f113755c4f036fb24f526eb31c22330a21ac7a215a70df58c",
+      "size_bytes": 3350,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/event_horizon_portal.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.gravity_singularity",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Gravity Singularity",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 4400 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Gravity Singularity' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "gravity_singularity"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.cosmic_nebula",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.reassembly",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "26e86fd2259d6aaee7945b9f0d1c86ab879808201854b022b32a644a77c4c91b",
+      "size_bytes": 3370,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/gravity_singularity.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.astral_shield",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Astral Shield",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Sphere \u00b7 2200 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Astral Shield' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "astral_shield"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.magic_shield",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_pulse",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.surface_emission",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "36a1ba24ff8f655c346cfce0fd0543877e0d3d9c484fab437a570084ed05a09d",
+      "size_bytes": 3344,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/astral_shield.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.dimensional_fracture",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Dimensional Fracture",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Arc \u00b7 3600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Dimensional Fracture' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "dimensional_fracture"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.void_rift",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.erosion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.lightning",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "93512700916207464e63a2f98f56024894fe872bd8aec4f773ec3fa8675b937d",
+      "size_bytes": 3354,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/dimensional_fracture.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.celestial_meteor_shower",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Celestial Meteor Shower",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 InstancedMesh/Box \u00b7 4600 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Celestial Meteor Shower' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "instancedmesh",
+        "celestial_meteor_shower"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.energy_filament",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.stretch",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.impact_event",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "2cf16b77dc84b7dc0e08aa7d1d3ced6031c6de945073a03a6cb1109654234e31",
+      "size_bytes": 3382,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/celestial_meteor_shower.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.arcane_rune_explosion",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Arcane Rune Explosion",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Ring \u00b7 3800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Arcane Rune Explosion' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "arcane_rune_explosion"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.magic_rune",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "bbe21c9e06f12bfbb4cd2bbb4732843cd2c424bccf3e195632c6d69e24fb20b3",
+      "size_bytes": 3364,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/arcane_rune_explosion.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.cosmic_transformation",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Cosmic Transformation",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 ProceduralSurface/Cylinder \u00b7 4800 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Cosmic Transformation' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "proceduralsurface",
+        "cosmic_transformation"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.cosmic_nebula",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.orbit",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.hdr_gradient",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "b69265e2a3824ee23e02593f717c2aaeaff47420962b8e36f67e21af38645c54",
+      "size_bytes": 3384,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/cosmic_transformation.vfx.json",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.hero_vfx.reality_collapse",
+      "content_type": "vfx",
+      "schema_version": 1,
+      "version": {
+        "major": 3,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 3,
+      "cooked_format_version": 1,
+      "title": "[HERO] Reality Collapse",
+      "short_description": "AAA Hero VFX (Cosmic & Magic \u00b7 8-phase timeline \u00b7 Volume/Sphere \u00b7 5500 particles)",
+      "description": "Flagship multi-layer Hero VFX 'Reality Collapse' featuring 8-phase temporal evolution, ribbons, secondary sparks, dynamic lighting, and Low/Medium/High/Ultra profiles.",
+      "category": "VFX",
+      "subcategory": "Hero/Cosmic & Magic",
+      "tags": [
+        "hero_vfx",
+        "aaa",
+        "cosmic_magic",
+        "volume",
+        "reality_collapse"
+      ],
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-hero-vfx-v3",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.void_rift",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.reassembly",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.dispersion",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shockwave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "2a12c15ee81a6ddb9e1759bdfbab2aaaa4e56b3bbacf26eee5f46e2457cb139c",
+      "size_bytes": 3337,
+      "source_provider": "official",
+      "payload_path": "hero_vfx/reality_collapse.vfx.json",
+      "external_refs": []
     }
   ]
 }

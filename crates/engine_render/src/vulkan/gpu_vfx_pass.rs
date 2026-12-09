@@ -874,6 +874,12 @@ impl GpuVfxCompactPass {
         let particle_ssbo = unsafe {
             create_buffer(instance, pdevice, device, particle_bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST)?
         };
+        // Zero-initialize particle SSBO so uninitialized VRAM never leaves garbage life/flags (Mandato 18 §4 audit fix!)
+        unsafe {
+            let ptr = device.map_memory(particle_ssbo.memory, 0, particle_bytes, vk::MemoryMapFlags::empty())?;
+            std::ptr::write_bytes(ptr as *mut u8, 0, particle_bytes as usize);
+            device.unmap_memory(particle_ssbo.memory);
+        }
         let uniform_buf = unsafe {
             create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxCompactUniforms>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
         };
@@ -1040,6 +1046,18 @@ impl GpuVfxCompactPass {
             + std::mem::size_of::<GpuVfxCompactUniforms>()
             + std::mem::size_of::<GpuVfxIndirectCmd>()
             + std::mem::size_of::<GpuVfxDrawPush>()
+    }
+
+    /// Reads back the exact GPU-compacted visible `instance_count` after fence completion (audit/benchmark ONLY, §4).
+    pub fn readback_visible_count(&self, device: &ash::Device) -> Result<u32> {
+        let mut cmd_out = GpuVfxIndirectCmd::default();
+        let sz = std::mem::size_of::<GpuVfxIndirectCmd>() as vk::DeviceSize;
+        unsafe {
+            let ptr = device.map_memory(self.indirect_cmd_ssbo.memory, 0, sz, vk::MemoryMapFlags::empty())?;
+            std::ptr::copy_nonoverlapping(ptr as *const GpuVfxIndirectCmd, &mut cmd_out, 1);
+            device.unmap_memory(self.indirect_cmd_ssbo.memory);
+        }
+        Ok(cmd_out.instance_count)
     }
 
     pub fn destroy(self, device: &ash::Device) {
