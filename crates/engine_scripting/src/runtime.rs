@@ -218,11 +218,11 @@ impl BlueprintGraph {
                             || event_name.eq_ignore_ascii_case(function_name)
                     }
                     BlueprintNodeKind::EventOnVfxFinished { tag_filter } => {
-                        event_name == "OnVfxFinished"
+                        (tag_filter.is_empty() && event_name == "OnVfxFinished")
                             || (!tag_filter.is_empty() && event_name == format!("OnVfxFinished:{}", tag_filter))
                     }
                     BlueprintNodeKind::EventOnVfxCollision { tag_filter } => {
-                        event_name == "OnVfxCollision"
+                        (tag_filter.is_empty() && event_name == "OnVfxCollision")
                             || (!tag_filter.is_empty() && event_name == format!("OnVfxCollision:{}", tag_filter))
                     }
                     BlueprintNodeKind::EventOnVfxEvent { event_name: ename } => {
