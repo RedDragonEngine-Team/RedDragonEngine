@@ -631,7 +631,12 @@ impl EditorApp {
                             })
                             .collect()
                     };
-                    entities.sort_by_key(|a| a.1.to_lowercase());
+                    // Zero-allocation case-insensitive Outliner sort (Mandato 11 P12)
+                    entities.sort_by(|a, b| {
+                        a.1.bytes()
+                            .map(|c| c.to_ascii_lowercase())
+                            .cmp(b.1.bytes().map(|c| c.to_ascii_lowercase()))
+                    });
                     let total_count = entities.len();
 
                     let rename_id = egui::Id::new("outliner_renaming_actor");

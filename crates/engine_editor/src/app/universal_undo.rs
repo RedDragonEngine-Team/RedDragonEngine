@@ -217,6 +217,16 @@ impl EditorApp {
         if ui_ctx.input(|i| i.pointer.any_down()) {
             return;
         }
+        // Skip unconditional 6.25 Hz full-graph JSON serialization when the editor is idle (Mandato 11 P12)
+        let had_recent_interaction = ui_ctx.input(|i| {
+            !i.events.is_empty()
+                || i.pointer.any_released()
+                || i.pointer.delta().length_sq() > 0.0
+                || !i.keys_down.is_empty()
+        });
+        if !had_recent_interaction && self.universal_undo.last_capture.elapsed() < Duration::from_secs(2) {
+            return;
+        }
         if self.universal_undo.last_capture.elapsed() < Duration::from_millis(160) {
             return;
         }
