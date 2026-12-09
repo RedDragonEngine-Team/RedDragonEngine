@@ -16,6 +16,8 @@ pub mod character;
 pub mod collider_baking;
 pub mod collision_system;
 pub mod destruction;
+pub mod fluids_thermal;
+pub mod hair_cloth;
 pub mod impact;
 pub mod material_physics;
 pub mod materials;
@@ -23,9 +25,11 @@ pub mod precision;
 pub mod prefab;
 pub mod queries;
 pub mod ragdoll;
+pub mod sim_lod;
 pub mod simulation;
 pub mod structural_destruction;
 pub mod vehicle;
+pub mod voronoi_fracture;
 pub mod xpbd;
 #[cfg(test)]
 mod tests_precision;
@@ -659,20 +663,26 @@ impl PhysicsWorld {
         desc: &RigidBodyDesc,
     ) {
         self.remove_body(entity);
+        let safe_pos = if position.is_finite() { position } else { Vec3::ZERO };
+        let safe_rot = if rotation.is_finite() && rotation.length_squared() > 1e-6 {
+            rotation.normalize()
+        } else {
+            Quat::IDENTITY
+        };
         let mut builder = match desc.kind {
             BodyKind::Static => RigidBodyBuilder::fixed(),
             BodyKind::Dynamic => RigidBodyBuilder::dynamic(),
             BodyKind::Kinematic => RigidBodyBuilder::kinematic_position_based(),
         };
         let rot = rapier3d::na::UnitQuaternion::from_quaternion(rapier3d::na::Quaternion::new(
-            rotation.w, rotation.x, rotation.y, rotation.z,
+            safe_rot.w, safe_rot.x, safe_rot.y, safe_rot.z,
         ));
         builder = builder
-            .translation(vector![position.x, position.y, position.z])
+            .translation(vector![safe_pos.x, safe_pos.y, safe_pos.z])
             .rotation(rot.scaled_axis())
-            .linear_damping(desc.linear_damping)
-            .angular_damping(desc.angular_damping)
-            .gravity_scale(desc.gravity_scale)
+            .linear_damping(desc.linear_damping.clamp(0.0, 20.0))
+            .angular_damping(desc.angular_damping.clamp(0.0, 20.0))
+            .gravity_scale(if desc.gravity_scale.is_finite() { desc.gravity_scale } else { 1.0 })
             .ccd_enabled(desc.ccd_enabled);
 
         if desc.lock_rotations {
@@ -685,16 +695,20 @@ impl PhysicsWorld {
         let body_handle = self.rigid_body_set.insert(builder.build());
 
         let mut col_builder = match desc.shape {
-            ColliderShapeDesc::Box { half_extents: h } => ColliderBuilder::cuboid(h[0], h[1], h[2]),
-            ColliderShapeDesc::Sphere { radius } => ColliderBuilder::ball(radius),
+            ColliderShapeDesc::Box { half_extents: h } => ColliderBuilder::cuboid(
+                h[0].abs().max(0.005),
+                h[1].abs().max(0.005),
+                h[2].abs().max(0.005),
+            ),
+            ColliderShapeDesc::Sphere { radius } => ColliderBuilder::ball(radius.abs().max(0.005)),
             ColliderShapeDesc::CapsuleY { half_height, radius } => {
-                ColliderBuilder::capsule_y(half_height, radius)
+                ColliderBuilder::capsule_y(half_height.abs().max(0.005), radius.abs().max(0.005))
             }
             ColliderShapeDesc::CylinderY { half_height, radius } => {
-                ColliderBuilder::cylinder(half_height, radius)
+                ColliderBuilder::cylinder(half_height.abs().max(0.005), radius.abs().max(0.005))
             }
             ColliderShapeDesc::ConeY { half_height, radius } => {
-                ColliderBuilder::cone(half_height, radius)
+                ColliderBuilder::cone(half_height.abs().max(0.005), radius.abs().max(0.005))
             }
         };
         let groups = InteractionGroups::new(Group::from_bits_truncate(desc.layer as u32), Group::ALL);
@@ -1386,6 +1400,16 @@ impl PhysicsWorld {
             }
         }
         out
+    }
+
+    /// Substepped physics step for high mass ratios & stacked stability (§34).
+    pub fn step_substepped(&mut self, ctx: &EngineContext, dt: f32, substeps: usize, velocity_iters: usize) {
+        let n = substeps.clamp(1, 8);
+        self.integration_parameters.num_solver_iterations = std::num::NonZeroUsize::new(velocity_iters.clamp(4, 32)).unwrap();
+        let sub_dt = dt / n as f32;
+        for _ in 0..n {
+            self.step(ctx, sub_dt);
+        }
     }
 
     /// Step physics (with Time Scale & optional Water Buoyancy), sync transforms to `World`,
