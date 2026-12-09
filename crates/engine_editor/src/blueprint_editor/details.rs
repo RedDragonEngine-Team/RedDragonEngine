@@ -3,9 +3,84 @@
 
 use super::{active_graph_mut, class_settings, type_picker, BlueprintEditorState, BpSelection};
 use crate::blueprint_palette::{pin_color, pin_short_badge};
-use egui::Color32;
+use egui::{Color32, Rounding, Stroke};
 use engine_core::EngineContext;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
+
+fn draw_details_hero(ui: &mut egui::Ui, glyph: &str, title: &str, badge: &str, accent: Color32) {
+    let resp = egui::Frame::none()
+        .fill(Color32::from_rgb(24, 28, 36))
+        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(42, 48, 60)))
+        .rounding(Rounding::same(5.0))
+        .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.colored_label(accent, egui::RichText::new(glyph).size(13.0).strong());
+                ui.label(egui::RichText::new(title).size(12.2).strong().color(Color32::WHITE));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let pill_fill = Color32::from_rgb(
+                        ((accent.r() as u16 * 3 + 235) / 4) as u8,
+                        ((accent.g() as u16 * 3 + 235) / 4) as u8,
+                        ((accent.b() as u16 * 3 + 235) / 4) as u8,
+                    );
+                    egui::Frame::none()
+                        .fill(pill_fill)
+                        .rounding(Rounding::same(3.0))
+                        .inner_margin(egui::Margin::symmetric(5.0, 1.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new(badge)
+                                    .size(8.6)
+                                    .strong()
+                                    .color(Color32::from_rgb(12, 14, 18)),
+                            );
+                        });
+                });
+            });
+        });
+    let r = resp.response.rect;
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(r.min, egui::vec2(3.0, r.height())),
+        Rounding::same(2.0),
+        accent,
+    );
+    ui.add_space(6.0);
+}
+
+fn draw_details_card(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::none()
+        .fill(Color32::from_rgb(15, 17, 23))
+        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(36, 41, 52)))
+        .rounding(Rounding::same(5.0))
+        .inner_margin(egui::Margin::same(7.0))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            add_contents(ui);
+        });
+    ui.add_space(5.0);
+}
+
+fn draw_details_pin_pill(ui: &mut egui::Ui, pt: PinType) {
+    let pc = pin_color(pt);
+    let fill = Color32::from_rgb(
+        ((pc.r() as u16 * 3 + 235) / 4) as u8,
+        ((pc.g() as u16 * 3 + 235) / 4) as u8,
+        ((pc.b() as u16 * 3 + 235) / 4) as u8,
+    );
+    egui::Frame::none()
+        .fill(fill)
+        .rounding(Rounding::same(3.0))
+        .inner_margin(egui::Margin::symmetric(4.5, 0.5))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(pin_short_badge(pt))
+                    .size(8.8)
+                    .strong()
+                    .color(Color32::from_rgb(12, 14, 18)),
+            );
+        });
+}
 
 pub(super) fn draw_bp_details_panel(
     ui: &mut egui::Ui,
@@ -21,17 +96,57 @@ pub(super) fn draw_bp_details_panel(
             class_settings::draw_class_settings_panel(ui, graph, state, ctx);
         }
         BpSelection::ClassDefaults => {
-            ui.strong(format!("Class Defaults ({})", graph.name));
-            ui.small("Default values for all Blueprint Variables:");
-            ui.separator();
+            draw_details_hero(ui, "◆", &graph.name, "CLASS DEFAULTS", Color32::from_rgb(64, 168, 248));
+            let dq = state.details_search.trim().to_lowercase();
             if graph.var_defs.is_empty() {
-                ui.small("No variables yet. Click '+' next to Variables in My Blueprint.");
-            }
-            for vd in &mut graph.var_defs {
-                ui.horizontal(|ui| {
-                    ui.colored_label(pin_color(vd.var_type), format!("[{}]", pin_short_badge(vd.var_type)));
-                    ui.add_sized([76.0, 18.0], egui::Label::new(egui::RichText::new(&vd.name).small()));
-                    type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
+                draw_details_card(ui, |ui| {
+                    ui.small(
+                        egui::RichText::new("Nessuna variabile definita. Clicca '+' su VARIABLES in My Blueprint.")
+                            .color(Color32::from_rgb(142, 152, 168)),
+                    );
+                });
+            } else {
+                draw_details_card(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("BLUEPRINT VARIABLES")
+                            .size(9.2)
+                            .strong()
+                            .color(Color32::from_rgb(138, 148, 166)),
+                    );
+                    ui.add_space(4.0);
+                    for (idx, vd) in graph.var_defs.iter_mut().enumerate() {
+                        if !dq.is_empty()
+                            && !vd.name.to_lowercase().contains(&dq)
+                            && !vd.category.to_lowercase().contains(&dq)
+                        {
+                            continue;
+                        }
+                        let row_bg = if idx % 2 == 1 {
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 6)
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        egui::Frame::none()
+                            .fill(row_bg)
+                            .rounding(Rounding::same(3.0))
+                            .inner_margin(egui::Margin::symmetric(4.0, 2.5))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 5.0;
+                                    draw_details_pin_pill(ui, vd.var_type);
+                                    ui.add_sized(
+                                        [86.0, 18.0],
+                                        egui::Label::new(
+                                            egui::RichText::new(&vd.name)
+                                                .size(10.8)
+                                                .color(Color32::from_rgb(218, 226, 238)),
+                                        )
+                                        .truncate(),
+                                    );
+                                    type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
+                                });
+                            });
+                    }
                 });
             }
         }
@@ -39,35 +154,38 @@ pub(super) fn draw_bp_details_panel(
             let mut del_comment = false;
             let active = active_graph_mut(graph, &state.active_tab);
             if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
-                ui.strong("Comment Box Details");
-                ui.separator();
-                ui.small("Comment Title:");
-                ui.text_edit_singleline(&mut c.title);
-                ui.add_space(4.0);
-                ui.small("Color Presets:");
-                ui.horizontal_wrapped(|ui| {
-                    for (lbl, rgb) in [
-                        ("Blue", [48, 102, 168]),
-                        ("Green", [44, 138, 86]),
-                        ("Gold", [175, 132, 38]),
-                        ("Red", [165, 52, 52]),
-                        ("Purple", [122, 68, 162]),
-                        ("Slate", [86, 94, 108]),
-                    ] {
-                        let col = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-                        if ui.add(egui::Button::new(lbl).fill(col)).clicked() {
-                            c.color = rgb;
+                draw_details_hero(ui, "▣", "Comment Box", "COMMENT", Color32::from_rgb(92, 162, 238));
+                draw_details_card(ui, |ui| {
+                    ui.small("Titolo:");
+                    ui.text_edit_singleline(&mut c.title);
+                    ui.add_space(5.0);
+                    ui.small("Color Presets:");
+                    ui.horizontal_wrapped(|ui| {
+                        for (lbl, rgb) in [
+                            ("Blue", [48, 102, 168]),
+                            ("Green", [44, 138, 86]),
+                            ("Gold", [175, 132, 38]),
+                            ("Red", [165, 52, 52]),
+                            ("Purple", [122, 68, 162]),
+                            ("Slate", [86, 94, 108]),
+                        ] {
+                            let col = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+                            if ui.add(egui::Button::new(egui::RichText::new(lbl).color(Color32::WHITE).size(10.0)).fill(col)).clicked() {
+                                c.color = rgb;
+                            }
                         }
-                    }
+                    });
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
+                        ui.small("Size:");
+                        ui.add(egui::DragValue::new(&mut c.size[0]).range(150.0..=1400.0).prefix("W:"));
+                        ui.add(egui::DragValue::new(&mut c.size[1]).range(80.0..=900.0).prefix("H:"));
+                    });
                 });
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.small("Size:");
-                    ui.add(egui::DragValue::new(&mut c.size[0]).range(150.0..=1400.0).prefix("W:"));
-                    ui.add(egui::DragValue::new(&mut c.size[1]).range(80.0..=900.0).prefix("H:"));
-                });
-                ui.separator();
-                if ui.button("Delete Comment (Del)").clicked() {
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("Delete Comment (Del)").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(168, 46, 52)))
+                    .clicked()
+                {
                     del_comment = true;
                 }
             }
@@ -79,38 +197,44 @@ pub(super) fn draw_bp_details_panel(
         BpSelection::Variable(vname) => {
             let mut delete_var = false;
             if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vname) {
-                ui.strong("Variable Details");
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.small("Name:");
-                    ui.text_edit_singleline(&mut vd.name);
+                let vcol = pin_color(vd.var_type);
+                draw_details_hero(ui, "◉", &vd.name.clone(), "VARIABLE", vcol);
+                draw_details_card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.small("Name:");
+                        ui.text_edit_singleline(&mut vd.name);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.small("Type:");
+                        if type_picker::draw_ue5_type_picker(
+                            ui,
+                            format!("var_type_picker_{}", vname),
+                            &mut vd.var_type,
+                            &mut vd.subtype,
+                            ctx,
+                        ) {
+                            vd.default_value = BlueprintVariable::default_value_for(vd.var_type);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.small("Default:");
+                        type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.small("Category:");
+                        ui.text_edit_singleline(&mut vd.category);
+                    });
                 });
-                ui.horizontal(|ui| {
-                    ui.small("Variable Type:");
-                    if type_picker::draw_ue5_type_picker(
-                        ui,
-                        format!("var_type_picker_{}", vname),
-                        &mut vd.var_type,
-                        &mut vd.subtype,
-                        ctx,
-                    ) {
-                        vd.default_value = BlueprintVariable::default_value_for(vd.var_type);
-                    }
+                draw_details_card(ui, |ui| {
+                    ui.checkbox(&mut vd.instance_editable, "Instance Editable (Eye)");
+                    ui.checkbox(&mut vd.replicated, "Replicated (Network)");
+                    ui.small("Tooltip:");
+                    ui.text_edit_singleline(&mut vd.tooltip);
                 });
-                ui.horizontal(|ui| {
-                    ui.small("Default:");
-                    type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
-                });
-                ui.horizontal(|ui| {
-                    ui.small("Category:");
-                    ui.text_edit_singleline(&mut vd.category);
-                });
-                ui.checkbox(&mut vd.instance_editable, "Instance Editable (Eye)");
-                ui.checkbox(&mut vd.replicated, "Replicated (Network)");
-                ui.small("Tooltip:");
-                ui.text_edit_singleline(&mut vd.tooltip);
-                ui.separator();
-                if ui.button("Delete Variable").clicked() {
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("Delete Variable").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(168, 46, 52)))
+                    .clicked()
+                {
                     delete_var = true;
                 }
             }
@@ -122,65 +246,70 @@ pub(super) fn draw_bp_details_panel(
         }
         BpSelection::Function(fname) => {
             if let Some(f) = graph.functions.iter_mut().find(|f| f.name == fname) {
-                ui.strong(format!("Function: {}", f.name));
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.small("Category:");
-                    ui.text_edit_singleline(&mut f.category);
-                });
-                ui.checkbox(&mut f.is_pure, "Pure Function (No Exec)");
-                ui.separator();
-                ui.small("Inputs:");
-                for (pname, pt) in &f.inputs {
+                draw_details_hero(ui, "ƒ", &f.name.clone(), "FUNCTION", Color32::from_rgb(76, 206, 134));
+                draw_details_card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.colored_label(pin_color(*pt), format!("[{}]", pin_short_badge(*pt)));
-                        ui.small(pname);
+                        ui.small("Category:");
+                        ui.text_edit_singleline(&mut f.category);
                     });
-                }
-                ui.horizontal(|ui| {
-                    ui.add_sized([82.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
-                    egui::ComboBox::from_id_salt("fn_param_type")
-                        .selected_text(pin_short_badge(state.new_param_type))
-                        .width(46.0)
-                        .show_ui(ui, |ui| {
-                            for &pt in PinType::core_types().iter().chain(PinType::reference_types()) {
-                                ui.selectable_value(&mut state.new_param_type, pt, pt.ue5_name());
-                            }
-                        });
-                    if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
-                        f.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
-                    }
-                    if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
-                        f.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
-                    }
+                    ui.checkbox(&mut f.is_pure, "Pure Function (No Exec)");
                 });
-                if !f.outputs.is_empty() {
-                    ui.small("Outputs:");
-                    for (pname, pt) in &f.outputs {
+                draw_details_card(ui, |ui| {
+                    ui.label(egui::RichText::new("PARAMETERS").size(9.2).strong().color(Color32::from_rgb(138, 148, 166)));
+                    ui.add_space(3.0);
+                    for (pname, pt) in &f.inputs {
                         ui.horizontal(|ui| {
-                            ui.colored_label(pin_color(*pt), format!("[{}]", pin_short_badge(*pt)));
+                            draw_details_pin_pill(ui, *pt);
                             ui.small(pname);
                         });
                     }
-                }
+                    ui.horizontal(|ui| {
+                        ui.add_sized([82.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
+                        egui::ComboBox::from_id_salt("fn_param_type")
+                            .selected_text(pin_short_badge(state.new_param_type))
+                            .width(46.0)
+                            .show_ui(ui, |ui| {
+                                for &pt in PinType::core_types().iter().chain(PinType::reference_types()) {
+                                    ui.selectable_value(&mut state.new_param_type, pt, pt.ue5_name());
+                                }
+                            });
+                        if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
+                            f.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        }
+                        if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
+                            f.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        }
+                    });
+                    if !f.outputs.is_empty() {
+                        ui.add_space(4.0);
+                        ui.small("Outputs:");
+                        for (pname, pt) in &f.outputs {
+                            ui.horizontal(|ui| {
+                                draw_details_pin_pill(ui, *pt);
+                                ui.small(pname);
+                            });
+                        }
+                    }
+                });
             }
         }
         BpSelection::Macro(mname) => {
             if let Some(m) = graph.macros.iter_mut().find(|m| m.name == mname) {
-                ui.strong(format!("Macro: {}", m.name));
-                ui.separator();
-                ui.small("Description:");
-                ui.text_edit_singleline(&mut m.description);
-                ui.separator();
-                ui.small(format!("Inputs: {} | Outputs: {}", m.inputs.len(), m.outputs.len()));
-                ui.horizontal(|ui| {
-                    ui.add_sized([92.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
-                    if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
-                        m.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
-                    }
-                    if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
-                        m.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
-                    }
+                draw_details_hero(ui, "❖", &m.name.clone(), "MACRO", Color32::from_rgb(92, 202, 236));
+                draw_details_card(ui, |ui| {
+                    ui.small("Description:");
+                    ui.text_edit_singleline(&mut m.description);
+                    ui.add_space(4.0);
+                    ui.small(format!("Inputs: {} | Outputs: {}", m.inputs.len(), m.outputs.len()));
+                    ui.horizontal(|ui| {
+                        ui.add_sized([92.0, 18.0], egui::TextEdit::singleline(&mut state.new_param_name));
+                        if ui.small_button("+In").clicked() && !state.new_param_name.trim().is_empty() {
+                            m.inputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        }
+                        if ui.small_button("+Out").clicked() && !state.new_param_name.trim().is_empty() {
+                            m.outputs.push((state.new_param_name.trim().to_string(), state.new_param_type));
+                        }
+                    });
                 });
             }
         }
