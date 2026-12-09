@@ -16,7 +16,9 @@ use engine_core::EngineContext;
 use engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab;
 use engine_scripting::{BlueprintGraph, BlueprintLink, BlueprintNode, BlueprintNodeKind, BlueprintVariable, PinType};
 use glam::{Quat, Vec3};
+#[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
+#[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::SurvivalHorrorPlugin;
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -231,7 +233,9 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     let plug_ctx = EngineContext::new();
     plug_ctx.logger.set_stdout(false);
     let mut plug_mgr = PluginManager::new();
+    #[cfg(feature = "plugin_prerendered_bg")]
     plug_mgr.register(Box::new(PreRenderedBgPlugin::new()), &plug_ctx)?;
+    #[cfg(feature = "plugin_survival_horror")]
     plug_mgr.register(Box::new(SurvivalHorrorPlugin::default()), &plug_ctx)?;
     // Disable both plugins
     let _ = plug_mgr.set_enabled_with_ctx("official.prerendered_bg", false, &plug_ctx);

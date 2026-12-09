@@ -28,10 +28,13 @@ use engine_ui::{UiTree, WidgetKind};
 use engine_world::blockout::blockout_stairs;
 use engine_world::terrain::Terrain;
 use glam::{Quat, Vec3};
+#[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
+#[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::{RemakeInventory, RemakeInventoryAction, SurvivalHorrorPlugin};
 
 mod combat;
+#[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::ui as remake_inventory;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -173,6 +176,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) base_dir: PathBuf,
     pub(crate) ctx: EngineContext,
     pub(crate) config: GameRuntimeConfig,
+    #[cfg(feature = "plugin_prerendered_bg")]
     pub(crate) prerendered_bg: PreRenderedBgPlugin,
     pub(crate) plugins: PluginManager,
     pub(crate) physics: PhysicsWorld,
@@ -185,6 +189,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) hud: Option<UiTree>,
     pub(crate) has_survival_inventory: bool,
     pub(crate) inventory_open: bool,
+    #[cfg(feature = "plugin_survival_horror")]
     pub(crate) remake_inventory: RemakeInventory,
     pub(crate) player_hp: f32,
     pub(crate) horror_pistol_equipped: bool,
@@ -304,7 +309,9 @@ impl StandaloneGame {
         });
 
         let mut plugins = PluginManager::new();
+        #[cfg(feature = "plugin_prerendered_bg")]
         let _ = plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx);
+        #[cfg(feature = "plugin_survival_horror")]
         let _ = plugins.register(Box::new(SurvivalHorrorPlugin::default()), &ctx);
         plugins.apply_project_plugin_filter(config.enabled_plugins.as_deref(), &ctx);
         ctx.reflection.write().sync_from_plugin_manager(&plugins);
@@ -435,6 +442,7 @@ impl StandaloneGame {
             config.project_template == "SurvivalHorror" || base_dir.join("game.inventory_ui.json").exists();
 
         // 4b. Load Pre-Rendered Camera Zones if exported with this level (`game.prerendered_zones.json`)
+        #[cfg(feature = "plugin_prerendered_bg")]
         let prerendered_bg = PreRenderedBgPlugin::load_from_file(&base_dir.join("game.prerendered_zones.json"))
             .unwrap_or_default();
 
@@ -659,6 +667,7 @@ impl StandaloneGame {
             base_dir,
             ctx,
             config,
+            #[cfg(feature = "plugin_prerendered_bg")]
             prerendered_bg,
             plugins,
             physics,
@@ -673,6 +682,7 @@ impl StandaloneGame {
             hud,
             has_survival_inventory,
             inventory_open: false,
+            #[cfg(feature = "plugin_survival_horror")]
             remake_inventory: RemakeInventory::default(),
             player_hp: 100.0,
             horror_pistol_equipped: false,
@@ -835,6 +845,7 @@ impl ApplicationHandler for StandaloneGame {
             }
 
             // Enable Pre-Rendered GameCube Background Mode & load initial camera plate if present
+            #[cfg(feature = "plugin_prerendered_bg")]
             if self.prerendered_bg.enabled {
                 renderer.prerendered_mode = true;
                 if let Some(zone) = self
@@ -1123,6 +1134,7 @@ impl ApplicationHandler for StandaloneGame {
                         self.player_ctrl.apply_collision_result(col.position, col.grounded);
                     }
                     // Apply Pre-Rendered Multi-Zone Fixed Camera (only when official.prerendered_bg plugin is enabled!)
+                    #[cfg(feature = "plugin_prerendered_bg")]
                     if self.plugins.is_enabled("official.prerendered_bg") && self.prerendered_bg.enabled {
                         if let Some((zone, switched)) =
                             self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
@@ -1386,8 +1398,10 @@ impl ApplicationHandler for StandaloneGame {
                 }
                 self.niagara.update_with_camera(dt, self.camera.position);
 
-                // 3. Render Live UMG HUD, Interactive Resident Evil Remake Inventory (Tab/I), Damage Flash, Toast & FPS Overlay
+                // 3. Render Live UMG HUD, Interactive Inventory (when survival_horror plugin compiled), Damage Flash, Toast & FPS Overlay
+                #[cfg(feature = "plugin_survival_horror")]
                 let mut inv_action = RemakeInventoryAction::None;
+                #[cfg(feature = "plugin_survival_horror")]
                 let mut inv_play_sfx = false;
                 let was_inv_open = self.inventory_open;
                 let zombie_map_pts: Vec<(Vec3, bool)> = if self.inventory_open {
@@ -1449,7 +1463,9 @@ impl ApplicationHandler for StandaloneGame {
                         let pistol_eq = self.horror_pistol_equipped;
                         let ammo = self.horror_ammo;
                         let inv_open = self.inventory_open;
+                        #[cfg(feature = "plugin_survival_horror")]
                         let inv_ref = &mut self.remake_inventory;
+                        #[cfg(feature = "plugin_survival_horror")]
                         let runtime_content_dir = if self.base_dir.join("Content").is_dir() {
                             self.base_dir.join("Content")
                         } else {
@@ -1458,6 +1474,7 @@ impl ApplicationHandler for StandaloneGame {
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
                             if inv_open {
+                                #[cfg(feature = "plugin_survival_horror")]
                                 egui::Area::new(egui::Id::new("runtime_remake_inventory"))
                                     .fixed_pos(scr.min)
                                     .show(ui_ctx, |ui| {
@@ -1475,6 +1492,8 @@ impl ApplicationHandler for StandaloneGame {
                                         inv_action = act;
                                         inv_play_sfx = sfx;
                                     });
+                                #[cfg(not(feature = "plugin_survival_horror"))]
+                                let _ = (player_pos, player_yaw, &zombie_map_pts);
                             } else {
                                 if let Some(hud) = hud_opt {
                                     let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
@@ -1725,32 +1744,35 @@ impl ApplicationHandler for StandaloneGame {
                 };
 
                 // Handle any RemakeInventory actions (Heal, Equip, Reload, Close) & UI SFX
-                if inv_play_sfx {
-                    self.play_ui_click_sfx();
-                }
-                match inv_action {
-                    RemakeInventoryAction::Healed { new_hp, .. } => {
-                        self.player_hp = new_hp.clamp(0.0, 100.0);
-                        self.show_toast(format!("Curato! HP: {:.0}/100", self.player_hp));
+                #[cfg(feature = "plugin_survival_horror")]
+                {
+                    if inv_play_sfx {
+                        self.play_ui_click_sfx();
                     }
-                    RemakeInventoryAction::WeaponEquipped { is_handgun, ammo } => {
-                        self.horror_pistol_equipped = is_handgun;
-                        self.horror_ammo = ammo;
-                        if is_handgun {
-                            self.ensure_pistol_entity();
-                            self.show_toast("Arma equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
-                        } else {
-                            self.show_toast("Arma riposta");
+                    match inv_action {
+                        RemakeInventoryAction::Healed { new_hp, .. } => {
+                            self.player_hp = new_hp.clamp(0.0, 100.0);
+                            self.show_toast(format!("Curato! HP: {:.0}/100", self.player_hp));
                         }
+                        RemakeInventoryAction::WeaponEquipped { is_handgun, ammo } => {
+                            self.horror_pistol_equipped = is_handgun;
+                            self.horror_ammo = ammo;
+                            if is_handgun {
+                                self.ensure_pistol_entity();
+                                self.show_toast("Arma equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
+                            } else {
+                                self.show_toast("Arma riposta");
+                            }
+                        }
+                        RemakeInventoryAction::Reloaded { new_ammo } => {
+                            self.horror_ammo = new_ammo;
+                            self.show_toast(format!("Pistola ricaricata ({}/15)", new_ammo));
+                        }
+                        RemakeInventoryAction::CloseInventory => {
+                            self.inventory_open = false;
+                        }
+                        _ => {}
                     }
-                    RemakeInventoryAction::Reloaded { new_ammo } => {
-                        self.horror_ammo = new_ammo;
-                        self.show_toast(format!("Pistola ricaricata ({}/15)", new_ammo));
-                    }
-                    RemakeInventoryAction::CloseInventory => {
-                        self.inventory_open = false;
-                    }
-                    _ => {}
                 }
                 if was_inv_open && !self.inventory_open {
                     if let Some(w) = self.window.as_ref() {

@@ -42,7 +42,9 @@ use engine_ui::{UiColor, UiRect, UiTree, Widget, WidgetKind};
 use engine_world::geo_lidar::{import_geojson_city, GeoOrigin};
 use engine_world::streaming::{StreamingSource, WorldPartitionStreamer};
 use glam::{DVec3, Quat, Vec3};
+#[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
+#[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::SurvivalHorrorPlugin;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -536,7 +538,9 @@ fn validate_minimal_zero_plugin_and_export(root: &Path) -> Result<Value> {
     let ctx = EngineContext::new();
     ctx.logger.set_stdout(false);
     let mut plugins = PluginManager::new();
+    #[cfg(feature = "plugin_prerendered_bg")]
     plugins.register(Box::new(PreRenderedBgPlugin::new()), &ctx)?;
+    #[cfg(feature = "plugin_survival_horror")]
     plugins.register(Box::new(SurvivalHorrorPlugin::new()), &ctx)?;
     plugins.apply_project_plugin_filter(reopened.enabled_plugins.as_deref(), &ctx);
     ctx.reflection.write().sync_from_plugin_manager(&plugins);
