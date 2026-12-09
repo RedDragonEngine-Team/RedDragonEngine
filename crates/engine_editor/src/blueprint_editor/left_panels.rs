@@ -6,7 +6,7 @@
 //!    & Instance Editable eye toggle), and `EVENT DISPATCHERS`.
 
 use super::{type_picker, ActiveGraphTab, BlueprintEditorState, BpSelection};
-use crate::blueprint_palette::{pin_color, pin_short_badge};
+use crate::blueprint_palette::pin_color;
 use crate::{theme, ue5_panels};
 use egui::{Color32, Rounding};
 use engine_core::EngineContext;

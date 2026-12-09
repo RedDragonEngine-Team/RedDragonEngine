@@ -231,16 +231,30 @@ pub(super) fn draw_bp_details_panel(
                         ui.text_edit_singleline(&mut vd.tooltip);
                     });
                     ui.add_space(3.0);
-                    ui.horizontal(|ui| {
-                        ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Default").size(10.5).color(Color32::from_rgb(176, 184, 198))));
-                        type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
-                    });
-                    ui.add_space(3.0);
+                    if vd.container == engine_scripting::VariableContainer::Single {
+                        ui.horizontal(|ui| {
+                            ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Default").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                            type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
+                        });
+                        ui.add_space(3.0);
+                    }
                     ui.horizontal(|ui| {
                         ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Category").size(10.5).color(Color32::from_rgb(176, 184, 198))));
                         ui.text_edit_singleline(&mut vd.category);
                     });
                 });
+                if vd.container != engine_scripting::VariableContainer::Single {
+                    draw_details_card(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new(format!("DEFAULT VALUE ({})", vd.container.label().to_uppercase()))
+                                .size(9.2)
+                                .strong()
+                                .color(Color32::from_rgb(138, 148, 166)),
+                        );
+                        ui.add_space(4.0);
+                        type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
+                    });
+                }
                 draw_details_card(ui, |ui| {
                     ui.checkbox(&mut vd.instance_editable, "Instance Editable");
                     ui.checkbox(&mut vd.read_only, "Blueprint Read Only");
