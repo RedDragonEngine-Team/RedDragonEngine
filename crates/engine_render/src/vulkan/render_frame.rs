@@ -1660,9 +1660,9 @@ impl VulkanRenderer {
                             );
                             let to_pres = [vk::ImageMemoryBarrier::default()
                                 .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
-                                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                                .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
                                 .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-                                .dst_access_mask(vk::AccessFlags::MEMORY_READ)
+                                .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE | vk::AccessFlags::COLOR_ATTACHMENT_READ)
                                 .image(sc_img)
                                 .subresource_range(vk::ImageSubresourceRange {
                                     aspect_mask: vk::ImageAspectFlags::COLOR,
@@ -1674,12 +1674,42 @@ impl VulkanRenderer {
                             self.device.cmd_pipeline_barrier(
                                 cmd,
                                 vk::PipelineStageFlags::TRANSFER,
-                                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
                                 vk::DependencyFlags::empty(),
                                 &[],
                                 &[],
                                 &to_pres,
                             );
+                            // Composite UI / HUD / Gizmos directly OVER the RTX frame using LOAD_OP_LOAD!
+                            let ov_rp = vk::RenderPassBeginInfo::default()
+                                .render_pass(self.ui_overlay_render_pass)
+                                .framebuffer(self.framebuffers[img_idx])
+                                .render_area(vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: self.extent });
+                            self.device.cmd_begin_render_pass(cmd, &ov_rp, vk::SubpassContents::INLINE);
+                            let vp = vk::Viewport {
+                                x: 0.0, y: 0.0, width: self.extent.width as f32, height: self.extent.height as f32,
+                                min_depth: 0.0, max_depth: 1.0,
+                            };
+                            self.device.cmd_set_viewport(cmd, 0, &[vp]);
+                            if !self.ui_scratch_draws.is_empty() {
+                                if let (Some(vb), Some(ib)) = (self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw()) {
+                                    self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
+                                    self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
+                                    self.device.cmd_bind_index_buffer(cmd, ib, 0, vk::IndexType::UINT32);
+                                    let screen = [self.extent.width as f32 / pixels_per_point, self.extent.height as f32 / pixels_per_point];
+                                    self.device.cmd_push_constants(cmd, self.ui_pipeline_layout, vk::ShaderStageFlags::VERTEX, 0, bytemuck::bytes_of(&screen));
+                                    for draw in self.ui_scratch_draws.iter().copied() {
+                                        let scissor = ui_scissor(draw.clip, pixels_per_point, self.extent);
+                                        if scissor.extent.width == 0 || scissor.extent.height == 0 { continue; }
+                                        if let Some(tex) = self.ui_textures.get(&draw.texture) {
+                                            self.device.cmd_set_scissor(cmd, 0, &[scissor]);
+                                            self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline_layout, 0, &[tex.descriptor_set], &[]);
+                                            self.device.cmd_draw_indexed(cmd, draw.index_count, 1, draw.first_index, draw.vertex_offset, 0);
+                                        }
+                                    }
+                                }
+                            }
+                            self.device.cmd_end_render_pass(cmd);
                         }
                     }
                 }

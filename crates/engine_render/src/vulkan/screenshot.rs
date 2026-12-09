@@ -319,6 +319,7 @@ impl Drop for VulkanRenderer {
             self.device.destroy_command_pool(self.command_pool, None);
             self.destroy_swapchain_targets();
             self.device.destroy_render_pass(self.render_pass, None);
+            self.device.destroy_render_pass(self.ui_overlay_render_pass, None);
             self.device.destroy_device(None);
             self.surface_loader.destroy_surface(self.surface, None);
             self.instance.destroy_instance(None);
