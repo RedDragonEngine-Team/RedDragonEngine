@@ -953,13 +953,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
+    // Mandato 22.01B: Supports both Legacy attenuation (raw_type < 10) and Physical 1/d² Karis/Frostbite attenuation (raw_type >= 10).
     let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
     var local_shadow_acc: f32 = 0.0;
     var local_weight_acc: f32 = 0.0;
     for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
         let lp = scene.point_pos_rad[i].xyz;
-        let rad = max(scene.point_pos_rad[i].w, 0.1);
-        let ltype = u32(scene.point_dir_type[i].w + 0.5);
+        let rad = max(scene.point_pos_rad[i].w, 0.05);
+        let raw_type = u32(scene.point_dir_type[i].w + 0.5);
+        let is_physical = raw_type >= 10u;
+        let ltype = select(raw_type, raw_type - 10u, is_physical);
         let lfwd = normalize(scene.point_dir_type[i].xyz + vec3<f32>(0.0, 0.0001, 0.0));
 
         // For Rect Light (type == 2): Karis 2013 Most Representative Point (MRP) on light rectangle for true rectangular specular!
@@ -1001,8 +1004,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let to_l = sample_pos - in.world_pos;
         let dist = length(to_l);
         if (dist < rad) {
-            let ldir = to_l / max(dist, 0.001);
-            var att = pow(1.0 - dist / rad, 2.0) / (1.0 + dist * dist * 0.16);
+            let ldir = to_l / max(dist, 0.0001);
+            var att: f32;
+            if (is_physical) {
+                let source_r = max(select(scene.point_spot_rect[i].x, scene.point_spot_rect[i].w, ltype == 1u), 0.05);
+                let ratio = dist / rad;
+                let ratio2 = ratio * ratio;
+                let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+                att = (win * win) / max(dist * dist, source_r * source_r);
+            } else {
+                att = pow(1.0 - dist / rad, 2.0) / (1.0 + dist * dist * 0.16);
+            }
 
             // Spot Light (type == 1): smoothstep inner/outer cone falloff!
             if (ltype == 1u) {
@@ -1013,10 +1025,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             } else if (ltype == 2u) {
                 // Rect Light is one-sided along its forward normal
                 let front = max(dot(-ldir, lfwd), 0.0);
-                att = att * smoothstep(0.0, 0.25, front) * area_boost;
+                att = att * smoothstep(0.0, 0.25, front) * select(area_boost, 1.0, is_physical);
             }
 
-            if (att > 0.0005) {
+            if (att > 0.00001) {
                 // Sample real-time Shadow Atlas if this local light owns tile 1, 2, or 3!
                 var local_vis = 1.0;
                 let fi = f32(i);
@@ -1041,7 +1053,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
                     / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
                 let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);
-                let p_col = srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * local_vis * PI * 1.35;
+                // Physical mode receives pre-decoded linear RGB (with Kelvin tint) and calibrated candela radiance;
+                // Legacy mode preserves sRGB decode + legacy PI * 1.35 scale.
+                let p_col = select(
+                    srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * local_vis * PI * 1.35,
+                    scene.point_col_int[i].xyz * scene.point_col_int[i].w * att * local_vis,
+                    is_physical
+                );
                 direct = direct + (p_kd * base_albedo * (1.0 / PI) * p_ndl + p_spec * p_ndl) * p_col;
             }
         }

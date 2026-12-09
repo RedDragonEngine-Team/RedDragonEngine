@@ -1229,11 +1229,12 @@ impl EditorApp {
                     // ═══ SEZIONE C: ILLUMINAZIONE (SOLO PER LE LUCI!) ═══
                     if (cat_tab == 0 || cat_tab == 2)
                         && ent.light.is_some()
-                        && matches_q("luce light colore intensità raggio ombre shadows cono")
+                        && matches_q("luce light colore intensità raggio ombre shadows cono kelvin fisica lux lumen candela")
                     {
                         if let Some(ref mut lc) = ent.light {
+                            let mode_tag = if lc.physical_mode { "Fisica 1/d²" } else { "Legacy" };
                             egui::CollapsingHeader::new(
-                                egui::RichText::new(format!("💡 Impostazioni Luce ({})", lc.kind.label()))
+                                egui::RichText::new(format!("💡 Impostazioni Luce ({} · {})", lc.kind.label(), mode_tag))
                                     .strong()
                                     .color(Color32::from_rgb(248, 214, 112)),
                             )
@@ -1252,21 +1253,75 @@ impl EditorApp {
                                                     for k in LightKind::ALL {
                                                         if ui.selectable_value(&mut lc.kind, k, k.label()).changed() {
                                                             ent.class_name = k.class_name().into();
+                                                            let allowed = engine_core::world::LightPhotometricUnit::for_kind(k);
+                                                            if !allowed.contains(&lc.photometric_unit) {
+                                                                lc.photometric_unit = engine_core::world::LightPhotometricUnit::Unitless;
+                                                            }
                                                         }
                                                     }
                                                 });
                                         });
+                                        ui.checkbox(&mut lc.physical_mode, "Modalità Fisica (Attenuazione 1/d² & Unità Fotometriche)")
+                                            .on_hover_text("Disattiva per preservare l'illuminazione Legacy delle scene esistenti; attiva per attenuazione inversa quadratica e unità Lux/Candela/Lumen.");
+                                        if lc.physical_mode {
+                                            let allowed = engine_core::world::LightPhotometricUnit::for_kind(lc.kind);
+                                            if !allowed.contains(&lc.photometric_unit) {
+                                                lc.photometric_unit = engine_core::world::LightPhotometricUnit::Unitless;
+                                            }
+                                            ui.horizontal(|ui| {
+                                                ui.small("Unità Fotometrica:");
+                                                egui::ComboBox::from_id_salt("details_light_unit")
+                                                    .selected_text(lc.photometric_unit.label())
+                                                    .show_ui(ui, |ui| {
+                                                        for &u in allowed {
+                                                            ui.selectable_value(&mut lc.photometric_unit, u, u.label());
+                                                        }
+                                                    });
+                                            });
+                                        }
                                         ui.horizontal(|ui| {
                                             ui.small("Colore Luce:");
                                             ui.color_edit_button_rgb(&mut lc.color);
                                         });
-                                        ui.add(egui::Slider::new(&mut lc.intensity, 0.0..=15.0).text("Intensità"));
+                                        ui.checkbox(&mut lc.use_temperature, "Usa Temperatura Colore (Kelvin)");
+                                        if lc.use_temperature {
+                                            ui.add(
+                                                egui::Slider::new(&mut lc.color_temperature_k, 1500.0..=15000.0)
+                                                    .step_by(50.0)
+                                                    .text("Temperatura (K)"),
+                                            );
+                                            ui.horizontal(|ui| {
+                                                ui.small("Preset:");
+                                                for &(lbl, k) in &[("2800K", 2800.0), ("4500K", 4500.0), ("6500K", 6500.0), ("10000K", 10000.0)] {
+                                                    if ui.small_button(lbl).clicked() {
+                                                        lc.color_temperature_k = k;
+                                                    }
+                                                }
+                                            });
+                                        }
+                                        let (int_range, int_label) = if !lc.physical_mode {
+                                            (0.0..=15.0, "Intensità")
+                                        } else {
+                                            match lc.photometric_unit {
+                                                engine_core::world::LightPhotometricUnit::Lux => (0.0..=150000.0, "Illuminamento (Lux)"),
+                                                engine_core::world::LightPhotometricUnit::Lumen => (0.0..=50000.0, "Flusso Luminoso (lm)"),
+                                                engine_core::world::LightPhotometricUnit::Candela => (0.0..=10000.0, "Intensità (cd)"),
+                                                engine_core::world::LightPhotometricUnit::Unitless => (0.0..=25.0, "Intensità Fisica"),
+                                            }
+                                        };
+                                        ui.add(egui::Slider::new(&mut lc.intensity, int_range).text(int_label));
                                         if matches!(lc.kind, LightKind::Point | LightKind::Spot | LightKind::Rect) {
-                                            ui.add(egui::Slider::new(&mut lc.radius, 1.0..=40.0).text("Raggio Illuminazione (m)"));
+                                            ui.add(egui::Slider::new(&mut lc.radius, 1.0..=60.0).text("Raggio Illuminazione (m)"));
+                                            if lc.physical_mode {
+                                                ui.add(egui::Slider::new(&mut lc.source_radius, 0.05..=2.0).text("Raggio Sorgente (m)"));
+                                            }
                                         }
                                         if lc.kind == LightKind::Spot {
                                             ui.add(egui::Slider::new(&mut lc.inner_cone_deg, 1.0..=80.0).text("Cono Interno (°)"));
                                             ui.add(egui::Slider::new(&mut lc.outer_cone_deg, 2.0..=88.0).text("Cono Esterno (°)"));
+                                            if lc.outer_cone_deg < lc.inner_cone_deg + 1.0 {
+                                                lc.outer_cone_deg = (lc.inner_cone_deg + 1.0).min(88.0);
+                                            }
                                         }
                                         if lc.kind == LightKind::Rect {
                                             ui.add(egui::Slider::new(&mut lc.rect_width, 0.2..=12.0).text("Larghezza Pannello (m)"));

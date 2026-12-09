@@ -240,6 +240,9 @@ impl VulkanRenderer {
                         }
                         if let Some(ref lc) = ent.light {
                             let fwd = ent.transform.forward().normalize_or_zero();
+                            let ev = crate::physical_lighting::evaluate_light_component(lc);
+                            let phys_offset = if ev.physical_mode { 10.0 } else { 0.0 };
+                            let gpu_col = if ev.physical_mode { ev.linear_color } else { ev.srgb_color };
                             match lc.kind {
                                 engine_core::world::LightKind::Directional => {
                                     lights.found_active_directional = true;
@@ -247,38 +250,38 @@ impl VulkanRenderer {
                                     if sdir.length_squared() > 0.01 {
                                         lights.sun_direction = sdir;
                                     }
-                                    lights.sun_color = lc.color;
-                                    lights.sun_intensity = lc.intensity;
+                                    lights.sun_color = ev.srgb_color;
+                                    lights.sun_intensity = ev.intensity;
                                     lights.sun_cast_shadows = lc.cast_shadows;
                                 }
                                 engine_core::world::LightKind::SkyLight => {
                                     lights.found_active_skylight = true;
-                                    lights.sky_color = lc.color;
-                                    lights.gi_intensity = lc.intensity;
+                                    lights.sky_color = ev.srgb_color;
+                                    lights.gi_intensity = ev.intensity;
                                 }
                                 engine_core::world::LightKind::Point => {
                                     lights.gi_points.push(crate::gi::PointLight {
                                         position: ent.transform.position,
-                                        color: lc.color,
-                                        intensity: lc.intensity,
+                                        color: ev.srgb_color,
+                                        intensity: ev.intensity,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(super::scene_cache::PersistentLightEntry {
                                         pos: ent.transform.position,
                                         radius: lc.radius,
-                                        color: lc.color,
-                                        intensity: lc.intensity,
+                                        color: gpu_col,
+                                        intensity: ev.intensity,
                                         forward: fwd,
-                                        light_type: 0.0,
-                                        spot_rect: [1.0, 0.0, 0.0, 0.0],
+                                        light_type: 0.0 + phys_offset,
+                                        spot_rect: [ev.source_radius, 0.0, 0.0, 0.0],
                                         cast_shadows: lc.cast_shadows,
                                     });
                                 }
                                 engine_core::world::LightKind::Spot => {
                                     lights.gi_points.push(crate::gi::PointLight {
                                         position: ent.transform.position,
-                                        color: lc.color,
-                                        intensity: lc.intensity * 0.7,
+                                        color: ev.srgb_color,
+                                        intensity: ev.intensity * 0.7,
                                         radius: lc.radius,
                                     });
                                     let inner_c = lc.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos();
@@ -286,29 +289,29 @@ impl VulkanRenderer {
                                     lights.local_lights.push(super::scene_cache::PersistentLightEntry {
                                         pos: ent.transform.position,
                                         radius: lc.radius,
-                                        color: lc.color,
-                                        intensity: lc.intensity,
+                                        color: gpu_col,
+                                        intensity: ev.intensity,
                                         forward: fwd,
-                                        light_type: 1.0,
-                                        spot_rect: [inner_c, outer_c, lc.outer_cone_deg, 0.0],
+                                        light_type: 1.0 + phys_offset,
+                                        spot_rect: [inner_c, outer_c, lc.outer_cone_deg, ev.source_radius],
                                         cast_shadows: lc.cast_shadows,
                                     });
                                 }
                                 engine_core::world::LightKind::Rect => {
                                     lights.gi_points.push(crate::gi::PointLight {
                                         position: ent.transform.position,
-                                        color: lc.color,
-                                        intensity: lc.intensity * 0.8,
+                                        color: ev.srgb_color,
+                                        intensity: ev.intensity * 0.8,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(super::scene_cache::PersistentLightEntry {
                                         pos: ent.transform.position,
                                         radius: lc.radius,
-                                        color: lc.color,
-                                        intensity: lc.intensity,
+                                        color: gpu_col,
+                                        intensity: ev.intensity,
                                         forward: fwd,
-                                        light_type: 2.0,
-                                        spot_rect: [1.0, 0.0, lc.rect_width.max(0.1), lc.rect_height.max(0.1)],
+                                        light_type: 2.0 + phys_offset,
+                                        spot_rect: [ev.source_radius, 0.0, lc.rect_width.max(0.1), lc.rect_height.max(0.1)],
                                         cast_shadows: lc.cast_shadows,
                                     });
                                 }
@@ -689,7 +692,8 @@ impl VulkanRenderer {
 
                     // Assign Shadow Atlas Tile (1, 2, or 3) to up to 3 shadow-casting local lights!
                     if lt.cast_shadows && lt.intensity > 0.05 && local_shadow_count < max_local_shadows {
-                        let aim_dir = if lt.light_type < 0.5 {
+                        let base_type = if lt.light_type >= 10.0 { lt.light_type - 10.0 } else { lt.light_type };
+                        let aim_dir = if base_type < 0.5 {
                             // Point light: fixed stable world aim (never chases camera, zero shadow popping!)
                             let to_floor = glam::Vec3::new(-lt.pos.x * 0.25, -2.5, -lt.pos.z * 0.25).normalize_or_zero();
                             if to_floor.length_squared() > 0.05 { to_floor } else { glam::Vec3::NEG_Y }
@@ -699,7 +703,7 @@ impl VulkanRenderer {
                         };
                         let up_ref = if aim_dir.y.abs() > 0.95 { glam::Vec3::Z } else { glam::Vec3::Y };
                         let lview = Mat4::look_at_rh(lt.pos, lt.pos + aim_dir, up_ref);
-                        let fov_deg = if (lt.light_type - 1.0).abs() < 0.25 {
+                        let fov_deg = if (base_type - 1.0).abs() < 0.25 {
                             (lt.spot_rect[2] * 2.05).clamp(24.0, 145.0)
                         } else {
                             118.0

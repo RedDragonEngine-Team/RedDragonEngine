@@ -102,6 +102,43 @@ impl LightKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum LightPhotometricUnit {
+    #[default]
+    Unitless,
+    Lux,
+    Lumen,
+    Candela,
+}
+
+impl LightPhotometricUnit {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unitless => "Unitless (Legacy / Scene)",
+            Self::Lux => "Lux (lm/m²)",
+            Self::Lumen => "Lumen (lm)",
+            Self::Candela => "Candela (cd)",
+        }
+    }
+
+    pub fn for_kind(kind: LightKind) -> &'static [LightPhotometricUnit] {
+        match kind {
+            LightKind::Directional | LightKind::SkyLight => &[Self::Unitless, Self::Lux],
+            LightKind::Point | LightKind::Spot | LightKind::Rect => {
+                &[Self::Unitless, Self::Candela, Self::Lumen]
+            }
+        }
+    }
+}
+
+fn default_color_temperature_k() -> f32 {
+    6500.0
+}
+
+fn default_light_source_radius() -> f32 {
+    0.05
+}
+
 /// Real UE5 Light Component attached to Light Actors in the World Outliner.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LightComponent {
@@ -114,6 +151,28 @@ pub struct LightComponent {
     pub rect_width: f32,
     pub rect_height: f32,
     pub cast_shadows: bool,
+    /// Mandato 22.01B: `false` = Legacy attenuation (preserves existing scenes),
+    /// `true` = Physical inverse-square (`1/d²`) + photometric units.
+    #[serde(default)]
+    pub physical_mode: bool,
+    /// Photometric unit used when `physical_mode == true` (Lux for Directional, Candela/Lumen for Point/Spot).
+    #[serde(default)]
+    pub photometric_unit: LightPhotometricUnit,
+    /// Correlated color temperature in Kelvin `[1500..15000]` (D65 = 6500K).
+    #[serde(default = "default_color_temperature_k")]
+    pub color_temperature_k: f32,
+    /// When `true`, multiplies the light's linear RGB color by the Kelvin Planckian locus tint.
+    #[serde(default)]
+    pub use_temperature: bool,
+    /// Physical emitter radius in meters (clamps near-field `1/d²` singularity, default `0.05` m).
+    #[serde(default = "default_light_source_radius")]
+    pub source_radius: f32,
+}
+
+impl Default for LightComponent {
+    fn default() -> Self {
+        Self::point([1.0, 1.0, 1.0], 1.0, 10.0)
+    }
 }
 
 impl LightComponent {
@@ -128,6 +187,11 @@ impl LightComponent {
             rect_width: 2.0,
             rect_height: 1.0,
             cast_shadows: true,
+            physical_mode: false,
+            photometric_unit: LightPhotometricUnit::Unitless,
+            color_temperature_k: 6500.0,
+            use_temperature: false,
+            source_radius: 0.05,
         }
     }
 
@@ -142,6 +206,11 @@ impl LightComponent {
             rect_width: 2.0,
             rect_height: 1.0,
             cast_shadows: true,
+            physical_mode: false,
+            photometric_unit: LightPhotometricUnit::Unitless,
+            color_temperature_k: 6500.0,
+            use_temperature: false,
+            source_radius: 0.05,
         }
     }
 
@@ -156,6 +225,11 @@ impl LightComponent {
             rect_width: 2.0,
             rect_height: 1.0,
             cast_shadows: true,
+            physical_mode: false,
+            photometric_unit: LightPhotometricUnit::Unitless,
+            color_temperature_k: 6500.0,
+            use_temperature: false,
+            source_radius: 0.05,
         }
     }
 
@@ -170,6 +244,11 @@ impl LightComponent {
             rect_width: width,
             rect_height: height,
             cast_shadows: true,
+            physical_mode: false,
+            photometric_unit: LightPhotometricUnit::Unitless,
+            color_temperature_k: 6500.0,
+            use_temperature: false,
+            source_radius: 0.05,
         }
     }
 
@@ -184,7 +263,33 @@ impl LightComponent {
             rect_width: 2.0,
             rect_height: 1.0,
             cast_shadows: false,
+            physical_mode: false,
+            photometric_unit: LightPhotometricUnit::Unitless,
+            color_temperature_k: 6500.0,
+            use_temperature: false,
+            source_radius: 0.05,
         }
+    }
+
+    /// Enables Physical lighting mode (`1/d²` inverse-square attenuation + photometric unit).
+    pub fn with_physical(mut self, unit: LightPhotometricUnit, intensity: f32) -> Self {
+        self.physical_mode = true;
+        self.photometric_unit = unit;
+        self.intensity = intensity;
+        self
+    }
+
+    /// Enables Kelvin color temperature tinting (`[1500..15000] K`).
+    pub fn with_temperature(mut self, kelvin: f32) -> Self {
+        self.use_temperature = true;
+        self.color_temperature_k = kelvin.clamp(1500.0, 15000.0);
+        self
+    }
+
+    /// Sets the emitter source radius in meters (clamps near-field `1/d²`).
+    pub fn with_source_radius(mut self, radius_m: f32) -> Self {
+        self.source_radius = radius_m.clamp(0.05, 5.0);
+        self
     }
 }
 
