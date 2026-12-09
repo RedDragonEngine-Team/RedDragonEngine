@@ -19,6 +19,7 @@ mod bench_vfx;
 mod project_scaffold;
 mod validate_gameplay;
 mod validate_locomotion;
+mod validate_physics;
 mod validate_pipeline;
 mod validate_projects;
 mod validate_render;
@@ -333,6 +334,11 @@ enum Commands {
     },
     /// Run Automated Visual Parity, Shader SPIR-V & Rendering Pipeline validation suite (§47, §51).
     ValidateRender {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run 14-scene Advanced Destruction, 3D Voronoi, Deformation, Hair/Cloth, Shallow-Water & Thermal validation (§38, §40).
+    ValidatePhysics {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -821,6 +827,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidateRender { out } => {
             validate_render::run_render_validation(out.as_deref())?;
+        }
+        Commands::ValidatePhysics { out } => {
+            validate_physics::run_physics_validation(out.as_deref())?;
         }
     }
     Ok(())
