@@ -390,6 +390,13 @@ impl VulkanRenderer {
             let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
             let in_flight = device.create_fence(&fence_info, None)?;
 
+            // Persistent VkPipelineCache (Saved/DDC/vk_pipeline_cache.bin) loaded BEFORE creating any pipelines!
+            let cache_bytes = std::fs::read("Saved/DDC/vk_pipeline_cache.bin").unwrap_or_default();
+            let pipeline_cache = device.create_pipeline_cache(
+                &vk::PipelineCacheCreateInfo::default().initial_data(&cache_bytes),
+                None,
+            )?;
+
             // Directional Shadow Map (2048x2048)
             let (
                 shadow_image,
@@ -400,7 +407,7 @@ impl VulkanRenderer {
                 shadow_framebuffer,
                 shadow_pipeline_layout,
                 shadow_pipeline,
-            ) = create_shadow_resources(&instance, physical_device, &device)?;
+            ) = create_shadow_resources(&instance, physical_device, &device, pipeline_cache)?;
 
             // PBR Default Albedo Texture (128x128 subtle procedural surface grain so UVs & filtering shine)
             let mut pbr_px = vec![255u8; 128 * 128 * 4];
@@ -644,7 +651,7 @@ impl VulkanRenderer {
                 &[],
             );
             let (pre_pipeline_layout, pre_pipeline) =
-                create_prerendered_pipeline(&device, render_pass, pre_desc_layout)?;
+                create_prerendered_pipeline(&device, render_pass, pre_desc_layout, pipeline_cache)?;
 
             let (
                 scene_pipeline_layout,
@@ -652,9 +659,9 @@ impl VulkanRenderer {
                 pipeline_wireframe,
                 pipeline_vfx_alpha,
                 pipeline_vfx_additive,
-            ) = create_scene_pipelines(&device, render_pass, scene_desc_layout)?;
+            ) = create_scene_pipelines(&device, render_pass, scene_desc_layout, pipeline_cache)?;
             let (sky_pipeline_layout, sky_pipeline) =
-                create_sky_pipeline(&device, render_pass, scene_desc_layout)?;
+                create_sky_pipeline(&device, render_pass, scene_desc_layout, pipeline_cache)?;
 
             // UI (egui) descriptors & pipeline
             let ui_bindings = [
@@ -697,14 +704,7 @@ impl VulkanRenderer {
                 None,
             )?;
             let (ui_pipeline_layout, ui_pipeline) =
-                create_ui_pipeline(&device, render_pass, ui_desc_layout)?;
-
-            // Persistent VkPipelineCache (Saved/DDC/vk_pipeline_cache.bin) for faster Vulkan startups
-            let cache_bytes = std::fs::read("Saved/DDC/vk_pipeline_cache.bin").unwrap_or_default();
-            let pipeline_cache = device.create_pipeline_cache(
-                &vk::PipelineCacheCreateInfo::default().initial_data(&cache_bytes),
-                None,
-            )?;
+                create_ui_pipeline(&device, render_pass, ui_desc_layout, pipeline_cache)?;
 
             // Hardware GPU Timestamp Query Pool (3 queries: 0=frame start, 1=UI pass start, 2=frame end)
             let pd_props = instance.get_physical_device_properties(physical_device);

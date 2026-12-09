@@ -13,6 +13,7 @@ mod bench_gameplay;
 mod bench_locomotion;
 mod bench_physics;
 mod bench_pipeline;
+mod bench_render;
 mod bench_ui;
 mod bench_vfx;
 mod project_scaffold;
@@ -20,6 +21,7 @@ mod validate_gameplay;
 mod validate_locomotion;
 mod validate_pipeline;
 mod validate_projects;
+mod validate_render;
 mod validate_decision_asset;
 mod validate_ai_world;
 mod validate_audio;
@@ -321,6 +323,16 @@ enum Commands {
     },
     /// Run 11-scene Advanced Audio Engine & Perceptual Validation suite + dynamic project discovery (§23, §24).
     ValidateAudio {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Release Next-Gen Renderer benchmark suite (RenderGraph, SPIR-V Cache, GPU Cull, Meshlets, VirtualTexturing) (§45).
+    BenchRender {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Automated Visual Parity, Shader SPIR-V & Rendering Pipeline validation suite (§47, §51).
+    ValidateRender {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -803,6 +815,12 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidateAudio { out } => {
             validate_audio::run_audio_validation(out.as_deref())?;
+        }
+        Commands::BenchRender { out } => {
+            bench_render::run_render_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidateRender { out } => {
+            validate_render::run_render_validation(out.as_deref())?;
         }
     }
     Ok(())

@@ -4,8 +4,37 @@
 //! 2. Native Vulkan egui Overlay Shader for the Unreal-style Editor UI
 
 use anyhow::Result;
+use engine_core::asset_governance::blake3_hex;
+pub use naga::ShaderStage;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+static SPIRV_MEM_CACHE: OnceLock<Mutex<HashMap<String, Vec<u32>>>> = OnceLock::new();
 
 pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::ShaderStage) -> Result<Vec<u32>> {
+    let key = format!("{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
+    let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = mem_cache.lock() {
+        if let Some(cached) = guard.get(&key) {
+            return Ok(cached.clone());
+        }
+    }
+    let disk_path = std::path::PathBuf::from("Saved/DDC/shaders").join(format!("{key}.spv"));
+    if let Ok(bytes) = std::fs::read(&disk_path) {
+        if bytes.len() >= 4 && bytes.len() % 4 == 0 {
+            let words: Vec<u32> = bytes
+                .chunks_exact(4)
+                .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .collect();
+            if words.first().copied() == Some(0x0723_0203) {
+                if let Ok(mut guard) = mem_cache.lock() {
+                    guard.insert(key, words.clone());
+                }
+                return Ok(words);
+            }
+        }
+    }
+
     let module = naga::front::wgsl::parse_str(wgsl_src)
         .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(wgsl_src)))?;
     let info = naga::valid::Validator::new(
@@ -26,6 +55,18 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
     };
     let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
         .map_err(|e| anyhow::anyhow!("SPIR-V codegen error: {:?}", e))?;
+
+    if let Some(parent) = disk_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut raw = Vec::with_capacity(spv.len() * 4);
+    for w in &spv {
+        raw.extend_from_slice(&w.to_le_bytes());
+    }
+    let _ = std::fs::write(&disk_path, raw);
+    if let Ok(mut guard) = mem_cache.lock() {
+        guard.insert(key, spv.clone());
+    }
     Ok(spv)
 }
 
@@ -708,19 +749,25 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         direct = direct + cc_spec * ndl * sun_radiance * shadow_vis * 0.75;
     }
 
-    // Generic Stylized Anime / Cel-Shading (shading_model == 4)
+    // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Matte Skin/Cloth + Anisotropic Hair + Crisp Ink Edge
     if (shading_model == 4u) {
         let lit_factor = ndl * shadow_vis;
-        let band_mid = smoothstep(0.18, 0.24, lit_factor);
-        let band_hi = smoothstep(0.62, 0.68, lit_factor);
-        let shadow_tint = vec3<f32>(0.16, 0.11, 0.26);
-        let toon_col = mix(base_albedo * shadow_tint, base_albedo * 0.90, band_mid);
-        let toon_lit = mix(toon_col, base_albedo * 1.12, band_hi);
-        let toon_spec = smoothstep(0.88, 0.92, ndh) * (1.0 - roughness * 0.72) * shadow_vis * 0.35;
-        // Apply anime rim highlight only on vertical/curved silhouettes (never wash out flat horizontal floors!)
+        let band_mid = smoothstep(0.14, 0.28, lit_factor);
+        let band_hi = smoothstep(0.60, 0.72, lit_factor);
+        // Warm-cool artistic shadow tint (avoids muddy/plastic look on anime skin & fabric)
+        let shadow_tint = mix(vec3<f32>(0.34, 0.26, 0.38), vec3<f32>(0.20, 0.16, 0.28), metallic);
+        let toon_col = mix(base_albedo * shadow_tint, base_albedo * 0.92, band_mid);
+        let toon_lit = mix(toon_col, base_albedo * 1.10, band_hi);
+        // Suppress plastic dielectric glare when roughness > 0.45 (skin/fabric); enable crisp Kajiya-Kay hair/eye highlight when glossy
+        let gloss_mask = 1.0 - smoothstep(0.28, 0.48, roughness);
+        let aniso_hair = pow(max(1.0 - abs(dot(n, h) - 0.12), 0.0), 28.0) * 0.42;
+        let toon_spec = (smoothstep(0.89, 0.94, ndh) * 0.28 + aniso_hair * 0.35) * gloss_mask * shadow_vis;
+        // Distance-compensated rim + silhouette ink edge on curved/vertical surfaces
         let vert_rim = 1.0 - smoothstep(0.55, 0.85, abs(n.y));
-        let rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.2) * smoothstep(0.05, 0.35, ndl + 0.25) * 0.22 * vert_rim;
-        let ink_edge = mix(1.0, smoothstep(0.14, 0.24, ndv), vert_rim);
+        let rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.4) * smoothstep(0.05, 0.35, ndl + 0.25) * 0.20 * vert_rim;
+        let cam_dist = length(scene.cam_pos_exp.xyz - in.world_pos);
+        let edge_lo = clamp(0.11 + cam_dist * 0.002, 0.11, 0.20);
+        let ink_edge = mix(1.0, smoothstep(edge_lo, edge_lo + 0.09, ndv), vert_rim);
         direct = ((toon_lit * (1.0 / PI) + vec3<f32>(toon_spec + rim)) * sun_radiance) * ink_edge;
     }
 
@@ -1183,5 +1230,13 @@ mod tests {
         let pre_v = compile_wgsl_to_spirv(PRERENDERED_WGSL, "vs_prerendered", naga::ShaderStage::Vertex).unwrap();
         let pre_f = compile_wgsl_to_spirv(PRERENDERED_WGSL, "fs_prerendered", naga::ShaderStage::Fragment).unwrap();
         assert!(!pre_v.is_empty() && !pre_f.is_empty());
+
+        let cull_cs = compile_wgsl_to_spirv(
+            crate::gpu_driven::GPU_CULL_COMPACT_WGSL,
+            "cs_cull_compact",
+            naga::ShaderStage::Compute,
+        )
+        .unwrap();
+        assert!(!cull_cs.is_empty());
     }
 }

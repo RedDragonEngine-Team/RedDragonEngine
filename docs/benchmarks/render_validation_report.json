@@ -1,0 +1,25 @@
+{
+  "discovered_projects": [
+    "SciFiTacticalArena",
+    "MetallariVsTruzzi",
+    "MyGameProject"
+  ],
+  "meshlets_after_cone_cull": 24,
+  "meshlets_total": 26,
+  "render_graph_editor_passes": [
+    "ShadowAtlas",
+    "SkyDome",
+    "OpaquePBR_GI",
+    "PostFX_ToneMap",
+    "EditorUI_Overlay"
+  ],
+  "render_graph_shadow_culled_passes": [
+    "ShadowAtlas"
+  ],
+  "shaders_spirv_verified": 11,
+  "ssim_identical": 1.0,
+  "ssim_perturbed": 0.1739274263381958,
+  "status": "ALL_RENDER_VALIDATIONS_PASSED",
+  "total_validation_ms": 21.2335,
+  "vt_evictions_verified": 112
+}
