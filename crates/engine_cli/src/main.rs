@@ -16,6 +16,7 @@ mod bench_pipeline;
 mod bench_render;
 mod bench_ui;
 mod bench_vfx;
+mod bench_world_sim;
 mod project_scaffold;
 mod validate_gameplay;
 mod validate_locomotion;
@@ -23,6 +24,7 @@ mod validate_physics;
 mod validate_pipeline;
 mod validate_projects;
 mod validate_render;
+mod validate_world_sim;
 mod validate_decision_asset;
 mod validate_ai_world;
 mod validate_audio;
@@ -339,6 +341,16 @@ enum Commands {
     },
     /// Run 14-scene Advanced Destruction, 3D Voronoi, Deformation, Hair/Cloth, Shallow-Water & Thermal validation (§38, §40).
     ValidatePhysics {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run Release World Simulation & Incremental Save System benchmark suite (10k deltas, async snapshot, 1k offscreen NPCs) (§47).
+    BenchWorldSim {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run End-to-End World Simulation, Region Reload Persistence, Crash Recovery & Schema Migration validation (§49, §50).
+    ValidateWorldSim {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -830,6 +842,12 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidatePhysics { out } => {
             validate_physics::run_physics_validation(out.as_deref())?;
+        }
+        Commands::BenchWorldSim { out } => {
+            bench_world_sim::run_world_sim_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidateWorldSim { out } => {
+            validate_world_sim::run_world_sim_validation(out.as_deref())?;
         }
     }
     Ok(())

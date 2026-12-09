@@ -182,6 +182,12 @@ pub struct LevelStreamingManager {
     pub pending_stream_cmds: Vec<StreamCommand>,
     #[serde(skip)]
     pub fade: MapTransitionFade,
+    /// Persistent entity deltas preserved across sub-level unload/reload (`Mandato 09 §8`).
+    #[serde(default)]
+    pub region_deltas: std::collections::HashMap<crate::persistence_id::PersistentId, crate::save_system::EntityDeltaRecord>,
+    /// Persistent tombstones for destroyed/collected sub-level entities (`Mandato 09 §8`).
+    #[serde(default)]
+    pub tombstones: std::collections::HashSet<crate::persistence_id::PersistentId>,
 }
 
 impl LevelStreamingManager {
@@ -310,8 +316,26 @@ impl LevelStreamingManager {
             if ent.class_name == "PlayerStart" {
                 continue;
             }
+            let pid = ent.persistent_id.unwrap_or_else(|| {
+                crate::persistence_id::PersistentId::from_seed_key(&sub.name, &ent.name)
+            });
+            if self.tombstones.contains(&pid) {
+                continue;
+            }
+            ent.persistent_id = Some(pid);
             ent.id = uuid::Uuid::new_v4();
             ent.transform.position += offset;
+            if let Some(delta) = self.region_deltas.get(&pid) {
+                ent.transform.position = glam::Vec3::from_array(delta.position);
+                ent.transform.rotation = glam::Quat::from_array(delta.rotation);
+                ent.transform.scale = glam::Vec3::from_array(delta.scale);
+                for t in &delta.tags {
+                    ent.tags.insert(t.clone());
+                }
+                for (k, v) in &delta.custom_state {
+                    ent.components.insert(k.clone(), v.clone());
+                }
+            }
             ent.active = make_visible;
             ent.tags.insert(tag.clone());
             let new_id = world.spawn(ent);
@@ -324,16 +348,37 @@ impl LevelStreamingManager {
         Ok(count)
     }
 
-    /// Cleanly removes ONLY the entities belonging to `sub_levels[idx]` from `world`.
+    /// Cleanly removes ONLY the entities belonging to `sub_levels[idx]` from `world`,
+    /// preserving any persistent entity deltas across unload/reload (`Mandato 09 §6, §8`).
     pub fn unload_sublevel(&mut self, idx: usize, world: &mut World) -> usize {
         let Some(sub) = self.sub_levels.get_mut(idx) else { return 0 };
+        let region_key = sub.name.clone();
+        let spawned_ids: Vec<EntityId> = sub.spawned_entities.drain(..).collect();
+        sub.state = SubLevelState::Unloaded;
         let mut removed = 0usize;
-        for eid in sub.spawned_entities.drain(..) {
-            if world.despawn(eid).is_some() {
+        for eid in spawned_ids {
+            if let Some(ent) = world.despawn(eid) {
+                if ent.persistent
+                    && ent.persistence_policy == crate::persistence_id::PersistencePolicy::Persistent
+                {
+                    if let Some(pid) = ent.persistent_id {
+                        let mut delta = crate::save_system::EntityDeltaRecord::from_transform(
+                            pid,
+                            &region_key,
+                            ent.transform.position,
+                            ent.transform.rotation,
+                            ent.transform.scale,
+                        );
+                        delta.tags = ent.tags.iter().cloned().collect();
+                        for (k, v) in ent.components {
+                            delta.custom_state.insert(k, v);
+                        }
+                        self.region_deltas.insert(pid, delta);
+                    }
+                }
                 removed += 1;
             }
         }
-        sub.state = SubLevelState::Unloaded;
         removed
     }
 

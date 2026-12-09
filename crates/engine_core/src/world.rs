@@ -320,6 +320,12 @@ pub struct Entity {
     /// Optional UE5 Trigger Volume Component (Camera Trigger Link, Priority & Hysteresis).
     #[serde(default)]
     pub trigger: Option<TriggerComponent>,
+    /// Stable cross-stream / cross-save Persistent Identifier (`Mandato 09 §4`).
+    #[serde(default)]
+    pub persistent_id: Option<crate::persistence_id::PersistentId>,
+    /// Persistence policy controlling how this entity is serialized & streamed (`Mandato 09 §10`).
+    #[serde(default)]
+    pub persistence_policy: crate::persistence_id::PersistencePolicy,
     /// Extensible decoupled component bag (Physics, Light, Audio, Script, Dialogue, Plugin data...).
     pub components: BTreeMap<String, Value>,
 }
@@ -340,8 +346,15 @@ impl Entity {
             light: None,
             camera: None,
             trigger: None,
+            persistent_id: None,
+            persistence_policy: crate::persistence_id::PersistencePolicy::Persistent,
             components: BTreeMap::new(),
         }
+    }
+
+    pub fn with_persistent_id(mut self, pid: crate::persistence_id::PersistentId) -> Self {
+        self.persistent_id = Some(pid);
+        self
     }
 
     pub fn with_camera(mut self, cam: CameraComponent) -> Self {
@@ -669,6 +682,11 @@ impl World {
     #[inline]
     pub fn entity_revision(&self, id: EntityId) -> u64 {
         self.entity_revisions.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Looks up a live entity by its stable `PersistentId`.
+    pub fn find_by_persistent_id(&self, pid: crate::persistence_id::PersistentId) -> Option<&Entity> {
+        self.entities.values().find(|e| e.persistent_id == Some(pid))
     }
 
     /// Explicitly marks acceleration indexes stale after direct `world.entities` map manipulation.
