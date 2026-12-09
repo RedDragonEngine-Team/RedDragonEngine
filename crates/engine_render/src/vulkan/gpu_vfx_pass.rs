@@ -636,3 +636,428 @@ impl GpuVfxComputePass {
         }
     }
 }
+
+// ============================================================================
+// MANDATO 17 PARTE II (§84, §86, §87, §118): REAL 32-BYTE COMPACT GPU VFX PASS
+// (Real 32B Vulkan SSBO + GPU Frustum Culling + Tight Hexagon Cutout + Branchless Falloff)
+// ============================================================================
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GpuVfxCompactUniforms {
+    pub sim: GpuVfxSimUniforms,
+    pub view_proj: [[f32; 4]; 4],
+}
+
+pub const GPU_VFX_COMPACT_COMPUTE_WGSL: &str = r#"
+struct CompactParticle {
+    pos_age: vec4<f32>,
+    color_rg_f16: u32,
+    color_ba_f16: u32,
+    size_life_f16: u32,
+    seed_flags: u32,
+};
+
+struct CompactUniforms {
+    dt_time_count_spawn: vec4<f32>,
+    emitter_origin_height: vec4<f32>,
+    gravity_drag: vec4<f32>,
+    vortex_turb_bounce: vec4<f32>,
+    color_start_hdr: vec4<f32>,
+    color_end_hdr: vec4<f32>,
+    view_proj: mat4x4<f32>,
+};
+
+struct GpuVfxIndirectCmd {
+    vertex_count: u32,
+    instance_count: atomic<u32>,
+    first_vertex: u32,
+    first_instance: u32,
+};
+
+@group(0) @binding(0) var<uniform> u_sim: CompactUniforms;
+@group(0) @binding(1) var<storage, read_write> particles: array<CompactParticle>;
+@group(0) @binding(2) var<storage, read_write> indirect_cmd: GpuVfxIndirectCmd;
+@group(0) @binding(3) var<storage, read_write> alive_indices: array<u32>;
+
+fn hash_u32(v: u32) -> f32 {
+    var x = v;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return f32(x & 0x00FFFFFFu) / 16777215.0;
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_vfx_compact_simulate(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x;
+    let total = u32(u_sim.dt_time_count_spawn.z);
+    if (idx >= total) {
+        return;
+    }
+
+    let dt = clamp(u_sim.dt_time_count_spawn.x, 0.0001, 0.05);
+    let time = u_sim.dt_time_count_spawn.y;
+    var p = particles[idx];
+
+    let sl = unpack2x16float(p.size_life_f16);
+    var sz = sl.x;
+    var life = sl.y;
+    var pos = p.pos_age.xyz;
+    var age = p.pos_age.w + dt;
+    let seed_u = idx * 747796405u + 1u;
+
+    if (life <= 0.001 || age >= life) {
+        let s0 = hash_u32(seed_u + u32(time * 1000.0));
+        let s1 = hash_u32(idx * 2891336453u + u32(time * 1000.0) + 17u);
+        let s2 = hash_u32(idx * 1664525u + 1013904223u);
+        let angle = s0 * 6.2831853;
+        let rad = sqrt(s1) * u_sim.dt_time_count_spawn.w;
+        pos = u_sim.emitter_origin_height.xyz + vec3<f32>(cos(angle) * rad, s2 * u_sim.emitter_origin_height.w, sin(angle) * rad);
+        life = 1.2 + s2 * 2.5;
+        age = s0 * 0.25;
+        // STRICT Fixed Quality size (identical to 64B baseline, zero silent shrinking!)
+        sz = 0.08 + s1 * 0.14;
+        p.seed_flags = (seed_u & 0x00FFFFFFu) | 0x80000000u;
+    } else {
+        // Stateless-assisted analytical vortex + buoyancy drift (zero 16B velocity attribute needed!)
+        let rel = pos - u_sim.emitter_origin_height.xyz;
+        let swirl = vec3<f32>(-rel.z, 0.0, rel.x) * (u_sim.vortex_turb_bounce.x * 0.25);
+        let drift = vec3<f32>(
+            sin(pos.y * 2.5 + time * 3.0) * 0.6,
+            2.2 + u_sim.gravity_drag.y * 0.12,
+            cos(pos.x * 2.5 - time * 3.0) * 0.6
+        );
+        pos = pos + (swirl + drift) * dt;
+        if (pos.y < u_sim.vortex_turb_bounce.z) {
+            pos.y = u_sim.vortex_turb_bounce.z;
+        }
+    }
+
+    let t_norm = clamp(age / max(life, 0.001), 0.0, 1.0);
+    let col = mix(u_sim.color_start_hdr, u_sim.color_end_hdr, t_norm);
+
+    p.pos_age = vec4<f32>(pos, age);
+    p.color_rg_f16 = pack2x16float(col.rg);
+    p.color_ba_f16 = pack2x16float(col.ba);
+    p.size_life_f16 = pack2x16float(vec2<f32>(sz, life));
+    particles[idx] = p;
+
+    // Alive check + GPU Frustum Culling before compacting into alive_indices (§84)
+    if (age < life && (p.seed_flags & 0x80000000u) != 0u) {
+        let clip = u_sim.view_proj * vec4<f32>(pos, 1.0);
+        let w_pad = clip.w * 1.15 + sz;
+        if (clip.w > 0.05 && abs(clip.x) <= w_pad && abs(clip.y) <= w_pad && clip.z >= -sz && clip.z <= clip.w) {
+            let out_slot = atomicAdd(&indirect_cmd.instance_count, 1u);
+            alive_indices[out_slot] = idx;
+        }
+    }
+}
+"#;
+
+/// Tight 4-triangle hexagon cutout billboard reading 32B `CompactParticle` (13.4% less overdraw area + no pow()!).
+pub const GPU_VFX_COMPACT_BILLBOARD_WGSL: &str = r#"
+struct CompactParticle {
+    pos_age: vec4<f32>,
+    color_rg_f16: u32,
+    color_ba_f16: u32,
+    size_life_f16: u32,
+    seed_flags: u32,
+};
+
+struct DrawPush {
+    view_proj: mat4x4<f32>,
+    cam_right: vec4<f32>,
+    cam_up: vec4<f32>,
+};
+
+@group(0) @binding(0) var<storage, read> particles: array<CompactParticle>;
+@group(0) @binding(1) var<storage, read> alive_indices: array<u32>;
+@group(0) @binding(2) var<uniform> pc: DrawPush;
+
+struct VsOut {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) color_hdr: vec4<f32>,
+    @location(1) quad_uv: vec2<f32>,
+};
+
+// 12-vertex tight regular hexagon circumscribing the unit disc (radius = 1.1547)
+fn hex_corner(vid: u32) -> vec2<f32> {
+    let r = 1.1547005;
+    let c60 = 0.57735027;
+    let s60 = 1.0;
+    // Fan from v0=(r,0): (0,1,2), (0,2,3), (0,3,4), (0,4,5)
+    var idx = 0u;
+    if (vid == 1u) { idx = 1u; }
+    else if (vid == 2u || vid == 4u) { idx = 2u; }
+    else if (vid == 5u || vid == 7u) { idx = 3u; }
+    else if (vid == 8u || vid == 10u) { idx = 4u; }
+    else if (vid == 11u) { idx = 5u; }
+    if (idx == 0u) { return vec2<f32>(r, 0.0); }
+    if (idx == 1u) { return vec2<f32>(c60, s60); }
+    if (idx == 2u) { return vec2<f32>(-c60, s60); }
+    if (idx == 3u) { return vec2<f32>(-r, 0.0); }
+    if (idx == 4u) { return vec2<f32>(-c60, -s60); }
+    return vec2<f32>(c60, -s60);
+}
+
+@vertex
+fn vs_vfx_compact_billboard(
+    @builtin(vertex_index) vid: u32,
+    @builtin(instance_index) iid: u32,
+) -> VsOut {
+    let p_idx = alive_indices[iid];
+    let p = particles[p_idx];
+    let corner = hex_corner(vid);
+    let sz = unpack2x16float(p.size_life_f16).x;
+    let rg = unpack2x16float(p.color_rg_f16);
+    let ba = unpack2x16float(p.color_ba_f16);
+
+    let world_pos = p.pos_age.xyz
+        + pc.cam_right.xyz * (corner.x * sz)
+        + pc.cam_up.xyz * (corner.y * sz);
+
+    var out: VsOut;
+    out.clip_pos = pc.view_proj * vec4<f32>(world_pos, 1.0);
+    out.color_hdr = vec4<f32>(rg.x, rg.y, ba.x, ba.y);
+    out.quad_uv = corner;
+    return out;
+}
+
+@fragment
+fn fs_vfx_compact_billboard(in: VsOut) -> @location(0) vec4<f32> {
+    let r2 = dot(in.quad_uv, in.quad_uv);
+    let inv = max(0.0, 1.0 - r2);
+    // Branchless quadratic falloff (zero discard stall, zero transcendental pow()!)
+    let falloff = inv * inv;
+    let core = max(0.0, 1.0 - r2 * 2.85);
+    let rgb = in.color_hdr.rgb * falloff + vec3<f32>(core * core * 1.4);
+    let a = clamp(in.color_hdr.a * falloff, 0.0, 1.0);
+    return vec4<f32>(rgb, a);
+}
+"#;
+
+/// REAL 32-Byte Compact Vulkan 1.3 GPU VFX Pipeline (Fixed Quality Optimized, Mandato 17 §84, §87).
+pub struct GpuVfxCompactPass {
+    pub capacity: usize,
+    particle_ssbo: GpuBuffer,
+    uniform_buf: GpuBuffer,
+    indirect_cmd_ssbo: GpuBuffer,
+    alive_indices_ssbo: GpuBuffer,
+    draw_ubo: GpuBuffer,
+    desc_layout: vk::DescriptorSetLayout,
+    gfx_desc_layout: vk::DescriptorSetLayout,
+    desc_pool: vk::DescriptorPool,
+    desc_set: vk::DescriptorSet,
+    gfx_desc_set: vk::DescriptorSet,
+    pipeline_layout: vk::PipelineLayout,
+    pipeline: vk::Pipeline,
+    gfx_pipeline_layout: vk::PipelineLayout,
+    gfx_pipeline: Option<vk::Pipeline>,
+}
+
+impl GpuVfxCompactPass {
+    pub fn new(
+        instance: &ash::Instance,
+        pdevice: vk::PhysicalDevice,
+        device: &ash::Device,
+        render_pass: Option<vk::RenderPass>,
+        capacity: usize,
+    ) -> Result<Self> {
+        let cap = capacity.max(64);
+        let comp_spv = compile_wgsl_to_spirv(GPU_VFX_COMPACT_COMPUTE_WGSL, "GPU VFX Compact 32B Compute")?;
+
+        let particle_bytes = (cap * std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>()) as vk::DeviceSize;
+        let alive_bytes = (cap * std::mem::size_of::<u32>()) as vk::DeviceSize;
+        let particle_ssbo = unsafe {
+            create_buffer(instance, pdevice, device, particle_bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST)?
+        };
+        let uniform_buf = unsafe {
+            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxCompactUniforms>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
+        };
+        let indirect_cmd_ssbo = unsafe {
+            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxIndirectCmd>() as vk::DeviceSize, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER)?
+        };
+        let alive_indices_ssbo = unsafe {
+            create_buffer(instance, pdevice, device, alive_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?
+        };
+        let draw_ubo = unsafe {
+            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxDrawPush>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
+        };
+
+        let c_bindings = [
+            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+        ];
+        let desc_layout = unsafe { device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&c_bindings), None)? };
+        let g_bindings = [
+            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
+        ];
+        let gfx_desc_layout = unsafe { device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&g_bindings), None)? };
+
+        let pool_sizes = [
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 2 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
+        ];
+        let desc_pool = unsafe { device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(2).pool_sizes(&pool_sizes), None)? };
+        let sets = unsafe {
+            device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(desc_pool).set_layouts(&[desc_layout, gfx_desc_layout]))?
+        };
+        let (desc_set, gfx_desc_set) = (sets[0], sets[1]);
+
+        let ubo_info = [vk::DescriptorBufferInfo::default().buffer(uniform_buf.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let part_info = [vk::DescriptorBufferInfo::default().buffer(particle_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let ind_info = [vk::DescriptorBufferInfo::default().buffer(indirect_cmd_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let alive_info = [vk::DescriptorBufferInfo::default().buffer(alive_indices_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let draw_ubo_info = [vk::DescriptorBufferInfo::default().buffer(draw_ubo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let writes = [
+            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
+            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
+            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&ind_info),
+            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
+            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&draw_ubo_info),
+        ];
+        unsafe { device.update_descriptor_sets(&writes, &[]) };
+
+        let pipeline_layout = unsafe { device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]), None)? };
+        let sm = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&comp_spv), None)? };
+        let st = vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(sm).name(c"cs_vfx_compact_simulate");
+        let pipeline = unsafe {
+            device.create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().stage(st).layout(pipeline_layout)], None).map_err(|(_, e)| e)?[0]
+        };
+        unsafe { device.destroy_shader_module(sm, None) };
+
+        let gfx_pipeline_layout = unsafe { device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[gfx_desc_layout]), None)? };
+        let gfx_pipeline = if let Some(rp) = render_pass {
+            let gfx_spv = compile_wgsl_to_spirv(GPU_VFX_COMPACT_BILLBOARD_WGSL, "GPU VFX Compact 32B Billboard")?;
+            let gmod = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&gfx_spv), None)? };
+            let stages = [
+                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(gmod).name(c"vs_vfx_compact_billboard"),
+                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(gmod).name(c"fs_vfx_compact_billboard"),
+            ];
+            let vi = vk::PipelineVertexInputStateCreateInfo::default();
+            let ia = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+            let vp_state = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
+            let rast = vk::PipelineRasterizationStateCreateInfo::default().polygon_mode(vk::PolygonMode::FILL).cull_mode(vk::CullModeFlags::NONE).line_width(1.0);
+            let ms = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            let ds = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(true).depth_write_enable(false).depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+            let att = [vk::PipelineColorBlendAttachmentState::default()
+                .blend_enable(true)
+                .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+                .dst_color_blend_factor(vk::BlendFactor::ONE)
+                .color_blend_op(vk::BlendOp::ADD)
+                .src_alpha_blend_factor(vk::BlendFactor::ONE)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .alpha_blend_op(vk::BlendOp::ADD)
+                .color_write_mask(vk::ColorComponentFlags::RGBA)];
+            let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&att);
+            let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+            let dyn_ci = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+            let gp_ci = vk::GraphicsPipelineCreateInfo::default()
+                .stages(&stages)
+                .vertex_input_state(&vi)
+                .input_assembly_state(&ia)
+                .viewport_state(&vp_state)
+                .rasterization_state(&rast)
+                .multisample_state(&ms)
+                .depth_stencil_state(&ds)
+                .color_blend_state(&cb)
+                .dynamic_state(&dyn_ci)
+                .layout(gfx_pipeline_layout)
+                .render_pass(rp)
+                .subpass(0);
+            let gp = unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[gp_ci], None).map_err(|(_, e)| e)?[0] };
+            unsafe { device.destroy_shader_module(gmod, None) };
+            Some(gp)
+        } else {
+            None
+        };
+
+        Ok(Self {
+            capacity: cap,
+            particle_ssbo,
+            uniform_buf,
+            indirect_cmd_ssbo,
+            alive_indices_ssbo,
+            draw_ubo,
+            desc_layout,
+            gfx_desc_layout,
+            desc_pool,
+            desc_set,
+            gfx_desc_set,
+            pipeline_layout,
+            pipeline,
+            gfx_pipeline_layout,
+            gfx_pipeline,
+        })
+    }
+
+    pub fn record_dispatch(&self, device: &ash::Device, cmd: vk::CommandBuffer, uniforms: &GpuVfxCompactUniforms, active_particles: usize) -> Result<u32> {
+        let count = active_particles.min(self.capacity) as u32;
+        if count == 0 {
+            return Ok(0);
+        }
+        // 12 vertices per tight regular hexagon cutout (4 triangles)
+        let reset_cmd = GpuVfxIndirectCmd { vertex_count: 12, instance_count: 0, first_vertex: 0, first_instance: 0 };
+        unsafe {
+            upload_to_buffer(device, &self.uniform_buf, bytemuck::bytes_of(uniforms))?;
+            upload_to_buffer(device, &self.indirect_cmd_ssbo, bytemuck::bytes_of(&reset_cmd))?;
+        }
+        let groups = count.div_ceil(64);
+        unsafe {
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline_layout, 0, &[self.desc_set], &[]);
+            device.cmd_dispatch(cmd, groups, 1, 1);
+            let barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::INDIRECT_COMMAND_READ | vk::AccessFlags::SHADER_READ);
+            device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::DRAW_INDIRECT | vk::PipelineStageFlags::VERTEX_SHADER, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+        }
+        Ok(groups)
+    }
+
+    pub fn record_indirect_draw(&self, device: &ash::Device, cmd: vk::CommandBuffer, push: &GpuVfxDrawPush) {
+        let Some(gp) = self.gfx_pipeline else { return };
+        unsafe {
+            let _ = upload_to_buffer(device, &self.draw_ubo, bytemuck::bytes_of(push));
+            device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, gp);
+            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.gfx_pipeline_layout, 0, &[self.gfx_desc_set], &[]);
+            device.cmd_draw_indirect(cmd, self.indirect_cmd_ssbo.buffer, 0, 1, std::mem::size_of::<GpuVfxIndirectCmd>() as u32);
+        }
+    }
+
+    /// Real allocated Vulkan VRAM bytes (32B particle SSBO + 4B alive index SSBO + UBOs).
+    pub fn real_vram_bytes(&self) -> usize {
+        self.capacity * (std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>() + std::mem::size_of::<u32>())
+            + std::mem::size_of::<GpuVfxCompactUniforms>()
+            + std::mem::size_of::<GpuVfxIndirectCmd>()
+            + std::mem::size_of::<GpuVfxDrawPush>()
+    }
+
+    pub fn destroy(self, device: &ash::Device) {
+        unsafe {
+            if let Some(gp) = self.gfx_pipeline {
+                device.destroy_pipeline(gp, None);
+            }
+            device.destroy_pipeline_layout(self.gfx_pipeline_layout, None);
+            device.destroy_pipeline(self.pipeline, None);
+            device.destroy_pipeline_layout(self.pipeline_layout, None);
+            device.destroy_descriptor_pool(self.desc_pool, None);
+            device.destroy_descriptor_set_layout(self.gfx_desc_layout, None);
+            device.destroy_descriptor_set_layout(self.desc_layout, None);
+            destroy_buffer(device, self.particle_ssbo);
+            destroy_buffer(device, self.uniform_buf);
+            destroy_buffer(device, self.indirect_cmd_ssbo);
+            destroy_buffer(device, self.alive_indices_ssbo);
+            destroy_buffer(device, self.draw_ubo);
+        }
+    }
+}

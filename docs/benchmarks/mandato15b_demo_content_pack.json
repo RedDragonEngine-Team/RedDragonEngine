@@ -247,8 +247,8 @@
           }
         ],
         "name_to_slot": {
-          "Curvature": 1,
-          "Intensity": 0
+          "Intensity": 0,
+          "Curvature": 1
         }
       },
       "duration_s": 1.4,
@@ -773,8 +773,8 @@
           }
         ],
         "name_to_slot": {
-          "Curvature": 1,
-          "Intensity": 0
+          "Intensity": 0,
+          "Curvature": 1
         }
       },
       "duration_s": 1.4,

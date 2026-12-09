@@ -1,74 +1,33 @@
 {
-  "schema_version": 1,
-  "showcase_name": "DragonFX Showcase",
+  "schema_version": 2,
+  "showcase_name": "DragonFX Showcase 2.0",
   "catalog_mode": "dynamic_dragonvault_query",
   "environments": [
-    {
-      "id": "energy_arena",
-      "title": "Energy Arena",
-      "description": "High-contrast dark arena for spheres, auras, beams, slashes, and transformations.",
-      "default_vault_filter": { "category": "VFX", "subcategory": "Anime Energy" },
-      "lighting_preset": "dramatic_rim_hdr"
-    },
-    {
-      "id": "combat_arena",
-      "title": "Combat Arena",
-      "description": "Controllable character, Target Dummy, and dynamic DragonVault Skill assignment.",
-      "default_vault_filter": { "category": "Skills & Abilities" },
-      "lighting_preset": "arena_neutral"
-    },
-    {
-      "id": "elemental_laboratory",
-      "title": "Elemental Laboratory",
-      "description": "Fire, water, ice, wind, and lightning interactive test bays.",
-      "default_vault_filter": { "category": "VFX", "tags": ["fire", "water", "ice", "wind", "lightning"] },
-      "lighting_preset": "studio_clean"
-    },
-    {
-      "id": "destruction_zone",
-      "title": "Destruction Zone",
-      "description": "Explosions, impacts, debris, smoke, and dust reactions.",
-      "default_vault_filter": { "category": "VFX", "subcategory": "Explosion & Destruction" },
-      "lighting_preset": "overcast_outdoor"
-    },
-    {
-      "id": "atmospheric_garden",
-      "title": "Atmospheric Garden",
-      "description": "Rain, snowfall, mist, floating dust, fireflies, and falling leaves.",
-      "default_vault_filter": { "category": "VFX", "subcategory": "Atmospheric & Environmental" },
-      "lighting_preset": "twilight_ambient"
-    },
-    {
-      "id": "material_studio",
-      "title": "Material Studio",
-      "description": "Inspect all 40 shared VFX materials, HDR ramps, Fresnel, dissolve, and refraction.",
-      "default_vault_filter": { "category": "Materials" },
-      "lighting_preset": "neutral_pbr_calib"
-    },
-    {
-      "id": "performance_arena",
-      "title": "Performance Arena",
-      "description": "Reproducible Fixed Quality vs Adaptive Quality stress tests (1k to 1M GPU particles).",
-      "default_vault_filter": { "category": "VFX" },
-      "lighting_preset": "minimal_benchmark"
-    },
-    {
-      "id": "cinematic_stage",
-      "title": "Cinematic Stage",
-      "description": "Automated camera cuts, orbit shots, slow motion, and HDR capture stage.",
-      "default_vault_filter": { "category": "VFX", "subcategory": "Magic & Cosmic" },
-      "lighting_preset": "cinematic_three_point"
-    }
+    { "id": "energy_arena", "title": "1. Energy Arena", "default_vault_filter": { "category": "VFX", "subcategory": "Anime Energy" }, "lighting_preset": "dramatic_rim_hdr" },
+    { "id": "anime_combat_arena", "title": "2. Anime Combat Arena", "default_vault_filter": { "category": "Skills & Abilities" }, "lighting_preset": "arena_neutral" },
+    { "id": "fire_laboratory", "title": "3. Fire Laboratory", "default_vault_filter": { "category": "VFX", "subcategory": "Fire & Combustion" }, "lighting_preset": "dark_warm_lab" },
+    { "id": "fluid_simulation_lab", "title": "4. Fluid Simulation Laboratory", "default_vault_filter": { "category": "VFX", "subcategory": "Smoke & Dust" }, "lighting_preset": "volumetric_backlit", "uses_dragon_fluid_gpu": true },
+    { "id": "lightning_chamber", "title": "5. Lightning Chamber", "default_vault_filter": { "category": "VFX", "subcategory": "Lightning" }, "lighting_preset": "storm_high_contrast" },
+    { "id": "water_ice_laboratory", "title": "6. Water & Ice Laboratory", "default_vault_filter": { "category": "VFX", "tags": ["water", "ice"] }, "lighting_preset": "refraction_studio" },
+    { "id": "destruction_zone", "title": "7. Destruction Zone", "default_vault_filter": { "category": "VFX", "subcategory": "Explosion & Destruction" }, "lighting_preset": "overcast_outdoor" },
+    { "id": "atmospheric_garden", "title": "8. Atmospheric Garden", "default_vault_filter": { "category": "VFX", "subcategory": "Atmospheric & Environmental" }, "lighting_preset": "twilight_ambient" },
+    { "id": "magic_cosmic_arena", "title": "9. Magic & Cosmic Arena", "default_vault_filter": { "category": "VFX", "subcategory": "Magic & Cosmic" }, "lighting_preset": "deep_space_hdr" },
+    { "id": "portal_laboratory", "title": "10. Portal Laboratory", "default_vault_filter": { "category": "VFX", "tags": ["portal", "teleport", "void"] }, "lighting_preset": "neon_rim_lab" },
+    { "id": "vehicle_effects_track", "title": "11. Vehicle Effects Track", "default_vault_filter": { "category": "VFX", "subcategory": "Trails & Movement" }, "lighting_preset": "asphalt_daylight" },
+    { "id": "material_studio", "title": "12. Material Studio", "default_vault_filter": { "category": "Materials" }, "lighting_preset": "neutral_pbr_calib" },
+    { "id": "performance_arena", "title": "13. Performance Arena", "default_vault_filter": { "category": "VFX" }, "lighting_preset": "minimal_benchmark" },
+    { "id": "cinematic_stage", "title": "14. Cinematic Stage", "default_vault_filter": { "category": "VFX", "subcategory": "Anime Energy" }, "lighting_preset": "cinematic_three_point" }
   ],
   "target_dummy": {
     "enabled": true,
-    "modes": ["Hit", "Block", "Parry", "Shield", "ProjectileImpact", "BeamImpact", "MeleeImpact", "Knockback"],
+    "behaviors": ["Static", "Patrol", "RandomMove", "RepeatedAttacks", "Knockback", "Destructible", "Regenerate", "ShowBounds"],
     "authoritative_gameplay_separated": true
   },
-  "surface_laboratory": ["Metal", "Stone", "Wood", "Ground", "Water", "Glass", "EnergyBarrier"],
+  "surface_laboratory": ["Metal", "Wood", "Glass", "Concrete", "Asphalt", "Ground", "Sand", "Grass", "Water", "Ice", "Snow", "Plastic", "Fabric", "Custom"],
   "interactive_controls": {
     "playback": ["Play", "Stop", "Pause", "Restart", "Loop", "SlowMotion", "FrameStep", "TimelineSeek"],
     "dynamic_parameter_ui_from_metadata": true,
+    "quality_modes": ["FixedQuality", "FixedQualityOptimized", "AdaptiveQuality", "ReferenceQuality"],
     "quality_tiers": ["Low", "Medium", "High", "Ultra"]
   }
 }

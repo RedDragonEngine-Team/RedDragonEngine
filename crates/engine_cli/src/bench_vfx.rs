@@ -102,25 +102,41 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
                 5,
                 iters,
             );
+            let compact_opt = renderer.benchmark_gpu_vfx_compact_fixed_optimized(count, 5, iters);
             if let (
-                Ok((f_comp, f_gfx, workgroups, vram_bytes, upload_bytes)),
+                Ok((f_comp, f_gfx, workgroups, vram_64b, upload_bytes)),
+                Ok((o_comp, o_gfx, _, real_vram_32b, _)),
                 Ok((a_comp, a_gfx, _, _, _)),
-            ) = (fixed, adaptive)
+            ) = (fixed, compact_opt, adaptive)
             {
                 self.gpu_scaling.push(json!({
                     "particles": count,
                     "dynamic_graph_compiled": true,
-                    "fixed_quality_compute_ms": f_comp,
-                    "fixed_quality_indirect_draw_ms": f_gfx,
-                    "fixed_quality_total_ms": f_comp + f_gfx,
+                    "fixed_quality_64b_compute_ms": f_comp,
+                    "fixed_quality_64b_draw_ms": f_gfx,
+                    "fixed_quality_64b_total_ms": f_comp + f_gfx,
+                    "fixed_quality_optimized_32b_compute_ms": o_comp,
+                    "fixed_quality_optimized_32b_draw_ms": o_gfx,
+                    "fixed_quality_optimized_32b_total_ms": o_comp + o_gfx,
                     "adaptive_quality_compute_ms": a_comp,
-                    "adaptive_quality_indirect_draw_ms": a_gfx,
+                    "adaptive_quality_draw_ms": a_gfx,
                     "adaptive_quality_total_ms": a_comp + a_gfx,
                     "workgroups_x": workgroups,
                     "indirect_draw_calls": 1,
-                    "persistent_vram_64b_mb": vram_bytes as f64 / (1024.0 * 1024.0),
-                    "attribute_trimmed_32b_vram_mb": (count * 36) as f64 / (1024.0 * 1024.0),
+                    "real_allocated_vram_64b_mb": vram_64b as f64 / (1024.0 * 1024.0),
+                    "real_allocated_vram_32b_mb": real_vram_32b as f64 / (1024.0 * 1024.0),
                     "per_frame_cpu_upload_bytes": upload_bytes,
+                }));
+            }
+        }
+        // REAL Vulkan 1.3 DragonFluid GPU Compute Benchmark (128x128 & 256x256, Mandato 17 §90)
+        for &grid in &[128u32, 256] {
+            if let Ok((fluid_ms, fluid_vram)) = renderer.benchmark_dragon_fluid_gpu(grid, 8, 5, 25) {
+                self.gpu_scaling.push(json!({
+                    "dragon_fluid_gpu_grid": format!("{}x{}", grid, grid),
+                    "jacobi_iterations": 8,
+                    "dragon_fluid_gpu_step_ms": fluid_ms,
+                    "dragon_fluid_real_vram_mb": fluid_vram as f64 / (1024.0 * 1024.0),
                 }));
             }
         }

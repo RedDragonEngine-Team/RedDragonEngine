@@ -19,6 +19,8 @@ use std::num::NonZeroU64;
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 #[path = "vulkan/async_upload.rs"]
 pub mod async_upload;
+#[path = "vulkan/dragon_fluid_pass.rs"]
+pub mod dragon_fluid_pass;
 #[path = "vulkan/gpu_driven_pass.rs"]
 pub mod gpu_driven_pass;
 #[path = "vulkan/gpu_vfx_pass.rs"]
@@ -1382,4 +1384,185 @@ impl VulkanRenderer {
         Ok(result)
     }
 
+    /// Runs the REAL 32-Byte Compact Vulkan 1.3 GPU VFX Pipeline (`FixedQualityOptimized`: 32B SSBO +
+    /// GPU frustum culling + tight hexagon cutout + branchless falloff, Mandato 17 §84, §87, §118).
+    /// Returns `(avg_compute_ms, avg_graphics_ms, workgroups, real_vram_bytes, per_frame_upload_bytes)`.
+    pub fn benchmark_gpu_vfx_compact_fixed_optimized(
+        &self,
+        particle_count: usize,
+        warmup: usize,
+        iterations: usize,
+    ) -> Result<(f64, f64, u32, usize, usize)> {
+        let pass = gpu_vfx_pass::GpuVfxCompactPass::new(
+            &self.instance,
+            self.physical_device,
+            &self.device,
+            Some(self.render_pass),
+            particle_count,
+        )?;
+        let cmd_alloc = vk::CommandBufferAllocateInfo::default()
+            .command_pool(self.command_pool)
+            .level(vk::CommandBufferLevel::PRIMARY)
+            .command_buffer_count(1);
+        let cmd = unsafe { self.device.allocate_command_buffers(&cmd_alloc)?[0] };
+        let fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None)? };
+        let query_pool = unsafe {
+            self.device.create_query_pool(
+                &vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(3),
+                None,
+            )?
+        };
+        let props = unsafe { self.instance.get_physical_device_properties(self.physical_device) };
+        let ns_per_tick = props.limits.timestamp_period as f64;
+        let fb = self.framebuffers[0];
+        let aspect = (self.extent.width as f32 / self.extent.height.max(1) as f32).max(0.1);
+        let view = Mat4::look_at_rh(glam::Vec3::new(0.0, 3.0, 9.0), glam::Vec3::new(0.0, 1.5, 0.0), glam::Vec3::Y);
+        let mut proj = Mat4::perspective_rh(60.0_f32.to_radians(), aspect, 0.1, 200.0);
+        proj.y_axis.y *= -1.0;
+        let vp = (proj * view).to_cols_array_2d();
+        let draw_push = gpu_vfx_pass::GpuVfxDrawPush {
+            view_proj: vp,
+            cam_right: [1.0, 0.0, 0.0, 0.0],
+            cam_up: [0.0, 1.0, 0.0, 0.0],
+        };
+        let clears = [
+            vk::ClearValue { color: vk::ClearColorValue { float32: [0.02, 0.02, 0.04, 1.0] } },
+            vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } },
+        ];
+        let viewport = vk::Viewport { x: 0.0, y: 0.0, width: self.extent.width as f32, height: self.extent.height as f32, min_depth: 0.0, max_depth: 1.0 };
+        let scissor = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: self.extent };
+
+        let mut total_compute_ms = 0.0f64;
+        let mut total_gfx_ms = 0.0f64;
+        let mut last_groups = 0u32;
+        let total_runs = warmup + iterations.max(1);
+        for i in 0..total_runs {
+            let uniforms = gpu_vfx_pass::GpuVfxCompactUniforms {
+                sim: gpu_vfx_pass::GpuVfxSimUniforms {
+                    dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.8],
+                    emitter_origin_height: [0.0, 0.5, 0.0, 2.2],
+                    gravity_drag: [0.0, -4.5, 0.0, 0.4],
+                    vortex_turb_bounce: [2.4, 1.2, 0.0, 0.55],
+                    color_start_hdr: [1.0, 0.92, 0.65, 1.0],
+                    color_end_hdr: [0.15, 0.65, 1.0, 0.0],
+                },
+                view_proj: vp,
+            };
+            unsafe {
+                self.device.reset_fences(&[fence])?;
+                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+                self.device.cmd_reset_query_pool(cmd, query_pool, 0, 3);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+            }
+            last_groups = pass.record_dispatch(&self.device, cmd, &uniforms, particle_count)?;
+            unsafe {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
+                let rp_bi = vk::RenderPassBeginInfo::default().render_pass(self.render_pass).framebuffer(fb).render_area(scissor).clear_values(&clears);
+                self.device.cmd_begin_render_pass(cmd, &rp_bi, vk::SubpassContents::INLINE);
+                self.device.cmd_set_viewport(cmd, 0, &[viewport]);
+                self.device.cmd_set_scissor(cmd, 0, &[scissor]);
+            }
+            pass.record_indirect_draw(&self.device, cmd, &draw_push);
+            unsafe {
+                self.device.cmd_end_render_pass(cmd);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 2);
+                self.device.end_command_buffer(cmd)?;
+                let cmds = [cmd];
+                self.device.queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
+                self.device.wait_for_fences(&[fence], true, u64::MAX)?;
+            }
+            if i >= warmup {
+                let mut ts = [0u64; 3];
+                if unsafe { self.device.get_query_pool_results(query_pool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT) }.is_ok()
+                    && ts[2] >= ts[1]
+                    && ts[1] >= ts[0]
+                {
+                    total_compute_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                    total_gfx_ms += ((ts[2] - ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
+                }
+            }
+        }
+        let n = iterations.max(1) as f64;
+        let result = (
+            total_compute_ms / n,
+            total_gfx_ms / n,
+            last_groups,
+            pass.real_vram_bytes(),
+            std::mem::size_of::<gpu_vfx_pass::GpuVfxCompactUniforms>() + std::mem::size_of::<gpu_vfx_pass::GpuVfxIndirectCmd>(),
+        );
+        unsafe {
+            self.device.destroy_query_pool(query_pool, None);
+            self.device.destroy_fence(fence, None);
+            self.device.free_command_buffers(self.command_pool, &[cmd]);
+        }
+        pass.destroy(&self.device);
+        Ok(result)
+    }
+
+    /// Runs the REAL Vulkan 1.3 `DragonFluidGpuPass` (Semi-Lagrangian Advection + Buoyancy +
+    /// Vorticity + Jacobi Pressure Projection, Mandato 17 §90). Returns `(avg_gpu_ms, real_vram_bytes)`.
+    pub fn benchmark_dragon_fluid_gpu(
+        &self,
+        grid_size: u32,
+        jacobi_iters: u32,
+        warmup: usize,
+        iterations: usize,
+    ) -> Result<(f64, usize)> {
+        let pass = dragon_fluid_pass::DragonFluidGpuPass::new(&self.instance, self.physical_device, &self.device, grid_size, grid_size)?;
+        let cmd = unsafe {
+            self.device.allocate_command_buffers(
+                &vk::CommandBufferAllocateInfo::default().command_pool(self.command_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
+            )?[0]
+        };
+        let fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None)? };
+        let query_pool = unsafe {
+            self.device.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(2), None)?
+        };
+        let ns_per_tick = unsafe { self.instance.get_physical_device_properties(self.physical_device) }.limits.timestamp_period as f64;
+        let mut total_ms = 0.0f64;
+        for i in 0..(warmup + iterations.max(1)) {
+            let uniforms = dragon_fluid_pass::DragonFluidUniforms {
+                grid_w: grid_size,
+                grid_h: grid_size,
+                dt: 1.0 / 60.0,
+                dissipation: 0.992,
+                buoyancy: 2.5,
+                vorticity_strength: 1.4,
+                time: i as f32 * (1.0 / 60.0),
+                injector_radius: 0.06,
+            };
+            unsafe {
+                self.device.reset_fences(&[fence])?;
+                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+                self.device.cmd_reset_query_pool(cmd, query_pool, 0, 2);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+            }
+            pass.record_step(&self.device, cmd, &uniforms, jacobi_iters)?;
+            unsafe {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
+                self.device.end_command_buffer(cmd)?;
+                let cmds = [cmd];
+                self.device.queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
+                self.device.wait_for_fences(&[fence], true, u64::MAX)?;
+            }
+            if i >= warmup {
+                let mut ts = [0u64; 2];
+                if unsafe { self.device.get_query_pool_results(query_pool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT) }.is_ok()
+                    && ts[1] >= ts[0]
+                {
+                    total_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                }
+            }
+        }
+        let res = (total_ms / iterations.max(1) as f64, pass.vram_bytes());
+        unsafe {
+            self.device.destroy_query_pool(query_pool, None);
+            self.device.destroy_fence(fence, None);
+            self.device.free_command_buffers(self.command_pool, &[cmd]);
+        }
+        pass.destroy(&self.device);
+        Ok(res)
+    }
 }

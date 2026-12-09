@@ -1,0 +1,86 @@
+{
+  "official_categories": {
+    "Materials": 40,
+    "Skills & Abilities": 30,
+    "VFX": 184
+  },
+  "official_on_disk_assets": 254,
+  "official_selective_closure_example": {
+    "excluded_count": 243,
+    "included_count": 11,
+    "included_ids": [
+      "rde.official.skill.charged_energy_attack",
+      "rde.official.vfx.astral_vortex",
+      "rde.official.vfx.celestial_wave",
+      "rde.official.vfx_material.plasma_vortex",
+      "rde.official.vfx_module.vortex",
+      "rde.official.vfx_module.orbit",
+      "rde.official.vfx_module.color_pulse",
+      "rde.official.vfx_material.energy_beam_core",
+      "rde.official.vfx_module.shape_morph",
+      "rde.official.vfx_module.expansion",
+      "rde.official.vfx_module.hdr_gradient"
+    ],
+    "root": "rde.official.skill.charged_energy_attack"
+  },
+  "offline_first": true,
+  "suite": "Mandato 16 — DragonVault Scalability Benchmark",
+  "synthetic_scaling": [
+    {
+      "binary_v3_cache_mb": 0.039,
+      "binary_v3_lookup_avg_us": 0.042,
+      "binary_v3_save_ms": 10.5,
+      "binary_v3_warm_load_ms": 9.64,
+      "faceted_search_avg_ms": 0.093,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.028,
+      "index_build_ms": 42.73,
+      "record_count": 1000,
+      "search_matches": 18,
+      "selective_closure_ms": 4.432,
+      "selective_excluded_count": 999
+    },
+    {
+      "binary_v3_cache_mb": 0.38,
+      "binary_v3_lookup_avg_us": 0.041,
+      "binary_v3_save_ms": 5.3,
+      "binary_v3_warm_load_ms": 8.3,
+      "faceted_search_avg_ms": 0.205,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.022,
+      "index_build_ms": 62.88,
+      "record_count": 10000,
+      "search_matches": 168,
+      "selective_closure_ms": 0.002,
+      "selective_excluded_count": 9999
+    },
+    {
+      "binary_v3_cache_mb": 3.794,
+      "binary_v3_lookup_avg_us": 0.048,
+      "binary_v3_save_ms": 28.04,
+      "binary_v3_warm_load_ms": 29.13,
+      "faceted_search_avg_ms": 2.043,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.025,
+      "index_build_ms": 751.53,
+      "record_count": 100000,
+      "search_matches": 1668,
+      "selective_closure_ms": 0.004,
+      "selective_excluded_count": 99999
+    },
+    {
+      "binary_v3_cache_mb": 37.894,
+      "binary_v3_lookup_avg_us": 0.043,
+      "binary_v3_save_ms": 453.23,
+      "binary_v3_warm_load_ms": 289.71,
+      "faceted_search_avg_ms": 11.602,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.039,
+      "index_build_ms": 9936.08,
+      "record_count": 1000000,
+      "search_matches": 16668,
+      "selective_closure_ms": 0.007,
+      "selective_excluded_count": 999999
+    }
+  ]
+}
