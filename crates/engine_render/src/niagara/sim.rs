@@ -317,11 +317,18 @@ impl Default for VfxController {
         let blast = VfxEffectComposition::preset_cinematic_energy_blast();
         compositions.insert(blast.id.clone(), blast);
 
+        Self { library, preset_catalog, compositions, ..Self::empty() }
+    }
+}
+
+impl VfxController {
+    /// Isolated controller for preview or simulation of explicitly supplied systems.
+    pub fn empty() -> Self {
         Self {
-            library,
+            library: HashMap::new(),
             project_assets: HashMap::new(),
-            preset_catalog,
-            compositions,
+            preset_catalog: BTreeMap::new(),
+            compositions: HashMap::new(),
             active_compositions: Vec::new(),
             surface_table: SurfaceVfxTable::default(),
             scalability: ScalabilityTier::High,

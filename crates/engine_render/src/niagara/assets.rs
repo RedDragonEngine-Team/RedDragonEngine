@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Clean User Parameters exposed to Blueprints (`Set Variable Float/Vector/LinearColor/Bool`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NiagaraUserParams {
     pub color: [f32; 4],
     pub intensity: f32,
@@ -62,7 +62,7 @@ impl NiagaraEmitterRole {
 }
 
 /// Reusable custom `Niagara Module Script`s executed in `Particle Spawn` & `Particle Update`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NiagaraModuleScript {
     CurlNoiseTurbulence { strength: f32, frequency: f32 },
     PointAttraction { strength: f32, falloff_radius: f32 },
@@ -86,7 +86,7 @@ impl NiagaraModuleScript {
 }
 
 /// Advanced `Niagara Data Interface` bindings (Skeletal Mesh, Static Mesh, Spline, Collision, BP Export).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NiagaraDataInterface {
     SkeletalMeshSocket { entity_name: String, socket_name: String },
     StaticMeshSurface { mesh_name: String },
@@ -146,7 +146,7 @@ fn default_emitter_temp_k() -> f32 {
 }
 
 /// UE5 `Niagara Effect Type` — governs distance culling, instance budgets, and GPU Compute Sim bounds.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NiagaraEffectType {
     pub name: String,
     pub max_active_instances: usize,
@@ -174,7 +174,7 @@ impl Default for NiagaraEffectType {
 }
 
 /// Modular `Niagara Emitter` definition with explicit UE5 stage settings & custom Module Scripts.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NiagaraEmitterAsset {
     pub name: String,
     pub role: NiagaraEmitterRole,
@@ -232,7 +232,7 @@ impl Default for NiagaraEmitterAsset {
 }
 
 /// Complete `Niagara System` asset combining multiple reusable emitters, User Params & Effect Type.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NiagaraSystemAsset {
     pub name: String,
     pub effect_type: NiagaraEffectType,

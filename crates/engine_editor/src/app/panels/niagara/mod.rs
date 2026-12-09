@@ -51,6 +51,9 @@ pub(crate) struct NiagaraEditorState {
     pub timeline_time: f32,
     pub playback_speed: f32,
     pub preview_env_idx: u8,
+    preview: Option<overview::SystemPreview>,
+    preview_yaw: f32,
+    preview_elevation: f32,
     pub playing: bool,
     pub details_search: String,
     pub preset_search: String,
@@ -82,6 +85,9 @@ impl Default for NiagaraEditorState {
             timeline_time: 0.0,
             playback_speed: 1.0,
             preview_env_idx: 0,
+            preview: None,
+            preview_yaw: 0.30,
+            preview_elevation: 0.24,
             playing: true,
             details_search: String::new(),
             preset_search: String::new(),
@@ -103,6 +109,11 @@ impl Default for NiagaraEditorState {
 }
 
 impl EditorApp {
+    fn niagara_preview_duration(&self) -> f32 {
+        self.niagara.vfx.library.get(&self.active_niagara_system)
+            .map_or(1.0, |system| system.duration.max(1.0 / 60.0))
+    }
+
     pub(crate) fn push_vfx_undo_snapshot(&mut self) {
         if let Some(cur) = self.niagara.vfx.library.get(&self.active_niagara_system).cloned() {
             if self.niagara_ui.undo_stack.len() >= 32 {
@@ -190,8 +201,10 @@ impl EditorApp {
         }
 
         if self.niagara_ui.playing {
-            self.niagara_ui.timeline_time =
-                (self.niagara_ui.timeline_time + 0.016 * self.niagara_ui.playback_speed) % 5.0;
+            let dt = ui.input(|input| input.stable_dt);
+            self.niagara_ui.timeline_time = (self.niagara_ui.timeline_time
+                + dt * self.niagara_ui.playback_speed)
+                .rem_euclid(self.niagara_preview_duration());
         }
 
         // 1. TOP UNIFIED VFX ENGINE TOOLBAR (Mode Switcher, Save/Hot-Reload, Undo/Redo, 5 Labs, Scalability)
