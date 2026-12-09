@@ -208,7 +208,7 @@ mod tests {
     fn test_mandato_13_ui_layer_isolation_and_zero_game_hardcoding() {
         let root = workspace_root();
         let ui_toml = read_toml("crates/engine_ui/Cargo.toml");
-        for forbidden in ["engine_gameplay", "engine_render", "engine_editor", "plugin_"] {
+        for forbidden in ["engine_gameplay", "engine_render", "engine_editor", "plugin_", "cef", "electron", "webkit", "chromium"] {
             assert!(
                 !ui_toml.contains(forbidden),
                 "UI ISOLATION VIOLATION: crates/engine_ui/Cargo.toml must NOT depend on '{}'",
@@ -216,7 +216,7 @@ mod tests {
             );
         }
 
-        let forbidden_terms = ["Palermo", "Metallari", "Truzzi", "Samurai Edge", "Remy"];
+        let forbidden_terms = ["Palermo", "Metallari", "Truzzi", "Samurai Edge", "Remy", "GTA", "Tekken", "Dragon Ball"];
         let mut ui_files = Vec::new();
         collect_rs_files(&root.join("crates/engine_ui/src"), &mut ui_files);
         for file in ui_files {
