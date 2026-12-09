@@ -246,11 +246,11 @@ impl UnifiedAnimGraph {
 
             let (w_idle, w_walk, w_run) = if speed <= 0.15 {
                 (1.0_f32, 0.0_f32, 0.0_f32)
-            } else if speed < 3.2 {
-                let u = ((speed - 0.15) / 3.05).clamp(0.0, 1.0);
+            } else if speed < 2.65 {
+                let u = ((speed - 0.15) / 2.50).clamp(0.0, 1.0);
                 (1.0 - u, u, 0.0)
             } else {
-                let u = ((speed - 3.2) / 3.6).clamp(0.0, 1.0);
+                let u = ((speed - 2.65) / 2.15).clamp(0.0, 1.0);
                 (0.0, 1.0 - u, u)
             };
 
@@ -298,7 +298,16 @@ impl UnifiedAnimGraph {
                 first = false;
             }
             if !first {
-                poses = acc;
+                // Respect active State Machine cross-fades (e.g. LandLight -> Walk, Fall -> Idle)
+                // instead of clobbering the transition in a single frame!
+                if sm.blend_from_state.is_some() && sm.blend_duration > 1e-4 {
+                    let a = (sm.blend_elapsed / sm.blend_duration).clamp(0.0, 1.0);
+                    for (dst, src) in poses.iter_mut().zip(acc.iter()) {
+                        *dst = dst.lerp(*src, a);
+                    }
+                } else {
+                    poses = acc;
+                }
             }
         } else {
             self.debug.blend_weights.push((sm.current_state.clone(), 1.0));

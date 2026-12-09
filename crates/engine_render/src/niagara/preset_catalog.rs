@@ -730,6 +730,198 @@ fn build_general_preset(
     (desc_card, sys)
 }
 
+/// Multi-layer Tekken / arcade fighting-game impact burst preset:
+/// 1) Central incandescent hit flash (`BillboardSprite` + Vulkan dynamic hit point-light)
+/// 2) Camera-facing expanding shockwave ring (`SdfRing`, oriented via `impact_normal`)
+/// 3) Radial fighting-game impact spikes (`SpeedLineWedge`)
+/// 4) High-velocity directional spark streaks (`VelocityStreak`)
+/// 5) Optional electric/power-chord crackle arcs (`ElectricBeam`) for heavy/weapon/crit hits.
+#[allow(clippy::too_many_arguments)]
+fn build_tekken_impact_preset(
+    id: &str,
+    title: &str,
+    dest: &'static str,
+    desc: &str,
+    core_color: [f32; 4],
+    ring_color: [f32; 4],
+    ring_end: [f32; 4],
+    spark_color: [f32; 4],
+    ring_start_r: f32,
+    ring_end_r: f32,
+    spark_count: u32,
+    wedge_count: u32,
+    with_electric_arcs: bool,
+    light_int: f32,
+) -> (VfxPresetDescriptor, NiagaraSystemAsset) {
+    let mut emitters = vec![
+        // Layer 1: Incandescent central hit-flash core + real Vulkan hit PointLight
+        NiagaraEmitterAsset {
+            name: "NE_ImpactFlashCore".into(),
+            role: NiagaraEmitterRole::CoreBurst,
+            enabled: true,
+            spawn_rate: 0.0,
+            burst_count: 3,
+            max_particles: 16,
+            lifetime: 0.14,
+            initial_velocity: Vec3::ZERO,
+            velocity_spread: Vec3::splat(0.18),
+            gravity: Vec3::ZERO,
+            drag: 2.5,
+            start_size: ring_start_r * 1.45,
+            end_size: ring_end_r * 0.65,
+            start_color: [1.0, 0.98, 0.92, 1.0],
+            end_color: [core_color[0], core_color[1], core_color[2], 0.0],
+            modules: vec![],
+            data_interfaces: vec![],
+            topology: EmitterRenderTopology::BillboardSprite,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: light_int,
+            temperature_kelvin: 5200.0,
+        },
+        // Layer 2: Crisp camera-facing expanding shockwave ring
+        NiagaraEmitterAsset {
+            name: "NE_ImpactShockwaveRing".into(),
+            role: NiagaraEmitterRole::CoreBurst,
+            enabled: true,
+            spawn_rate: 0.0,
+            burst_count: 2,
+            max_particles: 8,
+            lifetime: 0.24,
+            initial_velocity: Vec3::ZERO,
+            velocity_spread: Vec3::splat(0.05),
+            gravity: Vec3::ZERO,
+            drag: 0.2,
+            start_size: ring_start_r,
+            end_size: ring_end_r,
+            start_color: ring_color,
+            end_color: ring_end,
+            modules: vec![],
+            data_interfaces: vec![],
+            topology: EmitterRenderTopology::SdfRing,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: 0.0,
+            temperature_kelvin: 3200.0,
+        },
+        // Layer 3: Tekken-style radial impact spikes / hit wedges
+        NiagaraEmitterAsset {
+            name: "NE_ImpactRadialSpikes".into(),
+            role: NiagaraEmitterRole::SparksDebris,
+            enabled: true,
+            spawn_rate: 0.0,
+            burst_count: wedge_count,
+            max_particles: (wedge_count as usize * 2).max(32),
+            lifetime: 0.20,
+            initial_velocity: Vec3::ZERO,
+            velocity_spread: Vec3::splat(4.6),
+            gravity: Vec3::ZERO,
+            drag: 3.2,
+            start_size: (ring_start_r * 0.95).clamp(0.10, 0.32),
+            end_size: 0.01,
+            start_color: core_color,
+            end_color: [ring_end[0], ring_end[1], ring_end[2], 0.0],
+            modules: vec![NiagaraModuleScript::AlignToVelocity { stretch_factor: 2.8 }],
+            data_interfaces: vec![],
+            topology: EmitterRenderTopology::SpeedLineWedge,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: 0.0,
+            temperature_kelvin: 3600.0,
+        },
+        // Layer 4: High-velocity directional impact spark streaks
+        NiagaraEmitterAsset {
+            name: "NE_ImpactSparks".into(),
+            role: NiagaraEmitterRole::SparksDebris,
+            enabled: true,
+            spawn_rate: 0.0,
+            burst_count: spark_count,
+            max_particles: (spark_count as usize * 2).max(48),
+            lifetime: 0.34,
+            initial_velocity: Vec3::new(0.0, 1.4, 0.0),
+            velocity_spread: Vec3::splat(5.8),
+            gravity: Vec3::new(0.0, -7.5, 0.0),
+            drag: 1.6,
+            start_size: 0.065,
+            end_size: 0.008,
+            start_color: [1.0, 0.96, 0.84, 1.0],
+            end_color: [spark_color[0], spark_color[1], spark_color[2], 0.0],
+            modules: vec![
+                NiagaraModuleScript::AlignToVelocity { stretch_factor: 3.1 },
+                NiagaraModuleScript::GroundCollisionBounce {
+                    floor_y: 0.0,
+                    restitution: 0.38,
+                    export_to_bp: false,
+                },
+            ],
+            data_interfaces: vec![],
+            topology: EmitterRenderTopology::VelocityStreak,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: 0.0,
+            temperature_kelvin: 3800.0,
+        },
+    ];
+
+    if with_electric_arcs {
+        emitters.push(NiagaraEmitterAsset {
+            name: "NE_ImpactElectricArcs".into(),
+            role: NiagaraEmitterRole::SparksDebris,
+            enabled: true,
+            spawn_rate: 0.0,
+            burst_count: 14,
+            max_particles: 32,
+            lifetime: 0.22,
+            initial_velocity: Vec3::ZERO,
+            velocity_spread: Vec3::splat(3.4),
+            gravity: Vec3::ZERO,
+            drag: 2.2,
+            start_size: 0.14,
+            end_size: 0.015,
+            start_color: [0.92, 0.96, 1.0, 1.0],
+            end_color: [ring_color[0], ring_color[1], ring_color[2], 0.0],
+            modules: vec![NiagaraModuleScript::CurlNoiseTurbulence {
+                strength: 2.6,
+                frequency: 4.5,
+            }],
+            data_interfaces: vec![],
+            topology: EmitterRenderTopology::ElectricBeam,
+            blend_mode: EmitterBlendMode::Additive,
+            dynamic_light_intensity: 0.0,
+            temperature_kelvin: 7500.0,
+        });
+    }
+
+    let desc_card = VfxPresetDescriptor {
+        id: id.into(),
+        display_name: title.into(),
+        category: VfxPresetCategory::ImpactsDestruction,
+        style: VfxVisualStyle::StylizedAnime,
+        cost: VfxCostRating::Balanced,
+        estimated_gpu_ms: 0.18,
+        priority: VfxPriority::GameplayCritical,
+        destination: dest,
+        description: desc.into(),
+        accent_rgba: ring_color,
+    };
+    let sys = NiagaraSystemAsset {
+        name: id.into(),
+        effect_type: NiagaraEffectType {
+            name: "ET_ImpactsDestruction".into(),
+            max_active_instances: 32,
+            max_cull_distance: 110.0,
+            ..Default::default()
+        },
+        default_params: NiagaraUserParams {
+            color: [1.0; 4],
+            intensity: 1.35,
+            radius: ring_end_r.max(0.4),
+            spawn_rate_scale: 1.0,
+            ..Default::default()
+        },
+        emitters,
+        looping: false,
+        duration: 0.42,
+    };
+    (desc_card, sys)
+}
+
 /// Builds the complete 115-preset production VFX catalog across all 8 mandated categories (§6).
 pub fn build_complete_vfx_preset_catalog() -> (BTreeMap<String, VfxPresetDescriptor>, Vec<NiagaraSystemAsset>) {
     use EmitterBlendMode::{Additive, Alpha};
@@ -824,17 +1016,22 @@ pub fn build_complete_vfx_preset_catalog() -> (BTreeMap<String, VfxPresetDescrip
     // 5. IMPATTI E DISTRUZIONE (14 Presets — §6.5)
     // ------------------------------------------------------------------------
     for d in [
-        build_general_preset("NS_Hit_Punch", "Impatto di Pugno", ImpactsDestruction, StylizedAnime, GameplayCritical, "Melee Combat", "Flash cinetico + anello shockwave e scintille da pugno.", SdfRing, Additive, false, 0.0, 32, 0.28, Vec3::ZERO, Vec3::splat(2.4), 0.0, 0.16, 0.72, [0.35, 0.92, 1.0, 1.0], [1.0, 0.85, 0.35, 0.0], 0.5, false, 1.8),
-        build_general_preset("NS_Hit_Kick", "Impatto di Calcio", ImpactsDestruction, StylizedAnime, GameplayCritical, "Melee Combat", "Onda d'urto ampia + scia radiale ad alto knockback.", SdfRing, Additive, false, 0.0, 44, 0.34, Vec3::ZERO, Vec3::splat(3.1), 0.0, 0.22, 1.05, [1.0, 0.72, 0.18, 1.0], [1.0, 0.25, 0.08, 0.0], 0.6, false, 2.2),
-        build_general_preset("NS_Hit_Weapon", "Impatto d'Arma / Chitarra", ImpactsDestruction, StylizedAnime, GameplayCritical, "Weapon Combat", "Esplosione power-chord neon cremisi/viola con scintille sonore.", SpeedLineWedge, Additive, false, 0.0, 54, 0.38, Vec3::new(0.0, 1.2, 0.0), Vec3::splat(3.6), -4.0, 0.20, 0.85, [1.0, 0.18, 0.72, 1.0], [0.45, 0.12, 1.0, 0.0], 1.2, true, 2.8),
-        build_general_preset("NS_Hit_Energy", "Impatto Energetico", ImpactsDestruction, StylizedAnime, GameplayCritical, "Skill Hit", "Sfera di plasma compresso e raggi radiali.", SdfRing, Additive, false, 0.0, 64, 0.45, Vec3::ZERO, Vec3::splat(4.0), 0.0, 0.25, 1.35, [0.22, 0.85, 1.0, 1.0], [0.65, 0.2, 1.0, 0.0], 1.4, false, 3.2),
+        build_tekken_impact_preset("NS_Hit_Punch", "Impatto di Pugno", "Melee Combat", "Esplosione stile Tekken multi-layer: flash centrale, anello shockwave, punte radiali e scintille.", [1.0, 0.88, 0.42, 1.0], [1.0, 0.72, 0.22, 1.0], [1.0, 0.28, 0.06, 0.0], [1.0, 0.58, 0.14, 0.0], 0.16, 0.82, 22, 14, false, 2.2),
+        build_tekken_impact_preset("NS_Hit_Kick", "Impatto di Calcio", "Melee Combat", "Impatto pesante stile Tekken con onda d'urto ampia, raggi cinetici e scintille ad alta velocità.", [1.0, 0.64, 0.16, 1.0], [1.0, 0.36, 0.08, 1.0], [1.0, 0.12, 0.04, 0.0], [1.0, 0.42, 0.10, 0.0], 0.22, 1.15, 30, 18, true, 2.8),
+        build_tekken_impact_preset("NS_Hit_Weapon", "Impatto d'Arma / Chitarra", "Weapon Combat", "Impatto power-chord stile Tekken con flash oro-cremisi, anello d'urto, scariche elettriche e scintille.", [1.0, 0.78, 0.28, 1.0], [1.0, 0.24, 0.14, 1.0], [1.0, 0.52, 0.08, 0.0], [1.0, 0.72, 0.20, 0.0], 0.24, 1.25, 34, 20, true, 3.2),
+        build_tekken_impact_preset("NS_Hit_Energy", "Impatto Energetico", "Skill Hit", "Esplosione d'energia ciano-oro con anello d'urto, punte radiali e scariche elettriche.", [0.32, 0.92, 1.0, 1.0], [0.22, 0.82, 1.0, 1.0], [0.45, 0.35, 1.0, 0.0], [0.45, 0.95, 1.0, 0.0], 0.26, 1.45, 32, 22, true, 3.6),
         build_general_preset("NS_Hit_GroundSlam", "Impatto sul Terreno", ImpactsDestruction, HybridCinematic, GameplayCritical, "Heavy Slam", " Cratere d'urto al suolo con anello SDF, detriti 3D e polvere.", SdfRing, Additive, false, 0.0, 72, 0.65, Vec3::new(0.0, 2.8, 0.0), Vec3::new(3.8, 1.8, 3.8), -9.81, 0.35, 2.2, [1.0, 0.65, 0.22, 1.0], [0.6, 0.45, 0.3, 0.0], 0.8, true, 2.6),
         build_general_preset("NS_Debris_Concrete", "Frammenti di Cemento", ImpactsDestruction, Realistic, Near, "Destruction", "Pezzi di cemento 3D con rimbalzo fisico e polvere grigia.", MeshOctahedron, Alpha, false, 0.0, 36, 1.3, Vec3::new(0.0, 3.6, 0.0), Vec3::new(2.8, 2.2, 2.8), -9.81, 0.075, 0.06, [0.62, 0.60, 0.58, 1.0], [0.45, 0.44, 0.42, 0.0], 0.0, true, 0.0),
         build_general_preset("NS_Debris_WoodSplinters", "Schegge di Legno", ImpactsDestruction, Realistic, Near, "Destruction", "Schegge lignee allungate e segatura.", MeshOctahedron, Alpha, false, 0.0, 34, 1.2, Vec3::new(0.0, 3.0, 0.0), Vec3::new(2.5, 2.0, 2.5), -9.81, 0.07, 0.04, [0.62, 0.38, 0.18, 1.0], [0.42, 0.24, 0.10, 0.0], 0.0, true, 0.0),
         build_general_preset("NS_Debris_GlassShards", "Frammenti di Vetro", ImpactsDestruction, Realistic, Near, "Destruction", "Cristalli rifrangenti di vetro infranto.", MeshOctahedron, Additive, false, 0.0, 46, 1.0, Vec3::new(0.0, 3.2, 0.0), Vec3::new(3.2, 2.2, 3.2), -9.81, 0.055, 0.03, [0.76, 0.94, 1.0, 0.92], [0.55, 0.82, 1.0, 0.0], 0.0, true, 0.0),
         build_general_preset("NS_Debris_MetalSparks", "Scintille Metalliche", ImpactsDestruction, Realistic, Near, "Metal Impact", "Pioggia di scintille dorate ad alto rimbalzo.", VelocityStreak, Additive, false, 0.0, 52, 0.75, Vec3::new(0.0, 3.8, 0.0), Vec3::new(3.6, 2.4, 3.6), -9.81, 0.06, 0.01, [1.0, 0.82, 0.32, 1.0], [1.0, 0.32, 0.05, 0.0], 0.4, true, 1.6),
         build_general_preset("NS_Debris_Rubble", "Detriti Misti", ImpactsDestruction, Realistic, Near, "Collapse", "Detriti pesanti 3D con nube di polvere.", MeshOctahedron, Alpha, false, 0.0, 48, 1.6, Vec3::new(0.0, 4.2, 0.0), Vec3::new(3.4, 2.5, 3.4), -9.81, 0.11, 0.09, [0.52, 0.48, 0.44, 1.0], [0.38, 0.35, 0.32, 0.0], 0.0, true, 0.0),
-        build_general_preset("NS_Hit_Shockwave", "Onda d'Urto", ImpactsDestruction, HybridCinematic, GameplayCritical, "Blast", "Anello SDF supersonico ad espansione radiale.", SdfRing, Additive, false, 0.0, 12, 0.52, Vec3::ZERO, Vec3::new(0.1, 0.0, 0.1), 0.0, 0.35, 3.2, [0.85, 0.94, 1.0, 0.95], [0.35, 0.72, 1.0, 0.0], 0.0, false, 1.5),
+        build_tekken_impact_preset("NS_Hit_Shockwave", "Onda d'Urto", "Blast", "Onda d'urto critica stile Tekken con anello supersonico, scariche e scintille radiali.", [1.0, 0.96, 0.72, 1.0], [1.0, 0.84, 0.25, 1.0], [1.0, 0.32, 0.08, 0.0], [1.0, 0.88, 0.42, 0.0], 0.28, 1.65, 36, 24, true, 3.8),
+        // Dedicated Metal Combat Skill VFX (Slot 1..4)
+        build_tekken_impact_preset("NS_Skill_MetalUppercut", "Montante Devastante", "Skill 1", "Impatto verticale stile Tekken con flash oro-fuoco, punte ascensionali e scintille pesanti.", [1.0, 0.82, 0.22, 1.0], [1.0, 0.42, 0.06, 1.0], [1.0, 0.14, 0.02, 0.0], [1.0, 0.72, 0.18, 0.0], 0.26, 1.55, 42, 26, true, 3.6),
+        build_tekken_impact_preset("NS_Skill_PowerChordSlash", "Fendente Power-Chord", "Skill 2", "Scarica elettrica da chitarra distorta con archi ad alta tensione, anello d'urto e scintille oro-cremisi.", [1.0, 0.26, 0.18, 1.0], [1.0, 0.68, 0.16, 1.0], [0.95, 0.12, 0.28, 0.0], [1.0, 0.86, 0.34, 0.0], 0.34, 2.25, 48, 30, true, 4.2),
+        build_tekken_impact_preset("NS_Skill_MetalGrowl", "Onda Growl Metal", "Skill 3", "Onda d'urto sonora a 360° da Death Growl con anelli acustici concentrici, pressione radiale e scosse sub-bass.", [0.95, 0.16, 0.22, 1.0], [1.0, 0.24, 0.14, 1.0], [0.42, 0.06, 0.18, 0.0], [1.0, 0.56, 0.22, 0.0], 0.55, 5.80, 56, 36, true, 4.8),
+        build_tekken_impact_preset("NS_Skill_ScreamOfTheDamned", "Urlo dei Dannati", "Skill 4 Ultimate", "Tempesta sonora apocalittica con anello d'urto massivo, fulmini cremisi-oro e pioggia di scintille.", [1.0, 0.12, 0.16, 1.0], [1.0, 0.78, 0.18, 1.0], [0.55, 0.04, 0.14, 0.0], [1.0, 0.42, 0.12, 0.0], 0.75, 8.20, 84, 48, true, 6.0),
         build_general_preset("NS_Hit_Explosion", "Esplosione Completa", ImpactsDestruction, HybridCinematic, GameplayCritical, "Explosion", "Detonazione multifase: flash, palla di fuoco, onde d'urto, detriti e fumo.", RealisticFire, Additive, false, 0.0, 120, 1.4, Vec3::new(0.0, 3.8, 0.0), Vec3::splat(4.5), -3.5, 0.55, 1.65, [1.0, 0.78, 0.28, 1.0], [0.85, 0.18, 0.04, 0.0], 1.8, true, 4.8),
         build_general_preset("NS_Hit_CracksDecal", "Crepe & Bruciatura Suolo", ImpactsDestruction, Realistic, Near, "Decal", "Decal SDF persistente di cratere e fratture radiali.", SurfaceDecal, Alpha, false, 0.0, 4, 4.0, Vec3::ZERO, Vec3::ZERO, 0.0, 1.35, 1.35, [0.12, 0.11, 0.10, 0.9], [0.08, 0.08, 0.08, 0.0], 0.0, false, 0.0),
         build_general_preset("NS_Hit_LandingDust", "Polvere da Atterraggio", ImpactsDestruction, Realistic, Player, "Jump Landing", "Anello soffice di polvere sollevata ai piedi all'atterraggio.", BillboardSprite, Alpha, false, 0.0, 26, 0.75, Vec3::new(0.0, 0.35, 0.0), Vec3::new(1.8, 0.2, 1.8), 0.1, 0.16, 0.52, [0.72, 0.66, 0.58, 0.52], [0.58, 0.54, 0.48, 0.0], 0.6, false, 0.0),

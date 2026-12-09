@@ -330,10 +330,15 @@ impl FootPlacementIkSolver {
             let target_world = Vec3::new(tx, target_y, tz);
             let pole_world = anim_hip.lerp(target_world, 0.5) + (actor_rot * leg.pole_local_dir) * 0.65;
 
-            // Slope-aligned ankle rotation
-            let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
-            let slope_tilt = Quat::from_rotation_arc(Vec3::Y, c.ground_normal.normalize_or_zero());
-            let target_foot_rot = (slope_tilt * cur_foot_rot).normalize();
+            // Slope-aligned ankle rotation (skip on flat ground to prevent artificial ankle twist)
+            let gn = c.ground_normal.normalize_or_zero();
+            let target_foot_rot = if gn.y < 0.998 && gn.length_squared() > 0.5 {
+                let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
+                let slope_tilt = Quat::from_rotation_arc(Vec3::Y, gn);
+                Some((slope_tilt * cur_foot_rot).normalize())
+            } else {
+                None
+            };
 
             leg.last_target_world = target_world;
             leg.last_pole_world = pole_world;
@@ -346,7 +351,7 @@ impl FootPlacementIkSolver {
                 leg.chain,
                 target_world,
                 pole_world,
-                Some(target_foot_rot),
+                target_foot_rot,
                 ik_weight,
             );
         }

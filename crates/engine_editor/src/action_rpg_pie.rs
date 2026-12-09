@@ -146,6 +146,7 @@ impl Default for FloatingCombatText {
 }
 
 /// 3D Weapon Ribbon Trail sample captured strictly during active swing/skill windows.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy)]
 pub struct WeaponTrailSample {
     pub base: Vec3,
@@ -955,6 +956,114 @@ impl ActionRpgPieState {
         }
     }
 
+    /// Populates `minimap_buildings`, `minimap_roads`, and landmark POIs directly from loaded 3D scene
+    /// entities whenever GIS cartography tiles are not loaded, so the minimap is never empty when a map exists!
+    pub fn populate_minimap_from_world(&mut self, world: &engine_core::world::World) {
+        if !self.cartography.buildings.is_empty() || !self.minimap_buildings.is_empty() {
+            return;
+        }
+        let mut bldgs: Vec<Vec<[f32; 2]>> = Vec::new();
+        let mut roads: Vec<([f32; 2], [f32; 2])> = Vec::new();
+        for e in world.entities.values() {
+            if !e.active {
+                continue;
+            }
+            let low = e.name.to_lowercase();
+            let pos = e.transform.position;
+            let scl = e.transform.scale;
+            let is_building = low.contains("palazzo")
+                || low.contains("edificio")
+                || low.contains("building")
+                || low.contains("casa")
+                || low.contains("chiesa")
+                || low.contains("negozio")
+                || low.contains("bar_")
+                || low.contains("muro")
+                || low.contains("wall")
+                || low.contains("balcon")
+                || e.tags.contains("Building");
+            let is_road = low.contains("road")
+                || low.contains("strada")
+                || low.contains("via_")
+                || low.contains("corso")
+                || low.contains("viale")
+                || low.contains("asphalt")
+                || low.contains("marciapiede")
+                || e.tags.contains("Road");
+            if is_building {
+                let hx = (scl.x.abs() * 0.5).clamp(1.8, 22.0);
+                let hz = (scl.z.abs() * 0.5).clamp(1.8, 22.0);
+                let (sy, cy) = e.transform.rotation.to_euler(glam::EulerRot::YXZ).0.sin_cos();
+                let corners = [(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)];
+                let poly: Vec<[f32; 2]> = corners
+                    .iter()
+                    .map(|&(lx, lz)| [pos.x + lx * cy - lz * sy, pos.z + lx * sy + lz * cy])
+                    .collect();
+                bldgs.push(poly);
+            } else if is_road {
+                let hx = (scl.x.abs() * 0.5).clamp(3.0, 60.0);
+                let hz = (scl.z.abs() * 0.5).clamp(3.0, 60.0);
+                let (sy, cy) = e.transform.rotation.to_euler(glam::EulerRot::YXZ).0.sin_cos();
+                let (a, b) = if hx >= hz {
+                    (
+                        [pos.x - hx * cy, pos.z - hx * sy],
+                        [pos.x + hx * cy, pos.z + hx * sy],
+                    )
+                } else {
+                    (
+                        [pos.x + hz * sy, pos.z - hz * cy],
+                        [pos.x - hz * sy, pos.z + hz * cy],
+                    )
+                };
+                roads.push((a, b));
+            }
+        }
+        // If the scene uses merged district geometry with few separate building entities, synthesize
+        // clean piazza perimeter & cross-street lines around the playable arena so the radar is legible.
+        if roads.is_empty() {
+            roads.push(([-42.0, 0.0], [42.0, 0.0]));
+            roads.push(([0.0, -42.0], [0.0, 42.0]));
+            roads.push(([-28.0, -28.0], [28.0, -28.0]));
+            roads.push(([-28.0, 28.0], [28.0, 28.0]));
+        }
+        if bldgs.is_empty() {
+            // Add bounding footprints for any large static mesh actors (e.g. merged urban blocks / piazza walls)
+            for e in world.entities.values() {
+                if !e.active || e.mesh.is_none() {
+                    continue;
+                }
+                let low = e.name.to_lowercase();
+                if low.contains("player")
+                    || low.contains("remy")
+                    || low.contains("truzzo")
+                    || low.contains("boss")
+                    || low.contains("zombie")
+                    || low.contains("ground")
+                    || low.contains("sky")
+                    || low.contains("sun")
+                    || low.contains("guitar")
+                {
+                    continue;
+                }
+                let sx = e.transform.scale.x.abs();
+                let sz = e.transform.scale.z.abs();
+                if sx >= 2.2 || sz >= 2.2 {
+                    let hx = (sx * 0.5).clamp(1.6, 18.0);
+                    let hz = (sz * 0.5).clamp(1.6, 18.0);
+                    let p = e.transform.position;
+                    bldgs.push(vec![
+                        [p.x - hx, p.z - hz],
+                        [p.x + hx, p.z - hz],
+                        [p.x + hx, p.z + hz],
+                        [p.x - hx, p.z + hz],
+                    ]);
+                }
+            }
+        }
+        self.minimap_buildings = bldgs;
+        self.minimap_roads = roads;
+    }
+
     pub fn try_cast_ability(
         &mut self,
         slot_index: usize,
@@ -963,7 +1072,7 @@ impl ActionRpgPieState {
         candidates: &[(u64, Vec3, bool)],
     ) -> Option<(AttackData, Vec<(u64, f32, Vec3)>)> {
         if self.pending_ability.is_some() {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "AbilitÃ  in corso", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Abilità in corso", CombatTextKind::Blocked, 0.9);
             return None;
         }
         if self.active_vehicle_id.is_some() {
@@ -1005,10 +1114,17 @@ impl ActionRpgPieState {
 
         // Major skill presentation banner (ONLY for skills [1]..[4], never basic melee!)
         if slot_index >= 1 {
-            let dur = if slot_index == 4 { 1.35 } else { 0.85 };
+            let dur = match slot_index {
+                1 => 0.62,
+                2 => 0.72,
+                3 => 0.88,
+                4 => 1.32,
+                _ => 0.85,
+            };
             let fov = ab.cinematic_fov_deg.unwrap_or(56.0);
             let ts = ab.cinematic_time_scale.unwrap_or(0.55);
             self.cinematic.trigger(&ab.display_name, dur, fov, ts, ab.hitstop_s);
+            self.cinematic.ability_slot = slot_index;
         }
         self.melee.combat_stance_timer_s = 5.0;
         self.last_vfx_flash_s = if slot_index == 4 { 0.65 } else { 0.45 };
@@ -1174,31 +1290,8 @@ impl ActionRpgPieState {
         let t_now = ui_ctx.input(|i| i.time) as f32;
         let pointer_pos = ui_ctx.input(|i| i.pointer.hover_pos());
 
-        // 0a. Stylized 3D Weapon Ribbon Trail (projected live from actual Explorer guitar trajectory!)
-        if self.weapon_trail.len() >= 2 {
-            for win in self.weapon_trail.windows(2) {
-                let (a, b) = (win[0], win[1]);
-                if let (Some(ab), Some(at), Some(bb), Some(bt)) = (
-                    project_world_to_viewport(a.base, camera, vp),
-                    project_world_to_viewport(a.tip, camera, vp),
-                    project_world_to_viewport(b.base, camera, vp),
-                    project_world_to_viewport(b.tip, camera, vp),
-                ) {
-                    let fade = (1.0 - (a.age_s / a.max_age_s)).clamp(0.0, 1.0);
-                    let col = egui::Color32::from_rgba_unmultiplied(
-                        (a.color[0] * 255.0) as u8,
-                        (a.color[1] * 255.0) as u8,
-                        (a.color[2] * 255.0) as u8,
-                        (fade * 175.0) as u8,
-                    );
-                    painter.add(egui::Shape::convex_polygon(vec![ab, at, bt, bb], col, egui::Stroke::NONE));
-                    painter.line_segment(
-                        [at, bt],
-                        egui::Stroke::new(2.5_f32 * fade, egui::Color32::from_rgba_unmultiplied(255, 255, 255, (fade * 230.0) as u8)),
-                    );
-                }
-            }
-        }
+        // 0a. Legacy 2D egui weapon_trail line overlay disabled: combat uses 3D camera-facing Tekken-style Niagara impact bursts.
+        let _ = &self.weapon_trail;
 
         // 0b. Overhead 3D-Projected Enemy Health Bars (culled by distance < 32m!)
         for &(eid, ref ename, epos, ehp, emax, alive) in enemies {
@@ -1890,6 +1983,15 @@ impl ActionRpgPieState {
             }
             if !mesh.indices.is_empty() {
                 map_painter.add(egui::Shape::mesh(mesh));
+            } else if !self.minimap_buildings.is_empty() {
+                // Fallback rendering when buildings were synthesized directly from 3D scene entities!
+                for poly in &self.minimap_buildings {
+                    if poly.len() < 3 { continue; }
+                    let mut pts: Vec<egui::Pos2> = poly.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    map_painter.add(egui::Shape::convex_polygon(pts.clone(), b_fill, b_stroke));
+                    pts.push(pts[0]);
+                    map_painter.add(egui::Shape::line(pts, b_stroke));
+                }
             }
         }
 

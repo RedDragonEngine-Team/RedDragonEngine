@@ -334,9 +334,10 @@ impl EditorApp {
                     painter.text(y_end + egui::vec2(0.0, -5.0), egui::Align2::CENTER_BOTTOM, "Y", egui::FontId::proportional(9.5), theme::UE5_AXIS_Y);
                     painter.text(z_end + egui::vec2(-4.0, 3.0), egui::Align2::RIGHT_TOP, "Z", egui::FontId::proportional(9.5), theme::UE5_AXIS_Z);
 
-                    // Live PIE Combat HUD (Bottom-Right: Player HP Bar + Ammo) — strictly hidden in Survival Horror!
+                    // Live PIE Combat HUD (Bottom-Right: Player HP Bar + Ammo) — strictly hidden in Survival Horror & Action RPG (which has its own dedicated HUD)!
                     if self.pie_active
                         && !self.horror_weapon_enabled
+                        && !self.action_rpg.enabled
                         && self.current_project.template != "SurvivalHorror"
                     {
                         let hud_w = 210.0;
