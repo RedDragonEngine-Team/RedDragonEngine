@@ -104,6 +104,58 @@ pub(super) fn draw_bp_left_sidebar(
                                         ui.close_menu();
                                     }
                                 }
+                                ui.separator();
+                                ui.small(
+                                    egui::RichText::new("CUSTOM BLUEPRINT COMPONENTS")
+                                        .strong()
+                                        .color(Color32::from_rgb(234, 152, 68)),
+                                );
+                                let custom_comp_bps: Vec<String> = {
+                                    let reg = ctx.classes.read();
+                                    let mut list: Vec<String> = reg
+                                        .classes
+                                        .iter()
+                                        .filter(|(cname, _)| {
+                                            let s = cname.as_str();
+                                            s != graph.name.as_str()
+                                                && !matches!(
+                                                    s,
+                                                    "ActorComponent"
+                                                        | "SceneComponent"
+                                                        | "StaticMeshComponent"
+                                                        | "SkeletalMeshComponent"
+                                                        | "CameraComponent"
+                                                        | "LightComponent"
+                                                        | "PointLightComponent"
+                                                        | "SpotLightComponent"
+                                                        | "AudioComponent"
+                                                        | "BoxComponent"
+                                                        | "SphereComponent"
+                                                        | "CapsuleComponent"
+                                                        | "SpringArmComponent"
+                                                )
+                                                && (reg.is_a(s, "ActorComponent") || reg.is_a(s, "SceneComponent"))
+                                        })
+                                        .map(|(cname, _)| cname.clone())
+                                        .collect();
+                                    list.sort();
+                                    list
+                                };
+                                if custom_comp_bps.is_empty() {
+                                    ui.small(
+                                        egui::RichText::new("  (Crea un ActorComponent nel Content Browser)")
+                                            .color(Color32::from_rgb(130, 138, 150)),
+                                    );
+                                } else {
+                                    for bp_cname in custom_comp_bps {
+                                        if ui.button(format!("🧩  {}", bp_cname)).clicked() {
+                                            state.push_undo(graph);
+                                            let new_id = graph.add_custom_blueprint_component(&bp_cname, parent_id);
+                                            state.selection = BpSelection::Component(new_id);
+                                            ui.close_menu();
+                                        }
+                                    }
+                                }
                             },
                         );
                     });
@@ -193,6 +245,17 @@ pub(super) fn draw_bp_left_sidebar(
                                             c.visible = !c.visible;
                                         }
                                     }
+                                    if ui
+                                        .small_button("Get")
+                                        .on_hover_text("Crea nodo Get per questo Componente nell'EventGraph (trascina il pin per accedere a tutte le sue proprietà Details!)")
+                                        .clicked()
+                                    {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Get {}", cname),
+                                            BlueprintNodeKind::GetVariable { name: cname.clone() },
+                                        ));
+                                    }
                                 });
                             });
                         }
@@ -262,9 +325,22 @@ pub(super) fn draw_bp_left_sidebar(
             egui::ScrollArea::vertical()
                 .id_salt("ue5_my_bp_scroll")
                 .show(ui, |ui| {
-                    // 2a. GRAPHS (EventGraph + Construction Script!)
-                    let mut _add_g = false;
-                    draw_ue5_section_bar(ui, "GRAPHS", "Apri EventGraph", &mut _add_g);
+                    // 2a. GRAPHS (EventGraph + UE5 Additional Event Graphs via `+`!)
+                    let mut add_g = false;
+                    draw_ue5_section_bar(ui, "GRAPHS", "Crea nuovo Event Graph", &mut add_g);
+                    if add_g {
+                        let mut idx = 0usize;
+                        let mut name = format!("NewGraph_{}", idx);
+                        while graph.extra_graphs.iter().any(|g| g.name == name) {
+                            idx += 1;
+                            name = format!("NewGraph_{}", idx);
+                        }
+                        graph.add_event_graph(name.clone());
+                        state.active_tab = ActiveGraphTab::SubGraph(name.clone());
+                        state.selection = BpSelection::SubGraph(name);
+                        state.dragging_pin = None;
+                        state.node_menu = None;
+                    }
                     if q.is_empty() || "eventgraph".contains(&q) {
                         let is_ev = state.active_tab == ActiveGraphTab::EventGraph;
                         if ui.selectable_label(is_ev, "  📐 EventGraph").clicked() {
@@ -273,20 +349,39 @@ pub(super) fn draw_bp_left_sidebar(
                             state.node_menu = None;
                         }
                     }
-                    if q.is_empty() || "construction script".contains(&q) {
-                        let is_cs = state.active_tab == ActiveGraphTab::Function("ConstructionScript".into());
-                        if ui.selectable_label(is_cs, "  🔧 Construction Script").clicked() {
-                            if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
-                                graph.add_function("ConstructionScript");
+                    let extra_graph_names: Vec<String> = graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
+                    let mut del_sg: Option<String> = None;
+                    for sg_name in extra_graph_names {
+                        if !q.is_empty() && !sg_name.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        ui.horizontal(|ui| {
+                            let is_sg = state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
+                            if ui.selectable_label(is_sg, format!("  📐 {}", sg_name)).clicked() {
+                                state.active_tab = ActiveGraphTab::SubGraph(sg_name.clone());
+                                state.selection = BpSelection::SubGraph(sg_name.clone());
+                                state.dragging_pin = None;
+                                state.node_menu = None;
                             }
-                            state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
-                            state.dragging_pin = None;
-                            state.node_menu = None;
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button("✕").on_hover_text("Elimina grafo").clicked() {
+                                    del_sg = Some(sg_name.clone());
+                                }
+                            });
+                        });
+                    }
+                    if let Some(rm) = del_sg {
+                        graph.delete_event_graph(&rm);
+                        if state.active_tab == ActiveGraphTab::SubGraph(rm.clone()) {
+                            state.active_tab = ActiveGraphTab::EventGraph;
+                        }
+                        if state.selection == BpSelection::SubGraph(rm) {
+                            state.selection = BpSelection::ClassDefaults;
                         }
                     }
                     ui.add_space(4.0);
 
-                    // 2b. FUNCTIONS (with UE5 `Override ▾` button!)
+                    // 2b. FUNCTIONS (UE5 style: `Construction Script` at top + user functions + `Override ▾`!)
                     egui::Frame::none()
                         .fill(Color32::from_rgb(28, 31, 37))
                         .inner_margin(egui::Margin::symmetric(6.0, 2.0))
@@ -301,25 +396,94 @@ pub(super) fn draw_bp_left_sidebar(
                                 );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.small_button("+").on_hover_text("Nuova Funzione").clicked() {
-                                        let name = format!("NewFunction_{}", graph.functions.len() + 1);
+                                        let mut idx = graph.functions.iter().filter(|f| f.name != "ConstructionScript").count() + 1;
+                                        let mut name = format!("NewFunction_{}", idx);
+                                        while graph.functions.iter().any(|f| f.name == name) {
+                                            idx += 1;
+                                            name = format!("NewFunction_{}", idx);
+                                        }
                                         graph.add_function(name.clone());
                                         state.active_tab = ActiveGraphTab::Function(name.clone());
                                         state.selection = BpSelection::Function(name);
                                     }
-                                    ui.menu_button(egui::RichText::new("Override ▾").size(10.0), |ui| {
-                                        ui.small("Override Lifecycle / Parent:");
-                                        for ov in ["ReceiveBeginPlay", "ReceiveTick", "OnTakeDamage", "OnInteract"] {
-                                            if ui.button(format!("f  {}", ov)).clicked() {
-                                                graph.add_function(ov);
-                                                state.active_tab = ActiveGraphTab::Function(ov.into());
-                                                state.selection = BpSelection::Function(ov.into());
-                                                ui.close_menu();
-                                            }
-                                        }
-                                    });
+                                    let ov_count: usize = collect_class_overrides(graph, ctx)
+                                        .iter()
+                                        .map(|(_, items)| items.len())
+                                        .sum();
+                                    ui.menu_button(
+                                        egui::RichText::new(format!("{} Override ▾", ov_count)).size(10.0),
+                                        |ui| {
+                                            ui.set_min_width(235.0);
+                                            ui.small(
+                                                egui::RichText::new(format!(
+                                                    "Override disponibili ({}):",
+                                                    graph.parent_class
+                                                ))
+                                                .strong()
+                                                .color(Color32::from_rgb(172, 198, 232)),
+                                            );
+                                            ui.separator();
+                                            let groups = collect_class_overrides(graph, ctx);
+                                            egui::ScrollArea::vertical()
+                                                .id_salt("bp_overrides_scroll")
+                                                .max_height(340.0)
+                                                .show(ui, |ui| {
+                                                    for (grp_name, items) in groups {
+                                                        ui.label(
+                                                            egui::RichText::new(&grp_name)
+                                                                .size(10.0)
+                                                                .strong()
+                                                                .color(Color32::from_rgb(126, 178, 224)),
+                                                        );
+                                                        for ov in items {
+                                                            let already = graph.functions.iter().any(|f| f.name == ov.name);
+                                                            let lbl = if already {
+                                                                format!("✓  f  {}", ov.name)
+                                                            } else {
+                                                                format!("   f  {}", ov.name)
+                                                            };
+                                                            if ui
+                                                                .button(lbl)
+                                                                .on_hover_text(ov.tooltip)
+                                                                .clicked()
+                                                            {
+                                                                if !already {
+                                                                    graph.add_function(&ov.name);
+                                                                    if let Some(f) = graph.functions.iter_mut().find(|f| f.name == ov.name) {
+                                                                        f.category = format!("Override | {}", grp_name);
+                                                                        f.inputs = ov.inputs.clone();
+                                                                        f.outputs = ov.outputs.clone();
+                                                                    }
+                                                                }
+                                                                state.active_tab = ActiveGraphTab::Function(ov.name.clone());
+                                                                state.selection = BpSelection::Function(ov.name);
+                                                                ui.close_menu();
+                                                            }
+                                                        }
+                                                        ui.add_space(3.0);
+                                                    }
+                                                });
+                                        },
+                                    );
                                 });
                             });
                         });
+                    // UE5-style Construction Script lives inside FUNCTIONS (pinned at top, non-deletable)
+                    if q.is_empty() || "construction script".contains(&q) || "constructionscript".contains(&q) {
+                        let is_cs = state.active_tab == ActiveGraphTab::Function("ConstructionScript".into());
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(214, 166, 72), "🔧");
+                            if ui.selectable_label(is_cs, "Construction Script").clicked() {
+                                if !graph.functions.iter().any(|f| f.name == "ConstructionScript") {
+                                    graph.add_function("ConstructionScript");
+                                }
+                                state.active_tab = ActiveGraphTab::Function("ConstructionScript".into());
+                                state.selection = BpSelection::Function("ConstructionScript".into());
+                                state.dragging_pin = None;
+                                state.node_menu = None;
+                            }
+                        });
+                    }
                     let fn_names: Vec<String> = graph
                         .functions
                         .iter()
@@ -359,20 +523,20 @@ pub(super) fn draw_bp_left_sidebar(
                     }
                     ui.add_space(4.0);
 
-                    // 2c. INTERFACES (UE5 BPI)
+                    // 2c. INTERFACES (UE5 BPI — Decoupled Inter-Class Communication)
                     let mut open_iface_settings = false;
                     draw_ue5_section_bar(ui, "INTERFACES", "Aggiungi Interfaccia BPI in Class Settings", &mut open_iface_settings);
                     if open_iface_settings {
                         state.selection = BpSelection::ClassSettings;
                     }
+                    let reg_ifaces = ctx.classes.read().interfaces.clone();
                     if graph.implemented_interfaces.is_empty() {
                         ui.small(
-                            egui::RichText::new("  (Nessuna BPI — clicca +)")
+                            egui::RichText::new("  (Nessuna BPI implementata — clicca +)")
                                 .color(Color32::from_rgb(122, 130, 142)),
                         );
                     } else {
                         let ifaces = graph.implemented_interfaces.clone();
-                        let reg_ifaces = ctx.classes.read().interfaces.clone();
                         for iname in &ifaces {
                             if !q.is_empty() && !iname.to_lowercase().contains(&q) {
                                 continue;
@@ -384,11 +548,16 @@ pub(super) fn draw_bp_left_sidebar(
                             );
                             if let Some(bpi) = reg_ifaces.get(iname) {
                                 for m in &bpi.methods {
+                                    let is_impl = graph.has_interface_event(iname, &m.name);
                                     ui.horizontal(|ui| {
-                                        ui.add_space(12.0);
+                                        ui.add_space(10.0);
+                                        ui.colored_label(
+                                            if is_impl { Color32::from_rgb(84, 212, 136) } else { Color32::from_rgb(138, 142, 152) },
+                                            if is_impl { "✓" } else { "○" },
+                                        ).on_hover_text(if is_impl { "Evento BPI implementato nell'EventGraph" } else { "Non ancora implementato — clicca +Ev" });
                                         ui.small(&m.name);
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if ui.small_button("+Ev").on_hover_text("Evento ricevitore BPI").clicked() {
+                                            if ui.small_button("+Ev").on_hover_text("Implementa Evento BPI nell'EventGraph").clicked() {
                                                 state.active_tab = ActiveGraphTab::EventGraph;
                                                 *spawn_node_req = Some((
                                                     format!("Event {}::{}", iname, m.name),
@@ -398,7 +567,7 @@ pub(super) fn draw_bp_left_sidebar(
                                                     },
                                                 ));
                                             }
-                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI").clicked() {
+                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI (Disaccoppiato)").clicked() {
                                                 state.active_tab = ActiveGraphTab::EventGraph;
                                                 *spawn_node_req = Some((
                                                     format!("Send {}::{}", iname, m.name),
@@ -409,11 +578,72 @@ pub(super) fn draw_bp_left_sidebar(
                                                     },
                                                 ));
                                             }
+                                            if ui.small_button("?").on_hover_text("Does Implement Interface?").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Implements {}?", iname),
+                                                    BlueprintNodeKind::DoesImplementInterface {
+                                                        interface_name: iname.clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
                                         });
                                     });
                                 }
                             }
                         }
+                    }
+                    // Decoupled UE5 Interface Messages: send ANY registered BPI message without implementing it!
+                    let external_bpis: Vec<_> = reg_ifaces
+                        .iter()
+                        .filter(|(iname, _)| !graph.implemented_interfaces.contains(*iname))
+                        .collect();
+                    if !external_bpis.is_empty() {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("📡 Messaggi BPI Esterni (Send senza Implementare)")
+                                .small()
+                                .color(Color32::from_rgb(138, 198, 212)),
+                        )
+                        .id_salt("bp_ext_bpi_msgs")
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            for (iname, bpi) in &external_bpis {
+                                if !q.is_empty() && !iname.to_lowercase().contains(&q) {
+                                    continue;
+                                }
+                                ui.small(egui::RichText::new(format!("  {}", iname)).color(Color32::from_rgb(108, 186, 204)));
+                                for m in &bpi.methods {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(10.0);
+                                        ui.small(&m.name);
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button("Msg").on_hover_text("Invia messaggio BPI a qualsiasi Actor senza Cast").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Send {}::{}", iname, m.name),
+                                                    BlueprintNodeKind::SendInterfaceMessage {
+                                                        interface_name: (*iname).clone(),
+                                                        function_name: m.name.clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
+                                            if ui.small_button("?").on_hover_text("Does Implement Interface?").clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Implements {}?", iname),
+                                                    BlueprintNodeKind::DoesImplementInterface {
+                                                        interface_name: (*iname).clone(),
+                                                        target_entity: String::new(),
+                                                    },
+                                                ));
+                                            }
+                                        });
+                                    });
+                                }
+                            }
+                        });
                     }
                     ui.add_space(4.0);
 
@@ -516,33 +746,463 @@ pub(super) fn draw_bp_left_sidebar(
                             vd.instance_editable = !vd.instance_editable;
                         }
                     }
-                    ui.add_space(4.0);
-
-                    // 2f. EVENT DISPATCHERS
-                    let mut add_disp = false;
-                    draw_ue5_section_bar(ui, "EVENT DISPATCHERS", "Nuovo Event Dispatcher", &mut add_disp);
-                    if add_disp {
-                        let name = format!("OnEvent_{}", graph.dispatchers.len() + 1);
-                        graph.add_dispatcher(name);
-                    }
-                    let disp_names: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
-                    for dname in disp_names {
-                        if !q.is_empty() && !dname.to_lowercase().contains(&q) {
-                            continue;
-                        }
+                    // UE5 Built-in `Self` & Component Variables (auto-exposed from Components hierarchy!)
+                    if q.is_empty() || "self".contains(&q) {
                         ui.horizontal(|ui| {
-                            ui.colored_label(Color32::from_rgb(200, 95, 175), "⚡");
-                            ui.small(&dname);
+                            ui.add_space(6.0);
+                            ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
+                            ui.small(egui::RichText::new("Self").color(Color32::from_rgb(132, 206, 250)));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("Call").on_hover_text("Drop CallDispatcher").clicked() {
-                                    *spawn_node_req = Some((
-                                        format!("Call {}", dname),
-                                        BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
-                                    ));
+                                if ui.small_button("Get").on_hover_text("Aggiungi nodo Self (riferimento a se stesso)").clicked() {
+                                    state.active_tab = ActiveGraphTab::EventGraph;
+                                    *spawn_node_req = Some(("Self".into(), BlueprintNodeKind::GetSelf));
                                 }
                             });
                         });
                     }
+                    if !graph.components.is_empty() {
+                        let comp_vars: Vec<(u64, String)> = graph
+                            .components
+                            .iter()
+                            .filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || "components".contains(&q))
+                            .map(|c| (c.id, c.name.clone()))
+                            .collect();
+                        if !comp_vars.is_empty() {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new(format!("Components ({})", comp_vars.len()))
+                                    .small()
+                                    .color(Color32::from_rgb(142, 198, 238)),
+                            )
+                            .id_salt("my_bp_component_vars")
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for (cid, cname) in comp_vars {
+                                    let is_sel = state.selection == BpSelection::Component(cid);
+                                    ui.horizontal(|ui| {
+                                        ui.colored_label(pin_color(PinType::ObjectRef), "[Obj]");
+                                        if ui.selectable_label(is_sel, egui::RichText::new(&cname).small()).clicked() {
+                                            state.selection = BpSelection::Component(cid);
+                                        }
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                            if ui.small_button("Get").on_hover_text(format!("Aggiungi riferimento componente '{}'", cname)).clicked() {
+                                                state.active_tab = ActiveGraphTab::EventGraph;
+                                                *spawn_node_req = Some((
+                                                    format!("Get {}", cname),
+                                                    BlueprintNodeKind::GetComponentRef { component_name: cname },
+                                                ));
+                                            }
+                                        });
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    ui.add_space(4.0);
+
+                    // 2f. EVENT DISPATCHERS (UE5: Select, Inline Rename, Call, Bind, Assign, Unbind)
+                    let mut add_disp = false;
+                    draw_ue5_section_bar(ui, "EVENT DISPATCHERS", "Nuovo Event Dispatcher", &mut add_disp);
+                    if add_disp {
+                        let mut idx = graph.dispatchers.len() + 1;
+                        let mut name = format!("OnEvent_{}", idx);
+                        while graph.dispatchers.iter().any(|d| d.name == name) {
+                            idx += 1;
+                            name = format!("OnEvent_{}", idx);
+                        }
+                        graph.add_dispatcher(name.clone());
+                        state.selection = BpSelection::Dispatcher(name.clone());
+                        state.dispatcher_rename_buf = name.clone();
+                        state.dispatcher_inline_rename = Some(name);
+                    }
+                    let disp_names: Vec<String> = graph.dispatchers.iter().map(|d| d.name.clone()).collect();
+                    let self_bp_name = graph.name.clone();
+                    let mut commit_rename: Option<(String, String)> = None;
+                    let mut spawn_assign_for: Option<String> = None;
+                    for dname in disp_names {
+                        if !q.is_empty() && !dname.to_lowercase().contains(&q) {
+                            continue;
+                        }
+                        let is_sel = state.selection == BpSelection::Dispatcher(dname.clone());
+                        let is_renaming = state.dispatcher_inline_rename.as_deref() == Some(dname.as_str());
+                        ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(200, 95, 175), "⚡");
+                            if is_renaming {
+                                let te = ui.add(
+                                    egui::TextEdit::singleline(&mut state.dispatcher_rename_buf)
+                                        .desired_width(115.0),
+                                );
+                                if ui.small_button("✓").on_hover_text("Conferma rinomina").clicked()
+                                    || (te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                                {
+                                    commit_rename = Some((dname.clone(), state.dispatcher_rename_buf.clone()));
+                                    state.dispatcher_inline_rename = None;
+                                }
+                                if ui.small_button("✕").on_hover_text("Annulla").clicked()
+                                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                {
+                                    state.dispatcher_inline_rename = None;
+                                }
+                            } else {
+                                let resp = ui.selectable_label(is_sel, egui::RichText::new(&dname).small());
+                                if resp.clicked() {
+                                    state.selection = BpSelection::Dispatcher(dname.clone());
+                                    state.dispatcher_rename_buf = dname.clone();
+                                }
+                                if resp.double_clicked() {
+                                    state.selection = BpSelection::Dispatcher(dname.clone());
+                                    state.dispatcher_rename_buf = dname.clone();
+                                    state.dispatcher_inline_rename = Some(dname.clone());
+                                }
+                                resp.context_menu(|ui| {
+                                    if ui.button("✎ Rinomina Event Dispatcher").clicked() {
+                                        state.selection = BpSelection::Dispatcher(dname.clone());
+                                        state.dispatcher_rename_buf = dname.clone();
+                                        state.dispatcher_inline_rename = Some(dname.clone());
+                                        ui.close_menu();
+                                    }
+                                    ui.separator();
+                                    if ui.button("⚡ Call (Broadcast)").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Call {}", dname),
+                                            BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("🔗 Bind Event to Dispatcher").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Bind Event to {}", dname),
+                                            BlueprintNodeKind::BindEventToDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                                bound_event: format!("{}_Event", dname),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("✨ Assign (Bind + Custom Event)").clicked() {
+                                        spawn_assign_for = Some(dname.clone());
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("✂ Unbind Event").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Unbind Event from {}", dname),
+                                            BlueprintNodeKind::UnbindEventFromDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                                bound_event: format!("{}_Event", dname),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                    if ui.button("🧹 Unbind All Events").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Unbind All from {}", dname),
+                                            BlueprintNodeKind::UnbindAllFromDispatcher {
+                                                target_blueprint: self_bp_name.clone(),
+                                                dispatcher_name: dname.clone(),
+                                            },
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("✎").on_hover_text("Rinomina Event Dispatcher").clicked() {
+                                        state.selection = BpSelection::Dispatcher(dname.clone());
+                                        state.dispatcher_rename_buf = dname.clone();
+                                        state.dispatcher_inline_rename = Some(dname.clone());
+                                    }
+                                    if ui.small_button("Bind").on_hover_text("Crea Bind + Custom Event (UE5 Assign)").clicked() {
+                                        spawn_assign_for = Some(dname.clone());
+                                    }
+                                    if ui.small_button("Call").on_hover_text("Invia Broadcast (CallDispatcher)").clicked() {
+                                        state.active_tab = ActiveGraphTab::EventGraph;
+                                        *spawn_node_req = Some((
+                                            format!("Call {}", dname),
+                                            BlueprintNodeKind::CallDispatcher { dispatcher_name: dname.clone() },
+                                        ));
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    if let Some((old_n, new_n)) = commit_rename {
+                        if graph.rename_dispatcher(&old_n, &new_n) {
+                            state.selection = BpSelection::Dispatcher(new_n.trim().to_string());
+                            state.dispatcher_rename_buf = new_n.trim().to_string();
+                        }
+                    }
+                    if let Some(dname) = spawn_assign_for {
+                        state.active_tab = ActiveGraphTab::EventGraph;
+                        let ev_name = format!("{}_Event", dname);
+                        let base_pos = [220.0 - state.pan_offset.x, 180.0 - state.pan_offset.y];
+                        let bind_id = graph.add_node(
+                            format!("Bind Event to {}", dname),
+                            base_pos,
+                            BlueprintNodeKind::BindEventToDispatcher {
+                                target_blueprint: self_bp_name,
+                                dispatcher_name: dname,
+                                bound_event: ev_name.clone(),
+                            },
+                        );
+                        let ev_id = graph.add_node(
+                            ev_name.clone(),
+                            [base_pos[0] - 230.0, base_pos[1] + 95.0],
+                            BlueprintNodeKind::EventCustom { event_name: ev_name },
+                        );
+                        // Auto-wire UE5 red Delegate pin from Custom Event header to Bind Event!
+                        graph.connect(ev_id, "delegate_out", bind_id, "event_delegate");
+                        state.selection = BpSelection::Node(bind_id);
+                    }
                 });
         });
+}
+
+struct OverrideSpec {
+    name: String,
+    tooltip: String,
+    inputs: Vec<(String, PinType)>,
+    outputs: Vec<(String, PinType)>,
+}
+
+impl OverrideSpec {
+    fn new(
+        name: &str,
+        tooltip: &str,
+        inputs: Vec<(&str, PinType)>,
+        outputs: Vec<(&str, PinType)>,
+    ) -> Self {
+        Self {
+            name: name.to_string(),
+            tooltip: tooltip.to_string(),
+            inputs: inputs.into_iter().map(|(n, t)| (n.to_string(), t)).collect(),
+            outputs: outputs.into_iter().map(|(n, t)| (n.to_string(), t)).collect(),
+        }
+    }
+}
+
+/// Collects ALL UE5-style overridable functions & lifecycle callbacks for `graph.parent_class`
+/// by walking the full `ClassRegistry` inheritance hierarchy + all implemented Blueprint Interfaces.
+fn collect_class_overrides(
+    graph: &BlueprintGraph,
+    ctx: &EngineContext,
+) -> Vec<(String, Vec<OverrideSpec>)> {
+    let reg = ctx.classes.read();
+    let cls = graph.parent_class.as_str();
+    let is_a = |base: &str| cls.eq_ignore_ascii_case(base) || reg.is_a(cls, base);
+
+    let mut groups: Vec<(String, Vec<OverrideSpec>)> = Vec::new();
+
+    // 1. UserWidget (UMG Widget Blueprints)
+    if is_a("UserWidget") {
+        groups.push((
+            "UserWidget (UMG)".into(),
+            vec![
+                OverrideSpec::new("OnInitialized", "Chiamato una sola volta alla creazione del Widget.", vec![], vec![]),
+                OverrideSpec::new("PreConstruct", "Chiamato sia nel Designer che a runtime prima di Construct.", vec![("IsDesignTime", PinType::Bool)], vec![]),
+                OverrideSpec::new("Construct", "Chiamato quando il Widget viene aggiunto alla Viewport.", vec![], vec![]),
+                OverrideSpec::new("Destruct", "Chiamato quando il Widget viene rimosso dalla Viewport.", vec![], vec![]),
+                OverrideSpec::new("Tick", "Aggiornamento per-frame del Widget.", vec![("DeltaTime", PinType::Float)], vec![]),
+                OverrideSpec::new("OnPaint", "Disegno custom procedurale sul canvas del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnMouseButtonDown", "Pressione tasto mouse sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseButtonUp", "Rilascio tasto mouse sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseMove", "Movimento cursore sopra il Widget.", vec![("ScreenPos", PinType::Vec3)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnMouseEnter", "Il cursore entra nei limiti del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnMouseLeave", "Il cursore esce dai limiti del Widget.", vec![], vec![]),
+                OverrideSpec::new("OnKeyDown", "Pressione tasto tastiera con focus sul Widget.", vec![("KeyName", PinType::String)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnKeyUp", "Rilascio tasto tastiera con focus sul Widget.", vec![("KeyName", PinType::String)], vec![("Handled", PinType::Bool)]),
+                OverrideSpec::new("OnFocusReceived", "Il Widget riceve il focus tastiera/gamepad.", vec![], vec![]),
+                OverrideSpec::new("OnFocusLost", "Il Widget perde il focus tastiera/gamepad.", vec![], vec![]),
+                OverrideSpec::new("OnVisibilityChanged", "Cambio di visibilità del Widget.", vec![("Visible", PinType::Bool)], vec![]),
+            ],
+        ));
+    }
+
+    // 2. Character (most specific first, UE5 order)
+    if is_a("Character") {
+        groups.push((
+            "Character".into(),
+            vec![
+                OverrideSpec::new("OnJumped", "Chiamato quando il Character esegue un salto.", vec![], vec![]),
+                OverrideSpec::new("OnLanded", "Chiamato quando il Character atterra dopo una caduta.", vec![("HitLocation", PinType::Vec3)], vec![]),
+                OverrideSpec::new("OnMovementModeChanged", "Cambio modalità di movimento (Walking, Falling, Swimming, Flying).", vec![("PrevMovementMode", PinType::String), ("NewMovementMode", PinType::String)], vec![]),
+                OverrideSpec::new("CanJumpInternal", "Determina se il Character può saltare in questo istante.", vec![], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("CanCrouch", "Determina se il Character può accovacciarsi.", vec![], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("OnStartCrouch", "Chiamato all'inizio dell'accovacciamento.", vec![("HalfHeightAdjust", PinType::Float)], vec![]),
+                OverrideSpec::new("OnEndCrouch", "Chiamato al termine dell'accovacciamento.", vec![("HalfHeightAdjust", PinType::Float)], vec![]),
+                OverrideSpec::new("OnLaunched", "Chiamato quando viene applicato un impulso di lancio.", vec![("LaunchVelocity", PinType::Vec3)], vec![]),
+            ],
+        ));
+    }
+
+    // 3. Pawn
+    if is_a("Pawn") {
+        groups.push((
+            "Pawn".into(),
+            vec![
+                OverrideSpec::new("ReceivePossessed", "Chiamato quando un Controller prende il possesso del Pawn.", vec![("NewController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveUnpossessed", "Chiamato quando il Pawn non è più posseduto.", vec![("OldController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveControllerChanged", "Notifica cambio Controller del Pawn.", vec![("OldController", PinType::ObjectRef), ("NewController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnBecomeViewTarget", "Questo Pawn diventa la telecamera attiva.", vec![("PC", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnEndViewTarget", "Questo Pawn non è più la telecamera attiva.", vec![("PC", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 4. PlayerController / AIController / Controller
+    if is_a("PlayerController") {
+        groups.push((
+            "PlayerController".into(),
+            vec![
+                OverrideSpec::new("SetupInputComponent", "Configura i binding di input del giocatore.", vec![], vec![]),
+                OverrideSpec::new("OnPlayerCameraUpdated", "Chiamato dopo l'aggiornamento della camera attiva.", vec![("DeltaTime", PinType::Float)], vec![]),
+                OverrideSpec::new("OnTogglePauseMenu", "Chiamato quando il giocatore apre/chiude la pausa.", vec![("Paused", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnViewportResized", "Cambio risoluzione della viewport.", vec![("Width", PinType::Int), ("Height", PinType::Int)], vec![]),
+            ],
+        ));
+    }
+    if is_a("AIController") {
+        groups.push((
+            "AIController".into(),
+            vec![
+                OverrideSpec::new("OnMoveCompleted", "Chiamato al completamento di un movimento NavMesh.", vec![("RequestResult", PinType::String)], vec![]),
+                OverrideSpec::new("OnTargetPerceptionUpdated", "Stimolo AI Perception (vista/udito) aggiornato.", vec![("Actor", PinType::ObjectRef), ("Sensed", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnHearingStimulus", "L'AI ha rilevato un rumore (sparo, passi, porta).", vec![("Location", PinType::Vec3), ("Loudness", PinType::Float)], vec![]),
+            ],
+        ));
+    }
+    if is_a("Controller") {
+        groups.push((
+            "Controller".into(),
+            vec![
+                OverrideSpec::new("ReceivePossess", "Il Controller prende possesso di un Pawn.", vec![("PossessedPawn", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveUnPossess", "Il Controller rilascia il Pawn posseduto.", vec![("UnpossessedPawn", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 5. GameModeBase
+    if is_a("GameModeBase") {
+        groups.push((
+            "GameModeBase".into(),
+            vec![
+                OverrideSpec::new("OnPostLogin", "Chiamato quando un nuovo PlayerController entra in partita.", vec![("NewPlayer", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnLogout", "Chiamato quando un giocatore lascia la partita.", vec![("ExitingController", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ChoosePlayerStart", "Seleziona il PlayerStart di spawn per il giocatore.", vec![("Player", PinType::ObjectRef)], vec![("ReturnValue", PinType::ObjectRef)]),
+                OverrideSpec::new("FindPlayerStart", "Cerca un PlayerStart per Tag/Nome.", vec![("IncomingName", PinType::String)], vec![("ReturnValue", PinType::ObjectRef)]),
+                OverrideSpec::new("CanRestartPlayer", "Determina se il giocatore può respawnare.", vec![("Player", PinType::ObjectRef)], vec![("ReturnValue", PinType::Bool)]),
+                OverrideSpec::new("HandleStartingNewPlayer", "Inizializza inventario, camera e spawn del giocatore.", vec![("NewPlayer", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 6. Specialized Actor subclasses
+    if is_a("CameraActor") {
+        groups.push((
+            "CameraActor".into(),
+            vec![
+                OverrideSpec::new("OnCameraActivated", "Chiamato quando il Camera Director attiva questa camera.", vec![("TriggerZone", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnCameraDeactivated", "Chiamato quando questa camera viene disattivata.", vec![], vec![]),
+                OverrideSpec::new("CalcCamera", "Calcola FOV/trasformazione personalizzata della camera.", vec![("DeltaTime", PinType::Float)], vec![("OutFOV", PinType::Float)]),
+            ],
+        ));
+    }
+    if is_a("TriggerVolume") {
+        groups.push((
+            "TriggerVolume".into(),
+            vec![
+                OverrideSpec::new("OnTriggerEntered", "Un Actor è entrato nel volume Trigger.", vec![("OverlappingActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("OnTriggerExited", "Un Actor è uscito dal volume Trigger.", vec![("OverlappingActor", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+    if is_a("PointLightActor") {
+        groups.push((
+            "PointLightActor".into(),
+            vec![
+                OverrideSpec::new("OnLightToggled", "Chiamato quando la luce viene accesa o spenta.", vec![("IsEnabled", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnIntensityChanged", "Chiamato quando cambia l'intensità luminosa.", vec![("NewIntensity", PinType::Float)], vec![]),
+            ],
+        ));
+    }
+
+    // 7. ActorComponent & component subclasses
+    if is_a("HealthComponent") {
+        groups.push((
+            "HealthComponent".into(),
+            vec![
+                OverrideSpec::new("OnHealthChanged", "Chiamato ad ogni variazione di salute.", vec![("NewHealth", PinType::Float), ("Delta", PinType::Float)], vec![]),
+                OverrideSpec::new("OnDeath", "Chiamato quando la salute raggiunge 0.", vec![("Instigator", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+    if is_a("InventoryComponent") {
+        groups.push((
+            "InventoryComponent".into(),
+            vec![
+                OverrideSpec::new("OnItemAdded", "Un oggetto è stato aggiunto all'inventario.", vec![("ItemId", PinType::String), ("Quantity", PinType::Int)], vec![]),
+                OverrideSpec::new("OnItemRemoved", "Un oggetto è stato rimosso/usato dall'inventario.", vec![("ItemId", PinType::String)], vec![]),
+            ],
+        ));
+    }
+    if is_a("ActorComponent") {
+        groups.push((
+            "ActorComponent".into(),
+            vec![
+                OverrideSpec::new("ReceiveBeginPlay", "Avvio del componente quando l'Actor entra in gioco.", vec![], vec![]),
+                OverrideSpec::new("ReceiveEndPlay", "Arresto del componente.", vec![("EndPlayReason", PinType::String)], vec![]),
+                OverrideSpec::new("ReceiveTick", "Tick per-frame del componente.", vec![("DeltaSeconds", PinType::Float)], vec![]),
+                OverrideSpec::new("OnComponentActivated", "Il componente è stato attivato.", vec![("Reset", PinType::Bool)], vec![]),
+                OverrideSpec::new("OnComponentDeactivated", "Il componente è stato disattivato.", vec![], vec![]),
+            ],
+        ));
+    }
+
+    // 8. Base Actor (all Actor subclasses inherit these!)
+    if is_a("Actor") || (!is_a("UserWidget") && !is_a("ActorComponent")) {
+        groups.push((
+            "Actor".into(),
+            vec![
+                OverrideSpec::new("ReceiveBeginPlay", "Chiamato all'avvio del gioco o allo spawn dell'Actor.", vec![], vec![]),
+                OverrideSpec::new("ReceiveEndPlay", "Chiamato quando l'Actor esce dal livello.", vec![("EndPlayReason", PinType::String)], vec![]),
+                OverrideSpec::new("ReceiveTick", "Chiamato ad ogni frame durante il gioco.", vec![("DeltaSeconds", PinType::Float)], vec![]),
+                OverrideSpec::new("ReceiveActorBeginOverlap", "Chiamato quando un altro Actor inizia a sovrapporsi.", vec![("OtherActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveActorEndOverlap", "Chiamato quando un altro Actor smette di sovrapporsi.", vec![("OtherActor", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceiveHit", "Chiamato su collisione fisica bloccante.", vec![("OtherActor", PinType::ObjectRef), ("HitLocation", PinType::Vec3), ("HitNormal", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveAnyDamage", "Danno generico ricevuto dall'Actor.", vec![("Damage", PinType::Float), ("DamageType", PinType::String), ("InstigatedBy", PinType::ObjectRef)], vec![]),
+                OverrideSpec::new("ReceivePointDamage", "Danno localizzato (es. proiettile / colpo mirato).", vec![("Damage", PinType::Float), ("HitLocation", PinType::Vec3), ("HitFromDirection", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveRadialDamage", "Danno ad area (es. esplosione / granata).", vec![("DamageReceived", PinType::Float), ("Origin", PinType::Vec3)], vec![]),
+                OverrideSpec::new("ReceiveDestroyed", "Chiamato subito prima della distruzione dell'Actor.", vec![], vec![]),
+                OverrideSpec::new("OnInteract", "Interazione del giocatore (tasto E) con questo Actor.", vec![("Interactor", PinType::ObjectRef)], vec![]),
+            ],
+        ));
+    }
+
+    // 9. Implemented Blueprint Interfaces (BPI_*)
+    for iname in &graph.implemented_interfaces {
+        if let Some(bpi) = reg.interfaces.get(iname) {
+            let mut m_specs = Vec::new();
+            for m in &bpi.methods {
+                let mut ins = vec![("Sender", PinType::ObjectRef)];
+                if m.has_float_param {
+                    ins.push(("FloatVal", PinType::Float));
+                }
+                if m.has_string_param {
+                    ins.push(("StringVal", PinType::String));
+                }
+                if m.has_vec3_param {
+                    ins.push(("Vec3Val", PinType::Vec3));
+                }
+                m_specs.push(OverrideSpec::new(&m.name, &m.description, ins, vec![]));
+            }
+            if !m_specs.is_empty() {
+                groups.push((format!("Interface: {}", iname), m_specs));
+            }
+        }
+    }
+
+    groups
 }

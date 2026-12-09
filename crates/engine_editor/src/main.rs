@@ -129,6 +129,7 @@ impl SceneCameraDirectorState {
 pub(crate) enum PlaceActorKind {
     CameraActor,
     TriggerVolume,
+    CutsceneActor,
     PlayerStart,
     HorrorSurvivor,
     ZombieEnemy,
@@ -151,6 +152,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor => "Camera Actor",
             Self::TriggerVolume => "Trigger Volume",
+            Self::CutsceneActor => "Cutscene Actor (Sequencer)",
             Self::PlayerStart => "Player Start",
             Self::HorrorSurvivor => "BP_HorrorSurvivor",
             Self::ZombieEnemy => "BP_ZombieEnemy",
@@ -175,6 +177,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor => (ActorIconKind::Camera, Color32::from_rgb(76, 174, 248)),
             Self::TriggerVolume => (ActorIconKind::Volume, Color32::from_rgb(168, 120, 246)),
+            Self::CutsceneActor => (ActorIconKind::Camera, Color32::from_rgb(245, 168, 48)),
             Self::PlayerStart => (ActorIconKind::PlayerStart, theme::UE5_PLAY_GREEN),
             Self::HorrorSurvivor => (ActorIconKind::Character, Color32::from_rgb(56, 168, 250)),
             Self::ZombieEnemy => (ActorIconKind::Enemy, theme::UE5_BRAND_RED),
@@ -197,7 +200,7 @@ impl PlaceActorKind {
         match self {
             Self::CameraActor | Self::PointLight | Self::SpotLight | Self::RectLight | Self::AmbientSound => 1.8,
             Self::DirectionalLight | Self::SkyLight => 5.5,
-            Self::TriggerVolume | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
+            Self::TriggerVolume | Self::CutsceneActor | Self::NiagaraEmitter | Self::EmptyActor => 1.0,
             Self::Cube | Self::Sphere => 0.5,
             Self::PlayerStart | Self::HorrorSurvivor | Self::ZombieEnemy | Self::Stairs | Self::PalermoGeoJson => 0.0,
         }
@@ -309,6 +312,12 @@ pub(crate) struct EditorApp {
     remake_inventory: plugin_survival_horror::RemakeInventory,
     horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState,
     horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState,
+    /// UE5-style On-Screen Debug Log messages pushed by Blueprint `Print String` (`PrintLog`) nodes during PIE.
+    pub(crate) screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>>,
+    /// Queued `CutsceneActor` names triggered by Level Blueprint `PlayCutscene` nodes during PIE.
+    pub(crate) pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>>,
+    /// Queued UE5 UMG Blueprint commands (`AddToViewport`, `RemoveFromParent`, `SetShowMouseCursor`).
+    pub(crate) pending_ui_bp_commands: Arc<parking_lot::Mutex<Vec<(String, String, bool)>>>,
     scene_cam_director: SceneCameraDirectorState,
     player_hp: f32,
     cached_obstacles: Vec<engine_gameplay::collision::ObstacleBox>,
@@ -660,6 +669,64 @@ impl EditorApp {
         blueprint.compile();
 
         let blueprints = BlueprintLibrary::new();
+        BlueprintLibrary::install_communication_hooks(blueprints.clone(), &ctx);
+        let screen_debug_logs: Arc<parking_lot::Mutex<Vec<(String, [u8; 3], f32)>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let screen_logs_hook = Arc::clone(&screen_debug_logs);
+        ctx.hooks.add_action("blueprint.print_screen", 10, "ue5_print_screen", move |_, payload| {
+            let bp = payload.get("blueprint").and_then(|v| v.as_str()).unwrap_or("Blueprint");
+            let text = payload.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            let dur = payload.get("duration").and_then(|v| v.as_f64()).unwrap_or(3.5) as f32;
+            let col = payload
+                .get("color")
+                .and_then(|v| v.as_array())
+                .map(|a| [
+                    a.first().and_then(|x| x.as_u64()).unwrap_or(0) as u8,
+                    a.get(1).and_then(|x| x.as_u64()).unwrap_or(186) as u8,
+                    a.get(2).and_then(|x| x.as_u64()).unwrap_or(255) as u8,
+                ])
+                .unwrap_or([0, 186, 255]);
+            let mut logs = screen_logs_hook.lock();
+            logs.insert(0, (format!("{}: {}", bp, text), col, dur.clamp(0.5, 30.0)));
+            if logs.len() > 24 {
+                logs.truncate(24);
+            }
+        });
+        let pending_cutscene_triggers: Arc<parking_lot::Mutex<Vec<String>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let cs_hook_q = Arc::clone(&pending_cutscene_triggers);
+        ctx.hooks.add_action("cutscene.play", 10, "ue5_level_bp_cutscene", move |_, payload| {
+            let actor = payload
+                .get("cutscene_actor")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !actor.is_empty() {
+                cs_hook_q.lock().push(actor);
+            }
+        });
+        let pending_ui_bp_commands: Arc<parking_lot::Mutex<Vec<(String, String, bool)>>> =
+            Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let ui_add_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.add_to_viewport", 10, "ue5_umg_bp", move |_, payload| {
+            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !wc.is_empty() {
+                ui_add_q.lock().push(("add".into(), wc, true));
+            }
+        });
+        let ui_rem_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.remove_from_parent", 10, "ue5_umg_bp", move |_, payload| {
+            let wc = payload.get("widget_class").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !wc.is_empty() {
+                ui_rem_q.lock().push(("remove".into(), wc, false));
+            }
+        });
+        let ui_cur_q = Arc::clone(&pending_ui_bp_commands);
+        ctx.hooks.add_action("ui.set_show_mouse_cursor", 10, "ue5_umg_bp", move |_, payload| {
+            let show = payload.get("show").and_then(|v| v.as_bool()).unwrap_or(true);
+            ui_cur_q.lock().push(("cursor".into(), String::new(), show));
+        });
         blueprints.write().insert(blueprint);
 
         // Preload a second Blueprint demonstrating WordPress-style Hook -> CameraShake + MetaSound!
@@ -937,6 +1004,9 @@ impl EditorApp {
             remake_inventory: plugin_survival_horror::RemakeInventory::default_mansion_loadout(),
             horror_main_menu: crate::app::horror_main_menu::HorrorMainMenuState::default(),
             horror_intro_cutscene: crate::app::horror_intro_cutscene::HorrorIntroCutsceneState::default(),
+            screen_debug_logs,
+            pending_cutscene_triggers,
+            pending_ui_bp_commands,
             scene_cam_director: SceneCameraDirectorState::default(),
             player_hp: 100.0,
             cached_obstacles: Vec::new(),

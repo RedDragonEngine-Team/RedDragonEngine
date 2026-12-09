@@ -25,6 +25,7 @@ pub fn pin_color(pt: PinType) -> Color32 {
         PinType::ClassRef => Color32::from_rgb(112, 36, 216),     // UE5 Class Reference Purple
         PinType::SoftObjectRef => Color32::from_rgb(122, 232, 245), // UE5 Soft Object Reference Cyan
         PinType::SoftClassRef => Color32::from_rgb(238, 122, 245),  // UE5 Soft Class Reference Pink
+        PinType::Delegate => Color32::from_rgb(255, 42, 54),        // UE5 Event Delegate Crimson Red
         PinType::Any => Color32::from_rgb(96, 165, 250),
     }
 }
@@ -50,6 +51,7 @@ pub fn pin_short_badge(pt: PinType) -> &'static str {
         PinType::SoftObjectRef => "SObj",
         PinType::SoftClassRef => "SCls",
         PinType::Exec => "E",
+        PinType::Delegate => "Dg",
         PinType::Any => "?",
     }
 }
@@ -57,6 +59,9 @@ pub fn pin_short_badge(pt: PinType) -> &'static str {
 pub fn pins_compatible(a: PinType, b: PinType) -> bool {
     if a == PinType::Exec || b == PinType::Exec {
         return a == PinType::Exec && b == PinType::Exec;
+    }
+    if a == PinType::Delegate || b == PinType::Delegate {
+        return a == PinType::Delegate && b == PinType::Delegate;
     }
     if a == b || a == PinType::Any || b == PinType::Any {
         return true;
@@ -107,7 +112,11 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         BlueprintNodeKind::MacroEntry { .. }
         | BlueprintNodeKind::MacroOutput
         | BlueprintNodeKind::CallMacro { .. } => Color32::from_rgb(92, 102, 118),
-        BlueprintNodeKind::CallDispatcher { .. } => Color32::from_rgb(155, 65, 130),
+        BlueprintNodeKind::CallDispatcher { .. }
+        | BlueprintNodeKind::BindEventToDispatcher { .. }
+        | BlueprintNodeKind::UnbindEventFromDispatcher { .. }
+        | BlueprintNodeKind::UnbindAllFromDispatcher { .. } => Color32::from_rgb(155, 65, 130),
+        BlueprintNodeKind::GetSelf | BlueprintNodeKind::GetComponentRef { .. } => Color32::from_rgb(0, 118, 186),
         BlueprintNodeKind::GetVariable { .. }
         | BlueprintNodeKind::SetVariable { .. }
         | BlueprintNodeKind::IncrementVar { .. }
@@ -119,7 +128,36 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ArrayPush { .. }
         | BlueprintNodeKind::ArrayGet { .. }
         | BlueprintNodeKind::ArrayLength { .. }
-        | BlueprintNodeKind::ArrayClear { .. } => Color32::from_rgb(34, 118, 104),
+        | BlueprintNodeKind::ArrayClear { .. }
+        | BlueprintNodeKind::GetTargetProperty { .. }
+        | BlueprintNodeKind::SetTargetProperty { .. } => Color32::from_rgb(34, 118, 104),
+        BlueprintNodeKind::LevelActorRef { .. } => Color32::from_rgb(24, 108, 178),
+        BlueprintNodeKind::IsValid
+        | BlueprintNodeKind::DoN { .. }
+        | BlueprintNodeKind::MultiGate { .. }
+        | BlueprintNodeKind::RetriggerableDelay { .. }
+        | BlueprintNodeKind::ForEachLoop { .. } => Color32::from_rgb(104, 112, 126),
+        BlueprintNodeKind::IsValidPure
+        | BlueprintNodeKind::RandomBool
+        | BlueprintNodeKind::RandomBoolWithWeight { .. }
+        | BlueprintNodeKind::NearlyEqualFloat { .. }
+        | BlueprintNodeKind::InRangeFloat { .. }
+        | BlueprintNodeKind::ClampInt { .. }
+        | BlueprintNodeKind::ArrayContains { .. }
+        | BlueprintNodeKind::ArrayFind { .. }
+        | BlueprintNodeKind::ArrayLastIndex { .. }
+        | BlueprintNodeKind::GetWorldDeltaSeconds
+        | BlueprintNodeKind::GetTimeSeconds
+        | BlueprintNodeKind::ActorHasTag { .. }
+        | BlueprintNodeKind::IsTimerActiveByHandle { .. }
+        | BlueprintNodeKind::IsTimerPausedByHandle { .. }
+        | BlueprintNodeKind::TimerExistsByHandle { .. }
+        | BlueprintNodeKind::GetTimerElapsedTimeByHandle { .. }
+        | BlueprintNodeKind::GetTimerRemainingTimeByHandle { .. } => Color32::from_rgb(56, 128, 52),
+        BlueprintNodeKind::GetPlayerCharacter
+        | BlueprintNodeKind::GetPlayerController
+        | BlueprintNodeKind::GetGameMode
+        | BlueprintNodeKind::GetGameInstance => Color32::from_rgb(38, 134, 92),
         BlueprintNodeKind::MathAdd
         | BlueprintNodeKind::MathSub
         | BlueprintNodeKind::MathMul
@@ -169,10 +207,20 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::SwitchOnInt
         | BlueprintNodeKind::SwitchOnString { .. }
         | BlueprintNodeKind::Delay { .. } => Color32::from_rgb(82, 86, 98),
+        BlueprintNodeKind::LineTraceByChannel { .. }
+        | BlueprintNodeKind::MultiLineTraceByChannel { .. }
+        | BlueprintNodeKind::LineTraceForObjects { .. }
+        | BlueprintNodeKind::SphereTraceByChannel { .. }
+        | BlueprintNodeKind::MultiSphereTraceByChannel { .. }
+        | BlueprintNodeKind::BoxTraceByChannel { .. }
+        | BlueprintNodeKind::CapsuleTraceByChannel { .. }
+        | BlueprintNodeKind::SphereOverlapActors { .. } => Color32::from_rgb(38, 114, 152),
+        BlueprintNodeKind::BreakHitResult
+        | BlueprintNodeKind::GetActorForwardVector { .. }
+        | BlueprintNodeKind::GetCameraRay { .. } => Color32::from_rgb(38, 134, 88),
         BlueprintNodeKind::ApplyDamage { .. }
         | BlueprintNodeKind::AddPhysicsImpulse { .. }
         | BlueprintNodeKind::PlayAnimation { .. }
-        | BlueprintNodeKind::LineTraceByChannel { .. }
         | BlueprintNodeKind::MoveNpcTo { .. }
         | BlueprintNodeKind::TriggerFracture { .. } => Color32::from_rgb(142, 78, 32),
         BlueprintNodeKind::RustOptionSome
@@ -228,6 +276,41 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::Vec3Length
         | BlueprintNodeKind::Vec3Reflect
         | BlueprintNodeKind::Vec3Project
+        | BlueprintNodeKind::Vec3Mul
+        | BlueprintNodeKind::Vec3Div
+        | BlueprintNodeKind::Vec3Negate
+        | BlueprintNodeKind::Vec3LengthSquared
+        | BlueprintNodeKind::Vec3Distance2D
+        | BlueprintNodeKind::Vec3ProjectOnTo
+        | BlueprintNodeKind::Vec3ClampSize
+        | BlueprintNodeKind::Vec3VInterpTo
+        | BlueprintNodeKind::Vec3MoveTowards
+        | BlueprintNodeKind::Vec3RotateByRotator
+        | BlueprintNodeKind::Vec3UnrotateByRotator
+        | BlueprintNodeKind::ConstRotator(_)
+        | BlueprintNodeKind::MakeRotator
+        | BlueprintNodeKind::BreakRotator
+        | BlueprintNodeKind::CombineRotators
+        | BlueprintNodeKind::DeltaRotator
+        | BlueprintNodeKind::InvertRotator
+        | BlueprintNodeKind::RotatorLerp
+        | BlueprintNodeKind::RInterpTo
+        | BlueprintNodeKind::FindLookAtRotation
+        | BlueprintNodeKind::GetForwardVector
+        | BlueprintNodeKind::GetRightVector
+        | BlueprintNodeKind::GetUpVector
+        | BlueprintNodeKind::MakeRotFromX
+        | BlueprintNodeKind::MakeTransform
+        | BlueprintNodeKind::BreakTransform
+        | BlueprintNodeKind::ComposeTransforms
+        | BlueprintNodeKind::InvertTransform
+        | BlueprintNodeKind::TransformLocation
+        | BlueprintNodeKind::InverseTransformLocation
+        | BlueprintNodeKind::TransformDirection
+        | BlueprintNodeKind::InverseTransformDirection
+        | BlueprintNodeKind::TransformLerp
+        | BlueprintNodeKind::MathFInterpTo
+        | BlueprintNodeKind::MathMapRangeClamped
         | BlueprintNodeKind::QuatFromEuler
         | BlueprintNodeKind::QuatMultiply
         | BlueprintNodeKind::QuatSlerp
@@ -258,6 +341,37 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Flow Control", "Switch on String", BlueprintNodeKind::SwitchOnString { case_a: "Idle".into(), case_b: "Attack".into() }),
         ("Flow Control", "Select (Ternary A / B)", BlueprintNodeKind::Select),
         ("Flow Control", "Delay (Seconds)", BlueprintNodeKind::Delay { seconds: 1.0 }),
+        ("Flow Control", "Retriggerable Delay", BlueprintNodeKind::RetriggerableDelay { seconds: 1.0 }),
+        ("Flow Control", "Do N (Execute N Times)", BlueprintNodeKind::DoN { n: 3 }),
+        ("Flow Control", "MultiGate (Sequential Out 0..3)", BlueprintNodeKind::MultiGate { start_index: 0, is_loop: true }),
+        ("Flow Control", "For Each Loop (Array)", BlueprintNodeKind::ForEachLoop { array_var: "Items".into() }),
+        ("Utilities", "Is Valid (Branch)", BlueprintNodeKind::IsValid),
+        ("Utilities", "Is Valid (Pure Bool)", BlueprintNodeKind::IsValidPure),
+        ("Gameplay Statics", "Get Player Character", BlueprintNodeKind::GetPlayerCharacter),
+        ("Gameplay Statics", "Get Player Controller", BlueprintNodeKind::GetPlayerController),
+        ("Gameplay Statics", "Get Game Mode", BlueprintNodeKind::GetGameMode),
+        ("Gameplay Statics", "Get Game Instance", BlueprintNodeKind::GetGameInstance),
+        ("Gameplay Statics", "Get All Actors Of Class", BlueprintNodeKind::GetAllActorsOfClass { actor_class: "Actor".into(), out_array_var: "FoundActors".into() }),
+        ("Gameplay Statics", "Get All Actors With Tag", BlueprintNodeKind::GetAllActorsWithTag { tag: "Enemy".into(), out_array_var: "TaggedActors".into() }),
+        ("Gameplay Statics", "Actor Has Tag", BlueprintNodeKind::ActorHasTag { entity_name: "Remy_Player".into(), tag: "Player".into() }),
+        ("Gameplay Statics", "Add Actor Tag", BlueprintNodeKind::AddActorTag { entity_name: "Remy_Player".into(), tag: "KeyHolder".into() }),
+        ("Gameplay Statics", "Remove Actor Tag", BlueprintNodeKind::RemoveActorTag { entity_name: "Remy_Player".into(), tag: "KeyHolder".into() }),
+        ("Gameplay Statics", "Get World Delta Seconds", BlueprintNodeKind::GetWorldDeltaSeconds),
+        ("Gameplay Statics", "Get Time Seconds", BlueprintNodeKind::GetTimeSeconds),
+        ("Gameplay Statics", "Set Game Paused", BlueprintNodeKind::SetGamePaused { paused: true }),
+        ("Gameplay Statics", "Set Global Time Dilation", BlueprintNodeKind::SetGlobalTimeDilation { dilation: 1.0 }),
+        ("Timers", "Set Timer by Event", BlueprintNodeKind::SetTimerByEvent { event_name: "MyTimerEvent".into(), time: 1.0, looping: false, max_once_per_frame: false, initial_start_delay: 0.0, initial_start_delay_variance: 0.0 }),
+        ("Timers", "Set Timer by Function Name", BlueprintNodeKind::SetTimerByFunctionName { function_name: "MyTimerFunction".into(), time: 1.0, looping: false, max_once_per_frame: false, initial_start_delay: 0.0, initial_start_delay_variance: 0.0 }),
+        ("Timers", "Clear and Invalidate Timer by Handle", BlueprintNodeKind::ClearTimer { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Pause Timer by Handle", BlueprintNodeKind::PauseTimerByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Unpause Timer by Handle", BlueprintNodeKind::UnPauseTimerByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Is Timer Active by Handle", BlueprintNodeKind::IsTimerActiveByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Is Timer Paused by Handle", BlueprintNodeKind::IsTimerPausedByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Does Timer Exist by Handle", BlueprintNodeKind::TimerExistsByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Get Timer Elapsed Time by Handle", BlueprintNodeKind::GetTimerElapsedTimeByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Get Timer Remaining Time by Handle", BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Invalidate Timer Handle", BlueprintNodeKind::InvalidateTimerHandle),
+        ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
         ("Variables & Data", "Const Boolean", BlueprintNodeKind::ConstBool(true)),
@@ -268,6 +382,10 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Arrays", "Array Get (Index)", BlueprintNodeKind::ArrayGet { array_var: "Inventory".into() }),
         ("Arrays", "Array Length", BlueprintNodeKind::ArrayLength { array_var: "Inventory".into() }),
         ("Arrays", "Array Clear", BlueprintNodeKind::ArrayClear { array_var: "Inventory".into() }),
+        ("Arrays", "Array Contains", BlueprintNodeKind::ArrayContains { array_var: "Inventory".into() }),
+        ("Arrays", "Array Find (Index)", BlueprintNodeKind::ArrayFind { array_var: "Inventory".into() }),
+        ("Arrays", "Array Remove Index", BlueprintNodeKind::ArrayRemoveIndex { array_var: "Inventory".into() }),
+        ("Arrays", "Array Last Index", BlueprintNodeKind::ArrayLastIndex { array_var: "Inventory".into() }),
         ("Math", "Add (A + B)", BlueprintNodeKind::MathAdd),
         ("Math", "Subtract (A - B)", BlueprintNodeKind::MathSub),
         ("Math", "Multiply (A * B)", BlueprintNodeKind::MathMul),
@@ -280,9 +398,16 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Math", "Min (A, B)", BlueprintNodeKind::MathMin),
         ("Math", "Max (A, B)", BlueprintNodeKind::MathMax),
         ("Math", "Lerp (Float)", BlueprintNodeKind::MathLerp),
+        ("Math", "FInterp To (Smooth Float)", BlueprintNodeKind::MathFInterpTo),
+        ("Math", "Map Range Clamped", BlueprintNodeKind::MathMapRangeClamped),
         ("Math", "Clamp (Float)", BlueprintNodeKind::MathClamp { min: 0.0, max: 100.0 }),
         ("Math", "Random Float in Range", BlueprintNodeKind::RandomFloat { min: 0.0, max: 1.0 }),
         ("Math", "Random Int in Range", BlueprintNodeKind::RandomInt { min: 1, max: 10 }),
+        ("Math", "Random Bool (50/50)", BlueprintNodeKind::RandomBool),
+        ("Math", "Random Bool with Weight", BlueprintNodeKind::RandomBoolWithWeight { weight: 0.5 }),
+        ("Math", "Nearly Equal (Float)", BlueprintNodeKind::NearlyEqualFloat { tolerance: 0.001 }),
+        ("Math", "In Range (Float)", BlueprintNodeKind::InRangeFloat { min: 0.0, max: 1.0, inclusive: true }),
+        ("Math", "Clamp (Integer)", BlueprintNodeKind::ClampInt { min: 0, max: 100 }),
         ("Logic & Compare", "Greater (A > B)", BlueprintNodeKind::CompareGreater),
         ("Logic & Compare", "Less (A < B)", BlueprintNodeKind::CompareLess),
         ("Logic & Compare", "Greater or Equal (A >= B)", BlueprintNodeKind::CompareGreaterEq),
@@ -297,10 +422,49 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Vector3", "Break Vector (X, Y, Z)", BlueprintNodeKind::BreakVec3),
         ("Vector3", "Vector + Vector", BlueprintNodeKind::Vec3Add),
         ("Vector3", "Vector - Vector", BlueprintNodeKind::Vec3Sub),
+        ("Vector3", "Vector * Vector", BlueprintNodeKind::Vec3Mul),
+        ("Vector3", "Vector / Vector", BlueprintNodeKind::Vec3Div),
         ("Vector3", "Vector * Float", BlueprintNodeKind::Vec3Scale),
+        ("Vector3", "Negate Vector (-V)", BlueprintNodeKind::Vec3Negate),
         ("Vector3", "Normalize Vector", BlueprintNodeKind::Vec3Normalize),
+        ("Vector3", "Vector Length", BlueprintNodeKind::Vec3Length),
+        ("Vector3", "Vector Length Squared", BlueprintNodeKind::Vec3LengthSquared),
+        ("Vector3", "Dot Product (A · B)", BlueprintNodeKind::Vec3Dot),
+        ("Vector3", "Cross Product (A × B)", BlueprintNodeKind::Vec3Cross),
         ("Vector3", "Vector Distance", BlueprintNodeKind::Vec3Distance),
+        ("Vector3", "Vector Distance 2D (XZ)", BlueprintNodeKind::Vec3Distance2D),
+        ("Vector3", "Vector Reflect", BlueprintNodeKind::Vec3Reflect),
+        ("Vector3", "Project Vector On To", BlueprintNodeKind::Vec3ProjectOnTo),
+        ("Vector3", "Clamp Vector Size", BlueprintNodeKind::Vec3ClampSize),
         ("Vector3", "Vector Lerp", BlueprintNodeKind::Vec3Lerp),
+        ("Vector3", "VInterp To (Smooth Vector)", BlueprintNodeKind::Vec3VInterpTo),
+        ("Vector3", "Move Towards Vector", BlueprintNodeKind::Vec3MoveTowards),
+        ("Vector3", "Rotate Vector by Rotator", BlueprintNodeKind::Vec3RotateByRotator),
+        ("Vector3", "Unrotate Vector by Rotator", BlueprintNodeKind::Vec3UnrotateByRotator),
+        // === ROTATOR (UE5 ROTATION MATH) ===
+        ("Rotator", "Const Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::ConstRotator([0.0, 0.0, 0.0])),
+        ("Rotator", "Make Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::MakeRotator),
+        ("Rotator", "Break Rotator (Roll, Pitch, Yaw)", BlueprintNodeKind::BreakRotator),
+        ("Rotator", "Combine Rotators (A + B)", BlueprintNodeKind::CombineRotators),
+        ("Rotator", "Delta (Rotator)", BlueprintNodeKind::DeltaRotator),
+        ("Rotator", "Invert Rotator", BlueprintNodeKind::InvertRotator),
+        ("Rotator", "Lerp (Rotator / Slerp)", BlueprintNodeKind::RotatorLerp),
+        ("Rotator", "RInterp To (Smooth Rotator)", BlueprintNodeKind::RInterpTo),
+        ("Rotator", "Find Look At Rotation", BlueprintNodeKind::FindLookAtRotation),
+        ("Rotator", "Get Forward Vector (from Rotator)", BlueprintNodeKind::GetForwardVector),
+        ("Rotator", "Get Right Vector (from Rotator)", BlueprintNodeKind::GetRightVector),
+        ("Rotator", "Get Up Vector (from Rotator)", BlueprintNodeKind::GetUpVector),
+        ("Rotator", "Make Rot from X (Forward Dir)", BlueprintNodeKind::MakeRotFromX),
+        // === TRANSFORM (UE5 LOCATION + ROTATION + SCALE) ===
+        ("Transform", "Make Transform", BlueprintNodeKind::MakeTransform),
+        ("Transform", "Break Transform", BlueprintNodeKind::BreakTransform),
+        ("Transform", "Compose Transforms (A * B)", BlueprintNodeKind::ComposeTransforms),
+        ("Transform", "Invert Transform", BlueprintNodeKind::InvertTransform),
+        ("Transform", "Transform Location (Local -> World)", BlueprintNodeKind::TransformLocation),
+        ("Transform", "Inverse Transform Location (World -> Local)", BlueprintNodeKind::InverseTransformLocation),
+        ("Transform", "Transform Direction (Local -> World)", BlueprintNodeKind::TransformDirection),
+        ("Transform", "Inverse Transform Direction (World -> Local)", BlueprintNodeKind::InverseTransformDirection),
+        ("Transform", "Lerp (Transform)", BlueprintNodeKind::TransformLerp),
         ("String", "Append String (A + B)", BlueprintNodeKind::StringAppend),
         ("String", "String Contains", BlueprintNodeKind::StringContains),
         ("String", "To String (Convert)", BlueprintNodeKind::ToString),
@@ -309,6 +473,22 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Actor & World", "Spawn Prefab", BlueprintNodeKind::SpawnPrefab { prefab_name: "Crate".into(), position: [0.0, 1.0, 0.0] }),
         ("Actor & World", "Destroy Actor", BlueprintNodeKind::DestroyEntity { entity_name: "BP_Spawned".into() }),
         ("Actor & World", "Get Actor Location", BlueprintNodeKind::GetActorLocation { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Rotation", BlueprintNodeKind::GetActorRotation { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Set Actor Rotation", BlueprintNodeKind::SetActorRotation { entity_name: "Remy_Player".into(), rotation: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Get Actor Scale 3D", BlueprintNodeKind::GetActorScale3D { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Transform", BlueprintNodeKind::GetActorTransform { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Set Actor Transform", BlueprintNodeKind::SetActorTransform { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Add Actor World Offset (Pin)", BlueprintNodeKind::AddActorWorldOffset { entity_name: "Remy_Player".into(), delta: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Add Actor World Rotation", BlueprintNodeKind::AddActorWorldRotation { entity_name: "Remy_Player".into(), delta: [0.0, 0.0, 0.0] }),
+        ("Actor & World", "Get Actor Forward Vector", BlueprintNodeKind::GetActorForwardVector { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Right Vector", BlueprintNodeKind::GetActorRightVector { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Get Actor Up Vector", BlueprintNodeKind::GetActorUpVector { entity_name: "Remy_Player".into() }),
+        ("Actor & World", "Play Cutscene (Level Sequence)", BlueprintNodeKind::PlayCutscene { cutscene_actor: "Cutscene_HotelWakeUp".into() }),
+        // === UI / UMG (UE5 WIDGET VIEWPORT WORKFLOW) ===
+        ("UI / UMG", "Create Widget", BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() }),
+        ("UI / UMG", "Add to Viewport", BlueprintNodeKind::AddToViewport { widget_class: "WBP_MainMenu".into(), z_order: 0 }),
+        ("UI / UMG", "Remove from Parent", BlueprintNodeKind::RemoveFromParent { widget_class: "WBP_MainMenu".into() }),
+        ("UI / UMG", "Set Show Mouse Cursor", BlueprintNodeKind::SetShowMouseCursor { show: true }),
         ("Actor & World", "Get Distance Between Actors", BlueprintNodeKind::GetDistance { entity_a: "Remy_Player".into(), entity_b: "NPC_Guard_01".into() }),
         ("Actor & World", "Add Actor World Offset", BlueprintNodeKind::MoveEntity { entity_name: "BP_Spinning_Obelisk".into(), delta: [0.0, 1.0, 0.0] }),
         ("Actor & World", "Set Actor Location", BlueprintNodeKind::SetEntityPosition { entity_name: "BP_Spinning_Obelisk".into(), position: [0.0, 1.5, 0.0] }),
@@ -322,13 +502,89 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Gameplay & Combat", "Notify Quest Objective", BlueprintNodeKind::NotifyQuestEvent { event_key: "enemy_defeated".into(), amount: 1 }),
         ("Physics & AI", "Add Physics Impulse", BlueprintNodeKind::AddPhysicsImpulse { entity_name: "BP_Spawned".into(), impulse: [0.0, 8.0, 0.0] }),
         ("Physics & AI", "Play Character Animation", BlueprintNodeKind::PlayAnimation { entity_name: "Remy_Player".into(), state_name: "Walk".into() }),
-        ("Physics & AI", "Line Trace By Channel (Raycast)", BlueprintNodeKind::LineTraceByChannel {
+        // === COLLISION & RAYCAST (UE5 TRACE SUITE) ===
+        ("Collision & Raycast (Trace)", "Line Trace By Channel (Raycast)", BlueprintNodeKind::LineTraceByChannel {
             origin_entity: "Remy_Player".into(),
             distance: 35.0,
             out_hit_actor_var: "LastHitActor".into(),
             out_hit_distance_var: "LastHitDistance".into(),
             log_hit: true,
+            trace_channel: "Visibility".into(),
+            trace_complex: false,
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
         }),
+        ("Collision & Raycast (Trace)", "Multi Line Trace By Channel", BlueprintNodeKind::MultiLineTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 35.0,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Line Trace For Objects", BlueprintNodeKind::LineTraceForObjects {
+            origin_entity: "Remy_Player".into(),
+            distance: 20.0,
+            object_type: "Interactable".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Sphere Trace By Channel", BlueprintNodeKind::SphereTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            radius: 0.45,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Multi Sphere Trace By Channel", BlueprintNodeKind::MultiSphereTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            radius: 0.65,
+            trace_channel: "Pawn".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Box Trace By Channel", BlueprintNodeKind::BoxTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 10.0,
+            half_size: [0.4, 0.4, 0.4],
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Capsule Trace By Channel", BlueprintNodeKind::CapsuleTraceByChannel {
+            origin_entity: "Remy_Player".into(),
+            distance: 8.0,
+            radius: 0.35,
+            half_height: 0.9,
+            trace_channel: "Visibility".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+            draw_debug: "None".into(),
+            debug_duration: 2.0,
+        }),
+        ("Collision & Raycast (Trace)", "Sphere Overlap Actors", BlueprintNodeKind::SphereOverlapActors {
+            origin_entity: "Remy_Player".into(),
+            radius: 3.5,
+            object_filter: "Interactable".into(),
+            ignore_self: true,
+            ignore_actors: String::new(),
+        }),
+        ("Collision & Raycast (Trace)", "Break Hit Result", BlueprintNodeKind::BreakHitResult),
+        ("Collision & Raycast (Trace)", "Get Actor Forward Vector", BlueprintNodeKind::GetActorForwardVector { entity_name: "Remy_Player".into() }),
+        ("Collision & Raycast (Trace)", "Get Camera Ray (Start / Forward / End)", BlueprintNodeKind::GetCameraRay { distance: 35.0 }),
         ("Physics & AI", "AI Move To Location", BlueprintNodeKind::MoveNpcTo { entity_name: "NPC_Guard_01".into(), destination: [0.0, 0.0, 0.0] }),
         ("UI & Audio", "Set HUD Widget Text", BlueprintNodeKind::SetHudText { widget_name: "TitleText".into(), text: "Objective Updated!".into() }),
         ("UI & Audio", "Play Sound (Surface)", BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() }),
@@ -465,7 +721,11 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Level & Streaming", "Unload Stream Level", BlueprintNodeKind::UnloadStreamLevel { level_name: "SL_Courtyard".into() }),
         ("Game Instance (Global)", "Get GameInstance Variable", BlueprintNodeKind::GetGameInstanceVar { key: "PlayerScore".into() }),
         ("Game Instance (Global)", "Set GameInstance Variable", BlueprintNodeKind::SetGameInstanceVar { key: "PlayerScore".into(), value: "100".into() }),
-        // === BLUEPRINT INTERFACES (UE5 BPI) & CLASS HIERARCHY ===
+        // === BLUEPRINT INTERFACES (UE5 BPI), EVENT DISPATCHERS & CLASS HIERARCHY ===
+        ("Event Dispatchers (Decoupled)", "Call Event Dispatcher (Broadcast)", BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnEvent_1".into() }),
+        ("Event Dispatchers (Decoupled)", "Bind Event to Dispatcher", BlueprintNodeKind::BindEventToDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into(), bound_event: "OnEvent_1_Event".into() }),
+        ("Event Dispatchers (Decoupled)", "Unbind Event from Dispatcher", BlueprintNodeKind::UnbindEventFromDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into(), bound_event: "OnEvent_1_Event".into() }),
+        ("Event Dispatchers (Decoupled)", "Unbind All Events from Dispatcher", BlueprintNodeKind::UnbindAllFromDispatcher { target_blueprint: "*".into(), dispatcher_name: "OnEvent_1".into() }),
         ("Interfaces & Class Casting", "Event On Interface Message (BPI)", BlueprintNodeKind::EventOnInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into() }),
         ("Interfaces & Class Casting", "Send Interface Message (Decoupled)", BlueprintNodeKind::SendInterfaceMessage { interface_name: "BPI_Interactable".into(), function_name: "OnInteract".into(), target_entity: "Locked_Mansion_Door".into() }),
         ("Interfaces & Class Casting", "Does Implement Interface?", BlueprintNodeKind::DoesImplementInterface { interface_name: "BPI_Interactable".into(), target_entity: "Locked_Mansion_Door".into() }),
@@ -592,7 +852,17 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         NotifyQuestEvent { .. } => "Notifica un progresso al sistema Quest/Missioni.",
         AddPhysicsImpulse { .. } => "Applica un impulso fisico istantaneo (Rapier3D) al corpo rigido.",
         PlayAnimation { .. } => "Avvia uno stato o clip di animazione scheletrica sull'Actor.",
-        LineTraceByChannel { .. } => "Esegue un Raycast 3D dal personaggio e salva l'Actor colpito e la distanza.",
+        LineTraceByChannel { .. } => "Raycast 3D stile UE5 per Canale (Visibility, Camera, Pawn, Interactable, Weapon...): restituisce HitResult completo, Impact Point, Impact Normal, Distanza e Materiale Fisico.",
+        MultiLineTraceByChannel { .. } => "Raycast 3D Multi-Hit: attraversa e raccoglie TUTTI gli Actor lungo il raggio ordinati per distanza crescente.",
+        LineTraceForObjects { .. } => "Raycast 3D filtrato per Object Type (WorldStatic, WorldDynamic, Pawn, PhysicsBody, Interactable, Destructible, Vehicle).",
+        SphereTraceByChannel { .. } => "Tracciamento a Sfera 3D (Sphere Sweep): ideale per interazioni, coni di mira e colpi melee.",
+        MultiSphereTraceByChannel { .. } => "Tracciamento a Sfera 3D Multi-Hit: rileva tutti gli Actor intercettati lungo la corsa della sfera.",
+        BoxTraceByChannel { .. } => "Tracciamento a Parallelepipedo 3D (Box Sweep) con dimensioni Half-Size configurabili.",
+        CapsuleTraceByChannel { .. } => "Tracciamento a Capsula 3D (Capsule Sweep): ideale per verifiche di passaggio, arrampicata e collisione personaggio.",
+        SphereOverlapActors { .. } => "Query spaziale immediata: trova tutti gli Actor dentro una sfera di raggio dato intorno a un punto o Actor.",
+        BreakHitResult => "Scompone un FHitResult UE5 in tutti i suoi pin (BlockingHit, Time, Distance, Location, ImpactPoint, ImpactNormal, HitActor, HitComponent, PhysMat, TraceStart, TraceEnd).",
+        GetActorForwardVector { .. } => "Restituisce il vettore Forward normalizzato (Vec3) dell'Actor, pronto da combinare con Line Trace By Channel.",
+        GetCameraRay { .. } => "Restituisce Location, Forward ed End Point della telecamera attiva per eseguire Raycast precisi al centro schermo.",
         MoveNpcTo { .. } => "Muove un NPC verso la destinazione 3D usando la navigazione A*.",
         SetHudText { .. } => "Aggiorna il testo di un widget UMG nell'HUD in tempo reale.",
         PlaySoundSurface { .. } => "Riproduce un suono procedurale/campionato basato sul materiale fisico.",
@@ -612,7 +882,11 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         MacroEntry { .. } => "Punto di ingresso di una Macro Blueprint espandibile.",
         MacroOutput => "Punto di uscita di una Macro Blueprint.",
         CallMacro { .. } => "Espande ed esegue una Macro definita in questo Blueprint.",
-        CallDispatcher { .. } => "Notifica tutti gli ascoltatori registrati su questo Event Dispatcher.",
+        CallDispatcher { .. } => "Notifica tutti gli ascoltatori collegati a questo Event Dispatcher (anche su altri Blueprint disaccoppiati).",
+        BindEventToDispatcher { .. } => "Collega dinamicamente un Custom Event locale a un Event Dispatcher di un altro Blueprint (disaccoppiamento UE5).",
+        UnbindEventFromDispatcher { .. } => "Scollega un Custom Event locale da un Event Dispatcher.",
+        UnbindAllFromDispatcher { .. } => "Scollega tutti gli ascoltatori registrati su questo Event Dispatcher.",
+        Reroute { .. } => "Ponte (Reroute Node) UE5 per ordinare i fili del grafico. Doppio clic su qualsiasi filo per crearne uno; Canc per eliminarlo mantenendo il collegamento.",
 
         // === FULL RUST LANGUAGE TOOLTIPS ===
         RustOptionSome => "Rust Option::Some(T) — Incapsula un valore presente in modo sicuro (zero null pointer).",
@@ -807,5 +1081,99 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         InventoryEquipItem { .. } => "Equipaggia un oggetto o un'arma in uno slot configurabile applicando socket, modificatori e abilità.",
         InteractionTrigger { .. } => "Avvia un'interazione contestuale universale tra un attore e un bersaglio.",
         FactionGetAttitude { .. } => "Valuta la relazione diplomatica (Hostile, Neutral, Friendly, Allied) tra due fazioni.",
+        // Complete UE5 Vector3, Rotator, Transform, Actor Transform & Scalar Math Tooltips
+        Vec3Mul => "Moltiplica componente per componente due vettori 3D (A * B).",
+        Vec3Div => "Divide componente per componente due vettori 3D (A / B, protetto da divisione per zero).",
+        Vec3Negate => "Inverte la direzione di un vettore 3D (-V).",
+        Vec3LengthSquared => "Lunghezza al quadrato del vettore (più veloce di Length per confronti di distanza).",
+        Vec3Distance2D => "Distanza orizzontale sul piano XZ tra due punti 3D.",
+        Vec3ProjectOnTo => "Proietta il vettore V lungo la direzione del vettore Target.",
+        Vec3ClampSize => "Limita la lunghezza di un vettore tra Min e Max mantenendone la direzione.",
+        Vec3VInterpTo => "Interpolazione fluida indipendente dal framerate (VInterpTo UE5) da Current verso Target.",
+        Vec3MoveTowards => "Avvicina Current a Target di al massimo Max Delta unità.",
+        Vec3RotateByRotator => "Ruota un vettore 3D applicando un Rotator (Roll, Pitch, Yaw).",
+        Vec3UnrotateByRotator => "Applica la rotazione inversa di un Rotator a un vettore 3D.",
+        ConstRotator(_) => "Costante Rotator UE5 in gradi (Roll, Pitch, Yaw).",
+        MakeRotator => "Crea un Rotator UE5 a partire da Roll (X), Pitch (Y) e Yaw (Z) in gradi.",
+        BreakRotator => "Scompone un Rotator nelle sue componenti Roll (X), Pitch (Y) e Yaw (Z) in gradi.",
+        CombineRotators => "Combina due Rotator (prima A, poi B) tramite composizione di quaternioni.",
+        DeltaRotator => "Calcola la differenza angolare normalizzata ([-180°, +180°]) tra due Rotator.",
+        InvertRotator => "Calcola la rotazione inversa di un Rotator.",
+        RotatorLerp => "Interpolazione sferica (Slerp) tra Rotator A e B in base ad Alpha (0..1).",
+        RInterpTo => "Interpolazione fluida di rotazione indipendente dal framerate (RInterpTo UE5).",
+        FindLookAtRotation => "Calcola il Rotator necessario per guardare dal punto Start verso Target.",
+        GetForwardVector => "Estrae il vettore unitario Forward (+Z) da un Rotator.",
+        GetRightVector => "Estrae il vettore unitario Right (+X) da un Rotator.",
+        GetUpVector => "Estrae il vettore unitario Up (+Y) da un Rotator.",
+        MakeRotFromX => "Crea un Rotator allineato a una direzione Forward data.",
+        MakeTransform => "Crea un Transform UE5 da Location (Vec3), Rotation (Rotator) e Scale (Vec3).",
+        BreakTransform => "Scompone un Transform UE5 in Location, Rotation e Scale.",
+        ComposeTransforms => "Combina due Transform UE5 (A * B) nello spazio gerarchico.",
+        InvertTransform => "Calcola il Transform inverso (T⁻¹).",
+        TransformLocation => "Converte un punto 3D dallo spazio locale del Transform allo spazio mondo.",
+        InverseTransformLocation => "Converte un punto 3D dallo spazio mondo allo spazio locale del Transform.",
+        TransformDirection => "Converte una direzione 3D dallo spazio locale allo spazio mondo (senza traslazione).",
+        InverseTransformDirection => "Converte una direzione 3D dallo spazio mondo allo spazio locale.",
+        TransformLerp => "Interpola linearmente Location/Scale e sfericamente Rotation tra due Transform.",
+        GetActorRotation { .. } => "Restituisce la rotazione attuale (Rotator) di un Actor nella scena.",
+        SetActorRotation { .. } => "Imposta la rotazione mondo (Rotator) di un Actor nella scena.",
+        GetActorScale3D { .. } => "Restituisce la scala 3D (Vec3) di un Actor nella scena.",
+        GetActorTransform { .. } => "Restituisce il Transform completo (Location, Rotation, Scale) di un Actor.",
+        SetActorTransform { .. } => "Imposta Location, Rotation e Scale di un Actor con un solo Transform.",
+        AddActorWorldOffset { .. } => "Aggiunge un offset di posizione (Vec3) a un Actor nello spazio mondo.",
+        AddActorWorldRotation { .. } => "Aggiunge una rotazione incrementale (Rotator) a un Actor nello spazio mondo.",
+        GetActorRightVector { .. } => "Restituisce il vettore Right (+X) orientato dell'Actor.",
+        GetActorUpVector { .. } => "Restituisce il vettore Up (+Y) orientato dell'Actor.",
+        MathFInterpTo => "Interpolazione fluida di un Float indipendente dal framerate (FInterpTo UE5).",
+        MathMapRangeClamped => "Rimappa un valore dall'intervallo [InA, InB] a [OutA, OutB] con clamp automatico.",
+        PlayCutscene { .. } => "Avvia la sequenza cinematografica di un CutsceneActor posizionato nella scena (ideale nel Level Blueprint).",
+        CreateWidget { .. } => "Crea un'istanza di un Widget Blueprint (es. WBP_MainMenu, WBP_Inventory) pronta per Add to Viewport.",
+        AddToViewport { .. } => "Aggiunge un Widget Blueprint alla viewport di gioco durante il PIE.",
+        RemoveFromParent { .. } => "Rimuove un Widget Blueprint attivo dalla viewport di gioco.",
+        SetShowMouseCursor { .. } => "Mostra o nasconde il cursore del mouse in PIE (true per i menu, false per il controllo di gioco).",
+        GetTargetProperty { .. } => "Legge dinamicamente una proprietà riflessa (Details) dal Componente o Reference collegato.",
+        SetTargetProperty { .. } => "Imposta dinamicamente una proprietà riflessa (Details) sul Componente o Reference collegato.",
+        LevelActorRef { .. } => "Riferimento diretto a un Actor posizionato nel livello corrente (from Persistent Level). Trascina il pin per accedere a tutte le sue proprietà e funzioni!",
+        IsValid => "Controlla se un Object Reference / Actor / Componente è valido e attivo (esegue Is Valid o Is Not Valid, identico a UE5).",
+        IsValidPure => "Versione pura (Bool): restituisce true se il riferimento è valido e attivo nella scena.",
+        DoN { .. } => "Esegue il flusso al massimo N volte prima di fermarsi (finché non viene resettato).",
+        MultiGate { .. } => "Instrada l'esecuzione in sequenza verso Out 0, Out 1, Out 2, Out 3 (con opzione Loop).",
+        RetriggerableDelay { .. } => "Attende Duration secondi prima di proseguire; se richiamato prima della fine, riavvia il timer.",
+        ForEachLoop { .. } => "Itera su ogni elemento di un Array emettendo Element, Index e Completed alla fine.",
+        GetPlayerCharacter => "Restituisce il riferimento al Character del giocatore attivo nella scena.",
+        GetPlayerController => "Restituisce il riferimento al PlayerController attivo.",
+        GetGameMode => "Restituisce il riferimento al GameMode attivo del livello.",
+        GetGameInstance => "Restituisce il riferimento al GameInstance persistente tra i livelli.",
+        GetAllActorsOfClass { .. } => "Trova tutti gli Actor attivi di una classe (o sottoclasse) nella scena e li salva in un Array.",
+        GetAllActorsWithTag { .. } => "Trova tutti gli Actor attivi con un determinato Tag e li salva in un Array.",
+        ActorHasTag { .. } => "Verifica se un Actor possiede un determinato Tag (restituisce Bool).",
+        AddActorTag { .. } => "Aggiunge un Tag a un Actor a runtime.",
+        RemoveActorTag { .. } => "Rimuove un Tag da un Actor a runtime.",
+        GetWorldDeltaSeconds => "Restituisce il Delta Time (secondi) del frame corrente.",
+        GetTimeSeconds => "Restituisce il tempo trascorso in secondi.",
+        SetGamePaused { .. } => "Mette in pausa o riprende il gioco.",
+        SetGlobalTimeDilation { .. } => "Modifica la velocità globale del tempo (es. 0.25 = slow-motion, 1.0 = normale).",
+        SetTimerByEvent { .. } => "Avvia un Timer UE5 legato a un Delegate (pin rosso Event): richiama il Custom Event dopo Time secondi (singolo o Looping, con Initial Start Delay, Variance e Max Once Per Frame) e restituisce un Timer Handle.",
+        SetTimerByFunctionName { .. } => "Avvia un Timer UE5 che richiama una Funzione o un Custom Event per nome dopo Time secondi e restituisce un Timer Handle.",
+        ClearTimer { .. } => "Ferma, cancella e invalida un Timer attivo tramite il suo Timer Handle (o nome evento).",
+        PauseTimerByHandle { .. } => "Mette in pausa un Timer attivo mantenendo il tempo trascorso e rimanente.",
+        UnPauseTimerByHandle { .. } => "Riprende l'esecuzione di un Timer precedentemente messo in pausa.",
+        IsTimerActiveByHandle { .. } => "Restituisce true se il Timer esiste ed è attualmente in esecuzione (non in pausa).",
+        IsTimerPausedByHandle { .. } => "Restituisce true se il Timer esiste ed è attualmente in pausa.",
+        TimerExistsByHandle { .. } => "Restituisce true se il Timer Handle fa riferimento a un Timer esistente (attivo o in pausa).",
+        GetTimerElapsedTimeByHandle { .. } => "Restituisce i secondi trascorsi dall'ultimo scatto del Timer (-1.0 se l'handle non è valido).",
+        GetTimerRemainingTimeByHandle { .. } => "Restituisce i secondi rimanenti al prossimo scatto del Timer (-1.0 se l'handle non è valido).",
+        InvalidateTimerHandle => "Invalida il riferimento a un Timer Handle (restituisce un handle vuoto).",
+        ArrayContains { .. } => "Restituisce true se l'Array contiene l'elemento indicato.",
+        ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
+        ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",
+        ArrayLastIndex { .. } => "Restituisce l'ultimo indice valido dell'Array (-1 se vuoto).",
+        RandomBool => "Restituisce true o false casualmente (50/50).",
+        RandomBoolWithWeight { .. } => "Restituisce true con probabilità Weight (0.0..1.0).",
+        NearlyEqualFloat { .. } => "Verifica se due Float sono uguali entro Error Tolerance.",
+        InRangeFloat { .. } => "Verifica se Value è compreso tra Min e Max.",
+        ClampInt { .. } => "Limita un Integer nell'intervallo [Min, Max].",
+        GetSelf => "Restituisce un riferimento a questo stesso Blueprint / Actor (`Self`, stile Unreal Engine 5).",
+        GetComponentRef { .. } => "Restituisce il riferimento al Component del Blueprint esposto come variabile (es. Mesh, Camera, SpotLight).",
     }
 }

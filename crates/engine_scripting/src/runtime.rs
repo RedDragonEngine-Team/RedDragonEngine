@@ -85,6 +85,71 @@ impl BlueprintGraph {
                     }
                 }
             }
+            // Advance UE5 FTimerManager active timers (Set Timer by Event / Set Timer by Function Name)
+            if !self.active_timers.is_empty() {
+                let mut to_fire: Vec<(String, bool, NodeId)> = Vec::new();
+                let mut to_remove: Vec<String> = Vec::new();
+                for (handle, t) in self.active_timers.iter_mut() {
+                    if t.paused {
+                        continue;
+                    }
+                    t.elapsed += dt;
+                    t.remaining -= dt;
+                    if t.remaining <= 0.0 {
+                        if t.looping {
+                            if t.max_once_per_frame {
+                                to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                                t.remaining = t.rate;
+                                t.elapsed = 0.0;
+                            } else {
+                                let mut fires = 0u32;
+                                while t.remaining <= 0.0 && fires < 16 {
+                                    to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                                    t.remaining += t.rate;
+                                    fires += 1;
+                                }
+                                if t.remaining <= 0.0 {
+                                    t.remaining = t.rate;
+                                }
+                                t.elapsed = (t.rate - t.remaining).max(0.0);
+                            }
+                        } else {
+                            to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                            to_remove.push(handle.clone());
+                        }
+                    }
+                }
+                // Remove one-shot timers BEFORE invoking callbacks so callbacks can re-set the same timer!
+                for handle in to_remove {
+                    if let Some(removed) = self.active_timers.remove(&handle) {
+                        self.variables.remove(&format!("__timer_active_{}", removed.event_name));
+                    }
+                }
+                for (ev_name, is_fn, src_node) in to_fire {
+                    self.last_executed.insert(src_node);
+                    if is_fn {
+                        if let Some(idx) = self.functions.iter().position(|f| f.name == ev_name) {
+                            let mut sub = self.functions[idx].graph.clone();
+                            sub.variables = self.variables.clone();
+                            let entries: Vec<NodeId> = sub
+                                .nodes
+                                .values()
+                                .filter(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                                .map(|n| n.id)
+                                .collect();
+                            for e in entries {
+                                sub.last_executed.insert(e);
+                                let mut sub_steps = 0;
+                                sub.exec_from_pin(e, "exec_out", dt, ctx, &mut sub_steps);
+                            }
+                            self.variables = sub.variables.clone();
+                            self.functions[idx].graph = sub;
+                            continue;
+                        }
+                    }
+                    self.execute_event(&ev_name, dt, ctx);
+                }
+            }
         }
 
         let entry_nodes: Vec<NodeId> = if event_name == "Tick" {
@@ -137,6 +202,17 @@ impl BlueprintGraph {
             self.last_executed.insert(start);
             let mut steps = 0usize;
             self.exec_from_pin(start, "exec_out", dt, ctx, &mut steps);
+        }
+
+        // Also execute matching events in any additional Event Graphs created under `GRAPHS`!
+        let extra_len = self.extra_graphs.len();
+        for idx in 0..extra_len {
+            let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
+            sub.variables = self.variables.clone();
+            sub.last_interface_payload = self.last_interface_payload.clone();
+            sub.execute_event(event_name, dt, ctx);
+            self.variables = sub.variables.clone();
+            self.extra_graphs[idx].graph = sub;
         }
     }
 
@@ -191,6 +267,25 @@ impl BlueprintGraph {
             BlueprintNodeKind::RandomFloat { .. }
                 | BlueprintNodeKind::RandomInt { .. }
                 | BlueprintNodeKind::BreakVec3
+                | BlueprintNodeKind::BreakRotator
+                | BlueprintNodeKind::BreakTransform
+                | BlueprintNodeKind::BreakHitResult
+                | BlueprintNodeKind::ForEachLoop { .. }
+                | BlueprintNodeKind::GetAllActorsOfClass { .. }
+                | BlueprintNodeKind::GetAllActorsWithTag { .. }
+                | BlueprintNodeKind::StringSplit { .. }
+                | BlueprintNodeKind::RandomBool
+                | BlueprintNodeKind::RandomBoolWithWeight { .. }
+                | BlueprintNodeKind::GetCameraRay { .. }
+                | BlueprintNodeKind::LineTraceByChannel { .. }
+                | BlueprintNodeKind::MultiLineTraceByChannel { .. }
+                | BlueprintNodeKind::LineTraceForObjects { .. }
+                | BlueprintNodeKind::SphereTraceByChannel { .. }
+                | BlueprintNodeKind::MultiSphereTraceByChannel { .. }
+                | BlueprintNodeKind::BoxTraceByChannel { .. }
+                | BlueprintNodeKind::CapsuleTraceByChannel { .. }
+                | BlueprintNodeKind::SphereOverlapActors { .. }
+                | BlueprintNodeKind::EventOnInterfaceMessage { .. }
         );
         if single_out_cacheable {
             // Safety: `eval_data_input` is only invoked from `&mut self` (`execute_event` / `eval_exec_node`) on a single thread.
@@ -209,7 +304,60 @@ impl BlueprintGraph {
             BlueprintNodeKind::ConstBool(b) => Some(json!(b)),
             BlueprintNodeKind::ConstString(s) => Some(json!(s)),
             BlueprintNodeKind::ConstVec3(v) => Some(json!(v)),
-            BlueprintNodeKind::GetVariable { name } => self.variables.get(name).cloned(),
+            BlueprintNodeKind::LevelActorRef { actor_name, .. } => Some(json!(actor_name)),
+            BlueprintNodeKind::GetVariable { name } => self
+                .variables
+                .get(name)
+                .cloned()
+                .or_else(|| {
+                    self.components
+                        .iter()
+                        .find(|c| c.name == *name)
+                        .map(|c| json!(c.name))
+                }),
+            BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
+                let t_in = self.eval_string_input(src.id, "target", ctx);
+                let target = if t_in.is_empty() { target_name.as_str() } else { t_in.as_str() };
+                // 1. Try local BlueprintComponent first
+                if let Some(c) = self.components.iter().find(|c| c.name == target) {
+                    return match property_name.as_str() {
+                        "Visible" | "Visibility" => Some(json!(c.visible)),
+                        "Location" | "RelativeLocation" => Some(json!(c.location)),
+                        "Rotation" | "RelativeRotation" => Some(json!(c.rotation_deg)),
+                        "Scale" | "RelativeScale3D" => Some(json!(c.scale)),
+                        "Intensity" => Some(json!(c.intensity as f64)),
+                        "LightColor" | "Color" => Some(json!(c.color)),
+                        "AttenuationRadius" | "Radius" => Some(json!(c.radius as f64)),
+                        "FOV" | "FieldOfView" => Some(json!(c.fov_degrees as f64)),
+                        "TargetArmLength" | "ArmLength" => Some(json!(c.arm_length as f64)),
+                        "BoxExtent" | "Extents" => Some(json!(c.extents)),
+                        "AssetPath" => Some(json!(c.asset_path)),
+                        "Material" | "MaterialName" => Some(json!(c.material_name)),
+                        _ => None,
+                    };
+                }
+                // 2. Otherwise read live World Entity property
+                let w = ctx.world.read();
+                let ent = w.find_by_name(target)?;
+                match property_name.as_str() {
+                    "Visible" | "Visibility" | "Active" => Some(json!(ent.active)),
+                    "Location" | "RelativeLocation" | "WorldLocation" => Some(json!([ent.transform.position.x, ent.transform.position.y, ent.transform.position.z])),
+                    "Rotation" | "RelativeRotation" | "WorldRotation" => Some(json!(crate::math_transform::quat_to_rotator(ent.transform.rotation))),
+                    "Scale" | "RelativeScale3D" => Some(json!([ent.transform.scale.x, ent.transform.scale.y, ent.transform.scale.z])),
+                    "Intensity" => ent.light.as_ref().map(|l| json!(l.intensity as f64)),
+                    "LightColor" | "Color" => ent.light.as_ref().map(|l| json!(l.color)),
+                    "AttenuationRadius" | "Radius" => ent.light.as_ref().map(|l| json!(l.radius as f64)),
+                    "OuterConeAngle" => ent.light.as_ref().map(|l| json!(l.outer_cone_deg as f64)),
+                    "FOV" | "FieldOfView" => ent.camera.as_ref().map(|c| json!(c.fov_degrees as f64)),
+                    "TrackingSpeed" => ent.camera.as_ref().map(|c| json!(c.tracking_speed as f64)),
+                    "AutoPlay" => ent.cutscene.as_ref().map(|c| json!(c.auto_play)),
+                    "Duration" => ent.cutscene.as_ref().map(|c| json!(c.duration as f64)),
+                    "DialogueLine" => ent.cutscene.as_ref().map(|c| json!(c.dialogue_line)),
+                    "Material" | "MaterialName" => ent.material.as_ref().map(|m| json!(m)),
+                    "Mesh" | "AssetPath" => ent.mesh.as_ref().map(|m| json!(m)),
+                    other => ent.components.get(other).cloned(),
+                }
+            }
             BlueprintNodeKind::IncrementVar { name, .. } => self.variables.get(name).cloned(),
             BlueprintNodeKind::Select => {
                 let cond = self.eval_data_input(src.id, "condition", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
@@ -226,6 +374,18 @@ impl BlueprintGraph {
             BlueprintNodeKind::ArrayLength { array_var } => {
                 let len = self.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 Some(json!(len as i64))
+            }
+            BlueprintNodeKind::GetSelf => Some(json!(self.name)),
+            BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.name, component_name))),
+            BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
+            BlueprintNodeKind::CreateWidget { widget_class } => self
+                .variables
+                .get(&format!("__widget_out_{}", src.id))
+                .cloned()
+                .or_else(|| Some(json!(widget_class))),
+            BlueprintNodeKind::EventCustom { event_name } => Some(json!(event_name)),
+            BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } if from_pin == "delegate_out" => {
+                Some(json!(format!("bpi.{}.{}", interface_name, function_name)))
             }
             BlueprintNodeKind::MathAdd => {
                 let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -420,7 +580,15 @@ impl BlueprintGraph {
                 let s = self.eval_string_input(src.id, "a", ctx);
                 Some(json!(s))
             }
-            _ => self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx),
+            _ => {
+                if let Some(val) = crate::math_transform::eval_math_transform_pure(self, src.id, &src.kind, from_pin, ctx) {
+                    Some(val)
+                } else if let Some(val) = crate::ue5_core_nodes::eval_ue5_core_pure(self, src.id, &src.kind, from_pin, ctx) {
+                    Some(val)
+                } else {
+                    self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx)
+                }
+            }
         };
         if single_out_cacheable {
             if let Some(ref val) = computed {
@@ -597,6 +765,16 @@ impl BlueprintGraph {
                 });
                 let text = dynamic_msg.unwrap_or(message);
                 ctx.logger.info("Blueprint", format!("[{}] {}", self.name, text));
+                ctx.hooks.do_action(
+                    "blueprint.print_screen",
+                    &self.name,
+                    &json!({
+                        "blueprint": self.name,
+                        "text": text,
+                        "duration": 3.5,
+                        "color": [0, 186, 255],
+                    }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {
@@ -738,105 +916,226 @@ impl BlueprintGraph {
                 out_hit_actor_var,
                 out_hit_distance_var,
                 log_hit,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+                ..
             } => {
-                let (origin, fwd, origin_id) = {
+                self.run_single_trace(
+                    id,
+                    "LineTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    &out_hit_actor_var,
+                    &out_hit_distance_var,
+                    log_hit,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::LineTraceForObjects {
+                origin_entity,
+                distance,
+                object_type,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "LineTraceForObjects",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &object_type,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::SphereTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "SphereTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Sphere { radius },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::BoxTraceByChannel {
+                origin_entity,
+                distance,
+                half_size,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "BoxTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Box { half_extents: glam::Vec3::from_array(half_size) },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::CapsuleTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                half_height,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_single_trace(
+                    id,
+                    "CapsuleTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Capsule { radius, half_height },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    "",
+                    "",
+                    false,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::MultiLineTraceByChannel {
+                origin_entity,
+                distance,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_multi_trace(
+                    id,
+                    "MultiLineTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Line,
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::MultiSphereTraceByChannel {
+                origin_entity,
+                distance,
+                radius,
+                trace_channel,
+                ignore_self,
+                ignore_actors,
+                draw_debug,
+                debug_duration,
+            } => {
+                self.run_multi_trace(
+                    id,
+                    "MultiSphereTraceByChannel",
+                    &origin_entity,
+                    distance,
+                    crate::trace::TraceShape::Sphere { radius },
+                    &trace_channel,
+                    ignore_self,
+                    &ignore_actors,
+                    &draw_debug,
+                    debug_duration,
+                    dt,
+                    ctx,
+                    steps,
+                );
+            }
+            BlueprintNodeKind::SphereOverlapActors {
+                origin_entity,
+                radius,
+                object_filter,
+                ignore_self,
+                ignore_actors,
+            } => {
+                let pin_center = self.eval_opt_vec3_input(id, "center", ctx);
+                let pin_radius = self.eval_data_input(id, "radius", ctx).and_then(|v| v.as_f64()).map(|f| f as f32);
+                let (center, origin_id) = {
                     let w = ctx.world.read();
-                    if let Some(e) = w.find_by_name(&origin_entity) {
-                        (
-                            e.transform.position + glam::Vec3::new(0.0, 1.35, 0.0),
-                            e.transform.forward().normalize_or_zero(),
-                            Some(e.id),
-                        )
-                    } else {
-                        (glam::Vec3::new(0.0, 1.35, 0.0), -glam::Vec3::Z, None)
-                    }
+                    let found = if !origin_entity.is_empty() { w.find_by_name(&origin_entity) } else { None };
+                    let oid = if ignore_self { found.map(|e| e.id) } else { None };
+                    let c = pin_center.unwrap_or_else(|| found.map(|e| e.transform.position).unwrap_or(glam::Vec3::ZERO));
+                    (c, oid)
                 };
-                let max_d = distance.max(0.5);
-                let mut best_hit: Option<(String, f32, glam::Vec3)> = None;
-                {
-                    let w = ctx.world.read();
-                    for e in w.entities.values() {
-                        if !e.active || Some(e.id) == origin_id || e.parent == origin_id {
-                            continue;
-                        }
-                        if e.class_name == "PlayerStart"
-                            || e.tags.iter().any(|t| {
-                                t == "Player" || t == "CharacterVisual" || t == "PlayerStart"
-                            })
-                        {
-                            continue;
-                        }
-                        let is_enemy_root = e.tags.iter().any(|t| t == "Enemy")
-                            && e.parent.is_none()
-                            && !e.tags.iter().any(|x| x == "CharacterVisual");
-                        if e.mesh.is_none() && !is_enemy_root {
-                            continue;
-                        }
-                        let center = if is_enemy_root {
-                            e.transform.position + glam::Vec3::new(0.0, 1.0, 0.0)
-                        } else {
-                            e.transform.position
-                        };
-                        let to_e = center - origin;
-                        let proj = to_e.dot(fwd);
-                        if proj > 0.25 && proj < best_hit.as_ref().map(|h| h.1).unwrap_or(max_d) {
-                            let perp_sq = (to_e - fwd * proj).length_squared();
-                            let rad = if is_enemy_root {
-                                0.85
-                            } else {
-                                e.transform.scale.abs().max_element().max(0.65) * 0.65
-                            };
-                            if perp_sq <= rad * rad {
-                                let resolved_name = e
-                                    .parent
-                                    .and_then(|pid| w.get(pid).map(|p| p.name.clone()))
-                                    .unwrap_or_else(|| e.name.clone());
-                                best_hit = Some((resolved_name, proj, origin + fwd * proj));
-                            }
-                        }
-                    }
-                }
-                if let Some((hit_name, hit_dist, hit_pos)) = best_hit {
-                    if !out_hit_actor_var.is_empty() {
-                        self.variables.insert(out_hit_actor_var.clone(), Value::String(hit_name.clone()));
-                    }
-                    if !out_hit_distance_var.is_empty() {
-                        self.variables.insert(out_hit_distance_var.clone(), json!(hit_dist));
-                    }
-                    if log_hit {
-                        ctx.logger.info(
-                            "Raycast",
-                            format!(
-                                "[{}] LineTrace from '{}' HIT '{}' at {:.2}m",
-                                self.name, origin_entity, hit_name, hit_dist
-                            ),
-                        );
-                    }
-                    ctx.hooks.do_action(
-                        "blueprint.raycast_hit",
-                        &format!("blueprint:{}", self.name),
-                        &json!({
-                            "origin": origin_entity,
-                            "hit_actor": hit_name,
-                            "distance": hit_dist,
-                            "hit_pos": [hit_pos.x, hit_pos.y, hit_pos.z]
-                        }),
-                    );
-                    self.exec_from_pin(id, "hit", dt, ctx, steps);
-                } else {
-                    if !out_hit_actor_var.is_empty() {
-                        self.variables.insert(out_hit_actor_var.clone(), Value::String("None".into()));
-                    }
-                    if !out_hit_distance_var.is_empty() {
-                        self.variables.insert(out_hit_distance_var.clone(), json!(0.0));
-                    }
-                    if log_hit {
-                        ctx.logger.info(
-                            "Raycast",
-                            format!("[{}] LineTrace from '{}' -> Miss ({:.1}m)", self.name, origin_entity, max_d),
-                        );
-                    }
+                let ign: Vec<String> = ignore_actors
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let res = crate::trace::execute_sphere_overlap(ctx, center, pin_radius.unwrap_or(radius), &object_filter, origin_id, &ign);
+                self.last_overlap_actors = res.iter().map(|(n, _)| n.clone()).collect();
+                if self.last_overlap_actors.is_empty() {
                     self.exec_from_pin(id, "miss", dt, ctx, steps);
+                } else {
+                    self.exec_from_pin(id, "hit", dt, ctx, steps);
                 }
             }
             BlueprintNodeKind::MoveNpcTo { entity_name, destination } => {
@@ -1110,11 +1409,26 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
+                let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let sval = self.eval_string_input(id, "string_val", ctx);
+                let vval = self.eval_vec3_input(id, "vec3_val", ctx);
+                let payload = json!({
+                    "source_bp": self.name,
+                    "dispatcher": dispatcher_name,
+                    "float_val": fval,
+                    "string_val": sval,
+                    "vec3_val": [vval.x, vval.y, vval.z],
+                });
+                // 1. Cross-Blueprint decoupled delivery (for all Blueprints bound via BindEventToDispatcher)
+                ctx.hooks.do_action("bp.dispatcher.call", &format!("blueprint:{}", self.name), &payload);
+                // 2. Engine/Plugin hook broadcast
                 ctx.hooks.do_action(
                     &format!("bp.dispatcher.{}", dispatcher_name),
                     &format!("blueprint:{}", self.name),
-                    &json!({ "dispatcher": dispatcher_name }),
+                    &payload,
                 );
+                // 3. Local same-graph EventCustom listeners
+                self.last_interface_payload = (self.name.clone(), fval, sval.clone(), [vval.x, vval.y, vval.z]);
                 let targets: Vec<NodeId> = self
                     .nodes
                     .values()
@@ -1127,7 +1441,180 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            _ => self.exec_rust_impure_node(id, &kind, dt, ctx, steps),
+            BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
+                let a_in = self.eval_string_input(id, "actor", ctx);
+                let target = if a_in.is_empty() { cutscene_actor } else { a_in };
+                ctx.hooks.do_action(
+                    "cutscene.play",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "cutscene_actor": target }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::CreateWidget { widget_class } => {
+                let c_in = self.eval_string_input(id, "widget_class", ctx);
+                let wclass = if c_in.is_empty() { widget_class } else { c_in };
+                self.variables.insert(format!("__widget_out_{}", id), json!(wclass));
+                ctx.hooks.do_action(
+                    "ui.create_widget",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::AddToViewport { widget_class, z_order } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let wclass = if t_in.is_empty() { widget_class } else { t_in };
+                ctx.hooks.do_action(
+                    "ui.add_to_viewport",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass, "z_order": z_order }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::RemoveFromParent { widget_class } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let wclass = if t_in.is_empty() { widget_class } else { t_in };
+                ctx.hooks.do_action(
+                    "ui.remove_from_parent",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "widget_class": wclass }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetShowMouseCursor { show } => {
+                let s_val = self
+                    .eval_data_input(id, "show", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(show);
+                ctx.hooks.do_action(
+                    "ui.set_show_mouse_cursor",
+                    &format!("blueprint:{}", self.name),
+                    &json!({ "show": s_val }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::SetTargetProperty { target_name, property_name, default_value, .. } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let target = if t_in.is_empty() { target_name } else { t_in };
+                let val = self
+                    .eval_data_input(id, "value", ctx)
+                    .or_else(|| if default_value.is_null() { None } else { Some(default_value) });
+                // 1. Try local BlueprintComponent first
+                if let Some(c) = self.components.iter_mut().find(|c| c.name == target) {
+                    if let Some(ref v) = val {
+                        match property_name.as_str() {
+                            "Visible" | "Visibility" => if let Some(b) = v.as_bool() { c.visible = b; },
+                            "Location" | "RelativeLocation" => { let p = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.location)); c.location = p.to_array(); }
+                            "Rotation" | "RelativeRotation" => { c.rotation_deg = crate::math_transform::parse_rotator(Some(v.clone())); }
+                            "Scale" | "RelativeScale3D" => { let s = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.scale)); c.scale = s.to_array(); }
+                            "Intensity" => if let Some(f) = v.as_f64() { c.intensity = f as f32; },
+                            "LightColor" | "Color" => { let col = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.color)); c.color = col.to_array(); }
+                            "AttenuationRadius" | "Radius" => if let Some(f) = v.as_f64() { c.radius = f as f32; },
+                            "FOV" | "FieldOfView" => if let Some(f) = v.as_f64() { c.fov_degrees = f as f32; },
+                            "TargetArmLength" | "ArmLength" => if let Some(f) = v.as_f64() { c.arm_length = f as f32; },
+                            "BoxExtent" | "Extents" => { let ex = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.extents)); c.extents = ex.to_array(); }
+                            "AssetPath" => if let Some(s) = v.as_str() { c.asset_path = s.to_string(); },
+                            "Material" | "MaterialName" => if let Some(s) = v.as_str() { c.material_name = s.to_string(); },
+                            _ => {}
+                        }
+                    }
+                } else if let Some(v) = val {
+                    // 2. Otherwise update live World Entity property
+                    let mut w = ctx.world.write();
+                    if let Some(eid) = w.find_by_name(&target).map(|e| e.id) {
+                        if let Some(ent) = w.get_mut(eid) {
+                            match property_name.as_str() {
+                                "Visible" | "Visibility" | "Active" => if let Some(b) = v.as_bool() { ent.active = b; },
+                                "Location" | "RelativeLocation" | "WorldLocation" => { ent.transform.position = crate::math_transform::parse_vec3(Some(v), ent.transform.position); }
+                                "Rotation" | "RelativeRotation" | "WorldRotation" => { ent.transform.rotation = crate::math_transform::rotator_to_quat(crate::math_transform::parse_rotator(Some(v))); }
+                                "Scale" | "RelativeScale3D" => { ent.transform.scale = crate::math_transform::parse_vec3(Some(v), ent.transform.scale); }
+                                "Intensity" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.intensity = f as f32; },
+                                "LightColor" | "Color" => if let Some(l) = ent.light.as_mut() { l.color = crate::math_transform::parse_vec3(Some(v), glam::Vec3::from_array(l.color)).to_array(); },
+                                "AttenuationRadius" | "Radius" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.radius = f as f32; },
+                                "OuterConeAngle" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.outer_cone_deg = f as f32; },
+                                "FOV" | "FieldOfView" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.fov_degrees = f as f32; },
+                                "TrackingSpeed" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.tracking_speed = f as f32; },
+                                "AutoPlay" => if let (Some(c), Some(b)) = (ent.cutscene.as_mut(), v.as_bool()) { c.auto_play = b; },
+                                "Duration" => if let (Some(c), Some(f)) = (ent.cutscene.as_mut(), v.as_f64()) { c.duration = f as f32; },
+                                "DialogueLine" => if let (Some(c), Some(s)) = (ent.cutscene.as_mut(), v.as_str()) { c.dialogue_line = s.to_string(); },
+                                "Material" | "MaterialName" => if let Some(s) = v.as_str() { ent.material = Some(s.to_string()); },
+                                "Mesh" | "AssetPath" => if let Some(s) = v.as_str() { ent.mesh = Some(s.to_string()); },
+                                other => { ent.components.insert(other.to_string(), v); }
+                            }
+                        }
+                    }
+                }
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::Reroute { .. } => {
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::BindEventToDispatcher {
+                target_blueprint,
+                dispatcher_name,
+                bound_event,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
+                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.bind",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                        "listener_bp": self.name,
+                        "bound_event": resolved_ev,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::UnbindEventFromDispatcher {
+                target_blueprint,
+                dispatcher_name,
+                bound_event,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
+                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.unbind",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                        "listener_bp": self.name,
+                        "bound_event": resolved_ev,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            BlueprintNodeKind::UnbindAllFromDispatcher {
+                target_blueprint,
+                dispatcher_name,
+            } => {
+                let t_in = self.eval_string_input(id, "target", ctx);
+                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                ctx.hooks.do_action(
+                    "bp.dispatcher.unbind_all",
+                    &format!("blueprint:{}", self.name),
+                    &json!({
+                        "source_bp": source_bp,
+                        "dispatcher": dispatcher_name,
+                    }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            _ => {
+                if !crate::math_transform::exec_actor_transform_node(self, id, &kind, dt, ctx, steps)
+                    && !crate::ue5_core_nodes::exec_ue5_core_node(self, id, &kind, dt, ctx, steps)
+                {
+                    self.exec_rust_impure_node(id, &kind, dt, ctx, steps);
+                }
+            }
         }
     }
 }

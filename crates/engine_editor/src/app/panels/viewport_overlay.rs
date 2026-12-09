@@ -334,8 +334,11 @@ impl EditorApp {
                     painter.text(y_end + egui::vec2(0.0, -5.0), egui::Align2::CENTER_BOTTOM, "Y", egui::FontId::proportional(9.5), theme::UE5_AXIS_Y);
                     painter.text(z_end + egui::vec2(-4.0, 3.0), egui::Align2::RIGHT_TOP, "Z", egui::FontId::proportional(9.5), theme::UE5_AXIS_Z);
 
-                    // Live PIE Combat HUD (Bottom-Right: Player HP Bar + Pistol Ammo)
-                    if self.pie_active {
+                    // Live PIE Combat HUD (Bottom-Right: Player HP Bar + Ammo) — strictly hidden in Survival Horror!
+                    if self.pie_active
+                        && !self.horror_weapon_enabled
+                        && self.current_project.template != "SurvivalHorror"
+                    {
                         let hud_w = 210.0;
                         let hud_h = if self.horror_weapon_enabled { 56.0 } else { 36.0 };
                         let hud_rect = egui::Rect::from_min_size(
@@ -380,8 +383,9 @@ impl EditorApp {
                     }
 
                     // Optional Live UMG HUD Preview inside viewport (executes Widget Blueprint Graph on Button clicks!)
-                    if self.show_hud_overlay {
-                        if self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
+                    // Strictly hidden during Cutscenes and Main Menu / Loading Screen!
+                    if self.show_hud_overlay && !self.horror_intro_cutscene.active && !self.horror_main_menu.is_open() {
+                        if self.pie_active && self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory" {
                             // Sync editable Blueprint Variables (`GreenHerbHeal`, `AutoDefense`) live into REmake Inventory!
                             if let Some(wg) = self.widget_graphs.get("WBP_Inventory") {
                                 crate::app::remake_inventory_ui::sync_blueprint_vars_to_remake_inventory(
@@ -459,8 +463,9 @@ impl EditorApp {
                                     if let Some(wg) = self.widget_graphs.get_mut("WBP_Inventory") {
                                         wg.execute_event("ui.remake_exit", 0.016, &self.ctx);
                                     }
-                                    if self.ui_widgets.contains_key("WBP_MainHUD") {
-                                        self.active_widget_name = "WBP_MainHUD".into();
+                                    self.active_widget_name = "WBP_MainHUD".into();
+                                    if self.horror_weapon_enabled {
+                                        self.show_hud_overlay = false;
                                     }
                                     if self.pie_active {
                                         self.set_pie_mouse_capture(true);
@@ -599,6 +604,12 @@ impl EditorApp {
                                                 }
                                                 PlaceActorKind::TriggerVolume => {
                                                     self.spawn_billboard_actor(&format!("TriggerVolume_{}", n), "TriggerVolume", spawn_pos, Quat::IDENTITY, Vec3::splat(2.0), "Trigger");
+                                                }
+                                                PlaceActorKind::CutsceneActor => {
+                                                    let id = self.spawn_billboard_actor(&format!("CutsceneActor_{}", n), "CutsceneActor", spawn_pos, Quat::IDENTITY, Vec3::ONE, "CutsceneActor");
+                                                    if let Some(e) = self.ctx.world.write().get_mut(id) {
+                                                        e.cutscene = Some(engine_core::world::CutsceneComponent::default());
+                                                    }
                                                 }
                                                 PlaceActorKind::PlayerStart => {
                                                     self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
@@ -922,6 +933,56 @@ impl EditorApp {
                             self.mannequin_sm.current_state = "Idle".into();
                             self.mannequin_sm.current_time = 0.0;
                             self.set_pie_mouse_capture(true);
+                        }
+                    }
+
+                    // 7e. UE5 ON-SCREEN PRINT STRING DEBUG LOG (Top-Left of Viewport during PIE!)
+                    if self.pie_active {
+                        let dt_log = ui_ctx.input(|i| i.unstable_dt).clamp(0.001, 0.05);
+                        let active_msgs: Vec<(String, [u8; 3], f32)> = {
+                            let mut logs = self.screen_debug_logs.lock();
+                            for item in logs.iter_mut() {
+                                item.2 -= dt_log;
+                            }
+                            logs.retain(|item| item.2 > 0.0);
+                            logs.clone()
+                        };
+                        if !active_msgs.is_empty() {
+                            ui_ctx.request_repaint();
+                            egui::Area::new(egui::Id::new("ue5_pie_print_string_overlay"))
+                                .fixed_pos(vp_rect.min)
+                                .order(egui::Order::Foreground)
+                                .interactable(false)
+                                .show(ui_ctx, |ui| {
+                                    let p = ui.painter_at(vp_rect);
+                                    let mut y = vp_rect.top() + 14.0;
+                                    let x = vp_rect.left() + 14.0;
+                                    let font = egui::FontId::monospace(13.0);
+                                    for (msg, rgb, rem) in &active_msgs {
+                                        let alpha = ((*rem / 0.45).clamp(0.0, 1.0) * 255.0) as u8;
+                                        let shadow_a = ((*rem / 0.45).clamp(0.0, 1.0) * 220.0) as u8;
+                                        p.text(
+                                            egui::Pos2::new(x + 1.0, y + 1.0),
+                                            egui::Align2::LEFT_TOP,
+                                            msg,
+                                            font.clone(),
+                                            Color32::from_rgba_unmultiplied(0, 0, 0, shadow_a),
+                                        );
+                                        p.text(
+                                            egui::Pos2::new(x, y),
+                                            egui::Align2::LEFT_TOP,
+                                            msg,
+                                            font.clone(),
+                                            Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha),
+                                        );
+                                        y += 18.0;
+                                    }
+                                });
+                        }
+                    } else {
+                        let mut logs = self.screen_debug_logs.lock();
+                        if !logs.is_empty() {
+                            logs.clear();
                         }
                     }
 

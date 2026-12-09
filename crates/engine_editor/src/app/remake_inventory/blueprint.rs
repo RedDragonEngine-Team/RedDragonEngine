@@ -529,9 +529,9 @@ pub fn make_remake_inventory_widget_graph() -> BlueprintGraph {
         let br = m.graph.add_node("Branch (Danger?)", [380.0, 120.0], BlueprintNodeKind::Branch);
         let log_danger = m.graph.add_node("Log DANGER", [610.0, 80.0], BlueprintNodeKind::PrintLog { message: "ECG DANGER: stato critico!".into() });
         let log_ok = m.graph.add_node("Log SAFE", [610.0, 200.0], BlueprintNodeKind::PrintLog { message: "ECG stabile (Fine / Caution).".into() });
-        m.graph.connect(get_hp, "value", cmp, "a");
-        m.graph.connect(thresh, "value", cmp, "b");
-        m.graph.connect(cmp, "result", br, "condition");
+        m.graph.connect(get_hp, "out", cmp, "a");
+        m.graph.connect(thresh, "out", cmp, "b");
+        m.graph.connect(cmp, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         m.graph.connect(br, "true", log_danger, "exec_in");
         m.graph.connect(br, "false", log_ok, "exec_in");
@@ -553,7 +553,7 @@ pub fn make_remake_inventory_widget_graph() -> BlueprintGraph {
         let br = m.graph.add_node("Branch (AutoDefense?)", [340.0, 120.0], BlueprintNodeKind::Branch);
         let log_auto = m.graph.add_node("Log Auto Counter", [580.0, 80.0], BlueprintNodeKind::PrintLog { message: "Contrattacco automatico con Pugnale Difensivo!".into() });
         let log_man = m.graph.add_node("Log Manual Counter", [580.0, 200.0], BlueprintNodeKind::PrintLog { message: "Difesa manuale: premi E durante la presa.".into() });
-        m.graph.connect(get_ad, "value", br, "condition");
+        m.graph.connect(get_ad, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         m.graph.connect(br, "true", log_auto, "exec_in");
         m.graph.connect(br, "false", log_man, "exec_in");

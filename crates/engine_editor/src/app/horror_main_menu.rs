@@ -311,11 +311,11 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     g.add_comment("1. Inizializzazione Menu Principale (Carica Salvataggi e Opzioni)", [20.0, 20.0], [780.0, 155.0], [76, 48, 92]);
     let n_beg = g.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
     let n_init_log = g.add_node("Print Log", [275.0, 75.0], BlueprintNodeKind::PrintLog { message: "[WBP_MainMenu] Caricati Saved/horror_saves.json e Saved/game_options.json".into() });
-    let n_init_val = g.add_node("\"Title\"", [275.0, 140.0], BlueprintNodeKind::ConstString("Title".into()));
-    let n_init_scr = g.add_node("Set ActiveScreen", [530.0, 75.0], BlueprintNodeKind::SetVariable { name: "ActiveScreen".into() });
+    let n_init_val = g.add_node("\"Title\"", [272.0, 144.0], BlueprintNodeKind::ConstString("Title".into()));
+    let n_init_scr = g.add_node("Set ActiveScreen", [528.0, 80.0], BlueprintNodeKind::SetVariable { name: "ActiveScreen".into() });
     g.connect(n_beg, "exec_out", n_init_log, "exec_in");
     g.connect(n_init_log, "exec_out", n_init_scr, "exec_in");
-    g.connect(n_init_val, "value", n_init_scr, "value");
+    g.connect(n_init_val, "out", n_init_scr, "value");
 
     // 2. Title Screen Buttons (`Nuova Partita` | `Carica Partita` | `Opzioni` | `Esci`)
     g.add_comment("2. Azioni Menu Principale (Nuova Partita -> Caricamento -> Cutscene | Carica | Opzioni | Esci)", [20.0, 200.0], [920.0, 345.0], [136, 36, 42]);
@@ -408,7 +408,29 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     };
 
     wire_fn(&mut g, "BeginNewGameLoading", "Navigation", "menu.begin_loading", "Avvio schermata di caricamento atmosferica verso StartMapName");
-    wire_fn(&mut g, "ExecuteNewGameAndCutscene", "Navigation", "menu.execute_new_game", "Apre StartMapName, imposta inventario Foto di una Persona e avvia cutscene RE_WakeUpFromFloor");
+    wire_fn(&mut g, "ExecuteNewGameAndCutscene", "Navigation", "menu.execute_new_game", "Apre la mappa di destinazione selezionata nel nodo Open Level qui sotto");
+    // Wire a real UE5 `OpenLevelTravel` node inside `ExecuteNewGameAndCutscene` so the user can pick the destination map from a dropdown!
+    if let Some(f) = g.functions.iter_mut().find(|f| f.name == "ExecuteNewGameAndCutscene") {
+        let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+        let hook_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FireHook { .. })).map(|n| n.id);
+        if let Some(rid) = ret_id {
+            if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [1040.0, 120.0]; }
+        }
+        if let (Some(hid), Some(rid)) = (hook_id, ret_id) {
+            f.graph.links.retain(|l| !(l.from_node == hid && l.to_node == rid));
+            let open_lvl = f.graph.add_node(
+                "Open Level (Mappa Nuova Partita)",
+                [768.0, 120.0],
+                BlueprintNodeKind::OpenLevelTravel {
+                    level_name: "HotelRoom_204".into(),
+                    player_start_tag: String::new(),
+                    fade_s: 0.6,
+                },
+            );
+            f.graph.connect(hid, "exec_out", open_lvl, "exec_in");
+            f.graph.connect(open_lvl, "exec_out", rid, "exec_in");
+        }
+    }
     wire_fn(&mut g, "OpenTypewriterLoadBank", "Save System", "menu.open_load_bank", "Mostra gli 8 slot FILE 01..08 della Macchina da Scrivere");
     wire_fn(&mut g, "SaveProgressToSlot", "Save System", "menu.write_save_slot", "Consuma 1 Ink Ribbon, salva posizione/mappa/HP/inventario in Saved/horror_saves.json");
     wire_fn(&mut g, "LoadProgressFromSlot", "Save System", "menu.read_save_slot", "Carica mappa, trasformazione, salute, munizioni e inventario dallo slot scelto");
@@ -431,7 +453,7 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         let br = m.graph.add_node("Branch (Richiede Ink Ribbon?)", [340.0, 120.0], BlueprintNodeKind::Branch);
         let log_ok = m.graph.add_node("Log Consume Ribbon", [580.0, 80.0], BlueprintNodeKind::PrintLog { message: "Consuma 1 Ink Ribbon per salvare.".into() });
         let log_free = m.graph.add_node("Log Free Save", [580.0, 200.0], BlueprintNodeKind::PrintLog { message: "Salvataggio libero abilitato.".into() });
-        m.graph.connect(get_r, "value", br, "condition");
+        m.graph.connect(get_r, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         m.graph.connect(br, "true", log_ok, "exec_in");
         m.graph.connect(br, "false", log_free, "exec_in");
@@ -453,9 +475,9 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         let neg1 = m.graph.add_node("-1.0", [70.0, 330.0], BlueprintNodeKind::ConstFloat(-1.0));
         let cmp = m.graph.add_node("Slot > -1", [270.0, 260.0], BlueprintNodeKind::CompareGreater);
         let br = m.graph.add_node("Branch (Slot Valido?)", [380.0, 120.0], BlueprintNodeKind::Branch);
-        m.graph.connect(get_s, "value", cmp, "a");
-        m.graph.connect(neg1, "value", cmp, "b");
-        m.graph.connect(cmp, "result", br, "condition");
+        m.graph.connect(get_s, "out", cmp, "a");
+        m.graph.connect(neg1, "out", cmp, "b");
+        m.graph.connect(cmp, "out", br, "condition");
         if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
         if let Some(x) = xid {
             m.graph.connect(br, "true", x, "exec_in");
@@ -469,6 +491,75 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
     g.add_dispatcher("OnOptionsApplied");
     g.compile();
     g
+}
+
+/// Builds the UE5 Actor Blueprint `BP_MainMenu` placed inside `MainMenu.scene.json`:
+/// `Event BeginPlay -> CreateWidget(WBP_MainMenu) -> AddToViewport(0) -> SetShowMouseCursor(true)`.
+pub fn make_bp_main_menu_actor() -> engine_scripting::BlueprintGraph {
+    use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
+    let mut g = BlueprintGraph::new("BP_MainMenu");
+    g.parent_class = "Actor".into();
+    let mut v_map = BlueprintVariable::new("StartMapName", PinType::String);
+    v_map.default_value = serde_json::json!("HotelRoom_204");
+    v_map.category = "Menu Principale".into();
+    v_map.tooltip = "Nome della mappa (.scene.json) caricata premendo Nuova Partita".into();
+    v_map.instance_editable = true;
+    g.add_variable(v_map);
+    g.add_comment(
+        "BP_MainMenu — Avvia il Menu Principale UMG solo quando questo Actor è presente nella scena",
+        [16.0, 16.0],
+        [960.0, 224.0],
+        [136, 36, 48],
+    );
+    let n_beg = g.add_node("Event BeginPlay", [48.0, 80.0], BlueprintNodeKind::EventBeginPlay);
+    let n_cw = g.add_node(
+        "Create Widget (WBP_MainMenu)",
+        [272.0, 80.0],
+        BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() },
+    );
+    let n_add = g.add_node(
+        "Add to Viewport",
+        [528.0, 80.0],
+        BlueprintNodeKind::AddToViewport { widget_class: "WBP_MainMenu".into(), z_order: 0 },
+    );
+    let n_cur = g.add_node(
+        "Set Show Mouse Cursor (true)",
+        [752.0, 80.0],
+        BlueprintNodeKind::SetShowMouseCursor { show: true },
+    );
+    g.connect(n_beg, "exec_out", n_cw, "exec_in");
+    g.connect(n_cw, "exec_out", n_add, "exec_in");
+    g.connect(n_cw, "widget", n_add, "target");
+    g.connect(n_add, "exec_out", n_cur, "exec_in");
+    g.compile();
+    g
+}
+
+/// Builds the dedicated UE5 `MainMenu.scene.json` level containing `BP_MainMenu` and an atmospheric dark camera.
+pub fn build_main_menu_level_world() -> engine_core::world::World {
+    use engine_core::world::{CameraComponent, Entity, Transform, World};
+
+    let mut w = World::default();
+    w.level_name = "MainMenu".into();
+
+    let mut cam_c = CameraComponent::default();
+    cam_c.fov_degrees = 46.0;
+    cam_c.is_initial_camera = true;
+    w.spawn(
+        Entity::new("MainMenu_Camera")
+            .with_class("CameraActor")
+            .with_camera(cam_c)
+            .with_transform(Transform::from_xyz(0.0, 1.6, 4.0))
+            .with_tag("MainMenuCamera"),
+    );
+
+    w.spawn(
+        Entity::new("BP_MainMenu")
+            .with_class("BP_MainMenu")
+            .with_transform(Transform::from_xyz(0.0, 1.0, 0.0))
+            .with_tag("MainMenuActor"),
+    );
+    w
 }
 
 /// WYSIWYG Resident Evil Zero renderer inside the UMG Widget Blueprint Designer Canvas
@@ -565,36 +656,56 @@ pub fn try_draw_horror_main_menu_designer_widget(
 struct MainMenuBgCache {
     loaded_dir: std::path::PathBuf,
     bg_tex: Option<egui::TextureHandle>,
+    loading_tex: Option<egui::TextureHandle>,
 }
 
-fn get_or_load_mainmenu_bg(ctx: &egui::Context, content_dir: &std::path::Path) -> Option<egui::TextureHandle> {
+fn load_horror_ui_texture(
+    ctx: &egui::Context,
+    tex_dir: &std::path::Path,
+    tex_name: &str,
+    candidates: &[&str],
+) -> Option<egui::TextureHandle> {
+    let path = candidates.iter().map(|f| tex_dir.join(f)).find(|p| p.is_file())?;
+    let img = image::open(path).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
+    Some(ctx.load_texture(tex_name, ci, egui::TextureOptions::LINEAR))
+}
+
+fn get_or_load_horror_menu_textures(
+    ctx: &egui::Context,
+    content_dir: &std::path::Path,
+) -> (Option<egui::TextureHandle>, Option<egui::TextureHandle>) {
     let tex_dir = content_dir.join("SurvivalHorror").join("UI").join("textures");
     let id = egui::Id::new("re0_mainmenu_bg_tex_cache_v1");
     if let Some(cache) = ctx.data(|d| d.get_temp::<MainMenuBgCache>(id)) {
         if cache.loaded_dir == tex_dir {
-            return cache.bg_tex;
+            return (cache.bg_tex, cache.loading_tex);
         }
     }
-    let candidate = ["re0_mainmenu_bg.png", "re0_mainmenu_bg.jpg", "re0_mainmenu_bg.webp"]
-        .iter()
-        .map(|f| tex_dir.join(f))
-        .find(|p| p.is_file());
-    let bg_tex = candidate.and_then(|p| {
-        let img = image::open(p).ok()?.to_rgba8();
-        let (w, h) = img.dimensions();
-        let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
-        Some(ctx.load_texture("re0_mainmenu_bg_tex", ci, egui::TextureOptions::LINEAR))
-    });
+    let bg_tex = load_horror_ui_texture(
+        ctx,
+        &tex_dir,
+        "re0_mainmenu_bg_tex",
+        &["re0_mainmenu_bg.png", "re0_mainmenu_bg.jpg", "re0_mainmenu_bg.webp"],
+    );
+    let loading_tex = load_horror_ui_texture(
+        ctx,
+        &tex_dir,
+        "re_loading_bg_tex",
+        &["re_loading_bg.png", "re_loading_bg.jpg", "re_loading_bg.jpeg", "re_loading_bg.webp"],
+    );
     ctx.data_mut(|d| {
         d.insert_temp(
             id,
             MainMenuBgCache {
                 loaded_dir: tex_dir,
                 bg_tex: bg_tex.clone(),
+                loading_tex: loading_tex.clone(),
             },
         )
     });
-    bg_tex
+    (bg_tex, loading_tex)
 }
 
 /// Renders the full-viewport Resident Evil Zero–style Main Menu, Loading Screen, Typewriter Save/Load,
@@ -624,7 +735,7 @@ pub fn draw_horror_main_menu(
     }
 
     let mut action = HorrorMenuAction::None;
-    let bg_tex = get_or_load_mainmenu_bg(ui_ctx, content_dir);
+    let (bg_tex, loading_tex) = get_or_load_horror_menu_textures(ui_ctx, content_dir);
 
     // Request continuous repaint for smooth organic horror breathing & loading spinner
     ui_ctx.request_repaint();
@@ -683,7 +794,7 @@ pub fn draw_horror_main_menu(
                     action = draw_options_screen(ui, rect, state);
                 }
                 HorrorMenuScreen::Loading => {
-                    action = draw_loading_screen(&p, rect, state, dt);
+                    action = draw_loading_screen(&p, rect, state, loading_tex.as_ref(), dt);
                 }
             }
 
@@ -1456,55 +1567,120 @@ fn draw_loading_screen(
     p: &egui::Painter,
     rect: Rect,
     state: &mut HorrorMainMenuState,
+    loading_tex: Option<&egui::TextureHandle>,
     dt: f32,
 ) -> HorrorMenuAction {
-    state.loading_progress = (state.loading_progress + dt.clamp(0.0, 0.05) * 0.78).min(1.0);
+    state.loading_progress = (state.loading_progress + dt.clamp(0.0, 0.05) * 0.72).min(1.0);
+    let t = state.anim_time;
 
-    let center = rect.center();
+    // 1. Pitch-black base
+    p.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(4, 3, 5));
 
-    // Animated rotating gothic crimson/silver crest spinner (top-center)
-    let spin_c = Pos2::new(center.x, center.y - 54.0);
-    let r = 28.0_f32;
-    p.circle_stroke(spin_c, r, Stroke::new(1.5_f32, Color32::from_rgb(82, 28, 32)));
+    // 2. Photorealistic Gothic Horror NanoBanana Loading Artwork (with dark Gothic procedural fallback)
+    if let Some(tex) = loading_tex {
+        // Slow ominous breathing zoom & faint candle/moonlight flicker
+        let zoom = 1.016 + 0.016 * (t * 0.38).sin();
+        let drift = Vec2::new((t * 0.18).sin() * 4.0, (t * 0.24).cos() * 3.0);
+        let img_r = Rect::from_center_size(rect.center() + drift, rect.size() * zoom);
+        let flicker = (214.0 + 14.0 * (t * 2.7).sin() + 8.0 * (t * 6.3).cos()).clamp(185.0, 238.0) as u8;
+        p.image(
+            tex.id(),
+            img_r,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::from_rgba_unmultiplied(flicker, (flicker as f32 * 0.94) as u8, (flicker as f32 * 0.91) as u8, 240),
+        );
+    } else {
+        // Dark Gothic procedural mist & pointed cathedral arch silhouette fallback
+        let c = rect.center();
+        for i in 0..7 {
+            let f = i as f32 / 7.0;
+            let rad = rect.height() * (0.48 - f * 0.05);
+            let drift_x = (t * 0.25 + f * 3.1).sin() * 28.0;
+            p.circle_filled(
+                Pos2::new(c.x + drift_x, c.y + rect.height() * 0.08),
+                rad,
+                Color32::from_rgba_unmultiplied(28, 22, 26, (22.0 * (1.0 - f)) as u8),
+            );
+        }
+        let arch_w = (rect.width() * 0.26).clamp(180.0, 340.0);
+        let arch_h = (rect.height() * 0.62).clamp(260.0, 520.0);
+        let arch_r = Rect::from_center_size(c, Vec2::new(arch_w, arch_h));
+        p.rect_stroke(arch_r, Rounding::same(arch_w * 0.45), Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(92, 76, 56, 70)));
+    }
+
+    // 3. Deep Gothic obsidian vignette around all four borders
+    let side_w = rect.width() * 0.20;
+    let vert_h = rect.height() * 0.22;
+    for step in 0..5 {
+        let f = step as f32 / 5.0;
+        let alpha = (210.0 * (1.0 - f * 0.72)) as u8;
+        let ws = side_w * (1.0 - f * 0.74);
+        let hs = vert_h * (1.0 - f * 0.74);
+        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.left() + ws, rect.bottom())), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(Pos2::new(rect.right() - ws, rect.top()), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + hs)), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - hs), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+    }
+
+    // 4. Tarnished Antique-Bronze Gothic Ornamental Frame & Corner Filigree
+    let outer_frame = rect.shrink(14.0);
+    let inner_frame = rect.shrink(20.0);
+    let bronze_dim = Color32::from_rgba_unmultiplied(116, 94, 68, 120);
+    let bronze_hi = Color32::from_rgba_unmultiplied(168, 138, 96, 175);
+    p.rect_stroke(outer_frame, Rounding::ZERO, Stroke::new(1.0_f32, bronze_dim));
+    p.rect_stroke(inner_frame, Rounding::ZERO, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(72, 24, 28, 115)));
+    let arm = 22.0_f32;
+    for (corner, dx, dy) in [
+        (outer_frame.left_top(), 1.0_f32, 1.0_f32),
+        (outer_frame.right_top(), -1.0_f32, 1.0_f32),
+        (outer_frame.left_bottom(), 1.0_f32, -1.0_f32),
+        (outer_frame.right_bottom(), -1.0_f32, -1.0_f32),
+    ] {
+        p.line_segment([corner, corner + Vec2::new(dx * arm, 0.0)], Stroke::new(2.0_f32, bronze_hi));
+        p.line_segment([corner, corner + Vec2::new(0.0, dy * arm)], Stroke::new(2.0_f32, bronze_hi));
+        let dia = corner + Vec2::new(dx * 8.0, dy * 8.0);
+        p.circle_filled(dia, 2.2, Color32::from_rgba_unmultiplied(156, 36, 42, 190));
+    }
+
+    // 5. Pure Gothic Horror Loading Emblem (Bottom-Right — ZERO room name, ZERO quotes, ZERO clutter!)
+    let spin_c = Pos2::new(inner_frame.right() - 44.0, inner_frame.bottom() - 44.0);
+    let r = 20.0_f32;
+    p.circle_stroke(spin_c, r + 4.0, Stroke::new(1.0_f32, bronze_dim));
+    p.circle_stroke(spin_c, r * 0.58, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(142, 34, 38, 150)));
     for k in 0..8 {
-        let a = state.anim_time * 2.2 + (k as f32 / 8.0) * std::f32::consts::TAU;
-        let a2 = a + 0.24;
+        let a = t * 1.65 + (k as f32 / 8.0) * std::f32::consts::TAU;
+        let a2 = a + 0.18;
         let col = if k % 2 == 0 {
-            Color32::from_rgb(208, 42, 48)
+            Color32::from_rgba_unmultiplied(178, 34, 40, 225)
         } else {
-            Color32::from_rgb(225, 220, 216)
+            Color32::from_rgba_unmultiplied(186, 162, 128, 210)
         };
-        let p0 = spin_c + Vec2::new(a.cos() * (r * 0.35), a.sin() * (r * 0.35));
-        let p1 = spin_c + Vec2::new(a.cos() * (r * 0.92), a.sin() * (r * 0.92));
-        let p2 = spin_c + Vec2::new(a2.cos() * (r * 0.92), a2.sin() * (r * 0.92));
+        let p0 = spin_c + Vec2::new(a.cos() * (r * 0.28), a.sin() * (r * 0.28));
+        let p1 = spin_c + Vec2::new(a.cos() * (r * 0.96), a.sin() * (r * 0.96));
+        let p2 = spin_c + Vec2::new(a2.cos() * (r * 0.96), a2.sin() * (r * 0.96));
         p.add(egui::Shape::convex_polygon(vec![p0, p1, p2], col, Stroke::NONE));
     }
-    p.circle_filled(spin_c, 6.0, Color32::from_rgb(12, 10, 12));
+    p.circle_filled(spin_c, 4.5, Color32::from_rgb(10, 8, 10));
+    p.circle_stroke(spin_c, 4.5, Stroke::new(1.0_f32, bronze_hi));
 
-    // Destination Map Title
-    p.text(
-        Pos2::new(center.x, center.y + 8.0),
-        Align2::CENTER_CENTER,
-        format!("CARICAMENTO — {}", state.loading_title),
-        FontId::proportional(19.0),
-        Color32::from_rgb(240, 232, 226),
+    // Ultra-thin dried-blood & antique-bronze progress hairline along the bottom gothic border
+    let bar_rect = Rect::from_min_max(
+        Pos2::new(inner_frame.left() + 18.0, inner_frame.bottom() - 10.0),
+        Pos2::new(inner_frame.right() - 86.0, inner_frame.bottom() - 7.0),
     );
+    p.rect_filled(bar_rect, Rounding::same(1.5), Color32::from_rgba_unmultiplied(24, 18, 20, 195));
+    let fill_w = bar_rect.width() * state.loading_progress;
+    let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(fill_w, bar_rect.height()));
+    p.rect_filled(fill_rect, Rounding::same(1.5), Color32::from_rgb(154, 28, 34));
+    if fill_w > 4.0 {
+        p.circle_filled(Pos2::new(fill_rect.right(), fill_rect.center().y), 2.5, bronze_hi);
+    }
 
-    // Atmospheric Quote
-    p.text(
-        Pos2::new(center.x, center.y + 38.0),
-        Align2::CENTER_CENTER,
-        &state.loading_quote,
-        FontId::proportional(12.5),
-        Color32::from_rgb(176, 152, 150),
-    );
-
-    // Sleek crimson progress bar
-    let bar_w = (rect.width() * 0.42).clamp(240.0, 440.0);
-    let bar_rect = Rect::from_center_size(Pos2::new(center.x, center.y + 74.0), Vec2::new(bar_w, 6.0));
-    p.rect_filled(bar_rect, Rounding::same(3.0), Color32::from_rgb(32, 24, 28));
-    let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(bar_w * state.loading_progress, 6.0));
-    p.rect_filled(fill_rect, Rounding::same(3.0), Color32::from_rgb(206, 44, 52));
+    // Smooth fade-to-black in the final 15% of loading so the transition into the cutscene is seamless
+    if state.loading_progress > 0.85 {
+        let fade = ((state.loading_progress - 0.85) / 0.15).clamp(0.0, 1.0);
+        p.rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, (fade * 255.0) as u8));
+    }
 
     if state.loading_progress >= 1.0 {
         if let Some(target) = state.pending_target.take() {
@@ -1536,19 +1712,111 @@ impl crate::EditorApp {
         self.horror_main_menu.options = HorrorGameOptions::load_from_file(&self.horror_options_path());
     }
 
-    /// Returns the designated start map configured in `BP_HorrorGameMode` (`StartLevelName`)
-    /// or falls back to the active level name.
+    /// Returns the designated gameplay start map:
+    /// 1. `WBP_MainMenu` / `BP_MainMenuController` (`StartMapName`)
+    /// 2. `BP_HorrorGameMode` (`StartLevelName`)
+    /// 3. Project `Content/Maps/*.scene.json` (preferring `HotelRoom_204`, skipping `MainMenu`)
+    /// 4. Fallback to active level name.
     pub(crate) fn resolve_horror_start_map_name(&self) -> String {
-        let bp_start = self
-            .blueprints
-            .read()
-            .graphs
-            .get("BP_HorrorGameMode")
-            .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartLevelName"))
+        let is_valid_dest = |s: &str| -> bool {
+            !s.is_empty() && !s.eq_ignore_ascii_case("MainMenu")
+        };
+        let extract_open_level = |g: &engine_scripting::BlueprintGraph| -> Option<String> {
+            let find_in_nodes = |bg: &engine_scripting::BlueprintGraph| -> Option<String> {
+                bg.nodes.values().find_map(|n| match &n.kind {
+                    engine_scripting::BlueprintNodeKind::OpenLevelTravel { level_name, .. }
+                    | engine_scripting::BlueprintNodeKind::OpenLevel { level_name }
+                        if is_valid_dest(level_name.trim()) =>
+                    {
+                        Some(level_name.trim().to_string())
+                    }
+                    _ => None,
+                })
+            };
+            g.functions
+                .iter()
+                .find(|f| f.name == "ExecuteNewGameAndCutscene")
+                .and_then(|f| find_in_nodes(&f.graph))
+                .or_else(|| find_in_nodes(g))
+        };
+        // 1. Check explicit `Open Level` node inside `BP_MainMenuController` / `WBP_MainMenu` / `BP_MainMenu`!
+        {
+            let bps = self.blueprints.read();
+            for bp_name in ["BP_MainMenuController", "BP_MainMenu"] {
+                if let Some(g) = bps.graphs.get(bp_name) {
+                    if let Some(lvl) = extract_open_level(g) {
+                        return lvl;
+                    }
+                }
+            }
+            if let Some(s) = bps
+                .graphs
+                .get("BP_MainMenu")
+                .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
+                .and_then(|v| v.default_value.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_valid_dest(s))
+            {
+                return s;
+            }
+        }
+        if let Some(wg) = self.widget_graphs.get("WBP_MainMenu") {
+            if let Some(lvl) = extract_open_level(wg) {
+                return lvl;
+            }
+        }
+        if let Some(wbp_start) = self
+            .widget_graphs
+            .get("WBP_MainMenu")
+            .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
             .and_then(|v| v.default_value.as_str())
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        bp_start.unwrap_or_else(|| self.ctx.world.read().level_name.clone())
+            .filter(|s| is_valid_dest(s))
+        {
+            return wbp_start;
+        }
+        let bp_start = {
+            let bps = self.blueprints.read();
+            bps.graphs
+                .get("BP_MainMenuController")
+                .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartMapName"))
+                .or_else(|| {
+                    bps.graphs
+                        .get("BP_HorrorGameMode")
+                        .and_then(|g| g.var_defs.iter().find(|v| v.name == "StartLevelName"))
+                })
+                .and_then(|v| v.default_value.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_valid_dest(s))
+        };
+        if let Some(s) = bp_start {
+            return s;
+        }
+        // Discover real gameplay `.scene.json` maps in `Content/SurvivalHorror/Maps/` and `Content/Maps/` (excluding MainMenu!)
+        let mut candidates: Vec<String> = Vec::new();
+        for maps_dir in [
+            self.current_project.content_dir().join("SurvivalHorror").join("Maps"),
+            self.current_project.content_dir().join("Maps"),
+        ] {
+            if let Ok(rd) = std::fs::read_dir(&maps_dir) {
+                for e in rd.flatten() {
+                    let fname = e.file_name().to_string_lossy().to_string();
+                    if let Some(stem) = fname.strip_suffix(".scene.json") {
+                        if is_valid_dest(stem) && !candidates.iter().any(|c| c.eq_ignore_ascii_case(stem)) {
+                            candidates.push(stem.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        candidates.sort();
+        if let Some(hotel) = candidates.iter().find(|c| c.eq_ignore_ascii_case("HotelRoom_204")) {
+            return hotel.clone();
+        }
+        if let Some(first) = candidates.into_iter().next() {
+            return first;
+        }
+        self.ctx.world.read().level_name.clone()
     }
 
     /// Counts how many Ink Ribbons the player currently carries in `RemakeInventory`.
@@ -1625,13 +1893,23 @@ impl crate::EditorApp {
                 let cur_lvl = self.ctx.world.read().level_name.clone();
                 if !target_map.is_empty() && !target_map.eq_ignore_ascii_case(&cur_lvl) {
                     let content_dir = self.current_project.content_dir();
-                    if let Some(lp) = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+                    let resolved = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
                         &content_dir,
                         &target_map,
-                    ) {
+                    )
+                    .or_else(|| {
+                        let sh = content_dir.join("SurvivalHorror").join("Maps").join(format!("{}.scene.json", target_map));
+                        if sh.is_file() {
+                            return Some(sh);
+                        }
+                        let direct = content_dir.join("Maps").join(format!("{}.scene.json", target_map));
+                        direct.is_file().then_some(direct)
+                    });
+                    if let Some(lp) = resolved {
                         self.open_project_level(&lp);
                     }
                 }
+                self.pie_active = true;
                 let active_lvl = self.ctx.world.read().level_name.clone();
                 let is_hotel_intro = active_lvl.eq_ignore_ascii_case("HotelRoom_204")
                     || target_map.eq_ignore_ascii_case("HotelRoom_204")
@@ -1662,19 +1940,31 @@ impl crate::EditorApp {
                 self.horror_main_menu.close();
 
                 if is_hotel_intro {
-                    // Hide pistol (protagonist has no weapon yet) and launch the Wake-Up Cutscene!
-                    {
-                        let mut w = self.ctx.world.write();
-                        if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
-                            if let Some(pe) = w.get_mut(pid) {
-                                pe.active = false;
-                            }
+                    // Hide pistol (protagonist has no weapon yet)
+                    let mut w = self.ctx.world.write();
+                    if let Some(pid) = w.find_by_name("Remy_Pistol").map(|e| e.id) {
+                        if let Some(pe) = w.get_mut(pid) {
+                            pe.active = false;
                         }
                     }
+                    drop(w);
+                }
+
+                // Cutscene plays automatically ONLY if an active `CutsceneActor` with `auto_play == true` is placed in the scene!
+                let auto_cutscene = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
+                    .and_then(|e| e.cutscene.clone());
+
+                if let Some(cs) = auto_cutscene {
                     self.re_fixed_camera_mode = false;
                     self.scene_cam_director.reset();
                     self.horror_intro_cutscene
-                        .start_hotel_wakeup(self.player_ctrl.position, self.player_ctrl.yaw);
+                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
                     self.set_pie_mouse_capture(false);
                 } else {
                     self.set_pie_mouse_capture(true);
@@ -1804,6 +2094,7 @@ impl crate::EditorApp {
                 self.horror_main_menu.close();
                 self.pie_active = false;
                 self.show_hud_overlay = false;
+                self.active_widget_name = "WBP_MainHUD".into();
                 self.set_pie_mouse_capture(false);
                 self.exit_pie_restore_player_start();
             }

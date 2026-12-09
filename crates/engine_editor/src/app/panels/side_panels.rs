@@ -511,6 +511,7 @@ impl EditorApp {
                             start_drag(ui, 3, PlaceActorKind::EmptyActor, "Attore vuoto con Billboard UE5");
                             start_drag(ui, 3, PlaceActorKind::CameraActor, "Telecamera di scena con Billboard e Frustum 3D");
                             start_drag(ui, 3, PlaceActorKind::TriggerVolume, "Volume Trigger per eventi Overlap (solo wireframe + Billboard)");
+                            start_drag(ui, 3, PlaceActorKind::CutsceneActor, "Cutscene Actor (Level Sequence) con AutoPlay e dialogo configurabile");
                             start_drag(ui, 3, PlaceActorKind::PlayerStart, "Punto di partenza del giocatore in Play-In-Editor (PIE)");
 
                             if self.current_project.template == "SurvivalHorror" {
@@ -1425,6 +1426,59 @@ impl EditorApp {
                     // ═══ SEZIONE C3: TRIGGER TELECAMERA (LINK TRIGGER -> CAMERA ACTOR) ═══
                     if ent.class_name == "TriggerVolume" && ent.trigger.is_none() {
                         ent.trigger = Some(engine_core::world::TriggerComponent::default());
+                    }
+                    if ent.class_name == "CutsceneActor" && ent.cutscene.is_none() {
+                        ent.cutscene = Some(engine_core::world::CutsceneComponent::default());
+                    }
+                    if (cat_tab == 0 || cat_tab == 3 || cat_tab == 4)
+                        && ent.cutscene.is_some()
+                        && matches_q("cutscene sequenza filmato autoplay dialogo level blueprint")
+                    {
+                        if let Some(ref mut cs) = ent.cutscene {
+                            egui::CollapsingHeader::new(
+                                egui::RichText::new("🎬 Cutscene / Level Sequence")
+                                    .strong()
+                                    .color(Color32::from_rgb(245, 168, 48)),
+                            )
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::Frame::none()
+                                    .fill(Color32::from_rgb(20, 23, 29))
+                                    .rounding(egui::Rounding::same(5.0))
+                                    .inner_margin(egui::Margin::same(7.0))
+                                    .show(ui, |ui| {
+                                        ui.checkbox(&mut cs.auto_play, "Avvia automaticamente all'inizio (AutoPlay)")
+                                            .on_hover_text("Se attivo, la cutscene parte in automatico all'avvio del livello / Nuova Partita. Se disattivo, puoi avviarla dal Level Blueprint con PlayCutscene.");
+                                        ui.checkbox(&mut cs.play_once, "Riproduci una sola volta (Play Once)");
+                                        ui.add_space(4.0);
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized([92.0, 18.0], egui::Label::new(egui::RichText::new("ID Sequenza").small()));
+                                            ui.text_edit_singleline(&mut cs.cutscene_id);
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized([92.0, 18.0], egui::Label::new(egui::RichText::new("Durata (s)").small()));
+                                            ui.add(egui::DragValue::new(&mut cs.duration).speed(0.1).range(1.5..=60.0).suffix(" s"));
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized([92.0, 18.0], egui::Label::new(egui::RichText::new("Speaker").small()));
+                                            ui.text_edit_singleline(&mut cs.speaker);
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized([92.0, 18.0], egui::Label::new(egui::RichText::new("Dialogo").small()));
+                                            ui.text_edit_singleline(&mut cs.dialogue_line);
+                                        });
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized([92.0, 18.0], egui::Label::new(egui::RichText::new("Sottotitolo (s)").small()));
+                                            ui.add(egui::DragValue::new(&mut cs.dialogue_start).speed(0.1).range(0.0..=55.0).prefix("Da "));
+                                            ui.add(egui::DragValue::new(&mut cs.dialogue_end).speed(0.1).range(0.5..=60.0).prefix("A "));
+                                        });
+                                        ui.small(
+                                            egui::RichText::new("💡 Richiamabile anche dal Level Blueprint tramite il nodo 'Play Cutscene'.")
+                                                .color(Color32::from_rgb(168, 178, 194)),
+                                        );
+                                    });
+                            });
+                        }
                     }
                     if (cat_tab == 0 || cat_tab == 3 || cat_tab == 4)
                         && ent.trigger.is_some()

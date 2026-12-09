@@ -310,6 +310,106 @@ impl BlueprintGraph {
                 let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
                 Some(json!(target))
             }
+            // UE5 Raycast / Shape Trace & BreakHitResult Pure Outputs
+            LineTraceByChannel { .. }
+            | LineTraceForObjects { .. }
+            | SphereTraceByChannel { .. }
+            | BoxTraceByChannel { .. }
+            | CapsuleTraceByChannel { .. } => match from_pin {
+                "return_value" => Some(json!(self.last_hit_result.blocking_hit)),
+                "out_hit" => Some(self.last_hit_result.to_json()),
+                "hit_actor" => Some(json!(self.last_hit_result.hit_actor)),
+                "hit_location" => Some(json!(self.last_hit_result.impact_point)),
+                "hit_normal" => Some(json!(self.last_hit_result.impact_normal)),
+                "hit_distance" => Some(json!(self.last_hit_result.distance)),
+                "hit_surface" => Some(json!(self.last_hit_result.phys_mat)),
+                _ => Some(Value::Null),
+            },
+            MultiLineTraceByChannel { .. } | MultiSphereTraceByChannel { .. } => match from_pin {
+                "return_value" => Some(json!(!self.last_trace_hits.is_empty())),
+                "hit_count" => Some(json!(self.last_trace_hits.len() as i64)),
+                "out_hit" => Some(
+                    self.last_trace_hits
+                        .first()
+                        .unwrap_or(&self.last_hit_result)
+                        .to_json(),
+                ),
+                "hit_actor" => Some(json!(
+                    self.last_trace_hits
+                        .first()
+                        .map(|h| h.hit_actor.as_str())
+                        .unwrap_or("None")
+                )),
+                "all_actors" => Some(json!(
+                    self.last_trace_hits
+                        .iter()
+                        .map(|h| h.hit_actor.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )),
+                _ => Some(Value::Null),
+            },
+            SphereOverlapActors { .. } => match from_pin {
+                "return_value" => Some(json!(!self.last_overlap_actors.is_empty())),
+                "count" => Some(json!(self.last_overlap_actors.len() as i64)),
+                "nearest_actor" => Some(json!(
+                    self.last_overlap_actors.first().map(|s| s.as_str()).unwrap_or("None")
+                )),
+                "all_actors" => Some(json!(self.last_overlap_actors.join(", "))),
+                _ => Some(Value::Null),
+            },
+            BreakHitResult => {
+                let hr = self
+                    .eval_data_input(src_id, "hit", ctx)
+                    .and_then(|v| crate::BpHitResult::from_json(&v))
+                    .unwrap_or_else(|| self.last_hit_result.clone());
+                match from_pin {
+                    "blocking_hit" => Some(json!(hr.blocking_hit)),
+                    "time" => Some(json!(hr.time)),
+                    "distance" => Some(json!(hr.distance)),
+                    "location" => Some(json!(hr.location)),
+                    "impact_point" => Some(json!(hr.impact_point)),
+                    "impact_normal" => Some(json!(hr.impact_normal)),
+                    "hit_actor" => Some(json!(hr.hit_actor)),
+                    "hit_component" => Some(json!(hr.hit_component)),
+                    "phys_mat" => Some(json!(hr.phys_mat)),
+                    "trace_start" => Some(json!(hr.trace_start)),
+                    "trace_end" => Some(json!(hr.trace_end)),
+                    _ => Some(Value::Null),
+                }
+            }
+            GetActorForwardVector { entity_name } => {
+                let fwd = ctx
+                    .world
+                    .read()
+                    .find_by_name(entity_name)
+                    .map(|e| e.transform.forward().normalize_or_zero())
+                    .unwrap_or(-glam::Vec3::Z);
+                Some(json!(fwd.to_array()))
+            }
+            GetCameraRay { distance } => {
+                let dist = self
+                    .eval_data_input(src_id, "distance", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*distance)
+                    .max(0.25);
+                let (cam_pos, cam_fwd) = {
+                    let w = ctx.world.read();
+                    w.entities
+                        .values()
+                        .find(|e| e.active && (e.camera.is_some() || e.class_name == "CameraActor"))
+                        .or_else(|| w.find_by_name("Remy_Player"))
+                        .map(|e| (e.transform.position + glam::Vec3::new(0.0, 1.45, 0.0), e.transform.forward().normalize_or_zero()))
+                        .unwrap_or((glam::Vec3::new(0.0, 1.6, 0.0), -glam::Vec3::Z))
+                };
+                match from_pin {
+                    "start" => Some(json!(cam_pos.to_array())),
+                    "forward" => Some(json!(cam_fwd.to_array())),
+                    "end" => Some(json!((cam_pos + cam_fwd * dist).to_array())),
+                    _ => Some(Value::Null),
+                }
+            }
             // Game-Dev Optimized Rust Pure Queries
             GameFindNearestActorByTag { tag } => {
                 let origin = self.eval_vec3_input(src_id, "origin", ctx);
@@ -766,30 +866,34 @@ impl BlueprintGraph {
                 let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let sval = self.eval_string_input(id, "string_val", ctx);
                 let vval = self.eval_vec3_input(id, "vec3_val", ctx);
-                let cls_name = ctx
-                    .world
-                    .read()
-                    .find_by_name(&target)
-                    .map(|e| e.class_name.clone())
-                    .unwrap_or_else(|| target.clone());
-                let implemented = ctx.classes.read().implements_interface(&cls_name, interface_name);
+                let is_broadcast = target.is_empty() || target == "*";
+                let cls_name = if is_broadcast {
+                    "*".to_string()
+                } else {
+                    ctx.world
+                        .read()
+                        .find_by_name(&target)
+                        .map(|e| e.class_name.clone())
+                        .unwrap_or_else(|| target.clone())
+                };
+                let implemented = is_broadcast || ctx.classes.read().implements_interface(&cls_name, interface_name);
                 self.variables.insert("__last_bpi_handled".into(), json!(implemented));
+                let msg_payload = json!({
+                    "interface": interface_name,
+                    "function": function_name,
+                    "target": target,
+                    "target_class": cls_name,
+                    "sender": self.name,
+                    "float_val": fval,
+                    "string_val": sval,
+                    "vec3_val": [vval.x, vval.y, vval.z],
+                });
+                // 1. Cross-Blueprint BPI delivery via BlueprintLibrary (resolves both ClassRegistry & graph.implemented_interfaces!)
+                ctx.hooks.do_action("bpi.message", &self.name, &msg_payload);
+                // 2. Direct engine/plugin hook broadcast
                 if implemented {
                     let hook = format!("bpi.{}.{}", interface_name, function_name);
-                    ctx.hooks.do_action(
-                        &hook,
-                        &self.name,
-                        &json!({
-                            "interface": interface_name,
-                            "function": function_name,
-                            "target": target,
-                            "target_class": cls_name,
-                            "sender": self.name,
-                            "float_val": fval,
-                            "string_val": sval,
-                            "vec3_val": [vval.x, vval.y, vval.z],
-                        }),
-                    );
+                    ctx.hooks.do_action(&hook, &self.name, &msg_payload);
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
@@ -1131,6 +1235,168 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => {}
+        }
+    }
+
+    pub(crate) fn eval_opt_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<glam::Vec3> {
+        let v = self.eval_data_input(node_id, pin, ctx)?;
+        let a = v.as_array()?;
+        Some(glam::Vec3::new(
+            a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+            a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+            a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn run_single_trace(
+        &mut self,
+        id: NodeId,
+        shape_label: &str,
+        origin_entity: &str,
+        distance: f32,
+        shape: crate::trace::TraceShape,
+        channel_or_object: &str,
+        ignore_self: bool,
+        ignore_actors: &str,
+        draw_debug: &str,
+        debug_duration: f32,
+        out_hit_actor_var: &str,
+        out_hit_distance_var: &str,
+        log_hit: bool,
+        dt: f32,
+        ctx: &EngineContext,
+        steps: &mut usize,
+    ) {
+        let pin_start = self.eval_opt_vec3_input(id, "start", ctx);
+        let pin_end = self.eval_opt_vec3_input(id, "end", ctx);
+        let extra_ign = self.eval_string_input(id, "ignore_actor", ctx);
+        let (start, end, ignore_id) =
+            crate::trace::resolve_trace_segment(ctx, origin_entity, distance, pin_start, pin_end, ignore_self);
+        let mut ignore_names: Vec<String> = ignore_actors
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !extra_ign.is_empty() {
+            ignore_names.push(extra_ign);
+        }
+        let hits = crate::trace::execute_trace(
+            ctx,
+            &crate::trace::TraceQuery {
+                start,
+                end,
+                shape,
+                channel_or_object,
+                ignore_entity: ignore_id,
+                ignore_names,
+                multi: false,
+            },
+        );
+        let first = hits.into_iter().next();
+        crate::trace::emit_debug_trace(ctx, &self.name, shape_label, start, end, first.as_ref(), draw_debug, debug_duration);
+        if let Some(hr) = first {
+            if !out_hit_actor_var.is_empty() {
+                self.variables.insert(out_hit_actor_var.to_string(), Value::String(hr.hit_actor.clone()));
+            }
+            if !out_hit_distance_var.is_empty() {
+                self.variables.insert(out_hit_distance_var.to_string(), json!(hr.distance));
+            }
+            if log_hit {
+                ctx.logger.info(
+                    "Raycast",
+                    format!(
+                        "[{}] {} [{}] HIT '{}' at {:.2}m (Mat: {})",
+                        self.name, shape_label, channel_or_object, hr.hit_actor, hr.distance, hr.phys_mat
+                    ),
+                );
+            }
+            ctx.hooks.do_action(
+                "blueprint.raycast_hit",
+                &format!("blueprint:{}", self.name),
+                &json!({
+                    "origin": origin_entity,
+                    "channel": channel_or_object,
+                    "hit_actor": hr.hit_actor,
+                    "distance": hr.distance,
+                    "hit_pos": hr.impact_point,
+                    "hit_normal": hr.impact_normal,
+                    "phys_mat": hr.phys_mat,
+                }),
+            );
+            self.last_hit_result = hr.clone();
+            self.last_trace_hits = vec![hr];
+            self.exec_from_pin(id, "hit", dt, ctx, steps);
+        } else {
+            if !out_hit_actor_var.is_empty() {
+                self.variables.insert(out_hit_actor_var.to_string(), Value::String("None".into()));
+            }
+            if !out_hit_distance_var.is_empty() {
+                self.variables.insert(out_hit_distance_var.to_string(), json!(0.0));
+            }
+            if log_hit {
+                ctx.logger.info(
+                    "Raycast",
+                    format!("[{}] {} [{}] -> Miss ({:.1}m)", self.name, shape_label, channel_or_object, start.distance(end)),
+                );
+            }
+            self.last_hit_result = crate::BpHitResult::miss(start, end);
+            self.last_trace_hits.clear();
+            self.exec_from_pin(id, "miss", dt, ctx, steps);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn run_multi_trace(
+        &mut self,
+        id: NodeId,
+        shape_label: &str,
+        origin_entity: &str,
+        distance: f32,
+        shape: crate::trace::TraceShape,
+        channel_or_object: &str,
+        ignore_self: bool,
+        ignore_actors: &str,
+        draw_debug: &str,
+        debug_duration: f32,
+        dt: f32,
+        ctx: &EngineContext,
+        steps: &mut usize,
+    ) {
+        let pin_start = self.eval_opt_vec3_input(id, "start", ctx);
+        let pin_end = self.eval_opt_vec3_input(id, "end", ctx);
+        let extra_ign = self.eval_string_input(id, "ignore_actor", ctx);
+        let (start, end, ignore_id) =
+            crate::trace::resolve_trace_segment(ctx, origin_entity, distance, pin_start, pin_end, ignore_self);
+        let mut ignore_names: Vec<String> = ignore_actors
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !extra_ign.is_empty() {
+            ignore_names.push(extra_ign);
+        }
+        let hits = crate::trace::execute_trace(
+            ctx,
+            &crate::trace::TraceQuery {
+                start,
+                end,
+                shape,
+                channel_or_object,
+                ignore_entity: ignore_id,
+                ignore_names,
+                multi: true,
+            },
+        );
+        crate::trace::emit_debug_trace(ctx, &self.name, shape_label, start, end, hits.first(), draw_debug, debug_duration);
+        if let Some(first) = hits.first().cloned() {
+            self.last_hit_result = first;
+            self.last_trace_hits = hits;
+            self.exec_from_pin(id, "hit", dt, ctx, steps);
+        } else {
+            self.last_hit_result = crate::BpHitResult::miss(start, end);
+            self.last_trace_hits.clear();
+            self.exec_from_pin(id, "miss", dt, ctx, steps);
         }
     }
 }

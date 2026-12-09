@@ -224,9 +224,19 @@ impl EditorApp {
             }
             PendingAssetKind::BlueprintInterface => {
                 let mut g = BlueprintGraph::new(&name);
-                g.parent_class = "BlueprintInterface".into();
-                g.add_function("OnInteract");
+                g.parent_class = "Interface".into();
+                g.add_function("NewFunction_0");
                 g.compile();
+                self.ctx.classes.write().register_interface(
+                    engine_core::actor_class::BlueprintInterfaceDef {
+                        name: name.clone(),
+                        description: format!("Blueprint Interface {}", name),
+                        methods: vec![engine_core::actor_class::InterfaceMethodDef::new(
+                            "NewFunction_0",
+                            "Funzione interfaccia BPI",
+                        )],
+                    },
+                );
                 self.blueprints.write().insert(g);
                 self.active_blueprint_name = name.clone();
                 self.open_editor_tab(EditorTab::Blueprint(name.clone()));

@@ -761,6 +761,10 @@ pub fn draw_blueprint_3d_viewport(
                 let col = if is_sel { hi_col } else { Color32::from_rgb(82, 185, 255) };
                 draw_oriented_box(pos, rot, Vec3::from_array(comp.extents) * scl, col, stroke_w);
             }
+            BlueprintComponentKind::CustomBlueprintComponent => {
+                let col = if is_sel { hi_col } else { Color32::from_rgb(234, 152, 68) };
+                draw_oriented_box(pos, rot, Vec3::splat(0.28) * scl, col, stroke_w);
+            }
         }
 
         // Draw component pick dot & floating name label
