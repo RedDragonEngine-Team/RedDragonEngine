@@ -103,6 +103,8 @@ pub struct SceneParityDiagnostics {
     #[serde(default)]
     pub raster_material_entities: u32,
     #[serde(default)]
+    pub unassigned_material_entities: u32,
+    #[serde(default)]
     pub resolved_material_entities: u32,
     #[serde(default)]
     pub missing_materials: Vec<String>,
@@ -145,6 +147,13 @@ struct ProdTriGpu {
     n0: [f32; 4],
     n1: [f32; 4],
     n2: [f32; 4],
+    // UVs and vertex colors stay per-vertex so ray hits can interpolate them
+    // with the same barycentrics as the shading normal. uv01 packs v0.xy/v1.xy.
+    uv01: [f32; 4],
+    uv2: [f32; 4],
+    color0: [f32; 4],
+    color1: [f32; 4],
+    color2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
     inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clearcoat_x100, w = wetness_x100
@@ -182,6 +191,11 @@ struct ProdTri {
     n0: vec4<f32>,
     n1: vec4<f32>,
     n2: vec4<f32>,
+    uv01: vec4<f32>,
+    uv2: vec4<f32>,
+    color0: vec4<f32>,
+    color1: vec4<f32>,
+    color2: vec4<f32>,
     albedo_met: vec4<f32>,
     emissive_rough: vec4<f32>,
     inst_mat: vec4<u32>,
@@ -301,6 +315,16 @@ fn g_smith(ndv: f32, ndl: f32, r: f32) -> f32 {
 
 fn f_schlick(cos_t: f32, f0: vec3<f32>) -> vec3<f32> {
     return f0 + (vec3<f32>(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
+}
+
+fn interpolate_uv(tri: ProdTri, bary: vec2<f32>) -> vec2<f32> {
+    let b0 = 1.0 - bary.x - bary.y;
+    return tri.uv01.xy * b0 + tri.uv01.zw * bary.x + tri.uv2.xy * bary.y;
+}
+
+fn interpolate_vertex_color(tri: ProdTri, bary: vec2<f32>) -> vec3<f32> {
+    let b0 = 1.0 - bary.x - bary.y;
+    return tri.color0.xyz * b0 + tri.color1.xyz * bary.x + tri.color2.xyz * bary.y;
 }
 
 // Physically-based Rayleigh + Mie + Atmospheric Horizon Haze Sky (NO artificial brown ground cut! §14)
@@ -504,8 +528,9 @@ fn trace_secondary(
     var hn = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
     if (dot(hn, dir) > 0.0) { hn = -hn; }
     let hpos = origin + dir * hit.t;
-    let d_res = eval_direct(hpos, hn, -dir, tri.albedo_met.xyz, tri.albedo_met.w, max(tri.emissive_rough.w, 0.28), 1u, true, seed, local_rays);
-    let sky_fill = select(vec3<f32>(0.0), tri.albedo_met.xyz * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
+    let vertex_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, b);
+    let d_res = eval_direct(hpos, hn, -dir, vertex_albedo, tri.albedo_met.w, max(tri.emissive_rough.w, 0.28), 1u, true, seed, local_rays);
+    let sky_fill = select(vec3<f32>(0.0), vertex_albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
     // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
     return clamp_secondary_firefly(d_res + tri.emissive_rough.xyz + sky_fill, 3.8);
 }
@@ -560,7 +585,9 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
     pos_id_curr[idx] = vec4<f32>(hit_pos, f32(tri.inst_mat.x & 65535u));
 
-    let det = apply_procedural_pbr_detail(hit_pos, n, tri.albedo_met.xyz, clamp(tri.emissive_rough.w, 0.03, 0.98), tri.inst_mat.y);
+    let uv = interpolate_uv(tri, b);
+    let interpolated_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, b);
+    let det = apply_procedural_pbr_detail(hit_pos, n, interpolated_albedo, clamp(tri.emissive_rough.w, 0.03, 0.98), tri.inst_mat.y);
     let albedo = det.xyz;
     let roughness = det.w;
     let metallic = clamp(tri.albedo_met.w, 0.0, 1.0);
@@ -1193,6 +1220,7 @@ impl PersistentRtxEngine {
         let mut resolved_names = std::collections::HashSet::<String>::new();
         let mut missing_meshes = Vec::<String>::new();
         let mut raster_material_entities = 0u32;
+        let mut unassigned_material_entities = 0u32;
         let mut resolved_material_entities = 0u32;
         let mut missing_materials = Vec::<String>::new();
         let mut assigned_texture_maps = 0u32;
@@ -1202,6 +1230,27 @@ impl PersistentRtxEngine {
             // Skip sky_dome geometry in RT BLAS so miss rays evaluate physical sky cleanly!
             if mesh_id == "sky_dome" { continue; }
             raster_mesh_entities += 1;
+
+            let mat = ent.material.as_deref().and_then(|id| mats.get(id));
+            raster_material_entities += 1;
+            if let Some(material_id) = ent.material.as_deref() {
+                if let Some(material) = mat {
+                    resolved_material_entities += 1;
+                    assigned_texture_maps += [
+                        material.albedo_texture.as_ref(),
+                        material.normal_texture.as_ref(),
+                        material.metallic_roughness_texture.as_ref(),
+                        material.emissive_texture.as_ref(),
+                    ]
+                    .iter()
+                    .filter(|map| map.is_some())
+                    .count() as u32;
+                } else if !missing_materials.iter().any(|missing| missing == material_id) {
+                    missing_materials.push(material_id.to_string());
+                }
+            } else {
+                unassigned_material_entities += 1;
+            }
 
             let reg_mesh = registry.peek_mesh_by_name(mesh_id);
             let mesh_ref: &MeshData = if let Some(ref arc_m) = reg_mesh {
@@ -1220,21 +1269,6 @@ impl PersistentRtxEngine {
                 continue;
             };
 
-            let mat = ent.material.as_deref().and_then(|id| mats.get(id));
-            if let Some(material_id) = ent.material.as_deref() {
-                raster_material_entities += 1;
-                if let Some(material) = mat {
-                    resolved_material_entities += 1;
-                    assigned_texture_maps += [
-                        material.albedo_texture.as_ref(),
-                        material.normal_texture.as_ref(),
-                        material.metallic_roughness_texture.as_ref(),
-                        material.emissive_texture.as_ref(),
-                    ].iter().filter(|map| map.is_some()).count() as u32;
-                } else if !missing_materials.iter().any(|missing| missing == material_id) {
-                    missing_materials.push(material_id.to_string());
-                }
-            }
             let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
                 (m.base_color, m.metallic, m.roughness, m.emissive, m.emissive_strength)
             } else {
@@ -1261,20 +1295,25 @@ impl PersistentRtxEngine {
                 let n0 = (nmat * Vec3::from_array(v0.normal)).normalize_or_zero();
                 let n1 = (nmat * Vec3::from_array(v1.normal)).normalize_or_zero();
                 let n2 = (nmat * Vec3::from_array(v2.normal)).normalize_or_zero();
-                // Multiply material albedo with average vertex color (used by procedural Palermo facades & roads!)
-                let vc0 = (v0.color[0] + v1.color[0] + v2.color[0]) / 3.0;
-                let vc1 = (v0.color[1] + v1.color[1] + v2.color[1]) / 3.0;
-                let vc2 = (v0.color[2] + v1.color[2] + v2.color[2]) / 3.0;
-                let tri_alb = [
-                    alb[0] * srgb_to_lin(vc0.clamp(0.0, 1.0)),
-                    alb[1] * srgb_to_lin(vc1.clamp(0.0, 1.0)),
-                    alb[2] * srgb_to_lin(vc2.clamp(0.0, 1.0)),
-                ];
+                // Vertex colors are linear multipliers in the raster PBR shader.
+                let vertex_color = |color: [f32; 4]| {
+                    [
+                        color[0].clamp(0.0, 1.0),
+                        color[1].clamp(0.0, 1.0),
+                        color[2].clamp(0.0, 1.0),
+                        color[3].clamp(0.0, 1.0),
+                    ]
+                };
                 tris.push(ProdTriGpu {
                     n0: [n0.x, n0.y, n0.z, 0.0],
                     n1: [n1.x, n1.y, n1.z, 0.0],
                     n2: [n2.x, n2.y, n2.z, 0.0],
-                    albedo_met: [tri_alb[0], tri_alb[1], tri_alb[2], met],
+                    uv01: [v0.uv[0], v0.uv[1], v1.uv[0], v1.uv[1]],
+                    uv2: [v2.uv[0], v2.uv[1], 0.0, 0.0],
+                    color0: vertex_color(v0.color),
+                    color1: vertex_color(v1.color),
+                    color2: vertex_color(v2.color),
+                    albedo_met: [alb[0], alb[1], alb[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
                     inst_mat: [eh, pat, 0, 0],
                 });
@@ -1287,19 +1326,23 @@ impl PersistentRtxEngine {
             parity_100_percent: missing_meshes.is_empty() && ent_count == raster_mesh_entities,
             missing_meshes_in_registry: missing_meshes,
             raster_material_entities,
+            unassigned_material_entities,
             resolved_material_entities,
             missing_materials,
             assigned_texture_maps,
             sampled_texture_maps: 0,
             // Until the RT shader samples texture maps, material parity is only
             // complete for scenes whose resolved materials have no texture maps.
-            material_parity_100_percent: raster_material_entities == resolved_material_entities
+            material_parity_100_percent: unassigned_material_entities == 0
+                && raster_material_entities == resolved_material_entities
                 && assigned_texture_maps == 0,
         };
         if tris.is_empty() {
             positions.extend_from_slice(&[[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [0.0, 0.0, 1.0]]);
             tris.push(ProdTriGpu {
                 n0: [0.0, 1.0, 0.0, 0.0], n1: [0.0, 1.0, 0.0, 0.0], n2: [0.0, 1.0, 0.0, 0.0],
+                uv01: [0.0; 4], uv2: [0.0; 4],
+                color0: [1.0; 4], color1: [1.0; 4], color2: [1.0; 4],
                 albedo_met: [0.5, 0.5, 0.5, 0.0], emissive_rough: [0.0, 0.0, 0.0, 0.5], inst_mat: [1, 0, 0, 0],
             });
         }
