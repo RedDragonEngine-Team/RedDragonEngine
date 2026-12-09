@@ -28,7 +28,7 @@
   "production_rtx": {
     "gpu_rejected_alpha_candidates": 157729,
     "gpu_texture_samples": 463180,
-    "gpu_total_ms": 0.751264,
+    "gpu_total_ms": 0.748416,
     "pixels": {
       "height": 720,
       "min_required_rgb_distance": 24.0,
@@ -62,10 +62,10 @@
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
       255.0,
-      83.92,
-      84.88
+      84.0,
+      85.0
     ],
-    "opaque_transparent_rgb_distance": 265.0558129903964,
+    "opaque_transparent_rgb_distance": 237.58183432240773,
     "opaque_uv": [
       0.5,
       0.5
@@ -73,9 +73,9 @@
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster.png",
     "transparent_rgb_mean": [
-      0.0,
-      12.6,
-      72.92
+      38.56,
+      149.12,
+      158.2
     ],
     "transparent_uv": [
       0.5,
@@ -89,10 +89,10 @@
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
       255.0,
-      86.64,
-      87.24
+      86.8,
+      87.48
     ],
-    "opaque_transparent_rgb_distance": 258.30501350148046,
+    "opaque_transparent_rgb_distance": 234.49004754999729,
     "opaque_uv": [
       0.5,
       0.5
@@ -100,15 +100,27 @@
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster_instanced.png",
     "transparent_rgb_mean": [
-      0.6,
-      48.8,
-      111.12
+      45.68,
+      153.68,
+      169.32
     ],
     "transparent_uv": [
       0.5,
       0.6428571343421936
     ],
     "width": 1440
+  },
+  "raster_shadow": {
+    "control_hole_cell": 27.811608,
+    "control_solid_cell": 29.26124,
+    "hole_gain": 128.69615199999998,
+    "masked_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_masked.png",
+    "masked_hole_cell": 156.50776,
+    "masked_solid_cell": 42.211304,
+    "measurement": "luma of encoded RGB, 0 to 255",
+    "passed": true,
+    "solid_cell_absolute_change": 12.950063999999998,
+    "solid_control_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_solid_control.png"
   },
   "texture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_checker_rgba.png"
 }

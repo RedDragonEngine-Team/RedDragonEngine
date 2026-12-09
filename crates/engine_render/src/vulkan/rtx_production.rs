@@ -797,7 +797,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&ray_counter[0], local_rays);
 }
-"#, include_str!("../material_brdf.wgsl"));
+"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"));
 
 const PROD_TEMPORAL_SVGF_WGSL: &str = r#"
 struct ProdParams {

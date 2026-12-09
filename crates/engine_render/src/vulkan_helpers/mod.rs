@@ -1,7 +1,7 @@
 //! Low-Level Vulkan 1.3 Resource Builders (Swapchain, Pipelines, Buffers, Textures, Shadow Atlas & Demo Plates).
 
 use crate::shaders::{compile_wgsl_to_spirv, EGUI_WGSL, SCENE_WGSL, SHADOW_WGSL, SKY_WGSL};
-use crate::vulkan_renderer::{GpuBuffer, ObjectPush, UiVertex, SHADOW_MAP_SIZE};
+use crate::vulkan_renderer::{GpuBuffer, ObjectPush, ShadowPush, UiVertex, SHADOW_MAP_SIZE};
 use anyhow::Result;
 use ash::vk;
 use engine_core::mesh::Vertex;
@@ -119,6 +119,7 @@ pub(crate) type ShadowResourceBundle = (
     vk::RenderPass,
     vk::Framebuffer,
     vk::PipelineLayout,
+    vk::Pipeline,
     vk::Pipeline,
 );
 
@@ -827,6 +828,7 @@ pub(crate) unsafe fn create_shadow_resources(
     pd: vk::PhysicalDevice,
     device: &ash::Device,
     pipeline_cache: vk::PipelineCache,
+    scene_layout: vk::DescriptorSetLayout,
 ) -> Result<ShadowResourceBundle> {
     let image = device.create_image(
         &vk::ImageCreateInfo::default()
@@ -936,6 +938,21 @@ pub(crate) unsafe fn create_shadow_resources(
         .stage(vk::ShaderStageFlags::VERTEX)
         .module(vs_mod)
         .name(c"vs_shadow")];
+    let masked_vs_spv = compile_wgsl_to_spirv(SHADOW_WGSL, "vs_shadow_masked", naga::ShaderStage::Vertex)?;
+    let masked_fs_spv = compile_wgsl_to_spirv(SHADOW_WGSL, "fs_shadow_masked", naga::ShaderStage::Fragment)?;
+    let masked_vs = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&masked_vs_spv), None)?;
+    let masked_fs = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&masked_fs_spv), None)?;
+    let masked_stages = [
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(masked_vs)
+            .name(c"vs_shadow_masked"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(masked_fs)
+            .name(c"fs_shadow_masked"),
+    ];
+    let color_blend = vk::PipelineColorBlendStateCreateInfo::default();
     let binding = [vk::VertexInputBindingDescription::default()
         .binding(0)
         .stride(std::mem::size_of::<Vertex>() as u32)
@@ -983,11 +1000,14 @@ pub(crate) unsafe fn create_shadow_resources(
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
     let pc_range = [vk::PushConstantRange::default()
-        .stage_flags(vk::ShaderStageFlags::VERTEX)
+        .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
         .offset(0)
-        .size(64)];
+        .size(std::mem::size_of::<ShadowPush>() as u32)];
+    let set_layouts = [scene_layout];
     let pipeline_layout = device.create_pipeline_layout(
-        &vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&pc_range),
+        &vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&set_layouts)
+            .push_constant_ranges(&pc_range),
         None,
     )?;
     let info = vk::GraphicsPipelineCreateInfo::default()
@@ -1001,11 +1021,17 @@ pub(crate) unsafe fn create_shadow_resources(
         .dynamic_state(&ds)
         .layout(pipeline_layout)
         .render_pass(render_pass);
-    let pipeline = device
-        .create_graphics_pipelines(pipeline_cache, &[info], None)
-        .map_err(|(_, e)| anyhow::anyhow!("Shadow pipeline creation failed: {:?}", e))?[0];
+    let masked_info = info.stages(&masked_stages).color_blend_state(&color_blend);
+    let result = device.create_graphics_pipelines(pipeline_cache, &[info, masked_info], None);
     device.destroy_shader_module(vs_mod, None);
-
-    Ok((image, memory, view, sampler, render_pass, framebuffer, pipeline_layout, pipeline))
+    device.destroy_shader_module(masked_vs, None);
+    device.destroy_shader_module(masked_fs, None);
+    let pipelines = result.map_err(|(partial, error)| {
+        for pipeline in partial.into_iter().filter(|pipeline| *pipeline != vk::Pipeline::null()) {
+            device.destroy_pipeline(pipeline, None);
+        }
+        anyhow::anyhow!("Shadow pipeline creation failed: {error:?}")
+    })?;
+    Ok((image, memory, view, sampler, render_pass, framebuffer, pipeline_layout, pipelines[0], pipelines[1]))
 }
 

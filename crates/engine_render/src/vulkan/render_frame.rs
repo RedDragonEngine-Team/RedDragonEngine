@@ -2,7 +2,7 @@
 
 use super::{
     extract_frustum_planes, sphere_in_frustum, ObjectPush, SceneUniforms, UiVertex,
-    VulkanRenderer, SHADOW_MAP_SIZE,
+    ShadowPush, VulkanRenderer, SHADOW_MAP_SIZE,
 };
 use crate::view_mode::ViewportMode;
 use crate::vulkan_helpers::*;
@@ -1071,7 +1071,8 @@ impl VulkanRenderer {
                     })
                     .clear_values(&shadow_clear);
                 self.device.cmd_begin_render_pass(cmd, &shadow_rp_info, vk::SubpassContents::INLINE);
-                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.shadow_pipeline);
+                let mut last_shadow_pipeline = vk::Pipeline::null();
+                let mut last_shadow_set = vk::DescriptorSet::null();
                 for (tx, ty, tile_vp) in atlas_tiles.iter().take(active_tiles) {
                     self.device.cmd_set_viewport(
                         cmd,
@@ -1096,20 +1097,40 @@ impl VulkanRenderer {
                     let shadow_planes = extract_frustum_planes(*tile_vp);
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &self.scene_cache.cached_draw_items {
-                        if item.emissive_flags[3] >= 4.5 || item.color[3] < 0.05 {
+                        let masked = item.alpha_params[1] > 0.5;
+                        if item.emissive_flags[3] >= 4.5 || (!masked && item.color[3] < 0.05) {
                             continue;
                         }
                         if !sphere_in_frustum(&shadow_planes, item.world_center, item.world_radius) {
                             continue;
                         }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
-                            let light_mvp = (*tile_vp * item.model).to_cols_array_2d();
+                            let pipeline = if masked { self.shadow_masked_pipeline } else { self.shadow_pipeline };
+                            if pipeline != last_shadow_pipeline {
+                                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                                last_shadow_pipeline = pipeline;
+                            }
+                            if masked {
+                                let set = self.material_textures.get(&item.mat_name)
+                                    .map_or(self.scene_desc_set, |entry| entry.3);
+                                if set != last_shadow_set {
+                                    self.device.cmd_bind_descriptor_sets(
+                                        cmd, vk::PipelineBindPoint::GRAPHICS, self.shadow_pipeline_layout,
+                                        0, &[set], &scene_dynamic_offsets,
+                                    );
+                                    last_shadow_set = set;
+                                }
+                            }
+                            let push = ShadowPush {
+                                light_mvp: (*tile_vp * item.model).to_cols_array_2d(),
+                                alpha_params: [item.color[3], item.alpha_params[0], 0.0, 0.0],
+                            };
                             self.device.cmd_push_constants(
                                 cmd,
                                 self.shadow_pipeline_layout,
-                                vk::ShaderStageFlags::VERTEX,
+                                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
                                 0,
-                                bytemuck::bytes_of(&light_mvp),
+                                bytemuck::bytes_of(&push),
                             );
                             let vb = gm.vertex_buffer(slot);
                             if last_shadow_vb != Some(vb) {

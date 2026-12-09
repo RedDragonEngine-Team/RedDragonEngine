@@ -93,6 +93,13 @@ pub(crate) struct ObjectPush {
     alpha_params: [f32; 4],
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct ShadowPush {
+    light_mvp: [[f32; 4]; 4],
+    alpha_params: [f32; 4],
+}
+
 /// Extracts 6 Gribb-Hartmann frustum planes from a Vulkan `view_proj` matrix for fast sphere culling.
 pub(crate) fn extract_frustum_planes(vp: Mat4) -> [glam::Vec4; 6] {
     let r0 = vp.row(0);
@@ -265,6 +272,7 @@ pub struct VulkanRenderer {
     shadow_framebuffer: vk::Framebuffer,
     shadow_pipeline_layout: vk::PipelineLayout,
     shadow_pipeline: vk::Pipeline,
+    shadow_masked_pipeline: vk::Pipeline,
     pub shadow_cache: crate::shadow_cache::ShadowAtlasCache,
 
     // 3D Scene pipeline (Fill + Wireframe)
@@ -602,18 +610,6 @@ impl VulkanRenderer {
                 None,
             )?;
 
-            // Directional Shadow Map (2048x2048)
-            let (
-                shadow_image,
-                shadow_memory,
-                shadow_view,
-                shadow_sampler,
-                shadow_render_pass,
-                shadow_framebuffer,
-                shadow_pipeline_layout,
-                shadow_pipeline,
-            ) = create_shadow_resources(&instance, physical_device, &device, pipeline_cache)?;
-
             // PBR Default Albedo Texture (128x128 subtle procedural surface grain so UVs & filtering shine)
             let mut pbr_px = vec![255u8; 128 * 128 * 4];
             for y in 0..128usize {
@@ -740,6 +736,19 @@ impl VulkanRenderer {
                 &vk::DescriptorSetLayoutCreateInfo::default().bindings(&scene_bindings),
                 None,
             )?;
+            // Directional Shadow Map (2048x2048)
+            let (
+                shadow_image,
+                shadow_memory,
+                shadow_view,
+                shadow_sampler,
+                shadow_render_pass,
+                shadow_framebuffer,
+                shadow_pipeline_layout,
+                shadow_pipeline,
+                shadow_masked_pipeline,
+            ) = create_shadow_resources(&instance, physical_device, &device, pipeline_cache, scene_desc_layout)?;
+
             let scene_pool_sizes = [
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
@@ -992,6 +1001,7 @@ impl VulkanRenderer {
                 shadow_framebuffer,
                 shadow_pipeline_layout,
                 shadow_pipeline,
+                shadow_masked_pipeline,
                 shadow_cache: crate::shadow_cache::ShadowAtlasCache::default(),
                 scene_desc_layout,
                 scene_desc_pool,
