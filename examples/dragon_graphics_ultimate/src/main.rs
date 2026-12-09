@@ -643,6 +643,45 @@ impl ShowcaseApp {
             }
         }
 
+        // The Palermo gameplay scene references five animated Zombie GLB instances.
+        // Register the same source meshes and image-backed materials used by runtime
+        // before collecting RTX geometry so those entities are not silently omitted.
+        if let Ok(mut bundle) = engine_assets::import_gltf(std::path::Path::new("assets/characters/zombie/Zombie.glb")) {
+            let zombie_dir = PathBuf::from("assets/characters/zombie");
+            {
+                let mut mats = self.ctx.materials.write();
+                for mut material in bundle.materials.drain(..) {
+                    let safe_name: String = material.name.chars()
+                        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                        .collect();
+                    let albedo = zombie_dir.join(format!("Zombie_{safe_name}_Albedo.png"));
+                    let normal = zombie_dir.join(format!("Zombie_{safe_name}_Normal.png"));
+                    if albedo.exists() {
+                        material.albedo_texture = Some(albedo.to_string_lossy().to_string());
+                        material.base_color = [1.0; 4];
+                    }
+                    if normal.exists() {
+                        material.normal_texture = Some(normal.to_string_lossy().to_string());
+                    }
+                    mats.insert(material);
+                }
+            }
+            let child_mesh_ids: Vec<String> = loaded_world.entities.values()
+                .filter_map(|entity| entity.mesh.clone())
+                .filter(|mesh_id| mesh_id.starts_with("Zombie_"))
+                .collect();
+            let mut registry = self.ctx.asset_registry.write();
+            for mesh in bundle.meshes {
+                let mesh_ids = child_mesh_ids.iter()
+                    .filter(|mesh_id| mesh_id.ends_with(&mesh.name))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                for mesh_id in mesh_ids {
+                    registry.register_mesh(mesh_id, mesh.clone(), false);
+                }
+            }
+        }
+
         // 2. Hydrate full LiDAR Palermo City tiles (terrain, roads, terracotta/ochre/cream buildings, roofs, balconies, props, fences!)
         let lidar_cfg_path = proj_dir.join("Content/Data/urban_lidar_config.json");
         if let Ok(cfg_txt) = std::fs::read_to_string(&lidar_cfg_path) {
@@ -855,6 +894,9 @@ impl ShowcaseApp {
                 "player_spawn_pos": [player_pos.x, player_pos.y, player_pos.z],
                 "rtx_full_world_triangles": mvt_rtx_metrics.scene_triangles,
                 "scene_parity_diagnostics": mvt_rtx_metrics.scene_parity,
+                "hybrid_rtx_1080p_balanced_gpu_texture_samples": mvt_rtx_metrics.gpu_texture_samples,
+                "hybrid_rtx_1080p_gpu_texture_vram_bytes": mvt_rtx_metrics.gpu_texture_vram_bytes,
+                "hybrid_rtx_1080p_device_local_vram_bytes": mvt_rtx_metrics.device_local_vram_bytes,
                 "hybrid_rtx_1080p_balanced_gpu_ms": mvt_rtx_metrics.gpu_total_ms,
                 "hybrid_rtx_1080p_perf_100f_avg_ms": mvt_rtx_avg,
                 "hybrid_rtx_1080p_perf_100f_p99_ms": mvt_rtx_100[98],

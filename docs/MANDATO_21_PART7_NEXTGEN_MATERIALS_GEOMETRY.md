@@ -7,14 +7,14 @@
 
 ## Sintesi iniziale
 
-Il repository contiene sistemi sostanziali per mesh, world building, veicoli e rendering Vulkan, ma la Parte VII non è un semplice upgrade di configurazione. Il P0 dichiarato dal report di Parte VI è tuttora aperto: il percorso RTX non campiona le texture PBR. Il payload per triangolo contiene normali interpolate e parametri costanti, ma non UV, vertex color interpolato, tangenti o indici di texture. Il flag `SceneParityDiagnostics.parity_100_percent` verificava solo l'estrazione geometrica; è stato mantenuto per compatibilità e affiancato da campi separati di diagnostica materiale.
+Il repository contiene sistemi sostanziali per mesh, world building, veicoli e rendering Vulkan, ma la Parte VII non è un semplice upgrade di configurazione. La precedente lacuna P0 è stata collegata e verificata a runtime sull'RTX 3060: il percorso RTX ora campiona mappe PBR reali. Restano da validare la corrispondenza visiva Raster/RTX, altre scene e le milestone successive. Il flag `SceneParityDiagnostics.parity_100_percent` verifica solo l'estrazione geometrica; i campi separati di diagnostica materiale non sostituiscono quella prova.
 
 ### Stato delle prove
 
 | Area | Evidenza presente | Stato Parte VII |
 |---|---|---|
-| Estrazione mesh raster nel percorso RTX | Parte VI riporta 2.352.055 triangoli e diagnostica mesh | Parità geometrica riportata; non prova la parità dei materiali |
-| Texture PBR nel ray tracing | Payload RT conserva UV/posizioni; shader campiona albedo, normal, ORM G/B ed emissive con ray-footprint LOD esplicito su primary e secondary hit | **Implementato; verifica GPU e parità visiva ancora aperte** |
+| Estrazione mesh raster nel percorso RTX | Benchmark Parte VII: 2.600.020 triangoli, 55 entità raster/RTX e 35 mesh uniche risolte | Parità geometrica verificata nella scena Palermo del benchmark |
+| Texture PBR nel ray tracing | Payload RT conserva UV/posizioni; shader campiona albedo, normal, ORM G/B ed emissive con ray-footprint LOD esplicito su primary e secondary hit | **Runtime RTX 3060 verificato; orientamento e parità visiva da completare** |
 | Materiali Raster/RTX | RT crea una cache immagine propria dai percorsi dei materiali e usa descriptor indexing non-uniform quando supportato; diagnostica mappe mancanti/overflow | **Parziale: upload duplicato, mappe opacity/AO/height e altre non coperte** |
 | Geometria/world/veicoli | Esistono kernel topologici, generatori architettonici, vegetazione parametrica e builder veicoli | Fondazioni presenti; integrazione e qualità runtime da verificare |
 | Denoising/ricostruzione | DragonDenoise 2.0 e benchmark Parte VI | Base presente; sampling bias, moto oggetti e prove richieste dal mandato restano da validare |
@@ -49,12 +49,14 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 ## Verifica implementazione RT texture
 
 - `cargo test -p engine_render --release`: 50 test superati, inclusi compile SPIR-V del production shader e del binding array sampled-image non-uniform.
-- La compilazione non dimostra l'esecuzione Vulkan sull'RTX 3060 né la parità pixel-per-pixel: occorre ancora catturare la stessa scena raster/RT e verificare `gpu_texture_samples > 0`, `resolved_texture_maps`, errori path e overflow sul runtime.
+- Esecuzione benchmark `--mandato21-part6` sul runtime Vulkan dell'RTX 3060: `gpu_texture_samples=8.959.260`, 63 mappe assegnate e risolte, zero path mancanti, zero overflow, 55 entità raster e 55 estratte nel percorso RTX, `parity_100_percent=true` e `material_parity_100_percent=true`. La cattura Balanced misura 11,89 ms GPU e 171.323.904 byte (163,4 MiB) di texture RT; il totale device-local misurato è 1.254.525.392 byte.
+- Il report aggiornato è [rtx3060_part6_aaa_quality_benchmark.json](benchmarks/mandato21_part6/rtx3060_part6_aaa_quality_benchmark.json); le catture sono [Raster Palermo](benchmarks/mandato21_part6/mvt_01_palermo_full_world_raster.png) e [Hybrid RTX Palermo](benchmarks/mandato21_part6/mvt_02_palermo_full_world_hybrid_rtx.png). Il confronto conferma texture e sampling attivi, ma l'illuminazione, il TBN e la corrispondenza visiva non sono ancora validati come equivalenti.
+- Le 10 mesh Zombie assenti nella prima esecuzione sono state registrate dal GLB già presente insieme ai relativi materiali; la nuova cattura riporta parità geometrica e materiale per la scena di benchmark. Questo risultato copre la scena Palermo e non certifica ancora le altre scene e milestone del mandato.
 - Il payload per triangolo è cresciuto per includere dati geometrici e map indices; misurare il costo VRAM con una scena completa prima di dichiarare gli obiettivi prestazionali.
 
 ## Limiti noti e prossimi passi
 
-1. Verificare su RTX 3060 l'esecuzione delle descriptor array, il sample counter e una cattura Raster/RTX della scena Palermo, correggendo eventuali errori di orientamento TBN/sRGB.
+1. Correggere l'aspetto RT della cattura Palermo: controllare orientamento TBN/sRGB e contrasto/luce rispetto alla raster; ripetere il confronto per altre scene e camere.
 2. Spostare la cache GPU texture e il resolver a ID stabili condivisi, così Raster e RT non duplicano upload/VRAM; integrare rimozioni/hot reload con deferred destruction.
 3. Estendere la definizione materiale canonica e il percorso RT a AO, opacity/alpha-test, height, clear coat, transmission e gli altri slot richiesti; aggiungere tangenti o mantenere la generazione TBN con test UV degeneri.
 4. Misurare e riportare VRAM di texture+payload triangoli, poi ridurre il payload o utilizzare BCn per scene grandi senza degradare la risoluzione.
