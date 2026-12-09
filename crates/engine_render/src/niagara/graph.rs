@@ -63,6 +63,69 @@ pub enum VfxPortType {
     Event,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VfxNodeBackendSupport {
+    pub cpu: bool,
+    pub gpu: bool,
+    pub hybrid: bool,
+    pub reason: &'static str,
+}
+
+impl VfxNodeKind {
+    /// Explicit CPU/GPU/Hybrid compatibility matrix (Mandato 15 §5 — zero silent ignores!).
+    pub fn backend_support(&self) -> VfxNodeBackendSupport {
+        match self {
+            Self::ConstFloat(_)
+            | Self::ConstVec3(_)
+            | Self::ConstColor(_)
+            | Self::ConstBool(_)
+            | Self::ExposedParameter { .. }
+            | Self::SpawnContinuous { .. }
+            | Self::SpawnBurst { .. }
+            | Self::SpawnShape(_)
+            | Self::RandomRange { .. }
+            | Self::MathAdd
+            | Self::MathSub
+            | Self::MathMul
+            | Self::MathDiv
+            | Self::MathLerp { .. }
+            | Self::ConditionBranch { .. }
+            | Self::SampleCurve(_)
+            | Self::SampleGradient(_)
+            | Self::ProceduralNoise { .. }
+            | Self::Gravity { .. }
+            | Self::Drag { .. }
+            | Self::WindForce { .. }
+            | Self::Vortex { .. }
+            | Self::Orbit { .. }
+            | Self::Attractor { .. }
+            | Self::PlaneBounce { .. }
+            | Self::SdfSphereCollision { .. }
+            | Self::OutputUpdate => VfxNodeBackendSupport {
+                cpu: true,
+                gpu: true,
+                hybrid: true,
+                reason: "Full CPU & GPU WGSL compute parity",
+            },
+            Self::TriggerSubEmitter { .. }
+            | Self::TriggerAudio { .. }
+            | Self::SpawnDecal { .. }
+            | Self::EnvironmentSensor { .. } => VfxNodeBackendSupport {
+                cpu: true,
+                gpu: false,
+                hybrid: true,
+                reason: "Gameplay/Audio/World event node — runs on CPU or Hybrid event buffer",
+            },
+            _ => VfxNodeBackendSupport {
+                cpu: true,
+                gpu: false,
+                hybrid: true,
+                reason: "Supported on CPU & Hybrid fallback (GPU compute shader node pending)",
+            },
+        }
+    }
+}
+
 /// Comprehensive Visual Effect Graph Node Palette (§4).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum VfxNodeKind {

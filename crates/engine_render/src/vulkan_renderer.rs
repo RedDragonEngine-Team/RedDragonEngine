@@ -21,6 +21,8 @@ pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 pub mod async_upload;
 #[path = "vulkan/gpu_driven_pass.rs"]
 pub mod gpu_driven_pass;
+#[path = "vulkan/gpu_vfx_pass.rs"]
+pub mod gpu_vfx_pass;
 #[path = "vulkan/growable_buffer.rs"]
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
@@ -1206,6 +1208,101 @@ impl VulkanRenderer {
         self.swapchain_loader.destroy_swapchain(std::mem::take(&mut self.swapchain), None);
         self.images_in_flight.clear();
         self.swapchain_images.clear();
+    }
+
+    /// Executes REAL Vulkan 1.3 persistent GPU particle compute dispatches (`vkCmdDispatch`) with
+    /// hardware GPU timestamp queries on the host GPU (Mandato 15 §4 & §38).
+    /// Returns `(avg_gpu_ms, workgroups, vram_bytes, per_frame_upload_bytes)`.
+    pub fn benchmark_gpu_vfx_compute(
+        &self,
+        particle_count: usize,
+        warmup: usize,
+        iterations: usize,
+    ) -> Result<(f64, u32, usize, usize)> {
+        let mut pass = gpu_vfx_pass::GpuVfxComputePass::new(
+            &self.instance,
+            self.physical_device,
+            &self.device,
+            particle_count,
+        )?;
+        let cmd_alloc = vk::CommandBufferAllocateInfo::default()
+            .command_pool(self.command_pool)
+            .level(vk::CommandBufferLevel::PRIMARY)
+            .command_buffer_count(1);
+        let cmd = unsafe { self.device.allocate_command_buffers(&cmd_alloc)?[0] };
+        let fence = unsafe {
+            self.device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?
+        };
+        let query_pool = unsafe {
+            self.device.create_query_pool(
+                &vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(2),
+                None,
+            )?
+        };
+        let props = unsafe {
+            self.instance
+                .get_physical_device_properties(self.physical_device)
+        };
+        let ns_per_tick = props.limits.timestamp_period as f64;
+
+        let mut total_gpu_ms = 0.0f64;
+        let total_runs = warmup + iterations.max(1);
+        for i in 0..total_runs {
+            let uniforms = gpu_vfx_pass::GpuVfxSimUniforms {
+                dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.5],
+                emitter_origin_height: [0.0, 0.2, 0.0, 2.5],
+                gravity_drag: [0.0, -9.81, 0.0, 0.25],
+                vortex_turb_bounce: [4.0, 1.8, 0.0, 0.45],
+                color_start_hdr: [4.5, 3.6, 0.5, 1.0],
+                color_end_hdr: [1.5, 0.5, 0.05, 0.0],
+            };
+            unsafe {
+                self.device.reset_fences(&[fence])?;
+                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )?;
+                self.device.cmd_reset_query_pool(cmd, query_pool, 0, 2);
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+            }
+            pass.record_dispatch(&self.device, cmd, &uniforms, particle_count)?;
+            unsafe {
+                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 1);
+                self.device.end_command_buffer(cmd)?;
+                let cmds = [cmd];
+                let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+                self.device.queue_submit(self.graphics_queue, &submit, fence)?;
+                self.device.wait_for_fences(&[fence], true, u64::MAX)?;
+            }
+            if i >= warmup {
+                let mut ts = [0u64; 2];
+                let ok = unsafe {
+                    self.device.get_query_pool_results(
+                        query_pool,
+                        0,
+                        &mut ts,
+                        vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                    )
+                };
+                if ok.is_ok() && ts[1] >= ts[0] {
+                    total_gpu_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                }
+            }
+        }
+        let avg_gpu_ms = total_gpu_ms / iterations.max(1) as f64;
+        let result = (avg_gpu_ms, pass.last_workgroups, pass.vram_bytes(), pass.last_upload_bytes);
+        unsafe {
+            self.device.destroy_query_pool(query_pool, None);
+            self.device.destroy_fence(fence, None);
+            self.device.free_command_buffers(self.command_pool, &[cmd]);
+        }
+        pass.destroy(&self.device);
+        Ok(result)
     }
 
 }
