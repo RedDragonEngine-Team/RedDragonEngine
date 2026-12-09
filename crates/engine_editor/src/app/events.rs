@@ -420,7 +420,12 @@ impl ApplicationHandler for EditorApp {
             }
             let win = Arc::new(event_loop.create_window(attrs).expect("create_window"));
             let size = win.inner_size();
-            let mut renderer = VulkanRenderer::new(win.as_ref(), size.width, size.height)
+            let mut renderer = VulkanRenderer::new_with_pacing(
+                win.as_ref(),
+                size.width,
+                size.height,
+                self.frame_pacing.clone(),
+            )
                 .expect("Failed to initialize Vulkan 1.3 Renderer");
             Self::load_remy_gpu_textures(&self.ctx, &mut renderer);
             // Upload any material PBR textures already loaded via CLI `--project` or `.eproj` double-click!
@@ -617,11 +622,14 @@ impl ApplicationHandler for EditorApp {
                     let _ = r.resize(size.width, size.height);
                 }
             }
-            WindowEvent::Focused(false) => {
-                self.keys_held.clear();
-                self.right_mouse_down = false;
-                self.middle_mouse_down = false;
-                self.left_mouse_down = false;
+            WindowEvent::Focused(focused) => {
+                self.window_focused = focused;
+                if !focused {
+                    self.keys_held.clear();
+                    self.right_mouse_down = false;
+                    self.middle_mouse_down = false;
+                    self.left_mouse_down = false;
+                }
             }
             WindowEvent::ModifiersChanged(mods) => {
                 let st = mods.state();
@@ -1085,22 +1093,27 @@ impl ApplicationHandler for EditorApp {
                 }
             }
             WindowEvent::RedrawRequested => {
-                let now = Instant::now();
-                let dt = (now - self.last_frame).as_secs_f32().clamp(0.0001, 0.05);
-                self.last_frame = now;
-                self.step_pie_and_simulation(dt);
-
                 let (w, h, ppp) = match self.window.as_ref() {
                     Some(win) => {
                         let s = win.inner_size();
-                        if s.width == 0 || s.height == 0 { return; }
+                        if s.width == 0 || s.height == 0 {
+                            return;
+                        }
                         (s.width as f32, s.height as f32, win.scale_factor() as f32)
                     }
                     None => return,
                 };
 
+                let now = Instant::now();
+                let dt = (now - self.last_frame).as_secs_f32().clamp(0.0001, 0.05);
+                self.last_frame = now;
+                self.ctx.profiler.begin_frame();
+                self.ctx.profiler.set_sim_dt_ms(dt as f64 * 1000.0);
+                self.step_pie_and_simulation(dt);
+
                 let full_out = self.build_editor_ui(w, h, ppp);
                 if self.confirmed_exit {
+                    self.ctx.profiler.end_frame();
                     self.plugins.unload_all(&self.ctx);
                     event_loop.exit();
                     return;
@@ -1126,6 +1139,10 @@ impl ApplicationHandler for EditorApp {
                     .collect_dynamic_lights(self.niagara_ui.timeline_time);
 
                 if let Some(r) = self.renderer.as_mut() {
+                    // Sync FramePacingConfig (V-Sync, PresentMode, Frames-in-Flight) live if modified
+                    if r.frame_pacing != self.frame_pacing {
+                        let _ = r.set_frame_pacing(self.frame_pacing.clone());
+                    }
                     r.vfx_additive_mesh = Some(vfx_add_mesh);
                     r.vfx_dynamic_lights = vfx_lights;
                     if let Err(e) = r.update_egui_textures(&full_out.textures_delta) {
@@ -1135,6 +1152,9 @@ impl ApplicationHandler for EditorApp {
                         self.ctx.logger.error("Vulkan", format!("render_frame error: {}", e));
                     }
                 }
+                let effective_cap = self.frame_pacing.effective_fps_cap(self.window_focused);
+                let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
+                self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 self.ctx.profiler.end_frame();
 
                 if let Some(win) = &self.window {

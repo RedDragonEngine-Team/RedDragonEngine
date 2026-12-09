@@ -130,12 +130,14 @@ impl Drop for VulkanRenderer {
                 self.mem_mgr.free_image_immediate(&self.device, img);
             }
             self.mem_mgr.shutdown(&self.device);
-            self.particle_vb.destroy(&self.device);
-            self.particle_ib.destroy(&self.device);
-            self.particle_add_vb.destroy(&self.device);
-            self.particle_add_ib.destroy(&self.device);
-            self.ui_vb.destroy(&self.device);
-            self.ui_ib.destroy(&self.device);
+            for f in &mut self.frames {
+                f.particle_vb.destroy(&self.device);
+                f.particle_ib.destroy(&self.device);
+                f.particle_add_vb.destroy(&self.device);
+                f.particle_add_ib.destroy(&self.device);
+                f.ui_vb.destroy(&self.device);
+                f.ui_ib.destroy(&self.device);
+            }
             for (_, t) in self.ui_textures.drain() {
                 self.device.destroy_image_view(t.view, None);
                 self.device.destroy_image(t.image, None);
@@ -236,9 +238,13 @@ impl Drop for VulkanRenderer {
             self.device.destroy_descriptor_pool(self.ui_desc_pool, None);
             self.device.destroy_descriptor_set_layout(self.ui_desc_layout, None);
 
-            self.device.destroy_fence(self.in_flight, None);
-            self.device.destroy_semaphore(self.render_finished, None);
-            self.device.destroy_semaphore(self.image_available, None);
+            for f in self.frames.drain(..) {
+                self.device.destroy_fence(f.in_flight, None);
+                self.device.destroy_semaphore(f.image_available, None);
+            }
+            for sem in self.render_finished_sems.drain(..) {
+                self.device.destroy_semaphore(sem, None);
+            }
             self.device.destroy_command_pool(self.command_pool, None);
             for fb in self.framebuffers.drain(..) {
                 self.device.destroy_framebuffer(fb, None);

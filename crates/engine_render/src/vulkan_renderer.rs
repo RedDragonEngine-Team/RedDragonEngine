@@ -168,6 +168,24 @@ struct UiTexture {
     pixels: Vec<u8>,
 }
 
+pub const MAX_FRAMES_IN_FLIGHT: usize = 3;
+
+/// Per-frame-in-flight synchronization and dynamic-geometry ring slot (Mandato 11 P2).
+/// Immutable GPU assets (pipelines, static meshes, textures, samplers) are shared across all slots.
+pub(crate) struct FrameContext {
+    pub command_buffer: vk::CommandBuffer,
+    pub image_available: vk::Semaphore,
+    pub in_flight: vk::Fence,
+    pub particle_vb: GrowableGpuBuffer,
+    pub particle_ib: GrowableGpuBuffer,
+    pub particle_add_vb: GrowableGpuBuffer,
+    pub particle_add_ib: GrowableGpuBuffer,
+    pub ui_vb: GrowableGpuBuffer,
+    pub ui_ib: GrowableGpuBuffer,
+    pub query_base: u32,
+    pub submitted_once: bool,
+}
+
 pub struct VulkanRenderer {
     _entry: ash::Entry,
     instance: ash::Instance,
@@ -185,6 +203,10 @@ pub struct VulkanRenderer {
     pub extent: vk::Extent2D,
     swapchain_images: Vec<vk::Image>,
     swapchain_views: Vec<vk::ImageView>,
+    pub supported_present_modes: Vec<vk::PresentModeKHR>,
+    pub active_present_mode: vk::PresentModeKHR,
+    pub present_mode_limitation: Option<String>,
+    pub frame_pacing: engine_core::perf_budget::FramePacingConfig,
     last_presented_image: usize,
     depth_image: vk::Image,
     depth_memory: vk::DeviceMemory,
@@ -193,10 +215,13 @@ pub struct VulkanRenderer {
     framebuffers: Vec<vk::Framebuffer>,
 
     command_pool: vk::CommandPool,
-    command_buffer: vk::CommandBuffer,
-    image_available: vk::Semaphore,
-    render_finished: vk::Semaphore,
-    in_flight: vk::Fence,
+    /// Multi-frame-in-flight ring (`MAX_FRAMES_IN_FLIGHT` slots; active count configurable 1..=3).
+    pub(crate) frames: Vec<FrameContext>,
+    pub(crate) active_frames_in_flight: usize,
+    pub(crate) current_frame: usize,
+    /// Per-swapchain-image present semaphores & in-flight fence tracking (Vulkan validation clean).
+    pub(crate) render_finished_sems: Vec<vk::Semaphore>,
+    pub(crate) images_in_flight: Vec<vk::Fence>,
 
     // Directional Shadow Map (2048x2048 D32_SFLOAT + PCF comparison sampler)
     shadow_image: vk::Image,
@@ -214,6 +239,7 @@ pub struct VulkanRenderer {
     scene_desc_pool: vk::DescriptorPool,
     scene_desc_set: vk::DescriptorSet,
     scene_ubo: GpuBuffer,
+    pub(crate) scene_ubo_stride: u32,
     scene_pipeline_layout: vk::PipelineLayout,
     pipeline_fill: vk::Pipeline,
     pipeline_wireframe: vk::Pipeline,
@@ -229,6 +255,9 @@ pub struct VulkanRenderer {
     timestamp_period_ns: f32,
     pub last_gpu_frame_ms: f64,
     pub last_ui_gpu_ms: f64,
+    pub last_fence_wait_ms: f64,
+    pub last_acquire_wait_ms: f64,
+    pub last_present_wait_ms: f64,
     frame_counter: u64,
 
     // PBR Albedo + Normal + Metallic/Roughness + Emissive fallback textures + GPU Skinning UBO
@@ -246,6 +275,7 @@ pub struct VulkanRenderer {
     pbr_emissive_memory: vk::DeviceMemory,
     pbr_emissive_view: vk::ImageView,
     skin_ubo: GpuBuffer,
+    pub(crate) skin_ubo_stride: u32,
     pub post_process: crate::post_process::PostProcessSettings,
 
     // Per-Material GPU PBR Textures (material_name -> (image, memory, view, descriptor_set))
@@ -271,11 +301,7 @@ pub struct VulkanRenderer {
     pre_pipeline: vk::Pipeline,
     pub prerendered_mode: bool,
 
-    // Dynamic per-frame Niagara particle buffers (Alpha + Order-Independent Additive + Dynamic GI Lights)
-    particle_vb: GrowableGpuBuffer,
-    particle_ib: GrowableGpuBuffer,
-    particle_add_vb: GrowableGpuBuffer,
-    particle_add_ib: GrowableGpuBuffer,
+    // Dynamic per-frame Niagara additive mesh & dynamic GI lights
     pub vfx_additive_mesh: Option<MeshData>,
     pub vfx_dynamic_lights: Vec<crate::gi::PointLight>,
 
@@ -286,8 +312,6 @@ pub struct VulkanRenderer {
     ui_pipeline_layout: vk::PipelineLayout,
     ui_pipeline: vk::Pipeline,
     ui_textures: HashMap<egui::TextureId, UiTexture>,
-    ui_vb: GrowableGpuBuffer,
-    ui_ib: GrowableGpuBuffer,
 
     pub settings: RenderSettings,
     pub gi: DynamicGiSystem,
@@ -296,6 +320,20 @@ pub struct VulkanRenderer {
 
 impl VulkanRenderer {
     pub fn new<W: HasWindowHandle + HasDisplayHandle>(window: &W, width: u32, height: u32) -> Result<Self> {
+        Self::new_with_pacing(
+            window,
+            width,
+            height,
+            engine_core::perf_budget::FramePacingConfig::default(),
+        )
+    }
+
+    pub fn new_with_pacing<W: HasWindowHandle + HasDisplayHandle>(
+        window: &W,
+        width: u32,
+        height: u32,
+        frame_pacing: engine_core::perf_budget::FramePacingConfig,
+    ) -> Result<Self> {
         unsafe {
             let entry = ash::Entry::load().context("Failed to load vulkan-1.dll")?;
             let app_info = vk::ApplicationInfo::default()
@@ -356,6 +394,13 @@ impl VulkanRenderer {
             let device = instance.create_device(physical_device, &device_info, None)?;
             let graphics_queue = device.get_device_queue(queue_family_index, 0);
 
+            let supported_present_modes =
+                query_supported_present_modes(&surface_loader, physical_device, surface)?;
+            let (active_present_mode, present_mode_limitation) =
+                select_present_mode(&supported_present_modes, &frame_pacing);
+            if let Some(ref note) = present_mode_limitation {
+                eprintln!("[Vulkan][P1] {}", note);
+            }
             let swapchain_loader = ash::khr::swapchain::Device::new(&instance, &device);
             let (swapchain, swapchain_format, extent, swapchain_images, swapchain_views) = create_swapchain(
                 &surface_loader,
@@ -365,6 +410,7 @@ impl VulkanRenderer {
                 surface,
                 width.max(1),
                 height.max(1),
+                active_present_mode,
             )?;
 
             let (depth_image, depth_memory, depth_view) =
@@ -381,14 +427,33 @@ impl VulkanRenderer {
             let cmd_alloc = vk::CommandBufferAllocateInfo::default()
                 .command_pool(command_pool)
                 .level(vk::CommandBufferLevel::PRIMARY)
-                .command_buffer_count(1);
-            let command_buffer = device.allocate_command_buffers(&cmd_alloc)?[0];
+                .command_buffer_count(MAX_FRAMES_IN_FLIGHT as u32);
+            let command_buffers = device.allocate_command_buffers(&cmd_alloc)?;
 
             let sem_info = vk::SemaphoreCreateInfo::default();
-            let image_available = device.create_semaphore(&sem_info, None)?;
-            let render_finished = device.create_semaphore(&sem_info, None)?;
             let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
-            let in_flight = device.create_fence(&fence_info, None)?;
+            let mut frames = Vec::with_capacity(MAX_FRAMES_IN_FLIGHT);
+            for i in 0..MAX_FRAMES_IN_FLIGHT {
+                frames.push(FrameContext {
+                    command_buffer: command_buffers[i],
+                    image_available: device.create_semaphore(&sem_info, None)?,
+                    in_flight: device.create_fence(&fence_info, None)?,
+                    particle_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+                    particle_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                    particle_add_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+                    particle_add_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                    ui_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+                    ui_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                    query_base: (i as u32) * 3,
+                    submitted_once: false,
+                });
+            }
+            let mut render_finished_sems = Vec::with_capacity(swapchain_images.len());
+            for _ in 0..swapchain_images.len() {
+                render_finished_sems.push(device.create_semaphore(&sem_info, None)?);
+            }
+            let images_in_flight = vec![vk::Fence::null(); swapchain_images.len()];
+            let active_frames_in_flight = frame_pacing.clamped_frames_in_flight();
 
             // Persistent VkPipelineCache (Saved/DDC/vk_pipeline_cache.bin) loaded BEFORE creating any pipelines!
             let cache_bytes = std::fs::read("Saved/DDC/vk_pipeline_cache.bin").unwrap_or_default();
@@ -455,24 +520,39 @@ impl VulkanRenderer {
             let (pbr_emissive_image, pbr_emissive_memory, pbr_emissive_view) = create_rgba_texture(
                 &instance, physical_device, &device, command_pool, graphics_queue, 1, 1, &[255, 255, 255, 255],
             )?;
+            let pd_props = instance.get_physical_device_properties(physical_device);
+            let min_ubo_align = pd_props.limits.min_uniform_buffer_offset_alignment.max(16);
+            let scene_ubo_stride = align_up_u64(
+                std::mem::size_of::<SceneUniforms>() as u64,
+                min_ubo_align,
+            ) as u32;
+            let skin_ubo_stride = align_up_u64(
+                std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as u64,
+                min_ubo_align,
+            ) as u32;
+
             let skin_ubo = create_buffer(
                 &instance,
                 physical_device,
                 &device,
-                std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize,
+                (skin_ubo_stride as vk::DeviceSize) * (MAX_FRAMES_IN_FLIGHT as vk::DeviceSize),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
             )?;
-            upload_to_buffer(
-                &device,
-                &skin_ubo,
-                bytemuck::bytes_of(&crate::gpu_skinning::GpuSkinningUniform::identity()),
-            )?;
+            let identity_skin = crate::gpu_skinning::GpuSkinningUniform::identity();
+            for slot in 0..MAX_FRAMES_IN_FLIGHT {
+                upload_to_buffer_offset(
+                    &device,
+                    &skin_ubo,
+                    (slot as vk::DeviceSize) * (skin_ubo_stride as vk::DeviceSize),
+                    bytemuck::bytes_of(&identity_skin),
+                )?;
+            }
 
-            // Scene descriptor (0=UBO, 1=shadow, 2=shadow_samp, 3=albedo, 4=samp, 5=normal, 6=mr, 7=emissive, 8=skin_ubo)
+            // Scene descriptor (0=Dynamic Scene UBO, 1=shadow, 2=shadow_samp, 3=albedo, 4=samp, 5=normal, 6=mr, 7=emissive, 8=Dynamic Skin UBO)
             let scene_bindings = [
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(0)
-                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
                     .descriptor_count(1)
                     .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT),
                 vk::DescriptorSetLayoutBinding::default()
@@ -512,7 +592,7 @@ impl VulkanRenderer {
                     .stage_flags(vk::ShaderStageFlags::FRAGMENT),
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(8)
-                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
                     .descriptor_count(1)
                     .stage_flags(vk::ShaderStageFlags::VERTEX),
             ];
@@ -522,7 +602,7 @@ impl VulkanRenderer {
             )?;
             let scene_pool_sizes = [
                 vk::DescriptorPoolSize::default()
-                    .ty(vk::DescriptorType::UNIFORM_BUFFER)
+                    .ty(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
                     .descriptor_count(1024),
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::SAMPLED_IMAGE)
@@ -548,7 +628,7 @@ impl VulkanRenderer {
                 &instance,
                 physical_device,
                 &device,
-                std::mem::size_of::<SceneUniforms>() as vk::DeviceSize,
+                (scene_ubo_stride as vk::DeviceSize) * (MAX_FRAMES_IN_FLIGHT as vk::DeviceSize),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
             )?;
             let mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device)?;
@@ -579,7 +659,7 @@ impl VulkanRenderer {
                 .range(std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize)];
             device.update_descriptor_sets(
                 &[
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
@@ -587,7 +667,7 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
                 ],
                 &[],
             );
@@ -706,13 +786,12 @@ impl VulkanRenderer {
             let (ui_pipeline_layout, ui_pipeline) =
                 create_ui_pipeline(&device, render_pass, ui_desc_layout, pipeline_cache)?;
 
-            // Hardware GPU Timestamp Query Pool (3 queries: 0=frame start, 1=UI pass start, 2=frame end)
-            let pd_props = instance.get_physical_device_properties(physical_device);
+            // Hardware GPU Timestamp Query Pool (3 queries per FrameContext slot: 0=frame start, 1=UI start, 2=frame end)
             let timestamp_period_ns = pd_props.limits.timestamp_period;
             let timestamp_query_pool = device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count(3),
+                    .query_count((MAX_FRAMES_IN_FLIGHT * 3) as u32),
                 None,
             )?;
 
@@ -732,6 +811,10 @@ impl VulkanRenderer {
                 extent,
                 swapchain_images,
                 swapchain_views,
+                supported_present_modes,
+                active_present_mode,
+                present_mode_limitation,
+                frame_pacing,
                 last_presented_image: 0,
                 depth_image,
                 depth_memory,
@@ -739,10 +822,11 @@ impl VulkanRenderer {
                 render_pass,
                 framebuffers,
                 command_pool,
-                command_buffer,
-                image_available,
-                render_finished,
-                in_flight,
+                frames,
+                active_frames_in_flight,
+                current_frame: 0,
+                render_finished_sems,
+                images_in_flight,
                 shadow_image,
                 shadow_memory,
                 shadow_view,
@@ -756,6 +840,7 @@ impl VulkanRenderer {
                 scene_desc_pool,
                 scene_desc_set,
                 scene_ubo,
+                scene_ubo_stride,
                 scene_pipeline_layout,
                 pipeline_fill,
                 pipeline_wireframe,
@@ -771,6 +856,9 @@ impl VulkanRenderer {
                 timestamp_period_ns,
                 last_gpu_frame_ms: 0.0,
                 last_ui_gpu_ms: 0.0,
+                last_fence_wait_ms: 0.0,
+                last_acquire_wait_ms: 0.0,
+                last_present_wait_ms: 0.0,
                 frame_counter: 0,
                 pbr_albedo_image,
                 pbr_albedo_memory,
@@ -786,6 +874,7 @@ impl VulkanRenderer {
                 pbr_emissive_memory,
                 pbr_emissive_view,
                 skin_ubo,
+                skin_ubo_stride,
                 post_process: crate::post_process::PostProcessSettings::default(),
                 material_textures: HashMap::new(),
                 extra_pbr_textures: Vec::new(),
@@ -806,10 +895,6 @@ impl VulkanRenderer {
                 pre_pipeline_layout,
                 pre_pipeline,
                 prerendered_mode: false,
-                particle_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
-                particle_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
-                particle_add_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
-                particle_add_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
                 vfx_additive_mesh: None,
                 vfx_dynamic_lights: Vec::new(),
                 ui_desc_layout,
@@ -818,8 +903,6 @@ impl VulkanRenderer {
                 ui_pipeline_layout,
                 ui_pipeline,
                 ui_textures: HashMap::new(),
-                ui_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
-                ui_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
                 settings: RenderSettings::default(),
                 gi: DynamicGiSystem::new(),
                 elapsed_time: 0.0,
@@ -923,6 +1006,41 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    pub fn present_mode_label(&self) -> &'static str {
+        present_mode_name(self.active_present_mode)
+    }
+
+    pub fn active_frames_in_flight(&self) -> usize {
+        self.active_frames_in_flight
+    }
+
+    /// Updates presentation, V-Sync, frame-cap and frames-in-flight settings at runtime (Mandato 11 P1/P2).
+    /// Recreates the swapchain only when the resolved `vk::PresentModeKHR` changes.
+    pub fn set_frame_pacing(&mut self, config: engine_core::perf_budget::FramePacingConfig) -> Result<bool> {
+        let (next_mode, note) = select_present_mode(&self.supported_present_modes, &config);
+        let next_fif = config.clamped_frames_in_flight();
+        let mode_changed = next_mode != self.active_present_mode;
+        let fif_changed = next_fif != self.active_frames_in_flight;
+        self.frame_pacing = config;
+        self.present_mode_limitation = note;
+        if fif_changed {
+            unsafe {
+                self.device.device_wait_idle()?;
+            }
+            self.active_frames_in_flight = next_fif;
+            self.current_frame %= self.active_frames_in_flight;
+        }
+        if mode_changed {
+            self.active_present_mode = next_mode;
+            let (w, h) = (self.extent.width, self.extent.height);
+            if w > 0 && h > 0 {
+                self.resize(w, h)?;
+            }
+            return Ok(true);
+        }
+        Ok(fif_changed)
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if width == 0 || height == 0 {
             return Ok(());
@@ -934,6 +1052,9 @@ impl VulkanRenderer {
             }
             for iv in self.swapchain_views.drain(..) {
                 self.device.destroy_image_view(iv, None);
+            }
+            for sem in self.render_finished_sems.drain(..) {
+                self.device.destroy_semaphore(sem, None);
             }
             self.device.destroy_image_view(self.depth_view, None);
             self.device.destroy_image(self.depth_image, None);
@@ -948,16 +1069,25 @@ impl VulkanRenderer {
                 self.surface,
                 width,
                 height,
+                self.active_present_mode,
             )?;
             let (di, dm, dv) =
                 create_depth_resources(&self.instance, self.physical_device, &self.device, ext)?;
             let fbs = create_framebuffers(&self.device, self.render_pass, &views, dv, ext)?;
+            let sem_info = vk::SemaphoreCreateInfo::default();
+            let mut render_finished_sems = Vec::with_capacity(imgs.len());
+            for _ in 0..imgs.len() {
+                render_finished_sems.push(self.device.create_semaphore(&sem_info, None)?);
+            }
+            let images_in_flight = vec![vk::Fence::null(); imgs.len()];
 
             self.swapchain = sc;
             self.swapchain_format = fmt;
             self.extent = ext;
             self.swapchain_images = imgs;
             self.swapchain_views = views;
+            self.render_finished_sems = render_finished_sems;
+            self.images_in_flight = images_in_flight;
             self.last_presented_image = 0;
             self.depth_image = di;
             self.depth_memory = dm;

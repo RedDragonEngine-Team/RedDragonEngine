@@ -304,14 +304,24 @@ impl VulkanRenderer {
         }
 
         unsafe {
-            self.device.wait_for_fences(&[self.in_flight], true, u64::MAX)?;
-            if self.frame_counter > 0 && self.timestamp_period_ns > 0.0 {
+            let active_fif = self.active_frames_in_flight.max(1).min(self.frames.len());
+            let slot = self.current_frame % active_fif;
+            let in_flight_fence = self.frames[slot].in_flight;
+            let image_available_sem = self.frames[slot].image_available;
+            let cmd = self.frames[slot].command_buffer;
+            let query_base = self.frames[slot].query_base;
+
+            let fence_t0 = std::time::Instant::now();
+            self.device.wait_for_fences(&[in_flight_fence], true, u64::MAX)?;
+            let mut fence_wait_ms = fence_t0.elapsed().as_secs_f64() * 1000.0;
+
+            if self.frames[slot].submitted_once && self.timestamp_period_ns > 0.0 {
                 let mut ts = [0u64; 3];
                 if self
                     .device
                     .get_query_pool_results(
                         self.timestamp_query_pool,
-                        0,
+                        query_base,
                         &mut ts,
                         vk::QueryResultFlags::TYPE_64,
                     )
@@ -337,8 +347,8 @@ impl VulkanRenderer {
                 if !pm.vertices.is_empty() && !pm.indices.is_empty() {
                     let pvb_bytes = bytemuck::cast_slice(&pm.vertices);
                     let pib_bytes = bytemuck::cast_slice(&pm.indices);
-                    self.particle_vb.upload(&self.instance, self.physical_device, &self.device, pvb_bytes)?;
-                    self.particle_ib.upload(&self.instance, self.physical_device, &self.device, pib_bytes)?;
+                    self.frames[slot].particle_vb.upload(&self.instance, self.physical_device, &self.device, pvb_bytes)?;
+                    self.frames[slot].particle_ib.upload(&self.instance, self.physical_device, &self.device, pib_bytes)?;
                     particle_index_count = pm.indices.len() as u32;
                 }
             }
@@ -347,8 +357,8 @@ impl VulkanRenderer {
                 if !am.vertices.is_empty() && !am.indices.is_empty() {
                     let avb_bytes = bytemuck::cast_slice(&am.vertices);
                     let aib_bytes = bytemuck::cast_slice(&am.indices);
-                    self.particle_add_vb.upload(&self.instance, self.physical_device, &self.device, avb_bytes)?;
-                    self.particle_add_ib.upload(&self.instance, self.physical_device, &self.device, aib_bytes)?;
+                    self.frames[slot].particle_add_vb.upload(&self.instance, self.physical_device, &self.device, avb_bytes)?;
+                    self.frames[slot].particle_add_ib.upload(&self.instance, self.physical_device, &self.device, aib_bytes)?;
                     particle_add_index_count = am.indices.len() as u32;
                 }
             }
@@ -356,14 +366,15 @@ impl VulkanRenderer {
             if !ui_verts.is_empty() && !ui_indices.is_empty() {
                 let vb_bytes = bytemuck::cast_slice(&ui_verts);
                 let ib_bytes = bytemuck::cast_slice(&ui_indices);
-                self.ui_vb.upload(&self.instance, self.physical_device, &self.device, vb_bytes)?;
-                self.ui_ib.upload(&self.instance, self.physical_device, &self.device, ib_bytes)?;
+                self.frames[slot].ui_vb.upload(&self.instance, self.physical_device, &self.device, vb_bytes)?;
+                self.frames[slot].ui_ib.upload(&self.instance, self.physical_device, &self.device, ib_bytes)?;
             }
 
-            let (image_index, _suboptimal) = match self.swapchain_loader.acquire_next_image(
+            let acquire_t0 = std::time::Instant::now();
+            let (image_index, acquire_suboptimal) = match self.swapchain_loader.acquire_next_image(
                 self.swapchain,
                 u64::MAX,
-                self.image_available,
+                image_available_sem,
                 vk::Fence::null(),
             ) {
                 Ok(v) => v,
@@ -373,8 +384,20 @@ impl VulkanRenderer {
                 }
                 Err(e) => return Err(e.into()),
             };
+            let acquire_wait_ms = acquire_t0.elapsed().as_secs_f64() * 1000.0;
 
-            self.device.reset_fences(&[self.in_flight])?;
+            let img_idx = image_index as usize;
+            if img_idx < self.images_in_flight.len() {
+                let prev_fence = self.images_in_flight[img_idx];
+                if prev_fence != vk::Fence::null() && prev_fence != in_flight_fence {
+                    let t_img = std::time::Instant::now();
+                    self.device.wait_for_fences(&[prev_fence], true, u64::MAX)?;
+                    fence_wait_ms += t_img.elapsed().as_secs_f64() * 1000.0;
+                }
+                self.images_in_flight[img_idx] = in_flight_fence;
+            }
+
+            self.device.reset_fences(&[in_flight_fence])?;
 
             let [vp_x, vp_y, vp_w, vp_h] = viewport_rect.unwrap_or([
                 0.0,
@@ -531,17 +554,24 @@ impl VulkanRenderer {
                         .unwrap_or([0.0, -999.0, 0.0, 0.0])
                 },
             };
-            upload_to_buffer(&self.device, &self.scene_ubo, bytemuck::bytes_of(&uniforms))?;
+            let scene_dyn_off = (slot as u32) * self.scene_ubo_stride;
+            let skin_dyn_off = (slot as u32) * self.skin_ubo_stride;
+            let scene_dynamic_offsets = [scene_dyn_off, skin_dyn_off];
+            upload_to_buffer_offset(
+                &self.device,
+                &self.scene_ubo,
+                scene_dyn_off as vk::DeviceSize,
+                bytemuck::bytes_of(&uniforms),
+            )?;
 
-            let cmd = self.command_buffer;
             self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
             self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?;
-            self.device.cmd_reset_query_pool(cmd, self.timestamp_query_pool, 0, 3);
+            self.device.cmd_reset_query_pool(cmd, self.timestamp_query_pool, query_base, 3);
             self.device.cmd_write_timestamp(
                 cmd,
                 vk::PipelineStageFlags::TOP_OF_PIPE,
                 self.timestamp_query_pool,
-                0,
+                query_base,
             );
 
             // 0. Unified 2x2 Shadow Atlas Pass (Tile 0 = Sun, Tiles 1..3 = Dynamic Local Lights!)
@@ -709,7 +739,7 @@ impl VulkanRenderer {
                     self.sky_pipeline_layout,
                     0,
                     &[self.scene_desc_set],
-                    &[],
+                    &scene_dynamic_offsets,
                 );
                 let inv_vp = view_proj.inverse().to_cols_array_2d();
                 self.device.cmd_push_constants(
@@ -736,7 +766,7 @@ impl VulkanRenderer {
                 self.scene_pipeline_layout,
                 0,
                 &[self.scene_desc_set],
-                &[],
+                &scene_dynamic_offsets,
             );
 
             let frustum_planes = extract_frustum_planes(view_proj);
@@ -765,7 +795,7 @@ impl VulkanRenderer {
                             self.scene_pipeline_layout,
                             0,
                             &[ds],
-                            &[],
+                            &scene_dynamic_offsets,
                         );
                         last_bound_ds = ds;
                         state_binds += 1;
@@ -809,7 +839,7 @@ impl VulkanRenderer {
                 pbr_params: [0.0, 1.0, 1.0, 1.0],
                 emissive_flags: [0.0, 0.0, 0.0, 2.0],
             };
-            if let (Some(pvb), Some(pib)) = (self.particle_vb.raw(), self.particle_ib.raw()) {
+            if let (Some(pvb), Some(pib)) = (self.frames[slot].particle_vb.raw(), self.frames[slot].particle_ib.raw()) {
                 if particle_index_count > 0 {
                     self.device.cmd_bind_pipeline(
                         cmd,
@@ -837,7 +867,7 @@ impl VulkanRenderer {
             }
 
             // 1c. Draw Niagara VFX Order-Independent Additive Batch (Fire, Sparks, Beams, Ribbons, Anime Auras & SDF Magic Circles)
-            if let (Some(avb), Some(aib)) = (self.particle_add_vb.raw(), self.particle_add_ib.raw()) {
+            if let (Some(avb), Some(aib)) = (self.frames[slot].particle_add_vb.raw(), self.frames[slot].particle_add_ib.raw()) {
                 if particle_add_index_count > 0 {
                     self.device.cmd_bind_pipeline(
                         cmd,
@@ -870,10 +900,10 @@ impl VulkanRenderer {
                 cmd,
                 vk::PipelineStageFlags::BOTTOM_OF_PIPE,
                 self.timestamp_query_pool,
-                1,
+                query_base + 1,
             );
             self.device.cmd_set_viewport(cmd, 0, &[full_viewport]);
-            if let (Some(vb), Some(ib)) = (self.ui_vb.raw(), self.ui_ib.raw()) {
+            if let (Some(vb), Some(ib)) = (self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw()) {
                 self.device
                     .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.ui_pipeline);
                 self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
@@ -913,13 +943,14 @@ impl VulkanRenderer {
                 cmd,
                 vk::PipelineStageFlags::BOTTOM_OF_PIPE,
                 self.timestamp_query_pool,
-                2,
+                query_base + 2,
             );
             self.device.end_command_buffer(cmd)?;
 
-            let wait_sems = [self.image_available];
+            let render_finished_sem = self.render_finished_sems[img_idx % self.render_finished_sems.len()];
+            let wait_sems = [image_available_sem];
             let wait_stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
-            let sig_sems = [self.render_finished];
+            let sig_sems = [render_finished_sem];
             let cmds = [cmd];
             let submit = vk::SubmitInfo::default()
                 .wait_semaphores(&wait_sems)
@@ -927,7 +958,8 @@ impl VulkanRenderer {
                 .command_buffers(&cmds)
                 .signal_semaphores(&sig_sems);
             self.device
-                .queue_submit(self.graphics_queue, &[submit], self.in_flight)?;
+                .queue_submit(self.graphics_queue, &[submit], in_flight_fence)?;
+            self.frames[slot].submitted_once = true;
 
             let swapchains = [self.swapchain];
             let indices = [image_index];
@@ -935,8 +967,28 @@ impl VulkanRenderer {
                 .wait_semaphores(&sig_sems)
                 .swapchains(&swapchains)
                 .image_indices(&indices);
-            let _ = self.swapchain_loader.queue_present(self.graphics_queue, &present);
-            self.last_presented_image = image_index as usize;
+            let present_t0 = std::time::Instant::now();
+            let present_res = self.swapchain_loader.queue_present(self.graphics_queue, &present);
+            let present_wait_ms = present_t0.elapsed().as_secs_f64() * 1000.0;
+
+            self.last_fence_wait_ms = fence_wait_ms;
+            self.last_acquire_wait_ms = acquire_wait_ms;
+            self.last_present_wait_ms = present_wait_ms;
+            ctx.profiler.set_vulkan_wait_timings(fence_wait_ms, acquire_wait_ms, present_wait_ms);
+            self.last_presented_image = img_idx;
+            self.current_frame = (slot + 1) % active_fif;
+
+            match present_res {
+                Ok(present_suboptimal) => {
+                    if present_suboptimal || acquire_suboptimal {
+                        let _ = self.resize(self.extent.width, self.extent.height);
+                    }
+                }
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) | Err(vk::Result::SUBOPTIMAL_KHR) => {
+                    let _ = self.resize(self.extent.width, self.extent.height);
+                }
+                Err(_) => {}
+            }
         }
         Ok(())
     }

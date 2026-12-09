@@ -472,6 +472,8 @@ pub(crate) struct EditorApp {
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
     pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     last_frame: Instant,
+    frame_pacing: engine_core::perf_budget::FramePacingConfig,
+    window_focused: bool,
 }
 
 impl EditorApp {
@@ -1172,6 +1174,8 @@ impl EditorApp {
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             last_frame: Instant::now(),
+            frame_pacing: engine_core::perf_budget::FramePacingConfig::default(),
+            window_focused: true,
         };
         let args: Vec<String> = std::env::args().collect();
         let mut loaded_from_cli = false;

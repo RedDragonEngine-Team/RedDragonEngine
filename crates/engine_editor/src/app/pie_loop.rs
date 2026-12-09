@@ -2273,7 +2273,9 @@ impl EditorApp {
             }
         }
 
-        self.ctx.profiler.begin_frame();
+        // Note: `self.ctx.profiler.begin_frame()` is invoked at the very start of
+        // `WindowEvent::RedrawRequested` in `events.rs` so the entire simulation + UI + render
+        // cycle is measured without discarding pre-render simulation scopes (Mandato 11 P3).
         self.process_ai_editor_actions();
         self.sync_niagara_actors();
 

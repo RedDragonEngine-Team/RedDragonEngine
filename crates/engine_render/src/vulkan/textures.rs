@@ -120,7 +120,7 @@ impl VulkanRenderer {
                 .range(std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize)];
             self.device.update_descriptor_sets(
                 &[
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
@@ -128,7 +128,7 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                     vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
                 ],
                 &[],
             );
@@ -392,7 +392,7 @@ impl VulkanRenderer {
 
                 self.device.update_descriptor_sets(
                     &[
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
@@ -400,7 +400,7 @@ impl VulkanRenderer {
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                         vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&skin_ubo_info),
+                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
                     ],
                     &[],
                 );
@@ -410,10 +410,12 @@ impl VulkanRenderer {
         }
     }
 
-    /// Upload computed bone skinning matrices directly to the Vulkan GPU skinning uniform buffer (binding 8).
+    /// Upload computed bone skinning matrices directly to the current FrameContext slice of the GPU skinning UBO (binding 8).
     pub fn upload_skin_matrices(&mut self, mats: &[Mat4], enabled: bool) -> Result<()> {
         let u = crate::gpu_skinning::GpuSkinningUniform::from_matrices(mats, enabled);
-        unsafe { upload_to_buffer(&self.device, &self.skin_ubo, bytemuck::bytes_of(&u)) }
+        let slot = self.current_frame % self.active_frames_in_flight.max(1);
+        let offset = (slot as vk::DeviceSize) * (self.skin_ubo_stride as vk::DeviceSize);
+        unsafe { upload_to_buffer_offset(&self.device, &self.skin_ubo, offset, bytemuck::bytes_of(&u)) }
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM as the default global PBR Albedo map!
