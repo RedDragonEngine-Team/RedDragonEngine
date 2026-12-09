@@ -1497,7 +1497,7 @@ fn draw_options_screen(
                         ui.add_space(6.0);
 
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Qualità Grafica").color(Color32::from_rgb(222, 216, 214))));
+                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Qualità illuminazione globale").color(Color32::from_rgb(222, 216, 214))));
                             egui::ComboBox::from_id_salt("re_opt_quality")
                                 .selected_text(state.options.quality_preset.label_it())
                                 .show_ui(ui, |ui| {
@@ -1724,6 +1724,7 @@ impl crate::EditorApp {
     pub(crate) fn sync_horror_video_options(&mut self) {
         let settings = &self.engine_settings;
         let options = &mut self.horror_main_menu.options;
+        options.quality_preset = settings.gi_quality.into();
         options.video_effects = settings.video_effects;
         options.vsync = settings.frame_pacing.vsync;
         options.fps_cap = settings.frame_pacing.fps_cap;
@@ -1866,22 +1867,14 @@ impl crate::EditorApp {
         self.engine_settings.video_effects = opt.video_effects;
         self.engine_settings.frame_pacing.vsync = opt.vsync;
         self.engine_settings.frame_pacing.fps_cap = opt.fps_cap;
-        let (gi, bloom) = match opt.quality_preset {
-            HorrorQualityPreset::Low => (0.20, 0.08),
-            HorrorQualityPreset::Medium => (0.35, 0.16),
-            HorrorQualityPreset::High => (0.50, 0.24),
-            HorrorQualityPreset::Ultra => (0.72, 0.30),
-        };
-        self.engine_settings.gi_intensity = gi;
-        self.engine_settings.bloom_intensity = bloom;
+        self.engine_settings.gi_quality = opt.quality_preset.into();
         self.apply_horror_controls();
 
         if let Some(r) = self.renderer.as_mut() {
             r.settings.exposure = self.engine_settings.exposure;
             r.settings.vignette = self.engine_settings.vignette;
             r.settings.apply_video_effects(&opt.video_effects);
-            r.settings.gi_intensity = gi;
-            r.settings.bloom_intensity = bloom;
+            r.settings.gi_quality = self.engine_settings.gi_quality;
         }
     }
 

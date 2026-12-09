@@ -12,6 +12,8 @@ use engine_core::material::{Material, PhysicalSurfaceType};
 use engine_scripting::{BlueprintGraph, BlueprintVariable, PinType};
 use engine_ui::UiTree;
 use serde_json::json;
+use std::io::{self, Write};
+use std::path::Path;
 
 #[derive(Debug, Clone)]
 pub enum PendingAssetKind {
@@ -55,6 +57,48 @@ fn sanitize_asset_name(raw: &str, fallback: &str) -> String {
         .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     if clean.is_empty() { fallback.to_string() } else { clean }
+}
+
+fn create_input_asset_file<'a>(
+    content_dir: &Path,
+    destination: &Path,
+    name: &str,
+    extension: &str,
+    mut registered_names: impl Iterator<Item = &'a str>,
+    asset: &impl serde::Serialize,
+) -> io::Result<()> {
+    let folded_name = name.to_uppercase();
+    if registered_names.any(|existing| existing.to_uppercase() == folded_name) {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Nome già presente nel registro input"));
+    }
+
+    let filename = format!("{name}.{extension}.json");
+    let folded_filename = filename.to_uppercase();
+    let mut pending = vec![content_dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if entry.file_name().to_string_lossy().to_uppercase() == folded_filename {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("Esiste già {}", entry.path().display()),
+                ));
+            }
+        }
+    }
+
+    let payload = serde_json::to_vec_pretty(asset).map_err(io::Error::other)?;
+    let path = destination.join(filename);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+    if let Err(error) = file.write_all(&payload) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
 }
 
 impl EditorApp {
@@ -192,7 +236,8 @@ impl EditorApp {
     fn finalize_pending_asset_creation(&mut self, ui_ctx: &egui::Context, pending: PendingAssetCreation) {
         let name = sanitize_asset_name(&pending.name, "NewAsset");
         let folder = pending.folder.clone();
-        let dir = self.current_project.content_dir().join(&folder);
+        let content_dir = self.current_project.content_dir();
+        let dir = content_dir.join(&folder);
         let _ = std::fs::create_dir_all(&dir);
 
         match pending.kind {
@@ -366,19 +411,31 @@ impl EditorApp {
                     engine_core::enhanced_input::InputValueType::Bool,
                 );
                 ia.description = format!("Enhanced Input Action ({})", name);
-                if let Ok(js) = serde_json::to_string_pretty(&ia) {
-                    let _ = std::fs::write(dir.join(format!("{}.ia.json", name)), js);
+                let created = {
+                    let mut input = self.ctx.enhanced_input.write();
+                    create_input_asset_file(
+                        &content_dir, &dir, &name, "ia", input.actions.keys().map(String::as_str), &ia,
+                    ).map(|()| input.register_action(ia))
+                };
+                if let Err(error) = created {
+                    self.show_toast(format!("Impossibile creare Input Action '{name}': {error}"));
+                    return;
                 }
-                self.ctx.enhanced_input.write().register_action(ia);
                 self.open_editor_tab(EditorTab::InputActionEditor(name.clone()));
             }
             PendingAssetKind::InputMappingContext => {
                 let mut imc = engine_core::enhanced_input::InputMappingContext::new(name.clone());
                 imc.description = format!("Enhanced Input Mapping Context ({})", name);
-                if let Ok(js) = serde_json::to_string_pretty(&imc) {
-                    let _ = std::fs::write(dir.join(format!("{}.imc.json", name)), js);
+                let created = {
+                    let mut input = self.ctx.enhanced_input.write();
+                    create_input_asset_file(
+                        &content_dir, &dir, &name, "imc", input.contexts.keys().map(String::as_str), &imc,
+                    ).map(|()| input.register_context(imc))
+                };
+                if let Err(error) = created {
+                    self.show_toast(format!("Impossibile creare Input Mapping Context '{name}': {error}"));
+                    return;
                 }
-                self.ctx.enhanced_input.write().register_context(imc);
                 self.open_editor_tab(EditorTab::InputMappingContextEditor(name.clone()));
             }
             PendingAssetKind::DataAsset { prefix } => {
@@ -390,5 +447,42 @@ impl EditorApp {
         self.selected_asset_name = Some(name.clone());
         self.content_folders = self.current_project.list_content_folders();
         self.show_toast(format!("✓ Creato {} '{}' in Content/{}", pending.kind_label, name, folder));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn input_asset_creation_rejects_case_insensitive_collisions_per_kind() {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("red-dragon-input-{}-{nonce}", std::process::id()));
+        let old_folder = root.join("Old");
+        let destination = root.join("Input");
+        std::fs::create_dir_all(&old_folder).unwrap();
+        std::fs::create_dir(&destination).unwrap();
+        let old_action = old_folder.join("IA_Jump.ia.json");
+        std::fs::write(&old_action, "original action").unwrap();
+        let payload = json!({"name": "ia_jump"});
+
+        let collision = create_input_asset_file(&root, &destination, "ia_jump", "ia", std::iter::empty(), &payload);
+        assert_eq!(collision.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&old_action).unwrap(), "original action");
+        assert!(!destination.join("ia_jump.ia.json").exists());
+
+        let collision = create_input_asset_file(&root, &destination, "ia_stop", "ia", ["IA_Stop"].into_iter(), &payload);
+        assert_eq!(collision.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert!(!destination.join("ia_stop.ia.json").exists());
+
+        create_input_asset_file(&root, &destination, "ia_jump", "imc", std::iter::empty(), &payload).unwrap();
+        let mapping = destination.join("ia_jump.imc.json");
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(&mapping).unwrap()).unwrap(), payload);
+
+        std::fs::remove_file(mapping).unwrap();
+        std::fs::remove_file(old_action).unwrap();
+        std::fs::remove_dir(destination).unwrap();
+        std::fs::remove_dir(old_folder).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 }

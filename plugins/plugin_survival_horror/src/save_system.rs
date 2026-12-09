@@ -3,7 +3,7 @@
 //! `projects/<Name>/Saved/horror_saves.json` and options in `projects/<Name>/Saved/game_options.json`.
 
 use crate::inventory::{HealthStatus, RemakeInventory};
-use engine_core::settings::VideoEffects;
+use engine_core::settings::{GiQuality, VideoEffects};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -138,6 +138,28 @@ impl HorrorQualityPreset {
             Self::Medium => "Media",
             Self::High => "Alta",
             Self::Ultra => "Ultra",
+        }
+    }
+}
+
+impl From<GiQuality> for HorrorQualityPreset {
+    fn from(quality: GiQuality) -> Self {
+        match quality {
+            GiQuality::Low => Self::Low,
+            GiQuality::Medium => Self::Medium,
+            GiQuality::High => Self::High,
+            GiQuality::Ultra => Self::Ultra,
+        }
+    }
+}
+
+impl From<HorrorQualityPreset> for GiQuality {
+    fn from(quality: HorrorQualityPreset) -> Self {
+        match quality {
+            HorrorQualityPreset::Low => Self::Low,
+            HorrorQualityPreset::Medium => Self::Medium,
+            HorrorQualityPreset::High => Self::High,
+            HorrorQualityPreset::Ultra => Self::Ultra,
         }
     }
 }
@@ -281,6 +303,7 @@ mod tests {
 
         let options = HorrorGameOptions::load_from_file(&path);
         assert_eq!(options.quality_preset, HorrorQualityPreset::Low);
+        assert_eq!(GiQuality::from(options.quality_preset), GiQuality::Low);
         assert_eq!(options.video_effects, VideoEffects {
             vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32,
         });

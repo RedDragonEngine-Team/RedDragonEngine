@@ -20,6 +20,8 @@ Il merge integra il loop di simulazione condiviso di Marco, le impostazioni vide
 
 I trigger one-shot mantengono la proprietà della camera fino all'uscita effettiva. Un collegamento a una camera assente o inattiva consente al controller di riprendere la selezione.
 
-La cattura di un tasto per un mapping resta nell'editor dell'asset e la perdita di focus azzera gli stati fisici. L'evento Blueprint legge lo snapshot del dispatch, inclusi i singoli output memorizzati per pin. Le azioni disabilitate in pausa evitano rilasci sintetici.
+La cattura di un tasto per un mapping resta nell'editor dell'asset e la perdita di focus azzera gli stati fisici. L'evento Blueprint legge lo snapshot del dispatch, inclusi i singoli output memorizzati per pin. Le azioni disabilitate in pausa evitano rilasci sintetici. Il Content Browser rifiuta i nomi Enhanced Input già presenti nello stesso tipo di asset, anche in cartelle diverse o con maiuscole diverse. La registrazione segue la scrittura riuscita. Il menu Horror modifica la qualità GI condivisa preservando intensità e bloom.
 
 Enhanced Input è esercitabile in editor e PIE. Il runtime standalone mantiene il proprio percorso di input e il formato di export non include ancora gli asset Enhanced Input. Rimangono da verificare i trigger di rilascio a livello di mapping e le pressioni e i rilasci raccolti nello stesso frame host.
+
+Il test dei trigger camera copre l'uscita e il fallback singoli. La sequenza in cui un trigger one-shot viene scavalcato e poi ripristinato dopo l'uscita da un trigger a priorità superiore resta fuori copertura.
