@@ -1,0 +1,36 @@
+{
+  "build_profile": "release",
+  "gpu_driven_10k": {
+    "cull_and_compact_ms": 0.2761,
+    "hiz_256_build_ms": 0.19799999999999998,
+    "indirect_draw_cmds": 4,
+    "visible_instances": 4489
+  },
+  "render_graph": {
+    "compile_ms": 0.16119999999999998,
+    "memory_saved_pct": 22.99655532836914,
+    "passes": [
+      "ShadowAtlas",
+      "SkyDome",
+      "OpaquePBR_GI",
+      "PostFX_ToneMap",
+      "EditorUI_Overlay"
+    ]
+  },
+  "shader_cache": {
+    "warm_100_spirv_lookups_ms": 5.1061
+  },
+  "total_benchmark_ms": 21.1866,
+  "virtual_geometry_meshlets": {
+    "build_and_cull_ms": 0.6604,
+    "meshlet_count": 101,
+    "source_triangles": 6144,
+    "visible_meshlets_after_cone_cull": 94
+  },
+  "virtual_texturing": {
+    "evictions": 9936,
+    "page_faults": 10000,
+    "requests_10k_ms": 0.7377,
+    "resident_tiles": 64
+  }
+}

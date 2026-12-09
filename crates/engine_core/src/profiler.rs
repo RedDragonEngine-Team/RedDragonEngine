@@ -7,8 +7,9 @@
 
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -36,7 +37,29 @@ pub struct FramePercentiles {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrameMetrics {
     pub frame_index: u64,
+    /// Real wall-clock frame duration in ms (from `begin_frame` to `end_frame`).
     pub total_frame_ms: f64,
+    /// Simulation delta time (`dt * 1000.0`) passed into gameplay/physics.
+    #[serde(default)]
+    pub sim_dt_ms: f64,
+    /// Active CPU execution time (`total_frame_ms` minus fence/acquire/present/limiter waits).
+    #[serde(default)]
+    pub cpu_active_ms: f64,
+    /// Total CPU-side wait on GPU & presentation (`fence_wait_ms + acquire_wait_ms + present_wait_ms`).
+    #[serde(default)]
+    pub gpu_wait_ms: f64,
+    /// Time spent waiting on `vkWaitForFences` for an in-flight frame slot.
+    #[serde(default)]
+    pub fence_wait_ms: f64,
+    /// Time spent waiting on `vkAcquireNextImageKHR`.
+    #[serde(default)]
+    pub acquire_wait_ms: f64,
+    /// Time spent inside `vkQueuePresentKHR`.
+    #[serde(default)]
+    pub present_wait_ms: f64,
+    /// Time spent sleeping/spinning in the software frame limiter.
+    #[serde(default)]
+    pub frame_limiter_sleep_ms: f64,
     #[serde(default)]
     pub gpu_frame_ms: f64,
     #[serde(default)]
@@ -77,10 +100,18 @@ pub struct Profiler {
     active: Mutex<ActiveFrameState>,
     history: RwLock<VecDeque<FrameMetrics>>,
     max_history: usize,
+    flight_recorder_enabled: AtomicBool,
+    flight_recorder_max: AtomicUsize,
+    flight_recorder: RwLock<VecDeque<FrameMetrics>>,
     draw_calls: AtomicU32,
     state_binds: AtomicU32,
     culled_entities: AtomicU32,
     triangles: AtomicU64,
+    sim_dt_ms_bits: AtomicU64,
+    fence_wait_ms_bits: AtomicU64,
+    acquire_wait_ms_bits: AtomicU64,
+    present_wait_ms_bits: AtomicU64,
+    frame_limiter_sleep_ms_bits: AtomicU64,
     gpu_frame_ms_bits: AtomicU64,
     ui_gpu_ms_bits: AtomicU64,
     vram_allocated_mb_bits: AtomicU64,
@@ -100,10 +131,18 @@ impl Profiler {
             }),
             history: RwLock::new(VecDeque::with_capacity(max_history)),
             max_history,
+            flight_recorder_enabled: AtomicBool::new(false),
+            flight_recorder_max: AtomicUsize::new(1200),
+            flight_recorder: RwLock::new(VecDeque::new()),
             draw_calls: AtomicU32::new(0),
             state_binds: AtomicU32::new(0),
             culled_entities: AtomicU32::new(0),
             triangles: AtomicU64::new(0),
+            sim_dt_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            fence_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            acquire_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            present_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            frame_limiter_sleep_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             gpu_frame_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             ui_gpu_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             vram_allocated_mb_bits: AtomicU64::new(0.0f64.to_bits()),
@@ -112,6 +151,27 @@ impl Profiler {
             physics_bodies: AtomicUsize::new(0),
             active_particles: AtomicUsize::new(0),
         })
+    }
+
+    /// Enable or disable the configurable Flight Recorder ring buffer (Mandato 11 P3).
+    pub fn configure_flight_recorder(&self, enabled: bool, max_frames: usize) {
+        self.flight_recorder_max.store(max_frames.max(60), Ordering::Relaxed);
+        self.flight_recorder_enabled.store(enabled, Ordering::Relaxed);
+        if !enabled {
+            self.flight_recorder.write().clear();
+        }
+    }
+
+    pub fn is_flight_recorder_enabled(&self) -> bool {
+        self.flight_recorder_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn flight_recorder_frames(&self) -> Vec<FrameMetrics> {
+        self.flight_recorder.read().iter().cloned().collect()
+    }
+
+    pub fn clear_flight_recorder(&self) {
+        self.flight_recorder.write().clear();
     }
 
     pub fn begin_frame(&self) {
@@ -127,6 +187,25 @@ impl Profiler {
         self.state_binds.store(0, Ordering::Relaxed);
         self.culled_entities.store(0, Ordering::Relaxed);
         self.triangles.store(0, Ordering::Relaxed);
+        self.sim_dt_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.fence_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.acquire_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.present_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.frame_limiter_sleep_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn set_sim_dt_ms(&self, ms: f64) {
+        self.sim_dt_ms_bits.store(ms.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn set_vulkan_wait_timings(&self, fence_wait_ms: f64, acquire_wait_ms: f64, present_wait_ms: f64) {
+        self.fence_wait_ms_bits.store(fence_wait_ms.to_bits(), Ordering::Relaxed);
+        self.acquire_wait_ms_bits.store(acquire_wait_ms.to_bits(), Ordering::Relaxed);
+        self.present_wait_ms_bits.store(present_wait_ms.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn set_frame_limiter_sleep_ms(&self, ms: f64) {
+        self.frame_limiter_sleep_ms_bits.store(ms.to_bits(), Ordering::Relaxed);
     }
 
     /// Records a scope sample with zero `String` heap allocation once a scope name has been seen once!
@@ -149,7 +228,12 @@ impl Profiler {
         });
     }
 
-    pub fn scope(self: &Arc<Self>, name: impl Into<String>, category: impl Into<String>) -> ProfileGuard {
+    /// Zero-allocation scope guard for `&'static str` names/categories (accepts `String` via `Cow`).
+    pub fn scope(
+        self: &Arc<Self>,
+        name: impl Into<Cow<'static, str>>,
+        category: impl Into<Cow<'static, str>>,
+    ) -> ProfileGuard {
         ProfileGuard {
             profiler: Arc::clone(self),
             name: name.into(),
@@ -242,9 +326,25 @@ impl Profiler {
             ));
         }
 
+        let sim_dt_ms = f64::from_bits(self.sim_dt_ms_bits.load(Ordering::Relaxed));
+        let fence_wait_ms = f64::from_bits(self.fence_wait_ms_bits.load(Ordering::Relaxed));
+        let acquire_wait_ms = f64::from_bits(self.acquire_wait_ms_bits.load(Ordering::Relaxed));
+        let present_wait_ms = f64::from_bits(self.present_wait_ms_bits.load(Ordering::Relaxed));
+        let frame_limiter_sleep_ms =
+            f64::from_bits(self.frame_limiter_sleep_ms_bits.load(Ordering::Relaxed));
+        let gpu_wait_ms = fence_wait_ms + acquire_wait_ms + present_wait_ms;
+        let cpu_active_ms = (total_ms - gpu_wait_ms - frame_limiter_sleep_ms).max(0.0);
+
         let metrics = FrameMetrics {
             frame_index,
             total_frame_ms: total_ms,
+            sim_dt_ms,
+            cpu_active_ms,
+            gpu_wait_ms,
+            fence_wait_ms,
+            acquire_wait_ms,
+            present_wait_ms,
+            frame_limiter_sleep_ms,
             gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
             ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),
             fps: if total_ms > 0.0001 { 1000.0 / total_ms } else { 0.0 },
@@ -268,6 +368,17 @@ impl Profiler {
             hist.pop_front();
         }
         hist.push_back(metrics.clone());
+        drop(hist);
+
+        if self.flight_recorder_enabled.load(Ordering::Relaxed) {
+            let max_fr = self.flight_recorder_max.load(Ordering::Relaxed).max(60);
+            let mut fr = self.flight_recorder.write();
+            if fr.len() >= max_fr {
+                fr.pop_front();
+            }
+            fr.push_back(metrics.clone());
+        }
+
         metrics
     }
 
@@ -310,8 +421,8 @@ impl Profiler {
 
 pub struct ProfileGuard {
     profiler: Arc<Profiler>,
-    name: String,
-    category: String,
+    name: Cow<'static, str>,
+    category: Cow<'static, str>,
     start: Instant,
 }
 
@@ -348,5 +459,27 @@ mod tests {
         assert!(pct.gpu_p95_ms >= pct.gpu_avg_ms);
         assert!(pct.gpu_p99_ms >= pct.gpu_p95_ms);
         assert!(pct.cpu_p99_ms >= pct.cpu_p50_ms);
+    }
+
+    #[test]
+    fn profiler_wait_breakdown_and_flight_recorder() {
+        let p = Profiler::new(16);
+        p.configure_flight_recorder(true, 120);
+        assert!(p.is_flight_recorder_enabled());
+        p.begin_frame();
+        p.set_sim_dt_ms(16.666);
+        p.set_vulkan_wait_timings(1.25, 0.35, 0.40);
+        p.set_frame_limiter_sleep_ms(2.0);
+        let m = p.end_frame();
+        assert!((m.sim_dt_ms - 16.666).abs() < 1e-4);
+        assert!((m.fence_wait_ms - 1.25).abs() < 1e-4);
+        assert!((m.acquire_wait_ms - 0.35).abs() < 1e-4);
+        assert!((m.present_wait_ms - 0.40).abs() < 1e-4);
+        assert!((m.gpu_wait_ms - 2.0).abs() < 1e-4);
+        assert!((m.frame_limiter_sleep_ms - 2.0).abs() < 1e-4);
+        assert!(m.cpu_active_ms >= 0.0);
+        assert_eq!(p.flight_recorder_frames().len(), 1);
+        p.configure_flight_recorder(false, 120);
+        assert!(p.flight_recorder_frames().is_empty());
     }
 }

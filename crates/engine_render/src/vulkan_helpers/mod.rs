@@ -59,10 +59,27 @@ pub(crate) unsafe fn create_buffer(
 }
 
 pub(crate) unsafe fn upload_to_buffer(device: &ash::Device, buf: &GpuBuffer, data: &[u8]) -> Result<()> {
-    let ptr = device.map_memory(buf.memory, 0, data.len() as vk::DeviceSize, vk::MemoryMapFlags::empty())?;
+    upload_to_buffer_offset(device, buf, 0, data)
+}
+
+pub(crate) unsafe fn upload_to_buffer_offset(
+    device: &ash::Device,
+    buf: &GpuBuffer,
+    offset: vk::DeviceSize,
+    data: &[u8],
+) -> Result<()> {
+    let ptr = device.map_memory(buf.memory, offset, data.len() as vk::DeviceSize, vk::MemoryMapFlags::empty())?;
     std::ptr::copy_nonoverlapping(data.as_ptr(), ptr as *mut u8, data.len());
     device.unmap_memory(buf.memory);
     Ok(())
+}
+
+pub(crate) fn align_up_u64(size: u64, alignment: u64) -> u64 {
+    if alignment <= 1 {
+        size
+    } else {
+        (size + alignment - 1) & !(alignment - 1)
+    }
 }
 
 pub(crate) unsafe fn destroy_buffer(device: &ash::Device, buf: GpuBuffer) {
@@ -89,6 +106,120 @@ pub(crate) type ShadowResourceBundle = (
     vk::Pipeline,
 );
 
+pub(crate) unsafe fn query_supported_present_modes(
+    surface_loader: &ash::khr::surface::Instance,
+    pd: vk::PhysicalDevice,
+    surface: vk::SurfaceKHR,
+) -> Result<Vec<vk::PresentModeKHR>> {
+    let modes = surface_loader.get_physical_device_surface_present_modes(pd, surface)?;
+    Ok(modes)
+}
+
+/// Human-readable name for a `vk::PresentModeKHR`.
+pub fn present_mode_name(mode: vk::PresentModeKHR) -> &'static str {
+    match mode {
+        vk::PresentModeKHR::IMMEDIATE => "IMMEDIATE",
+        vk::PresentModeKHR::MAILBOX => "MAILBOX",
+        vk::PresentModeKHR::FIFO => "FIFO",
+        vk::PresentModeKHR::FIFO_RELAXED => "FIFO_RELAXED",
+        _ => "OTHER",
+    }
+}
+
+/// Selects the best actually-supported `vk::PresentModeKHR` according to `FramePacingConfig`,
+/// returning `(selected_mode, optional_device_driver_limitation_message)` (Mandato 11 P1).
+pub fn select_present_mode(
+    supported: &[vk::PresentModeKHR],
+    cfg: &engine_core::perf_budget::FramePacingConfig,
+) -> (vk::PresentModeKHR, Option<String>) {
+    use engine_core::perf_budget::PresentModePreference;
+    let has = |m: vk::PresentModeKHR| supported.contains(&m);
+
+    match cfg.present_mode {
+        PresentModePreference::Fifo => (vk::PresentModeKHR::FIFO, None),
+        PresentModePreference::FifoRelaxed => {
+            if has(vk::PresentModeKHR::FIFO_RELAXED) {
+                (vk::PresentModeKHR::FIFO_RELAXED, None)
+            } else {
+                (
+                    vk::PresentModeKHR::FIFO,
+                    Some("Requested FIFO_RELAXED not supported by device/driver; fell back to FIFO.".to_string()),
+                )
+            }
+        }
+        PresentModePreference::Mailbox => {
+            if has(vk::PresentModeKHR::MAILBOX) {
+                (vk::PresentModeKHR::MAILBOX, None)
+            } else if has(vk::PresentModeKHR::IMMEDIATE) {
+                (
+                    vk::PresentModeKHR::IMMEDIATE,
+                    Some("Requested MAILBOX not supported by device/driver; fell back to IMMEDIATE.".to_string()),
+                )
+            } else {
+                (
+                    vk::PresentModeKHR::FIFO,
+                    Some("Requested MAILBOX not supported by device/driver; fell back to FIFO (display-rate limited).".to_string()),
+                )
+            }
+        }
+        PresentModePreference::Immediate => {
+            if has(vk::PresentModeKHR::IMMEDIATE) {
+                (vk::PresentModeKHR::IMMEDIATE, None)
+            } else if has(vk::PresentModeKHR::MAILBOX) {
+                (
+                    vk::PresentModeKHR::MAILBOX,
+                    Some("Requested IMMEDIATE not supported by device/driver; fell back to MAILBOX.".to_string()),
+                )
+            } else {
+                (
+                    vk::PresentModeKHR::FIFO,
+                    Some("Requested IMMEDIATE not supported by device/driver; OS/driver enforces FIFO (V-Sync).".to_string()),
+                )
+            }
+        }
+        PresentModePreference::Auto => {
+            if cfg.vsync {
+                if cfg.low_latency && has(vk::PresentModeKHR::FIFO_RELAXED) {
+                    (vk::PresentModeKHR::FIFO_RELAXED, None)
+                } else {
+                    (vk::PresentModeKHR::FIFO, None)
+                }
+            } else {
+                // V-Sync OFF: prefer uncapped/low-latency supported modes.
+                let order = if cfg.low_latency {
+                    [
+                        vk::PresentModeKHR::MAILBOX,
+                        vk::PresentModeKHR::IMMEDIATE,
+                        vk::PresentModeKHR::FIFO_RELAXED,
+                        vk::PresentModeKHR::FIFO,
+                    ]
+                } else {
+                    [
+                        vk::PresentModeKHR::IMMEDIATE,
+                        vk::PresentModeKHR::MAILBOX,
+                        vk::PresentModeKHR::FIFO_RELAXED,
+                        vk::PresentModeKHR::FIFO,
+                    ]
+                };
+                for m in order {
+                    if has(m) {
+                        let note = if m == vk::PresentModeKHR::FIFO {
+                            Some("V-Sync disabled, but device/driver/OS only exposes FIFO; framerate is capped by display refresh.".to_string())
+                        } else {
+                            None
+                        };
+                        return (m, note);
+                    }
+                }
+                (
+                    vk::PresentModeKHR::FIFO,
+                    Some("No non-FIFO present mode reported by Vulkan surface; using FIFO.".to_string()),
+                )
+            }
+        }
+    }
+}
+
 pub(crate) unsafe fn create_swapchain(
     surface_loader: &ash::khr::surface::Instance,
     swapchain_loader: &ash::khr::swapchain::Device,
@@ -97,6 +228,7 @@ pub(crate) unsafe fn create_swapchain(
     surface: vk::SurfaceKHR,
     width: u32,
     height: u32,
+    present_mode: vk::PresentModeKHR,
 ) -> Result<SwapchainBundle> {
     let caps = surface_loader.get_physical_device_surface_capabilities(pd, surface)?;
     let formats = surface_loader.get_physical_device_surface_formats(pd, surface)?;
@@ -132,7 +264,7 @@ pub(crate) unsafe fn create_swapchain(
         .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
         .pre_transform(caps.current_transform)
         .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
-        .present_mode(vk::PresentModeKHR::FIFO)
+        .present_mode(present_mode)
         .clipped(true);
 
     let swapchain = swapchain_loader.create_swapchain(&sc_info, None)?;

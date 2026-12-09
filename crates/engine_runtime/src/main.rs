@@ -84,9 +84,13 @@ struct GameRuntimeConfig {
     window_height: u32,
     fullscreen: bool,
     resizable: bool,
-    #[allow(dead_code)]
     vsync: bool,
     fps_cap: u32,
+    present_mode: engine_core::perf_budget::PresentModePreference,
+    low_latency: bool,
+    background_throttling: bool,
+    background_fps_cap: u32,
+    frames_in_flight: u32,
     #[allow(dead_code)]
     graphics_preset: String,
     lock_cursor: bool,
@@ -112,8 +116,13 @@ impl Default for GameRuntimeConfig {
             window_height: 720,
             fullscreen: false,
             resizable: true,
-            vsync: true,
+            vsync: false,
             fps_cap: 0,
+            present_mode: engine_core::perf_budget::PresentModePreference::Auto,
+            low_latency: false,
+            background_throttling: true,
+            background_fps_cap: 15,
+            frames_in_flight: 2,
             graphics_preset: "High".to_string(),
             lock_cursor: true,
             show_fps_overlay: false,
@@ -123,6 +132,20 @@ impl Default for GameRuntimeConfig {
             icon_file: None,
             enabled_plugins: None,
             engine_settings: EngineSettings::default(),
+        }
+    }
+}
+
+impl GameRuntimeConfig {
+    fn to_frame_pacing_config(&self) -> engine_core::perf_budget::FramePacingConfig {
+        engine_core::perf_budget::FramePacingConfig {
+            vsync: self.vsync,
+            present_mode: self.present_mode,
+            fps_cap: self.fps_cap,
+            low_latency: self.low_latency,
+            background_throttling: self.background_throttling,
+            background_fps_cap: self.background_fps_cap,
+            frames_in_flight: self.frames_in_flight,
         }
     }
 }
@@ -191,6 +214,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) audio: Arc<LiveAudioMixer>,
     pub(crate) camera: Camera,
     pub(crate) keys: HashSet<KeyCode>,
+    pub(crate) window_focused: bool,
     pub(crate) mouse_down: bool,
     pub(crate) last_mouse: Option<(f64, f64)>,
     pub(crate) last_frame: Instant,
@@ -751,6 +775,7 @@ impl StandaloneGame {
             audio,
             camera: Camera::default(),
             keys: HashSet::new(),
+            window_focused: true,
             mouse_down: false,
             last_mouse: None,
             last_frame: Instant::now(),
@@ -793,7 +818,12 @@ impl ApplicationHandler for StandaloneGame {
             }
             let win = Arc::new(event_loop.create_window(attrs).expect("create_window"));
             let s = win.inner_size();
-            let mut renderer = VulkanRenderer::new(win.as_ref(), s.width, s.height)
+            let mut renderer = VulkanRenderer::new_with_pacing(
+                win.as_ref(),
+                s.width,
+                s.height,
+                self.config.to_frame_pacing_config(),
+            )
                 .expect("Failed to init Vulkan 1.3 Runtime");
 
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
@@ -930,6 +960,9 @@ impl ApplicationHandler for StandaloneGame {
             WindowEvent::CloseRequested => {
                 self.plugins.unload_all(&self.ctx);
                 event_loop.exit();
+            }
+            WindowEvent::Focused(focused) => {
+                self.window_focused = focused;
             }
             WindowEvent::Resized(size) => {
                 if let Some(r) = self.renderer.as_mut() {
@@ -1069,9 +1102,11 @@ impl ApplicationHandler for StandaloneGame {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
-                let dt = (now - self.last_frame).as_secs_f32().clamp(0.001, 0.05);
+                let dt = (now - self.last_frame).as_secs_f32().clamp(0.0001, 0.05);
                 self.last_frame = now;
                 self.elapsed += dt;
+                self.ctx.profiler.begin_frame();
+                self.ctx.profiler.set_sim_dt_ms(dt as f64 * 1000.0);
 
                 // 0. Tick combat & FX timers + camera shake decay
                 if self.shoot_anim_timer > 0.0 {
@@ -1814,13 +1849,13 @@ impl ApplicationHandler for StandaloneGame {
                     }
                     let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
                 }
-                if self.config.fps_cap > 0 {
-                    let target = std::time::Duration::from_secs_f64(1.0 / (self.config.fps_cap as f64));
-                    let spent = now.elapsed();
-                    if spent < target {
-                        std::thread::sleep(target - spent);
-                    }
-                }
+                let effective_cap = self
+                    .config
+                    .to_frame_pacing_config()
+                    .effective_fps_cap(self.window_focused);
+                let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
+                self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
+                self.ctx.profiler.end_frame();
                 if let Some(w) = self.window.as_ref() {
                     w.request_redraw();
                 }
