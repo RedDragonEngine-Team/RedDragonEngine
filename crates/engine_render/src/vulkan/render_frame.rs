@@ -589,6 +589,85 @@ impl VulkanRenderer {
                 query_base,
             );
 
+            let frustum_planes = extract_frustum_planes(view_proj);
+            let frustum_planes_arr: [[f32; 4]; 6] = std::array::from_fn(|i| frustum_planes[i].to_array());
+
+            // Compile live RenderGraph for this frame (Mandato 11B §9)
+            let rg_plan = {
+                let rg = crate::render_graph::RenderGraph::default_pbr_pipeline(
+                    self.extent.width,
+                    self.extent.height,
+                );
+                rg.compile()
+            };
+            if let Ok(plan) = rg_plan {
+                self.last_render_graph_passes = plan.execution_order;
+            }
+
+            // Populate RenderSceneCache & Indirect Command templates BEFORE main render pass
+            // so GPU compute frustum culling executes with a Compute -> DrawIndirect barrier (Mandato 11B §1)
+            self.scene_cache.clear_frame_instances();
+            let mut indirect_templates: Vec<crate::gpu_driven::DrawIndexedIndirectCmd> =
+                Vec::with_capacity(draw_list.len().min(super::gpu_driven_pass::MAX_INDIRECT_COMMANDS));
+            let mut draw_cmd_slots: Vec<Option<u32>> = Vec::with_capacity(draw_list.len());
+            for (idx, item) in draw_list.iter().enumerate() {
+                let mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
+                let mat_id = self.scene_cache.intern_material(&item.mat_name);
+                if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                    let dist = item.world_center.distance(cam_pos);
+                    let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                    let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
+                    let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
+                    self.entity_lod_state.insert(item.entity_id, chosen_lod);
+                    if indirect_templates.len() < super::gpu_driven_pass::MAX_INDIRECT_COMMANDS {
+                        let cmd_slot = indirect_templates.len() as u32;
+                        indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
+                            index_count: lod_range.index_count,
+                            instance_count: 0, // populated by GPU compute shader `cs_cull_compact`!
+                            first_index: lod_range.first_index,
+                            vertex_offset: 0,
+                            first_instance: 0,
+                        });
+                        // Store `cmd_slot` in `mesh_id` field so `cs_cull_compact` increments `indirect_cmds[cmd_slot].instance_count`
+                        self.scene_cache.push_gpu_instance(
+                            item.model,
+                            item.world_center.to_array(),
+                            item.world_radius,
+                            super::MeshId(cmd_slot),
+                            mat_id,
+                            idx as u32,
+                        );
+                        draw_cmd_slots.push(Some(cmd_slot));
+                    } else {
+                        let _ = mesh_id;
+                        draw_cmd_slots.push(None);
+                    }
+                } else {
+                    draw_cmd_slots.push(None);
+                }
+            }
+
+            let mut gpu_driven_active = false;
+            if self.gpu_driven_indirect_enabled {
+                if let Some(ref mut gdp) = self.gpu_driven_pass {
+                    let _ = gdp.readback_visible_count(&self.device);
+                    if gdp
+                        .record_compute_cull(
+                            &self.device,
+                            cmd,
+                            frustum_planes_arr,
+                            cam_pos.to_array(),
+                            &self.scene_cache.gpu_instances,
+                            &indirect_templates,
+                        )
+                        .is_ok()
+                        && gdp.last_dispatched_instances > 0
+                    {
+                        gpu_driven_active = true;
+                    }
+                }
+            }
+
             // 0. Unified 2x2 Shadow Atlas Pass (Tile 0 = Sun, Tiles 1..3 = Dynamic Local Lights!)
             // Cached via `ShadowAtlasCache`: skips the entire 2048x2048 depth pass when scene & lights are unchanged!
             let half_sh = SHADOW_MAP_SIZE / 2;
@@ -784,30 +863,19 @@ impl VulkanRenderer {
                 &scene_dynamic_offsets,
             );
 
-            let frustum_planes = extract_frustum_planes(view_proj);
             let mut draw_calls = 0u32;
             let mut state_binds = 0u32;
             let mut culled_entities = 0u32;
             let mut triangles = 0u64;
             let mut last_bound_ds = self.scene_desc_set;
             let mut last_bound_vb: Option<vk::Buffer> = None;
-            self.scene_cache.clear_frame_instances();
-            for item in &draw_list {
-                // Fast bounding-sphere Frustum Culling!
-                if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+            for (idx, item) in draw_list.iter().enumerate() {
+                let cmd_slot_opt = draw_cmd_slots.get(idx).copied().flatten();
+                let use_gpu_indirect = gpu_driven_active && cmd_slot_opt.is_some();
+                if !use_gpu_indirect && !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
                     culled_entities += 1;
                     continue;
                 }
-                let mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
-                let mat_id = self.scene_cache.intern_material(&item.mat_name);
-                self.scene_cache.push_gpu_instance(
-                    item.model,
-                    item.world_center.to_array(),
-                    item.world_radius,
-                    mesh_id,
-                    mat_id,
-                    0,
-                );
                 if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                     let ds = self
                         .material_textures
@@ -839,12 +907,12 @@ impl VulkanRenderer {
                         0,
                         bytemuck::bytes_of(&pc),
                     );
-                    let dist = item.world_center.distance(cam_pos);
-                    let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
-                    let eff_dist = dist * fov_scale;
-                    let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
-                    let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(eff_dist, prev_lod);
-                    self.entity_lod_state.insert(item.entity_id, chosen_lod);
+                    let chosen_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
+                    let lod_range = gm
+                        .lod_ranges
+                        .get(chosen_lod)
+                        .copied()
+                        .unwrap_or_else(|| gm.select_lod_with_hysteresis(0.0, 0).1);
 
                     if last_bound_vb != Some(gm.vb.buffer) {
                         self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
@@ -852,9 +920,22 @@ impl VulkanRenderer {
                         last_bound_vb = Some(gm.vb.buffer);
                         state_binds += 1;
                     }
-                    self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                    if use_gpu_indirect {
+                        if let (Some(ref mut gdp), Some(cmd_slot)) = (&mut self.gpu_driven_pass, cmd_slot_opt) {
+                            gdp.record_draw_indexed_indirect(&self.device, cmd, cmd_slot, 1);
+                        }
+                    } else {
+                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                    }
                     draw_calls += 1;
                     triangles += (lod_range.index_count / 3) as u64;
+                }
+            }
+            if gpu_driven_active {
+                if let Some(ref gdp) = self.gpu_driven_pass {
+                    culled_entities = gdp
+                        .last_dispatched_instances
+                        .saturating_sub(gdp.last_gpu_visible_instances);
                 }
             }
 

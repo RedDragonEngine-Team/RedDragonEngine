@@ -18,6 +18,8 @@ use std::ffi::CStr;
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 #[path = "vulkan/async_upload.rs"]
 pub mod async_upload;
+#[path = "vulkan/gpu_driven_pass.rs"]
+pub mod gpu_driven_pass;
 #[path = "vulkan/growable_buffer.rs"]
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
@@ -255,6 +257,10 @@ pub struct VulkanRenderer {
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
     pub scene_cache: RenderSceneCache,
+    pub gpu_driven_pass: Option<gpu_driven_pass::GpuDrivenVulkanPass>,
+    /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + `vkCmdDrawIndexedIndirect`.
+    pub gpu_driven_indirect_enabled: bool,
+    pub last_render_graph_passes: Vec<String>,
     pub upload_scheduler: AsyncUploadScheduler,
     transfer_fence: vk::Fence,
     deferred_ui_textures: Vec<(u64, UiTexture)>,
@@ -795,6 +801,14 @@ impl VulkanRenderer {
                     .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
                 None,
             )?;
+            let gpu_driven_pass =
+                match gpu_driven_pass::GpuDrivenVulkanPass::new(&instance, physical_device, &device, pipeline_cache) {
+                    Ok(pass) => Some(pass),
+                    Err(e) => {
+                        eprintln!("[Vulkan][§1] GPU-driven compute pass fallback to traditional: {}", e);
+                        None
+                    }
+                };
             let (ui_pipeline_layout, ui_pipeline) =
                 create_ui_pipeline(&device, render_pass, ui_desc_layout, pipeline_cache)?;
 
@@ -862,6 +876,9 @@ impl VulkanRenderer {
                 sky_pipeline,
                 mesh_cache: HashMap::new(),
                 scene_cache: RenderSceneCache::default(),
+                gpu_driven_pass,
+                gpu_driven_indirect_enabled: true,
+                last_render_graph_passes: Vec::new(),
                 upload_scheduler: AsyncUploadScheduler::default(),
                 transfer_fence,
                 deferred_ui_textures: Vec::new(),
