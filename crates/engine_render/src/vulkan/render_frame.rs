@@ -1386,7 +1386,11 @@ impl VulkanRenderer {
                             alpha_params: item.alpha_params,
                         };
                         self.device.cmd_push_constants(cmd, self.scene_pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&pc));
-                        let lod_range = gm.select_lod_with_hysteresis(0.0, 0).1;
+                        let distance = item.world_center.distance(cam_pos);
+                        let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                        let previous = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
+                        let (chosen, lod_range) = gm.select_lod_with_hysteresis(distance * fov_scale, previous);
+                        self.entity_lod_state.insert(item.entity_id, chosen);
                         let vb = gm.vertex_buffer(slot);
                         if last_bound_vb != Some(vb) {
                             self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
