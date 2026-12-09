@@ -57,6 +57,9 @@ pub struct FrameMetrics {
     /// Time spent inside `vkQueuePresentKHR`.
     #[serde(default)]
     pub present_wait_ms: f64,
+    /// Time spent waiting on GPU transfer backpressure (staging ring full).
+    #[serde(default)]
+    pub upload_wait_ms: f64,
     /// Time spent sleeping/spinning in the software frame limiter.
     #[serde(default)]
     pub frame_limiter_sleep_ms: f64,
@@ -111,6 +114,7 @@ pub struct Profiler {
     fence_wait_ms_bits: AtomicU64,
     acquire_wait_ms_bits: AtomicU64,
     present_wait_ms_bits: AtomicU64,
+    upload_wait_ms_bits: AtomicU64,
     frame_limiter_sleep_ms_bits: AtomicU64,
     gpu_frame_ms_bits: AtomicU64,
     ui_gpu_ms_bits: AtomicU64,
@@ -142,6 +146,7 @@ impl Profiler {
             fence_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             acquire_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             present_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
+            upload_wait_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             frame_limiter_sleep_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             gpu_frame_ms_bits: AtomicU64::new(0.0f64.to_bits()),
             ui_gpu_ms_bits: AtomicU64::new(0.0f64.to_bits()),
@@ -191,7 +196,16 @@ impl Profiler {
         self.fence_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
         self.acquire_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
         self.present_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+        self.upload_wait_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
         self.frame_limiter_sleep_ms_bits.store(0.0f64.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn add_upload_wait_ms(&self, ms: f64) {
+        if ms <= 0.0 {
+            return;
+        }
+        let prev = f64::from_bits(self.upload_wait_ms_bits.load(Ordering::Relaxed));
+        self.upload_wait_ms_bits.store((prev + ms).to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_sim_dt_ms(&self, ms: f64) {
@@ -330,9 +344,10 @@ impl Profiler {
         let fence_wait_ms = f64::from_bits(self.fence_wait_ms_bits.load(Ordering::Relaxed));
         let acquire_wait_ms = f64::from_bits(self.acquire_wait_ms_bits.load(Ordering::Relaxed));
         let present_wait_ms = f64::from_bits(self.present_wait_ms_bits.load(Ordering::Relaxed));
+        let upload_wait_ms = f64::from_bits(self.upload_wait_ms_bits.load(Ordering::Relaxed));
         let frame_limiter_sleep_ms =
             f64::from_bits(self.frame_limiter_sleep_ms_bits.load(Ordering::Relaxed));
-        let gpu_wait_ms = fence_wait_ms + acquire_wait_ms + present_wait_ms;
+        let gpu_wait_ms = fence_wait_ms + acquire_wait_ms + present_wait_ms + upload_wait_ms;
         let cpu_active_ms = (total_ms - gpu_wait_ms - frame_limiter_sleep_ms).max(0.0);
 
         let metrics = FrameMetrics {
@@ -344,6 +359,7 @@ impl Profiler {
             fence_wait_ms,
             acquire_wait_ms,
             present_wait_ms,
+            upload_wait_ms,
             frame_limiter_sleep_ms,
             gpu_frame_ms: f64::from_bits(self.gpu_frame_ms_bits.load(Ordering::Relaxed)),
             ui_gpu_ms: f64::from_bits(self.ui_gpu_ms_bits.load(Ordering::Relaxed)),

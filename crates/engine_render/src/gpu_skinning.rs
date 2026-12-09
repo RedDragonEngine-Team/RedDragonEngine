@@ -7,6 +7,58 @@ use glam::Mat4;
 
 pub const MAX_SKIN_BONES: usize = 64;
 
+/// GPU 4-bone Linear Blend Skinning (LBS) compute shader (Mandato 11B §8).
+/// Transforms rest-pose vertex positions and normals directly on the GPU into the target vertex buffer
+/// so shadows, PBR shading, outlines, and main passes consume skinned geometry without CPU deformation.
+pub const GPU_SKINNING_COMPUTE_WGSL: &str = r#"
+struct Vertex {
+    pos: vec3<f32>,
+    _pad0: f32,
+    normal: vec3<f32>,
+    _pad1: f32,
+    uv: vec2<f32>,
+    color_rg: vec2<f32>,
+    color_ba: vec2<f32>,
+};
+
+struct SkinWeight {
+    joints: vec4<u32>,
+    weights: vec4<f32>,
+};
+
+struct SkinUniform {
+    bones: array<mat4x4<f32>, 64>,
+    flags: vec4<u32>, // x = enabled, y = bone_count, z = vertex_count
+};
+
+@group(0) @binding(0) var<uniform> u_skin: SkinUniform;
+@group(0) @binding(1) var<storage, read> rest_verts: array<Vertex>;
+@group(0) @binding(2) var<storage, read> weights: array<SkinWeight>;
+@group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x;
+    if idx >= u_skin.flags.z {
+        return;
+    }
+    let v = rest_verts[idx];
+    if u_skin.flags.x == 0u {
+        out_verts[idx] = v;
+        return;
+    }
+    let sw = weights[idx];
+    let m = u_skin.bones[min(sw.joints.x, 63u)] * sw.weights.x
+          + u_skin.bones[min(sw.joints.y, 63u)] * sw.weights.y
+          + u_skin.bones[min(sw.joints.z, 63u)] * sw.weights.z
+          + u_skin.bones[min(sw.joints.w, 63u)] * sw.weights.w;
+    var dst = v;
+    dst.pos = (m * vec4<f32>(v.pos, 1.0)).xyz;
+    dst.normal = normalize((m * vec4<f32>(v.normal, 0.0)).xyz + vec3<f32>(0.0, 0.00001, 0.0));
+    out_verts[idx] = dst;
+}
+"#;
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct GpuSkinningUniform {
@@ -54,5 +106,17 @@ mod tests {
         assert_eq!(u.flags[0], 1);
         assert_eq!(u.flags[1], 12);
         assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 16);
+    }
+
+    #[test]
+    fn test_gpu_skinning_compute_shader_compiles_to_spirv() {
+        let spv = crate::shaders::compile_wgsl_to_spirv(
+            GPU_SKINNING_COMPUTE_WGSL,
+            "cs_skin_mesh",
+            naga::ShaderStage::Compute,
+        )
+        .expect("GPU skinning compute shader must compile to SPIR-V");
+        assert!(!spv.is_empty());
+        assert_eq!(spv[0], 0x0723_0203);
     }
 }

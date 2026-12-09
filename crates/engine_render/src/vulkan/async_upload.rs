@@ -7,7 +7,230 @@
 //! - Batching multiple buffer copies into a single Vulkan command buffer + dedicated transfer fence
 //! - Deferring staging buffer destruction until the transfer fence signals (never stalling the whole device)
 
+use crate::vulkan_helpers::{align_up_u64, create_buffer, destroy_buffer};
+use crate::vulkan_renderer::GpuBuffer;
+use anyhow::Result;
+use ash::vk;
 use std::collections::{HashMap, VecDeque};
+
+pub const STAGING_RING_BYTES: vk::DeviceSize = 16 * 1024 * 1024; // 16 MiB persistent staging ring
+pub const MAX_ASYNC_TRANSFER_SLOTS: usize = 4;
+
+struct AsyncTransferSlot {
+    cmd: vk::CommandBuffer,
+    fence: vk::Fence,
+    in_flight: bool,
+    ring_end: vk::DeviceSize,
+}
+
+/// Persistent host-mapped Vulkan staging ring buffer with non-blocking fence polling (`vkGetFenceStatus`).
+/// Eliminates blocking `wait_for_fences` / `queue_wait_idle` stalls during urban streaming (Mandato 11B §7).
+pub struct VulkanStagingRing {
+    buffer: GpuBuffer,
+    mapped_ptr: *mut u8,
+    capacity: vk::DeviceSize,
+    head: vk::DeviceSize,
+    tail: vk::DeviceSize,
+    slots: Vec<AsyncTransferSlot>,
+    next_slot: usize,
+    pub total_async_submits: u64,
+    pub total_bytes_staged: u64,
+    pub backpressure_waits: u64,
+    pub last_wait_ms: f64,
+}
+
+// Safety: `VulkanStagingRing` is owned exclusively by `VulkanRenderer` on the render thread.
+unsafe impl Send for VulkanStagingRing {}
+
+impl VulkanStagingRing {
+    pub unsafe fn new(
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
+        device: &ash::Device,
+        command_pool: vk::CommandPool,
+    ) -> Result<Self> {
+        let buffer = create_buffer(
+            instance,
+            physical_device,
+            device,
+            STAGING_RING_BYTES,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+        )?;
+        let mapped_ptr = device.map_memory(
+            buffer.memory,
+            0,
+            STAGING_RING_BYTES,
+            vk::MemoryMapFlags::empty(),
+        )? as *mut u8;
+
+        let cmds = device.allocate_command_buffers(
+            &vk::CommandBufferAllocateInfo::default()
+                .command_pool(command_pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(MAX_ASYNC_TRANSFER_SLOTS as u32),
+        )?;
+        let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
+        let mut slots = Vec::with_capacity(MAX_ASYNC_TRANSFER_SLOTS);
+        for cmd in cmds {
+            slots.push(AsyncTransferSlot {
+                cmd,
+                fence: device.create_fence(&fence_info, None)?,
+                in_flight: false,
+                ring_end: 0,
+            });
+        }
+        Ok(Self {
+            buffer,
+            mapped_ptr,
+            capacity: STAGING_RING_BYTES,
+            head: 0,
+            tail: 0,
+            slots,
+            next_slot: 0,
+            total_async_submits: 0,
+            total_bytes_staged: 0,
+            backpressure_waits: 0,
+            last_wait_ms: 0.0,
+        })
+    }
+
+    /// Non-blocking poll via `vkGetFenceStatus`: reclaims completed transfer slots & ring memory without stalling CPU!
+    pub unsafe fn poll_completed(&mut self, device: &ash::Device) -> usize {
+        let mut reclaimed = 0usize;
+        for slot in &mut self.slots {
+            if slot.in_flight && device.get_fence_status(slot.fence).unwrap_or(false) {
+                slot.in_flight = false;
+                self.tail = slot.ring_end;
+                reclaimed += 1;
+            }
+        }
+        if self.slots.iter().all(|s| !s.in_flight) {
+            self.head = 0;
+            self.tail = 0;
+        }
+        reclaimed
+    }
+
+    /// Submits one or more staging -> `DEVICE_LOCAL` buffer copies asynchronously WITHOUT waiting on the fence!
+    /// Returns `Ok(true)` if submitted non-blocking via the staging ring, or `Ok(false)` if payload exceeds ring capacity.
+    pub unsafe fn submit_async_copies(
+        &mut self,
+        device: &ash::Device,
+        queue: vk::Queue,
+        copies: &[(&[u8], vk::Buffer)],
+    ) -> Result<bool> {
+        self.last_wait_ms = 0.0;
+        self.poll_completed(device);
+
+        let total_aligned: vk::DeviceSize = copies
+            .iter()
+            .map(|(b, _)| align_up_u64(b.len().max(16) as u64, 16))
+            .sum();
+        if total_aligned > self.capacity / 2 {
+            return Ok(false);
+        }
+
+        // Acquire an idle transfer slot (only wait if all 4 slots are still in flight)
+        let slot_idx = self.next_slot % self.slots.len();
+        self.next_slot = (slot_idx + 1) % self.slots.len();
+        if self.slots[slot_idx].in_flight {
+            let t0 = std::time::Instant::now();
+            device.wait_for_fences(&[self.slots[slot_idx].fence], true, u64::MAX)?;
+            self.last_wait_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            self.backpressure_waits += 1;
+            self.slots[slot_idx].in_flight = false;
+            self.tail = self.slots[slot_idx].ring_end;
+        }
+
+        // Wrap ring head if needed
+        if self.head + total_aligned > self.capacity {
+            // Wait for any in-flight transfers before wrapping to 0
+            let pending: Vec<vk::Fence> = self
+                .slots
+                .iter()
+                .filter(|s| s.in_flight)
+                .map(|s| s.fence)
+                .collect();
+            if !pending.is_empty() {
+                let t0 = std::time::Instant::now();
+                device.wait_for_fences(&pending, true, u64::MAX)?;
+                self.last_wait_ms += t0.elapsed().as_secs_f64() * 1000.0;
+                self.backpressure_waits += 1;
+                for s in &mut self.slots {
+                    s.in_flight = false;
+                }
+            }
+            self.head = 0;
+            self.tail = 0;
+        }
+
+        let cmd = self.slots[slot_idx].cmd;
+        let fence = self.slots[slot_idx].fence;
+        device.reset_fences(&[fence])?;
+        device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+        device.begin_command_buffer(
+            cmd,
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+        )?;
+
+        for &(bytes, dst_buf) in copies {
+            let offset = self.head;
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                self.mapped_ptr.add(offset as usize),
+                bytes.len(),
+            );
+            let region = [vk::BufferCopy::default()
+                .src_offset(offset)
+                .dst_offset(0)
+                .size(bytes.len() as vk::DeviceSize)];
+            device.cmd_copy_buffer(cmd, self.buffer.buffer, dst_buf, &region);
+            self.head += align_up_u64(bytes.len().max(16) as u64, 16);
+            self.total_bytes_staged += bytes.len() as u64;
+        }
+
+        // Transfer -> Vertex/Index input memory barrier so graphics draws in the same queue see the uploaded geometry!
+        let barrier = vk::MemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ);
+        device.cmd_pipeline_barrier(
+            cmd,
+            vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::VERTEX_INPUT,
+            vk::DependencyFlags::empty(),
+            &[barrier],
+            &[],
+            &[],
+        );
+
+        device.end_command_buffer(cmd)?;
+        let cmds = [cmd];
+        let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
+        // Truly non-blocking submit: returns immediately without calling wait_for_fences!
+        device.queue_submit(queue, &submit, fence)?;
+        self.slots[slot_idx].in_flight = true;
+        self.slots[slot_idx].ring_end = self.head;
+        self.total_async_submits += 1;
+        Ok(true)
+    }
+
+    pub unsafe fn destroy(&mut self, device: &ash::Device) {
+        let _ = device.device_wait_idle();
+        for slot in self.slots.drain(..) {
+            device.destroy_fence(slot.fence, None);
+        }
+        device.unmap_memory(self.buffer.memory);
+        destroy_buffer(
+            device,
+            GpuBuffer {
+                buffer: self.buffer.buffer,
+                memory: self.buffer.memory,
+                size: self.buffer.size,
+            },
+        );
+    }
+}
 
 /// Unique handle for a queued asynchronous GPU upload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

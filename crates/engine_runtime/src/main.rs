@@ -1268,6 +1268,7 @@ impl ApplicationHandler for StandaloneGame {
                                 );
                                 let skin_mats = skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
+                                    let _ = r.upload_skin_matrices(&skin_mats, true);
                                     for (mname, base_md) in &self.remy_parts {
                                         let verts = engine_animation::apply_cpu_skinning_vertices(base_md, &skin_mats);
                                         r.update_mesh_vertices_in_place(mname, &verts);
