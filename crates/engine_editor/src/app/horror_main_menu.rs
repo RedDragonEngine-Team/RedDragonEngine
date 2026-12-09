@@ -1733,12 +1733,9 @@ impl crate::EditorApp {
     }
 
     pub(crate) fn restore_horror_window_for_play(&mut self) {
+        // Never hijack the Editor's OS window into Exclusive/Borderless Fullscreen during PIE!
+        // `window_mode` and `resolution` are persisted in `game_options.json` for Standalone builds.
         self.sync_horror_video_options();
-        if self.horror_options_path().is_file() {
-            if let Err(message) = self.apply_horror_window_options() {
-                self.ctx.logger.warn("Video", message);
-            }
-        }
     }
 
     /// Returns the designated gameplay start map:
@@ -1900,31 +1897,9 @@ impl crate::EditorApp {
     }
 
     fn apply_horror_window_options(&self) -> Result<(), String> {
-        use winit::{dpi::PhysicalSize, window::Fullscreen};
-
-        let window = self.window.as_ref().ok_or("Finestra di gioco non disponibile")?;
-        let options = &self.horror_main_menu.options;
-        let [width, height] = options.resolution;
-        let requested_size = PhysicalSize::new(width.max(1), height.max(1));
-        match options.window_mode {
-            WindowDisplayMode::Windowed => {
-                window.set_fullscreen(None);
-                window.set_decorations(true);
-                let _ = window.request_inner_size(requested_size);
-            }
-            WindowDisplayMode::Borderless => {
-                window.set_fullscreen(Some(Fullscreen::Borderless(window.current_monitor())));
-            }
-            WindowDisplayMode::Fullscreen => {
-                let monitor = window.current_monitor().or_else(|| window.primary_monitor())
-                    .ok_or("Monitor non disponibile per lo schermo intero")?;
-                let mode = monitor.video_modes()
-                    .filter(|mode| mode.size() == requested_size)
-                    .max_by_key(|mode| mode.refresh_rate_millihertz())
-                    .ok_or_else(|| format!("Il monitor non supporta {width} × {height} a schermo intero"))?;
-                window.set_fullscreen(Some(Fullscreen::Exclusive(mode)));
-            }
-        }
+        // Play-In-Editor runs inside the Editor viewport and must never hide the OS title bar
+        // or taskbar by putting the Editor window into fullscreen. Resolution and window mode
+        // are saved in `game_options.json` and applied by the Standalone runtime.
         Ok(())
     }
 

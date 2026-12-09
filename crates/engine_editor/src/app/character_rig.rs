@@ -635,12 +635,14 @@ impl EditorApp {
         if let Some(v) = get_f32("WalkSpeed") {
             self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
             self.character_debug.profile.run_speed_m_s = self.player_ctrl.walk_speed;
+            self.character_debug.profile.walk_speed_m_s = (self.player_ctrl.walk_speed * 0.65).max(0.4);
         }
         if let Some(v) = get_f32("SprintMultiplier") {
             self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0);
-            self.character_debug.profile.sprint_speed_m_s =
-                self.player_ctrl.walk_speed * self.player_ctrl.sprint_multiplier;
         }
+        self.character_debug.profile.sprint_speed_m_s =
+            (self.player_ctrl.walk_speed * self.player_ctrl.sprint_multiplier)
+                .max(self.character_debug.profile.run_speed_m_s);
         if let Some(v) = get_f32("JumpVelocity") {
             self.player_ctrl.jump_speed = v.clamp(1.0, 25.0);
             self.character_debug.profile.jump_velocity_m_s = self.player_ctrl.jump_speed;
