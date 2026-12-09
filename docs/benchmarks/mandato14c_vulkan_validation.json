@@ -1,268 +1,267 @@
 {
-    "date":  "2026-12-09",
-    "source_commit":  "22a23ac4f61b8775fd48477d27c234fe1b196f9f",
-    "binary_sha256":  "260a8a5bfd4d5b284fb1b203b6278ad8b77dae298803b9acd3d1e25cdb928828",
-    "build":  "cargo build --release -p engine_cli -p engine_runtime --locked --offline",
-    "command":  "powershell -NoProfile -File tools/validate-vulkan.ps1",
-    "gpu":  "Intel(R) Iris(R) Xe Graphics",
-    "driver":  "101.7088",
-    "vulkan_loader":  "1.4.313",
-    "khronos_layer":  "1.4.370",
-    "khronos_windows_asset_id":  854444285,
-    "archive_sha256":  "99dfefafc1bc6e38d4c7e27298a7c5099c1767b77b5e5e9324c5f31dd3a5ed06",
-    "hidden_window":  true,
-    "baseline":  {
-                     "source_era":  "347776e preexisting release executable",
-                     "mode":  "Core",
-                     "layer_active":  true,
-                     "error_id":  "VUID-StandaloneSpirv-MemorySemantics-10871"
-                 },
-    "modes":  [
-                  {
-                      "mode":  "Core",
-                      "layer_active":  true,
-                      "validation_error_lines":  0,
-                      "warning_ids":  [
-
-                                      ],
-                      "gpu_assisted_unavailable_subchecks":  {
-
-                                                             },
-                      "scenario_count":  5,
-                      "workload":  [
-                                       {
-                                           "scenario":  "minimal_vsync_fifo_2fif",
-                                           "entity_count":  16,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_traditional_cpu_cull_2fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_1fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  1,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_3fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  3,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "dynamic_10000_1pct_dirty_gpu_driven",
-                                           "entity_count":  10000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       }
-                                   ],
-                      "screenshot":  {
-                                         "height":  720,
-                                         "png_bytes":  379864,
-                                         "saved":  true,
-                                         "width":  1280
-                                     },
-                      "staging_ring_stress_test":  {
-                                                       "async_submits":  29,
-                                                       "backpressure_waits":  0,
-                                                       "bytes_staged_mb":  16.493820190429688,
-                                                       "includes_oversized_gt_16mb":  true,
-                                                       "oversized_chunked_submits":  1,
-                                                       "peak_in_flight_mb":  8.113449096679688,
-                                                       "throughput_mb_s":  368.93809338368476,
-                                                       "total_time_ms":  44.7062,
-                                                       "unique_meshes_streamed":  25
-                                                   }
-                  },
-                  {
-                      "mode":  "Synchronization",
-                      "layer_active":  true,
-                      "validation_error_lines":  0,
-                      "warning_ids":  [
-
-                                      ],
-                      "gpu_assisted_unavailable_subchecks":  {
-
-                                                             },
-                      "scenario_count":  5,
-                      "workload":  [
-                                       {
-                                           "scenario":  "minimal_vsync_fifo_2fif",
-                                           "entity_count":  16,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_traditional_cpu_cull_2fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_1fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  1,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_3fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  3,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "dynamic_10000_1pct_dirty_gpu_driven",
-                                           "entity_count":  10000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       }
-                                   ],
-                      "screenshot":  {
-                                         "height":  720,
-                                         "png_bytes":  379929,
-                                         "saved":  true,
-                                         "width":  1280
-                                     },
-                      "staging_ring_stress_test":  {
-                                                       "async_submits":  29,
-                                                       "backpressure_waits":  0,
-                                                       "bytes_staged_mb":  16.493820190429688,
-                                                       "includes_oversized_gt_16mb":  true,
-                                                       "oversized_chunked_submits":  1,
-                                                       "peak_in_flight_mb":  8.113449096679688,
-                                                       "throughput_mb_s":  383.18244669862645,
-                                                       "total_time_ms":  43.0443,
-                                                       "unique_meshes_streamed":  25
-                                                   }
-                  },
-                  {
-                      "mode":  "GpuAssisted",
-                      "layer_active":  true,
-                      "validation_error_lines":  0,
-                      "warning_ids":  [
-                                          "WARNING-Setting-Limit-Adjusted",
-                                          "WARNING-Setting-Limit-Adjusted"
-                                      ],
-                      "gpu_assisted_unavailable_subchecks":  [
-                                                                 "rayTracingPipeline / rayQuery",
-                                                                 "meshShader"
-                                                             ],
-                      "scenario_count":  5,
-                      "workload":  [
-                                       {
-                                           "scenario":  "minimal_vsync_fifo_2fif",
-                                           "entity_count":  16,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_traditional_cpu_cull_2fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_1fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  1,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_3fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  3,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "dynamic_10000_1pct_dirty_gpu_driven",
-                                           "entity_count":  10000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       }
-                                   ],
-                      "screenshot":  {
-                                         "height":  720,
-                                         "png_bytes":  379851,
-                                         "saved":  true,
-                                         "width":  1280
-                                     },
-                      "staging_ring_stress_test":  {
-                                                       "async_submits":  29,
-                                                       "backpressure_waits":  0,
-                                                       "bytes_staged_mb":  16.493820190429688,
-                                                       "includes_oversized_gt_16mb":  true,
-                                                       "oversized_chunked_submits":  1,
-                                                       "peak_in_flight_mb":  8.0,
-                                                       "throughput_mb_s":  132.53615928964285,
-                                                       "total_time_ms":  124.4477,
-                                                       "unique_meshes_streamed":  25
-                                                   }
-                  },
-                  {
-                      "mode":  "BestPractices",
-                      "layer_active":  true,
-                      "validation_error_lines":  0,
-                      "warning_ids":  [
-                                          "BestPractices-ImageBarrierAccessLayout"
-                                      ],
-                      "gpu_assisted_unavailable_subchecks":  {
-
-                                                             },
-                      "scenario_count":  5,
-                      "workload":  [
-                                       {
-                                           "scenario":  "minimal_vsync_fifo_2fif",
-                                           "entity_count":  16,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_traditional_cpu_cull_2fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_1fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  1,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "scene_1000_gpu_driven_3fif",
-                                           "entity_count":  1000,
-                                           "frames_in_flight":  3,
-                                           "measured_frames":  8
-                                       },
-                                       {
-                                           "scenario":  "dynamic_10000_1pct_dirty_gpu_driven",
-                                           "entity_count":  10000,
-                                           "frames_in_flight":  2,
-                                           "measured_frames":  8
-                                       }
-                                   ],
-                      "screenshot":  {
-                                         "height":  720,
-                                         "png_bytes":  379870,
-                                         "saved":  true,
-                                         "width":  1280
-                                     },
-                      "staging_ring_stress_test":  {
-                                                       "async_submits":  29,
-                                                       "backpressure_waits":  0,
-                                                       "bytes_staged_mb":  16.493820190429688,
-                                                       "includes_oversized_gt_16mb":  true,
-                                                       "oversized_chunked_submits":  1,
-                                                       "peak_in_flight_mb":  8.113449096679688,
-                                                       "throughput_mb_s":  394.9603380793351,
-                                                       "total_time_ms":  41.7607,
-                                                       "unique_meshes_streamed":  25
-                                                   }
-                  }
-              ]
+  "date": "2026-12-09",
+  "source_commit": "f578c0fe2a24179364df9316bd84ac541dc0db4d",
+  "binary_sha256": "abc51d86d52071c10e9ac9c07c130bd019df82fe704c2a79d182bf6fbd0e60b5",
+  "build": "cargo build --release -p engine_cli -p engine_runtime --locked --offline",
+  "command": "powershell -NoProfile -File tools/validate-vulkan.ps1",
+  "gpu": "Intel(R) Iris(R) Xe Graphics",
+  "driver": "101.7088",
+  "vulkan_loader": "1.4.313",
+  "khronos_layer": "1.4.370",
+  "khronos_windows_asset_id": 854444285,
+  "archive_sha256": "99dfefafc1bc6e38d4c7e27298a7c5099c1767b77b5e5e9324c5f31dd3a5ed06",
+  "hidden_window": true,
+  "baseline": {
+    "source_era": "347776e preexisting release executable",
+    "mode": "Core",
+    "layer_active": true,
+    "error_id": "VUID-StandaloneSpirv-MemorySemantics-10871"
+  },
+  "modes": [
+    {
+      "mode": "Core",
+      "layer_active": true,
+      "validation_error_lines": 0,
+      "warning_ids": [],
+      "gpu_assisted_unavailable_subchecks": {},
+      "scenario_count": 5,
+      "workload": [
+        {
+          "scenario": "minimal_vsync_fifo_2fif",
+          "entity_count": 16,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_traditional_cpu_cull_2fif",
+          "entity_count": 1000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_1fif",
+          "entity_count": 1000,
+          "frames_in_flight": 1,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_3fif",
+          "entity_count": 1000,
+          "frames_in_flight": 3,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "dynamic_10000_1pct_dirty_gpu_driven",
+          "entity_count": 10000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        }
+      ],
+      "screenshot": {
+        "height": 720,
+        "png_bytes": 379966,
+        "saved": true,
+        "width": 1280
+      },
+      "staging_ring_stress_test": {
+        "async_submits": 29,
+        "backpressure_waits": 0,
+        "bytes_staged_mb": 16.493820190429688,
+        "includes_oversized_gt_16mb": true,
+        "oversized_chunked_submits": 1,
+        "peak_in_flight_mb": 8.113449096679688,
+        "throughput_mb_s": 270.98889170725664,
+        "total_time_ms": 60.8653,
+        "unique_meshes_streamed": 25
+      }
+    },
+    {
+      "mode": "Synchronization",
+      "layer_active": true,
+      "validation_error_lines": 0,
+      "warning_ids": [],
+      "gpu_assisted_unavailable_subchecks": {},
+      "scenario_count": 5,
+      "workload": [
+        {
+          "scenario": "minimal_vsync_fifo_2fif",
+          "entity_count": 16,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_traditional_cpu_cull_2fif",
+          "entity_count": 1000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_1fif",
+          "entity_count": 1000,
+          "frames_in_flight": 1,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_3fif",
+          "entity_count": 1000,
+          "frames_in_flight": 3,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "dynamic_10000_1pct_dirty_gpu_driven",
+          "entity_count": 10000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        }
+      ],
+      "screenshot": {
+        "height": 720,
+        "png_bytes": 379866,
+        "saved": true,
+        "width": 1280
+      },
+      "staging_ring_stress_test": {
+        "async_submits": 29,
+        "backpressure_waits": 0,
+        "bytes_staged_mb": 16.493820190429688,
+        "includes_oversized_gt_16mb": true,
+        "oversized_chunked_submits": 1,
+        "peak_in_flight_mb": 8.113449096679688,
+        "throughput_mb_s": 273.1741846493065,
+        "total_time_ms": 60.3784,
+        "unique_meshes_streamed": 25
+      }
+    },
+    {
+      "mode": "GpuAssisted",
+      "layer_active": true,
+      "validation_error_lines": 0,
+      "warning_ids": [
+        "WARNING-Setting-Limit-Adjusted",
+        "WARNING-Setting-Limit-Adjusted"
+      ],
+      "gpu_assisted_unavailable_subchecks": [
+        "rayTracingPipeline / rayQuery",
+        "meshShader"
+      ],
+      "scenario_count": 5,
+      "workload": [
+        {
+          "scenario": "minimal_vsync_fifo_2fif",
+          "entity_count": 16,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_traditional_cpu_cull_2fif",
+          "entity_count": 1000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_1fif",
+          "entity_count": 1000,
+          "frames_in_flight": 1,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_3fif",
+          "entity_count": 1000,
+          "frames_in_flight": 3,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "dynamic_10000_1pct_dirty_gpu_driven",
+          "entity_count": 10000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        }
+      ],
+      "screenshot": {
+        "height": 720,
+        "png_bytes": 379868,
+        "saved": true,
+        "width": 1280
+      },
+      "staging_ring_stress_test": {
+        "async_submits": 29,
+        "backpressure_waits": 0,
+        "bytes_staged_mb": 16.493820190429688,
+        "includes_oversized_gt_16mb": true,
+        "oversized_chunked_submits": 1,
+        "peak_in_flight_mb": 8.0,
+        "throughput_mb_s": 310.86923692455275,
+        "total_time_ms": 53.057100000000005,
+        "unique_meshes_streamed": 25
+      }
+    },
+    {
+      "mode": "BestPractices",
+      "layer_active": true,
+      "validation_error_lines": 0,
+      "warning_ids": [],
+      "gpu_assisted_unavailable_subchecks": {},
+      "scenario_count": 5,
+      "workload": [
+        {
+          "scenario": "minimal_vsync_fifo_2fif",
+          "entity_count": 16,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_traditional_cpu_cull_2fif",
+          "entity_count": 1000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_1fif",
+          "entity_count": 1000,
+          "frames_in_flight": 1,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "scene_1000_gpu_driven_3fif",
+          "entity_count": 1000,
+          "frames_in_flight": 3,
+          "measured_frames": 8
+        },
+        {
+          "scenario": "dynamic_10000_1pct_dirty_gpu_driven",
+          "entity_count": 10000,
+          "frames_in_flight": 2,
+          "measured_frames": 8
+        }
+      ],
+      "screenshot": {
+        "height": 720,
+        "png_bytes": 379938,
+        "saved": true,
+        "width": 1280
+      },
+      "staging_ring_stress_test": {
+        "async_submits": 29,
+        "backpressure_waits": 0,
+        "bytes_staged_mb": 16.493820190429688,
+        "includes_oversized_gt_16mb": true,
+        "oversized_chunked_submits": 1,
+        "peak_in_flight_mb": 8.113449096679688,
+        "throughput_mb_s": 342.85126716311464,
+        "total_time_ms": 48.1078,
+        "unique_meshes_streamed": 25
+      }
+    }
+  ],
+  "previous_run": {
+    "source_commit": "22a23ac4f61b8775fd48477d27c234fe1b196f9f",
+    "binary_sha256": "260a8a5bfd4d5b284fb1b203b6278ad8b77dae298803b9acd3d1e25cdb928828",
+    "best_practices_warning": "BestPractices-ImageBarrierAccessLayout"
+  },
+  "ui_synchronization_probe": {
+    "source_commit": "22a23ac4f61b8775fd48477d27c234fe1b196f9f",
+    "layer_inserted": true,
+    "validation_error_lines": 0,
+    "command": "RDE_VK_VALIDATION=1 VK_LAYER_VALIDATE_SYNC=1 engine-cli bench-ui"
+  }
 }
