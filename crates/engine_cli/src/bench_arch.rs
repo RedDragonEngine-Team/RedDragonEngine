@@ -7,7 +7,9 @@
 //! 5. Plugin Lifecycle & Zero-Cost Disable isolation (`SurvivalHorrorPlugin`, `PreRenderedBgPlugin`)
 //! 6. Editor/PIE Hot-Loop simulations (120-frame Content folder scan & 25-vehicle prefab step)
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
+use engine_core::ecs::{ScheduleStage, SystemFrequency, SystemScheduler};
+use engine_core::mesh::MeshData;
 use engine_core::perf_budget::analyze_frame_pacing;
 use engine_core::plugin::PluginManager;
 use engine_core::project::ProjectManifest;
@@ -21,6 +23,7 @@ use plugin_prerendered_bg::PreRenderedBgPlugin;
 #[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::SurvivalHorrorPlugin;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -266,7 +269,7 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     // 6. Content Browser Folder Tree Scan & Vehicle Prefab Frame Step (120 frames)
     // -------------------------------------------------------------------------
     let tmp_proj_dir = std::env::temp_dir().join(format!("rde_arch_bench_{}", Uuid::new_v4()));
-    let mut manifest = ProjectManifest::new("ArchBenchProj", "Blank", false);
+    let mut manifest = ProjectManifest::new("ArchBenchProj", "Blank");
     manifest.custom_root_dir = Some(tmp_proj_dir.clone());
     manifest.init_on_disk()?;
     for group in ["Animations", "Audio", "Blueprints", "Characters", "Data", "Maps", "Materials", "Meshes", "Textures", "VFX"] {
@@ -280,7 +283,9 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
         folder_count = manifest.list_content_folders().len();
     }
     let content_scan_120_frames_ms = t_cb.elapsed().as_secs_f64() * 1000.0;
+    let cooked_startup = bench_packaged_mesh_load(&tmp_proj_dir);
     let _ = std::fs::remove_dir_all(&tmp_proj_dir);
+    let cooked_startup = cooked_startup?;
 
     // 25 HighFidelityVehiclePrefab entities stepped for 120 frames
     let mut veh_world = World::new("VehBench");
@@ -310,6 +315,9 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     let vehicle_typed_cache_25x120_ms = t_veh_typed.elapsed().as_secs_f64() * 1000.0;
 
     let out = json!({
+        "ecs_incremental": bench_incremental_ecs(),
+        "scheduler_activity": bench_scheduler_activity(),
+        "packaged_mesh_load": cooked_startup,
         "ecs_world_10k": {
             "entities": 10_000,
             "spawn_10k_ms": spawn_10k_ms,
@@ -369,6 +377,157 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     }
     println!("{}", serde_json::to_string_pretty(&out)?);
     Ok(out)
+}
+
+fn bench_packaged_mesh_load(dir: &std::path::Path) -> Result<Value> {
+    let input = BTreeMap::from([
+        ("mesh_a".to_string(), MeshData::plane(64.0, 64.0, 128)),
+        ("mesh_b".to_string(), MeshData::sphere(2.0, 32, 64)),
+    ]);
+    let json_file = dir.join("game.meshes.json");
+    let data = serde_json::to_vec(&input)?;
+    std::fs::write(&json_file, &data)?;
+    engine_assets::cooked::write_packaged_meshes(dir, &input)?;
+    let mut cooked_ms = Vec::new();
+    let mut json_ms = Vec::new();
+    for _ in 0..10 {
+        let t = Instant::now();
+        let cooked = engine_assets::cooked::read_packaged_meshes(dir)?;
+        cooked_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+        let t = Instant::now();
+        let legacy: BTreeMap<String, MeshData> = serde_json::from_slice(&std::fs::read(&json_file)?)?;
+        json_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+        let cooked = cooked.expect("fixture manifest was just written");
+        ensure!(cooked.keys().eq(legacy.keys()));
+        for (alias, mesh) in &cooked {
+            ensure!(mesh.vertices.len() == legacy[alias].vertices.len() && mesh.indices == legacy[alias].indices);
+        }
+    }
+    let mut cooked_bytes = 0;
+    for file in std::fs::read_dir(dir.join("Content").join("Cooked").join("Meshes"))? {
+        cooked_bytes += file?.metadata()?.len();
+    }
+    Ok(json!({
+        "mode": "warm OS cache, includes file reads and integrity checks",
+        "meshes": input.len(),
+        "vertices": input.values().map(|mesh| mesh.vertices.len()).sum::<usize>(),
+        "indices": input.values().map(|mesh| mesh.indices.len()).sum::<usize>(),
+        "cooked_bytes": cooked_bytes,
+        "legacy_json_bytes": data.len(),
+        "cooked_ms": analyze_frame_pacing(&cooked_ms),
+        "legacy_json_ms": analyze_frame_pacing(&json_ms),
+    }))
+}
+
+fn bench_incremental_ecs() -> Vec<Value> {
+    const ENTITIES: usize = 2_500;
+    const FRAMES: usize = 240;
+    let mut results = Vec::new();
+    for (profile, dynamic) in [("static", 0), ("mixed", ENTITIES / 10), ("dynamic", ENTITIES)] {
+        let mut world = World::new(profile);
+        let ids = world.spawn_batch((0..ENTITIES).map(|id| {
+            let x = if profile == "dynamic" { (id % 10) as f32 * 0.1 } else { (id % 50) as f32 };
+            Entity::new(format!("Actor{id}"))
+                .with_tag("Actor")
+                .with_transform(Transform::from_xyz(x, 0.0, (id / 50) as f32))
+        }));
+        world.prepare_indexes();
+        for &id in &ids {
+            world.typed_components.insert(id, 1_u32);
+            world.world_matrix(id);
+        }
+        world.drain_render_journal();
+        let mut mutate_ms = Vec::with_capacity(FRAMES);
+        let mut extract_ms = Vec::with_capacity(FRAMES);
+        let mut query_ms = Vec::with_capacity(FRAMES);
+        let mut component_ms = Vec::with_capacity(FRAMES);
+        let mut structure_ms = Vec::with_capacity(FRAMES);
+        let mut journal_entries = 0;
+        let mut position_checksum = 0.0_f64;
+        for frame in 0..FRAMES {
+            let t = Instant::now();
+            for (i, &id) in ids[..dynamic].iter().enumerate() {
+                world.set_transform(id, Transform::from_xyz(i as f32 * 0.1, frame as f32 * 0.01 + 1.0, 0.0));
+            }
+            mutate_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+            let t = Instant::now();
+            let (dirty, removed, full) = world.drain_render_journal();
+            assert!(removed.is_empty() && !full && dirty.len() == dynamic);
+            journal_entries += dirty.len();
+            for id in dirty {
+                position_checksum += f64::from(world.world_matrix(id).w_axis.x);
+            }
+            extract_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+            let t = Instant::now();
+            std::hint::black_box(world.find_by_tag("Actor"));
+            for &id in &ids[0..ENTITIES / 10] {
+                std::hint::black_box(world.world_matrix(id));
+            }
+            query_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+            let t = Instant::now();
+            let did = ids[frame % ENTITIES];
+            assert!(world.typed_components.remove::<u32>(did).is_some());
+            world.typed_components.insert(did, frame as u32);
+            let sum: u64 = world.typed_components.column::<u32>().unwrap().iter().map(|(_, v)| u64::from(*v)).sum();
+            std::hint::black_box(sum);
+            component_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+            let t = Instant::now();
+            let transient = world.spawn(Entity::new("Transient"));
+            assert!(world.despawn(transient).is_some());
+            world.drain_render_journal();
+            structure_ms.push(t.elapsed().as_secs_f32() * 1000.0);
+        }
+        results.push(json!({
+            "profile": profile,
+            "entities": ENTITIES,
+            "moving_per_frame": dynamic,
+            "samples": FRAMES,
+            "total_journal_entries": journal_entries,
+            "position_checksum": position_checksum,
+            "transform_set": analyze_frame_pacing(&mutate_ms),
+            "journal_and_changed_world_matrices": analyze_frame_pacing(&extract_ms),
+            "tag_query_and_cached_world_matrices": analyze_frame_pacing(&query_ms),
+            "typed_remove_insert_and_iterate": analyze_frame_pacing(&component_ms),
+            "spawn_despawn": analyze_frame_pacing(&structure_ms),
+        }));
+    }
+    results
+}
+
+fn bench_scheduler_activity() -> Vec<Value> {
+    const SAMPLES: usize = 240;
+    let ctx = EngineContext::new();
+    let mut results = Vec::new();
+    for mode in ["absent", "disabled", "interval_inactive", "active"] {
+        let mut scheduler = SystemScheduler::default();
+        if mode != "absent" {
+            let frequency = if mode == "interval_inactive" {
+                SystemFrequency::IntervalSeconds(600.0)
+            } else {
+                SystemFrequency::EveryFrame
+            };
+            scheduler.add_system("measure", ScheduleStage::Update, 0, frequency, None, |step| {
+                std::hint::black_box(step.frame_number);
+            });
+            if mode == "disabled" {
+                scheduler.set_system_enabled("measure", false);
+            }
+        }
+        let mut timings_ms = Vec::with_capacity(SAMPLES);
+        let mut callback_count = 0;
+        for _ in 0..SAMPLES {
+            let frame = Instant::now();
+            callback_count += scheduler.tick_frame_with_report(&ctx, 1.0 / 60.0).systems_run;
+            timings_ms.push(frame.elapsed().as_secs_f32() * 1000.0);
+        }
+        results.push(json!({
+            "mode": mode,
+            "samples": SAMPLES,
+            "callback_count": callback_count,
+            "total_frame": analyze_frame_pacing(&timings_ms),
+        }));
+    }
+    results
 }
 
 fn build_benchmark_blueprint_graph() -> BlueprintGraph {
