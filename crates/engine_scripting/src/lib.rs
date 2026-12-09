@@ -242,6 +242,22 @@ impl Clone for PureMemoTable {
     }
 }
 
+/// Runtime state of an active UE5 Blueprint Timer created by `Set Timer by Event`
+/// or `Set Timer by Function Name` (`FTimerHandle` / `FTimerManager`).
+#[derive(Debug, Clone)]
+pub struct ActiveBpTimer {
+    pub handle: String,
+    pub event_name: String,
+    pub is_function: bool,
+    pub rate: f32,
+    pub looping: bool,
+    pub max_once_per_frame: bool,
+    pub remaining: f32,
+    pub elapsed: f32,
+    pub paused: bool,
+    pub source_node: NodeId,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlueprintGraph {
     pub name: String,
@@ -283,6 +299,10 @@ pub struct BlueprintGraph {
     gate_open: HashMap<NodeId, bool>,
     #[serde(skip)]
     timer_accum: HashMap<NodeId, f32>,
+    #[serde(skip)]
+    pub(crate) active_timers: HashMap<String, ActiveBpTimer>,
+    #[serde(skip)]
+    pub(crate) last_timer_handles: HashMap<NodeId, String>,
     #[serde(skip)]
     pub(crate) cooldown_state: HashMap<NodeId, f32>,
     #[serde(skip)]
@@ -349,6 +369,8 @@ impl BlueprintGraph {
             active_delays: HashMap::new(),
             gate_open: HashMap::new(),
             timer_accum: HashMap::new(),
+            active_timers: HashMap::new(),
+            last_timer_handles: HashMap::new(),
             cooldown_state: HashMap::new(),
             last_interface_payload: (String::new(), 0.0, String::new(), [0.0; 3]),
             last_hit_result: BpHitResult::default(),
@@ -1684,5 +1706,126 @@ mod tests {
         assert_eq!(bp.variables.get("DoNHits").and_then(|v| v.as_f64()), Some(2.0));
         assert_eq!(bp.variables.get("Gate0").and_then(|v| v.as_f64()), Some(1.0));
         assert_eq!(bp.variables.get("Gate1").and_then(|v| v.as_f64()), Some(1.0));
+    }
+
+    #[test]
+    fn test_ue5_set_timer_by_event_delegate_pause_clear_and_queries() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("BP_TimerTest");
+        bp.variables.insert("Hits".into(), json!(0.0));
+        bp.variables.insert("MyHandle".into(), json!(""));
+
+        let beg = bp.add_node("Event BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let ev_pulse = bp.add_node(
+            "Custom Event: OnPulse",
+            [0.0, 220.0],
+            BlueprintNodeKind::EventCustom { event_name: "OnPulse".into() },
+        );
+        let inc_hits = bp.add_node(
+            "Inc Hits",
+            [240.0, 220.0],
+            BlueprintNodeKind::IncrementVar { name: "Hits".into(), delta: 1.0 },
+        );
+        let set_tmr = bp.add_node(
+            "Set Timer by Event",
+            [220.0, 0.0],
+            BlueprintNodeKind::SetTimerByEvent {
+                event_name: String::new(), // must resolve from wired red Delegate pin!
+                time: 0.5,
+                looping: true,
+                max_once_per_frame: true,
+                initial_start_delay: 1.0,
+                initial_start_delay_variance: 0.0,
+            },
+        );
+        let store_handle = bp.add_node(
+            "Set MyHandle",
+            [480.0, 0.0],
+            BlueprintNodeKind::SetVariable { name: "MyHandle".into() },
+        );
+
+        bp.connect(beg, "exec_out", set_tmr, "exec_in");
+        bp.connect(ev_pulse, "delegate_out", set_tmr, "event_delegate");
+        bp.connect(set_tmr, "exec_out", store_handle, "exec_in");
+        bp.connect(set_tmr, "handle", store_handle, "value");
+        bp.connect(ev_pulse, "exec_out", inc_hits, "exec_in");
+
+        // Pause / Unpause / Clear events wired to MyHandle
+        let ev_pause = bp.add_node("PauseCmd", [0.0, 400.0], BlueprintNodeKind::EventCustom { event_name: "PauseCmd".into() });
+        let get_h1 = bp.add_node("Get MyHandle", [0.0, 480.0], BlueprintNodeKind::GetVariable { name: "MyHandle".into() });
+        let pause_n = bp.add_node("Pause Timer", [220.0, 400.0], BlueprintNodeKind::PauseTimerByHandle { event_name: String::new() });
+        bp.connect(ev_pause, "exec_out", pause_n, "exec_in");
+        bp.connect(get_h1, "value", pause_n, "handle");
+
+        let ev_unpause = bp.add_node("UnpauseCmd", [0.0, 560.0], BlueprintNodeKind::EventCustom { event_name: "UnpauseCmd".into() });
+        let unpause_n = bp.add_node("Unpause Timer", [220.0, 560.0], BlueprintNodeKind::UnPauseTimerByHandle { event_name: String::new() });
+        bp.connect(ev_unpause, "exec_out", unpause_n, "exec_in");
+        bp.connect(get_h1, "value", unpause_n, "handle");
+
+        let ev_clear = bp.add_node("ClearCmd", [0.0, 680.0], BlueprintNodeKind::EventCustom { event_name: "ClearCmd".into() });
+        let clear_n = bp.add_node("Clear Timer", [220.0, 680.0], BlueprintNodeKind::ClearTimer { event_name: String::new() });
+        bp.connect(ev_clear, "exec_out", clear_n, "exec_in");
+        bp.connect(get_h1, "value", clear_n, "handle");
+
+        // Pure query snapshot event
+        let ev_query = bp.add_node("QueryCmd", [0.0, 800.0], BlueprintNodeKind::EventCustom { event_name: "QueryCmd".into() });
+        let q_act = bp.add_node("IsActive", [200.0, 800.0], BlueprintNodeKind::IsTimerActiveByHandle { event_name: String::new() });
+        let q_pau = bp.add_node("IsPaused", [200.0, 860.0], BlueprintNodeKind::IsTimerPausedByHandle { event_name: String::new() });
+        let q_rem = bp.add_node("Remaining", [200.0, 920.0], BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name: String::new() });
+        let set_act = bp.add_node("Set Active", [420.0, 800.0], BlueprintNodeKind::SetVariable { name: "QActive".into() });
+        let set_pau = bp.add_node("Set Paused", [620.0, 800.0], BlueprintNodeKind::SetVariable { name: "QPaused".into() });
+        let set_rem = bp.add_node("Set Rem", [820.0, 800.0], BlueprintNodeKind::SetVariable { name: "QRem".into() });
+        bp.connect(get_h1, "value", q_act, "handle");
+        bp.connect(get_h1, "value", q_pau, "handle");
+        bp.connect(get_h1, "value", q_rem, "handle");
+        bp.connect(ev_query, "exec_out", set_act, "exec_in");
+        bp.connect(q_act, "out", set_act, "value");
+        bp.connect(set_act, "exec_out", set_pau, "exec_in");
+        bp.connect(q_pau, "out", set_pau, "value");
+        bp.connect(set_pau, "exec_out", set_rem, "exec_in");
+        bp.connect(q_rem, "out", set_rem, "value");
+
+        // 1. BeginPlay starts timer with initial_start_delay = 1.0s
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        let h_str = bp.variables.get("MyHandle").and_then(|v| v.as_str()).unwrap_or("");
+        assert!(h_str.starts_with("TimerHandle::"), "expected valid timer handle, got {:?}", h_str);
+
+        // 2. Tick 0.6s -> hasn't fired yet, remaining ~0.4s
+        bp.execute_event("Tick", 0.6, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(0.0));
+        bp.execute_event("QueryCmd", 0.016, &ctx);
+        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(bp.variables.get("QPaused").and_then(|v| v.as_bool()), Some(false));
+        let rem = bp.variables.get("QRem").and_then(|v| v.as_f64()).unwrap_or(-1.0);
+        assert!((rem - 0.4).abs() < 0.02, "expected remaining ~0.4s, got {}", rem);
+
+        // 3. Tick 0.5s -> fires first time (1.1s >= 1.0s), next loop resets to rate = 0.5s
+        bp.execute_event("Tick", 0.5, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(1.0));
+
+        // 4. Tick 0.5s -> fires second time (looping at rate = 0.5s)
+        bp.execute_event("Tick", 0.5, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(2.0));
+
+        // 5. Pause -> ticks do NOT advance or fire
+        bp.execute_event("PauseCmd", 0.016, &ctx);
+        bp.execute_event("Tick", 2.0, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(2.0));
+        bp.execute_event("QueryCmd", 0.016, &ctx);
+        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(bp.variables.get("QPaused").and_then(|v| v.as_bool()), Some(true));
+
+        // 6. Unpause -> resumes and fires again
+        bp.execute_event("UnpauseCmd", 0.016, &ctx);
+        bp.execute_event("Tick", 0.6, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(3.0));
+
+        // 7. Clear -> removes timer, queries report inactive & remaining == -1.0
+        bp.execute_event("ClearCmd", 0.016, &ctx);
+        bp.execute_event("Tick", 2.0, &ctx);
+        assert_eq!(bp.variables.get("Hits").and_then(|v| v.as_f64()), Some(3.0));
+        bp.execute_event("QueryCmd", 0.016, &ctx);
+        assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(bp.variables.get("QRem").and_then(|v| v.as_f64()), Some(-1.0));
     }
 }

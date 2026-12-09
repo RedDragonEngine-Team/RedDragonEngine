@@ -148,7 +148,12 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::ArrayLastIndex { .. }
         | BlueprintNodeKind::GetWorldDeltaSeconds
         | BlueprintNodeKind::GetTimeSeconds
-        | BlueprintNodeKind::ActorHasTag { .. } => Color32::from_rgb(56, 128, 52),
+        | BlueprintNodeKind::ActorHasTag { .. }
+        | BlueprintNodeKind::IsTimerActiveByHandle { .. }
+        | BlueprintNodeKind::IsTimerPausedByHandle { .. }
+        | BlueprintNodeKind::TimerExistsByHandle { .. }
+        | BlueprintNodeKind::GetTimerElapsedTimeByHandle { .. }
+        | BlueprintNodeKind::GetTimerRemainingTimeByHandle { .. } => Color32::from_rgb(56, 128, 52),
         BlueprintNodeKind::GetPlayerCharacter
         | BlueprintNodeKind::GetPlayerController
         | BlueprintNodeKind::GetGameMode
@@ -355,8 +360,17 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Gameplay Statics", "Get Time Seconds", BlueprintNodeKind::GetTimeSeconds),
         ("Gameplay Statics", "Set Game Paused", BlueprintNodeKind::SetGamePaused { paused: true }),
         ("Gameplay Statics", "Set Global Time Dilation", BlueprintNodeKind::SetGlobalTimeDilation { dilation: 1.0 }),
-        ("Timers", "Set Timer by Event", BlueprintNodeKind::SetTimerByEvent { event_name: "MyTimerEvent".into(), time: 1.0, looping: false }),
-        ("Timers", "Clear Timer by Handle / Event", BlueprintNodeKind::ClearTimer { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Set Timer by Event", BlueprintNodeKind::SetTimerByEvent { event_name: "MyTimerEvent".into(), time: 1.0, looping: false, max_once_per_frame: false, initial_start_delay: 0.0, initial_start_delay_variance: 0.0 }),
+        ("Timers", "Set Timer by Function Name", BlueprintNodeKind::SetTimerByFunctionName { function_name: "MyTimerFunction".into(), time: 1.0, looping: false, max_once_per_frame: false, initial_start_delay: 0.0, initial_start_delay_variance: 0.0 }),
+        ("Timers", "Clear and Invalidate Timer by Handle", BlueprintNodeKind::ClearTimer { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Pause Timer by Handle", BlueprintNodeKind::PauseTimerByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Unpause Timer by Handle", BlueprintNodeKind::UnPauseTimerByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Is Timer Active by Handle", BlueprintNodeKind::IsTimerActiveByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Is Timer Paused by Handle", BlueprintNodeKind::IsTimerPausedByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Does Timer Exist by Handle", BlueprintNodeKind::TimerExistsByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Get Timer Elapsed Time by Handle", BlueprintNodeKind::GetTimerElapsedTimeByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Get Timer Remaining Time by Handle", BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name: "MyTimerEvent".into() }),
+        ("Timers", "Invalidate Timer Handle", BlueprintNodeKind::InvalidateTimerHandle),
         ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
@@ -1137,8 +1151,17 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GetTimeSeconds => "Restituisce il tempo trascorso in secondi.",
         SetGamePaused { .. } => "Mette in pausa o riprende il gioco.",
         SetGlobalTimeDilation { .. } => "Modifica la velocità globale del tempo (es. 0.25 = slow-motion, 1.0 = normale).",
-        SetTimerByEvent { .. } => "Avvia un Timer che richiama un Custom Event dopo Time secondi (singolo o in loop).",
-        ClearTimer { .. } => "Ferma e cancella un Timer attivo tramite il suo handle / nome evento.",
+        SetTimerByEvent { .. } => "Avvia un Timer UE5 legato a un Delegate (pin rosso Event): richiama il Custom Event dopo Time secondi (singolo o Looping, con Initial Start Delay, Variance e Max Once Per Frame) e restituisce un Timer Handle.",
+        SetTimerByFunctionName { .. } => "Avvia un Timer UE5 che richiama una Funzione o un Custom Event per nome dopo Time secondi e restituisce un Timer Handle.",
+        ClearTimer { .. } => "Ferma, cancella e invalida un Timer attivo tramite il suo Timer Handle (o nome evento).",
+        PauseTimerByHandle { .. } => "Mette in pausa un Timer attivo mantenendo il tempo trascorso e rimanente.",
+        UnPauseTimerByHandle { .. } => "Riprende l'esecuzione di un Timer precedentemente messo in pausa.",
+        IsTimerActiveByHandle { .. } => "Restituisce true se il Timer esiste ed è attualmente in esecuzione (non in pausa).",
+        IsTimerPausedByHandle { .. } => "Restituisce true se il Timer esiste ed è attualmente in pausa.",
+        TimerExistsByHandle { .. } => "Restituisce true se il Timer Handle fa riferimento a un Timer esistente (attivo o in pausa).",
+        GetTimerElapsedTimeByHandle { .. } => "Restituisce i secondi trascorsi dall'ultimo scatto del Timer (-1.0 se l'handle non è valido).",
+        GetTimerRemainingTimeByHandle { .. } => "Restituisce i secondi rimanenti al prossimo scatto del Timer (-1.0 se l'handle non è valido).",
+        InvalidateTimerHandle => "Invalida il riferimento a un Timer Handle (restituisce un handle vuoto).",
         ArrayContains { .. } => "Restituisce true se l'Array contiene l'elemento indicato.",
         ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
         ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",

@@ -416,6 +416,7 @@ struct BpPickerContext {
     interface_methods: std::collections::HashMap<String, Vec<String>>,
     dispatchers: Vec<String>,
     custom_events: Vec<String>,
+    functions: Vec<String>,
 }
 
 impl BpPickerContext {
@@ -508,6 +509,9 @@ impl BpPickerContext {
             .collect();
         custom_events.sort();
         custom_events.dedup();
+        let mut functions: Vec<String> = graph.functions.iter().map(|f| f.name.clone()).collect();
+        functions.sort();
+        functions.dedup();
 
         Self {
             levels,
@@ -523,6 +527,7 @@ impl BpPickerContext {
             interface_methods,
             dispatchers,
             custom_events,
+            functions,
         }
     }
 }
@@ -1133,16 +1138,76 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::SetGlobalTimeDilation { dilation } => {
             ui.add(egui::Slider::new(dilation, 0.05..=4.0).text("Time Dilation"));
         }
-        BlueprintNodeKind::SetTimerByEvent { event_name, time, looping } => {
-            draw_ue5_picker(ui, "bp_pk_tmr_ev", "Event Name:", event_name, &pctx.custom_events, "CustomEvent...");
+        BlueprintNodeKind::SetTimerByEvent {
+            event_name,
+            time,
+            looping,
+            max_once_per_frame,
+            initial_start_delay,
+            initial_start_delay_variance,
+        } => {
+            ui.small(
+                egui::RichText::new("Collega il pin rosso Event a un Custom Event, oppure scegli il fallback:")
+                    .color(Color32::from_rgb(160, 172, 192)),
+            );
+            draw_ue5_picker(ui, "bp_pk_tmr_ev", "Fallback Event:", event_name, &pctx.custom_events, "CustomEvent...");
             ui.horizontal(|ui| {
                 ui.small("Time (s):");
-                ui.add(egui::DragValue::new(time).speed(0.05).range(0.01..=300.0).suffix(" s"));
+                ui.add(egui::DragValue::new(time).speed(0.05).range(0.0..=3600.0).suffix(" s"));
             });
             ui.checkbox(looping, "Looping");
+            ui.checkbox(max_once_per_frame, "Max Once Per Frame");
+            ui.horizontal(|ui| {
+                ui.small("Initial Start Delay:");
+                ui.add(egui::DragValue::new(initial_start_delay).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+            });
+            ui.horizontal(|ui| {
+                ui.small("Delay Variance (±):");
+                ui.add(egui::DragValue::new(initial_start_delay_variance).speed(0.05).range(0.0..=600.0).suffix(" s"));
+            });
         }
-        BlueprintNodeKind::ClearTimer { event_name } => {
-            draw_ue5_picker(ui, "bp_pk_ctmr_ev", "Timer Event / Handle:", event_name, &pctx.custom_events, "CustomEvent...");
+        BlueprintNodeKind::SetTimerByFunctionName {
+            function_name,
+            time,
+            looping,
+            max_once_per_frame,
+            initial_start_delay,
+            initial_start_delay_variance,
+        } => {
+            let mut fn_choices = pctx.custom_events.clone();
+            for f in &pctx.functions {
+                if !fn_choices.contains(f) {
+                    fn_choices.push(f.clone());
+                }
+            }
+            draw_ue5_picker(ui, "bp_pk_tmr_fn", "Function Name:", function_name, &fn_choices, "Function / Event...");
+            ui.horizontal(|ui| {
+                ui.small("Time (s):");
+                ui.add(egui::DragValue::new(time).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+            });
+            ui.checkbox(looping, "Looping");
+            ui.checkbox(max_once_per_frame, "Max Once Per Frame");
+            ui.horizontal(|ui| {
+                ui.small("Initial Start Delay:");
+                ui.add(egui::DragValue::new(initial_start_delay).speed(0.05).range(0.0..=3600.0).suffix(" s"));
+            });
+            ui.horizontal(|ui| {
+                ui.small("Delay Variance (±):");
+                ui.add(egui::DragValue::new(initial_start_delay_variance).speed(0.05).range(0.0..=600.0).suffix(" s"));
+            });
+        }
+        BlueprintNodeKind::ClearTimer { event_name }
+        | BlueprintNodeKind::PauseTimerByHandle { event_name }
+        | BlueprintNodeKind::UnPauseTimerByHandle { event_name }
+        | BlueprintNodeKind::IsTimerActiveByHandle { event_name }
+        | BlueprintNodeKind::IsTimerPausedByHandle { event_name }
+        | BlueprintNodeKind::TimerExistsByHandle { event_name }
+        | BlueprintNodeKind::GetTimerElapsedTimeByHandle { event_name }
+        | BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name } => {
+            draw_ue5_picker(ui, "bp_pk_ctmr_ev", "Timer Handle / Event:", event_name, &pctx.custom_events, "Handle o CustomEvent...");
+        }
+        BlueprintNodeKind::InvalidateTimerHandle => {
+            ui.small("Invalida il Timer Handle passato in ingresso.");
         }
         BlueprintNodeKind::RandomBoolWithWeight { weight } => {
             ui.add(egui::Slider::new(weight, 0.0..=1.0).text("Weight (Prob.)"));

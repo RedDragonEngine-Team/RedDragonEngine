@@ -1381,6 +1381,70 @@ pub(super) fn draw_bp_canvas(
                             }
                         }
 
+                        // UE5 Signature Delegate Pin-Drop Quick Actions (e.g. dragging red `Event` pin from `Set Timer by Event`!)
+                        if let Some(ref fp) = menu.from_pin {
+                            if fp.pin_type == PinType::Delegate && !fp.is_output {
+                                egui::CollapsingHeader::new(
+                                    egui::RichText::new("🔴 Event Delegate — Azioni Rapide UE5")
+                                        .strong()
+                                        .color(Color32::from_rgb(255, 78, 92)),
+                                )
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    if ui
+                                        .selectable_label(false, "➕ Add Custom Event... (Crea e collega subito)")
+                                        .clicked()
+                                    {
+                                        state.push_undo(graph);
+                                        let mut idx = 1usize;
+                                        let new_ev_name = loop {
+                                            let cand = format!("TimerEvent_{}", idx);
+                                            let exists = graph.nodes.values().any(|n| {
+                                                matches!(&n.kind, BlueprintNodeKind::EventCustom { event_name } if event_name == &cand)
+                                            });
+                                            if !exists {
+                                                break cand;
+                                            }
+                                            idx += 1;
+                                        };
+                                        let ev_id = graph.add_node(
+                                            format!("Custom Event: {}", new_ev_name),
+                                            [menu.graph_pos[0] - 180.0, menu.graph_pos[1] - 20.0],
+                                            BlueprintNodeKind::EventCustom { event_name: new_ev_name },
+                                        );
+                                        graph.connect(ev_id, "delegate_out", fp.node_id, &fp.pin_name);
+                                        state.selected_nodes.clear();
+                                        state.selected_nodes.insert(ev_id);
+                                        state.selection = BpSelection::Node(ev_id);
+                                        close_menu = true;
+                                    }
+                                    // Existing Custom Events in this graph for 1-click wire
+                                    let existing_events: Vec<(NodeId, String)> = graph
+                                        .nodes
+                                        .values()
+                                        .filter_map(|n| match &n.kind {
+                                            BlueprintNodeKind::EventCustom { event_name } => Some((n.id, event_name.clone())),
+                                            _ => None,
+                                        })
+                                        .collect();
+                                    for (ev_nid, ev_name) in existing_events {
+                                        if !q.is_empty() && !ev_name.to_lowercase().contains(&q) {
+                                            continue;
+                                        }
+                                        if ui
+                                            .selectable_label(false, format!("🔗 Collega a Custom Event: {}", ev_name))
+                                            .clicked()
+                                        {
+                                            state.push_undo(graph);
+                                            graph.connect(ev_nid, "delegate_out", fp.node_id, &fp.pin_name);
+                                            close_menu = true;
+                                        }
+                                    }
+                                });
+                                ui.separator();
+                            }
+                        }
+
                         // UE5 Signature "Recommended Exact Matches for <PinType>" right at the top!
                         if menu.context_sensitive {
                             if let Some(ref fp) = menu.from_pin {
@@ -1671,6 +1735,23 @@ fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
         }
         BlueprintNodeKind::EventTimer { timer_name, interval } => {
             Some(format!("⏱ {} ({:.1}s)", trunc(timer_name, 10), interval))
+        }
+        BlueprintNodeKind::SetTimerByEvent { event_name, time, looping, .. } => {
+            let mode = if *looping { "🔁" } else { "1x" };
+            Some(format!("⏱ {:.2}s {} → {}", time, mode, trunc(event_name, 10)))
+        }
+        BlueprintNodeKind::SetTimerByFunctionName { function_name, time, looping, .. } => {
+            let mode = if *looping { "🔁" } else { "1x" };
+            Some(format!("⏱ {:.2}s {} → {}()", time, mode, trunc(function_name, 9)))
+        }
+        BlueprintNodeKind::ClearTimer { event_name } => {
+            Some(format!("⏹ Clear {}", trunc(event_name, 14)))
+        }
+        BlueprintNodeKind::PauseTimerByHandle { event_name } => {
+            Some(format!("⏸ Pause {}", trunc(event_name, 14)))
+        }
+        BlueprintNodeKind::UnPauseTimerByHandle { event_name } => {
+            Some(format!("▶ Resume {}", trunc(event_name, 13)))
         }
         BlueprintNodeKind::Delay { seconds } => Some(format!("⏱ {:.2}s", seconds)),
         BlueprintNodeKind::PrintLog { message } => Some(format!("💬 \"{}\"", trunc(message, 18))),
