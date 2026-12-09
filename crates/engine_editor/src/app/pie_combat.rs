@@ -245,6 +245,8 @@ impl EditorApp {
             let world_clone = self.ctx.world.read().clone();
             self.pie_snapshot = Some(crate::PieSceneSnapshot {
                 world: world_clone,
+                active_level_path: self.active_level_path.clone(),
+                level_name: self.current_project.level_name.clone(),
                 cam_pos: self.camera.position,
                 cam_target: self.camera.target,
                 cam_fov: self.camera.fov_degrees,
@@ -492,6 +494,15 @@ impl EditorApp {
         }
         if let Some(snap) = self.pie_snapshot.take() {
             *self.ctx.world.write() = snap.world;
+            self.active_level_path = snap.active_level_path;
+            self.current_project.level_name = snap.level_name;
+            self.physics = engine_physics::PhysicsWorld::default();
+            let _ = self.physics.sync_world_static_colliders_with_materials(
+                &self.ctx.world.read(),
+                &self.ctx.asset_registry.read(),
+                &self.ctx.materials.read(),
+            );
+            self.invalidate_collision_cache();
             {
                 let w = self.ctx.world.read();
                 if let Some(held) = self.action_rpg.equipped_item_entity_id {

@@ -2030,8 +2030,8 @@ impl EditorApp {
             self.show_toast("✗ Bloccato: impossibile aprire un livello di un altro progetto/template.");
             return;
         }
-        // Auto-save current level edits before switching to another map
-        if self.active_level_path.as_deref() != Some(level_path) {
+        // Auto-save current level edits before switching to another map (NEVER during PIE so runtime state cannot clobber on-disk maps!)
+        if !self.pie_active && self.active_level_path.as_deref() != Some(level_path) {
             self.save_active_level_file();
         }
         match World::load_from_file(level_path) {
@@ -2044,6 +2044,14 @@ impl EditorApp {
                 self.selected_entity = None;
                 self.active_tab = crate::app::editor_tabs::EditorTab::Level;
 
+                // Rebuild full Rapier3D static colliders for the newly opened level
+                self.physics = PhysicsWorld::default();
+                let _ = self.physics.sync_world_static_colliders_with_materials(
+                    &self.ctx.world.read(),
+                    &self.ctx.asset_registry.read(),
+                    &self.ctx.materials.read(),
+                );
+                self.invalidate_collision_cache();
                 // Ensure static floor collider exists in the newly opened map
                 let floor_info = self
                     .ctx
