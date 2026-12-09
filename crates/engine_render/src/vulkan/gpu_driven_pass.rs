@@ -37,7 +37,16 @@ pub struct GpuObjectData {
     pub batch_id: u32,
     pub material_id: u32,
     pub skin_offset: u32,
-    pub flags: u32, // bit 0 = visible/enabled
+    pub flags: u32, // bit 0 = enabled, bits 1..31 = total LOD count
+}
+
+/// The Vulkan indirect command occupies the first 20 bytes. The culling
+/// shader reads the LOD threshold from the trailing fourth-byte-aligned lane.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GpuLodDraw {
+    pub command: DrawIndexedIndirectCmd,
+    pub threshold: f32,
 }
 
 /// Adaptive rendering path selection (Mandato 11D §10).
@@ -72,6 +81,7 @@ struct IndirectCmd {
     first_index: u32,
     vertex_offset: i32,
     first_instance: u32,
+    threshold: f32,
 };
 
 struct CullUniforms {
@@ -106,8 +116,17 @@ fn cs_cull_compact(@builtin(global_invocation_id) gid: vec3<u32>) {
             return;
         }
     }
-    let local_slot = atomicAdd(&indirect_cmds[obj.batch_id].instance_count, 1u);
-    let base = indirect_cmds[obj.batch_id].first_instance;
+    let lod_count = max(obj.flags >> 1u, 1u);
+    let distance = length(center - u_cull.cam_pos_hiz.xyz) * u_cull.cam_pos_hiz.w;
+    var batch = obj.batch_id;
+    for (var level = 1u; level < lod_count; level += 1u) {
+        if distance <= indirect_cmds[obj.batch_id + level].threshold {
+            break;
+        }
+        batch += 1u;
+    }
+    let local_slot = atomicAdd(&indirect_cmds[batch].instance_count, 1u);
+    let base = indirect_cmds[batch].first_instance;
     visible_indices[base + local_slot] = idx;
 }
 "#;
@@ -163,6 +182,7 @@ pub struct GpuDrivenVulkanPass {
     compute_pipeline: vk::Pipeline,
     slots: Vec<FrameGpuDrivenSlot>,
     pub instance_capacity: usize,
+    pub visible_index_capacity: usize,
     pub indirect_cmd_capacity: usize,
     pub buffer_resizes: u64,
     pub buffer_shrinks: u64,
@@ -172,6 +192,8 @@ pub struct GpuDrivenVulkanPass {
     pub last_batch_count: u32,
     pub last_vulkan_draw_calls: u32,
     pub last_gpu_visible_instances: u32,
+    pub last_gpu_drawn_triangles: u64,
+    pub last_gpu_lod_triangles_saved: u64,
     pub last_cpu_visible_instances: u32,
     pub last_culling_parity_delta: u32,
     pub last_state_binds: u32,
@@ -313,7 +335,7 @@ impl GpuDrivenVulkanPass {
                 instance,
                 physical_device,
                 device,
-                (indirect_cmd_capacity * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+                (indirect_cmd_capacity * std::mem::size_of::<GpuLodDraw>()) as vk::DeviceSize,
                 vk::BufferUsageFlags::STORAGE_BUFFER
                     | vk::BufferUsageFlags::INDIRECT_BUFFER
                     | vk::BufferUsageFlags::TRANSFER_DST,
@@ -354,6 +376,7 @@ impl GpuDrivenVulkanPass {
             compute_pipeline,
             slots,
             instance_capacity,
+            visible_index_capacity: instance_capacity,
             indirect_cmd_capacity,
             buffer_resizes: 0,
             buffer_shrinks: 0,
@@ -363,6 +386,8 @@ impl GpuDrivenVulkanPass {
             last_batch_count: 0,
             last_vulkan_draw_calls: 0,
             last_gpu_visible_instances: 0,
+            last_gpu_drawn_triangles: 0,
+            last_gpu_lod_triangles_saved: 0,
             last_cpu_visible_instances: 0,
             last_culling_parity_delta: 0,
             last_state_binds: 0,
@@ -409,10 +434,12 @@ impl GpuDrivenVulkanPass {
         device: &ash::Device,
         needed_instances: usize,
         needed_cmds: usize,
+        needed_visible_indices: usize,
     ) -> Result<()> {
         let grow_inst = needed_instances > self.instance_capacity;
         let grow_cmds = needed_cmds > self.indirect_cmd_capacity;
-        if !grow_inst && !grow_cmds {
+        let grow_vis = needed_visible_indices > self.visible_index_capacity;
+        if !grow_inst && !grow_cmds && !grow_vis {
             return Ok(());
         }
         let _ = device.device_wait_idle();
@@ -427,27 +454,28 @@ impl GpuDrivenVulkanPass {
             self.indirect_cmd_capacity
         };
 
+        let new_vis_cap = if grow_vis {
+            needed_visible_indices.next_power_of_two().max(INITIAL_GPU_INSTANCES)
+        } else {
+            self.visible_index_capacity
+        };
         for slot in &mut self.slots {
             if grow_inst {
-                let old_obj = GpuBuffer { buffer: slot.object_ssbo.buffer, memory: slot.object_ssbo.memory, size: slot.object_ssbo.size };
-                let old_vis = GpuBuffer { buffer: slot.visible_indices_ssbo.buffer, memory: slot.visible_indices_ssbo.memory, size: slot.visible_indices_ssbo.size };
-                slot.object_ssbo = create_buffer(
-                    instance,
-                    physical_device,
-                    device,
+                let replacement = create_buffer(
+                    instance, physical_device, device,
                     (new_inst_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                slot.visible_indices_ssbo = create_buffer(
-                    instance,
-                    physical_device,
-                    device,
-                    (new_inst_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                destroy_buffer(device, std::mem::replace(&mut slot.object_ssbo, replacement));
+                slot.synced_scene_version = 0;
+            }
+            if grow_vis {
+                let replacement = create_buffer(
+                    instance, physical_device, device,
+                    (new_vis_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                destroy_buffer(device, old_obj);
-                destroy_buffer(device, old_vis);
-                slot.synced_scene_version = 0;
+                destroy_buffer(device, std::mem::replace(&mut slot.visible_indices_ssbo, replacement));
             }
             if grow_cmds {
                 let old_cmd = GpuBuffer { buffer: slot.indirect_cmd_ssbo.buffer, memory: slot.indirect_cmd_ssbo.memory, size: slot.indirect_cmd_ssbo.size };
@@ -455,7 +483,7 @@ impl GpuDrivenVulkanPass {
                     instance,
                     physical_device,
                     device,
-                    (new_cmd_cap * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+                    (new_cmd_cap * std::mem::size_of::<GpuLodDraw>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER
                         | vk::BufferUsageFlags::INDIRECT_BUFFER
                         | vk::BufferUsageFlags::TRANSFER_DST,
@@ -465,6 +493,7 @@ impl GpuDrivenVulkanPass {
             Self::write_slot_descriptors(device, slot);
         }
         self.instance_capacity = new_inst_cap;
+        self.visible_index_capacity = new_vis_cap;
         self.indirect_cmd_capacity = new_cmd_cap;
         self.buffer_resizes += 1;
         Ok(())
@@ -479,10 +508,25 @@ impl GpuDrivenVulkanPass {
             return 0;
         }
         let n = (slot.last_cmd_count as usize).min(self.indirect_cmd_capacity);
-        let byte_len = (n * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize;
+        let byte_len = (n * std::mem::size_of::<GpuLodDraw>()) as vk::DeviceSize;
         if let Ok(ptr) = device.map_memory(slot.indirect_cmd_ssbo.memory, 0, byte_len, vk::MemoryMapFlags::empty()) {
-            let slice = std::slice::from_raw_parts(ptr as *const DrawIndexedIndirectCmd, n);
-            let sum: u32 = slice.iter().map(|c| c.instance_count).sum();
+            let slice = std::slice::from_raw_parts(ptr as *const GpuLodDraw, n);
+            let mut sum = 0;
+            let mut triangles = 0;
+            let mut saved = 0;
+            let mut base_triangles = 0;
+            for draw in slice {
+                let count = u64::from(draw.command.index_count / 3);
+                let instances = u64::from(draw.command.instance_count);
+                if draw.threshold == 0.0 {
+                    base_triangles = count;
+                }
+                sum += draw.command.instance_count;
+                triangles += instances * count;
+                saved += instances * base_triangles.saturating_sub(count);
+            }
+            self.last_gpu_drawn_triangles = triangles;
+            self.last_gpu_lod_triangles_saved = saved;
             device.unmap_memory(slot.indirect_cmd_ssbo.memory);
             self.last_gpu_visible_instances = sum;
             self.last_cpu_visible_instances = slot.last_cpu_visible_instances;
@@ -500,8 +544,13 @@ impl GpuDrivenVulkanPass {
         physical_device: vk::PhysicalDevice,
         device: &ash::Device,
         active_instances: usize,
+        active_visible_indices: usize,
     ) -> Result<()> {
-        if self.instance_capacity <= INITIAL_GPU_INSTANCES || active_instances * 4 > self.instance_capacity {
+        let shrink_obj = self.instance_capacity > INITIAL_GPU_INSTANCES
+            && active_instances <= self.instance_capacity / 4;
+        let shrink_vis = self.visible_index_capacity > INITIAL_GPU_INSTANCES
+            && active_visible_indices <= self.visible_index_capacity / 4;
+        if !shrink_obj && !shrink_vis {
             self.underutilized_frames = 0;
             return Ok(());
         }
@@ -510,34 +559,35 @@ impl GpuDrivenVulkanPass {
             return Ok(());
         }
         self.underutilized_frames = 0;
-        let target_cap = active_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
-        if target_cap >= self.instance_capacity {
-            return Ok(());
-        }
-        let _ = device.device_wait_idle();
+        let obj_cap = active_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
+        let vis_cap = active_visible_indices.next_power_of_two().max(INITIAL_GPU_INSTANCES);
+        device.device_wait_idle()?;
         for slot in &mut self.slots {
-            let old_obj = GpuBuffer { buffer: slot.object_ssbo.buffer, memory: slot.object_ssbo.memory, size: slot.object_ssbo.size };
-            let old_vis = GpuBuffer { buffer: slot.visible_indices_ssbo.buffer, memory: slot.visible_indices_ssbo.memory, size: slot.visible_indices_ssbo.size };
-            slot.object_ssbo = create_buffer(
-                instance,
-                physical_device,
-                device,
-                (target_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
-                vk::BufferUsageFlags::STORAGE_BUFFER,
-            )?;
-            slot.visible_indices_ssbo = create_buffer(
-                instance,
-                physical_device,
-                device,
-                (target_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
-                vk::BufferUsageFlags::STORAGE_BUFFER,
-            )?;
-            destroy_buffer(device, old_obj);
-            destroy_buffer(device, old_vis);
-            slot.synced_scene_version = 0;
+            if shrink_obj {
+                let replacement = create_buffer(
+                    instance, physical_device, device,
+                    (obj_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?;
+                destroy_buffer(device, std::mem::replace(&mut slot.object_ssbo, replacement));
+                slot.synced_scene_version = 0;
+            }
+            if shrink_vis {
+                let replacement = create_buffer(
+                    instance, physical_device, device,
+                    (vis_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?;
+                destroy_buffer(device, std::mem::replace(&mut slot.visible_indices_ssbo, replacement));
+            }
             Self::write_slot_descriptors(device, slot);
         }
-        self.instance_capacity = target_cap;
+        if shrink_obj {
+            self.instance_capacity = obj_cap;
+        }
+        if shrink_vis {
+            self.visible_index_capacity = vis_cap;
+        }
         self.buffer_shrinks += 1;
         Ok(())
     }
@@ -555,7 +605,9 @@ impl GpuDrivenVulkanPass {
         frustum_planes: [[f32; 4]; 6],
         cam_pos: [f32; 3],
         objects: &[GpuObjectData],
-        indirect_templates: &[DrawIndexedIndirectCmd],
+        indirect_templates: &[GpuLodDraw],
+        visible_index_slots: usize,
+        lod_distance_scale: f32,
         scene_version: u64,
         dirty_slots: &[usize],
     ) -> Result<()> {
@@ -565,8 +617,8 @@ impl GpuDrivenVulkanPass {
             self.last_frame_upload_bytes = 0;
             return Ok(());
         }
-        self.ensure_capacity(instance, physical_device, device, objects.len(), indirect_templates.len())?;
-        let _ = self.maybe_shrink_capacity(instance, physical_device, device, objects.len());
+        self.ensure_capacity(instance, physical_device, device, objects.len(), indirect_templates.len(), visible_index_slots)?;
+        let _ = self.maybe_shrink_capacity(instance, physical_device, device, objects.len(), visible_index_slots);
         let inst_count = objects.len();
         let cmd_count = indirect_templates.len();
         let cpu_vis = cpu_frustum_visible_count_objects(frustum_planes, objects);
@@ -631,7 +683,7 @@ impl GpuDrivenVulkanPass {
 
         let u = GpuCullUniforms {
             frustum_planes,
-            cam_pos_hiz: [cam_pos[0], cam_pos[1], cam_pos[2], 0.0],
+            cam_pos_hiz: [cam_pos[0], cam_pos[1], cam_pos[2], lod_distance_scale],
             instance_count: inst_count as u32,
             hiz_width: 0,
             hiz_height: 0,
@@ -690,7 +742,7 @@ impl GpuDrivenVulkanPass {
         draw_count: u32,
     ) {
         let slot = &self.slots[frame_slot % self.slots.len()];
-        let stride = std::mem::size_of::<DrawIndexedIndirectCmd>() as u32;
+        let stride = std::mem::size_of::<GpuLodDraw>() as u32;
         let offset = (first_cmd_slot as vk::DeviceSize) * (stride as vk::DeviceSize);
         if self.multi_draw_indirect_supported || draw_count <= 1 {
             device.cmd_draw_indexed_indirect(cmd, slot.indirect_cmd_ssbo.buffer, offset, draw_count, stride);

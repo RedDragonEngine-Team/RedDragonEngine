@@ -918,8 +918,7 @@ impl VulkanRenderer {
                         skinned_mesh: Option<String>,
                         ib: vk::Buffer,
                         index_type: vk::IndexType,
-                        index_count: u32,
-                        first_index: u32,
+                        lods: Vec<super::GpuLodRange>,
                         member_indices: Vec<usize>,
                     }
                     let mut temp_batches: Vec<TempBatch> = Vec::new();
@@ -933,11 +932,6 @@ impl VulkanRenderer {
                             continue;
                         };
                         let is_transparent = item.color[3] < 0.99;
-                        let lod_range = gm.lod_ranges.first().copied().unwrap_or(super::GpuLodRange {
-                            first_index: 0,
-                            index_count: gm.index_count,
-                            threshold: 0.0,
-                        });
                         let key = (item.mat_name.clone(), item.mesh_name.clone(), is_transparent);
                         if let Some(&b_idx) = bucket_map.get(&key) {
                             temp_batches[b_idx].member_indices.push(idx);
@@ -957,8 +951,11 @@ impl VulkanRenderer {
                                 skinned_mesh: gm.skin.is_some().then(|| item.mesh_name.clone()),
                                 ib: gm.ib.buffer,
                                 index_type: gm.index_type,
-                                index_count: lod_range.index_count,
-                                first_index: lod_range.first_index,
+                                lods: if gm.lod_ranges.is_empty() {
+                                    vec![super::GpuLodRange { first_index: 0, index_count: gm.index_count, threshold: 0.0 }]
+                                } else {
+                                    gm.lod_ranges.clone()
+                                },
                                 member_indices: vec![idx],
                             });
                         }
@@ -973,29 +970,34 @@ impl VulkanRenderer {
                     self.scene_cache.entity_to_gpu_slot.reserve(draw_len);
 
                     let mut running_first_inst = 0u32;
-                    for (b_id, tb) in temp_batches.into_iter().enumerate() {
+                    for tb in temp_batches {
                         let member_count = tb.member_indices.len() as u32;
                         let mat_id = self.scene_cache.intern_material(&tb.mat_name).0;
-                        self.scene_cache.cached_indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
-                            index_count: tb.index_count,
-                            instance_count: 0,
-                            first_index: tb.first_index,
-                            vertex_offset: 0,
-                            first_instance: running_first_inst,
-                        });
-                        self.scene_cache.cached_batches.push(super::scene_cache::PersistentGpuBatch {
-                            mat_name: tb.mat_name,
-                            is_transparent: tb.is_transparent,
-                            ds: tb.ds,
-                            vb: tb.vb,
-                            skinned_mesh: tb.skinned_mesh,
-                            ib: tb.ib,
-                            index_type: tb.index_type,
-                            index_count: tb.index_count,
-                            first_index: tb.first_index,
-                            first_instance: running_first_inst,
-                            member_count,
-                        });
+                        let batch_id = self.scene_cache.cached_batches.len() as u32;
+                        let lod_count = tb.lods.len() as u32;
+                        for lod in tb.lods {
+                            self.scene_cache.cached_indirect_templates.push(super::gpu_driven_pass::GpuLodDraw {
+                                command: crate::gpu_driven::DrawIndexedIndirectCmd {
+                                    index_count: lod.index_count,
+                                    instance_count: 0,
+                                    first_index: lod.first_index,
+                                    vertex_offset: 0,
+                                    first_instance: running_first_inst,
+                                },
+                                threshold: lod.threshold,
+                            });
+                            self.scene_cache.cached_batches.push(super::scene_cache::PersistentGpuBatch {
+                                mat_name: tb.mat_name.clone(),
+                                is_transparent: tb.is_transparent,
+                                ds: tb.ds,
+                                vb: tb.vb,
+                                skinned_mesh: tb.skinned_mesh.clone(),
+                                ib: tb.ib,
+                                index_type: tb.index_type,
+                            });
+                            // Each LOD can receive every member of its material/mesh batch.
+                            running_first_inst += member_count;
+                        }
                         for draw_idx in tb.member_indices {
                             let item = &self.scene_cache.cached_draw_items[draw_idx];
                             let g_slot = self.scene_cache.cached_gpu_objects.len();
@@ -1007,14 +1009,14 @@ impl VulkanRenderer {
                                 emissive_flags: item.emissive_flags,
                                 alpha_params: item.alpha_params,
                                 bound_sphere: [item.world_center.x, item.world_center.y, item.world_center.z, item.world_radius],
-                                batch_id: b_id as u32,
+                                batch_id,
                                 material_id: mat_id,
                                 skin_offset: 0,
-                                flags: 1,
+                                flags: 1 | (lod_count << 1),
                             });
                         }
-                        running_first_inst += member_count;
                     }
+                    self.scene_cache.gpu_visible_index_slots = running_first_inst as usize;
                     self.scene_cache.gpu_scene_version = self.scene_cache.gpu_scene_version.wrapping_add(1).max(1);
                     self.scene_cache.batches_dirty = false;
                 }
@@ -1032,6 +1034,8 @@ impl VulkanRenderer {
                             cam_pos.to_array(),
                             &self.scene_cache.cached_gpu_objects,
                             &self.scene_cache.cached_indirect_templates,
+                            self.scene_cache.gpu_visible_index_slots,
+                            (camera.fov_degrees / 60.0).clamp(0.4, 2.0),
                             self.scene_cache.gpu_scene_version,
                             &self.scene_cache.dirty_gpu_slots,
                         )
@@ -1344,12 +1348,11 @@ impl VulkanRenderer {
                         }
                         gdp.record_draw_indexed_indirect(&self.device, cmd, slot, bi as u32, run_len);
                         draw_calls += 1;
-                        for r in 0..(run_len as usize) {
-                            let rb = &batches[bi + r];
-                            triangles += ((rb.index_count / 3) as u64) * (rb.member_count as u64);
-                        }
                         bi += run_len as usize;
                     }
+                    // Readback reflects a completed frame slot. Candidate counts
+                    // across all LOD commands would double-count the same objects.
+                    triangles += gdp.last_gpu_drawn_triangles;
                     gdp.last_vulkan_draw_calls = draw_calls;
                     gdp.last_state_binds = state_binds;
                     culled_entities = gdp

@@ -731,12 +731,13 @@ struct ShowcaseApp {
     mandato21_part5_mode: bool,
     mandato21_part6_mode: bool,
     mandato21_alpha_cutout_mode: bool,
-    alpha_cutout_result: Option<anyhow::Result<()>>,
+    mandato21_gpu_lod_mode: bool,
+    mandato21_fixture_result: Option<anyhow::Result<()>>,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool) -> Self {
         let ctx = EngineContext::new();
         // Register real procedural urban vegetation & vehicle meshes in `ctx.asset_registry` (ZERO sphere trees!)
         {
@@ -770,7 +771,7 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode,
+            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode && !mandato21_gpu_lod_mode,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
@@ -779,7 +780,8 @@ impl ShowcaseApp {
             mandato21_part5_mode,
             mandato21_part6_mode,
             mandato21_alpha_cutout_mode,
-            alpha_cutout_result: None,
+            mandato21_gpu_lod_mode,
+            mandato21_fixture_result: None,
             benchmark_gpu_done: false,
         }
     }
@@ -1100,6 +1102,117 @@ impl ShowcaseApp {
         });
         std::fs::write(out_dir.join("rtx3060_part6_aaa_quality_benchmark.json"), serde_json::to_string_pretty(&report)?)?;
         println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(())
+    }
+
+    fn run_mandato21_gpu_lod_suite(&mut self) -> anyhow::Result<()> {
+        use engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode;
+
+        let renderer = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("Vulkan renderer unavailable"))?;
+        anyhow::ensure!(
+            renderer.gpu_driven_indirect_enabled
+                && renderer.gpu_driven_pass.as_ref().is_some_and(|pass| pass.enabled),
+            "GPU LOD validation requires drawIndirectFirstInstance"
+        );
+        let output = PathBuf::from("docs/benchmarks/mandato21_gpu_lod");
+        std::fs::create_dir_all(&output)?;
+
+        // Both LODs describe the same plane. Only the index count changes.
+        let mesh_name = "mandato21_lod_plane";
+        let subdivisions = 8;
+        let stride = subdivisions + 1;
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for row in 0..=subdivisions {
+            for column in 0..=subdivisions {
+                let u = column as f32 / subdivisions as f32;
+                let v = row as f32 / subdivisions as f32;
+                vertices.push(Vertex {
+                    position: [2.0 * u - 1.0, 2.0 * v - 1.0, 0.0],
+                    uv: [u, v],
+                    normal: [0.0, 0.0, 1.0],
+                    color: [1.0; 4],
+                });
+                if row < subdivisions && column < subdivisions {
+                    let i = row * stride + column;
+                    indices.extend_from_slice(&[i, i + 1, i + stride + 1, i, i + stride + 1, i + stride]);
+                }
+            }
+        }
+        let base_triangles = indices.len() as u64 / 3;
+        let mut mesh = MeshData::new(mesh_name, vertices, indices);
+        let last = stride * stride - 1;
+        self.ctx.asset_registry.write().register_mesh(mesh_name, mesh.clone(), false);
+        mesh.lod_meshes.push((10.0, vec![0, subdivisions, last, 0, last, stride * subdivisions]));
+
+        let mut world = World::default();
+        for (name, x, z) in [("NearPlane", -1.6, 0.0), ("FarPlane", 1.6, -12.0)] {
+            let mut item = Entity::new(name).with_mesh(mesh_name, "default");
+            item.transform.position = Vec3::new(x, 0.0, z);
+            world.spawn(item);
+        }
+        *self.ctx.world.write() = world;
+        renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
+        renderer.render_path_mode = RenderPathMode::GpuDrivenInstanced;
+
+        let mut results = Vec::new();
+        for (name, z, expected) in [
+            ("lod0_control", 4.0, 2 * base_triangles),
+            ("mixed", 4.0, base_triangles + 2),
+            ("distant", 24.0, 4),
+            ("return", 4.0, base_triangles + 2),
+        ] {
+            if name == "mixed" {
+                self.ctx.asset_registry.write().register_mesh(mesh_name, mesh.clone(), false);
+            }
+            let camera = Camera {
+                position: Vec3::new(0.0, 0.0, z),
+                target: Vec3::ZERO,
+                up: Vec3::Y,
+                fov_degrees: 60.0,
+                ..Default::default()
+            };
+            let mut gpu_ms = Vec::new();
+            for frame in 0..16 {
+                renderer.render_frame(&self.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                if frame >= 6 && renderer.last_gpu_frame_ms > 0.0 {
+                    gpu_ms.push(renderer.last_gpu_frame_ms);
+                }
+            }
+            gpu_ms.sort_by(f64::total_cmp);
+
+            let pass = renderer.gpu_driven_pass.as_ref().expect("previously checked");
+            anyhow::ensure!(
+                pass.last_gpu_visible_instances == 2 && pass.last_gpu_drawn_triangles == expected
+                    && pass.last_gpu_lod_triangles_saved == 2 * base_triangles - expected
+                    && pass.last_culling_parity_delta == 0,
+                "{name}: expected two visible instances and {expected} triangles, got {} and {}",
+                pass.last_gpu_visible_instances, pass.last_gpu_drawn_triangles,
+            );
+            results.push(json!({
+                "stage": name,
+                "camera_z": z,
+                "visible_instances": pass.last_gpu_visible_instances,
+                "drawn_triangles": pass.last_gpu_drawn_triangles,
+                "triangles_saved": pass.last_gpu_lod_triangles_saved,
+                "culling_parity_delta": pass.last_culling_parity_delta,
+                "indirect_commands": pass.last_indirect_cmds,
+                "gpu_frame_median_ms": gpu_ms.get(gpu_ms.len() / 2),
+                "gpu_frame_samples": gpu_ms.len(),
+            }));
+        }
+        let report = json!({
+            "gpu_name": renderer.gpu_name,
+            "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-gpu-lod",
+            "base_triangles_per_mesh": base_triangles,
+            "coarse_triangles_per_mesh": 2,
+            "lod_threshold_meters": 10.0,
+            "cases": results,
+            "passed": true,
+        });
+        let json = serde_json::to_string_pretty(&report)?;
+        std::fs::write(output.join("gpu_lod_report.json"), &json)?;
+        println!("{json}");
         Ok(())
     }
 
@@ -2052,9 +2165,13 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.mandato21_alpha_cutout_mode && !self.benchmark_gpu_done {
+        if self.mandato21_gpu_lod_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
-            self.alpha_cutout_result = Some(self.run_mandato21_alpha_cutout_visibility_suite());
+            self.mandato21_fixture_result = Some(self.run_mandato21_gpu_lod_suite());
+            event_loop.exit();
+        } else if self.mandato21_alpha_cutout_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            self.mandato21_fixture_result = Some(self.run_mandato21_alpha_cutout_visibility_suite());
             event_loop.exit();
         } else if self.mandato21_part6_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
@@ -2207,13 +2324,14 @@ fn main() -> anyhow::Result<()> {
     let part5 = args.iter().any(|a| a == "--mandato21-part5");
     let part6 = args.iter().any(|a| a == "--mandato21-part6");
     let alpha_cutout = args.iter().any(|a| a == "--mandato21-alpha-cutout");
+    let gpu_lod = args.iter().any(|a| a == "--mandato21-gpu-lod");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod);
     event_loop.run_app(&mut app)?;
-    if alpha_cutout {
-        app.alpha_cutout_result
-            .ok_or_else(|| anyhow::anyhow!("Alpha cutout suite did not run"))??;
+    if alpha_cutout || gpu_lod {
+        app.mandato21_fixture_result
+            .ok_or_else(|| anyhow::anyhow!("Mandato 21 fixture did not run"))??;
     }
     Ok(())
 }

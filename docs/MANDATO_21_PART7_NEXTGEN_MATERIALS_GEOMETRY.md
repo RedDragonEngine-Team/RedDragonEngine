@@ -94,6 +94,14 @@ L'import tramite editor registra le anomalie e rimuove automaticamente solo tria
 
 Verifica eseguita con sei test Interchange. Il comando ha accettato un OBJ a un triangolo e ha restituito codice 1 dopo l'aggiunta di una mappa base color inesistente al suo MTL, riportando file e materiale nel JSON.
 
+## Selezione LOD nei draw indiretti Vulkan
+
+Il compute shader sceglie un intervallo di indici per ogni oggetto visibile usando distanza, FOV e soglie della mesh. Compatta ogni istanza in un solo comando indiretto. La telemetria legge istanze e triangoli dallo slot GPU completato e conta il risparmio rispetto al LOD base.
+
+Nel [report RTX 3060](benchmarks/mandato21_gpu_lod/gpu_lod_report.json), alla stessa posizione della camera, due istanze passano da 256 triangoli nel controllo a 130 con LOD misti. Con la camera distante scendono a 4 e tornano a 130 riavvicinandosi. Le due istanze restano visibili in ogni fase. Le mediane GPU a camera fissa sono 0,133 e 0,127 ms su dieci campioni per caso. Il risultato misura la riduzione di triangoli della scena sintetica. Non stabilisce un guadagno generalizzabile sui tempi GPU.
+
+La selezione GPU usa una soglia di distanza senza isteresi. Gli indici dei livelli restano residenti e la prova riguarda il passaggio colore Raster. Streaming, scelta del LOD nelle ombre e parità RTX rimangono aperti.
+
 ## Limiti noti e prossimi passi
 
 Il benchmark carica ora i descriptor delle texture dei materiali di scena anche prima della cattura Raster. Il resolver condiviso cerca prima nella root del progetto quando è disponibile, poi nella directory di lavoro, poi in un solo progetto compatibile. Le mappe mancanti o ambigue sono riportate come fallback senza interrompere il caricamento delle altre.

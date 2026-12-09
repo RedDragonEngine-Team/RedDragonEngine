@@ -1,0 +1,54 @@
+{
+  "base_triangles_per_mesh": 128,
+  "cases": [
+    {
+      "camera_z": 4.0,
+      "culling_parity_delta": 0,
+      "drawn_triangles": 256,
+      "gpu_frame_median_ms": 0.132512,
+      "gpu_frame_samples": 10,
+      "indirect_commands": 1,
+      "stage": "lod0_control",
+      "triangles_saved": 0,
+      "visible_instances": 2
+    },
+    {
+      "camera_z": 4.0,
+      "culling_parity_delta": 0,
+      "drawn_triangles": 130,
+      "gpu_frame_median_ms": 0.126528,
+      "gpu_frame_samples": 10,
+      "indirect_commands": 2,
+      "stage": "mixed",
+      "triangles_saved": 126,
+      "visible_instances": 2
+    },
+    {
+      "camera_z": 24.0,
+      "culling_parity_delta": 0,
+      "drawn_triangles": 4,
+      "gpu_frame_median_ms": 0.067904,
+      "gpu_frame_samples": 10,
+      "indirect_commands": 2,
+      "stage": "distant",
+      "triangles_saved": 252,
+      "visible_instances": 2
+    },
+    {
+      "camera_z": 4.0,
+      "culling_parity_delta": 0,
+      "drawn_triangles": 130,
+      "gpu_frame_median_ms": 0.127072,
+      "gpu_frame_samples": 10,
+      "indirect_commands": 2,
+      "stage": "return",
+      "triangles_saved": 126,
+      "visible_instances": 2
+    }
+  ],
+  "coarse_triangles_per_mesh": 2,
+  "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-gpu-lod",
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "lod_threshold_meters": 10.0,
+  "passed": true
+}

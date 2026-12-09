@@ -8,8 +8,8 @@
 //!   generating exact `dirty_gpu_slots` for partial SSBO upload!
 //! - Full rebuilds (initial load / scene switch / bulk spawn): caches per-mesh local AABB once per unique mesh name.
 
-use crate::gpu_driven::{DrawIndexedIndirectCmd, GpuInstanceRecord};
-use super::gpu_driven_pass::GpuObjectData;
+use crate::gpu_driven::GpuInstanceRecord;
+use super::gpu_driven_pass::{GpuLodDraw, GpuObjectData};
 use ash::vk;
 use engine_core::world::EntityId;
 use glam::{Mat4, Vec3};
@@ -77,10 +77,6 @@ pub struct PersistentGpuBatch {
     pub(crate) skinned_mesh: Option<String>,
     pub ib: vk::Buffer,
     pub index_type: vk::IndexType,
-    pub index_count: u32,
-    pub first_index: u32,
-    pub first_instance: u32,
-    pub member_count: u32,
 }
 
 /// Persistent incremental render scene & numeric-ID interning cache owned by `VulkanRenderer`.
@@ -111,7 +107,8 @@ pub struct RenderSceneCache {
     pub cached_batches: Vec<PersistentGpuBatch>,
     pub cached_fallback_indices: Vec<usize>,
     pub cached_gpu_objects: Vec<GpuObjectData>,
-    pub cached_indirect_templates: Vec<DrawIndexedIndirectCmd>,
+    pub cached_indirect_templates: Vec<GpuLodDraw>,
+    pub gpu_visible_index_slots: usize,
     pub entity_to_gpu_slot: HashMap<EntityId, usize>,
     /// True whenever `cached_draw_items` changed structurally and `cached_batches` must be rebuilt before GPU-driven draw.
     pub batches_dirty: bool,
