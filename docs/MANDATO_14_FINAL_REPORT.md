@@ -51,7 +51,7 @@
 |---|---:|---:|---:|
 | **Vulkan GPU `vulkan_ui_high_density_mmo_hud`** (57 widget, 5 draw call) | `954.70 FPS` (`P50 1.05 ms`) | **`1016.99 FPS`** (`P50 0.948 ms`, GPU `0.521 ms`) | **+6.5% FPS / -9.7% P50** |
 | **Vulkan GPU `vulkan_ui_1000_widgets`** (1 draw call) | `989.68 FPS` (`P50 1.01 ms`) | **`989.96 FPS`** (`P50 0.984 ms`, GPU `0.540 ms`) | Stabile (`< 1 ms`) |
-| **Vulkan GPU `vulkan_ui_10000_widgets`** (1 draw call, 79,620 vertici) | `287.87 FPS` (`GPU 0.869 ms`) | **`258.69 FPS`** (`GPU 0.825 ms`) | GPU `-5.1%` (varianza OS) |
+| **Vulkan GPU `vulkan_ui_10000_widgets`** (1 draw call, 79,620 vertici) | `287.87 FPS` (`GPU 0.869 ms`) | **`258.69 FPS`** (`GPU 0.825 ms`) | GPU `-5.1%`. La causa del calo degli FPS non è stata isolata. |
 | **10,000 widget static cache hit** (con `black_box`) | `0.010 µs` (senza `black_box`) | **`0.010 µs`** (layout) / **`0.013 µs`** (paint) | Confermato reale |
 | **10,000 widget 1% dirty partial patch** | `0.0237 ms` | **`0.0204 ms`** | **-13.9%** |
 | **VirtualTable 1,000,000 righe** | `0.586 µs` (solo query) | **`0.242 µs`** (query) + **`72.3 µs`** (materialize + layout 31 cmd) | Separato onestamente |

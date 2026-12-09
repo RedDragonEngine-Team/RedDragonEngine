@@ -58,6 +58,32 @@ impl EditorApp {
         }
     }
 
+    /// Returns true when the active mapping editor has taken ownership of a key press.
+    fn route_enhanced_key(
+        &self,
+        key: engine_core::enhanced_input::InputKey,
+        state: ElementState,
+        synthesized: bool,
+    ) -> bool {
+        let pressed = state == ElementState::Pressed;
+        if pressed && !self.pie_mouse_captured && !self.horror_main_menu.is_open() {
+            if let super::editor_tabs::EditorTab::InputMappingContextEditor(context) = &self.active_tab {
+                if crate::enhanced_input_editor::is_capturing_mapping_key(
+                    &self.egui_ctx,
+                    &self.current_project.content_dir(),
+                    context,
+                ) {
+                    if !synthesized {
+                        self.ctx.enhanced_input.write().last_pressed_key.get_or_insert(key);
+                    }
+                    return true;
+                }
+            }
+        }
+        self.ctx.enhanced_input.write().set_digital(key, pressed);
+        false
+    }
+
     fn build_editor_ui(&mut self, screen_w: f32, screen_h: f32, pixels_per_point: f32) -> egui::FullOutput {
         let logical_w = screen_w / pixels_per_point;
         let logical_h = screen_h / pixels_per_point;
@@ -66,6 +92,7 @@ impl EditorApp {
                 egui::Pos2::ZERO,
                 egui::vec2(logical_w, logical_h),
             )),
+            time: Some(self.app_start.elapsed().as_secs_f64()),
             modifiers: self.current_egui_modifiers(),
             events: std::mem::take(&mut self.egui_events),
             ..Default::default()
@@ -138,6 +165,7 @@ impl EditorApp {
                     egui::Pos2::ZERO,
                     egui::vec2(logical_w, logical_h),
                 )),
+                time: Some(self.app_start.elapsed().as_secs_f64()),
                 modifiers: cur_mods,
                 events: std::mem::take(&mut ext.egui_events),
                 ..Default::default()
@@ -533,6 +561,9 @@ impl ApplicationHandler for EditorApp {
         event: DeviceEvent,
     ) {
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.pie_active {
+                self.ctx.enhanced_input.write().add_mouse_delta(dx as f32, dy as f32);
+            }
             if self.pie_active && self.pie_mouse_captured {
                 self.player_ctrl.look(dx as f32, dy as f32);
             }
@@ -640,6 +671,7 @@ impl ApplicationHandler for EditorApp {
                 self.window_focused = focused;
                 if !focused {
                     self.keys_held.clear();
+                    self.ctx.enhanced_input.write().clear_physical_input();
                     self.right_mouse_down = false;
                     self.middle_mouse_down = false;
                     self.left_mouse_down = false;
@@ -670,9 +702,15 @@ impl ApplicationHandler for EditorApp {
                 self.import_dialog.queue_path(path);
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, .. },
+                event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, repeat, .. },
+                is_synthetic,
                 ..
             } => {
+                if map_winit_to_enhanced_key(code)
+                    .is_some_and(|key| self.route_enhanced_key(key, state, repeat || is_synthetic))
+                {
+                    return;
+                }
                 if state == ElementState::Pressed {
                     self.keys_held.insert(code);
                     if let Some(t) = text {
@@ -960,6 +998,18 @@ impl ApplicationHandler for EditorApp {
                 self.last_mouse = Some((position.x, position.y));
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                use engine_core::enhanced_input::InputKey;
+                let key = match button {
+                    MouseButton::Left => Some(InputKey::MouseLeft),
+                    MouseButton::Right => Some(InputKey::MouseRight),
+                    MouseButton::Middle => Some(InputKey::MouseMiddle),
+                    MouseButton::Back => Some(InputKey::MouseX1),
+                    MouseButton::Forward => Some(InputKey::MouseX2),
+                    _ => None,
+                };
+                if key.is_some_and(|key| self.route_enhanced_key(key, state, false)) {
+                    return;
+                }
                 if self.pie_active && self.pie_mouse_captured {
                     update_pie_mouse_button_state(
                         button,
@@ -1086,6 +1136,9 @@ impl ApplicationHandler for EditorApp {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.05,
                 };
+                if self.pie_active {
+                    self.ctx.enhanced_input.write().set_mouse_wheel(y);
+                }
                 if self.pointer_in_3d_viewport {
                     if self.pie_active {
                         self.player_ctrl.zoom(y);
@@ -1280,5 +1333,35 @@ fn map_winit_key(code: KeyCode) -> Option<egui::Key> {
         KeyCode::F12 => Some(egui::Key::F12),
         _ => None,
     }
+}
+
+/// Maps `winit::keyboard::KeyCode` to `engine_core::enhanced_input::InputKey` for UE5 Enhanced Input.
+fn map_winit_to_enhanced_key(code: KeyCode) -> Option<engine_core::enhanced_input::InputKey> {
+    use engine_core::enhanced_input::InputKey as IK;
+    Some(match code {
+        KeyCode::KeyA => IK::KeyA, KeyCode::KeyB => IK::KeyB, KeyCode::KeyC => IK::KeyC, KeyCode::KeyD => IK::KeyD,
+        KeyCode::KeyE => IK::KeyE, KeyCode::KeyF => IK::KeyF, KeyCode::KeyG => IK::KeyG, KeyCode::KeyH => IK::KeyH,
+        KeyCode::KeyI => IK::KeyI, KeyCode::KeyJ => IK::KeyJ, KeyCode::KeyK => IK::KeyK, KeyCode::KeyL => IK::KeyL,
+        KeyCode::KeyM => IK::KeyM, KeyCode::KeyN => IK::KeyN, KeyCode::KeyO => IK::KeyO, KeyCode::KeyP => IK::KeyP,
+        KeyCode::KeyQ => IK::KeyQ, KeyCode::KeyR => IK::KeyR, KeyCode::KeyS => IK::KeyS, KeyCode::KeyT => IK::KeyT,
+        KeyCode::KeyU => IK::KeyU, KeyCode::KeyV => IK::KeyV, KeyCode::KeyW => IK::KeyW, KeyCode::KeyX => IK::KeyX,
+        KeyCode::KeyY => IK::KeyY, KeyCode::KeyZ => IK::KeyZ,
+        KeyCode::Digit0 => IK::Digit0, KeyCode::Digit1 => IK::Digit1, KeyCode::Digit2 => IK::Digit2,
+        KeyCode::Digit3 => IK::Digit3, KeyCode::Digit4 => IK::Digit4, KeyCode::Digit5 => IK::Digit5,
+        KeyCode::Digit6 => IK::Digit6, KeyCode::Digit7 => IK::Digit7, KeyCode::Digit8 => IK::Digit8,
+        KeyCode::Digit9 => IK::Digit9,
+        KeyCode::Space => IK::Space, KeyCode::Enter => IK::Enter, KeyCode::Escape => IK::Escape, KeyCode::Tab => IK::Tab,
+        KeyCode::Backspace => IK::Backspace, KeyCode::Delete => IK::Delete, KeyCode::Insert => IK::Insert,
+        KeyCode::Home => IK::Home, KeyCode::End => IK::End, KeyCode::PageUp => IK::PageUp, KeyCode::PageDown => IK::PageDown,
+        KeyCode::ShiftLeft => IK::ShiftLeft, KeyCode::ShiftRight => IK::ShiftRight,
+        KeyCode::ControlLeft => IK::ControlLeft, KeyCode::ControlRight => IK::ControlRight,
+        KeyCode::AltLeft => IK::AltLeft, KeyCode::AltRight => IK::AltRight,
+        KeyCode::ArrowUp => IK::ArrowUp, KeyCode::ArrowDown => IK::ArrowDown,
+        KeyCode::ArrowLeft => IK::ArrowLeft, KeyCode::ArrowRight => IK::ArrowRight,
+        KeyCode::F1 => IK::F1, KeyCode::F2 => IK::F2, KeyCode::F3 => IK::F3, KeyCode::F4 => IK::F4,
+        KeyCode::F5 => IK::F5, KeyCode::F6 => IK::F6, KeyCode::F7 => IK::F7, KeyCode::F8 => IK::F8,
+        KeyCode::F9 => IK::F9, KeyCode::F10 => IK::F10, KeyCode::F11 => IK::F11, KeyCode::F12 => IK::F12,
+        _ => return None,
+    })
 }
 

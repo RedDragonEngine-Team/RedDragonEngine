@@ -7,7 +7,7 @@ Build the CLI in release mode on Windows. The smoke workload uses a hidden 1280 
 ```powershell
 cargo build --locked --release -p engine_cli
 vulkaninfo --summary
-powershell -NoProfile -File tools/validate-vulkan.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/validate-vulkan.ps1
 ```
 
 Install the LunarG SDK or point `VK_ADD_LAYER_PATH` at the directory containing the Khronos manifest and its matching DLL. A Windows x64 archive is available from the Khronos Validation Layers releases. Record the manifest version and the SHA-256 digest of the archive to identify the build. [LunarG Windows SDK](https://vulkan.lunarg.com/sdk/home/) · [Khronos releases](https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases)

@@ -20,6 +20,7 @@ mod class_picker;
 mod combat_editor;
 mod docking;
 mod export_dialog;
+mod enhanced_input_editor;
 mod gizmo;
 mod import_dialog;
 mod landscape_tools;
@@ -263,6 +264,8 @@ pub(crate) struct ExternalPanelWindow {
 
 struct PieSceneSnapshot {
     world: engine_core::world::World,
+    active_level_path: Option<std::path::PathBuf>,
+    level_name: String,
     cam_pos: Vec3,
     cam_target: Vec3,
     cam_fov: f32,
@@ -363,6 +366,8 @@ pub(crate) struct EditorApp {
     npc_agent: NavAgent,
     chunk_streamer: ChunkStreamer,
     show_navmesh_window: bool,
+    show_tiled_navmesh_window: bool,
+    show_enhanced_input_debugger: bool,
     blueprints: Arc<parking_lot::RwLock<BlueprintLibrary>>,
     active_blueprint_name: String,
     bp_state: blueprint_editor::BlueprintEditorState,
@@ -475,6 +480,7 @@ pub(crate) struct EditorApp {
     pub(crate) profiler_panel: profiler_panel::ProfilerPanelState,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
     pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
+    app_start: Instant,
     last_frame: Instant,
     window_focused: bool,
 }
@@ -1082,6 +1088,8 @@ impl EditorApp {
             npc_agent,
             chunk_streamer,
             show_navmesh_window: false,
+            show_tiled_navmesh_window: false,
+            show_enhanced_input_debugger: false,
             blueprints,
             active_blueprint_name: "BP_MinimalDefault".into(),
             bp_state: blueprint_editor::BlueprintEditorState::default(),
@@ -1207,6 +1215,7 @@ impl EditorApp {
             profiler_panel: profiler_panel::ProfilerPanelState::default(),
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
+            app_start: Instant::now(),
             last_frame: Instant::now(),
             window_focused: true,
         };

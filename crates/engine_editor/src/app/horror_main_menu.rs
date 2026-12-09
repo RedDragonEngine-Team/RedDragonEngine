@@ -1890,6 +1890,13 @@ impl crate::EditorApp {
         self.engine_settings.mouse_sensitivity = options.mouse_sensitivity.clamp(0.25, 2.5);
         self.engine_settings.invert_y = options.invert_y;
         self.re_fixed_camera_mode = options.fixed_cameras;
+        let desired_mode = if options.tank_controls {
+            engine_core::settings::MovementMode::Tank
+        } else {
+            engine_core::settings::MovementMode::Modern
+        };
+        self.engine_settings.movement_mode = desired_mode;
+        self.player_ctrl.movement_mode = desired_mode;
         self.player_ctrl.scheme = if options.tank_controls {
             engine_gameplay::player_controller::ControlScheme::TankSurvivalHorror
         } else {
@@ -1954,13 +1961,14 @@ impl crate::EditorApp {
                     });
                     if let Some(lp) = resolved {
                         self.open_project_level(&lp);
+                        self.player_ctrl.apply_engine_settings(&self.engine_settings);
+                        self.invalidate_collision_cache();
                     }
                 }
                 self.pie_active = true;
                 let active_lvl = self.ctx.world.read().level_name.clone();
                 let is_hotel_intro = active_lvl.eq_ignore_ascii_case("HotelRoom_204")
-                    || target_map.eq_ignore_ascii_case("HotelRoom_204")
-                    || self.project_name.eq_ignore_ascii_case("Horror_Game");
+                    || target_map.eq_ignore_ascii_case("HotelRoom_204");
 
                 // Reset fresh survival horror run state at PlayerStart
                 self.player_hp = 100.0;
@@ -1979,9 +1987,12 @@ impl crate::EditorApp {
                 }
                 self.horror_main_menu.session_playtime_secs = 0.0;
                 self.horror_main_menu.close();
+                self.horror_intro_cutscene.reset_session();
                 self.active_widget_name = "WBP_MainHUD".into();
-                self.show_hud_overlay = true;
+                self.show_hud_overlay = !self.horror_weapon_enabled;
                 self.enter_pie_at_player_start();
+                // Preserve the selected movement mode after the character profile is initialized.
+                self.apply_horror_controls();
                 // Ensure menu stays closed after re-entering at PlayerStart
                 self.horror_main_menu.close();
 
@@ -1996,25 +2007,37 @@ impl crate::EditorApp {
                     drop(w);
                 }
 
-                // Cutscene plays automatically ONLY if an active `CutsceneActor` with `auto_play == true` is placed in the scene!
-                let auto_cutscene = self
-                    .ctx
-                    .world
-                    .read()
-                    .entities
-                    .values()
-                    .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
-                    .and_then(|e| e.cutscene.clone());
-
-                if let Some(cs) = auto_cutscene {
+                // Cutscene plays automatically ONLY if an active `CutsceneActor` with `auto_play == true` is placed in the scene
+                // and wasn't already started by `enter_pie_at_player_start()`.
+                if self.horror_intro_cutscene.active {
                     self.re_fixed_camera_mode = false;
-                    self.scene_cam_director.reset();
-                    self.horror_intro_cutscene
-                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
                     self.set_pie_mouse_capture(false);
                 } else {
-                    self.set_pie_mouse_capture(true);
-                    self.show_toast(format!("▶ Nuova Partita avviata — {}", active_lvl));
+                    let auto_cutscene = self
+                        .ctx
+                        .world
+                        .read()
+                        .entities
+                        .values()
+                        .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
+                        .and_then(|e| e.cutscene.clone());
+
+                    if let Some(cs) = auto_cutscene {
+                        if self.horror_intro_cutscene.start_from_component(
+                            &cs,
+                            self.player_ctrl.position,
+                            self.player_ctrl.yaw,
+                        ) {
+                            self.re_fixed_camera_mode = false;
+                            self.scene_cam_director.reset();
+                            self.set_pie_mouse_capture(false);
+                        } else {
+                            self.set_pie_mouse_capture(true);
+                        }
+                    } else {
+                        self.set_pie_mouse_capture(true);
+                        self.show_toast(format!("▶ Nuova Partita avviata — {}", active_lvl));
+                    }
                 }
             }
             HorrorMenuAction::ExecuteLoadSlot(slot) => {

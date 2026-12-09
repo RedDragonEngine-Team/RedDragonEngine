@@ -248,11 +248,15 @@ impl EditorApp {
                     .filter(|e| e.active)
                     .and_then(|e| e.cutscene.clone());
                 if let Some(cs) = cs_opt {
-                    self.re_fixed_camera_mode = false;
-                    self.scene_cam_director.reset();
-                    self.horror_intro_cutscene
-                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
-                    self.set_pie_mouse_capture(false);
+                    if self.horror_intro_cutscene.start_from_component(
+                        &cs,
+                        self.player_ctrl.position,
+                        self.player_ctrl.yaw,
+                    ) {
+                        self.re_fixed_camera_mode = false;
+                        self.scene_cam_director.reset();
+                        self.set_pie_mouse_capture(false);
+                    }
                 }
             }
         }
@@ -1736,16 +1740,31 @@ impl EditorApp {
                 && (input.jump || !self.player_ctrl.grounded);
 
             // The persistent UniversalCharacterMotor is the sole movement and capsule-sweep writer.
-            let mut wish = if self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank {
-                self.player_ctrl.yaw -= input.right * self.player_ctrl.tank_turn_speed * dt;
-                Vec3::new(self.player_ctrl.yaw.sin(), 0.0, self.player_ctrl.yaw.cos()) * input.forward
+            let is_tank_mode = self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank;
+            let mut forced_facing_yaw: Option<f32> = None;
+            let mut wish = if is_tank_mode {
+                // Tank controls (REmake / Survival Horror): always rotate motor.yaw_rad directly so turning
+                // works seamlessly in Idle, while Aiming, walking forward, or stepping backward!
+                self.character_debug.motor.yaw_rad -= input.right * self.player_ctrl.tank_turn_speed * dt;
+                self.player_ctrl.yaw = self.character_debug.motor.yaw_rad;
+                let tank_yaw = self.character_debug.motor.yaw_rad;
+                forced_facing_yaw = Some(tank_yaw);
+                Vec3::new(tank_yaw.sin(), 0.0, tank_yaw.cos()) * input.forward
+            } else if aiming_horror {
+                // Modern mode while aiming weapon: allow smooth in-place turning with A/D (Left/Right)
+                self.character_debug.motor.yaw_rad -= input.right * self.player_ctrl.tank_turn_speed * dt;
+                self.player_ctrl.yaw = self.character_debug.motor.yaw_rad;
+                forced_facing_yaw = Some(self.character_debug.motor.yaw_rad);
+                Vec3::ZERO
             } else {
                 camera_relative_wish(self.camera.target - self.camera.position, input.forward, input.right)
             };
             if self.action_rpg.enabled && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05 {
                 wish = self.action_rpg.combat_ctrl.dodge_dir.with_y(0.0).normalize_or_zero();
             }
-            let aim_dir_world = self.player_ctrl.strafe_lock_yaw.map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos()))
+            let aim_dir_world = forced_facing_yaw
+                .map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos()))
+                .or_else(|| self.player_ctrl.strafe_lock_yaw.map(|yaw| Vec3::new(yaw.sin(), 0.0, yaw.cos())))
                 .or_else(|| (self.player_ctrl.camera_mode == engine_core::settings::GameplayCameraMode::FirstPerson)
                     .then(|| (self.camera.target - self.camera.position).with_y(0.0).normalize_or_zero()));
             let root_authority = match self.character_debug.pending_root_motion_mode {
@@ -1812,7 +1831,11 @@ impl EditorApp {
                     &mut self.character_debug.platform_tracker, motor.platform.entity, support_xform,
                     motor.position, dt);
                 motor.position += carry_delta;
-                motor.yaw_rad += carry_yaw;
+                if let Some(target_yaw) = forced_facing_yaw {
+                    motor.yaw_rad = target_yaw + carry_yaw;
+                } else {
+                    motor.yaw_rad += carry_yaw;
+                }
             }
             let motor = &self.character_debug.motor;
             self.character_debug.sync_controller_from_motor(&mut self.player_ctrl);
@@ -1836,12 +1859,19 @@ impl EditorApp {
             if !was_grounded && motor.grounded {
                 self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
             }
-            self.player_ctrl.update_camera(&mut self.camera, dt);
-            if has_rapier_colliders {
-                self.camera.position = self.physics.resolve_camera_spring_arm(
-                    self.player_ctrl.position + Vec3::Y * 1.48, self.camera.position, 0.24, player_entity_id);
-            } else {
-                self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
+            let fixed_scene_cam_owns_camera = self.horror_intro_cutscene.active
+                || self.re_fixed_camera_mode
+                || self.scene_cam_director.active_camera_name.as_deref().is_some_and(|name| {
+                    active_scene_camera(&self.ctx.world.read(), name).is_some()
+                });
+            if !fixed_scene_cam_owns_camera {
+                self.player_ctrl.update_camera(&mut self.camera, dt);
+                if has_rapier_colliders {
+                    self.camera.position = self.physics.resolve_camera_spring_arm(
+                        self.player_ctrl.position + Vec3::Y * 1.48, self.camera.position, 0.24, player_entity_id);
+                } else {
+                    self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
+                }
             }
 
             // Animation follows resolved horizontal displacement, including collision
@@ -2066,7 +2096,7 @@ impl EditorApp {
 
             // Resident Evil Remake Locomotion State Machine (supports both Tank & Modern movement!)
             if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 && self.defensive_stab_timer <= 0.0 {
-                let is_tank = self.engine_settings.movement_mode == engine_core::settings::MovementMode::Tank;
+                let is_tank = self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank;
                 let moving_modern = !is_tank && (raw_fwd.abs() > 0.1 || raw_right.abs() > 0.1);
                 let desired_state = if self.quick_turn_remaining > 0.01 {
                     "TurnRight"
@@ -2344,6 +2374,31 @@ impl EditorApp {
                     &self.fracture_queue,
                     dt,
                 );
+                // UE5 Enhanced Input per-frame evaluation & Blueprint EventEnhancedInput dispatch
+                {
+                    let cam_fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+                    let cam_yaw = cam_fwd.x.atan2(cam_fwd.z);
+                    let mod_ctx = engine_core::enhanced_input::InputModifierContext {
+                        dt,
+                        camera_yaw_rad: cam_yaw,
+                        camera_fov_deg: self.camera.fov_degrees,
+                    };
+                    let is_paused = self.horror_main_menu.is_open();
+                    let fired = self.ctx.enhanced_input.write().evaluate(dt, is_paused, mod_ctx);
+                    if !fired.is_empty() {
+                        let mut bps = self.blueprints.write();
+                        let enabled_map = bps.enabled.clone();
+                        for (bp_name, graph) in &mut bps.graphs {
+                            if !*enabled_map.get(bp_name).unwrap_or(&true) {
+                                continue;
+                            }
+                            for ev in &fired {
+                                graph.execute_enhanced_input(ev, dt, &self.ctx);
+                            }
+                        }
+                        bps.flush_pending_messages(&self.ctx);
+                    }
+                }
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }
             // Sync socket-attached VFX instances to their live World entity / character bone transforms (§13)
@@ -2883,6 +2938,7 @@ impl EditorApp {
                     )
                 }
             } else {
+                let eval_dt = if self.horror_intro_cutscene.active { 0.0 } else { dt };
                 self.character_debug.anim_graph.evaluate(
                     &mut self.mannequin_sm,
                     &self.mannequin_skel,
@@ -2892,7 +2948,7 @@ impl EditorApp {
                     self.player_rig_scale,
                     actor_rot,
                     engine_animation::lod_scheduler::AnimLodTier::Lod0Full60Hz,
-                    dt,
+                    eval_dt,
                     Some(&self.ctx),
                 )
             };
@@ -3088,11 +3144,12 @@ impl EditorApp {
                     }
                 }
             } else if !gameplay_pose_locked
+                && !self.horror_weapon_enabled
                 && self.player_ctrl.grounded
                 && (self.character_debug.crouched || self.character_debug.slide_timer_s > 0.0)
             {
                 // Procedural crouch / power-slide pose ([C])
-                let slide_lean = if self.character_debug.slide_timer_s > 0.0 { -0.28 } else { 0.20 };
+                let slide_lean = if self.character_debug.slide_timer_s > 0.0 { -0.14 } else { 0.08 };
                 for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
                     let Some(p) = poses.get_mut(bi) else { continue };
                     match role {
@@ -3112,7 +3169,10 @@ impl EditorApp {
             }
 
             // Ground-Adaptive Foot IK + Pelvis Lowering + Slope Ankle Alignment + Stance Anti-Slide Lock (§5)
+            // Disabled in Survival Horror (`horror_weapon_enabled`) where Remy uses handcrafted REmake clips +
+            // damped sole alignment so 2-bone Foot IK never twists Mixamo's legs/hips on indoor furniture!
             if self.character_debug.foot_ik_enabled
+                && !self.horror_weapon_enabled
                 && !gameplay_pose_locked
                 && !self.character_debug.preview_active
                 && !self.character_debug.foot_ik.legs.is_empty()
@@ -3128,13 +3188,14 @@ impl EditorApp {
                     actor_world,
                 );
                 let has_colliders = self.physics.metrics().total_colliders > 0;
+                let foot_ik_exclude = resolve_player_entity(&self.ctx.world.read()).map(|e| e.id);
                 let mut contacts = Vec::with_capacity(self.character_debug.foot_ik.legs.len());
                 for leg in &self.character_debug.foot_ik.legs {
                     let foot_w = pre_foot_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
                     let probe_origin = Vec3::new(foot_w.x, actor_pos.y + 0.65, foot_w.z);
                     let (gy, gn) = if has_colliders {
                         self.physics
-                            .probe_ground_surface(probe_origin, 0.06, 1.25, None)
+                            .probe_ground_surface(probe_origin, 0.06, 1.25, foot_ik_exclude)
                             .map(|hit| (hit.point.y, hit.normal))
                             .unwrap_or((actor_pos.y, self.character_debug.last_ground_normal))
                     } else {
@@ -3416,7 +3477,7 @@ impl EditorApp {
             }
             // Damped ground-contact sole alignment (disabled when FootPlacementIkSolver owns ground height
             // so the two systems never fight each other!)
-            let target_foot_align = if !self.character_debug.foot_ik_enabled
+            let target_foot_align = if (!self.character_debug.foot_ik_enabled || self.horror_weapon_enabled)
                 && self.player_ctrl.grounded
                 && matches!(
                     self.mannequin_sm.current_state.as_str(),
@@ -4782,7 +4843,79 @@ mod locomotion_input_basis_tests {
     }
 }
 
+fn active_scene_camera<'w>(world: &'w engine_core::world::World, name: &str) -> Option<&'w Entity> {
+    world.find_by_name(name).filter(|entity| entity.active)
+}
+
+fn scene_camera_trigger_rank(
+    trigger: &engine_core::world::TriggerComponent,
+    transform: &engine_core::world::Transform,
+    player_pos: Vec3,
+    is_current: bool,
+    was_fired: bool,
+) -> Option<(i32, bool)> {
+    // One-shot state blocks re-entry; a trigger that still owns the camera can be retained.
+    if trigger.one_shot && was_fired && !is_current {
+        return None;
+    }
+
+    let half = transform.scale.abs().max(Vec3::splat(0.6)) * 0.5;
+    let margin = if is_current { trigger.hysteresis_margin.max(0.0) } else { 0.0 };
+    let local_pos = transform.rotation.inverse() * (player_pos - transform.position);
+    let inside = local_pos.x.abs() <= half.x + margin
+        && local_pos.y.abs() <= half.y + margin + 0.5
+        && local_pos.z.abs() <= half.z + margin;
+    inside.then_some((trigger.priority, is_current))
+}
+
+#[cfg(test)]
+mod scene_camera_director_tests {
+    use super::*;
+    use engine_core::world::{Transform, TriggerComponent, World};
+
+    #[test]
+    fn fired_one_shot_is_preferred_at_equal_priority_until_actual_exit() {
+        let trigger = TriggerComponent {
+            priority: 7,
+            one_shot: true,
+            revert_on_exit: true,
+            hysteresis_margin: 0.1,
+            ..Default::default()
+        };
+        let transform = Transform::default();
+        let current = scene_camera_trigger_rank(&trigger, &transform, Vec3::new(0.55, 0.0, 0.0), true, true);
+        assert_eq!(current, Some((7, true)));
+        assert!(current > scene_camera_trigger_rank(&trigger, &transform, Vec3::ZERO, false, false));
+        assert_eq!(scene_camera_trigger_rank(&trigger, &transform, Vec3::X, true, true), None);
+        assert_eq!(scene_camera_trigger_rank(&trigger, &transform, Vec3::ZERO, false, true), None);
+    }
+
+    #[test]
+    fn inactive_and_removed_targets_do_not_own_the_follow_camera() {
+        let mut world = World::default();
+        let target = world.spawn(Entity::new("LinkedCamera"));
+        assert!(active_scene_camera(&world, "LinkedCamera").is_some());
+
+        world.get_mut(target).unwrap().active = false;
+        assert!(active_scene_camera(&world, "LinkedCamera").is_none());
+        world.despawn(target).unwrap();
+        assert!(active_scene_camera(&world, "LinkedCamera").is_none());
+    }
+}
+
 impl EditorApp {
+    fn release_scene_camera_ownership(&mut self) {
+        let owned_plate = self.scene_cam_director.loaded_plate_key.is_some();
+        let fired_one_shots = std::mem::take(&mut self.scene_cam_director.fired_one_shots);
+        self.scene_cam_director.reset();
+        self.scene_cam_director.fired_one_shots = fired_one_shots;
+        if owned_plate {
+            if let Some(renderer) = self.renderer.as_mut() {
+                renderer.prerendered_mode = false;
+            }
+        }
+    }
+
     /// Evaluates all placed `TriggerVolume` -> `CameraActor` links in the active World during PIE:
     /// - Exact OBB trigger overlap detection with priority, hysteresis, one-shot & revert-on-exit
     /// - Supports both `Fixed` (static Resident Evil angle) and `LookAtPlayer` (semi-moving tracking with yaw/pitch clamp)
@@ -4798,7 +4931,7 @@ impl EditorApp {
         // 1. Scan all active camera triggers & initial cameras in the World
         let (winning_trigger, initial_cam_name, has_any_linked_system) = {
             let w = self.ctx.world.read();
-            let mut best_trig: Option<(i32, EntityId, String, bool, bool)> = None; // (priority, tid, cam_name, revert, one_shot)
+            let mut best_trig: Option<(i32, bool, EntityId, String, bool, bool)> = None; // (priority, is_current, tid, cam_name, revert, one_shot)
             let mut best_init: Option<(i32, String)> = None;
             let mut has_system = false;
 
@@ -4818,23 +4951,18 @@ impl EditorApp {
                     let Some(ref linked_cam) = trig.linked_camera else {
                         continue;
                     };
-                    if linked_cam.is_empty() {
+                    if linked_cam.is_empty() || active_scene_camera(&w, linked_cam).is_none() {
                         continue;
                     }
                     has_system = true;
-                    if trig.one_shot && self.scene_cam_director.fired_one_shots.contains(&ent.id) {
-                        continue;
-                    }
-                    // Exact OBB containment check in TriggerVolume's local space
-                    let half = ent.transform.scale.abs().max(Vec3::splat(0.6)) * 0.5;
                     let is_current = self.scene_cam_director.active_trigger_id == Some(ent.id);
-                    let margin = if is_current { trig.hysteresis_margin.max(0.0) } else { 0.0 };
-                    let local_p = ent.transform.rotation.inverse() * (player_p - ent.transform.position);
-                    let inside = local_p.x.abs() <= half.x + margin
-                        && local_p.y.abs() <= half.y + margin + 0.5
-                        && local_p.z.abs() <= half.z + margin;
-                    if inside && best_trig.as_ref().map(|(p, _, _, _, _)| trig.priority >= *p).unwrap_or(true) {
-                        best_trig = Some((trig.priority, ent.id, linked_cam.clone(), trig.revert_on_exit, trig.one_shot));
+                    let was_fired = trig.one_shot && self.scene_cam_director.fired_one_shots.contains(&ent.id);
+                    let Some(rank) = scene_camera_trigger_rank(trig, &ent.transform, player_p, is_current, was_fired)
+                    else { continue };
+                    if best_trig.as_ref().is_none_or(|(priority, current, ..)| rank > (*priority, *current)) {
+                        best_trig = Some((
+                            rank.0, rank.1, ent.id, linked_cam.clone(), trig.revert_on_exit, trig.one_shot,
+                        ));
                     }
                 }
             }
@@ -4842,12 +4970,13 @@ impl EditorApp {
         };
 
         if !has_any_linked_system {
+            self.release_scene_camera_ownership();
             return false;
         }
 
         // 2. Resolve active camera name transitions
         let mut switched_cam = false;
-        if let Some((_, tid, cam_name, _, one_shot)) = winning_trigger {
+        if let Some((_, _, tid, cam_name, _, one_shot)) = winning_trigger {
             if self.scene_cam_director.active_camera_name.as_deref() != Some(cam_name.as_str()) {
                 self.scene_cam_director.previous_camera_name = self.scene_cam_director.active_camera_name.clone();
                 self.scene_cam_director.active_camera_name = Some(cam_name);
@@ -4873,11 +5002,7 @@ impl EditorApp {
                         self.scene_cam_director.active_camera_name = Some(prev_cam);
                         switched_cam = true;
                     } else {
-                        self.scene_cam_director.active_camera_name = None;
-                        if let Some(r) = self.renderer.as_mut() {
-                            r.prerendered_mode = false;
-                        }
-                        self.scene_cam_director.loaded_plate_key = None;
+                        self.release_scene_camera_ownership();
                         return false;
                     }
                 }
@@ -4890,19 +5015,15 @@ impl EditorApp {
             }
         }
 
-        let Some(active_name) = self.scene_cam_director.active_camera_name.clone() else {
-            return false;
-        };
-
         // 3. Read active CameraActor transform & CameraComponent
         let cam_snapshot: Option<(Vec3, Quat, CameraComponent)> = {
             let w = self.ctx.world.read();
-            w.entities
-                .values()
-                .find(|e| e.name == active_name)
+            self.scene_cam_director.active_camera_name.as_deref()
+                .and_then(|name| active_scene_camera(&w, name))
                 .map(|e| (e.transform.position, e.transform.rotation, e.camera.clone().unwrap_or_default()))
         };
         let Some((cam_pos, base_rot, cam_c)) = cam_snapshot else {
+            self.release_scene_camera_ownership();
             return false;
         };
 

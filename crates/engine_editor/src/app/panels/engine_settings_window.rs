@@ -76,25 +76,27 @@ impl EditorApp {
         if let Some(r) = self.renderer.as_mut() {
             apply_render_settings(&mut r.settings, s, &self.atmosphere_director);
         }
-        // Sync scene DirectionalLight & SkyLight actors so `render_frame.rs` never overwrites Settings!
+        // Update the world lights that feed the renderer's persistent light cache.
         {
             let mut w = self.ctx.world.write();
             let sun_rot = glam::Quat::from_rotation_arc(Vec3::NEG_Z, (-sun_dir).normalize_or_zero());
-            for ent in w.entities.values_mut() {
-                if let Some(lc) = ent.light.as_mut() {
-                    match lc.kind {
-                        engine_core::world::LightKind::Directional => {
-                            ent.transform.rotation = sun_rot;
-                            lc.color = sun_col;
-                            lc.intensity = s.sun_intensity;
-                        }
-                        engine_core::world::LightKind::SkyLight => {
-                            lc.color = self.atmosphere_director.current.sky_tint;
-                            lc.intensity = s.gi_intensity;
-                        }
-                        _ => {}
-                    }
-                }
+            let sky_color = self.atmosphere_director.current.sky_tint;
+            let changes: Vec<_> = w.entities.iter().filter_map(|(&id, entity)| {
+                let light = entity.light.as_ref()?;
+                let (rotation, color, intensity) = match light.kind {
+                    engine_core::world::LightKind::Directional => (sun_rot, sun_col, s.sun_intensity),
+                    engine_core::world::LightKind::SkyLight => (entity.transform.rotation, sky_color, s.gi_intensity),
+                    _ => return None,
+                };
+                (entity.transform.rotation != rotation || light.color != color || light.intensity != intensity)
+                    .then_some((id, rotation, color, intensity))
+            }).collect();
+            for (id, rotation, color, intensity) in changes {
+                let entity = w.get_mut(id).expect("light entity still in the locked world");
+                entity.transform.rotation = rotation;
+                let light = entity.light.as_mut().expect("light component still present");
+                light.color = color;
+                light.intensity = intensity;
             }
         }
 
