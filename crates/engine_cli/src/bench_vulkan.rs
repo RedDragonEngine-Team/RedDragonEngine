@@ -29,6 +29,8 @@ use winit::window::{Window, WindowId};
 struct ScenarioSpec {
     name: &'static str,
     entity_count: usize,
+    /// Percentage of entities mutated per frame via `World::set_transform` (0 = static, 1 = 1%, 10 = 10%, Mandato 11E §24).
+    dirty_percent: usize,
     pacing: FramePacingConfig,
     gpu_driven_indirect: bool,
     warmup_frames: usize,
@@ -98,10 +100,11 @@ struct VulkanBenchRunner {
 
 impl ApplicationHandler for VulkanBenchRunner {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        // Hidden 1280x720 window (never pops up or steals focus while keeping full Vulkan swapchain extent!)
         let attrs = Window::default_attributes()
             .with_title("RedDragonEngine — Live Vulkan 1.3 GPU Benchmark")
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
-            .with_visible(true);
+            .with_visible(false);
         let win = Arc::new(event_loop.create_window(attrs).expect("create benchmark window"));
         let sz = win.inner_size();
 
@@ -140,242 +143,43 @@ impl ApplicationHandler for VulkanBenchRunner {
         camera.position = Vec3::new(0.0, 18.0, 32.0);
         camera.target = Vec3::new(0.0, 0.0, 0.0);
 
+        let make_pacing = |vsync: bool, mode: PresentModePreference, fps_cap: u32, low_lat: bool, fif: u32| FramePacingConfig {
+            vsync,
+            present_mode: mode,
+            fps_cap,
+            low_latency: low_lat,
+            background_throttling: false,
+            background_fps_cap: 0,
+            frames_in_flight: fif,
+        };
         let scenarios = vec![
-            ScenarioSpec {
-                name: "minimal_vsync_fifo_2fif",
-                entity_count: 16,
-                pacing: FramePacingConfig {
-                    vsync: true,
-                    present_mode: PresentModePreference::Fifo,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 10,
-                measure_frames: 60,
-            },
-            ScenarioSpec {
-                name: "minimal_unlimited_2fif",
-                entity_count: 16,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 15,
-                measure_frames: 120,
-            },
-            ScenarioSpec {
-                name: "minimal_custom_cap_120fps_2fif",
-                entity_count: 16,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 120,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 10,
-                measure_frames: 90,
-            },
-            ScenarioSpec {
-                name: "scene_1000_traditional_cpu_cull_2fif",
-                entity_count: 1000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: false,
-                warmup_frames: 15,
-                measure_frames: 120,
-            },
-            ScenarioSpec {
-                name: "scene_1000_gpu_driven_indirect_2fif",
-                entity_count: 1000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 15,
-                measure_frames: 120,
-            },
-            ScenarioSpec {
-                name: "scene_1000_gpu_driven_1fif",
-                entity_count: 1000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: true,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 1,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 15,
-                measure_frames: 120,
-            },
-            ScenarioSpec {
-                name: "scene_1000_gpu_driven_3fif",
-                entity_count: 1000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 3,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 15,
-                measure_frames: 120,
-            },
-            // Mandato 11C §2 & §3: Progressive Scalability (5k, 10k, 25k, 50k, 100k — exercises dynamic SSBO resize!)
-            ScenarioSpec {
-                name: "scale_5000_gpu_driven_2fif",
-                entity_count: 5_000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 5,
-                measure_frames: 30,
-            },
-            ScenarioSpec {
-                name: "scale_10000_gpu_driven_2fif",
-                entity_count: 10_000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 4,
-                measure_frames: 20,
-            },
-            ScenarioSpec {
-                name: "scale_25000_gpu_driven_2fif",
-                entity_count: 25_000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 3,
-                measure_frames: 12,
-            },
-            ScenarioSpec {
-                name: "scale_50000_gpu_driven_2fif",
-                entity_count: 50_000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 2,
-                measure_frames: 8,
-            },
-            ScenarioSpec {
-                name: "scale_100000_gpu_driven_2fif",
-                entity_count: 100_000,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 2,
-                measure_frames: 5,
-            },
-            // Mandato 11C §15: Representative Synthetic Urban Scene (explicitly NOT Metallari vs Truzzi)
-            ScenarioSpec {
-                name: "synthetic_urban_2500_traditional",
-                entity_count: 2_500,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: false,
-                warmup_frames: 5,
-                measure_frames: 30,
-            },
-            ScenarioSpec {
-                name: "synthetic_urban_2500_gpu_driven",
-                entity_count: 2_500,
-                pacing: FramePacingConfig {
-                    vsync: false,
-                    present_mode: PresentModePreference::Auto,
-                    fps_cap: 0,
-                    low_latency: false,
-                    background_throttling: false,
-                    background_fps_cap: 0,
-                    frames_in_flight: 2,
-                },
-                gpu_driven_indirect: true,
-                warmup_frames: 5,
-                measure_frames: 30,
-            },
+            ScenarioSpec { name: "minimal_vsync_fifo_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(true, PresentModePreference::Fifo, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 60 },
+            ScenarioSpec { name: "minimal_unlimited_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
+            ScenarioSpec { name: "minimal_custom_cap_120fps_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 120, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 90 },
+            ScenarioSpec { name: "scene_1000_traditional_cpu_cull_2fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: false, warmup_frames: 15, measure_frames: 120 },
+            ScenarioSpec { name: "scene_1000_gpu_driven_indirect_2fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
+            ScenarioSpec { name: "scene_1000_gpu_driven_1fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, true, 1), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
+            ScenarioSpec { name: "scene_1000_gpu_driven_3fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 3), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
+            ScenarioSpec { name: "scale_5000_static_gpu_driven_2fif", entity_count: 5_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
+            ScenarioSpec { name: "scale_10000_static_gpu_driven_2fif", entity_count: 10_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
+            ScenarioSpec { name: "dynamic_10000_1pct_dirty_gpu_driven", entity_count: 10_000, dirty_percent: 1, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
+            ScenarioSpec { name: "dynamic_10000_10pct_dirty_gpu_driven", entity_count: 10_000, dirty_percent: 10, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
+            ScenarioSpec { name: "scale_25000_static_gpu_driven_2fif", entity_count: 25_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
+            ScenarioSpec { name: "scale_50000_static_gpu_driven_2fif", entity_count: 50_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 5, measure_frames: 30 },
+            ScenarioSpec { name: "scale_100000_static_gpu_driven_2fif", entity_count: 100_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 5, measure_frames: 30 },
+            ScenarioSpec { name: "synthetic_urban_2500_traditional", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: false, warmup_frames: 8, measure_frames: 60 },
+            ScenarioSpec { name: "synthetic_urban_2500_gpu_driven", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
         ];
 
         let mut results = Vec::new();
         let mut last_scene_key: (usize, bool) = (usize::MAX, false);
+        let mut scene_entity_ids: Vec<engine_core::world::EntityId> = Vec::new();
 
         for spec in &scenarios {
             let is_urban = spec.name.starts_with("synthetic_urban_");
             if (spec.entity_count, is_urban) != last_scene_key {
                 populate_scene(&ctx, spec.entity_count, is_urban);
+                scene_entity_ids = ctx.world.read().entities.keys().copied().collect();
                 last_scene_key = (spec.entity_count, is_urban);
             }
             let _ = renderer.set_frame_pacing(spec.pacing.clone());
@@ -393,12 +197,26 @@ impl ApplicationHandler for VulkanBenchRunner {
             let mut acquire_waits_ms = Vec::with_capacity(spec.measure_frames);
             let mut present_waits_ms = Vec::with_capacity(spec.measure_frames);
             let mut limiter_sleeps_ms = Vec::with_capacity(spec.measure_frames);
+            let mut world_extracts_ms = Vec::with_capacity(spec.measure_frames);
+            let mut batch_updates_ms = Vec::with_capacity(spec.measure_frames);
+            let mut shadow_preps_ms = Vec::with_capacity(spec.measure_frames);
             let mut last_draw_calls = 0u32;
 
             let mut wall_start = Instant::now();
             for f in 0..total_frames {
                 if f == spec.warmup_frames {
                     wall_start = Instant::now();
+                }
+                if spec.dirty_percent > 0 && !scene_entity_ids.is_empty() {
+                    let count_to_move = ((spec.entity_count * spec.dirty_percent) / 100).max(1).min(scene_entity_ids.len());
+                    let mut w = ctx.world.write();
+                    for i in 0..count_to_move {
+                        let eid = scene_entity_ids[i];
+                        if let Some(mut tf) = w.get(eid).map(|e| e.transform) {
+                            tf.position.y = 0.5 + ((f + i) as f32 * 0.1).sin() * 0.4;
+                            w.set_transform(eid, tf);
+                        }
+                    }
                 }
                 let f_t0 = Instant::now();
                 let angle = (f as f32) * 0.02;
@@ -416,6 +234,9 @@ impl ApplicationHandler for VulkanBenchRunner {
                     acquire_waits_ms.push(fm.acquire_wait_ms);
                     present_waits_ms.push(fm.present_wait_ms);
                     limiter_sleeps_ms.push(fm.frame_limiter_sleep_ms);
+                    world_extracts_ms.push(renderer.scene_cache.last_world_extract_ms);
+                    batch_updates_ms.push(renderer.scene_cache.last_batch_update_ms);
+                    shadow_preps_ms.push(renderer.scene_cache.last_shadow_prep_ms);
                     last_draw_calls = fm.draw_calls;
                 }
             }
@@ -435,8 +256,12 @@ impl ApplicationHandler for VulkanBenchRunner {
                     "instance_capacity": p.instance_capacity,
                     "indirect_cmd_capacity": p.indirect_cmd_capacity,
                     "buffer_resizes": p.buffer_resizes,
+                    "buffer_shrinks": p.buffer_shrinks,
                     "state_binds": p.last_state_binds,
                     "ssbo_uploads_skipped_static": p.ssbo_uploads_skipped_static,
+                    "partial_ssbo_updates": p.partial_ssbo_updates,
+                    "full_ssbo_uploads": p.full_ssbo_uploads,
+                    "last_frame_upload_bytes": p.last_frame_upload_bytes,
                     "total_dispatches": p.total_dispatches,
                     "total_indirect_draws": p.total_indirect_draws,
                 })
@@ -444,6 +269,7 @@ impl ApplicationHandler for VulkanBenchRunner {
 
             results.push(json!({
                 "scenario": spec.name,
+                "dirty_percent": spec.dirty_percent,
                 "synthetic_urban_representative": is_urban,
                 "entity_count": spec.entity_count,
                 "gpu_driven_indirect": spec.gpu_driven_indirect,
@@ -458,6 +284,15 @@ impl ApplicationHandler for VulkanBenchRunner {
                 "frame_p99_ms": pacing_rep.p99_ms,
                 "one_percent_low_fps": pacing_rep.one_percent_low_fps,
                 "gpu_timestamp_avg_ms": avg_of(&gpu_times_ms),
+                "world_extract_avg_ms": avg_of(&world_extracts_ms),
+                "batch_update_avg_ms": avg_of(&batch_updates_ms),
+                "shadow_prep_avg_ms": avg_of(&shadow_preps_ms),
+                "scene_cache": {
+                    "full_rebuilds": renderer.scene_cache.full_rebuilds,
+                    "incremental_updates": renderer.scene_cache.incremental_updates,
+                    "static_cache_hits": renderer.scene_cache.static_cache_hits,
+                    "last_dirty_entities": renderer.scene_cache.last_dirty_entities,
+                },
                 "fence_wait_avg_ms": avg_of(&fence_waits_ms),
                 "acquire_wait_avg_ms": avg_of(&acquire_waits_ms),
                 "present_wait_avg_ms": avg_of(&present_waits_ms),
@@ -524,7 +359,7 @@ impl ApplicationHandler for VulkanBenchRunner {
         });
 
         let report = json!({
-            "benchmark": "live_vulkan_1_3_gpu_11d_batched_instanced_mdi",
+            "benchmark": "live_vulkan_1_3_gpu_11e_persistent_incremental_scene",
             "gpu_name": gpu_name,
             "resolution": format!("{}x{}", renderer.extent.width, renderer.extent.height),
             "supported_present_modes": supported_modes,

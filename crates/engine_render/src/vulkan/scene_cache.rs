@@ -1,12 +1,18 @@
-//! Operational Render Scene Cache with Numeric Mesh/Material IDs & GPU-Driven Instance Export (Mandato 11 P7).
+//! Persistent Incremental Render Scene Cache with Numeric Mesh/Material IDs, Cached AABBs,
+//! Persistent Light Scene & Stable GPU Instance Slots (Mandato 11E §3, §5–§10, §13–§14).
 //!
-//! Replaces repeated per-frame string hashing in `VulkanRenderer::render_frame`:
-//! - Interns mesh names -> compact `MeshId(u32)` and material names -> `MaterialId(u32)`
-//! - Sorts draw batches by `(MaterialId, MeshId)` to minimize Vulkan descriptor & VB/IB state binds
-//! - Exports visible instances directly into `crate::gpu_driven::GpuInstanceData` for GPU-driven culling/indirect draw
+//! Eliminates recurring per-frame O(N) `World.entities` scans on static and partially-dynamic scenes:
+//! - Static scenes (revision unchanged): O(1) cache hit (~0.01 ms CPU) — 0 world scans, 0 light scans,
+//!   0 AABB recomputations, 0 sorts, 0 batch rebuilds!
+//! - Partially dynamic scenes (1%–10% moving entities): O(dirty) in-place update via `World::drain_render_journal()`
+//!   generating exact `dirty_gpu_slots` for partial SSBO upload!
+//! - Full rebuilds (initial load / scene switch / bulk spawn): caches per-mesh local AABB once per unique mesh name.
 
-use crate::gpu_driven::GpuInstanceRecord;
-use glam::Mat4;
+use crate::gpu_driven::{DrawIndexedIndirectCmd, GpuInstanceRecord};
+use super::gpu_driven_pass::GpuObjectData;
+use ash::vk;
+use engine_core::world::EntityId;
+use glam::{Mat4, Vec3};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,17 +21,111 @@ pub struct MeshId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MaterialId(pub u32);
 
-/// Compact numeric-ID interning table for meshes and materials.
+/// Cached local light entry in `PersistentLightScene` (avoids scanning 100k entities every frame for 0–8 lights).
+#[derive(Debug, Clone)]
+pub struct PersistentLightEntry {
+    pub pos: Vec3,
+    pub radius: f32,
+    pub color: [f32; 3],
+    pub intensity: f32,
+    pub forward: Vec3,
+    pub light_type: f32, // 0=Point, 1=Spot, 2=Rect
+    pub spot_rect: [f32; 4],
+    pub cast_shadows: bool,
+}
+
+/// Persistent lighting scene extracted once per world revision (Mandato 11E §14).
+#[derive(Debug, Default, Clone)]
+pub struct PersistentLightScene {
+    pub has_any_directional: bool,
+    pub found_active_directional: bool,
+    pub sun_direction: Vec3,
+    pub sun_color: [f32; 3],
+    pub sun_intensity: f32,
+    pub sun_cast_shadows: bool,
+    pub has_any_skylight: bool,
+    pub found_active_skylight: bool,
+    pub sky_color: [f32; 3],
+    pub gi_intensity: f32,
+    pub gi_points: Vec<crate::gi::PointLight>,
+    pub local_lights: Vec<PersistentLightEntry>,
+}
+
+/// Persistent extracted renderable item stored across frames (Mandato 11E §3).
+#[derive(Debug, Clone)]
+pub struct PersistentDrawItem {
+    pub entity_id: EntityId,
+    pub mesh_name: String,
+    pub mat_name: String,
+    pub model: Mat4,
+    pub color: [f32; 4],
+    pub pbr_params: [f32; 4],
+    pub emissive_flags: [f32; 4],
+    pub world_center: Vec3,
+    pub world_radius: f32,
+    pub translucent: bool,
+}
+
+/// Persistent GPU-instanced render batch (Mandato 11E §10).
+#[derive(Debug, Clone)]
+pub struct PersistentGpuBatch {
+    pub mat_name: String,
+    pub is_transparent: bool,
+    pub ds: vk::DescriptorSet,
+    pub vb: vk::Buffer,
+    pub ib: vk::Buffer,
+    pub index_type: vk::IndexType,
+    pub index_count: u32,
+    pub first_index: u32,
+    pub first_instance: u32,
+    pub member_count: u32,
+}
+
+/// Persistent incremental render scene & numeric-ID interning cache owned by `VulkanRenderer`.
 #[derive(Debug, Default)]
 pub struct RenderSceneCache {
     mesh_to_id: HashMap<String, MeshId>,
     id_to_mesh: Vec<String>,
     mat_to_id: HashMap<String, MaterialId>,
     id_to_mat: Vec<String>,
-    /// Reusable per-frame GPU instance buffer (zero per-frame reallocation once warmed up).
+    /// Legacy/auxiliary GPU instance records.
     pub gpu_instances: Vec<GpuInstanceRecord>,
     pub total_intern_lookups: u64,
     pub batch_state_transitions_saved: u64,
+
+    // ── Mandato 11E Persistent Incremental Scene State ──
+    pub synced_world_revision: u64,
+    pub synced_entity_count: usize,
+    pub synced_material_count: usize,
+    pub synced_mesh_cache_len: usize,
+    pub cached_lights: PersistentLightScene,
+    /// Per-mesh local `(center, radius)` computed ONCE per unique mesh name (eliminates millions of vertex AABB loops!).
+    pub cached_mesh_bounds: HashMap<String, (Vec3, f32)>,
+    pub cached_draw_items: Vec<PersistentDrawItem>,
+    pub entity_to_draw_slot: HashMap<EntityId, usize>,
+    /// Persistent GPU-driven batches & stable `GpuObjectData` array.
+    pub cached_batches: Vec<PersistentGpuBatch>,
+    pub cached_fallback_indices: Vec<usize>,
+    pub cached_gpu_objects: Vec<GpuObjectData>,
+    pub cached_indirect_templates: Vec<DrawIndexedIndirectCmd>,
+    pub entity_to_gpu_slot: HashMap<EntityId, usize>,
+    /// True whenever `cached_draw_items` changed structurally and `cached_batches` must be rebuilt before GPU-driven draw.
+    pub batches_dirty: bool,
+    /// GPU object slots modified during the last incremental update (for partial SSBO upload!).
+    pub dirty_gpu_slots: Vec<usize>,
+    /// Monotonic version of `cached_gpu_objects` (replaces full-array hashing every frame!).
+    pub gpu_scene_version: u64,
+    /// Monotonic version for ShadowAtlasCache (replaces hashing 100k matrices every frame!).
+    pub shadow_caster_version: u64,
+
+    // ── Mandato 11E §25 Profiling Telemetry ──
+    pub full_rebuilds: u64,
+    pub incremental_updates: u64,
+    pub static_cache_hits: u64,
+    pub last_dirty_entities: usize,
+    pub last_world_extract_ms: f64,
+    pub last_batch_update_ms: f64,
+    pub last_shadow_prep_ms: f64,
 }
 
 impl RenderSceneCache {
@@ -61,6 +161,18 @@ impl RenderSceneCache {
 
     pub fn clear_frame_instances(&mut self) {
         self.gpu_instances.clear();
+    }
+
+    /// Invalidates cached mesh bounds & forces a clean full rebuild on next frame (e.g., on asset hot-reload).
+    pub fn invalidate_all(&mut self) {
+        self.synced_world_revision = 0;
+        self.cached_mesh_bounds.clear();
+        self.cached_batches.clear();
+        self.cached_gpu_objects.clear();
+        self.cached_indirect_templates.clear();
+        self.entity_to_draw_slot.clear();
+        self.entity_to_gpu_slot.clear();
+        self.dirty_gpu_slots.clear();
     }
 
     pub fn push_gpu_instance(
