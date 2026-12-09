@@ -30,6 +30,8 @@ pub enum PendingAssetKind {
     SoundAttenuation,
     SoundMix,
     SoundSubmix,
+    InputAction,
+    InputMappingContext,
     DataAsset { prefix: String },
 }
 
@@ -357,6 +359,27 @@ impl EditorApp {
                 let _ = std::fs::write(dir.join(format!("{}.submix.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
                 self.open_editor_tab(EditorTab::MetaSound);
+            }
+            PendingAssetKind::InputAction => {
+                let mut ia = engine_core::enhanced_input::InputAction::new(
+                    name.clone(),
+                    engine_core::enhanced_input::InputValueType::Bool,
+                );
+                ia.description = format!("Enhanced Input Action ({})", name);
+                if let Ok(js) = serde_json::to_string_pretty(&ia) {
+                    let _ = std::fs::write(dir.join(format!("{}.ia.json", name)), js);
+                }
+                self.ctx.enhanced_input.write().register_action(ia);
+                self.open_editor_tab(EditorTab::InputActionEditor(name.clone()));
+            }
+            PendingAssetKind::InputMappingContext => {
+                let mut imc = engine_core::enhanced_input::InputMappingContext::new(name.clone());
+                imc.description = format!("Enhanced Input Mapping Context ({})", name);
+                if let Ok(js) = serde_json::to_string_pretty(&imc) {
+                    let _ = std::fs::write(dir.join(format!("{}.imc.json", name)), js);
+                }
+                self.ctx.enhanced_input.write().register_context(imc);
+                self.open_editor_tab(EditorTab::InputMappingContextEditor(name.clone()));
             }
             PendingAssetKind::DataAsset { prefix } => {
                 let payload = json!({ "name": name, "type": prefix, "created_in": folder });

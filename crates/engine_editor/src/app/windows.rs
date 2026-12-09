@@ -390,11 +390,17 @@ impl EditorApp {
                 self.show_navmesh_window = open;
             }
 
-            // Tiled navigation inspector kept separate from the legacy NavGrid controls above.
-            egui::Window::new("Tiled NavMesh Inspector")
-                .default_size([390.0, 330.0])
-                .resizable(true)
-                .show(ui_ctx, |ui| {
+            // Tiled navigation inspector kept separate from the legacy NavGrid controls above (toggleable from Tools menu).
+            let (tnav_t, tnav_frame) = ue5_panels::animate_window_open(ui_ctx, "tiled_navmesh", self.show_tiled_navmesh_window);
+            if self.show_tiled_navmesh_window {
+                let mut open = self.show_tiled_navmesh_window;
+                egui::Window::new("Tiled NavMesh Inspector")
+                    .frame(tnav_frame)
+                    .open(&mut open)
+                    .default_size([390.0, 330.0])
+                    .resizable(true)
+                    .show(ui_ctx, |ui| {
+                        ui.multiply_opacity(tnav_t);
                     let mesh = &self.tiled_nav_mesh;
                     let mut layers: Vec<i16> = mesh.tiles.keys().map(|coord| coord.layer).collect();
                     layers.sort_unstable();
@@ -523,6 +529,18 @@ impl EditorApp {
                     ui.separator();
                     ui.small("Tile assets are versioned and can be saved, unloaded and streamed back. Bake rasterizes indexed mesh triangles and carves tagged obstacle AABBs; automatic World Partition streaming is not connected.");
                 });
+                self.show_tiled_navmesh_window = open;
+            }
+
+            let saved_dir_ei = self.current_project.saved_dir();
+            if let Some(msg) = crate::enhanced_input_editor::draw_enhanced_input_debugger_window(
+                ui_ctx,
+                &mut self.show_enhanced_input_debugger,
+                &self.ctx,
+                &saved_dir_ei,
+            ) {
+                self.show_toast(msg);
+            }
 
             self.draw_global_modals(ui_ctx);
 

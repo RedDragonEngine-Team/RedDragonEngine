@@ -723,12 +723,17 @@ impl UniversalCharacterMotor {
         }
 
         // Smooth capsule height adjustment + real overhead ceiling clearance check before standing up!
+        // NOTE: Only check overhead clearance when actually trying to stand up from a crouch/slide/roll —
+        // never force an already-standing character into a permanent crouch under indoor arches/chandeliers.
         let wants_low_capsule = matches!(
             self.domain,
-            MovementDomain::Crouching | MovementDomain::Sliding | MovementDomain::Rolling
+            MovementDomain::Sliding | MovementDomain::Rolling
         ) || (self.grounded && intent.crouch_held);
+        let was_crouched = self.domain == MovementDomain::Crouching;
         let can_stand = if wants_low_capsule {
             false
+        } else if !was_crouched {
+            true
         } else if let Some(pw) = physics.as_deref_mut() {
             if pw.metrics().total_colliders > 0 {
                 pw.has_ceiling_clearance(
@@ -743,7 +748,7 @@ impl UniversalCharacterMotor {
         } else {
             true
         };
-        let is_crouched = wants_low_capsule || !can_stand;
+        let is_crouched = wants_low_capsule || (was_crouched && !can_stand);
         let target_h = if is_crouched {
             self.profile.crouched_height_m
         } else {

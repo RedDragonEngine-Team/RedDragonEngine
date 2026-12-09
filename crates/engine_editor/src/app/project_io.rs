@@ -244,6 +244,8 @@ impl EditorApp {
         *self.ctx.classes.write() = engine_core::actor_class::ClassRegistry::with_builtin_classes();
         *self.ctx.materials.write() = engine_core::material::MaterialLibrary::with_defaults();
         *self.ctx.prefabs.write() = engine_core::prefab::PrefabLibrary::with_defaults();
+        *self.ctx.enhanced_input.write() =
+            engine_core::enhanced_input::EnhancedInputSubsystem::with_ue5_defaults();
         self.physics = PhysicsWorld::default();
         self.niagara = NiagaraSystem::new();
         {
@@ -512,6 +514,12 @@ impl EditorApp {
         // 6b. Persist Global GameInstance Singleton & Level Streaming configuration
         let _ = self.ctx.game_instance.read().save_to_file(&saved.join("global_game_instance.json"));
         let _ = self.ctx.level_streaming.read().save_to_file(&saved.join("level_streaming.json"));
+        let _ = self
+            .ctx
+            .enhanced_input
+            .read()
+            .rebindings
+            .save_to_file(&saved.join("input_rebindings.json"));
         if let Ok(stream_state) = self.tiled_nav_mesh.stream_bridge.serialize_state() {
             let _ = write_atomic_str(&saved.join("navmesh_stream_state.json"), &stream_state);
         }
@@ -1184,8 +1192,42 @@ impl EditorApp {
             }
         }
 
-        // Re-hydrate any user-imported 3D models saved inside `projects/<Name>/Content/`
+        // Re-hydrate any user-imported 3D models & UE5 Enhanced Input assets (`.ia.json` / `.imc.json`) inside `projects/<Name>/Content/`
         let content_root = manifest.content_dir();
+        {
+            let mut ei_stack = vec![content_root.clone()];
+            let mut ei_guard = self.ctx.enhanced_input.write();
+            while let Some(dir) = ei_stack.pop() {
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let p = ent.path();
+                        if p.is_dir() {
+                            ei_stack.push(p);
+                        } else if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
+                            if fname.ends_with(".ia.json") {
+                                if let Ok(txt) = std::fs::read_to_string(&p) {
+                                    if let Ok(ia) = serde_json::from_str::<engine_core::enhanced_input::InputAction>(&txt) {
+                                        ei_guard.register_action(ia);
+                                    }
+                                }
+                            } else if fname.ends_with(".imc.json") {
+                                if let Ok(txt) = std::fs::read_to_string(&p) {
+                                    if let Ok(imc) = serde_json::from_str::<engine_core::enhanced_input::InputMappingContext>(&txt) {
+                                        ei_guard.register_context(imc);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let rebind_path = manifest.saved_dir().join("input_rebindings.json");
+            if rebind_path.is_file() {
+                if let Ok(rb) = engine_core::enhanced_input::InputRebindingProfile::load_from_file(&rebind_path) {
+                    ei_guard.rebindings = rb;
+                }
+            }
+        }
         if let Ok(folders) = std::fs::read_dir(&content_root) {
             for f_entry in folders.flatten() {
                 if f_entry.path().is_dir() {
@@ -2056,6 +2098,9 @@ impl EditorApp {
 
     /// Saves the currently open level into its `.scene.json` file (if tracked in `Content/`) before switching maps.
     pub(crate) fn save_active_level_file(&mut self) {
+        if self.pie_active {
+            return;
+        }
         if let Err(error) = self.save_entity_mesh_variants() {
             self.show_toast(format!("Errore salvataggio varianti mesh: {error}"));
             return;
@@ -2067,6 +2112,41 @@ impl EditorApp {
         if let Some(json) = json_opt {
             self.persist_active_level_json(&json);
         }
+    }
+
+    /// Rebuild level-local collision bodies while retaining project-wide physics settings.
+    pub(super) fn rebuild_level_physics(&mut self) {
+        let mut physics = PhysicsWorld::new(self.physics.gravity);
+        physics.time_scale = self.physics.time_scale;
+        physics.water_level = self.physics.water_level;
+        physics.material_interactions = std::mem::take(&mut self.physics.material_interactions);
+        {
+            let world = self.ctx.world.read();
+            physics.sync_world_static_colliders_with_materials(
+                &world, &self.ctx.asset_registry.read(), &self.ctx.materials.read(),
+            );
+            // Legacy maps can reference a floor actor without registered mesh geometry.
+            if let Some(floor) = world.entities.values().find(|entity| {
+                entity.active && entity.light.is_none() && !entity.tags.contains("NoCollision")
+                    && entity.name.to_ascii_lowercase().contains("floor")
+            }) {
+                if !physics.has_body(floor.id) {
+                    let scale = floor.transform.scale.abs() * 0.5;
+                    physics.add_body(
+                        floor.id, floor.transform.position, floor.transform.rotation,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Static,
+                            shape: ColliderShapeDesc::Box {
+                                half_extents: [scale.x.max(20.0), scale.y.max(0.25), scale.z.max(20.0)],
+                            },
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
+        self.physics = physics;
+        self.invalidate_collision_cache();
     }
 
     /// Safely opens a `.scene.json` level that belongs STRICTLY to the active project's `Content/`.
@@ -2081,48 +2161,49 @@ impl EditorApp {
             self.show_toast("✗ Bloccato: impossibile aprire un livello di un altro progetto/template.");
             return;
         }
-        // Auto-save current level edits before switching to another map
-        if self.active_level_path.as_deref() != Some(level_path) {
+        // Auto-save current level edits before switching to another map (NEVER during PIE so runtime state cannot clobber on-disk maps!)
+        if !self.pie_active && self.active_level_path.as_deref() != Some(level_path) {
             self.save_active_level_file();
         }
         match World::load_from_file(level_path) {
             Ok(loaded) => {
                 let display_name = loaded.level_name.clone();
-                self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                if !self.pie_active {
+                    self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
+                }
                 *self.ctx.world.write() = loaded;
                 self.active_level_path = Some(level_path.to_path_buf());
                 self.current_project.level_name = display_name.clone();
                 self.selected_entity = None;
                 self.active_tab = crate::app::editor_tabs::EditorTab::Level;
 
-                // Ensure static floor collider exists in the newly opened map
-                let floor_info = self
-                    .ctx
-                    .world
-                    .read()
-                    .entities
-                    .values()
-                    .find(|e| e.name.to_ascii_lowercase().contains("floor"))
-                    .map(|e| (e.id, e.transform.position, e.transform.scale));
-                if let Some((fid, fpos, fscale)) = floor_info {
-                    self.physics.add_body(
-                        fid,
-                        fpos,
-                        Quat::IDENTITY,
-                        &RigidBodyDesc {
-                            kind: BodyKind::Static,
-                            shape: ColliderShapeDesc::Box {
-                                half_extents: [
-                                    (fscale.x * 0.5).max(20.0),
-                                    (fscale.y * 0.5).max(0.25),
-                                    (fscale.z * 0.5).max(20.0),
-                                ],
-                            },
-                            ..Default::default()
-                        },
-                    );
+                self.rebuild_level_physics();
+                self.scene_cam_director.reset();
+                // Sync player controller, character motor & zombie list cleanly to the newly loaded map!
+                let new_player_spawn = {
+                    let w = self.ctx.world.read();
+                    w.entities
+                        .values()
+                        .find(|e| e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart"))
+                        .map(|e| (Vec3::new(e.transform.position.x, e.transform.position.y - 0.9, e.transform.position.z), e.transform.rotation))
+                        .or_else(|| w.find_by_name("Remy_Player").map(|e| (e.transform.position, e.transform.rotation)))
+                };
+                if let Some((p_pos, p_rot)) = new_player_spawn {
+                    let (p_yaw, _, _) = p_rot.to_euler(glam::EulerRot::YXZ);
+                    self.player_ctrl.position = p_pos;
+                    self.player_ctrl.yaw = p_yaw;
+                    self.player_ctrl.velocity_y = 0.0;
+                    self.player_ctrl.velocity_xz = Vec3::ZERO;
+                    self.player_ctrl.grounded = true;
+                    self.character_debug.reset_runtime_for_pie(p_pos);
+                    self.character_debug.motor.yaw_rad = p_yaw;
+                    self.character_debug.motor.grounded = true;
                 }
-
+                // Drop stale zombies from the previous map and retain only those belonging to the newly loaded world
+                {
+                    let w = self.ctx.world.read();
+                    self.zombie_enemies.retain(|z| w.get(z.entity_id).is_some());
+                }
                 self.show_toast(format!("✓ Caricato livello '{}'", display_name));
             }
             Err(e) => {

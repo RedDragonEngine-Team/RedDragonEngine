@@ -181,6 +181,94 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             ],
         ),
 
+        // ── UE5 Enhanced Input System ──
+        EventEnhancedInput { .. } => (
+            vec![],
+            vec![
+                PinDef::new("delegate_out", "", Delegate),
+                PinDef::new("triggered", "Triggered", Exec),
+                PinDef::new("started", "Started", Exec),
+                PinDef::new("ongoing", "Ongoing", Exec),
+                PinDef::new("canceled", "Canceled", Exec),
+                PinDef::new("completed", "Completed", Exec),
+                PinDef::new("action_value", "Action Value", Vec3),
+                PinDef::new("value_x", "Value X", Float),
+                PinDef::new("value_y", "Value Y", Float),
+                PinDef::new("value_bool", "Value Bool", Bool),
+                PinDef::new("elapsed", "Elapsed Seconds", Float),
+                PinDef::new("triggered_secs", "Triggered Seconds", Float),
+            ],
+        ),
+        AddMappingContext { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("context", "Mapping Context", String),
+                PinDef::new("priority", "Priority", Int),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        RemoveMappingContext { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("context", "Mapping Context", String),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        ClearAllMappingContexts => (
+            vec![PinDef::new("exec_in", "", Exec)],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        HasMappingContext { .. } => (
+            vec![PinDef::new("context", "Mapping Context", String)],
+            vec![PinDef::new("out", "Return Value", Bool)],
+        ),
+        GetInputActionValue { .. } => (
+            vec![PinDef::new("action", "Input Action", String)],
+            vec![
+                PinDef::new("action_value", "Action Value", Vec3),
+                PinDef::new("value_x", "X", Float),
+                PinDef::new("value_y", "Y", Float),
+                PinDef::new("value_bool", "Bool", Bool),
+                PinDef::new("is_triggered", "Is Triggered", Bool),
+            ],
+        ),
+        RebindInputAction { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("new_key", "New Key", String),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        InjectInputForAction { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("value", "Value", Vec3),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        SetInputSensitivity { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("sensitivity", "Sensitivity", Float),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        SetInputDeadzone { .. } => (
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("deadzone", "DeadZone", Float),
+            ],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        ResetInputRebindings => (
+            vec![PinDef::new("exec_in", "", Exec)],
+            vec![PinDef::new("exec_out", "", Exec)],
+        ),
+        GetActiveMappingContexts => (
+            vec![],
+            vec![PinDef::new("out", "Active Contexts", String)],
+        ),
+
         // ── Extended Array Utilities ──
         ArrayContains { .. } => (
             vec![PinDef::new("item", "Item To Find", Any)],
@@ -305,6 +393,59 @@ pub(crate) fn eval_ue5_core_pure(
             }
         }
         InvalidateTimerHandle => Some(json!("")),
+        EventEnhancedInput { action_name } => {
+            if from_pin == "delegate_out" {
+                return Some(json!(format!("EnhancedInput:{action_name}")));
+            }
+            let payload = |state: &engine_core::enhanced_input::ActionInstanceState| {
+                (state.value.as_vec3(), state.value.as_bool(), state.elapsed_seconds, state.triggered_seconds)
+            };
+            let (v, pressed, elapsed, triggered) = if let Some(state) =
+                bp.graph.enhanced_input_event.as_ref().filter(|state| state.action_name == *action_name)
+            {
+                payload(state)
+            } else {
+                ctx.enhanced_input.read().action_state(action_name).map(payload).unwrap_or_default()
+            };
+            match from_pin {
+                "action_value" => Some(json!([v.x, v.y, v.z])),
+                "value_x" => Some(json!(v.x as f64)),
+                "value_y" => Some(json!(v.y as f64)),
+                "value_bool" => Some(json!(pressed)),
+                "elapsed" => Some(json!(elapsed as f64)),
+                "triggered_secs" => Some(json!(triggered as f64)),
+                _ => Some(json!([v.x, v.y, v.z])),
+            }
+        }
+        HasMappingContext { context_name } => {
+            let c_in = bp.eval_string_input(node_id, "context", ctx);
+            let target = if c_in.is_empty() { context_name.as_str() } else { c_in.as_str() };
+            Some(json!(ctx.enhanced_input.read().has_mapping_context(target)))
+        }
+        GetInputActionValue { action_name } => {
+            let a_in = bp.eval_string_input(node_id, "action", ctx);
+            let target = if a_in.is_empty() { action_name.as_str() } else { a_in.as_str() };
+            let ei = ctx.enhanced_input.read();
+            let st = ei.action_state(target);
+            let v = st.map(|s| s.value.as_vec3()).unwrap_or(glam::Vec3::ZERO);
+            match from_pin {
+                "value_x" => Some(json!(v.x as f64)),
+                "value_y" => Some(json!(v.y as f64)),
+                "value_bool" => Some(json!(st.map(|s| s.value.as_bool()).unwrap_or(false))),
+                "is_triggered" => Some(json!(st.map(|s| s.is_triggered).unwrap_or(false))),
+                _ => Some(json!([v.x, v.y, v.z])),
+            }
+        }
+        GetActiveMappingContexts => {
+            let list: Vec<String> = ctx
+                .enhanced_input
+                .read()
+                .active_contexts
+                .iter()
+                .map(|(n, p)| format!("{}(P{})", n, p))
+                .collect();
+            Some(json!(list.join(", ")))
+        }
         IsTimerActiveByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
             let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
@@ -715,6 +856,83 @@ pub(crate) fn exec_ue5_core_node(
         }
         InvalidateTimerHandle => {
             bp.last_timer_handles.insert(id, String::new());
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        AddMappingContext { context_name, priority } => {
+            let c_in = bp.eval_string_input(id, "context", ctx);
+            let target = if c_in.is_empty() { context_name.clone() } else { c_in };
+            let prio = bp
+                .eval_data_input(id, "priority", ctx)
+                .and_then(|v| v.as_i64())
+                .map(|p| p as i32)
+                .unwrap_or(*priority);
+            ctx.enhanced_input.write().add_mapping_context(&target, prio);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        RemoveMappingContext { context_name } => {
+            let c_in = bp.eval_string_input(id, "context", ctx);
+            let target = if c_in.is_empty() { context_name.clone() } else { c_in };
+            ctx.enhanced_input.write().remove_mapping_context(&target);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        ClearAllMappingContexts => {
+            ctx.enhanced_input.write().clear_all_mappings();
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        RebindInputAction { context_name, action_name, mapping_index, new_key } => {
+            let k_in = bp.eval_string_input(id, "new_key", ctx);
+            let key_str = if k_in.is_empty() { new_key.as_str() } else { k_in.as_str() };
+            let parsed = engine_core::enhanced_input::InputKey::parse(key_str);
+            ctx.enhanced_input
+                .write()
+                .rebind_action_key(context_name, action_name, *mapping_index, parsed);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        InjectInputForAction { action_name, value } => {
+            let v = bp
+                .eval_data_input(id, "value", ctx)
+                .and_then(|val| val.as_array().cloned())
+                .map(|a| {
+                    glam::Vec3::new(
+                        a.first().and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                        a.get(1).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                        a.get(2).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                    )
+                })
+                .unwrap_or_else(|| glam::Vec3::from_array(*value));
+            ctx.enhanced_input
+                .write()
+                .inject_action_value(action_name.clone(), engine_core::enhanced_input::InputActionValue::Axis3D(v));
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        SetInputSensitivity { action_name, sensitivity } => {
+            let s = bp
+                .eval_data_input(id, "sensitivity", ctx)
+                .and_then(|v| v.as_f64())
+                .map(|x| x as f32)
+                .unwrap_or(*sensitivity);
+            ctx.enhanced_input.write().set_action_sensitivity(action_name, s);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        SetInputDeadzone { action_name, deadzone } => {
+            let d = bp
+                .eval_data_input(id, "deadzone", ctx)
+                .and_then(|v| v.as_f64())
+                .map(|x| x as f32)
+                .unwrap_or(*deadzone);
+            ctx.enhanced_input.write().set_action_deadzone(action_name, d);
+            bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            true
+        }
+        ResetInputRebindings => {
+            ctx.enhanced_input.write().reset_rebindings();
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }

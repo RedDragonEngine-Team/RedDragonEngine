@@ -1012,6 +1012,24 @@ impl EditorApp {
                                 self.show_navmesh_window = !self.show_navmesh_window;
                                 ui.close_menu();
                             }
+                            let tiled_nav_label = if self.show_tiled_navmesh_window {
+                                "✓ Tiled NavMesh Inspector"
+                            } else {
+                                "Tiled NavMesh Inspector"
+                            };
+                            if draw_menu_row(ui, MenuIcon::World, Color32::from_rgb(86, 178, 224), tiled_nav_label, None, "Ispeziona, ricostruisci e gestisci le tile della NavMesh incrementale") {
+                                self.show_tiled_navmesh_window = !self.show_tiled_navmesh_window;
+                                ui.close_menu();
+                            }
+                            let ei_dbg_label = if self.show_enhanced_input_debugger {
+                                "✓ Enhanced Input Debugger (Live)"
+                            } else {
+                                "Enhanced Input Debugger (Live)"
+                            };
+                            if draw_menu_row(ui, MenuIcon::Blueprint, Color32::from_rgb(72, 166, 232), ei_dbg_label, None, "Monitor live di Input Actions, Mapping Contexts, priorità e Rebinding runtime") {
+                                self.show_enhanced_input_debugger = !self.show_enhanced_input_debugger;
+                                ui.close_menu();
+                            }
                             if draw_menu_row(ui, MenuIcon::LevelMap, Color32::from_rgb(236, 152, 52), "Livelli & Persistenza Salvataggi", None, "Gestione streaming mappe e stato persistente") {
                                 self.show_persistence_window = !self.show_persistence_window;
                                 ui.close_menu();

@@ -245,6 +245,45 @@ impl BlueprintGraph {
         }
     }
 
+    /// Dispatches a UE5 Enhanced Input Action event (`Started`, `Ongoing`, `Triggered`, `Completed`, `Canceled`)
+    /// directly to all matching `EventEnhancedInput` nodes in this Blueprint and its extra Event Graphs.
+    pub fn execute_enhanced_input(
+        &mut self,
+        state: &engine_core::enhanced_input::ActionInstanceState,
+        dt: f32,
+        ctx: &EngineContext,
+    ) {
+        let pin = state.event.pin_name();
+        if pin.is_empty() {
+            return;
+        }
+        self.ensure_compiled_cache();
+        self.last_dt = dt;
+        let matching: Vec<NodeId> = self
+            .nodes
+            .values()
+            .filter(|n| matches!(&n.kind, BlueprintNodeKind::EventEnhancedInput { action_name } if action_name == &state.action_name))
+            .map(|n| n.id)
+            .collect();
+        if !matching.is_empty() {
+            let previous_event = self.enhanced_input_event.replace(state.clone());
+            for nid in matching {
+                self.last_executed.insert(nid);
+                let mut steps = 0usize;
+                self.exec_from_pin(nid, pin, dt, ctx, &mut steps);
+            }
+            self.enhanced_input_event = previous_event;
+        }
+        let extra_len = self.extra_graphs.len();
+        for idx in 0..extra_len {
+            let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
+            sub.variables = self.variables.clone();
+            sub.execute_enhanced_input(state, dt, ctx);
+            self.variables = sub.variables.clone();
+            self.extra_graphs[idx].graph = sub;
+        }
+    }
+
     pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
         if *steps >= MAX_EXEC_STEPS {
             return;

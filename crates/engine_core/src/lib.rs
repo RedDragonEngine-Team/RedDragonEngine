@@ -8,6 +8,7 @@ pub mod camera;
 pub mod capabilities;
 pub mod command;
 pub mod ecs;
+pub mod enhanced_input;
 pub mod events;
 pub mod frameworks;
 pub mod game_instance;
@@ -69,6 +70,7 @@ pub struct EngineContext {
     pub asset_registry: Arc<RwLock<AssetRegistry>>,
     pub asset_catalog: Arc<RwLock<AssetCatalog>>,
     pub input_router: Arc<RwLock<input::InputRouter>>,
+    pub enhanced_input: Arc<RwLock<enhanced_input::EnhancedInputSubsystem>>,
     pub persistence: Arc<RwLock<PersistenceManager>>,
     pub changes: Arc<RwLock<command::SceneChangeTracker>>,
     pub command_processor: Arc<RwLock<command::CommandProcessor>>,
@@ -122,6 +124,7 @@ impl EngineContext {
             asset_registry: Arc::new(RwLock::new(asset_registry)),
             asset_catalog: Arc::new(RwLock::new(asset_catalog)),
             input_router: Arc::new(RwLock::new(input::InputRouter::new())),
+            enhanced_input: Arc::new(RwLock::new(enhanced_input::EnhancedInputSubsystem::with_ue5_defaults())),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
             changes: Arc::new(RwLock::new(command::SceneChangeTracker::default())),
             command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),

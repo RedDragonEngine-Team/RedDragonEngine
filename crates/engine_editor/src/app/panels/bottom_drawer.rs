@@ -1876,6 +1876,8 @@ impl EditorApp {
                                                             let is_att = fname.ends_with(".attenuation.json");
                                                             let is_mix = fname.ends_with(".soundmix.json");
                                                             let is_sub = fname.ends_with(".submix.json");
+                                                            let is_ia = fname.ends_with(".ia.json");
+                                                            let is_imc = fname.ends_with(".imc.json");
                                                             let is_audio_asset = is_ms || is_msp || is_cue || is_att || is_mix || is_sub;
                                                             let display = if is_level {
                                                                 fname.trim_end_matches(".scene.json").to_string()
@@ -1899,6 +1901,10 @@ impl EditorApp {
                                                                 fname.trim_end_matches(".soundmix.json").to_string()
                                                             } else if is_sub {
                                                                 fname.trim_end_matches(".submix.json").to_string()
+                                                            } else if is_ia {
+                                                                fname.trim_end_matches(".ia.json").to_string()
+                                                            } else if is_imc {
+                                                                fname.trim_end_matches(".imc.json").to_string()
                                                             } else if is_wav {
                                                                 fpath.file_stem().and_then(|s| s.to_str()).unwrap_or(fname).to_string()
                                                             } else {
@@ -1928,6 +1934,10 @@ impl EditorApp {
                                                                 ("Sound Mix", "MIX", Color32::from_rgb(84, 188, 174))
                                                             } else if is_sub {
                                                                 ("Sound Submix", "SUB", Color32::from_rgb(96, 166, 214))
+                                                            } else if is_ia {
+                                                                ("Input Action", "IA", Color32::from_rgb(72, 166, 232))
+                                                            } else if is_imc {
+                                                                ("Mapping Context", "IMC", Color32::from_rgb(52, 188, 178))
                                                             } else {
                                                                 ("Asset", "FILE", Color32::from_rgb(86, 168, 214))
                                                             };
@@ -1989,12 +1999,48 @@ impl EditorApp {
                                                                 if !self.open_tabs.contains(&tab) { self.open_tabs.push(tab.clone()); }
                                                                 self.active_tab = tab;
                                                                 self.show_toast(format!("🎵 Aperto '{}' ({})", display, sub));
+                                                            } else if resp.double_clicked() && is_ia {
+                                                                if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                    if let Ok(ia) = serde_json::from_str::<engine_core::enhanced_input::InputAction>(&txt) {
+                                                                        let n = ia.name.clone();
+                                                                        self.ctx.enhanced_input.write().register_action(ia);
+                                                                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::InputActionEditor(n));
+                                                                    }
+                                                                }
+                                                            } else if resp.double_clicked() && is_imc {
+                                                                if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                    if let Ok(imc) = serde_json::from_str::<engine_core::enhanced_input::InputMappingContext>(&txt) {
+                                                                        let n = imc.name.clone();
+                                                                        self.ctx.enhanced_input.write().register_context(imc);
+                                                                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::InputMappingContextEditor(n));
+                                                                    }
+                                                                }
                                                             } else if resp.double_clicked() && is_level {
                                                                 self.open_project_level(fpath);
                                                             }
                                                             resp.context_menu(|ui| {
                                                                 if is_anim && ui.button("🦴 Open in Animation Editor").clicked() {
                                                                     self.open_anim_asset_from_file(ui_ctx, fpath);
+                                                                    ui.close_menu();
+                                                                }
+                                                                if is_ia && ui.button("🎮 Open Input Action").clicked() {
+                                                                    if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                        if let Ok(ia) = serde_json::from_str::<engine_core::enhanced_input::InputAction>(&txt) {
+                                                                            let n = ia.name.clone();
+                                                                            self.ctx.enhanced_input.write().register_action(ia);
+                                                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::InputActionEditor(n));
+                                                                        }
+                                                                    }
+                                                                    ui.close_menu();
+                                                                }
+                                                                if is_imc && ui.button("🗺 Open Mapping Context").clicked() {
+                                                                    if let Ok(txt) = std::fs::read_to_string(fpath) {
+                                                                        if let Ok(imc) = serde_json::from_str::<engine_core::enhanced_input::InputMappingContext>(&txt) {
+                                                                            let n = imc.name.clone();
+                                                                            self.ctx.enhanced_input.write().register_context(imc);
+                                                                            self.open_editor_tab(crate::app::editor_tabs::EditorTab::InputMappingContextEditor(n));
+                                                                        }
+                                                                    }
                                                                     ui.close_menu();
                                                                 }
                                                                 if is_level && ui.button("📂 Open Level").clicked() {

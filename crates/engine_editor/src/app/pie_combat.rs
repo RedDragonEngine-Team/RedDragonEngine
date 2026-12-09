@@ -245,6 +245,8 @@ impl EditorApp {
             let world_clone = self.ctx.world.read().clone();
             self.pie_snapshot = Some(crate::PieSceneSnapshot {
                 world: world_clone,
+                active_level_path: self.active_level_path.clone(),
+                level_name: self.current_project.level_name.clone(),
                 cam_pos: self.camera.position,
                 cam_target: self.camera.target,
                 cam_fov: self.camera.fov_degrees,
@@ -382,6 +384,21 @@ impl EditorApp {
                 active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean));
                 active_bp_targets.insert(format!("BP_Level_{}", cur_lvl_clean.replace('_', "")));
             }
+            // UE5 GameMode & Default Pawn lifecycle: always execute `BeginPlay` on the active
+            // Player Character Blueprint & GameMode Blueprint in gameplay levels (not pure MainMenu)!
+            if !placed_bp_names.contains("BP_MainMenu") {
+                if !self.engine_settings.default_game_mode.is_empty() {
+                    active_bp_targets.insert(self.engine_settings.default_game_mode.clone());
+                }
+                let default_pawn_bp = match self.current_project.template.as_str() {
+                    "SurvivalHorror" => "BP_HorrorSurvivor",
+                    "FirstPerson" => "BP_FirstPersonCharacter",
+                    "ThirdPerson" => "BP_ThirdPersonCharacter",
+                    "StarterBase" => "BP_StarterCharacter",
+                    _ => "BP_ThirdPersonCharacter",
+                };
+                active_bp_targets.insert(default_pawn_bp.to_string());
+            }
             for (bp_name, graph) in &bps.graphs {
                 if placed_bp_names.contains(bp_name) {
                     for comp in &graph.components {
@@ -418,11 +435,15 @@ impl EditorApp {
                 .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
                 .and_then(|e| e.cutscene.clone());
             if let Some(cs) = auto_cutscene {
-                self.re_fixed_camera_mode = false;
-                self.scene_cam_director.reset();
-                self.horror_intro_cutscene
-                    .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
-                self.set_pie_mouse_capture(false);
+                if self.horror_intro_cutscene.start_from_component(
+                    &cs,
+                    self.player_ctrl.position,
+                    self.player_ctrl.yaw,
+                ) {
+                    self.re_fixed_camera_mode = false;
+                    self.scene_cam_director.reset();
+                    self.set_pie_mouse_capture(false);
+                }
             }
         }
     }
@@ -477,7 +498,7 @@ impl EditorApp {
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
         self.horror_main_menu.close();
-        self.horror_intro_cutscene.stop();
+        self.horror_intro_cutscene.reset_session();
         self.scene_cam_director.reset();
         if let Some(r) = self.renderer.as_mut() {
             #[cfg(feature = "plugin_prerendered_bg")]
@@ -494,19 +515,9 @@ impl EditorApp {
         }
         if let Some(snap) = self.pie_snapshot.take() {
             *self.ctx.world.write() = snap.world;
-            {
-                let w = self.ctx.world.read();
-                if let Some(held) = self.action_rpg.equipped_item_entity_id {
-                    if w.get(held).is_none() {
-                        self.physics.remove_body(held);
-                    }
-                }
-                for e in w.entities.values() {
-                    if !self.physics.resume_body(e.id, e.transform.position, e.transform.rotation) {
-                        self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
-                    }
-                }
-            }
+            self.active_level_path = snap.active_level_path;
+            self.current_project.level_name = snap.level_name;
+            self.rebuild_level_physics();
             self.camera.position = snap.cam_pos;
             self.camera.target = snap.cam_target;
             self.camera.fov_degrees = snap.cam_fov;
