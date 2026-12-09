@@ -1111,7 +1111,6 @@ impl ShowcaseApp {
         std::fs::create_dir_all(&out_dir)?;
         let texture_path = out_dir.join("alpha_checker_rgba.png");
         write_alpha_checker_texture(&texture_path)?;
-        let texture_path = std::fs::canonicalize(texture_path)?;
         let cutout_name = "mandato21_alpha_cutout_masked";
         let backing_name = "mandato21_alpha_cutout_backing";
         let mesh_name = "mandato21_alpha_cutout_quad";
@@ -1125,12 +1124,31 @@ impl ShowcaseApp {
         let mesh = MeshData::new(mesh_name, vertices, vec![0, 1, 2, 0, 2, 3]);
         self.ctx.asset_registry.write().register_mesh(mesh_name, mesh, false);
 
-        let mut cutout = Material::preset(cutout_name, PhysicalSurfaceType::Custom);
-        cutout.base_color = [1.0; 4];
-        cutout.opacity = 1.0;
-        cutout.blend_mode = MaterialBlendMode::Masked;
-        cutout.alpha_cutoff = ALPHA_CUTOUT_THRESHOLD as f32;
-        cutout.albedo_texture = Some(texture_path.to_string_lossy().into_owned());
+        let material_source = out_dir.join("alpha_cutout_material.gltf");
+        let gltf = json!({
+            "asset": { "version": "2.0" },
+            "images": [{ "uri": "alpha_checker_rgba.png" }],
+            "textures": [{ "source": 0 }],
+            "materials": [{
+                "name": cutout_name,
+                "alphaMode": "MASK",
+                "alphaCutoff": ALPHA_CUTOUT_THRESHOLD,
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": { "index": 0 },
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 0.6
+                }
+            }]
+        });
+        std::fs::write(&material_source, serde_json::to_vec_pretty(&gltf)?)?;
+        let cutout = engine_assets::import_gltf(&material_source)?
+            .materials.into_iter().next()
+            .ok_or_else(|| anyhow::anyhow!("Cutout glTF has no material"))?;
+        anyhow::ensure!(
+            cutout.blend_mode == MaterialBlendMode::Masked
+                && cutout.alpha_cutoff == ALPHA_CUTOUT_THRESHOLD as f32,
+            "Cutout material did not retain the glTF alpha mode and cutoff"
+        );
         let mut backing = Material::preset(backing_name, PhysicalSurfaceType::Custom);
         backing.base_color = [0.035, 0.72, 0.94, 1.0];
         backing.opacity = 1.0;
@@ -1314,6 +1332,7 @@ impl ShowcaseApp {
             "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout",
             "gpu_name": renderer.gpu_name,
             "material_blend_mode": "Masked",
+            "material_source": material_source,
             "alpha_cutoff": ALPHA_CUTOUT_THRESHOLD,
             "texture": out_dir.join("alpha_checker_rgba.png"),
             "pattern": {"grid_cells": ALPHA_CUTOUT_GRID, "opaque_cell_rgba": [244, 30, 18, 255], "rejected_cell_rgba": [244, 30, 18, ALPHA_CUTOUT_REJECTED_ALPHA]},

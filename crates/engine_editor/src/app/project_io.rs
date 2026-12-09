@@ -2254,7 +2254,7 @@ impl EditorApp {
 
     /// Executes a batch UE5 Asset Import request (3D Models, PBR Textures, Audio, GeoJSON/LiDAR).
     pub(crate) fn execute_import_request(&mut self, req: import_dialog::ImportExecuteRequest) {
-        use engine_assets::{classify_asset_path, import_model_with_options, ImportedAssetKind};
+        use engine_assets::{classify_asset_path, copy_gltf_with_dependencies, import_model_with_texture_options, ImportedAssetKind};
         let mut ok_count = 0usize;
         let mut last_summary = String::new();
 
@@ -2272,20 +2272,48 @@ impl EditorApp {
         for src_path in req.files {
             let fname = src_path.file_name().and_then(|s| s.to_str()).unwrap_or("asset").to_string();
             let stem = src_path.file_stem().and_then(|s| s.to_str()).unwrap_or("Imported").to_string();
-            let effective_path = if let Some(ref d) = dest_dir {
-                let target = d.join(&fname);
+            let is_gltf = src_path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("gltf") || ext.eq_ignore_ascii_case("glb")
+            });
+            let effective_path = if let Some(ref directory) = dest_dir {
+                let target = directory.join(&fname);
                 if target != src_path {
-                    let _ = std::fs::copy(&src_path, &target);
+                    let result = if is_gltf {
+                        copy_gltf_with_dependencies(&src_path, &target)
+                    } else {
+                        std::fs::copy(&src_path, &target).map(|_| ()).map_err(Into::into)
+                    };
+                    if let Err(error) = result {
+                        let message = format!("Could not copy '{fname}' into the project: {error:#}");
+                        self.ctx.logger.error("Import", &message);
+                        self.import_dialog.history.push(message.clone());
+                        last_summary = message;
+                        continue;
+                    }
                 }
-                if target.exists() { target } else { src_path.clone() }
+                target
             } else {
                 src_path.clone()
             };
 
             match classify_asset_path(&effective_path) {
                 ImportedAssetKind::Model3D => {
-                    match import_model_with_options(&effective_path, &req.options, &self.ctx) {
+                    let texture_dir = dest_dir.as_ref().map(|directory| directory.join("_gltf_maps"));
+                    match import_model_with_texture_options(
+                        &effective_path, &req.options, &self.ctx, texture_dir.as_deref(),
+                    ) {
                         Ok(bundle) => {
+                            if let Some(renderer) = self.renderer.as_mut() {
+                                let batch = engine_render::vulkan_renderer::material_pbr_batch(&bundle.materials);
+                                if let Err(error) = renderer.load_material_pbr_maps_batch_with_project_root(
+                                    &batch, Some(&self.current_project.project_dir()),
+                                ) {
+                                    self.ctx.logger.error("Import", format!("Texture upload for '{fname}': {error:#}"));
+                                }
+                            }
+                            for warning in &bundle.warnings {
+                                self.ctx.logger.warn("Import", warning);
+                            }
                             ok_count += 1;
                             if req.options.spawn_in_level && !bundle.meshes.is_empty() {
                                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
