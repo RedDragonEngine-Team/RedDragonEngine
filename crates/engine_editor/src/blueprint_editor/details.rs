@@ -818,9 +818,24 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
             ui.small("Event Name:");
             ui.text_edit_singleline(event_name);
         }
-        BlueprintNodeKind::ForLoop { start, end } => {
-            ui.add(egui::DragValue::new(start).prefix("Start: "));
-            ui.add(egui::DragValue::new(end).prefix("End: "));
+        BlueprintNodeKind::Sequence { count } => {
+            ui.small(format!("Execution Outputs: Then 0 .. Then {}", (*count).clamp(2, 12) - 1));
+            ui.horizontal(|ui| {
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(38, 138, 76)))
+                    .clicked()
+                    && *count < 12
+                {
+                    *count += 1;
+                }
+                if *count > 2 && ui.small_button("− Remove Pin").clicked() {
+                    *count -= 1;
+                }
+            });
+        }
+        BlueprintNodeKind::ForLoop { start, end } | BlueprintNodeKind::ForLoopWithBreak { start, end } => {
+            ui.add(egui::DragValue::new(start).prefix("First Index: "));
+            ui.add(egui::DragValue::new(end).prefix("Last Index: "));
         }
         BlueprintNodeKind::WhileLoop { max_iterations } => {
             ui.add(egui::DragValue::new(max_iterations).range(1..=256).prefix("Max Iter: "));
@@ -828,11 +843,129 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         BlueprintNodeKind::Gate { start_open } => {
             ui.checkbox(start_open, "Start Open");
         }
+        BlueprintNodeKind::SwitchOnIntCases { start_index, case_count, has_default } => {
+            ui.add(egui::DragValue::new(start_index).prefix("Start Index: "));
+            ui.checkbox(has_default, "Has Default Pin");
+            ui.add_space(4.0);
+            ui.small(format!("Case Pins: {} .. {}", *start_index, *start_index + (*case_count).clamp(1, 16) as i64 - 1));
+            ui.horizontal(|ui| {
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.5)).fill(Color32::from_rgb(38, 138, 76)))
+                    .clicked()
+                    && *case_count < 16
+                {
+                    *case_count += 1;
+                }
+                if *case_count > 1 && ui.small_button("− Remove Pin").clicked() {
+                    *case_count -= 1;
+                }
+            });
+        }
         BlueprintNodeKind::SwitchOnString { case_a, case_b } => {
             ui.small("Case A:");
             ui.text_edit_singleline(case_a);
             ui.small("Case B:");
             ui.text_edit_singleline(case_b);
+        }
+        BlueprintNodeKind::SwitchOnStringList { cases, case_sensitive, has_default } => {
+            ui.checkbox(case_sensitive, "Case Sensitive");
+            ui.checkbox(has_default, "Has Default Pin");
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.small(format!("Pin Names ({}):", cases.len()));
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .clicked()
+                    && cases.len() < 16
+                {
+                    cases.push(format!("Case_{}", cases.len()));
+                }
+            });
+            let mut rem: Option<usize> = None;
+            for (i, c) in cases.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.small(format!("[{i}]"));
+                    ui.add_sized([120.0, 18.0], egui::TextEdit::singleline(c));
+                    if ui.small_button("✕").clicked() {
+                        rem = Some(i);
+                    }
+                });
+            }
+            if let Some(ri) = rem {
+                cases.remove(ri);
+            }
+        }
+        BlueprintNodeKind::SwitchOnName { cases, has_default } => {
+            ui.checkbox(has_default, "Has Default Pin");
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.small(format!("Name Pins ({}):", cases.len()));
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .clicked()
+                    && cases.len() < 16
+                {
+                    cases.push(format!("Name_{}", cases.len()));
+                }
+            });
+            let mut rem: Option<usize> = None;
+            for (i, c) in cases.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.small(format!("[{i}]"));
+                    ui.add_sized([120.0, 18.0], egui::TextEdit::singleline(c));
+                    if ui.small_button("✕").clicked() {
+                        rem = Some(i);
+                    }
+                });
+            }
+            if let Some(ri) = rem {
+                cases.remove(ri);
+            }
+        }
+        BlueprintNodeKind::SwitchOnEnum { enum_name, cases, has_default } => {
+            ui.horizontal(|ui| {
+                ui.small("Enum:");
+                ui.text_edit_singleline(enum_name);
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui.small_button("AIState").clicked() {
+                    *enum_name = "EAIState".into();
+                    *cases = vec!["Idle".into(), "Patrol".into(), "Chase".into(), "Attack".into()];
+                }
+                if ui.small_button("Weapon").clicked() {
+                    *enum_name = "EWeaponType".into();
+                    *cases = vec!["Unarmed".into(), "Pistol".into(), "Shotgun".into(), "Knife".into()];
+                }
+                if ui.small_button("Mobility").clicked() {
+                    *enum_name = "EMobility".into();
+                    *cases = vec!["Static".into(), "Stationary".into(), "Movable".into()];
+                }
+            });
+            ui.checkbox(has_default, "Has Default Pin");
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.small(format!("Enum Values ({}):", cases.len()));
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("+ Add Pin").color(Color32::WHITE).size(10.0)).fill(Color32::from_rgb(38, 138, 76)))
+                    .clicked()
+                    && cases.len() < 16
+                {
+                    cases.push(format!("Value_{}", cases.len()));
+                }
+            });
+            let mut rem: Option<usize> = None;
+            for (i, c) in cases.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.small(format!("[{i}]"));
+                    ui.add_sized([120.0, 18.0], egui::TextEdit::singleline(c));
+                    if ui.small_button("✕").clicked() {
+                        rem = Some(i);
+                    }
+                });
+            }
+            if let Some(ri) = rem {
+                cases.remove(ri);
+            }
         }
         BlueprintNodeKind::Delay { seconds } => {
             ui.add(egui::DragValue::new(seconds).speed(0.1).range(0.05..=60.0).suffix(" s"));
