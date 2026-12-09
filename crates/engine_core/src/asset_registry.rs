@@ -415,4 +415,32 @@ mod tests {
         assert!(reg.get_mesh(h_old).is_none(), "Oldest unpinned mesh should be evicted first");
         assert!(reg.get_mesh(h_recent).is_some() || reg.stats().used_ram_bytes <= reg.stats().max_ram_bytes);
     }
+
+    #[test]
+    fn test_cow_mutation_isolates_shared_aliases_and_reclaims_ram() {
+        let mut reg = AssetRegistry::default();
+        let base_cube = MeshData::cube(1.0);
+        let orig_v0_x = base_cube.vertices[0].position[0];
+
+        let h1 = reg.register_mesh("window_a", base_cube.clone(), false);
+        let h2 = reg.register_mesh("window_b", base_cube, false);
+        assert_eq!(h1, h2, "identical content must deduplicate to 1 handle");
+        assert_eq!(reg.stats().mesh_count, 1);
+        let ram_single = reg.stats().used_ram_bytes;
+        assert!(ram_single > 0);
+
+        // Mutating window_a via copy-on-write MUST NOT alter window_b!
+        assert!(reg.with_mesh_mut("window_a", |m| {
+            m.vertices[0].position[0] = 999.0;
+        }));
+        assert_eq!(reg.stats().mesh_count, 2);
+        assert!((reg.peek_mesh_by_name("window_a").unwrap().vertices[0].position[0] - 999.0).abs() < 1e-4);
+        assert!((reg.peek_mesh_by_name("window_b").unwrap().vertices[0].position[0] - orig_v0_x).abs() < 1e-4);
+
+        // Unloading both reclaims all tracked RAM
+        assert!(reg.remove_mesh_by_name("window_a"));
+        assert!(reg.remove_mesh_by_name("window_b"));
+        assert_eq!(reg.stats().mesh_count, 0);
+        assert_eq!(reg.stats().used_ram_bytes, 0);
+    }
 }
