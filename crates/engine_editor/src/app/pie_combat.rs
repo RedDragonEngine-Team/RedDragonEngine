@@ -227,20 +227,30 @@ impl EditorApp {
     /// (so Stop PIE restores every actor, enemy & transform cleanly like UE5/Unity), hides `PlayerStart`
     /// markers, and spawns/positions `Remy_Player` at the active `PlayerStart`.
     pub(crate) fn enter_pie_at_player_start(&mut self) {
-        match self.character_debug.load_project_movement_profile(&self.current_project.project_dir()) {
+        let loaded_project_profile = match self.character_debug.load_project_movement_profile(&self.current_project.project_dir()) {
             Ok(loaded) => {
                 self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
                 if loaded {
                     self.ctx.logger.info("CharacterProfile", format!(
                         "Loaded project movement profile '{}'", self.character_debug.profile.profile_id));
                 }
+                loaded
             }
             Err(error) => {
                 self.character_debug.apply_profile_to_controller(&mut self.player_ctrl);
                 self.ctx.logger.error("CharacterProfile", format!(
                     "Could not load project movement profile; keeping editor preset: {error}"));
+                false
             }
+        };
+        // Always apply project engine settings & character Blueprint speeds on EVERY PIE entry
+        // (including "Nuova Partita" & respawn when `pie_snapshot` is already `Some`), so
+        // `preset_humanoid_athletic()` (5.6/9.2 m/s) can NEVER overwrite `BP_HorrorSurvivor`!
+        if !loaded_project_profile {
+            self.player_ctrl.apply_engine_settings(&self.engine_settings);
         }
+        self.character_debug.last_synced_bp_sig = 0;
+        self.sync_character_blueprint_to_controller();
         if self.pie_snapshot.is_none() {
             let world_clone = self.ctx.world.read().clone();
             self.pie_snapshot = Some(crate::PieSceneSnapshot {
@@ -273,11 +283,6 @@ impl EditorApp {
             self.muzzle_flash_timer = 0.0;
             self.combat_coordinator =
                 engine_gameplay::enemy_ai::CombatCoordinator::new(self.engine_settings.max_attack_tokens.max(1));
-            self.player_ctrl.apply_engine_settings(&self.engine_settings);
-            // Force a fresh Blueprint speed sync on every PIE start so stale profile speeds (4.8/7.9 m/s)
-            // can never override the character Blueprint's WalkSpeed / SprintMultiplier!
-            self.character_debug.last_synced_bp_sig = 0;
-            self.sync_character_blueprint_to_controller();
             // Sync all Rapier3D physics bodies to current World transforms before entering PIE
             {
                 let w = self.ctx.world.read();
