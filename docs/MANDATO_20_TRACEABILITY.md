@@ -27,7 +27,7 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 21 | Entity e componenti | Parziale | Nodi world/componenti, scheduling aperto |
 | 22 | Fisica e collisioni | Parziale | trace.rs usa query proprie invece di Rapier |
 | 23 | Personaggi e animazioni | Parziale | Sistemi nativi esistenti, regressioni da verificare |
-| 24 | DragonFX e DragonFluid | Parziale | Eventi e quattro hook Blueprint inoltrati da entrambi gli host. Asset DragonVault di progetto e socket animati da integrare nello standalone |
+| 24 | DragonFX e DragonFluid | Parziale | Eventi e comandi condivisi. Socket animati del personaggio giocabile collegati in standalone. Asset DragonVault di progetto e altri rig da integrare |
 | 25 | Audio | Parziale | Audio nativo e alcuni nodi |
 | 26 | Camere e cinematiche | Parziale | Camera nativa, timeline da verificare |
 | 27 | UI e widget | Parziale | Nodi widget e test UMG, data binding aperto |

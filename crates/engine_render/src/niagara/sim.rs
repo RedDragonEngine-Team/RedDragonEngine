@@ -357,6 +357,30 @@ impl VfxController {
             .sum()
     }
 
+    /// Resolves live entity attachments before advancing particles.
+    pub fn sync_entity_attachments(
+        &mut self,
+        world: &engine_core::world::World,
+        mut socket_position: impl FnMut(&engine_core::world::Entity, &str) -> Option<Vec3>,
+    ) {
+        for instance in &mut self.instances {
+            if instance.pooled || !instance.active {
+                continue;
+            }
+            let VfxAttachmentTarget::EntitySocket {
+                entity_name,
+                socket_name,
+                local_offset,
+            } = &instance.attachment else {
+                continue;
+            };
+            if let Some(entity) = world.find_by_name(entity_name) {
+                let base = socket_position(entity, socket_name).unwrap_or(entity.transform.position);
+                instance.world_pos = base + entity.transform.rotation * *local_offset;
+            }
+        }
+    }
+
     /// Cleanly destroys or detaches effects owned by a destroyed entity or scene unload (§24).
     pub fn cleanup_for_destroyed_entity(&mut self, entity_name: &str) {
         for inst in &mut self.instances {

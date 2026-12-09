@@ -2414,40 +2414,22 @@ impl EditorApp {
                 }
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }
-            // Sync socket-attached VFX instances to their live World entity / character bone transforms (§13)
-            {
-                let w = self.ctx.world.read();
-                for inst in &mut self.niagara.vfx.instances {
-                    if !inst.pooled && inst.active {
-                        if let engine_render::niagara::VfxAttachmentTarget::EntitySocket {
-                            ref entity_name,
-                            ref socket_name,
-                            local_offset,
-                        } = inst.attachment
-                        {
-                            if let Some(ent) = w.find_by_name(entity_name) {
-                                let mut base = ent.transform.position;
-                                if ent.tags.contains("Player") {
-                                    if let Some(bi) = self.mannequin_skel.find_socket_bone(socket_name) {
-                                        if let Some(&bmat) = self.action_rpg.socket_bone_globals.get(bi) {
-                                            let (sp, _) = engine_gameplay::advanced_combat::compute_bone_socket_transform(
-                                                ent.transform.position,
-                                                ent.transform.rotation,
-                                                ent.transform.scale.x,
-                                                Some(bmat),
-                                                [0.0, 0.0, 0.0],
-                                                [0.0, 0.0, 0.0],
-                                            );
-                                            base = sp;
-                                        }
-                                    }
-                                }
-                                inst.world_pos = base + ent.transform.rotation * local_offset;
-                            }
-                        }
-                    }
+            self.niagara.vfx.sync_entity_attachments(&self.ctx.world.read(), |entity, socket| {
+                if !entity.tags.contains("Player") {
+                    return None;
                 }
-            }
+                let index = self.mannequin_skel.find_socket_bone(socket)?;
+                let matrix = *self.action_rpg.socket_bone_globals.get(index)?;
+                let transform = entity.transform;
+                Some(engine_gameplay::advanced_combat::compute_bone_socket_transform(
+                    transform.position,
+                    transform.rotation,
+                    transform.scale.x,
+                    Some(matrix),
+                    [0.0; 3],
+                    [0.0; 3],
+                ).0)
+            });
             self.niagara.update_with_camera(dt, self.camera.position);
             if !self.niagara.vfx.cinematic_cues.is_empty() {
                 let cues = std::mem::take(&mut self.niagara.vfx.cinematic_cues);
