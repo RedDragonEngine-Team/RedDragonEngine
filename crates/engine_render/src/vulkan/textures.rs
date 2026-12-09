@@ -505,31 +505,36 @@ impl VulkanRenderer {
                 || name.contains("_Part_")
                 || name.starts_with("SK_")
                 || name.contains("Skinned");
-            let vb = if is_dynamic_skinned {
-                self.mem_mgr.create_host_buffer(
+            let (vb, ib) = if is_dynamic_skinned {
+                let vb = self.mem_mgr.create_host_buffer(
                     &self.device,
                     &format!("vb_dyn_{}", name),
                     vb_bytes,
                     vk::BufferUsageFlags::VERTEX_BUFFER,
-                )?
-            } else {
-                self.mem_mgr.create_device_local_buffer(
+                )?;
+                let ib = self.mem_mgr.create_device_local_buffer(
                     &self.device,
                     self.command_pool,
                     self.graphics_queue,
+                    &format!("ib_{}", name),
+                    ib_slice,
+                    vk::BufferUsageFlags::INDEX_BUFFER,
+                )?;
+                (vb, ib)
+            } else {
+                // Single batched fenced upload for VB + IB (0 queue_wait_idle calls!)
+                self.mem_mgr.create_device_local_buffer_pair_fenced(
+                    &self.device,
+                    self.command_pool,
+                    self.graphics_queue,
+                    self.transfer_fence,
                     &format!("vb_static_{}", name),
                     vb_bytes,
-                    vk::BufferUsageFlags::VERTEX_BUFFER,
+                    &format!("ib_{}", name),
+                    ib_slice,
+                    self.frame_counter,
                 )?
             };
-            let ib = self.mem_mgr.create_device_local_buffer(
-                &self.device,
-                self.command_pool,
-                self.graphics_queue,
-                &format!("ib_{}", name),
-                ib_slice,
-                vk::BufferUsageFlags::INDEX_BUFFER,
-            )?;
             self.mesh_cache.insert(
                 name.to_string(),
                 GpuMesh {
@@ -586,12 +591,10 @@ impl VulkanRenderer {
 
     fn upload_ui_texture(&mut self, id: egui::TextureId, w: u32, h: u32, pixels: Vec<u8>) -> Result<()> {
         unsafe {
-            self.device.device_wait_idle()?;
+            // Defer old UI texture destruction safely across frames in flight instead of stalling with device_wait_idle() (Mandato 11 P8)
             if let Some(old) = self.ui_textures.remove(&id) {
-                let _ = self.device.free_descriptor_sets(self.ui_desc_pool, &[old.descriptor_set]);
-                self.device.destroy_image_view(old.view, None);
-                self.device.destroy_image(old.image, None);
-                self.device.free_memory(old.memory, None);
+                self.deferred_ui_textures
+                    .push((self.frame_counter + super::MAX_FRAMES_IN_FLIGHT as u64 + 1, old));
             }
 
             let staging = create_buffer(
@@ -690,9 +693,13 @@ impl VulkanRenderer {
             );
             self.device.end_command_buffer(cmd)?;
             let cmds = [cmd];
-            self.device
-                .queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], vk::Fence::null())?;
-            self.device.queue_wait_idle(self.graphics_queue)?;
+            self.device.reset_fences(&[self.transfer_fence])?;
+            self.device.queue_submit(
+                self.graphics_queue,
+                &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                self.transfer_fence,
+            )?;
+            self.device.wait_for_fences(&[self.transfer_fence], true, u64::MAX)?;
             self.device.free_command_buffers(self.command_pool, &[cmd]);
             destroy_buffer(&self.device, staging);
 

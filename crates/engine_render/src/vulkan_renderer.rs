@@ -16,18 +16,24 @@ use std::collections::HashMap;
 use std::ffi::CStr;
 
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
+#[path = "vulkan/async_upload.rs"]
+pub mod async_upload;
 #[path = "vulkan/growable_buffer.rs"]
 mod growable_buffer;
 #[path = "vulkan/resource_manager.rs"]
 mod resource_manager;
+#[path = "vulkan/scene_cache.rs"]
+pub mod scene_cache;
 #[path = "vulkan/textures.rs"]
 mod textures;
 #[path = "vulkan/screenshot.rs"]
 mod screenshot;
 #[path = "vulkan/render_frame.rs"]
 mod render_frame;
+pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
 use growable_buffer::GrowableGpuBuffer;
 pub use resource_manager::GpuMemoryStats;
+pub use scene_cache::{MaterialId, MeshId, RenderSceneCache};
 pub use textures::{material_pbr_batch, MaterialPbrBatchItem};
 use resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 
@@ -248,6 +254,10 @@ pub struct VulkanRenderer {
     sky_pipeline_layout: vk::PipelineLayout,
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
+    pub scene_cache: RenderSceneCache,
+    pub upload_scheduler: AsyncUploadScheduler,
+    transfer_fence: vk::Fence,
+    deferred_ui_textures: Vec<(u64, UiTexture)>,
     entity_lod_state: HashMap<engine_core::world::EntityId, usize>,
     mem_mgr: VulkanMemoryManager,
     pipeline_cache: vk::PipelineCache,
@@ -448,6 +458,8 @@ impl VulkanRenderer {
                     submitted_once: false,
                 });
             }
+            let transfer_fence =
+                device.create_fence(&vk::FenceCreateInfo::default(), None)?;
             let mut render_finished_sems = Vec::with_capacity(swapchain_images.len());
             for _ in 0..swapchain_images.len() {
                 render_finished_sems.push(device.create_semaphore(&sem_info, None)?);
@@ -849,6 +861,10 @@ impl VulkanRenderer {
                 sky_pipeline_layout,
                 sky_pipeline,
                 mesh_cache: HashMap::new(),
+                scene_cache: RenderSceneCache::default(),
+                upload_scheduler: AsyncUploadScheduler::default(),
+                transfer_fence,
+                deferred_ui_textures: Vec::new(),
                 entity_lod_state: HashMap::new(),
                 mem_mgr,
                 pipeline_cache,

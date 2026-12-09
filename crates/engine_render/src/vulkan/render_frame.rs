@@ -334,6 +334,21 @@ impl VulkanRenderer {
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
             self.mem_mgr.drain_deferred(&self.device, self.frame_counter);
+            self.upload_scheduler.poll_completions(self.frame_counter);
+            // Drain deferred egui UI textures safely after all in-flight frames have completed
+            let cur_fc = self.frame_counter;
+            let mut still_pending_ui = Vec::new();
+            for (retire_at, old_tex) in self.deferred_ui_textures.drain(..) {
+                if cur_fc >= retire_at {
+                    let _ = self.device.free_descriptor_sets(self.ui_desc_pool, &[old_tex.descriptor_set]);
+                    self.device.destroy_image_view(old_tex.view, None);
+                    self.device.destroy_image(old_tex.image, None);
+                    self.device.free_memory(old_tex.memory, None);
+                } else {
+                    still_pending_ui.push((retire_at, old_tex));
+                }
+            }
+            self.deferred_ui_textures = still_pending_ui;
             let mem_stats = self.mem_mgr.stats();
             ctx.profiler.set_gpu_stats(
                 self.last_gpu_frame_ms,
@@ -776,12 +791,23 @@ impl VulkanRenderer {
             let mut triangles = 0u64;
             let mut last_bound_ds = self.scene_desc_set;
             let mut last_bound_vb: Option<vk::Buffer> = None;
+            self.scene_cache.clear_frame_instances();
             for item in &draw_list {
                 // Fast bounding-sphere Frustum Culling!
                 if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
                     culled_entities += 1;
                     continue;
                 }
+                let mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
+                let mat_id = self.scene_cache.intern_material(&item.mat_name);
+                self.scene_cache.push_gpu_instance(
+                    item.model,
+                    item.world_center.to_array(),
+                    item.world_radius,
+                    mesh_id,
+                    mat_id,
+                    0,
+                );
                 if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
                     let ds = self
                         .material_textures
