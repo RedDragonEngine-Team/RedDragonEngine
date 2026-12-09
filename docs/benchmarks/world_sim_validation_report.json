@@ -1,0 +1,14 @@
+{
+  "crash_backup_recovery_verified": true,
+  "discovered_projects": [
+    "SciFiTacticalArena",
+    "MetallariVsTruzzi",
+    "MyGameProject"
+  ],
+  "non_repeating_world_event_verified": true,
+  "region_reload_vehicle_damage_preserved": true,
+  "schema_v1_to_v2_migration_verified": true,
+  "status": "ALL_WORLD_SIM_VALIDATIONS_PASSED",
+  "tombstone_prevented_respawn": true,
+  "total_validation_ms": 27.4312
+}

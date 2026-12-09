@@ -467,5 +467,30 @@ impl EditorApp {
                 ls.sub_levels.remove(idx);
             }
         }
+
+        ui.separator();
+        ui.strong("🕒 World Time, Persistent Deltas & Atomic Save Inspector");
+        {
+            let mut wt = self.ctx.world_time.write();
+            let ls = self.ctx.level_streaming.read();
+            let pid_count = self.ctx.world.read().entities.values().filter(|e| e.persistent_id.is_some()).count();
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "Calendar: {:04}-{:02}-{:02} {:02}:{:02} | Scale: {:.2}x | Deltas: {} | Tombstones: {} | PersistentIDs: {}",
+                    wt.calendar.year,
+                    wt.calendar.month,
+                    wt.calendar.day,
+                    wt.calendar.hour,
+                    wt.calendar.minute,
+                    wt.time_scale,
+                    ls.region_deltas.len(),
+                    ls.tombstones.len(),
+                    pid_count
+                ));
+                if ui.small_button("+1h Catch-Up").clicked() {
+                    wt.calendar.advance_catchup(3600.0, 86_400.0);
+                }
+            });
+        }
     }
 }

@@ -20,6 +20,7 @@ pub mod material_library;
 pub mod mesh;
 pub mod perf_budget;
 pub mod persistence;
+pub mod persistence_id;
 pub mod plugin;
 pub mod plugin_sdk;
 pub mod prefab;
@@ -27,12 +28,14 @@ pub mod profiler;
 pub mod project;
 pub mod recipe;
 pub mod reflection;
+pub mod save_system;
 pub mod settings;
 pub mod streaming;
 pub mod surface_material;
 #[cfg(test)]
 mod tests_architecture;
 pub mod world;
+pub mod world_time;
 
 use actor_class::ClassRegistry;
 use asset_governance::{AssetCatalog, AssetGuid, AssetRecord, AssetTypeId, LicenseInfo};
@@ -75,6 +78,8 @@ pub struct EngineContext {
     pub memory_budget: Arc<RwLock<perf_budget::MemoryBudgetTracker>>,
     pub reflection: Arc<RwLock<reflection::ReflectionRegistry>>,
     pub audio_commands: Arc<audio_types::AudioCommandQueue>,
+    pub world_time: Arc<RwLock<world_time::WorldTimeState>>,
+    pub world_scheduler: Arc<RwLock<world_time::WorldSimulationScheduler>>,
 }
 
 impl EngineContext {
@@ -130,6 +135,8 @@ impl EngineContext {
             memory_budget: Arc::new(RwLock::new(perf_budget::MemoryBudgetTracker::default())),
             reflection: Arc::new(RwLock::new(reflection::ReflectionRegistry::default())),
             audio_commands: Arc::new(audio_types::AudioCommandQueue::default()),
+            world_time: Arc::new(RwLock::new(world_time::WorldTimeState::default())),
+            world_scheduler: Arc::new(RwLock::new(world_time::WorldSimulationScheduler::default())),
         }
     }
 

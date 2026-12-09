@@ -1,0 +1,11 @@
+{
+  "build_profile": "release",
+  "offscreen_npc_1k_catchup_ms": 0.0624,
+  "save_10k_deltas": {
+    "async_main_thread_snapshot_ms": 2.2372,
+    "file_bytes": 3796785,
+    "load_verified_ms": 55.6932,
+    "save_atomic_ms": 41.5857
+  },
+  "total_benchmark_ms": 150.651
+}

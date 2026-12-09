@@ -1,4 +1,4 @@
-﻿//! Universal Gameplay Foundation, Modular Gameplay Plugins & Frameworks (`engine_gameplay`).
+//! Universal Gameplay Foundation, Modular Gameplay Plugins & Frameworks (`engine_gameplay`).
 
 pub mod action_combat;
 pub mod ai_framework;
@@ -30,6 +30,7 @@ pub mod universal_gas;
 pub mod validator_refs;
 pub mod vehicle;
 pub mod vehicle_hierarchy;
+pub mod world_persistence_bridge;
 pub mod vehicle_interaction;
 pub mod urban_simulation;
 pub mod urban_adapter;
