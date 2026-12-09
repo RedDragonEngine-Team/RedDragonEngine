@@ -125,6 +125,117 @@ struct ActiveEffectInstance {
     mat_name: String,
 }
 
+#[derive(Clone, Copy)]
+enum ParticleProfile {
+    Beam,
+    Crescent,
+    Sphere,
+    Helix,
+    Plume,
+    Free,
+}
+
+impl ParticleProfile {
+    fn for_layer(renderer: &str, shape: &str) -> Self {
+        if renderer.eq_ignore_ascii_case("Beam") || shape.eq_ignore_ascii_case("Beam") {
+            Self::Beam
+        } else if shape.eq_ignore_ascii_case("Arc") {
+            Self::Crescent
+        } else if shape.eq_ignore_ascii_case("Sphere") {
+            Self::Sphere
+        } else if shape.eq_ignore_ascii_case("Helix") {
+            Self::Helix
+        } else if shape.eq_ignore_ascii_case("Cone") {
+            Self::Plume
+        } else {
+            Self::Free
+        }
+    }
+
+    fn local_position(self, seed: u32, phase: f32) -> Option<Vec3> {
+        if matches!(self, Self::Free) {
+            return None;
+        }
+        let u = fast_hash_f32(seed.wrapping_mul(747_796_405));
+        let v = fast_hash_f32(seed.wrapping_mul(2_891_336_453));
+        let w = fast_hash_f32(seed.wrapping_mul(1_664_525));
+        let angle = u * std::f32::consts::TAU;
+        match self {
+            Self::Beam => {
+                let radius = 0.44 + 0.07 * v;
+                let along = (w + phase).fract();
+                Some(Vec3::new(angle.cos() * radius, angle.sin() * radius, -9.0 * along))
+            }
+            Self::Crescent => {
+                let angle = (u - 0.5) * CRESCENT_ANGLE;
+                let taper = (u * std::f32::consts::PI).sin();
+                let across = 0.15 + 0.7 * (v + phase * 0.35).fract();
+                let radius = CRESCENT_INNER + (CRESCENT_OUTER - CRESCENT_INNER) * taper * across;
+                Some(Vec3::new(angle.cos() * radius, 0.12 * taper * across + 0.025, angle.sin() * radius))
+            }
+            Self::Sphere => {
+                let y = 2.0 * v - 1.0;
+                let planar = (1.0 - y * y).sqrt();
+                Some(Vec3::new(angle.cos() * planar, y, angle.sin() * planar) * (1.06 + 0.20 * w))
+            }
+            Self::Helix => {
+                let height = (w + phase).fract();
+                let strand = (seed % 3) as f32 * std::f32::consts::TAU / 3.0;
+                let angle = helix_angle(height) + strand + (u - 0.5) * 0.26;
+                let radius = helix_radius(height) + (v - 0.5) * 0.23;
+                Some(Vec3::new(angle.cos() * radius, -0.5 + height * 3.4, angle.sin() * radius))
+            }
+            Self::Plume => {
+                let height = (w + phase).fract();
+                let radius = (0.12 + 1.15 * height) * v.sqrt();
+                Some(Vec3::new(angle.cos() * radius, height * 2.8, angle.sin() * radius))
+            }
+            Self::Free => None,
+        }
+    }
+}
+
+const CRESCENT_ANGLE: f32 = 165.0 * std::f32::consts::PI / 180.0;
+const CRESCENT_INNER: f32 = 1.2;
+const CRESCENT_OUTER: f32 = 2.4;
+
+fn helix_angle(height: f32) -> f32 {
+    height * 2.0 * std::f32::consts::TAU
+}
+
+fn helix_radius(height: f32) -> f32 {
+    0.62 + 0.61 * height
+}
+
+fn make_helix_ribbons(name: &str) -> MeshData {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    const STEPS: u32 = 64;
+    for strand in 0..3 {
+        let base = vertices.len() as u32;
+        for step in 0..=STEPS {
+            let u = step as f32 / STEPS as f32;
+            let angle = helix_angle(u) + strand as f32 * std::f32::consts::TAU / 3.0;
+            let radial = Vec3::new(angle.cos(), 0.0, angle.sin());
+            for side in [0.0, 1.0] {
+                let point = radial * (helix_radius(u) + (side - 0.5) * 0.22)
+                    + Vec3::Y * (-0.5 + u * 3.4);
+                vertices.push(Vertex {
+                    position: point.to_array(),
+                    normal: Vec3::Y.to_array(),
+                    uv: [u, side],
+                    color: [1.0; 4],
+                });
+            }
+            if step < STEPS {
+                let v = base + step * 2;
+                indices.extend_from_slice(&[v, v + 1, v + 2, v + 2, v + 1, v + 3]);
+            }
+        }
+    }
+    MeshData::new(name, vertices, indices)
+}
+
 #[inline]
 fn fast_hash_f32(mut x: u32) -> f32 {
     x ^= x >> 16;
@@ -233,10 +344,9 @@ fn make_torus(name: &str, major: f32, minor: f32, maj_s: u32, min_s: u32) -> Mes
 fn make_crescent_slash(name: &str, inner_r: f32, outer_r: f32, segs: u32) -> MeshData {
     let mut verts = Vec::new();
     let mut inds = Vec::new();
-    let arc = 165.0_f32.to_radians();
     for i in 0..=segs {
         let t = i as f32 / segs as f32;
-        let a = (t - 0.5) * arc;
+        let a = (t - 0.5) * CRESCENT_ANGLE;
         let taper = (t * std::f32::consts::PI).sin();
         let r_out = inner_r + (outer_r - inner_r) * taper;
         verts.push(Vertex { position: [a.cos() * inner_r, 0.0, a.sin() * inner_r], normal: [0.0, 1.0, 0.0], uv: [t, 0.0], color: [1.0; 4] });
@@ -249,16 +359,16 @@ fn make_crescent_slash(name: &str, inner_r: f32, outer_r: f32, segs: u32) -> Mes
     MeshData::new(name, verts, inds)
 }
 
-fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance, time: f32) -> MeshData {
+fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance) -> MeshData {
     let r = inst.renderer_kind.to_lowercase();
     let s = inst.shape_kind.to_lowercase();
-    let sc = inst.scale.clamp(0.15, 6.0);
+    let sc = 1.0;
 
     if inst.content_type == "vfx_material" {
         return make_uv_sphere(&inst.mesh_name, 1.15 * sc, 18, 28);
     }
     if r.contains("beam") || s.contains("beam") {
-        let mut m = make_cylinder(&inst.mesh_name, 0.42 * sc * (1.0 + 0.14 * (time * 8.0).sin()), 9.0 * sc, 20, 1.0);
+        let mut m = make_cylinder(&inst.mesh_name, 0.42, 9.0, 20, 1.0);
         let rot = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
         for v in &mut m.vertices {
             let p = rot * Vec3::from_array(v.position) + Vec3::new(0.0, 0.0, -4.5 * sc);
@@ -276,7 +386,7 @@ fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance, time: f32) -> MeshData
             4,
             0.55 * sc,
             0.35,
-            ((time * 12.0) as u32).wrapping_add(1337),
+            1337,
         );
         let mut verts = Vec::with_capacity(segs.len() * 4);
         let mut inds = Vec::with_capacity(segs.len() * 6);
@@ -295,16 +405,13 @@ fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance, time: f32) -> MeshData
         }
     }
     if s.contains("arc") || inst.asset_id.contains("slash") || inst.asset_id.contains("blade") {
-        return make_crescent_slash(&inst.mesh_name, 1.2 * sc, 2.4 * sc, 28);
+        return make_crescent_slash(&inst.mesh_name, CRESCENT_INNER, CRESCENT_OUTER, 28);
     }
     if s.contains("ring") || inst.asset_id.contains("shockwave") || inst.asset_id.contains("portal") || inst.asset_id.contains("magic_circle") {
         return make_torus(&inst.mesh_name, 1.65 * sc, 0.22 * sc, 32, 14);
     }
     if s.contains("helix") || inst.asset_id.contains("tornado") || inst.asset_id.contains("vortex") || inst.asset_id.contains("aura") {
-        return make_cylinder(&inst.mesh_name, 1.05 * sc, 3.4 * sc, 24, 1.15);
-    }
-    if s.contains("cone") {
-        return make_cylinder(&inst.mesh_name, 1.15 * sc, 2.6 * sc, 22, 0.05);
+        return make_helix_ribbons(&inst.mesh_name);
     }
     make_uv_sphere(&inst.mesh_name, 1.05 * sc, 16, 24)
 }
@@ -678,14 +785,21 @@ impl DragonFxDemoApp {
         vfx_mat.metallic = 0.1;
         self.ctx.materials.write().insert(vfx_mat);
 
-        let proc_mesh = build_procedural_vfx_mesh(&inst, 0.0);
-        self.ctx.insert_mesh(mesh_name.clone(), proc_mesh);
+        let show_surface = inst.content_type == "vfx_material"
+            || (!inst.shape_kind.eq_ignore_ascii_case("Cone")
+                && !inst.shape_kind.eq_ignore_ascii_case("Box"));
+        if show_surface {
+            self.ctx.insert_mesh(mesh_name.clone(), build_procedural_vfx_mesh(&inst));
+        }
 
         {
             let mut w = self.ctx.world.write();
-            let mut e = Entity::new(format!("VFX_{}", meta.title)).with_mesh(&mesh_name, &mat_name);
-            e.transform.position = origin;
-            inst.mesh_entity = Some(w.spawn(e));
+            if show_surface {
+                let mut e = Entity::new(format!("VFX_{}", meta.title)).with_mesh(&mesh_name, &mat_name);
+                e.transform.position = origin;
+                e.transform.scale = Vec3::splat(inst.scale);
+                inst.mesh_entity = Some(w.spawn(e));
+            }
 
             let mut le = Entity::new(format!("VFXLight_{}", meta.title));
             le.transform.position = origin + Vec3::new(0.0, 0.8, 0.0);
@@ -727,19 +841,22 @@ impl DragonFxDemoApp {
         let count = ((inst.base_budget as f32 * self.quality_density_multiplier()) as usize).clamp(80, 4500);
         inst.particles.clear();
         inst.particles.reserve(count);
+        let profile = ParticleProfile::for_layer(&inst.renderer_kind, &inst.shape_kind);
         for i in 0..count {
             let s0 = fast_hash_f32((i as u32).wrapping_mul(747_796_405).wrapping_add(11));
             let s1 = fast_hash_f32((i as u32).wrapping_mul(2_891_336_453).wrapping_add(37));
             let s2 = fast_hash_f32((i as u32).wrapping_mul(1_664_525).wrapping_add(97));
             let ang = s0 * std::f32::consts::TAU;
             let rad = s1.sqrt() * 1.3 * inst.scale;
+            let seed = i as u32 + 1;
             inst.particles.push(LiveParticle {
-                pos: inst.origin + Vec3::new(ang.cos() * rad, (s2 - 0.3) * 1.6 * inst.scale, ang.sin() * rad),
+                pos: inst.origin + profile.local_position(seed, s0).map(|p| p * inst.scale)
+                    .unwrap_or_else(|| Vec3::new(ang.cos() * rad, (s2 - 0.3) * 1.6 * inst.scale, ang.sin() * rad)),
                 vel: Vec3::new(ang.cos() * 1.8, 1.4 + s2 * 2.8, ang.sin() * 1.8),
                 age: s0 * 1.5,
                 life: 0.9 + s1 * 1.8,
                 size: (0.06 + s2 * 0.11) * inst.scale,
-                seed: i as u32 + 1,
+                seed,
             });
         }
     }
@@ -843,14 +960,15 @@ impl DragonFxDemoApp {
                 inst.elapsed_s = 0.0;
             }
             let t = inst.elapsed_s;
+            let mesh_scale = inst.scale * (1.0 + 0.12 * (t * 5.0).sin());
+            let mesh_rotation = Quat::from_rotation_y(t * 1.4);
 
             // Animate procedural mesh transform & emissive pulse
             if let Some(mid) = inst.mesh_entity {
                 if let Some(e) = self.ctx.world.write().get_mut(mid) {
-                    let pulse = 1.0 + 0.12 * (t * 5.0).sin();
                     e.transform.position = inst.origin;
-                    e.transform.scale = Vec3::splat(inst.scale * pulse);
-                    e.transform.rotation = Quat::from_rotation_y(t * 1.4);
+                    e.transform.scale = Vec3::splat(mesh_scale);
+                    e.transform.rotation = mesh_rotation;
                 }
             }
             if let Some(mat) = self.ctx.materials.write().get_mut(&inst.mat_name) {
@@ -873,10 +991,16 @@ impl DragonFxDemoApp {
             }
 
             // Step live 3D particles with vortex + curl + buoyancy + floor bounce
-            let is_beam = inst.renderer_kind.eq_ignore_ascii_case("Beam");
-            let is_slash = inst.shape_kind.eq_ignore_ascii_case("Arc");
+            let profile = ParticleProfile::for_layer(&inst.renderer_kind, &inst.shape_kind);
             for p in &mut inst.particles {
                 p.age += eff_dt;
+                if let Some(local) = profile.local_position(p.seed, (p.age / p.life).fract()) {
+                    if p.age >= p.life {
+                        p.age %= p.life;
+                    }
+                    p.pos = inst.origin + mesh_rotation * (local * mesh_scale);
+                    continue;
+                }
                 if p.age >= p.life {
                     let s0 = fast_hash_f32(p.seed.wrapping_mul(747_796_405).wrapping_add((t * 1000.0) as u32));
                     let s1 = fast_hash_f32(p.seed.wrapping_mul(2_891_336_453).wrapping_add(19));
@@ -886,17 +1010,8 @@ impl DragonFxDemoApp {
                     p.age = 0.0;
                     p.life = (0.7 + s2 * 1.6) / inst.speed.max(0.2);
                     p.size = (0.055 + s1 * 0.11) * inst.scale;
-                    if is_beam {
-                        p.pos = inst.origin + Vec3::new(ang.cos() * 0.35 * inst.scale, ang.sin() * 0.35 * inst.scale, 0.0);
-                        p.vel = Vec3::new(ang.cos() * 0.5, ang.sin() * 0.5, -14.0 * inst.scale);
-                    } else if is_slash {
-                        let a = (s0 - 0.5) * 2.8;
-                        p.pos = inst.origin + Vec3::new(a.cos() * 1.9 * inst.scale, (s2 - 0.5) * 0.4, a.sin() * 1.9 * inst.scale);
-                        p.vel = Vec3::new(a.cos() * 3.2, 0.6, a.sin() * 3.2);
-                    } else {
-                        p.pos = inst.origin + Vec3::new(ang.cos() * rad, (s2 - 0.2) * 1.1 * inst.scale, ang.sin() * rad);
-                        p.vel = Vec3::new(ang.cos() * 1.4, 1.8 + s2 * 2.5, ang.sin() * 1.4);
-                    }
+                    p.pos = inst.origin + Vec3::new(ang.cos() * rad, (s2 - 0.2) * 1.1 * inst.scale, ang.sin() * rad);
+                    p.vel = Vec3::new(ang.cos() * 1.4, 1.8 + s2 * 2.5, ang.sin() * 1.4);
                 } else {
                     let rel = p.pos - inst.origin;
                     let vortex = Vec3::new(-rel.z, 0.0, rel.x) * 2.2;
@@ -1251,7 +1366,7 @@ impl ApplicationHandler for DragonFxDemoApp {
             let win_h = sz.height.max(1) as f32;
             let ppp = win.scale_factor() as f32;
             let dt = 1.0 / 60.0;
-            for f in 1..=26u64 {
+            for f in 1..=50u64 {
                 self.frame_counter = f;
                 self.update_simulation(dt);
                 let niagara_mesh = self.build_live_particle_mesh();
@@ -1272,6 +1387,23 @@ impl ApplicationHandler for DragonFxDemoApp {
                 } else if f == 24 {
                     if let Some(r) = self.renderer.as_mut() {
                         let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_multi_combat.png"));
+                    }
+                } else if f == 27 {
+                    self.multi_effect_mode = false;
+                    if let Some(vortex) = self.vault.get("rde.official.hero_vfx.water_vortex_hero").cloned() {
+                        self.spawn_vault_asset(&vortex, Vec3::ZERO);
+                    }
+                } else if f == 36 {
+                    if let Some(r) = self.renderer.as_mut() {
+                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_vortex.png"));
+                    }
+                } else if f == 39 {
+                    if let Some(slash) = self.vault.get("rde.official.hero_vfx.phantom_crescent_slash").cloned() {
+                        self.spawn_vault_asset(&slash, Vec3::ZERO);
+                    }
+                } else if f == 48 {
+                    if let Some(r) = self.renderer.as_mut() {
+                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_slash.png"));
                     }
                 }
                 if let Some(r) = self.renderer.as_mut() {
@@ -1442,6 +1574,43 @@ impl ApplicationHandler for DragonFxDemoApp {
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
         if let Some(w) = self.window.as_ref() {
             w.request_redraw();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reported_hero_effects_keep_distinct_particle_silhouettes() {
+        for seed in 1..=200 {
+            for phase in [0.0, 0.3, 0.8] {
+                let slash = ParticleProfile::for_layer("ProceduralSurface", "Arc")
+                    .local_position(seed, phase).unwrap();
+                let angle = slash.z.atan2(slash.x);
+                let taper = ((angle / CRESCENT_ANGLE + 0.5) * std::f32::consts::PI).sin();
+                let radius = Vec3::new(slash.x, 0.0, slash.z).length();
+                assert!(angle.abs() <= CRESCENT_ANGLE * 0.5 + 0.0001);
+                assert!(radius >= CRESCENT_INNER - 0.0001);
+                assert!(radius <= CRESCENT_INNER + (CRESCENT_OUTER - CRESCENT_INNER) * taper + 0.0001);
+
+                let beam = ParticleProfile::for_layer("Beam", "Cylinder")
+                    .local_position(seed, phase).unwrap();
+                assert!((-9.0..=0.0).contains(&beam.z));
+                assert!(beam.truncate().length() < 0.52);
+
+                let sphere = ParticleProfile::for_layer("ProceduralSurface", "Sphere")
+                    .local_position(seed, phase).unwrap();
+                assert!((1.05..1.27).contains(&sphere.length()));
+
+                let vortex = ParticleProfile::for_layer("Ribbon", "Helix")
+                    .local_position(seed, phase).unwrap();
+                let height = (vortex.y + 0.5) / 3.4;
+                let radius = Vec3::new(vortex.x, 0.0, vortex.z).length();
+                assert!((0.0..=1.0).contains(&height));
+                assert!((radius - helix_radius(height)).abs() <= 0.116);
+            }
         }
     }
 }
