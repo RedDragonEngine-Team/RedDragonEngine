@@ -132,6 +132,10 @@ enum ParticleProfile {
     Sphere,
     Helix,
     Plume,
+    Ring,
+    Cylinder,
+    Spline,
+    Cloud,
     Free,
 }
 
@@ -147,6 +151,14 @@ impl ParticleProfile {
             Self::Helix
         } else if shape.eq_ignore_ascii_case("Cone") {
             Self::Plume
+        } else if shape.eq_ignore_ascii_case("Ring") {
+            Self::Ring
+        } else if shape.eq_ignore_ascii_case("Cylinder") {
+            Self::Cylinder
+        } else if shape.eq_ignore_ascii_case("Spline") {
+            Self::Spline
+        } else if shape.eq_ignore_ascii_case("Box") {
+            Self::Cloud
         } else {
             Self::Free
         }
@@ -190,6 +202,30 @@ impl ParticleProfile {
                 let radius = (0.12 + 1.15 * height) * v.sqrt();
                 Some(Vec3::new(angle.cos() * radius, height * 2.8, angle.sin() * radius))
             }
+            Self::Ring => {
+                let radius = 1.65 + 0.26 * (v * 2.0 - 1.0);
+                Some(Vec3::new(angle.cos() * radius, (w - 0.5) * 0.25, angle.sin() * radius))
+            }
+            Self::Cylinder => {
+                let height = (w + phase).fract();
+                let radius = 0.35 + v * 0.52;
+                Some(Vec3::new(angle.cos() * radius, (height - 0.5) * 3.2, angle.sin() * radius))
+            }
+            Self::Spline => {
+                let along = (w + phase).fract();
+                Some(Vec3::new(
+                    (along * std::f32::consts::TAU).sin() * 0.7 + (u - 0.5) * 0.2,
+                    along * 1.7 + (v - 0.5) * 0.2,
+                    -along * 4.0,
+                ))
+            }
+            Self::Cloud => {
+                let y = 2.0 * v - 1.0;
+                let planar = (1.0 - y * y).sqrt();
+                let point = Vec3::new(angle.cos() * planar, y, angle.sin() * planar);
+                let drift = (phase * std::f32::consts::TAU + angle).sin() * 0.25;
+                Some(point * w.cbrt() * Vec3::new(1.9, 0.95, 1.2) + Vec3::X * drift)
+            }
             Self::Free => None,
         }
     }
@@ -198,6 +234,30 @@ impl ParticleProfile {
 const CRESCENT_ANGLE: f32 = 165.0 * std::f32::consts::PI / 180.0;
 const CRESCENT_INNER: f32 = 1.2;
 const CRESCENT_OUTER: f32 = 2.4;
+
+fn slash_rotations(id: &str) -> &'static [f32] {
+    if id.contains("cross_slash") {
+        &[-0.75, 0.75]
+    } else if id.contains("multi_slash") || id.contains("blade_combo") {
+        &[-0.95, 0.0, 0.95]
+    } else if id.contains("vertical_slash") {
+        &[std::f32::consts::FRAC_PI_2]
+    } else if id.contains("diagonal_slash") {
+        &[0.75]
+    } else {
+        &[0.0]
+    }
+}
+
+fn particle_in_effect(profile: ParticleProfile, asset_id: &str, seed: u32, phase: f32) -> Option<Vec3> {
+    let local = profile.local_position(seed, phase)?;
+    if matches!(profile, ParticleProfile::Crescent) {
+        let rotations = slash_rotations(asset_id);
+        Some(Quat::from_rotation_x(rotations[seed as usize % rotations.len()]) * local)
+    } else {
+        Some(local)
+    }
+}
 
 fn helix_angle(height: f32) -> f32 {
     height * 2.0 * std::f32::consts::TAU
@@ -379,6 +439,23 @@ fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance) -> MeshData {
         m.recalculate_bounds();
         return m;
     }
+    if s == "arc" {
+        let mesh = make_crescent_slash(&inst.mesh_name, CRESCENT_INNER, CRESCENT_OUTER, 28);
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for &angle in slash_rotations(&inst.asset_id) {
+            let rotation = Quat::from_rotation_x(angle);
+            let base = vertices.len() as u32;
+            vertices.extend(mesh.vertices.iter().map(|vertex| {
+                let mut vertex = vertex.clone();
+                vertex.position = (rotation * Vec3::from_array(vertex.position)).to_array();
+                vertex.normal = (rotation * Vec3::from_array(vertex.normal)).to_array();
+                vertex
+            }));
+            indices.extend(mesh.indices.iter().map(|index| base + index));
+        }
+        return MeshData::new(&inst.mesh_name, vertices, indices);
+    }
     if r.contains("lightning") || inst.family.to_lowercase().contains("lightning") || inst.asset_id.contains("lightning") {
         let segs = generate_lightning_bolt(
             Vec3::new(0.0, 0.5, 0.0),
@@ -403,9 +480,6 @@ fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance) -> MeshData {
         if !verts.is_empty() {
             return MeshData::new(&inst.mesh_name, verts, inds);
         }
-    }
-    if s.contains("arc") || inst.asset_id.contains("slash") || inst.asset_id.contains("blade") {
-        return make_crescent_slash(&inst.mesh_name, CRESCENT_INNER, CRESCENT_OUTER, 28);
     }
     if s.contains("ring") || inst.asset_id.contains("shockwave") || inst.asset_id.contains("portal") || inst.asset_id.contains("magic_circle") {
         return make_torus(&inst.mesh_name, 1.65 * sc, 0.22 * sc, 32, 14);
@@ -447,6 +521,9 @@ struct DragonFxDemoApp {
 
     // Active VFX instances + scene anchors
     active_effects: Vec<ActiveEffectInstance>,
+    skill_phases: std::collections::VecDeque<(ContentMetadata, f32, bool)>,
+    skill_remaining: f32,
+    skill_offset: Vec3,
     target_dummy_id: Option<EntityId>,
     target_dummy_pos: Vec3,
     target_dummy_vel: Vec3,
@@ -475,10 +552,11 @@ struct DragonFxDemoApp {
     status_toast: String,
     frame_counter: u64,
     capture_dir: Option<PathBuf>,
+    capture_catalog: bool,
 }
 
 impl DragonFxDemoApp {
-    fn new(capture_dir: Option<PathBuf>) -> Self {
+    fn new(capture_dir: Option<PathBuf>, capture_catalog: bool) -> Self {
         let ctx = EngineContext::new();
         ctx.logger.set_stdout(false);
         let vault = open_default_dragonvault(None).unwrap_or_else(|_| DragonVaultIndex::new());
@@ -512,6 +590,9 @@ impl DragonFxDemoApp {
             edit_speed: 1.0,
             edit_duration: 3.5,
             active_effects: Vec::new(),
+            skill_phases: Default::default(),
+            skill_remaining: 0.0,
+            skill_offset: Vec3::ZERO,
             target_dummy_id: None,
             target_dummy_pos: Vec3::new(0.0, 1.1, -4.5),
             target_dummy_vel: Vec3::ZERO,
@@ -536,6 +617,7 @@ impl DragonFxDemoApp {
             status_toast: "DragonFX Showcase 3D pronto — seleziona qualsiasi effetto da DragonVault!".into(),
             frame_counter: 0,
             capture_dir,
+            capture_catalog,
         }
     }
 
@@ -662,58 +744,94 @@ impl DragonFxDemoApp {
     }
 
     fn spawn_vault_asset(&mut self, meta: &ContentMetadata, offset: Vec3) {
+        self.skill_phases.clear();
+        if meta.content_type == "vfx_module" {
+            self.status_toast = format!("{}: modulo da usare in un layer VFX", meta.title);
+            return;
+        }
+        if meta.content_type != "skill" {
+            self.spawn_visual_asset(meta, offset);
+            return;
+        }
+        let Some(payload) = Self::read_vault_payload(meta) else {
+            self.status_toast = format!("Skill illeggibile: {}", meta.id);
+            return;
+        };
+        let Some(phases) = payload.get("phases").and_then(|value| value.as_array()) else {
+            self.status_toast = format!("Skill senza fasi: {}", meta.id);
+            return;
+        };
+        for phase in phases {
+            let Some(id) = phase.get("vfx_asset_id").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            if let Some(effect) = self.vault.get(id).filter(|effect| effect.content_type == "vfx") {
+                let duration = phase.get("duration_s").and_then(|value| value.as_f64()).unwrap_or(0.5);
+                let hits_target = phase.get("hitbox_radius_m").and_then(|value| value.as_f64())
+                    .is_some_and(|radius| radius > 0.0);
+                self.skill_phases.push_back((effect.clone(), duration.max(0.016) as f32, hits_target));
+            } else {
+                self.ctx.logger.warn("DragonFX", format!("{}: effetto mancante {id}", meta.id));
+            }
+        }
+        self.skill_offset = offset;
+        if self.play_next_skill_phase() {
+            self.selected_asset_id = Some(meta.id.clone());
+            self.status_toast = format!("Anteprima skill: {}", meta.title);
+        } else {
+            self.status_toast = format!("Skill senza effetti disponibili: {}", meta.id);
+        }
+    }
+
+    fn play_next_skill_phase(&mut self) -> bool {
+        let Some((effect, duration, hits_target)) = self.skill_phases.pop_front() else {
+            return false;
+        };
+        let skill = self.selected_asset_id.clone();
+        self.spawn_visual_asset(&effect, self.skill_offset);
+        self.selected_asset_id = skill;
+        self.skill_remaining = duration;
+        if hits_target && !self.capture_catalog {
+            self.trigger_target_dummy_impact();
+        }
+        true
+    }
+
+    fn read_vault_payload(meta: &ContentMetadata) -> Option<serde_json::Value> {
+        let path = meta.payload_path.as_ref()?;
+        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    }
+
+    fn spawn_visual_asset(&mut self, meta: &ContentMetadata, offset: Vec3) {
+        let Some(effective_payload) = Self::read_vault_payload(meta) else {
+            self.status_toast = format!("Asset illeggibile: {}", meta.id);
+            return;
+        };
         if !self.multi_effect_mode {
             self.clear_all_effects();
         }
-        // Parse real declarative JSON payload from disk!
-        let payload: serde_json::Value = meta
-            .payload_path
-            .as_ref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_else(|| serde_json::json!({}));
-
-        // If Skill, resolve its primary VFX asset recursively from DragonVault!
-        let (effective_meta, effective_payload) = if meta.content_type == "skill" {
-            let vfx_ref = payload
-                .get("phases")
-                .and_then(|p| p.as_array())
-                .and_then(|a| a.last())
-                .and_then(|ph| ph.get("vfx_asset_id"))
-                .and_then(|v| v.as_str());
-            if let Some(vid) = vfx_ref {
-                if let Some(vm) = self.vault.get(vid).cloned() {
-                    let vp = vm
-                        .payload_path
-                        .as_ref()
-                        .and_then(|p| std::fs::read_to_string(p).ok())
-                        .and_then(|t| serde_json::from_str(&t).ok())
-                        .unwrap_or_else(|| serde_json::json!({}));
-                    (vm, vp)
-                } else {
-                    (meta.clone(), payload.clone())
-                }
-            } else {
-                (meta.clone(), payload.clone())
-            }
-        } else {
-            (meta.clone(), payload.clone())
-        };
-
         let first_layer = effective_payload
             .get("layers")
             .and_then(|l| l.as_array())
             .and_then(|a| a.first());
+        let layer_material = first_layer
+            .and_then(|layer| layer.get("material_ref"))
+            .and_then(|value| value.as_str())
+            .and_then(|id| self.vault.get(id))
+            .and_then(Self::read_vault_payload);
         let renderer_kind = first_layer
             .and_then(|l| l.get("renderer"))
             .and_then(|v| v.as_str())
             .unwrap_or("Billboard")
             .to_string();
-        let shape_kind = first_layer
+        let mut shape_kind = first_layer
             .and_then(|l| l.get("shape"))
             .and_then(|v| v.as_str())
             .unwrap_or("Sphere")
             .to_string();
+        if meta.id.contains("multi_slash") {
+            shape_kind = "Arc".into();
+        }
         let base_budget = first_layer
             .and_then(|l| l.get("particle_budget"))
             .and_then(|v| v.as_u64())
@@ -723,8 +841,12 @@ impl DragonFxDemoApp {
             .and_then(|v| v.as_f64())
             .unwrap_or(3.5) as f32;
 
-        let (mut p_col, s_col) = palette_for_family(&effective_meta.subcategory, &effective_meta.id);
-        if let Some(arr) = effective_payload.get("base_color").and_then(|v| v.as_array()) {
+        let (mut p_col, s_col) = palette_for_family(&meta.subcategory, &meta.id);
+        if let Some(arr) = effective_payload.get("base_color")
+            .or_else(|| layer_material.as_ref().and_then(|material| material.get("base_color")))
+            .or_else(|| effective_payload.pointer("/exposed_parameters/PrimaryColor/default"))
+            .and_then(|v| v.as_array())
+        {
             if arr.len() >= 3 {
                 p_col = [
                     arr[0].as_f64().unwrap_or(0.5) as f32,
@@ -738,6 +860,7 @@ impl DragonFxDemoApp {
         self.edit_secondary = s_col;
         self.edit_intensity = effective_payload
             .get("hdr_intensity")
+            .or_else(|| effective_payload.pointer("/exposed_parameters/Intensity/default"))
             .and_then(|v| v.as_f64())
             .unwrap_or(5.5) as f32;
         self.edit_duration = dur.clamp(0.5, 12.0);
@@ -754,7 +877,7 @@ impl DragonFxDemoApp {
             content_type: meta.content_type.clone(),
             renderer_kind,
             shape_kind,
-            family: effective_meta.subcategory.clone(),
+            family: meta.subcategory.clone(),
             origin,
             primary_color: self.edit_primary,
             secondary_color: self.edit_secondary,
@@ -787,7 +910,9 @@ impl DragonFxDemoApp {
 
         let show_surface = inst.content_type == "vfx_material"
             || (!inst.shape_kind.eq_ignore_ascii_case("Cone")
-                && !inst.shape_kind.eq_ignore_ascii_case("Box"));
+                && !inst.shape_kind.eq_ignore_ascii_case("Box")
+                && !(inst.shape_kind.eq_ignore_ascii_case("Sphere")
+                    && matches!(inst.renderer_kind.as_str(), "Billboard" | "Volume" | "Ribbon")));
         if show_surface {
             self.ctx.insert_mesh(mesh_name.clone(), build_procedural_vfx_mesh(&inst));
         }
@@ -818,13 +943,11 @@ impl DragonFxDemoApp {
         }
 
         // Seed initial live particles scaled by current QualityTier
-        self.respawn_particles(&mut inst);
+        if inst.content_type != "vfx_material" {
+            self.respawn_particles(&mut inst);
+        }
         self.active_effects.push(inst);
 
-        // If Skill, also trigger impact reaction on Target Dummy!
-        if meta.content_type == "skill" {
-            self.trigger_target_dummy_impact();
-        }
         self.status_toast = format!("Attivo: {} ({})", meta.title, meta.id);
     }
 
@@ -850,7 +973,7 @@ impl DragonFxDemoApp {
             let rad = s1.sqrt() * 1.3 * inst.scale;
             let seed = i as u32 + 1;
             inst.particles.push(LiveParticle {
-                pos: inst.origin + profile.local_position(seed, s0).map(|p| p * inst.scale)
+                pos: inst.origin + particle_in_effect(profile, &inst.asset_id, seed, s0).map(|p| p * inst.scale)
                     .unwrap_or_else(|| Vec3::new(ang.cos() * rad, (s2 - 0.3) * 1.6 * inst.scale, ang.sin() * rad)),
                 vel: Vec3::new(ang.cos() * 1.8, 1.4 + s2 * 2.8, ang.sin() * 1.8),
                 age: s0 * 1.5,
@@ -875,6 +998,12 @@ impl DragonFxDemoApp {
     }
 
     fn update_simulation(&mut self, dt: f32) {
+        if !self.skill_phases.is_empty() && !self.paused {
+            self.skill_remaining -= dt;
+            if self.skill_remaining <= 0.0 {
+                self.play_next_skill_phase();
+            }
+        }
         // Update camera (Free Showcase WASD/QE or Effect Laboratory Orbit / Cinematic)
         if self.cinematic_mode {
             self.orbit_yaw += dt * 0.45;
@@ -994,7 +1123,9 @@ impl DragonFxDemoApp {
             let profile = ParticleProfile::for_layer(&inst.renderer_kind, &inst.shape_kind);
             for p in &mut inst.particles {
                 p.age += eff_dt;
-                if let Some(local) = profile.local_position(p.seed, (p.age / p.life).fract()) {
+                if let Some(local) = particle_in_effect(
+                    profile, &inst.asset_id, p.seed, (p.age / p.life).fract()
+                ) {
                     if p.age >= p.life {
                         p.age %= p.life;
                     }
@@ -1264,6 +1395,7 @@ impl DragonFxDemoApp {
         });
 
         if clear_req {
+            self.skill_phases.clear();
             self.clear_all_effects();
             self.status_toast = "Tutti gli effetti rimossi.".into();
         }
@@ -1366,6 +1498,42 @@ impl ApplicationHandler for DragonFxDemoApp {
             let win_h = sz.height.max(1) as f32;
             let ppp = win.scale_factor() as f32;
             let dt = 1.0 / 60.0;
+            if self.capture_catalog {
+                let mut records: Vec<_> = self.vault.all_records().iter()
+                    .filter(|m| matches!(m.content_type.as_str(), "vfx" | "skill" | "vfx_material"))
+                    .cloned()
+                    .collect();
+                records.sort_by(|a, b| a.id.cmp(&b.id));
+                for meta in records {
+                    self.frame_counter += 1;
+                    self.spawn_vault_asset(&meta, Vec3::ZERO);
+                    self.update_simulation(dt);
+                    let mut phase = 1;
+                    loop {
+                        let filename = if phase == 1 {
+                            format!("{}.png", meta.id)
+                        } else {
+                            format!("{}.phase-{phase}.png", meta.id)
+                        };
+                        let niagara_mesh = self.build_live_particle_mesh();
+                        let (prims, tex_delta) = self.build_ui(win_w, win_h, ppp);
+                        let renderer = self.renderer.as_mut().expect("catalog capture renderer");
+                        renderer.request_screenshot_png(&self.ctx, &dir.join(filename))
+                            .expect("request catalog screenshot");
+                        renderer.update_egui_textures(&tex_delta).expect("upload catalog UI textures");
+                        renderer.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt)
+                            .expect("render catalog screenshot");
+                        if !self.play_next_skill_phase() {
+                            break;
+                        }
+                        phase += 1;
+                        self.frame_counter += 1;
+                        self.update_simulation(dt);
+                    }
+                }
+                event_loop.exit();
+                return;
+            }
             for f in 1..=50u64 {
                 self.frame_counter = f;
                 self.update_simulation(dt);
@@ -1583,6 +1751,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vault_effects_resolve_their_layers_and_skill_phases() {
+        let vault = open_default_dragonvault(None).unwrap();
+        let mut counts = [0; 4];
+        let mut phases_seen = 0;
+        for meta in vault.all_records() {
+            let payload = DragonFxDemoApp::read_vault_payload(meta).unwrap();
+            match meta.content_type.as_str() {
+                "vfx" => {
+                    counts[0] += 1;
+                    let layers = payload["layers"].as_array().unwrap();
+                    assert!(!layers.is_empty(), "{}", meta.id);
+                    for layer in layers {
+                        assert!(layer["shape"].is_string() && layer["renderer"].is_string());
+                        if let Some(id) = layer["material_ref"].as_str() {
+                            assert_eq!(vault.get(id).unwrap().content_type, "vfx_material");
+                        }
+                        for module in layer["modules"].as_array().unwrap() {
+                            assert_eq!(vault.get(module.as_str().unwrap()).unwrap().content_type, "vfx_module");
+                        }
+                    }
+                }
+                "skill" => {
+                    counts[1] += 1;
+                    let phases = payload["phases"].as_array().unwrap();
+                    assert!(!phases.is_empty(), "{}", meta.id);
+                    for phase in phases {
+                        phases_seen += 1;
+                        assert!(phase["duration_s"].as_f64().unwrap() > 0.0);
+                        let effect = vault.get(phase["vfx_asset_id"].as_str().unwrap()).unwrap();
+                        assert_eq!(effect.content_type, "vfx");
+                    }
+                }
+                "vfx_material" => counts[2] += 1,
+                "vfx_module" => counts[3] += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(counts, [192, 30, 40, 24]);
+        assert_eq!(phases_seen, 46);
+    }
+
+    #[test]
     fn reported_hero_effects_keep_distinct_particle_silhouettes() {
         for seed in 1..=200 {
             for phase in [0.0, 0.3, 0.8] {
@@ -1619,12 +1829,13 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let capture_dir = args
         .windows(2)
-        .find(|w| w[0] == "--capture-demo")
+        .find(|w| w[0] == "--capture-demo" || w[0] == "--capture-catalog")
         .map(|w| PathBuf::from(&w[1]));
 
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = DragonFxDemoApp::new(capture_dir);
+    let capture_catalog = args.iter().any(|arg| arg == "--capture-catalog");
+    let mut app = DragonFxDemoApp::new(capture_dir, capture_catalog);
     event_loop.run_app(&mut app)?;
     Ok(())
 }
