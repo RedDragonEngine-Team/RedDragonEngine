@@ -17,6 +17,7 @@ members = [
     "crates/engine_cli",
     "plugins/plugin_prerendered_bg",
     "plugins/plugin_survival_horror",
+    "examples/dragon_graphics_ultimate",
 ]
 
 [workspace.package]

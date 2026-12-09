@@ -247,6 +247,22 @@ fn reinhard_tonemap(x: vec3<f32>) -> vec3<f32> {
     return clamp(c / (vec3<f32>(1.0) + c), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+fn neutral_tonemap(c_in: vec3<f32>) -> vec3<f32> {
+    let start_comp = 0.76;
+    let c = max(c_in, vec3<f32>(0.0));
+    let mn = min(c.r, min(c.g, c.b));
+    let off = select(0.04, mn - 6.25 * mn * mn, mn < 0.08);
+    var col = c - vec3<f32>(off);
+    let peak = max(col.r, max(col.g, col.b));
+    if (peak < start_comp) {
+        return clamp(col, vec3<f32>(0.0), vec3<f32>(1.0));
+    }
+    let d = 1.0 - start_comp;
+    let new_peak = 1.0 - (d * d) / (peak + d - start_comp);
+    col = col * (new_peak / max(peak, 0.0001));
+    return clamp(col, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 fn apply_tonemap(x: vec3<f32>, tm_id: u32) -> vec3<f32> {
     if (tm_id == 1u) {
         return agx_tonemap(x);
@@ -256,6 +272,14 @@ fn apply_tonemap(x: vec3<f32>, tm_id: u32) -> vec3<f32> {
     }
     if (tm_id == 3u) {
         return reinhard_tonemap(x);
+    }
+    if (tm_id == 4u) {
+        return neutral_tonemap(x);
+    }
+    if (tm_id == 5u) {
+        let base = agx_tonemap(x * 1.08);
+        let luma = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+        return clamp(mix(vec3<f32>(luma), base, 1.14), vec3<f32>(0.0), vec3<f32>(1.0));
     }
     return aces_tonemap(x);
 }

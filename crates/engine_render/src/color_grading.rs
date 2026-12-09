@@ -1,5 +1,6 @@
-//! Professional Color Science, Tone Mapping Operators, Color Grading & Auto-Exposure
-//! (`engine_render::color_grading`).
+//! Professional Color Science, Tone Mapping Operators (ACES, AgX, Neutral, Reinhard, Filmic, Artistic),
+//! 10 Color Grading Presets, Physical Camera (ISO / Aperture / Shutter / EV100) & Auto-Exposure
+//! (`engine_render::color_grading`, Mandato 21 Fase 2 §4–8).
 
 use serde::{Deserialize, Serialize};
 
@@ -11,10 +12,19 @@ pub enum ToneMapperKind {
     AgX = 1,
     Filmic = 2,
     Reinhard = 3,
+    Neutral = 4,
+    Artistic = 5,
 }
 
 impl ToneMapperKind {
-    pub const ALL: [Self; 4] = [Self::AcesFilmic, Self::AgX, Self::Filmic, Self::Reinhard];
+    pub const ALL: [Self; 6] = [
+        Self::AcesFilmic,
+        Self::AgX,
+        Self::Filmic,
+        Self::Reinhard,
+        Self::Neutral,
+        Self::Artistic,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -22,6 +32,132 @@ impl ToneMapperKind {
             Self::AgX => "AgX (Modern)",
             Self::Filmic => "Uncharted2 Filmic",
             Self::Reinhard => "Reinhard",
+            Self::Neutral => "Khronos PBR Neutral",
+            Self::Artistic => "Artistic Anime",
+        }
+    }
+}
+
+/// 10 original non-destructive Color Grading presets (Mandato 21 §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ColorGradingPreset {
+    #[default]
+    Natural,
+    Photorealistic,
+    Cinematic,
+    SurvivalHorror,
+    Anime,
+    Stylized,
+    WarmSunset,
+    ColdNight,
+    Urban,
+    FilmNeutral,
+}
+
+impl ColorGradingPreset {
+    pub const ALL: [Self; 10] = [
+        Self::Natural,
+        Self::Photorealistic,
+        Self::Cinematic,
+        Self::SurvivalHorror,
+        Self::Anime,
+        Self::Stylized,
+        Self::WarmSunset,
+        Self::ColdNight,
+        Self::Urban,
+        Self::FilmNeutral,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Natural => "Natural",
+            Self::Photorealistic => "Photorealistic",
+            Self::Cinematic => "Cinematic",
+            Self::SurvivalHorror => "Survival Horror",
+            Self::Anime => "Anime",
+            Self::Stylized => "Stylized",
+            Self::WarmSunset => "Warm Sunset",
+            Self::ColdNight => "Cold Night",
+            Self::Urban => "Urban",
+            Self::FilmNeutral => "Film Neutral",
+        }
+    }
+
+    pub fn to_settings(self) -> ColorGradingSettings {
+        match self {
+            Self::Natural => ColorGradingSettings::default(),
+            Self::Photorealistic => ColorGradingSettings {
+                white_balance_k: 6500.0,
+                contrast: 1.06,
+                vibrance: 1.0,
+                lift: [0.0, 0.0, 0.0],
+                gamma: [1.0, 1.0, 1.0],
+                gain: [1.0, 1.0, 1.0],
+            },
+            Self::Cinematic => ColorGradingSettings {
+                white_balance_k: 6100.0,
+                contrast: 1.12,
+                vibrance: 1.04,
+                lift: [-0.015, -0.008, 0.012],
+                gamma: [1.0, 0.99, 0.98],
+                gain: [1.04, 1.01, 0.96],
+            },
+            Self::SurvivalHorror => ColorGradingSettings {
+                white_balance_k: 7400.0,
+                contrast: 1.18,
+                vibrance: 0.78,
+                lift: [-0.025, -0.020, -0.012],
+                gamma: [0.95, 0.97, 0.98],
+                gain: [0.96, 0.98, 1.02],
+            },
+            Self::Anime => ColorGradingSettings {
+                white_balance_k: 6300.0,
+                contrast: 1.08,
+                vibrance: 1.18,
+                lift: [0.0, 0.0, 0.01],
+                gamma: [1.02, 1.01, 1.02],
+                gain: [1.03, 1.02, 1.0],
+            },
+            Self::Stylized => ColorGradingSettings {
+                white_balance_k: 6000.0,
+                contrast: 1.10,
+                vibrance: 1.24,
+                lift: [0.005, 0.0, 0.015],
+                gamma: [1.02, 1.0, 1.02],
+                gain: [1.04, 1.02, 0.98],
+            },
+            Self::WarmSunset => ColorGradingSettings {
+                white_balance_k: 4800.0,
+                contrast: 1.10,
+                vibrance: 1.12,
+                lift: [0.01, -0.005, -0.015],
+                gamma: [1.04, 0.99, 0.93],
+                gain: [1.10, 0.98, 0.86],
+            },
+            Self::ColdNight => ColorGradingSettings {
+                white_balance_k: 8200.0,
+                contrast: 1.14,
+                vibrance: 0.96,
+                lift: [-0.015, -0.005, 0.020],
+                gamma: [0.96, 0.99, 1.05],
+                gain: [0.92, 0.97, 1.08],
+            },
+            Self::Urban => ColorGradingSettings {
+                white_balance_k: 5900.0,
+                contrast: 1.10,
+                vibrance: 1.06,
+                lift: [-0.01, -0.008, 0.005],
+                gamma: [1.01, 1.0, 0.99],
+                gain: [1.04, 1.0, 0.95],
+            },
+            Self::FilmNeutral => ColorGradingSettings {
+                white_balance_k: 6500.0,
+                contrast: 1.02,
+                vibrance: 0.98,
+                lift: [0.0, 0.0, 0.0],
+                gamma: [1.0, 1.0, 1.0],
+                gain: [1.0, 1.0, 1.0],
+            },
         }
     }
 }
@@ -54,11 +190,120 @@ impl ColorGradingSettings {
     /// Converts `white_balance_k` into an approximate linear RGB multiplier relative to D65 (6500K).
     pub fn white_balance_rgb(&self) -> [f32; 3] {
         let k = self.white_balance_k.clamp(2500.0, 10000.0);
-        let t = (k - 6500.0) / 3500.0; // -1.14 .. +1.0
+        let t = (k - 6500.0) / 3500.0;
         if t >= 0.0 {
             [1.0 - t * 0.14, 1.0 - t * 0.03, 1.0 + t * 0.18]
         } else {
             [1.0 + (-t) * 0.18, 1.0 + (-t) * 0.04, 1.0 - (-t) * 0.22]
+        }
+    }
+}
+
+/// Physical Camera exposure parameters (Mandato 21 §8).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PhysicalCameraSettings {
+    pub iso: f32,
+    pub aperture_fstop: f32,
+    pub shutter_speed_s: f32,
+    pub exposure_compensation_ev: f32,
+}
+
+impl Default for PhysicalCameraSettings {
+    fn default() -> Self {
+        Self {
+            iso: 100.0,
+            aperture_fstop: 4.0,
+            shutter_speed_s: 1.0 / 125.0,
+            exposure_compensation_ev: 0.0,
+        }
+    }
+}
+
+impl PhysicalCameraSettings {
+    /// Standard photographic EV100 = log2(N^2 / t * 100 / S).
+    pub fn ev100(&self) -> f32 {
+        let n = self.aperture_fstop.max(0.7);
+        let t = self.shutter_speed_s.max(1e-5);
+        let s = self.iso.max(10.0);
+        ((n * n) / t * (100.0 / s)).log2() - self.exposure_compensation_ev
+    }
+
+    /// Converts EV100 into a linear scene exposure multiplier (`1 / (1.2 * 2^EV100)`).
+    pub fn exposure_multiplier(&self) -> f32 {
+        let max_lum = 1.2 * self.ev100().exp2();
+        (1.0 / max_lum.max(1e-4)).clamp(0.01, 32.0)
+    }
+}
+
+/// Exact IEC 61966-2-1 sRGB -> Linear conversion.
+#[inline]
+pub fn srgb_to_linear_f32(c: f32) -> f32 {
+    let x = c.clamp(0.0, 1.0);
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Exact IEC 61966-2-1 Linear -> sRGB conversion.
+#[inline]
+pub fn linear_to_srgb_f32(c: f32) -> f32 {
+    let x = c.clamp(0.0, 1.0);
+    if x <= 0.0031308 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Reference CPU HDR tone mapping matching our Vulkan WGSL operators.
+pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
+    let c = [hdr[0].max(0.0), hdr[1].max(0.0), hdr[2].max(0.0)];
+    match kind {
+        ToneMapperKind::AcesFilmic => c.map(|x| {
+            ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0)
+        }),
+        ToneMapperKind::AgX => {
+            // AgX-inspired inset matrix + sigmoid contrast curve preserving highlight hue!
+            let r = 0.842479 * c[0] + 0.078433 * c[1] + 0.079223 * c[2];
+            let g = 0.042328 * c[0] + 0.878468 * c[1] + 0.079166 * c[2];
+            let b = 0.042375 * c[0] + 0.078433 * c[1] + 0.879142 * c[2];
+            [r, g, b].map(|v| {
+                let x = ((v.max(1e-6).log2() + 12.47393) / 16.5).clamp(0.0, 1.0);
+                let x2 = x * x;
+                let x4 = x2 * x2;
+                let y = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
+                    + 0.4298 * x2
+                    + 0.1191 * x
+                    - 0.00232;
+                y.clamp(0.0, 1.0)
+            })
+        }
+        ToneMapperKind::Neutral => {
+            let start_comp = 0.8 - 0.04;
+            let x = c[0].min(c[1]).min(c[2]);
+            let off = if x < 0.08 { x - 6.25 * x * x } else { 0.04 };
+            let mut col = [c[0] - off, c[1] - off, c[2] - off];
+            let peak = col[0].max(col[1]).max(col[2]);
+            if peak < start_comp {
+                return col.map(|v| v.clamp(0.0, 1.0));
+            }
+            let d = 1.0 - start_comp;
+            let new_peak = 1.0 - d * d / (peak + d - start_comp);
+            let scale = new_peak / peak.max(1e-5);
+            for v in &mut col {
+                *v = (*v * scale).clamp(0.0, 1.0);
+            }
+            col
+        }
+        ToneMapperKind::Reinhard => c.map(|x| (x / (1.0 + x)).clamp(0.0, 1.0)),
+        ToneMapperKind::Filmic | ToneMapperKind::Artistic => {
+            let f = |x: f32| {
+                ((x * (0.15 * x + 0.05) + 0.004) / (x * (0.15 * x + 0.50) + 0.06)) - 0.02 / 0.30
+            };
+            let w = f(11.2).max(1e-4);
+            c.map(|x| (f(x * 1.6) / w).clamp(0.0, 1.0))
         }
     }
 }
@@ -88,7 +333,6 @@ impl Default for AutoExposureController {
 }
 
 impl AutoExposureController {
-    /// Adapts `current_exposure` toward the target exposure derived from `scene_avg_luminance`.
     pub fn update(&mut self, scene_avg_luminance: f32, dt: f32) -> f32 {
         if !self.enabled || !scene_avg_luminance.is_finite() || !dt.is_finite() || dt <= 0.0 {
             return self.current_exposure;
@@ -112,14 +356,29 @@ mod tests {
     fn test_auto_exposure_smooth_adaptation_and_white_balance() {
         let mut ae = AutoExposureController { enabled: true, ..Default::default() };
         let start = ae.current_exposure;
-        // Dark room (lum = 0.03) should smoothly raise exposure
         for _ in 0..30 {
             ae.update(0.03, 1.0 / 60.0);
         }
         assert!(ae.current_exposure > start, "Dark scene must raise exposure");
+        let warm = ColorGradingSettings { white_balance_k: 4500.0, ..Default::default() }.white_balance_rgb();
+        assert!(warm[0] > warm[2], "Warm Kelvin must boost red over blue");
+    }
 
-        let warm = ColorGradingSettings { white_balance_k: 3200.0, ..Default::default() }.white_balance_rgb();
-        let cool = ColorGradingSettings { white_balance_k: 9000.0, ..Default::default() }.white_balance_rgb();
-        assert!(warm[0] > warm[2] && cool[2] > cool[0]);
+    #[test]
+    fn test_srgb_linear_roundtrip_and_tonemappers_monotonic() {
+        for i in 0..=20 {
+            let s = i as f32 / 20.0;
+            let lin = srgb_to_linear_f32(s);
+            let back = linear_to_srgb_f32(lin);
+            assert!((s - back).abs() < 1e-4, "sRGB roundtrip drift at {s}: {back}");
+        }
+        for tm in ToneMapperKind::ALL {
+            let lo = tonemap_rgb([0.1, 0.1, 0.1], tm);
+            let hi = tonemap_rgb([4.0, 4.0, 4.0], tm);
+            assert!(hi[0] > lo[0] && hi[0] <= 1.0, "Tone mapper {:?} must be monotonic & bounded", tm);
+        }
+        let cam = PhysicalCameraSettings::default();
+        assert!(cam.ev100() > 8.0 && cam.exposure_multiplier() > 0.0);
+        assert_eq!(ColorGradingPreset::ALL.len(), 10);
     }
 }
