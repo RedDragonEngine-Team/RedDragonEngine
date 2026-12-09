@@ -263,6 +263,9 @@ impl Drop for VulkanRenderer {
                 self.device.free_memory(mem, None);
             }
             self.device.destroy_sampler(self.pbr_albedo_sampler, None);
+            for (_, sampler) in self.pbr_samplers.drain() {
+                self.device.destroy_sampler(sampler, None);
+            }
             self.device.destroy_image_view(self.pbr_albedo_view, None);
             self.device.destroy_image(self.pbr_albedo_image, None);
             self.device.free_memory(self.pbr_albedo_memory, None);

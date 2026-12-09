@@ -309,7 +309,7 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         m.opacity = if m.blend_mode == MaterialBlendMode::Opaque { 1.0 } else { m.base_color[3] };
 
         let mut selected_uv = None;
-        let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque| {
+        let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque, slot: usize| {
             if let Some(selected) = selected_uv.filter(|&selected| uv != selected) {
                 warnings.push(format!(
                     "Material '{}' {semantic} uses TEXCOORD_{uv}; the single UV stream uses TEXCOORD_{selected}. The map was skipped.",
@@ -318,20 +318,21 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
                 return Ok(None);
             }
             selected_uv = Some(uv);
+            m.texture_samplers[slot] = Some(gltf_images::material_sampler(texture.sampler()));
             images.texture_path(texture.source().index(), force_opaque).map(Some)
         };
         if let Some(info) = pbr.base_color_texture() {
             let force_opaque = m.blend_mode == MaterialBlendMode::Opaque;
-            m.albedo_texture = bind(info.texture(), info.tex_coord(), "base color", force_opaque)?;
+            m.albedo_texture = bind(info.texture(), info.tex_coord(), "base color", force_opaque, 0)?;
         }
         if let Some(info) = mat.normal_texture() {
-            m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false)?;
+            m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false, 1)?;
         }
         if let Some(info) = pbr.metallic_roughness_texture() {
-            m.metallic_roughness_texture = bind(info.texture(), info.tex_coord(), "metallic/roughness", false)?;
+            m.metallic_roughness_texture = bind(info.texture(), info.tex_coord(), "metallic/roughness", false, 2)?;
         }
         if let Some(info) = mat.emissive_texture() {
-            m.emissive_texture = bind(info.texture(), info.tex_coord(), "emissive", false)?;
+            m.emissive_texture = bind(info.texture(), info.tex_coord(), "emissive", false, 3)?;
         }
         material_uv_sets.push(selected_uv.unwrap_or(0));
 

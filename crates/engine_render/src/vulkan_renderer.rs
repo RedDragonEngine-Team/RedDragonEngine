@@ -37,6 +37,8 @@ pub mod rtx_pipeline;
 pub mod rtx_production;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
+#[path = "vulkan/material_sampler.rs"]
+mod material_sampler;
 #[path = "vulkan/textures.rs"]
 mod textures;
 #[path = "vulkan/screenshot.rs"]
@@ -324,6 +326,7 @@ pub struct VulkanRenderer {
     pbr_albedo_memory: vk::DeviceMemory,
     pbr_albedo_view: vk::ImageView,
     pbr_albedo_sampler: vk::Sampler,
+    pbr_samplers: HashMap<engine_core::material::MaterialSampler, vk::Sampler>,
     pbr_normal_image: vk::Image,
     pbr_normal_memory: vk::DeviceMemory,
     pbr_normal_view: vk::ImageView,
@@ -684,7 +687,7 @@ impl VulkanRenderer {
                 )?;
             }
 
-            // Scene descriptor (0=Dynamic Scene UBO, 1=shadow, 2=shadow_samp, 3=albedo, 4=samp, 5=normal, 6=mr, 7=emissive, 8=Dynamic Skin UBO)
+            // Scene descriptor (0=Dynamic Scene UBO, 1=shadow, 2=shadow_samp, 3=albedo, 4=samp, 5=normal, 6=mr, 7=emissive, 8=Dynamic Skin UBO, 9=normal samp, 10=mr samp, 11=emissive samp)
             let scene_bindings = [
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(0)
@@ -731,6 +734,21 @@ impl VulkanRenderer {
                     .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
                     .descriptor_count(1)
                     .stage_flags(vk::ShaderStageFlags::VERTEX),
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(9)
+                    .descriptor_type(vk::DescriptorType::SAMPLER)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(10)
+                    .descriptor_type(vk::DescriptorType::SAMPLER)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(11)
+                    .descriptor_type(vk::DescriptorType::SAMPLER)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
             ];
             let scene_desc_layout = device.create_descriptor_set_layout(
                 &vk::DescriptorSetLayoutCreateInfo::default().bindings(&scene_bindings),
@@ -758,7 +776,7 @@ impl VulkanRenderer {
                     .descriptor_count(2560),
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::SAMPLER)
-                    .descriptor_count(1024),
+                    .descriptor_count(2560),
             ];
             let scene_desc_pool = device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
@@ -817,6 +835,9 @@ impl VulkanRenderer {
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
                     vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
                 ],
                 &[],
             );
@@ -1045,6 +1066,7 @@ impl VulkanRenderer {
                 pbr_albedo_memory,
                 pbr_albedo_view,
                 pbr_albedo_sampler,
+                pbr_samplers: HashMap::new(),
                 pbr_normal_image,
                 pbr_normal_memory,
                 pbr_normal_view,

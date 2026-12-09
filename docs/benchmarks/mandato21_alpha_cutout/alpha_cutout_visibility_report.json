@@ -41,32 +41,32 @@
     ]
   },
   "production_rtx": {
-    "gpu_rejected_alpha_candidates": 154133,
-    "gpu_texture_samples": 466776,
-    "gpu_total_ms": 5.886464,
+    "gpu_rejected_alpha_candidates": 153051,
+    "gpu_texture_samples": 460221,
+    "gpu_total_ms": 16.537664,
     "pixels": {
       "height": 720,
       "min_required_rgb_distance": 24.0,
       "opaque_rgb_mean": [
-        206.72,
-        60.0,
-        66.36
+        204.08,
+        60.2,
+        67.32
       ],
-      "opaque_transparent_rgb_distance": 182.20978239381114,
+      "opaque_transparent_rgb_distance": 188.05209065575423,
       "opaque_uv": [
         0.5,
-        0.5
+        0.6428571343421936
       ],
       "passed": true,
       "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_production_rtx.png",
       "transparent_rgb_mean": [
-        27.76,
-        61.16,
-        100.6
+        29.32,
+        79.04,
+        134.16
       ],
       "transparent_uv": [
         0.5,
-        0.6428571343421936
+        0.5
       ],
       "width": 1280
     },
@@ -76,25 +76,25 @@
     "height": 860,
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
-      209.0,
-      56.84,
-      61.76
+      208.0,
+      60.0,
+      64.0
     ],
-    "opaque_transparent_rgb_distance": 212.477786133045,
+    "opaque_transparent_rgb_distance": 210.52083982351962,
     "opaque_uv": [
       0.5,
-      0.5
+      0.6428571343421936
     ],
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster.png",
     "transparent_rgb_mean": [
-      28.28,
-      129.8,
-      146.4
+      3.72,
+      82.16,
+      109.8
     ],
     "transparent_uv": [
       0.5,
-      0.6428571343421936
+      0.5
     ],
     "width": 1440
   },
@@ -103,39 +103,46 @@
     "height": 860,
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
-      210.0,
-      59.76,
-      64.0
+      209.0,
+      62.56,
+      67.0
     ],
-    "opaque_transparent_rgb_distance": 212.03120525054797,
+    "opaque_transparent_rgb_distance": 210.83461195923218,
     "opaque_uv": [
       0.5,
-      0.5
+      0.6428571343421936
     ],
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster_instanced.png",
     "transparent_rgb_mean": [
-      34.68,
-      134.4,
-      157.0
+      9.64,
+      92.6,
+      128.68
     ],
     "transparent_uv": [
       0.5,
-      0.6428571343421936
+      0.5
     ],
     "width": 1440
   },
   "raster_shadow": {
-    "control_hole_cell": 17.508,
-    "control_solid_cell": 18.22456,
-    "hole_gain": 123.59898399999999,
+    "control_hole_cell": 18.22456,
+    "control_solid_cell": 17.508,
+    "hole_gain": 126.491712,
     "masked_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_masked.png",
-    "masked_hole_cell": 141.10698399999998,
-    "masked_solid_cell": 32.200559999999996,
+    "masked_hole_cell": 144.716272,
+    "masked_solid_cell": 29.0302,
     "measurement": "luma of encoded RGB, 0 to 255",
     "passed": true,
-    "solid_cell_absolute_change": 13.975999999999996,
+    "solid_cell_absolute_change": 11.522200000000002,
     "solid_control_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_solid_control.png"
+  },
+  "sampler_probe": {
+    "clamp_column": 6,
+    "repeat_column": 3,
+    "rt_sampler_descriptor_overflow": 0,
+    "unwrapped_u": 1.5,
+    "wrap_s": "ClampToEdge"
   },
   "texture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_checker_rgba.png"
 }

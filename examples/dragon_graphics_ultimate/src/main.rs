@@ -110,6 +110,8 @@ fn add_light(
 const ALPHA_CUTOUT_GRID: u32 = 7;
 const ALPHA_CUTOUT_REJECTED_ALPHA: u8 = 140;
 const ALPHA_CUTOUT_THRESHOLD: f64 = 0.65;
+const ALPHA_CUTOUT_OPAQUE_UV: [f32; 2] = [0.5, 4.5 / ALPHA_CUTOUT_GRID as f32];
+const ALPHA_CUTOUT_HOLE_UV: [f32; 2] = [0.5, 0.5];
 const ALPHA_CUTOUT_HALF_EXTENTS: [f32; 2] = [3.0, 2.0];
 
 fn write_alpha_checker_texture(path: &std::path::Path) -> anyhow::Result<()> {
@@ -208,15 +210,10 @@ fn alpha_cutout_capture_metrics(
             "capture extent mismatch: got {width}x{height}, expected {expected_width}x{expected_height}"
         );
     }
-    let cell = |x: u32, y: u32| -> [f32; 2] {
-        [
-            (x as f32 + 0.5) / ALPHA_CUTOUT_GRID as f32,
-            (y as f32 + 0.5) / ALPHA_CUTOUT_GRID as f32,
-        ]
-    };
-    // The grid has an odd row count, so vertical UV-origin flips preserve checker parity.
-    let opaque_uv = cell(3, 3);
-    let transparent_uv = cell(3, 4);
+    // At mesh U=1.5, clamp selects authored column 6. Repeat would select
+    // column 3 and reverse the opaque and rejected rows.
+    let opaque_uv = ALPHA_CUTOUT_OPAQUE_UV;
+    let transparent_uv = ALPHA_CUTOUT_HOLE_UV;
     let opaque = mean_rgb_patch(
         &rgba,
         projected_uv_pixel(camera, opaque_uv, width, height)?,
@@ -1124,6 +1121,7 @@ impl ShowcaseApp {
         let vertex_factor = [0.8, 0.85, 0.9, 1.0];
         for vertex in &mut vertices {
             vertex.color = vertex_factor;
+            vertex.uv[0] += 1.0;
         }
         let mesh = MeshData::new(mesh_name, vertices, vec![0, 1, 2, 0, 2, 3]);
         self.ctx.asset_registry.write().register_mesh(mesh_name, mesh, false);
@@ -1133,7 +1131,8 @@ impl ShowcaseApp {
         let gltf = json!({
             "asset": { "version": "2.0" },
             "images": [{ "uri": "alpha_checker_rgba.png" }],
-            "textures": [{ "source": 0 }],
+            "samplers": [{ "wrapS": 33071, "wrapT": 10497, "minFilter": 9728, "magFilter": 9728 }],
+            "textures": [{ "source": 0, "sampler": 0 }],
             "materials": [{
                 "name": cutout_name,
                 "alphaMode": "MASK",
@@ -1258,7 +1257,7 @@ impl ShowcaseApp {
         renderer.settings.view_mode = previous_view;
         let base_color_capture = image::open(&base_color_path)?.into_rgba8();
         let center = projected_uv_pixel(
-            &camera, [0.5, 0.5], base_color_capture.width(), base_color_capture.height(),
+            &camera, ALPHA_CUTOUT_OPAQUE_UV, base_color_capture.width(), base_color_capture.height(),
         )?;
         let observed_color = mean_rgb_patch(&base_color_capture, center);
         let reference_color: [f64; 3] = std::array::from_fn(|channel| {
@@ -1339,8 +1338,8 @@ impl ShowcaseApp {
         }
         capture_cutout_raster(renderer, &self.ctx, &shadow_camera, &solid_shadow_path)?;
 
-        let shadow_center = Vec3::Z * caster_height - to_sun * (caster_height / to_sun.z);
-        let shadow_hole = shadow_center + Vec3::Y * (2.0 * shadow_scale / ALPHA_CUTOUT_GRID as f32);
+        let shadow_hole = Vec3::Z * caster_height - to_sun * (caster_height / to_sun.z);
+        let shadow_solid = shadow_hole + Vec3::Y * (2.0 * shadow_scale / ALPHA_CUTOUT_GRID as f32);
         let receiver_samples = |path: &std::path::Path| -> anyhow::Result<[f64; 2]> {
             let image = image::open(path)?.into_rgba8();
             let measure = |point| -> anyhow::Result<f64> {
@@ -1348,7 +1347,7 @@ impl ShowcaseApp {
                 let [r, g, b] = mean_rgb_patch(&image, pixel);
                 Ok(0.2126 * r + 0.7152 * g + 0.0722 * b)
             };
-            Ok([measure(shadow_center)?, measure(shadow_hole)?])
+            Ok([measure(shadow_solid)?, measure(shadow_hole)?])
         };
         let [masked_solid, masked_hole] = receiver_samples(&masked_shadow_path)?;
         let [control_solid, control_hole] = receiver_samples(&solid_shadow_path)?;
@@ -1366,6 +1365,13 @@ impl ShowcaseApp {
             "gpu_name": renderer.gpu_name,
             "material_blend_mode": "Masked",
             "material_source": material_source,
+            "sampler_probe": {
+                "wrap_s": "ClampToEdge",
+                "unwrapped_u": 1.5,
+                "clamp_column": 6,
+                "repeat_column": 3,
+                "rt_sampler_descriptor_overflow": rtx_metrics.scene_parity.sampler_descriptor_overflow,
+            },
             "gltf_base_color": {
                 "capture": base_color_path,
                 "observed_rgb": observed_color,

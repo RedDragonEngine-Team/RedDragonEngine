@@ -60,7 +60,7 @@ Le immagini RT sono caricate dagli stessi percorsi sorgente dei materiali e poss
 
 Raster e RTX moltiplicano opacità del materiale, alpha del vertice e alpha della texture tramite la stessa funzione WGSL. Raster applica il cutoff del materiale sia con i draw tradizionali sia con le istanze GPU. Il caricamento PBR conserva in RGBA8 le sorgenti con pixel parzialmente o totalmente trasparenti. Le sorgenti opache restano idonee per BC1.
 
-Su RTX 3060 la suite `--mandato21-alpha-cutout` ha distinto il piano rosso dal fondale blu in tutte e tre le catture. Il cutoff 0,65 scarta le celle con alpha 140/255, che supererebbero la soglia Raster legacy. Raster con istanze GPU ha emesso due draw. Production RTX ha scartato 154.133 candidati alpha nella cattura con i nuovi mip.
+Su RTX 3060 la suite `--mandato21-alpha-cutout` ha distinto il piano rosso dal fondale blu in tutte e tre le catture. Il cutoff 0,65 scarta le celle con alpha 140/255, che supererebbero la soglia Raster legacy. Raster con istanze GPU ha emesso due draw. Production RTX ha scartato 153.051 candidati alpha nella cattura con il sampler glTF.
 
 Il passaggio delle ombre Raster usa la stessa formula alpha e lo stesso albedo del passaggio colore per i materiali `Masked`. I materiali opachi mantengono il percorso con il solo vertex shader. La prova con luce radente confronta la luma sul fondale al centro di un'apertura e di una cella opaca rispetto a un controllo con cutoff zero.
 
@@ -80,7 +80,11 @@ Il test di import verifica glTF e GLB con dipendenze esterne dopo aver spostato 
 
 I materiali glTF indicano che i fattori RGB e i colori per vertice sono lineari. Raster e RTX moltiplicano questi valori per l'albedo decodificata dalla vista Vulkan sRGB. Anche la mappa emissive usa una vista sRGB. Normal e metallic/roughness restano UNORM. Il filtro dei mip mascherati lavora in lineare per RGB e tratta separatamente la copertura alpha. I materiali serializzati senza il campo di codifica mantengono il comportamento precedente.
 
-Il test mip verifica che la media fra nero e bianco produca sRGB 188/255, con alpha invariato. Su RTX 3060, la vista Base Color Raster ha prodotto RGB (155, 18, 12) contro il riferimento (154,55; 18,05; 11,59), calcolato a partire dalla texture sRGB, dal fattore del materiale e dal colore per vertice. La suite cutout e i 57 test del renderer sono passati. Restano da verificare la resa delle mesh reali con più set UV, i sampler authored e la trasparenza `BLEND` in RTX. Il flag `doubleSided` è importato come dato del materiale.
+Il test mip verifica che la media fra nero e bianco produca sRGB 188/255, con alpha invariato. Su RTX 3060, la vista Base Color Raster ha prodotto RGB (155, 18, 12) contro il riferimento (154,55 · 18,05 · 11,59), calcolato a partire dalla texture sRGB, dal fattore del materiale e dal colore per vertice. Restano da verificare la resa delle mesh reali con più set UV e la trasparenza `BLEND` in RTX. Il flag `doubleSided` è importato come dato del materiale.
+
+Ogni slot glTF conserva wrap U/V, filtri min/mag e scelta del filtro mip. Raster usa questi stati anche nel passaggio ombre per l'albedo mascherata. RTX seleziona il sampler per slot durante l'intersezione e il calcolo del materiale. La palette RTX può contenere 15 stati distinti oltre al default. Se si esaurisce, il report conta i riferimenti che usano il default e la diagnostica di parità materiale fallisce. I materiali esistenti senza sampler espliciti mantengono il default del rispettivo backend.
+
+La scena di prova usa U=1,5. ClampToEdge seleziona la colonna 6 della scacchiera, mentre Repeat selezionerebbe la colonna 3 e invertirebbe le due celle misurate. Su RTX 3060 passano Raster tradizionale, Raster con istanze GPU, ombre Raster e RTX production. Il report registra zero riferimenti RTX in fallback per capienza sampler.
 
 ## Limiti noti e prossimi passi
 
