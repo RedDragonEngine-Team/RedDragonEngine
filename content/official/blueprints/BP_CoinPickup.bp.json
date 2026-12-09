@@ -1,0 +1,196 @@
+{
+  "name": "BP_CoinPickup",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "04f6d298-901a-48b0-b904-0c00e6f8092b": {
+      "id": "04f6d298-901a-48b0-b904-0c00e6f8092b",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "3915504a-3a76-4167-a45b-f59fb383b7aa": {
+      "id": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "6a38bdec-4f7d-4b6b-9b68-30d265135cf5": {
+      "id": "6a38bdec-4f7d-4b6b-9b68-30d265135cf5",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec": {
+      "id": "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "a9215151-70cc-4bf7-a9a7-1b6e162160d2": {
+      "id": "a9215151-70cc-4bf7-a9a7-1b6e162160d2",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5": {
+      "id": "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "81174270-eab1-4bb8-a2b0-5c434d973817": {
+      "id": "81174270-eab1-4bb8-a2b0-5c434d973817",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 10.0
+        }
+      }
+    },
+    "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41": {
+      "id": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec",
+      "from_pin": "exec_out",
+      "to_node": "04f6d298-901a-48b0-b904-0c00e6f8092b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "04f6d298-901a-48b0-b904-0c00e6f8092b",
+      "from_pin": "exec_out",
+      "to_node": "81174270-eab1-4bb8-a2b0-5c434d973817",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "81174270-eab1-4bb8-a2b0-5c434d973817",
+      "from_pin": "exec_out",
+      "to_node": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a9215151-70cc-4bf7-a9a7-1b6e162160d2",
+      "from_pin": "value",
+      "to_node": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5",
+      "from_pin": "exec_out",
+      "to_node": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6a38bdec-4f7d-4b6b-9b68-30d265135cf5",
+      "from_pin": "value",
+      "to_node": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "PickedUp": false,
+    "StatValue": 50.0
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Valuta raccoglibile con contatore"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Valuta raccoglibile con contatore"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

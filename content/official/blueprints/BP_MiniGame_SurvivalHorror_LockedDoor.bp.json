@@ -1,0 +1,214 @@
+{
+  "name": "BP_MiniGame_SurvivalHorror_LockedDoor",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f": {
+      "id": "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee": {
+      "id": "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee",
+      "title": "Get HasKey",
+      "position": [
+        40.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "HasKey"
+        }
+      }
+    },
+    "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1": {
+      "id": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
+    },
+    "c635f2ab-06d2-409b-b001-294575e370be": {
+      "id": "c635f2ab-06d2-409b-b001-294575e370be",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12": {
+      "id": "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    },
+    "4517776b-e679-4004-8c27-253cf52c8e71": {
+      "id": "4517776b-e679-4004-8c27-253cf52c8e71",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_MiniGame_SurvivalHorror_LockedDoor: Locked"
+        }
+      }
+    },
+    "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77": {
+      "id": "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5": {
+      "id": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "bc87c61f-9167-464d-b099-77ffbfbb56b0": {
+      "id": "bc87c61f-9167-464d-b099-77ffbfbb56b0",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "b232f67e-c056-4ee6-aaa2-a2ed11f6eb12",
+      "from_pin": "exec_out",
+      "to_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ffd18ec2-21db-43a1-9c0d-7e1c71e0d2ee",
+      "from_pin": "value",
+      "to_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "to_pin": "condition"
+    },
+    {
+      "from_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "from_pin": "true",
+      "to_node": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "bc87c61f-9167-464d-b099-77ffbfbb56b0",
+      "from_pin": "value",
+      "to_node": "6a1a0557-f89a-43d4-a114-c5ff6fb6dcc1",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "c635f2ab-06d2-409b-b001-294575e370be",
+      "from_pin": "false",
+      "to_node": "4517776b-e679-4004-8c27-253cf52c8e71",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "32dae7a2-a16d-4ed4-8b4c-d8b8cf8ac84f",
+      "from_pin": "exec_out",
+      "to_node": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d6899ac9-96e5-4d81-97d7-f4d5e7a58c77",
+      "from_pin": "value",
+      "to_node": "9c87c4d6-c814-43b9-afd6-f30d8cf2cee5",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "HasKey": true,
+    "Unlocked": false
+  },
+  "var_defs": [
+    {
+      "name": "HasKey",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": true,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta chiusa a chiave Survival Horror"
+    },
+    {
+      "name": "Unlocked",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta chiusa a chiave Survival Horror"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "name": "BP_StaminaRegen",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "9da57384-7c83-429a-a99f-61342e3c37ce": {
+      "id": "9da57384-7c83-429a-a99f-61342e3c37ce",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "de701382-d357-43de-ad58-763195c5b481": {
+      "id": "de701382-d357-43de-ad58-763195c5b481",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "23cc508d-5f29-467f-a7e0-6ee365ce7dc1": {
+      "id": "23cc508d-5f29-467f-a7e0-6ee365ce7dc1",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "264bd405-e957-40a8-b48d-d398ab0828a3": {
+      "id": "264bd405-e957-40a8-b48d-d398ab0828a3",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "3db372e0-b70b-4830-884b-c852bac4747c": {
+      "id": "3db372e0-b70b-4830-884b-c852bac4747c",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "a3e49229-953a-4246-b0f0-ae2ace74baa8": {
+      "id": "a3e49229-953a-4246-b0f0-ae2ace74baa8",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "82c8d1ec-231c-4586-ad94-fcde135e07e5": {
+      "id": "82c8d1ec-231c-4586-ad94-fcde135e07e5",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 15.0
+        }
+      }
+    },
+    "6fa06787-0fef-4ac5-95fa-c5b24a8d8aad": {
+      "id": "6fa06787-0fef-4ac5-95fa-c5b24a8d8aad",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "264bd405-e957-40a8-b48d-d398ab0828a3",
+      "from_pin": "exec_out",
+      "to_node": "a3e49229-953a-4246-b0f0-ae2ace74baa8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a3e49229-953a-4246-b0f0-ae2ace74baa8",
+      "from_pin": "exec_out",
+      "to_node": "82c8d1ec-231c-4586-ad94-fcde135e07e5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "82c8d1ec-231c-4586-ad94-fcde135e07e5",
+      "from_pin": "exec_out",
+      "to_node": "6fa06787-0fef-4ac5-95fa-c5b24a8d8aad",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "3db372e0-b70b-4830-884b-c852bac4747c",
+      "from_pin": "value",
+      "to_node": "6fa06787-0fef-4ac5-95fa-c5b24a8d8aad",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "9da57384-7c83-429a-a99f-61342e3c37ce",
+      "from_pin": "exec_out",
+      "to_node": "de701382-d357-43de-ad58-763195c5b481",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "23cc508d-5f29-467f-a7e0-6ee365ce7dc1",
+      "from_pin": "value",
+      "to_node": "de701382-d357-43de-ad58-763195c5b481",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "StatValue": 50.0,
+    "PickedUp": false
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "Attributes",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Gestione stamina con consumo e rigenerazione"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Attributes",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Gestione stamina con consumo e rigenerazione"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

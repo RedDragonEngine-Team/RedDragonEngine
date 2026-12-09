@@ -1,0 +1,169 @@
+{
+  "name": "BP_AlarmTrigger",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f": {
+      "id": "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "04270076-068f-4b61-aab2-992b2d19fdc6": {
+      "id": "04270076-068f-4b61-aab2-992b2d19fdc6",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "0890d60c-484c-4e18-b71f-eeaa0d5d5b98": {
+      "id": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "aa1a5e48-a568-4d6b-a945-73a826c70a41": {
+      "id": "aa1a5e48-a568-4d6b-a945-73a826c70a41",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "4b4e5e81-233f-4d56-add9-618fc32b7af1": {
+      "id": "4b4e5e81-233f-4d56-add9-618fc32b7af1",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "6d1599f6-eef1-44fc-9617-1bba6b41ab41": {
+      "id": "6d1599f6-eef1-44fc-9617-1bba6b41ab41",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6": {
+      "id": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Alarm",
+          "tag": "Alarm"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f",
+      "from_pin": "exec_out",
+      "to_node": "04270076-068f-4b61-aab2-992b2d19fdc6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "04270076-068f-4b61-aab2-992b2d19fdc6",
+      "from_pin": "exec_out",
+      "to_node": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+      "from_pin": "exec_out",
+      "to_node": "aa1a5e48-a568-4d6b-a945-73a826c70a41",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6d1599f6-eef1-44fc-9617-1bba6b41ab41",
+      "from_pin": "exec_out",
+      "to_node": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4b4e5e81-233f-4d56-add9-618fc32b7af1",
+      "from_pin": "value",
+      "to_node": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Allarme di sicurezza con hook sonoro"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "name": "BP_EscortCompanion",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815": {
+      "id": "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "51abff3e-1a23-4ed6-b969-5330d37528cb": {
+      "id": "51abff3e-1a23-4ed6-b969-5330d37528cb",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
+    },
+    "d9c76f05-5128-475b-84b4-768c4691c9b3": {
+      "id": "d9c76f05-5128-475b-84b4-768c4691c9b3",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca": {
+      "id": "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "d415fa4f-152e-470a-a83f-4e33db4e3dd4": {
+      "id": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
+    },
+    "8eb846cb-1500-4b7c-aa4f-aff03383eef2": {
+      "id": "8eb846cb-1500-4b7c-aa4f-aff03383eef2",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_EscortCompanion alerted"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "51abff3e-1a23-4ed6-b969-5330d37528cb",
+      "from_pin": "exec_out",
+      "to_node": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+      "from_pin": "exec_out",
+      "to_node": "8eb846cb-1500-4b7c-aa4f-aff03383eef2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815",
+      "from_pin": "exec_out",
+      "to_node": "d9c76f05-5128-475b-84b4-768c4691c9b3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca",
+      "from_pin": "value",
+      "to_node": "d9c76f05-5128-475b-84b4-768c4691c9b3",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "AlertLevel": 0.0,
+    "MoveSpeed": 3.2
+  },
+  "var_defs": [
+    {
+      "name": "AlertLevel",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Alleato che segue il giocatore a distanza sicura"
+    },
+    {
+      "name": "MoveSpeed",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 3.2,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Alleato che segue il giocatore a distanza sicura"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

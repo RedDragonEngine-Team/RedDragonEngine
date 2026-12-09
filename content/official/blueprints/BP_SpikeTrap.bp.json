@@ -1,0 +1,165 @@
+{
+  "name": "BP_SpikeTrap",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "b47e7bf0-c591-4f87-ab35-03090e8a5613": {
+      "id": "b47e7bf0-c591-4f87-ab35-03090e8a5613",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "b682918a-3ec2-4120-9f34-439673ee9760": {
+      "id": "b682918a-3ec2-4120-9f34-439673ee9760",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 25.0
+        }
+      }
+    },
+    "7802c0ae-394f-49a4-abc7-99f40286bd72": {
+      "id": "7802c0ae-394f-49a4-abc7-99f40286bd72",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7": {
+      "id": "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "334cdc7a-2586-4a42-a377-3ca4c5b54ffb": {
+      "id": "334cdc7a-2586-4a42-a377-3ca4c5b54ffb",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "99c67259-b8ab-4521-966c-f0d6b9240dd6": {
+      "id": "99c67259-b8ab-4521-966c-f0d6b9240dd6",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "99c67259-b8ab-4521-966c-f0d6b9240dd6",
+      "from_pin": "exec_out",
+      "to_node": "b682918a-3ec2-4120-9f34-439673ee9760",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b682918a-3ec2-4120-9f34-439673ee9760",
+      "from_pin": "exec_out",
+      "to_node": "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b47e7bf0-c591-4f87-ab35-03090e8a5613",
+      "from_pin": "exec_out",
+      "to_node": "7802c0ae-394f-49a4-abc7-99f40286bd72",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "334cdc7a-2586-4a42-a377-3ca4c5b54ffb",
+      "from_pin": "value",
+      "to_node": "7802c0ae-394f-49a4-abc7-99f40286bd72",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "HitCount": 0,
+    "DamageAmount": 25.0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 25.0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Trappola a spuntoni con danno periodico"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Trappola a spuntoni con danno periodico"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

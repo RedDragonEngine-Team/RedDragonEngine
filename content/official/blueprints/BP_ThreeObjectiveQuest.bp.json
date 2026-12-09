@@ -1,0 +1,180 @@
+{
+  "name": "BP_ThreeObjectiveQuest",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "358c8e62-9ba3-4a95-bc71-233c94d551b8": {
+      "id": "358c8e62-9ba3-4a95-bc71-233c94d551b8",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "76d4afe8-6184-4f3c-bd94-ef7aa053603c": {
+      "id": "76d4afe8-6184-4f3c-bd94-ef7aa053603c",
+      "title": "Notify Quest",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "NotifyQuestEvent": {
+          "event_key": "Quest3Obj",
+          "amount": 1
+        }
+      }
+    },
+    "f6d549e6-2934-493f-b920-f7677918432d": {
+      "id": "f6d549e6-2934-493f-b920-f7677918432d",
+      "title": "Event AdvanceObjective",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
+    },
+    "eb2f6240-1f6f-4da2-983b-506a5f7849bf": {
+      "id": "eb2f6240-1f6f-4da2-983b-506a5f7849bf",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "cc86cf9f-619d-4d4f-bf12-0517a85ae980": {
+      "id": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "28ed83b2-090b-4c32-9ab1-9b6f23c06953": {
+      "id": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+      "title": "Increment Step",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CompletedSteps",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "f6d549e6-2934-493f-b920-f7677918432d",
+      "from_pin": "exec_out",
+      "to_node": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+      "from_pin": "exec_out",
+      "to_node": "76d4afe8-6184-4f3c-bd94-ef7aa053603c",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "358c8e62-9ba3-4a95-bc71-233c94d551b8",
+      "from_pin": "exec_out",
+      "to_node": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "eb2f6240-1f6f-4da2-983b-506a5f7849bf",
+      "from_pin": "value",
+      "to_node": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "RequiredSteps": 3,
+    "CompletedSteps": 0,
+    "RewardXP": 250.0
+  },
+  "var_defs": [
+    {
+      "name": "CompletedSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Quest a tre obiettivi con ricompensa finale"
+    },
+    {
+      "name": "RequiredSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 3,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Quest a tre obiettivi con ricompensa finale"
+    },
+    {
+      "name": "RewardXP",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 250.0,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Quest a tre obiettivi con ricompensa finale"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

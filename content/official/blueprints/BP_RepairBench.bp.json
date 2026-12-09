@@ -1,0 +1,196 @@
+{
+  "name": "BP_RepairBench",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "5b5d97c5-be01-4746-871d-bc34d476a3f4": {
+      "id": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "879cd2c4-4240-4673-8311-969689f55703": {
+      "id": "879cd2c4-4240-4673-8311-969689f55703",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 100.0
+        }
+      }
+    },
+    "e08d59bd-2f13-475b-ac2f-704c227d92a0": {
+      "id": "e08d59bd-2f13-475b-ac2f-704c227d92a0",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4": {
+      "id": "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "beba030c-1d86-4e30-9177-3227001674ab": {
+      "id": "beba030c-1d86-4e30-9177-3227001674ab",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "5fe488cf-b0ce-4f09-8a15-63414912fd56": {
+      "id": "5fe488cf-b0ce-4f09-8a15-63414912fd56",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "e8398d8b-9048-469d-834b-2c304cfe1b99": {
+      "id": "e8398d8b-9048-469d-834b-2c304cfe1b99",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "f06a7df7-3b9e-4f07-adf5-11b14daad826": {
+      "id": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "e8398d8b-9048-469d-834b-2c304cfe1b99",
+      "from_pin": "exec_out",
+      "to_node": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+      "from_pin": "exec_out",
+      "to_node": "879cd2c4-4240-4673-8311-969689f55703",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "879cd2c4-4240-4673-8311-969689f55703",
+      "from_pin": "exec_out",
+      "to_node": "beba030c-1d86-4e30-9177-3227001674ab",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5fe488cf-b0ce-4f09-8a15-63414912fd56",
+      "from_pin": "value",
+      "to_node": "beba030c-1d86-4e30-9177-3227001674ab",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4",
+      "from_pin": "exec_out",
+      "to_node": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e08d59bd-2f13-475b-ac2f-704c227d92a0",
+      "from_pin": "value",
+      "to_node": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "StatValue": 50.0,
+    "PickedUp": false
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Stazione riparazione durabilità oggetti"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Stazione riparazione durabilità oggetti"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

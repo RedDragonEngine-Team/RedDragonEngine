@@ -1,0 +1,2417 @@
+{
+  "schema_version": 1,
+  "engine_name": "RedDragonEngine",
+  "pin_types": [
+    "Exec",
+    "Boolean",
+    "Byte",
+    "Integer",
+    "Integer64",
+    "Float",
+    "Name",
+    "String",
+    "Text",
+    "Vector",
+    "Rotator",
+    "Transform",
+    "Object Reference",
+    "Class Reference",
+    "Soft Object Reference",
+    "Soft Class Reference",
+    "Interface",
+    "Structure",
+    "Enum",
+    "Delegate",
+    "Wildcard"
+  ],
+  "trust_policies": [
+    {
+      "trust_level": "EngineInternal",
+      "max_exec_steps": 2048,
+      "max_data_depth": 64,
+      "max_data_nodes": 8192,
+      "max_wall_time_us": 0,
+      "allow_world_mutation": true,
+      "allow_hooks": true,
+      "allow_filesystem": false,
+      "allow_network": false,
+      "allow_process_exec": false
+    },
+    {
+      "trust_level": "ProjectAuthor",
+      "max_exec_steps": 512,
+      "max_data_depth": 64,
+      "max_data_nodes": 4096,
+      "max_wall_time_us": 0,
+      "allow_world_mutation": true,
+      "allow_hooks": true,
+      "allow_filesystem": false,
+      "allow_network": false,
+      "allow_process_exec": false
+    },
+    {
+      "trust_level": "ModSandbox",
+      "max_exec_steps": 128,
+      "max_data_depth": 32,
+      "max_data_nodes": 1024,
+      "max_wall_time_us": 2000,
+      "allow_world_mutation": true,
+      "allow_hooks": false,
+      "allow_filesystem": false,
+      "allow_network": false,
+      "allow_process_exec": false
+    },
+    {
+      "trust_level": "Untrusted",
+      "max_exec_steps": 32,
+      "max_data_depth": 16,
+      "max_data_nodes": 256,
+      "max_wall_time_us": 500,
+      "allow_world_mutation": false,
+      "allow_hooks": false,
+      "allow_filesystem": false,
+      "allow_network": false,
+      "allow_process_exec": false
+    }
+  ],
+  "nodes": [
+    {
+      "kind_id": "EventBeginPlay",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventTick",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "dt",
+          "label": "DeltaTime",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventTimer",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventCustom",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "delegate_out",
+          "label": "",
+          "pin_type": "Delegate"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventInputKey",
+      "category": "Input",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventEnhancedInput",
+      "category": "Input",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "delegate_out",
+          "label": "",
+          "pin_type": "Delegate"
+        },
+        {
+          "name": "triggered",
+          "label": "Triggered",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "started",
+          "label": "Started",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "ongoing",
+          "label": "Ongoing",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "canceled",
+          "label": "Canceled",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "completed",
+          "label": "Completed",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "action_value",
+          "label": "Action Value",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "value_x",
+          "label": "Value X",
+          "pin_type": "Float"
+        },
+        {
+          "name": "value_y",
+          "label": "Value Y",
+          "pin_type": "Float"
+        },
+        {
+          "name": "value_bool",
+          "label": "Value Bool",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "elapsed",
+          "label": "Elapsed Seconds",
+          "pin_type": "Float"
+        },
+        {
+          "name": "triggered_secs",
+          "label": "Triggered Seconds",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnOverlap",
+      "category": "Collision",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnHook",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnInterfaceMessage",
+      "category": "Interfaces",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "sender",
+          "label": "Sender",
+          "pin_type": "String"
+        },
+        {
+          "name": "float_val",
+          "label": "Float",
+          "pin_type": "Float"
+        },
+        {
+          "name": "string_val",
+          "label": "String",
+          "pin_type": "String"
+        },
+        {
+          "name": "vec3_val",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "delegate_out",
+          "label": "",
+          "pin_type": "Delegate"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnVfxFinished",
+      "category": "VFX",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnVfxCollision",
+      "category": "VFX",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "hit_location",
+          "label": "Hit Location",
+          "pin_type": "Vector"
+        }
+      ]
+    },
+    {
+      "kind_id": "EventOnVfxEvent",
+      "category": "VFX",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exec",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "Branch",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "condition",
+          "label": "Cond",
+          "pin_type": "Boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "true",
+          "label": "True",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "false",
+          "label": "False",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "Sequence",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "then_0",
+          "label": "Then 0",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "then_1",
+          "label": "Then 1",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "then_2",
+          "label": "Then 2",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "ForLoop",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "loop_body",
+          "label": "Loop",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "completed",
+          "label": "Done",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "WhileLoop",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "condition",
+          "label": "Cond",
+          "pin_type": "Boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "loop_body",
+          "label": "Loop",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "completed",
+          "label": "Done",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "ForEachLoop",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "loop_body",
+          "label": "Loop Body",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "element",
+          "label": "Array Element",
+          "pin_type": "Wildcard"
+        },
+        {
+          "name": "index",
+          "label": "Array Index",
+          "pin_type": "Integer"
+        },
+        {
+          "name": "completed",
+          "label": "Completed",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "FlipFlop",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "DoOnce",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "reset",
+          "label": "Reset",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "DoN",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "Enter",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "n",
+          "label": "N",
+          "pin_type": "Integer"
+        },
+        {
+          "name": "reset",
+          "label": "Reset",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exit",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "counter",
+          "label": "Counter",
+          "pin_type": "Integer"
+        }
+      ]
+    },
+    {
+      "kind_id": "Gate",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "Enter",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "open",
+          "label": "Open",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "close",
+          "label": "Close",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "toggle",
+          "label": "Toggle",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Exit",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "MultiGate",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "Enter",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "reset",
+          "label": "Reset",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out_0",
+          "label": "Out 0",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "out_1",
+          "label": "Out 1",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "out_2",
+          "label": "Out 2",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "out_3",
+          "label": "Out 3",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "Delay",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "completed",
+          "label": "Done",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "RetriggerableDelay",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "duration",
+          "label": "Duration",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "completed",
+          "label": "Completed",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SwitchOnInt",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "selection",
+          "label": "Index",
+          "pin_type": "Integer"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "case_0",
+          "label": "0",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "case_1",
+          "label": "1",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "case_2",
+          "label": "2",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "default",
+          "label": "Default",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SwitchOnString",
+      "category": "Flow Control",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "selection",
+          "label": "Str",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "case_a",
+          "label": "Case A",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "case_b",
+          "label": "Case B",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "default",
+          "label": "Default",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "Select",
+      "category": "Flow Control",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "condition",
+          "label": "Pick A",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "a",
+          "label": "True (A)",
+          "pin_type": "Wildcard"
+        },
+        {
+          "name": "b",
+          "label": "False (B)",
+          "pin_type": "Wildcard"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Result",
+          "pin_type": "Wildcard"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetTimerByEvent",
+      "category": "Time",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "event_delegate",
+          "label": "Event",
+          "pin_type": "Delegate"
+        },
+        {
+          "name": "time",
+          "label": "Time",
+          "pin_type": "Float"
+        },
+        {
+          "name": "looping",
+          "label": "Looping",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "max_once_per_frame",
+          "label": "Max Once Per Frame",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "initial_start_delay",
+          "label": "Initial Start Delay",
+          "pin_type": "Float"
+        },
+        {
+          "name": "initial_start_delay_variance",
+          "label": "Initial Start Delay Variance",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "handle",
+          "label": "Return Value",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "ClearTimer",
+      "category": "Time",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "handle",
+          "label": "Handle",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstFloat",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Float",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstInt",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Int",
+          "pin_type": "Integer"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstBool",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstString",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Str",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstVec3",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        }
+      ]
+    },
+    {
+      "kind_id": "ConstRotator",
+      "category": "Constants",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "value",
+          "label": "Rot",
+          "pin_type": "Rotator"
+        }
+      ]
+    },
+    {
+      "kind_id": "GetVariable",
+      "category": "Variables",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Val",
+          "pin_type": "Wildcard"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetVariable",
+      "category": "Variables",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "value",
+          "label": "Val",
+          "pin_type": "Wildcard"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "IncrementVar",
+      "category": "Variables",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "out",
+          "label": "NewVal",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "ArrayPush",
+      "category": "Collections",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "item",
+          "label": "Item",
+          "pin_type": "Wildcard"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "ArrayGet",
+      "category": "Collections",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "index",
+          "label": "Index",
+          "pin_type": "Integer"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Item",
+          "pin_type": "Wildcard"
+        }
+      ]
+    },
+    {
+      "kind_id": "ArrayLength",
+      "category": "Collections",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Length",
+          "pin_type": "Integer"
+        }
+      ]
+    },
+    {
+      "kind_id": "ArrayClear",
+      "category": "Collections",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetPersistenceFlag",
+      "category": "Save",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathAdd",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathSub",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathMul",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathDiv",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathClamp",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "Val",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathLerp",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        },
+        {
+          "name": "alpha",
+          "label": "Alpha",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathSin",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "In",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "MathCos",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "In",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Res",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "RandomFloat",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Float",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "RandomInt",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Int",
+          "pin_type": "Integer"
+        }
+      ]
+    },
+    {
+      "kind_id": "CompareGreater",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "CompareLess",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "CompareEqual",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Float"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "LogicAnd",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "LogicOr",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "LogicNot",
+      "category": "Logic",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "In",
+          "pin_type": "Boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Not",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "MakeVec3",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "x",
+          "label": "X",
+          "pin_type": "Float"
+        },
+        {
+          "name": "y",
+          "label": "Y",
+          "pin_type": "Float"
+        },
+        {
+          "name": "z",
+          "label": "Z",
+          "pin_type": "Float"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        }
+      ]
+    },
+    {
+      "kind_id": "BreakVec3",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "vec",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x",
+          "label": "X",
+          "pin_type": "Float"
+        },
+        {
+          "name": "y",
+          "label": "Y",
+          "pin_type": "Float"
+        },
+        {
+          "name": "z",
+          "label": "Z",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "Vec3Distance",
+      "category": "Math",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "Vector"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Dist",
+          "pin_type": "Float"
+        }
+      ]
+    },
+    {
+      "kind_id": "StringAppend",
+      "category": "Strings",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "A",
+          "pin_type": "String"
+        },
+        {
+          "name": "b",
+          "label": "B",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Str",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "ToString",
+      "category": "Strings",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "a",
+          "label": "Val",
+          "pin_type": "Wildcard"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Str",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "SpawnEntity",
+      "category": "Entity",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "DestroyEntity",
+      "category": "Entity",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "GetActorLocation",
+      "category": "Transform",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "out",
+          "label": "Loc",
+          "pin_type": "Vector"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetEntityPosition",
+      "category": "Transform",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "MoveEntity",
+      "category": "Transform",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "RotateEntityYaw",
+      "category": "Transform",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetActorScale",
+      "category": "Transform",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetEntityActive",
+      "category": "Entity",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SetEntityMaterial",
+      "category": "Materials",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "AddPhysicsImpulse",
+      "category": "Physics",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "ApplyDamage",
+      "category": "Gameplay",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "LineTraceByChannel",
+      "category": "Physics",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "start",
+          "label": "Start",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "end",
+          "label": "End",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "ignore_actor",
+          "label": "Ignore Actor",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hit",
+          "label": "Hit",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "miss",
+          "label": "Miss",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "return_value",
+          "label": "Return Value",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "out_hit",
+          "label": "Out Hit",
+          "pin_type": "Structure"
+        },
+        {
+          "name": "hit_actor",
+          "label": "Hit Actor",
+          "pin_type": "String"
+        },
+        {
+          "name": "hit_location",
+          "label": "Impact Point",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "hit_normal",
+          "label": "Impact Normal",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "hit_distance",
+          "label": "Distance",
+          "pin_type": "Float"
+        },
+        {
+          "name": "hit_surface",
+          "label": "Phys Mat",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "AddMappingContext",
+      "category": "Input",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "context",
+          "label": "Mapping Context",
+          "pin_type": "String"
+        },
+        {
+          "name": "priority",
+          "label": "Priority",
+          "pin_type": "Integer"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "RemoveMappingContext",
+      "category": "Input",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "context",
+          "label": "Mapping Context",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "GetInputActionValue",
+      "category": "Input",
+      "is_pure": true,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "action",
+          "label": "Input Action",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "action_value",
+          "label": "Action Value",
+          "pin_type": "Vector"
+        },
+        {
+          "name": "value_x",
+          "label": "X",
+          "pin_type": "Float"
+        },
+        {
+          "name": "value_y",
+          "label": "Y",
+          "pin_type": "Float"
+        },
+        {
+          "name": "value_bool",
+          "label": "Bool",
+          "pin_type": "Boolean"
+        },
+        {
+          "name": "is_triggered",
+          "label": "Is Triggered",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "PlaySoundSurface",
+      "category": "Audio",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": true,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SpawnVfx",
+      "category": "VFX",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "tag_out",
+          "label": "Tag",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "SpawnVfxAttached",
+      "category": "VFX",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "offset",
+          "label": "Offset",
+          "pin_type": "Vector"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "tag_out",
+          "label": "Tag",
+          "pin_type": "String"
+        }
+      ]
+    },
+    {
+      "kind_id": "CameraShake",
+      "category": "Camera",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "CreateWidget",
+      "category": "UI",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "widget_class",
+          "label": "Class",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "widget",
+          "label": "Return Value",
+          "pin_type": "Object Reference"
+        }
+      ]
+    },
+    {
+      "kind_id": "AddToViewport",
+      "category": "UI",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "target",
+          "label": "Target",
+          "pin_type": "Object Reference"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "OpenLevelTravel",
+      "category": "World",
+      "is_pure": false,
+      "mutates_world": true,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "level_name",
+          "label": "LevelName",
+          "pin_type": "String"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "CallFunction",
+      "category": "Functions",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "CallDispatcher",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": true,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "float_val",
+          "label": "Float",
+          "pin_type": "Float"
+        },
+        {
+          "name": "string_val",
+          "label": "String",
+          "pin_type": "String"
+        },
+        {
+          "name": "vec3_val",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "SendInterfaceMessage",
+      "category": "Interfaces",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": true,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "target",
+          "label": "Target Actor",
+          "pin_type": "String"
+        },
+        {
+          "name": "float_val",
+          "label": "Float",
+          "pin_type": "Float"
+        },
+        {
+          "name": "string_val",
+          "label": "String",
+          "pin_type": "String"
+        },
+        {
+          "name": "vec3_val",
+          "label": "Vec3",
+          "pin_type": "Vector"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "handled",
+          "label": "Implemented",
+          "pin_type": "Boolean"
+        }
+      ]
+    },
+    {
+      "kind_id": "FireHook",
+      "category": "Events",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": true,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    },
+    {
+      "kind_id": "PrintLog",
+      "category": "Debug",
+      "is_pure": false,
+      "mutates_world": false,
+      "uses_hooks": false,
+      "inputs": [
+        {
+          "name": "exec_in",
+          "label": "In",
+          "pin_type": "Exec"
+        },
+        {
+          "name": "msg",
+          "label": "Text",
+          "pin_type": "Wildcard"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "exec_out",
+          "label": "Out",
+          "pin_type": "Exec"
+        }
+      ]
+    }
+  ]
+}

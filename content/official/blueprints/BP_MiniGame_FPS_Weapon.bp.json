@@ -1,0 +1,188 @@
+{
+  "name": "BP_MiniGame_FPS_Weapon",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "96513c30-e182-41e8-8843-1fd5a15fedd9": {
+      "id": "96513c30-e182-41e8-8843-1fd5a15fedd9",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_MiniGame_FPS_Weapon",
+            "power": 30.0
+          }
+        }
+      }
+    },
+    "842a5d34-0394-453e-bc02-3b91029bf157": {
+      "id": "842a5d34-0394-453e-bc02-3b91029bf157",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_FPSWeapon",
+          "tag": "FPSWeapon"
+        }
+      }
+    },
+    "ca408b26-bf2c-4524-9b6b-28bc2883e122": {
+      "id": "ca408b26-bf2c-4524-9b6b-28bc2883e122",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "868f5079-342d-41ee-bb3d-1bc6f853e005": {
+      "id": "868f5079-342d-41ee-bb3d-1bc6f853e005",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "9802232d-7e10-4cb2-bda4-e30b08307ef5": {
+      "id": "9802232d-7e10-4cb2-bda4-e30b08307ef5",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "9c6cede1-83d2-4f35-be3c-ce71ac4e2c60": {
+      "id": "9c6cede1-83d2-4f35-be3c-ce71ac4e2c60",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "187b94de-3deb-49dc-9b9e-1acaa468cb95": {
+      "id": "187b94de-3deb-49dc-9b9e-1acaa468cb95",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "9c6cede1-83d2-4f35-be3c-ce71ac4e2c60",
+      "from_pin": "exec_out",
+      "to_node": "9802232d-7e10-4cb2-bda4-e30b08307ef5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9802232d-7e10-4cb2-bda4-e30b08307ef5",
+      "from_pin": "exec_out",
+      "to_node": "842a5d34-0394-453e-bc02-3b91029bf157",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "842a5d34-0394-453e-bc02-3b91029bf157",
+      "from_pin": "exec_out",
+      "to_node": "96513c30-e182-41e8-8843-1fd5a15fedd9",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "187b94de-3deb-49dc-9b9e-1acaa468cb95",
+      "from_pin": "exec_out",
+      "to_node": "868f5079-342d-41ee-bb3d-1bc6f853e005",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ca408b26-bf2c-4524-9b6b-28bc2883e122",
+      "from_pin": "value",
+      "to_node": "868f5079-342d-41ee-bb3d-1bc6f853e005",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 30.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_FPS",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Arma FPS con caricatore, ricarica e raycast"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 30.0,
+      "category": "MiniGame_FPS",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Arma FPS con caricatore, ricarica e raycast"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "name": "BP_MiniGame_ArenaFighter_Fighter",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "70a154d3-ad27-4723-9780-bd31a29dad24": {
+      "id": "70a154d3-ad27-4723-9780-bd31a29dad24",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_MiniGame_ArenaFighter_Fighter",
+            "power": 20.0
+          }
+        }
+      }
+    },
+    "f30e1f4e-a32a-4c15-9add-bcc06ec341e2": {
+      "id": "f30e1f4e-a32a-4c15-9add-bcc06ec341e2",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0": {
+      "id": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "2a832da7-cbd8-4e50-9b97-6fae99923feb": {
+      "id": "2a832da7-cbd8-4e50-9b97-6fae99923feb",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "c67de332-460b-4612-ad58-ddfa5f901443": {
+      "id": "c67de332-460b-4612-ad58-ddfa5f901443",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "beabdce0-598c-4ac2-87b7-e40d3f784792": {
+      "id": "beabdce0-598c-4ac2-87b7-e40d3f784792",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "a26df23f-6add-41c6-9137-875935911dac": {
+      "id": "a26df23f-6add-41c6-9137-875935911dac",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Fighter",
+          "tag": "Fighter"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "2a832da7-cbd8-4e50-9b97-6fae99923feb",
+      "from_pin": "exec_out",
+      "to_node": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "cc3f8a9c-0c15-496c-833d-cc2c4f6aede0",
+      "from_pin": "exec_out",
+      "to_node": "a26df23f-6add-41c6-9137-875935911dac",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a26df23f-6add-41c6-9137-875935911dac",
+      "from_pin": "exec_out",
+      "to_node": "70a154d3-ad27-4723-9780-bd31a29dad24",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c67de332-460b-4612-ad58-ddfa5f901443",
+      "from_pin": "exec_out",
+      "to_node": "beabdce0-598c-4ac2-87b7-e40d3f784792",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f30e1f4e-a32a-4c15-9add-bcc06ec341e2",
+      "from_pin": "value",
+      "to_node": "beabdce0-598c-4ac2-87b7-e40d3f784792",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 20.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Combattente Arena Fighter con combo e parata"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 20.0,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Combattente Arena Fighter con combo e parata"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

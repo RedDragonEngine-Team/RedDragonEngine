@@ -1,0 +1,188 @@
+{
+  "name": "BP_MiniGame_SurvivalHorror_Survivor",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "c05f8f95-97b8-4e4b-a9f4-7ba865d074dc": {
+      "id": "c05f8f95-97b8-4e4b-a9f4-7ba865d074dc",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_MiniGame_SurvivalHorror_Survivor",
+            "power": 12.0
+          }
+        }
+      }
+    },
+    "edd13c70-d5e3-45ed-9f6b-96f2e80f58c1": {
+      "id": "edd13c70-d5e3-45ed-9f6b-96f2e80f58c1",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "d591626b-4398-4e91-bcb5-41ed2a8a18aa": {
+      "id": "d591626b-4398-4e91-bcb5-41ed2a8a18aa",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "9b8e5521-912d-4315-89c5-3c0278f0a5f0": {
+      "id": "9b8e5521-912d-4315-89c5-3c0278f0a5f0",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Survivor",
+          "tag": "Survivor"
+        }
+      }
+    },
+    "27658923-90bb-446d-80d4-52e58f4fb8bb": {
+      "id": "27658923-90bb-446d-80d4-52e58f4fb8bb",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a1eb9d13-9a5c-498c-a6a5-33e529455425": {
+      "id": "a1eb9d13-9a5c-498c-a6a5-33e529455425",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "c0a83ad5-480a-46cf-b7dd-540dca03e580": {
+      "id": "c0a83ad5-480a-46cf-b7dd-540dca03e580",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "edd13c70-d5e3-45ed-9f6b-96f2e80f58c1",
+      "from_pin": "exec_out",
+      "to_node": "d591626b-4398-4e91-bcb5-41ed2a8a18aa",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d591626b-4398-4e91-bcb5-41ed2a8a18aa",
+      "from_pin": "exec_out",
+      "to_node": "9b8e5521-912d-4315-89c5-3c0278f0a5f0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9b8e5521-912d-4315-89c5-3c0278f0a5f0",
+      "from_pin": "exec_out",
+      "to_node": "c05f8f95-97b8-4e4b-a9f4-7ba865d074dc",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "27658923-90bb-446d-80d4-52e58f4fb8bb",
+      "from_pin": "exec_out",
+      "to_node": "c0a83ad5-480a-46cf-b7dd-540dca03e580",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a1eb9d13-9a5c-498c-a6a5-33e529455425",
+      "from_pin": "value",
+      "to_node": "c0a83ad5-480a-46cf-b7dd-540dca03e580",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 12.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sopravvissuto Survival Horror con risorse limitate"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 12.0,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sopravvissuto Survival Horror con risorse limitate"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

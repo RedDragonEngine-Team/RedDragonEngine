@@ -1,0 +1,214 @@
+{
+  "name": "BP_ShopVendor",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "50cb0f33-189b-4104-8660-41dd963d07fa": {
+      "id": "50cb0f33-189b-4104-8660-41dd963d07fa",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "41405115-1f36-4308-8953-109594d4f182": {
+      "id": "41405115-1f36-4308-8953-109594d4f182",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_ShopVendor: Locked"
+        }
+      }
+    },
+    "1f1da224-f600-4ada-8203-b9933d1afbba": {
+      "id": "1f1da224-f600-4ada-8203-b9933d1afbba",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "570c7419-8245-423b-99f6-29e32e8f723a": {
+      "id": "570c7419-8245-423b-99f6-29e32e8f723a",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4": {
+      "id": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "9c6a833b-5888-456e-96ac-f7a0d4560a35": {
+      "id": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
+    },
+    "a637e9b2-24ac-4d55-9315-cbe50693699f": {
+      "id": "a637e9b2-24ac-4d55-9315-cbe50693699f",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    },
+    "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e": {
+      "id": "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e",
+      "title": "Get HasKey",
+      "position": [
+        40.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "HasKey"
+        }
+      }
+    },
+    "a0da02f4-f84f-448f-807c-7ee507fa4299": {
+      "id": "a0da02f4-f84f-448f-807c-7ee507fa4299",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "a637e9b2-24ac-4d55-9315-cbe50693699f",
+      "from_pin": "exec_out",
+      "to_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e",
+      "from_pin": "value",
+      "to_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "to_pin": "condition"
+    },
+    {
+      "from_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "from_pin": "true",
+      "to_node": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "570c7419-8245-423b-99f6-29e32e8f723a",
+      "from_pin": "value",
+      "to_node": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "from_pin": "false",
+      "to_node": "41405115-1f36-4308-8953-109594d4f182",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a0da02f4-f84f-448f-807c-7ee507fa4299",
+      "from_pin": "exec_out",
+      "to_node": "50cb0f33-189b-4104-8660-41dd963d07fa",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "1f1da224-f600-4ada-8203-b9933d1afbba",
+      "from_pin": "value",
+      "to_node": "50cb0f33-189b-4104-8660-41dd963d07fa",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Unlocked": false,
+    "HasKey": true
+  },
+  "var_defs": [
+    {
+      "name": "HasKey",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": true,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Negozio con verifica valuta e acquisto oggetto"
+    },
+    {
+      "name": "Unlocked",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Negozio con verifica valuta e acquisto oggetto"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

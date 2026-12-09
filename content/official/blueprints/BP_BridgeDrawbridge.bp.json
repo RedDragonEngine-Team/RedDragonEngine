@@ -1,0 +1,237 @@
+{
+  "name": "BP_BridgeDrawbridge",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "c91a1a01-6249-4a87-b069-1c9b45e8ff0f": {
+      "id": "c91a1a01-6249-4a87-b069-1c9b45e8ff0f",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "f89e4f5c-30c0-4214-8355-09f43d498ad8": {
+      "id": "f89e4f5c-30c0-4214-8355-09f43d498ad8",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
+    },
+    "6bdd8ad8-6070-4229-abfe-12406d0d6a58": {
+      "id": "6bdd8ad8-6070-4229-abfe-12406d0d6a58",
+      "title": "FlipFlop",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "710b4ff5-0853-4c78-9ce3-bbc704209486": {
+      "id": "710b4ff5-0853-4c78-9ce3-bbc704209486",
+      "title": "Event OnInteract",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "e2c2d073-fb90-4260-9b41-62a246dd6b91": {
+      "id": "e2c2d073-fb90-4260-9b41-62a246dd6b91",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "df968bba-a40f-4c09-b188-3b5e2ab35723": {
+      "id": "df968bba-a40f-4c09-b188-3b5e2ab35723",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "ce5588da-5d73-4342-a1d3-dd2100439cd0": {
+      "id": "ce5588da-5d73-4342-a1d3-dd2100439cd0",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b185c095-46b1-4716-a201-ad5a8f7d7096": {
+      "id": "b185c095-46b1-4716-a201-ad5a8f7d7096",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
+        140.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "31d498e4-64b5-47df-8d20-3a27b07f46bc": {
+      "id": "31d498e4-64b5-47df-8d20-3a27b07f46bc",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c4798491-1e91-425a-935f-38761850af23": {
+      "id": "c4798491-1e91-425a-935f-38761850af23",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "710b4ff5-0853-4c78-9ce3-bbc704209486",
+      "from_pin": "exec_out",
+      "to_node": "6bdd8ad8-6070-4229-abfe-12406d0d6a58",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6bdd8ad8-6070-4229-abfe-12406d0d6a58",
+      "from_pin": "a",
+      "to_node": "c91a1a01-6249-4a87-b069-1c9b45e8ff0f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6bdd8ad8-6070-4229-abfe-12406d0d6a58",
+      "from_pin": "b",
+      "to_node": "b185c095-46b1-4716-a201-ad5a8f7d7096",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e2c2d073-fb90-4260-9b41-62a246dd6b91",
+      "from_pin": "value",
+      "to_node": "c91a1a01-6249-4a87-b069-1c9b45e8ff0f",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "df968bba-a40f-4c09-b188-3b5e2ab35723",
+      "from_pin": "value",
+      "to_node": "b185c095-46b1-4716-a201-ad5a8f7d7096",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "c91a1a01-6249-4a87-b069-1c9b45e8ff0f",
+      "from_pin": "exec_out",
+      "to_node": "f89e4f5c-30c0-4214-8355-09f43d498ad8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b185c095-46b1-4716-a201-ad5a8f7d7096",
+      "from_pin": "exec_out",
+      "to_node": "f89e4f5c-30c0-4214-8355-09f43d498ad8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "31d498e4-64b5-47df-8d20-3a27b07f46bc",
+      "from_pin": "exec_out",
+      "to_node": "c4798491-1e91-425a-935f-38761850af23",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ce5588da-5d73-4342-a1d3-dd2100439cd0",
+      "from_pin": "value",
+      "to_node": "c4798491-1e91-425a-935f-38761850af23",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "IsOpen": false,
+    "SlideOffset": 5.0
+  },
+  "var_defs": [
+    {
+      "name": "IsOpen",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Ponte levatoio controllabile da leva"
+    },
+    {
+      "name": "SlideOffset",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 5.0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Ponte levatoio controllabile da leva"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

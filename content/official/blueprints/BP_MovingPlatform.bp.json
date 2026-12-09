@@ -1,0 +1,229 @@
+{
+  "name": "BP_MovingPlatform",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "a28416ae-0c81-49b0-afac-feb2f856f416": {
+      "id": "a28416ae-0c81-49b0-afac-feb2f856f416",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f5b8b03e-d33a-4438-abe1-e2f74d837586": {
+      "id": "f5b8b03e-d33a-4438-abe1-e2f74d837586",
+      "title": "Scale",
+      "position": [
+        600.0,
+        180.0
+      ],
+      "kind": "MathMul"
+    },
+    "a37be5cc-5d38-40a0-b913-7886c8fe184b": {
+      "id": "a37be5cc-5d38-40a0-b913-7886c8fe184b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "2c56041c-05ba-4a11-8c29-d2cdbcb9af9f": {
+      "id": "2c56041c-05ba-4a11-8c29-d2cdbcb9af9f",
+      "title": "Sin",
+      "position": [
+        440.0,
+        180.0
+      ],
+      "kind": "MathSin"
+    },
+    "b13229df-d687-4f78-a799-416b215f4ae6": {
+      "id": "b13229df-d687-4f78-a799-416b215f4ae6",
+      "title": "Set CurrentOffset",
+      "position": [
+        780.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "CurrentOffset"
+        }
+      }
+    },
+    "a814ba3c-c859-4da8-a5c1-d9c8c058beb1": {
+      "id": "a814ba3c-c859-4da8-a5c1-d9c8c058beb1",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "22bc616c-e659-40b3-a8a4-6269dd264c63": {
+      "id": "22bc616c-e659-40b3-a8a4-6269dd264c63",
+      "title": "Amplitude",
+      "position": [
+        440.0,
+        260.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Amplitude"
+        }
+      }
+    },
+    "2f527c01-7403-4c65-9c70-6aeb54b7955e": {
+      "id": "2f527c01-7403-4c65-9c70-6aeb54b7955e",
+      "title": "Event Tick",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": "EventTick"
+    },
+    "7a8c19ed-3698-4eb7-ba93-d7a31e10addd": {
+      "id": "7a8c19ed-3698-4eb7-ba93-d7a31e10addd",
+      "title": "Advance Phase",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "Phase",
+          "delta": 0.05
+        }
+      }
+    },
+    "37518641-9d80-4610-9155-e850c8a5d1e4": {
+      "id": "37518641-9d80-4610-9155-e850c8a5d1e4",
+      "title": "Get Phase",
+      "position": [
+        260.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Phase"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "2f527c01-7403-4c65-9c70-6aeb54b7955e",
+      "from_pin": "exec_out",
+      "to_node": "7a8c19ed-3698-4eb7-ba93-d7a31e10addd",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "7a8c19ed-3698-4eb7-ba93-d7a31e10addd",
+      "from_pin": "exec_out",
+      "to_node": "b13229df-d687-4f78-a799-416b215f4ae6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "37518641-9d80-4610-9155-e850c8a5d1e4",
+      "from_pin": "value",
+      "to_node": "2c56041c-05ba-4a11-8c29-d2cdbcb9af9f",
+      "to_pin": "x"
+    },
+    {
+      "from_node": "2c56041c-05ba-4a11-8c29-d2cdbcb9af9f",
+      "from_pin": "result",
+      "to_node": "f5b8b03e-d33a-4438-abe1-e2f74d837586",
+      "to_pin": "a"
+    },
+    {
+      "from_node": "22bc616c-e659-40b3-a8a4-6269dd264c63",
+      "from_pin": "value",
+      "to_node": "f5b8b03e-d33a-4438-abe1-e2f74d837586",
+      "to_pin": "b"
+    },
+    {
+      "from_node": "f5b8b03e-d33a-4438-abe1-e2f74d837586",
+      "from_pin": "result",
+      "to_node": "b13229df-d687-4f78-a799-416b215f4ae6",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "a37be5cc-5d38-40a0-b913-7886c8fe184b",
+      "from_pin": "exec_out",
+      "to_node": "a814ba3c-c859-4da8-a5c1-d9c8c058beb1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a28416ae-0c81-49b0-afac-feb2f856f416",
+      "from_pin": "value",
+      "to_node": "a814ba3c-c859-4da8-a5c1-d9c8c058beb1",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Phase": 0.0,
+    "Amplitude": 3.0
+  },
+  "var_defs": [
+    {
+      "name": "Phase",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Piattaforma mobile lineare su Tick"
+    },
+    {
+      "name": "Amplitude",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 3.0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Piattaforma mobile lineare su Tick"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'CurrentOffset' is not declared in My Blueprint",
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

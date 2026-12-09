@@ -1,0 +1,152 @@
+{
+  "name": "BP_WallLever",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b": {
+      "id": "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "Lever"
+          }
+        }
+      }
+    },
+    "8c9dd9e0-7945-4188-aa56-72c78c4224e6": {
+      "id": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579": {
+      "id": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "eb206438-be30-4235-bc10-e4f10d1d20c1": {
+      "id": "eb206438-be30-4235-bc10-e4f10d1d20c1",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "02919f6a-bb32-4067-a591-971d096e8fe7": {
+      "id": "02919f6a-bb32-4067-a591-971d096e8fe7",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "0263a4c8-cca5-4beb-9115-ae373782df13": {
+      "id": "0263a4c8-cca5-4beb-9115-ae373782df13",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "02919f6a-bb32-4067-a591-971d096e8fe7",
+      "from_pin": "exec_out",
+      "to_node": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f5ad09a9-6fcb-4332-ad48-b8b2e26a1579",
+      "from_pin": "exec_out",
+      "to_node": "725f2ec4-1949-4ae6-83fb-8ca07ab6a90b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0263a4c8-cca5-4beb-9115-ae373782df13",
+      "from_pin": "exec_out",
+      "to_node": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "eb206438-be30-4235-bc10-e4f10d1d20c1",
+      "from_pin": "value",
+      "to_node": "8c9dd9e0-7945-4188-aa56-72c78c4224e6",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Leva meccanica che attiva un canale eventi"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

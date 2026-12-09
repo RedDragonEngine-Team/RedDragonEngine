@@ -1,0 +1,165 @@
+{
+  "name": "BP_RangedTurret",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "5fbfe300-a6f8-4b7c-9cc7-f01377137859": {
+      "id": "5fbfe300-a6f8-4b7c-9cc7-f01377137859",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "bdd22799-c114-4147-892b-b34c9e16b6ac": {
+      "id": "bdd22799-c114-4147-892b-b34c9e16b6ac",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7": {
+      "id": "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "951a0f27-21c7-45b9-a9b3-03155fd820b9": {
+      "id": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 12.0
+        }
+      }
+    },
+    "756ba451-9698-4097-940d-50196e8e5dee": {
+      "id": "756ba451-9698-4097-940d-50196e8e5dee",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "8648bff6-a4f8-41c9-9c70-127da697daef": {
+      "id": "8648bff6-a4f8-41c9-9c70-127da697daef",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "bdd22799-c114-4147-892b-b34c9e16b6ac",
+      "from_pin": "exec_out",
+      "to_node": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
+      "from_pin": "exec_out",
+      "to_node": "756ba451-9698-4097-940d-50196e8e5dee",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7",
+      "from_pin": "exec_out",
+      "to_node": "8648bff6-a4f8-41c9-9c70-127da697daef",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5fbfe300-a6f8-4b7c-9cc7-f01377137859",
+      "from_pin": "value",
+      "to_node": "8648bff6-a4f8-41c9-9c70-127da697daef",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 12.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 12.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Torretta automatica con fuoco temporizzato"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Torretta automatica con fuoco temporizzato"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

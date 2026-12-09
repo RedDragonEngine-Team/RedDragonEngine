@@ -1,0 +1,201 @@
+{
+  "name": "BP_MiniGame_Platformer_GoalFlag",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "c7c80068-26ba-416a-9259-033949e0a270": {
+      "id": "c7c80068-26ba-416a-9259-033949e0a270",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "199608e9-552b-49d2-a0fe-02e3c0634aeb": {
+      "id": "199608e9-552b-49d2-a0fe-02e3c0634aeb",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "212894e7-e642-4a0c-8dd4-461297b68d01": {
+      "id": "212894e7-e642-4a0c-8dd4-461297b68d01",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "679d0679-379a-4519-9109-29a253140e19": {
+      "id": "679d0679-379a-4519-9109-29a253140e19",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_GoalFlag",
+          "value": true
+        }
+      }
+    },
+    "91da64bb-7f60-4fa7-af5c-32dabb5781e0": {
+      "id": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "58b77f51-9b68-4d57-bddf-55927881934c": {
+      "id": "58b77f51-9b68-4d57-bddf-55927881934c",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "c07f15b2-8816-4f7c-a8b3-23cc956ba04b": {
+      "id": "c07f15b2-8816-4f7c-a8b3-23cc956ba04b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "37f25eaa-22ae-4bdc-ae9c-e295f0e95803": {
+      "id": "37f25eaa-22ae-4bdc-ae9c-e295f0e95803",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "58b77f51-9b68-4d57-bddf-55927881934c",
+      "from_pin": "exec_out",
+      "to_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "199608e9-552b-49d2-a0fe-02e3c0634aeb",
+      "from_pin": "value",
+      "to_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "from_pin": "exec_out",
+      "to_node": "212894e7-e642-4a0c-8dd4-461297b68d01",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "212894e7-e642-4a0c-8dd4-461297b68d01",
+      "from_pin": "exec_out",
+      "to_node": "679d0679-379a-4519-9109-29a253140e19",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c07f15b2-8816-4f7c-a8b3-23cc956ba04b",
+      "from_pin": "exec_out",
+      "to_node": "c7c80068-26ba-416a-9259-033949e0a270",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "37f25eaa-22ae-4bdc-ae9c-e295f0e95803",
+      "from_pin": "value",
+      "to_node": "c7c80068-26ba-416a-9259-033949e0a270",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_Platformer",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Bandiera fine livello Platformer"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_Platformer",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Bandiera fine livello Platformer"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

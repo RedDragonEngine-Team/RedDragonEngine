@@ -1,0 +1,188 @@
+{
+  "name": "BP_AmmoDispenser",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "91ac0937-f517-4278-a93c-c590ebdb74d6": {
+      "id": "91ac0937-f517-4278-a93c-c590ebdb74d6",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "3845c5a4-ee60-46c0-84bd-9beee0521827": {
+      "id": "3845c5a4-ee60-46c0-84bd-9beee0521827",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Dispenser",
+          "tag": "Dispenser"
+        }
+      }
+    },
+    "c88683d1-e89d-454f-a7d5-8ad3c5b0415c": {
+      "id": "c88683d1-e89d-454f-a7d5-8ad3c5b0415c",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0": {
+      "id": "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_AmmoDispenser",
+            "power": 15.0
+          }
+        }
+      }
+    },
+    "e2550076-4348-48ef-8fde-6feb5e89f25a": {
+      "id": "e2550076-4348-48ef-8fde-6feb5e89f25a",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "45520117-32df-4d48-ae9b-3d3fef785965": {
+      "id": "45520117-32df-4d48-ae9b-3d3fef785965",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "c5401af3-3d07-47f9-b3e5-90aeabea9b0f": {
+      "id": "c5401af3-3d07-47f9-b3e5-90aeabea9b0f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "c88683d1-e89d-454f-a7d5-8ad3c5b0415c",
+      "from_pin": "exec_out",
+      "to_node": "91ac0937-f517-4278-a93c-c590ebdb74d6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "91ac0937-f517-4278-a93c-c590ebdb74d6",
+      "from_pin": "exec_out",
+      "to_node": "3845c5a4-ee60-46c0-84bd-9beee0521827",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "3845c5a4-ee60-46c0-84bd-9beee0521827",
+      "from_pin": "exec_out",
+      "to_node": "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e2550076-4348-48ef-8fde-6feb5e89f25a",
+      "from_pin": "exec_out",
+      "to_node": "45520117-32df-4d48-ae9b-3d3fef785965",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c5401af3-3d07-47f9-b3e5-90aeabea9b0f",
+      "from_pin": "value",
+      "to_node": "45520117-32df-4d48-ae9b-3d3fef785965",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 15.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Distributore munizioni con cooldown"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 15.0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Distributore munizioni con cooldown"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

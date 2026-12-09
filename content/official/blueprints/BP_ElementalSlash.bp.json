@@ -1,0 +1,169 @@
+{
+  "name": "BP_ElementalSlash",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "fab823ac-1e77-442f-a3d0-2372a64bb397": {
+      "id": "fab823ac-1e77-442f-a3d0-2372a64bb397",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca": {
+      "id": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "fe12cb56-1f4c-4c76-91c8-f8a897ab975b": {
+      "id": "fe12cb56-1f4c-4c76-91c8-f8a897ab975b",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "9f1c2556-fe75-4c73-bef8-d89a950a2a89": {
+      "id": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_SlashVfx",
+          "tag": "SlashVfx"
+        }
+      }
+    },
+    "624afa9e-1849-4533-b5af-80640def30e6": {
+      "id": "624afa9e-1849-4533-b5af-80640def30e6",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "577e72c1-0b82-4ed5-9c33-4a436d0ce824": {
+      "id": "577e72c1-0b82-4ed5-9c33-4a436d0ce824",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "271d3f18-3849-4337-8ae8-6c8e73c8b1b4": {
+      "id": "271d3f18-3849-4337-8ae8-6c8e73c8b1b4",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "fe12cb56-1f4c-4c76-91c8-f8a897ab975b",
+      "from_pin": "exec_out",
+      "to_node": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9463f5bc-ea6e-47cc-b58f-c5d7bcf695ca",
+      "from_pin": "exec_out",
+      "to_node": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9f1c2556-fe75-4c73-bef8-d89a950a2a89",
+      "from_pin": "exec_out",
+      "to_node": "271d3f18-3849-4337-8ae8-6c8e73c8b1b4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "fab823ac-1e77-442f-a3d0-2372a64bb397",
+      "from_pin": "exec_out",
+      "to_node": "624afa9e-1849-4533-b5af-80640def30e6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "577e72c1-0b82-4ed5-9c33-4a436d0ce824",
+      "from_pin": "value",
+      "to_node": "624afa9e-1849-4533-b5af-80640def30e6",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Fendente elementale DragonFX con danno"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

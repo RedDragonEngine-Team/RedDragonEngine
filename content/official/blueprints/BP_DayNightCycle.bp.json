@@ -1,0 +1,229 @@
+{
+  "name": "BP_DayNightCycle",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "bc666dc6-f1e0-494d-8a82-32487b1fa437": {
+      "id": "bc666dc6-f1e0-494d-8a82-32487b1fa437",
+      "title": "Get Phase",
+      "position": [
+        260.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Phase"
+        }
+      }
+    },
+    "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf": {
+      "id": "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf",
+      "title": "Event Tick",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": "EventTick"
+    },
+    "95a30a64-dcb4-4403-ac34-f5c65a9eeda1": {
+      "id": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "title": "Scale",
+      "position": [
+        600.0,
+        180.0
+      ],
+      "kind": "MathMul"
+    },
+    "a35c9e00-1336-4ee9-b5f1-beae866265e6": {
+      "id": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
+      "title": "Set CurrentOffset",
+      "position": [
+        780.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "CurrentOffset"
+        }
+      }
+    },
+    "28db7060-85f5-47e0-9ee8-a5ee283a26ef": {
+      "id": "28db7060-85f5-47e0-9ee8-a5ee283a26ef",
+      "title": "Amplitude",
+      "position": [
+        440.0,
+        260.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Amplitude"
+        }
+      }
+    },
+    "99cfcece-e420-4690-b755-5dd92288f1ce": {
+      "id": "99cfcece-e420-4690-b755-5dd92288f1ce",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "47faa4ef-c9e6-408c-a7eb-8aedb117256d": {
+      "id": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+      "title": "Advance Phase",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "Phase",
+          "delta": 0.05
+        }
+      }
+    },
+    "6ecba4e1-e366-490a-8fee-a05d8fa4563c": {
+      "id": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "ba371835-68be-4595-96f4-a5e7808e1a14": {
+      "id": "ba371835-68be-4595-96f4-a5e7808e1a14",
+      "title": "Sin",
+      "position": [
+        440.0,
+        180.0
+      ],
+      "kind": "MathSin"
+    },
+    "236562f1-965f-4474-a3d2-2433c73698f4": {
+      "id": "236562f1-965f-4474-a3d2-2433c73698f4",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "7f43ba6f-5b53-45cb-ab54-e3db4f3ef1bf",
+      "from_pin": "exec_out",
+      "to_node": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "47faa4ef-c9e6-408c-a7eb-8aedb117256d",
+      "from_pin": "exec_out",
+      "to_node": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "bc666dc6-f1e0-494d-8a82-32487b1fa437",
+      "from_pin": "value",
+      "to_node": "ba371835-68be-4595-96f4-a5e7808e1a14",
+      "to_pin": "x"
+    },
+    {
+      "from_node": "ba371835-68be-4595-96f4-a5e7808e1a14",
+      "from_pin": "result",
+      "to_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "to_pin": "a"
+    },
+    {
+      "from_node": "28db7060-85f5-47e0-9ee8-a5ee283a26ef",
+      "from_pin": "value",
+      "to_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "to_pin": "b"
+    },
+    {
+      "from_node": "95a30a64-dcb4-4403-ac34-f5c65a9eeda1",
+      "from_pin": "result",
+      "to_node": "a35c9e00-1336-4ee9-b5f1-beae866265e6",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "99cfcece-e420-4690-b755-5dd92288f1ce",
+      "from_pin": "exec_out",
+      "to_node": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "236562f1-965f-4474-a3d2-2433c73698f4",
+      "from_pin": "value",
+      "to_node": "6ecba4e1-e366-490a-8fee-a05d8fa4563c",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Amplitude": 24.0,
+    "Phase": 0.0
+  },
+  "var_defs": [
+    {
+      "name": "Phase",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "World",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Ciclo giorno/notte con ora del giorno continua"
+    },
+    {
+      "name": "Amplitude",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 24.0,
+      "category": "World",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Ciclo giorno/notte con ora del giorno continua"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'CurrentOffset' is not declared in My Blueprint",
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

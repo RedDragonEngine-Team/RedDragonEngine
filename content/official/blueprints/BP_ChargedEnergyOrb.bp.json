@@ -1,0 +1,188 @@
+{
+  "name": "BP_ChargedEnergyOrb",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "12a2ee53-d0de-40e0-ae42-dc6a99b77abe": {
+      "id": "12a2ee53-d0de-40e0-ae42-dc6a99b77abe",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_ChargedEnergyOrb",
+            "power": 45.0
+          }
+        }
+      }
+    },
+    "a991ef4a-00ab-464c-bd4b-df4c0c408fee": {
+      "id": "a991ef4a-00ab-464c-bd4b-df4c0c408fee",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "037151b7-b97f-45a4-82e1-f62add8075c5": {
+      "id": "037151b7-b97f-45a4-82e1-f62add8075c5",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "4f5b043f-3db1-41b7-a970-ba645e27f990": {
+      "id": "4f5b043f-3db1-41b7-a970-ba645e27f990",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc": {
+      "id": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46": {
+      "id": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_EnergyOrb",
+          "tag": "EnergyOrb"
+        }
+      }
+    },
+    "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f": {
+      "id": "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "0ca5da40-4dbb-4d32-80a4-9ef8264e8c8f",
+      "from_pin": "exec_out",
+      "to_node": "037151b7-b97f-45a4-82e1-f62add8075c5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "037151b7-b97f-45a4-82e1-f62add8075c5",
+      "from_pin": "exec_out",
+      "to_node": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5aa1fff7-8a08-42ac-87ec-9ce4f0162d46",
+      "from_pin": "exec_out",
+      "to_node": "12a2ee53-d0de-40e0-ae42-dc6a99b77abe",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4f5b043f-3db1-41b7-a970-ba645e27f990",
+      "from_pin": "exec_out",
+      "to_node": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a991ef4a-00ab-464c-bd4b-df4c0c408fee",
+      "from_pin": "value",
+      "to_node": "b2fe190f-d6bd-42e7-8afb-f9d53eddf5dc",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Power": 45.0,
+    "ChargesUsed": 0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Skill sfera energetica caricata con VFX e cooldown"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 45.0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Skill sfera energetica caricata con VFX e cooldown"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

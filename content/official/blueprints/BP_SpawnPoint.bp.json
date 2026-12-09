@@ -1,0 +1,152 @@
+{
+  "name": "BP_SpawnPoint",
+  "parent_class": "PlayerStart",
+  "implemented_interfaces": [],
+  "nodes": {
+    "1e3dcc28-64de-44de-97bc-c1c85143cd7d": {
+      "id": "1e3dcc28-64de-44de-97bc-c1c85143cd7d",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "4286e590-7b6f-4471-a134-75ebf0d806c7": {
+      "id": "4286e590-7b6f-4471-a134-75ebf0d806c7",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "937f8a12-0a21-4444-b9f7-5402451f8426": {
+      "id": "937f8a12-0a21-4444-b9f7-5402451f8426",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "a75bba42-76b8-4ae2-9c04-d07951c58f72": {
+      "id": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "cee2dc6a-c882-408d-8bcf-65ae1f27f078": {
+      "id": "cee2dc6a-c882-408d-8bcf-65ae1f27f078",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "SpawnPoint"
+          }
+        }
+      }
+    },
+    "6d3644f5-93be-418e-8cc5-8e52993e97ed": {
+      "id": "6d3644f5-93be-418e-8cc5-8e52993e97ed",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "937f8a12-0a21-4444-b9f7-5402451f8426",
+      "from_pin": "exec_out",
+      "to_node": "4286e590-7b6f-4471-a134-75ebf0d806c7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4286e590-7b6f-4471-a134-75ebf0d806c7",
+      "from_pin": "exec_out",
+      "to_node": "cee2dc6a-c882-408d-8bcf-65ae1f27f078",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "1e3dcc28-64de-44de-97bc-c1c85143cd7d",
+      "from_pin": "exec_out",
+      "to_node": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6d3644f5-93be-418e-8cc5-8e52993e97ed",
+      "from_pin": "value",
+      "to_node": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "GameRules",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Punto di spawn configurabile con tag team"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

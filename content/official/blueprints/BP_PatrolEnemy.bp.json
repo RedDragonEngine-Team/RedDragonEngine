@@ -1,0 +1,164 @@
+{
+  "name": "BP_PatrolEnemy",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "80141a64-eba9-4e42-97fc-b10b3317d77f": {
+      "id": "80141a64-eba9-4e42-97fc-b10b3317d77f",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc": {
+      "id": "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_PatrolEnemy alerted"
+        }
+      }
+    },
+    "bfe4788e-f829-4047-b66a-228e0d1ed1a4": {
+      "id": "bfe4788e-f829-4047-b66a-228e0d1ed1a4",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
+    },
+    "f1ce6656-810b-4215-b14d-8fc6343a89a3": {
+      "id": "f1ce6656-810b-4215-b14d-8fc6343a89a3",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "f801c9e8-f3af-48b1-b7f0-8c28615c0688": {
+      "id": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
+    },
+    "0dbc53d1-43f4-49be-b4cc-1f5eddd49208": {
+      "id": "0dbc53d1-43f4-49be-b4cc-1f5eddd49208",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "bfe4788e-f829-4047-b66a-228e0d1ed1a4",
+      "from_pin": "exec_out",
+      "to_node": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f801c9e8-f3af-48b1-b7f0-8c28615c0688",
+      "from_pin": "exec_out",
+      "to_node": "e17b9ba0-1af0-46c0-95e6-1c2f3d6755dc",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f1ce6656-810b-4215-b14d-8fc6343a89a3",
+      "from_pin": "exec_out",
+      "to_node": "80141a64-eba9-4e42-97fc-b10b3317d77f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0dbc53d1-43f4-49be-b4cc-1f5eddd49208",
+      "from_pin": "value",
+      "to_node": "80141a64-eba9-4e42-97fc-b10b3317d77f",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "AlertLevel": 0.0,
+    "MoveSpeed": 2.2
+  },
+  "var_defs": [
+    {
+      "name": "AlertLevel",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Nemico che pattuglia tra waypoint"
+    },
+    {
+      "name": "MoveSpeed",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 2.2,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Nemico che pattuglia tra waypoint"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

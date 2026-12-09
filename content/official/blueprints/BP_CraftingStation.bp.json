@@ -1,0 +1,214 @@
+{
+  "name": "BP_CraftingStation",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d61caf93-54d3-4e00-8a3a-6305bc086400": {
+      "id": "d61caf93-54d3-4e00-8a3a-6305bc086400",
+      "title": "Get HasKey",
+      "position": [
+        40.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "HasKey"
+        }
+      }
+    },
+    "aea3b3eb-a391-480b-a4ff-45c8f7dccfec": {
+      "id": "aea3b3eb-a391-480b-a4ff-45c8f7dccfec",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "63f1c88d-1f3b-428f-8231-18eb5c083085": {
+      "id": "63f1c88d-1f3b-428f-8231-18eb5c083085",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "c9c9dd48-ec39-4e07-866e-253f33786e7d": {
+      "id": "c9c9dd48-ec39-4e07-866e-253f33786e7d",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4d60671d-8de7-43a7-89e7-be7a0569488b": {
+      "id": "4d60671d-8de7-43a7-89e7-be7a0569488b",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
+    },
+    "691c3a29-2c1d-406a-bb47-015289d5f31f": {
+      "id": "691c3a29-2c1d-406a-bb47-015289d5f31f",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    },
+    "9b953647-1420-4d8d-9f8c-bdd4e26cb769": {
+      "id": "9b953647-1420-4d8d-9f8c-bdd4e26cb769",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_CraftingStation: Locked"
+        }
+      }
+    },
+    "9dc67d3c-5f13-42dd-95f9-694cf9eb4587": {
+      "id": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "4f480c0e-7954-442c-b431-2d55546a4ef5": {
+      "id": "4f480c0e-7954-442c-b431-2d55546a4ef5",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "691c3a29-2c1d-406a-bb47-015289d5f31f",
+      "from_pin": "exec_out",
+      "to_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d61caf93-54d3-4e00-8a3a-6305bc086400",
+      "from_pin": "value",
+      "to_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "to_pin": "condition"
+    },
+    {
+      "from_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "from_pin": "true",
+      "to_node": "4d60671d-8de7-43a7-89e7-be7a0569488b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "aea3b3eb-a391-480b-a4ff-45c8f7dccfec",
+      "from_pin": "value",
+      "to_node": "4d60671d-8de7-43a7-89e7-be7a0569488b",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "9dc67d3c-5f13-42dd-95f9-694cf9eb4587",
+      "from_pin": "false",
+      "to_node": "9b953647-1420-4d8d-9f8c-bdd4e26cb769",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4f480c0e-7954-442c-b431-2d55546a4ef5",
+      "from_pin": "exec_out",
+      "to_node": "63f1c88d-1f3b-428f-8231-18eb5c083085",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c9c9dd48-ec39-4e07-866e-253f33786e7d",
+      "from_pin": "value",
+      "to_node": "63f1c88d-1f3b-428f-8231-18eb5c083085",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Unlocked": false,
+    "HasKey": true
+  },
+  "var_defs": [
+    {
+      "name": "HasKey",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": true,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Banco crafting con consumo materiali"
+    },
+    {
+      "name": "Unlocked",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Economy",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Banco crafting con consumo materiali"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

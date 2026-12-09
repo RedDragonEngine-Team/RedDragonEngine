@@ -1,0 +1,201 @@
+{
+  "name": "BP_MiniGame_ActionRPG_Loot",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "0638edfe-aac5-4654-999e-e0beb9074a4a": {
+      "id": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "585c6627-9215-4eb2-b09e-0fa314e61c1e": {
+      "id": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "714e9909-dd2a-45d4-8084-2e14fb1683e9": {
+      "id": "714e9909-dd2a-45d4-8084-2e14fb1683e9",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "be813a12-58ac-4d7f-9331-8181181ac77b": {
+      "id": "be813a12-58ac-4d7f-9331-8181181ac77b",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f2ba3a9c-3542-4019-8855-5eab72fbcdff": {
+      "id": "f2ba3a9c-3542-4019-8855-5eab72fbcdff",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "ad0908fb-f2ee-42d7-b238-5963058f7d07": {
+      "id": "ad0908fb-f2ee-42d7-b238-5963058f7d07",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1": {
+      "id": "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_ARPGLoot",
+          "value": true
+        }
+      }
+    },
+    "390a8352-6db0-48cc-b69a-f9406433abec": {
+      "id": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "f2ba3a9c-3542-4019-8855-5eab72fbcdff",
+      "from_pin": "exec_out",
+      "to_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "be813a12-58ac-4d7f-9331-8181181ac77b",
+      "from_pin": "value",
+      "to_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "from_pin": "exec_out",
+      "to_node": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+      "from_pin": "exec_out",
+      "to_node": "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ad0908fb-f2ee-42d7-b238-5963058f7d07",
+      "from_pin": "exec_out",
+      "to_node": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "714e9909-dd2a-45d4-8084-2e14fb1683e9",
+      "from_pin": "value",
+      "to_node": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_ActionRPG",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Forziere loot Action RPG persistente"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_ActionRPG",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Forziere loot Action RPG persistente"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "name": "BP_MiniGame_Platformer_Controller",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968": {
+      "id": "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "701f337f-edbb-45c7-8390-9f410428790b": {
+      "id": "701f337f-edbb-45c7-8390-9f410428790b",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 1.0
+        }
+      }
+    },
+    "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0": {
+      "id": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "675abad5-12c1-4235-b1ff-69f92acc9440": {
+      "id": "675abad5-12c1-4235-b1ff-69f92acc9440",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "ad6b26d6-a412-4395-91d3-e390260af4e8": {
+      "id": "ad6b26d6-a412-4395-91d3-e390260af4e8",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4902efe0-bddc-4b8c-be60-9d142e023be3": {
+      "id": "4902efe0-bddc-4b8c-be60-9d142e023be3",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "91c571ed-c231-4891-bfca-51c1fd436242": {
+      "id": "91c571ed-c231-4891-bfca-51c1fd436242",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0": {
+      "id": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    }
+  },
+  "links": [
+    {
+      "from_node": "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968",
+      "from_pin": "exec_out",
+      "to_node": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
+      "from_pin": "exec_out",
+      "to_node": "701f337f-edbb-45c7-8390-9f410428790b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "701f337f-edbb-45c7-8390-9f410428790b",
+      "from_pin": "exec_out",
+      "to_node": "675abad5-12c1-4235-b1ff-69f92acc9440",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ad6b26d6-a412-4395-91d3-e390260af4e8",
+      "from_pin": "value",
+      "to_node": "675abad5-12c1-4235-b1ff-69f92acc9440",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "91c571ed-c231-4891-bfca-51c1fd436242",
+      "from_pin": "exec_out",
+      "to_node": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4902efe0-bddc-4b8c-be60-9d142e023be3",
+      "from_pin": "value",
+      "to_node": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "PickedUp": false,
+    "StatValue": 50.0
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "MiniGame_Platformer",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Controller Platform con doppio salto e monete"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_Platformer",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Controller Platform con doppio salto e monete"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

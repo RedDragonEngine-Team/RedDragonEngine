@@ -1,0 +1,130 @@
+{
+  "name": "BP_LoadingScreen",
+  "parent_class": "UserWidget",
+  "implemented_interfaces": [],
+  "nodes": {
+    "8533cdb1-a197-4c40-93f1-c2d000394b22": {
+      "id": "8533cdb1-a197-4c40-93f1-c2d000394b22",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c8f0799d-e137-45ba-bf97-0e0798f9a9a6": {
+      "id": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55": {
+      "id": "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "3eafa5e6-50f7-4181-a41b-e28d2c6566a6": {
+      "id": "3eafa5e6-50f7-4181-a41b-e28d2c6566a6",
+      "title": "Event RefreshHUD",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "RefreshHUD"
+        }
+      }
+    },
+    "6f88efb1-6e44-42cf-b226-4806ff5a99df": {
+      "id": "6f88efb1-6e44-42cf-b226-4806ff5a99df",
+      "title": "Update HUD Text",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetHudText": {
+          "widget_name": "Loading",
+          "text": "BP_LoadingScreen Ready"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "3eafa5e6-50f7-4181-a41b-e28d2c6566a6",
+      "from_pin": "exec_out",
+      "to_node": "6f88efb1-6e44-42cf-b226-4806ff5a99df",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "8533cdb1-a197-4c40-93f1-c2d000394b22",
+      "from_pin": "exec_out",
+      "to_node": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5b622c6b-5cd0-4a7f-8e3b-4d4f5df50f55",
+      "from_pin": "value",
+      "to_node": "c8f0799d-e137-45ba-bf97-0e0798f9a9a6",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "HudValue": 1.0
+  },
+  "var_defs": [
+    {
+      "name": "HudValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 1.0,
+      "category": "UI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Schermata di caricamento con barra progresso"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

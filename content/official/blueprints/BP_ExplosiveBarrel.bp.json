@@ -1,0 +1,169 @@
+{
+  "name": "BP_ExplosiveBarrel",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "dafeffe7-bf51-4d72-a005-324094dfa743": {
+      "id": "dafeffe7-bf51-4d72-a005-324094dfa743",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "60584f8b-c36f-428d-bc43-c496e2059072": {
+      "id": "60584f8b-c36f-428d-bc43-c496e2059072",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "2d1382e0-2169-464a-8df8-93b590a8a774": {
+      "id": "2d1382e0-2169-464a-8df8-93b590a8a774",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "8bd7e3ad-3737-4730-9a94-c6eeae6382d3": {
+      "id": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "239c9616-8ced-4b34-b70a-8edd77ba9df7": {
+      "id": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Explosive",
+          "tag": "Explosive"
+        }
+      }
+    },
+    "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886": {
+      "id": "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8": {
+      "id": "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "2d1382e0-2169-464a-8df8-93b590a8a774",
+      "from_pin": "exec_out",
+      "to_node": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
+      "from_pin": "exec_out",
+      "to_node": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
+      "from_pin": "exec_out",
+      "to_node": "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8",
+      "from_pin": "exec_out",
+      "to_node": "60584f8b-c36f-428d-bc43-c496e2059072",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "dafeffe7-bf51-4d72-a005-324094dfa743",
+      "from_pin": "value",
+      "to_node": "60584f8b-c36f-428d-bc43-c496e2059072",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Barile esplosivo con danno ad area e shake"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

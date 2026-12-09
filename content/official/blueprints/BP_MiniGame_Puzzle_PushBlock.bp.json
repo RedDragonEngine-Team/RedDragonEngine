@@ -1,0 +1,152 @@
+{
+  "name": "BP_MiniGame_Puzzle_PushBlock",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "c900a571-32e0-4031-9cc1-534ae7c7c1ea": {
+      "id": "c900a571-32e0-4031-9cc1-534ae7c7c1ea",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "PushBlock"
+          }
+        }
+      }
+    },
+    "3c7da721-929e-41b7-957b-66efc65252eb": {
+      "id": "3c7da721-929e-41b7-957b-66efc65252eb",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "4fa8eac6-cb9e-4c42-8951-94e884a65d93": {
+      "id": "4fa8eac6-cb9e-4c42-8951-94e884a65d93",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "0ea64b17-34c3-407e-a493-ad2ad7add039": {
+      "id": "0ea64b17-34c3-407e-a493-ad2ad7add039",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "6c709782-5b35-4953-84dc-293f33e462c3": {
+      "id": "6c709782-5b35-4953-84dc-293f33e462c3",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "000a9593-a753-49f9-ae99-301d0006ef99": {
+      "id": "000a9593-a753-49f9-ae99-301d0006ef99",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "000a9593-a753-49f9-ae99-301d0006ef99",
+      "from_pin": "exec_out",
+      "to_node": "6c709782-5b35-4953-84dc-293f33e462c3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6c709782-5b35-4953-84dc-293f33e462c3",
+      "from_pin": "exec_out",
+      "to_node": "c900a571-32e0-4031-9cc1-534ae7c7c1ea",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4fa8eac6-cb9e-4c42-8951-94e884a65d93",
+      "from_pin": "exec_out",
+      "to_node": "3c7da721-929e-41b7-957b-66efc65252eb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0ea64b17-34c3-407e-a493-ad2ad7add039",
+      "from_pin": "value",
+      "to_node": "3c7da721-929e-41b7-957b-66efc65252eb",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_Puzzle",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Blocco spingibile su griglia puzzle"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,33 +1,74 @@
 {
-  "schema_version": 1,
-  "command": "target/release/engine-cli.exe bench-bp",
-  "host": {
-    "platform": "Windows x86_64",
-    "cpu": "11th Gen Intel Core i5-1145G7"
-  },
-  "baseline_executable": "Pre-existing release executable. Source commit not verified.",
-  "workload": {
-    "validator_operations": 1000,
-    "codegen_batch_size": 3,
-    "codegen_batches": 1000,
-    "typed_ir_calls": 100000
-  },
-  "exploratory_samples": [
-    { "validator_us": 326.80, "codegen_us_per_batch": 35.15, "typed_ir_ms": 377.06 },
-    { "validator_us": 287.10, "codegen_us_per_batch": 44.91, "typed_ir_ms": 416.12 },
-    { "validator_us": 351.90, "codegen_us_per_batch": 34.42, "typed_ir_ms": 483.48 }
+  "graph_scaling": [
+    {
+      "compile_ms": 0.0062,
+      "nodes": 100,
+      "search_matches": 1,
+      "search_ms": 0.0007999999999999999,
+      "serialized_bytes": 27803
+    },
+    {
+      "compile_ms": 0.0438,
+      "nodes": 1000,
+      "search_matches": 19,
+      "search_ms": 0.009300000000000001,
+      "serialized_bytes": 194530
+    },
+    {
+      "compile_ms": 0.2293,
+      "nodes": 5000,
+      "search_matches": 95,
+      "search_ms": 0.0751,
+      "serialized_bytes": 943770
+    },
+    {
+      "compile_ms": 0.3255,
+      "nodes": 10000,
+      "search_matches": 280,
+      "search_ms": 0.0944,
+      "serialized_bytes": 1880573
+    }
   ],
-  "milestone_release_samples": [
-    { "validator_us": 208.30, "codegen_us_per_batch": 23.55, "typed_ir_ms": 179.23 },
-    { "validator_us": 251.00, "codegen_us_per_batch": 18.49, "typed_ir_ms": 196.06 },
-    { "validator_us": 264.30, "codegen_us_per_batch": 20.13, "typed_ir_ms": 184.79 }
+  "native_vs_blueprint": {
+    "blueprint_interpreter_ms": 6.0154,
+    "blueprint_result": 30000.0,
+    "iterations": 10000,
+    "native_result": 30000.0,
+    "native_rust_ms": 0.0109
+  },
+  "runtime_scaling": [
+    {
+      "event_driven_idle_p50_ms": 0.00009999999999999999,
+      "event_driven_idle_p99_ms": 0.0293,
+      "instances": 10,
+      "tick_p50_ms": 0.0063,
+      "tick_p95_ms": 0.0158,
+      "tick_p99_ms": 0.054799999999999995
+    },
+    {
+      "event_driven_idle_p50_ms": 0.0007,
+      "event_driven_idle_p99_ms": 0.1993,
+      "instances": 100,
+      "tick_p50_ms": 0.06849999999999999,
+      "tick_p95_ms": 0.1155,
+      "tick_p99_ms": 0.32289999999999996
+    },
+    {
+      "event_driven_idle_p50_ms": 0.008,
+      "event_driven_idle_p99_ms": 2.4448,
+      "instances": 1000,
+      "tick_p50_ms": 0.6864,
+      "tick_p95_ms": 0.9792,
+      "tick_p99_ms": 3.3205999999999998
+    },
+    {
+      "event_driven_idle_p50_ms": 0.2475,
+      "event_driven_idle_p99_ms": 21.513,
+      "instances": 10000,
+      "tick_p50_ms": 19.246,
+      "tick_p95_ms": 20.3081,
+      "tick_p99_ms": 34.614399999999996
+    }
   ],
-  "codegen_bytes_per_batch": 2337,
-  "typed_ir_operations_per_sample": 650000,
-  "limitations": [
-    "Measures the typed Rust graph and its IR runtime.",
-    "The production JSON graph interpreter and editor are outside this workload.",
-    "The older binary provenance and workload conditions differ or are unverified. These samples do not establish a performance improvement.",
-    "Memory, allocations, percentiles and commit-pinned before/after comparison are pending."
-  ]
+  "suite": "Mandato 20 — DragonScript & Blueprint 2.0 Benchmarks"
 }

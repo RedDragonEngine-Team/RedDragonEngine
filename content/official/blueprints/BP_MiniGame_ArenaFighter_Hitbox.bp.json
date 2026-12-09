@@ -1,0 +1,165 @@
+{
+  "name": "BP_MiniGame_ArenaFighter_Hitbox",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "574c72eb-4733-4cfe-ba25-32e721cdd05d": {
+      "id": "574c72eb-4733-4cfe-ba25-32e721cdd05d",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "1a7db92a-7c26-4c36-b893-61923836ea80": {
+      "id": "1a7db92a-7c26-4c36-b893-61923836ea80",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "90ee84f9-29b4-4d34-91db-b4e38e182fef": {
+      "id": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 18.0
+        }
+      }
+    },
+    "25ae14be-f08d-487d-bdbd-21b7905b75c8": {
+      "id": "25ae14be-f08d-487d-bdbd-21b7905b75c8",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "a95683f0-779f-4c30-8c96-7caa4fa922b2": {
+      "id": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "a9eb0317-5d53-4d1c-8ede-0d9de20cd845": {
+      "id": "a9eb0317-5d53-4d1c-8ede-0d9de20cd845",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "574c72eb-4733-4cfe-ba25-32e721cdd05d",
+      "from_pin": "exec_out",
+      "to_node": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "90ee84f9-29b4-4d34-91db-b4e38e182fef",
+      "from_pin": "exec_out",
+      "to_node": "1a7db92a-7c26-4c36-b893-61923836ea80",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a9eb0317-5d53-4d1c-8ede-0d9de20cd845",
+      "from_pin": "exec_out",
+      "to_node": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "25ae14be-f08d-487d-bdbd-21b7905b75c8",
+      "from_pin": "value",
+      "to_node": "a95683f0-779f-4c30-8c96-7caa4fa922b2",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 18.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 18.0,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Trigger colpo Arena Fighter con knockback"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Trigger colpo Arena Fighter con knockback"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

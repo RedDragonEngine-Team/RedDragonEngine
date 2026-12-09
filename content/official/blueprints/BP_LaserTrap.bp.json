@@ -1,0 +1,165 @@
+{
+  "name": "BP_LaserTrap",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "0c307a73-d9da-45c3-bbb9-095e059ee994": {
+      "id": "0c307a73-d9da-45c3-bbb9-095e059ee994",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "62d7ec57-1379-499a-b468-7ddf3cf517c9": {
+      "id": "62d7ec57-1379-499a-b468-7ddf3cf517c9",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "7ea34aed-1186-46fa-8ab4-e00259131367": {
+      "id": "7ea34aed-1186-46fa-8ab4-e00259131367",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "bfef754b-c272-4ec7-87e9-d326aced4df0": {
+      "id": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "d91e33cb-01fb-4070-916e-5e57828c49f2": {
+      "id": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 35.0
+        }
+      }
+    },
+    "d94615f7-337b-4e5c-9a0d-494f332358bb": {
+      "id": "d94615f7-337b-4e5c-9a0d-494f332358bb",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "62d7ec57-1379-499a-b468-7ddf3cf517c9",
+      "from_pin": "exec_out",
+      "to_node": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d91e33cb-01fb-4070-916e-5e57828c49f2",
+      "from_pin": "exec_out",
+      "to_node": "0c307a73-d9da-45c3-bbb9-095e059ee994",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "7ea34aed-1186-46fa-8ab4-e00259131367",
+      "from_pin": "exec_out",
+      "to_node": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d94615f7-337b-4e5c-9a0d-494f332358bb",
+      "from_pin": "value",
+      "to_node": "bfef754b-c272-4ec7-87e9-d326aced4df0",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 35.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 35.0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Barriera laser a impulsi con danno"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Barriera laser a impulsi con danno"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

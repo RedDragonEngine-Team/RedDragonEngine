@@ -1,0 +1,164 @@
+{
+  "name": "BP_StealthGuard",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "a97ccf29-7f53-408f-a088-b103ee047076": {
+      "id": "a97ccf29-7f53-408f-a088-b103ee047076",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "364c7a47-086b-4230-9f8c-4ca5c2143376": {
+      "id": "364c7a47-086b-4230-9f8c-4ca5c2143376",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_StealthGuard alerted"
+        }
+      }
+    },
+    "08306658-51bc-47ae-9391-cfbbe261eeb7": {
+      "id": "08306658-51bc-47ae-9391-cfbbe261eeb7",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
+    },
+    "8447d111-e1ab-4689-bdfd-973f74b8391f": {
+      "id": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
+    },
+    "780ecbce-4ff9-49dd-82c2-583f3078b923": {
+      "id": "780ecbce-4ff9-49dd-82c2-583f3078b923",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "353c8adf-9f3d-49b9-afd0-a700b0b43afd": {
+      "id": "353c8adf-9f3d-49b9-afd0-a700b0b43afd",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "08306658-51bc-47ae-9391-cfbbe261eeb7",
+      "from_pin": "exec_out",
+      "to_node": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "8447d111-e1ab-4689-bdfd-973f74b8391f",
+      "from_pin": "exec_out",
+      "to_node": "364c7a47-086b-4230-9f8c-4ca5c2143376",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "780ecbce-4ff9-49dd-82c2-583f3078b923",
+      "from_pin": "exec_out",
+      "to_node": "a97ccf29-7f53-408f-a088-b103ee047076",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "353c8adf-9f3d-49b9-afd0-a700b0b43afd",
+      "from_pin": "value",
+      "to_node": "a97ccf29-7f53-408f-a088-b103ee047076",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "MoveSpeed": 2.0,
+    "AlertLevel": 0.0
+  },
+  "var_defs": [
+    {
+      "name": "AlertLevel",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Guardia con stato allerta e sospetto"
+    },
+    {
+      "name": "MoveSpeed",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 2.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Guardia con stato allerta e sospetto"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

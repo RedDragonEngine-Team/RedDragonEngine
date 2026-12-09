@@ -1,0 +1,145 @@
+{
+  "name": "BP_MiniGame_Racing_Car",
+  "parent_class": "Pawn",
+  "implemented_interfaces": [],
+  "nodes": {
+    "784c27f0-a32f-446f-b5c4-c0173deefebf": {
+      "id": "784c27f0-a32f-446f-b5c4-c0173deefebf",
+      "title": "Accelerate",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SpeedKmh",
+          "delta": 18.0
+        }
+      }
+    },
+    "069efb70-ca1d-4675-9942-94a83d0a844b": {
+      "id": "069efb70-ca1d-4675-9942-94a83d0a844b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "730cc1bc-0357-49e8-9099-ff9b76385918": {
+      "id": "730cc1bc-0357-49e8-9099-ff9b76385918",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "fba70418-4563-41c5-a41a-9b987f06b9dd": {
+      "id": "fba70418-4563-41c5-a41a-9b987f06b9dd",
+      "title": "Event Throttle",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Throttle"
+        }
+      }
+    },
+    "3cb60d89-5b25-496b-abc5-21bd9b4bace3": {
+      "id": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "fba70418-4563-41c5-a41a-9b987f06b9dd",
+      "from_pin": "exec_out",
+      "to_node": "784c27f0-a32f-446f-b5c4-c0173deefebf",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "069efb70-ca1d-4675-9942-94a83d0a844b",
+      "from_pin": "exec_out",
+      "to_node": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "730cc1bc-0357-49e8-9099-ff9b76385918",
+      "from_pin": "value",
+      "to_node": "3cb60d89-5b25-496b-abc5-21bd9b4bace3",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "SpeedKmh": 0.0,
+    "MaxSpeedKmh": 42.0
+  },
+  "var_defs": [
+    {
+      "name": "SpeedKmh",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "MiniGame_Racing",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Auto da corsa con turbo e velocità massima"
+    },
+    {
+      "name": "MaxSpeedKmh",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 42.0,
+      "category": "MiniGame_Racing",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Auto da corsa con turbo e velocità massima"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

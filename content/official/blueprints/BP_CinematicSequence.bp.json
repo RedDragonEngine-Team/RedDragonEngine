@@ -1,0 +1,149 @@
+{
+  "name": "BP_CinematicSequence",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "5e488f51-fccc-430e-a11e-1839a206e6c6": {
+      "id": "5e488f51-fccc-430e-a11e-1839a206e6c6",
+      "title": "Camera Shake",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "CameraShake": {
+          "intensity": 6.0
+        }
+      }
+    },
+    "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d": {
+      "id": "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d",
+      "title": "Count Camera",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CameraTriggers",
+          "delta": 1.0
+        }
+      }
+    },
+    "589d523b-8c7c-44cc-9783-a5ab5867059c": {
+      "id": "589d523b-8c7c-44cc-9783-a5ab5867059c",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "dee30473-2f7f-40ef-b622-a16d110221fe": {
+      "id": "dee30473-2f7f-40ef-b622-a16d110221fe",
+      "title": "Event TriggerCamera",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TriggerCamera"
+        }
+      }
+    },
+    "b5d87982-ef9d-4813-9e80-41d0ac720682": {
+      "id": "b5d87982-ef9d-4813-9e80-41d0ac720682",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "f717de58-c197-4c95-95bd-2ef1be7456a3": {
+      "id": "f717de58-c197-4c95-95bd-2ef1be7456a3",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "dee30473-2f7f-40ef-b622-a16d110221fe",
+      "from_pin": "exec_out",
+      "to_node": "5e488f51-fccc-430e-a11e-1839a206e6c6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5e488f51-fccc-430e-a11e-1839a206e6c6",
+      "from_pin": "exec_out",
+      "to_node": "3400fe5a-1eeb-49ef-9f77-53c3c149fa8d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b5d87982-ef9d-4813-9e80-41d0ac720682",
+      "from_pin": "exec_out",
+      "to_node": "589d523b-8c7c-44cc-9783-a5ab5867059c",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f717de58-c197-4c95-95bd-2ef1be7456a3",
+      "from_pin": "value",
+      "to_node": "589d523b-8c7c-44cc-9783-a5ab5867059c",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ShakeIntensity": 6.0
+  },
+  "var_defs": [
+    {
+      "name": "ShakeIntensity",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 6.0,
+      "category": "Cinematics",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sequenza cinematica con play_once e fade"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

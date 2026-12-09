@@ -1,0 +1,237 @@
+{
+  "name": "BP_MiniGame_Puzzle_SwitchMatrix",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "57adf758-7e08-4571-ab38-52db7d5eb6fb": {
+      "id": "57adf758-7e08-4571-ab38-52db7d5eb6fb",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
+        140.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "9883c637-dbb7-4989-ac0b-eae44a953f81": {
+      "id": "9883c637-dbb7-4989-ac0b-eae44a953f81",
+      "title": "FlipFlop",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "e5f80187-0c05-4fc9-b016-db8493a2e80f": {
+      "id": "e5f80187-0c05-4fc9-b016-db8493a2e80f",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "315d0b83-9c43-4aec-a55f-10c11ef725ca": {
+      "id": "315d0b83-9c43-4aec-a55f-10c11ef725ca",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4f40b781-82fb-4416-acbc-5ef2a0d8a3f9": {
+      "id": "4f40b781-82fb-4416-acbc-5ef2a0d8a3f9",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "18943de8-9003-43a3-bca6-1a9272d6ffc3": {
+      "id": "18943de8-9003-43a3-bca6-1a9272d6ffc3",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "ef3c6523-b0f4-4c05-9dcd-5a1c66893590": {
+      "id": "ef3c6523-b0f4-4c05-9dcd-5a1c66893590",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
+    },
+    "6cde6a3c-53ab-43ba-a031-254730555855": {
+      "id": "6cde6a3c-53ab-43ba-a031-254730555855",
+      "title": "Event OnInteract",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "44ac2242-a333-48ed-928e-3c77b04d2b87": {
+      "id": "44ac2242-a333-48ed-928e-3c77b04d2b87",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "5c9bf588-ed43-4162-acb6-9fc034e0d011": {
+      "id": "5c9bf588-ed43-4162-acb6-9fc034e0d011",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "6cde6a3c-53ab-43ba-a031-254730555855",
+      "from_pin": "exec_out",
+      "to_node": "9883c637-dbb7-4989-ac0b-eae44a953f81",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9883c637-dbb7-4989-ac0b-eae44a953f81",
+      "from_pin": "a",
+      "to_node": "e5f80187-0c05-4fc9-b016-db8493a2e80f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9883c637-dbb7-4989-ac0b-eae44a953f81",
+      "from_pin": "b",
+      "to_node": "57adf758-7e08-4571-ab38-52db7d5eb6fb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "315d0b83-9c43-4aec-a55f-10c11ef725ca",
+      "from_pin": "value",
+      "to_node": "e5f80187-0c05-4fc9-b016-db8493a2e80f",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "18943de8-9003-43a3-bca6-1a9272d6ffc3",
+      "from_pin": "value",
+      "to_node": "57adf758-7e08-4571-ab38-52db7d5eb6fb",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "e5f80187-0c05-4fc9-b016-db8493a2e80f",
+      "from_pin": "exec_out",
+      "to_node": "ef3c6523-b0f4-4c05-9dcd-5a1c66893590",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "57adf758-7e08-4571-ab38-52db7d5eb6fb",
+      "from_pin": "exec_out",
+      "to_node": "ef3c6523-b0f4-4c05-9dcd-5a1c66893590",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "44ac2242-a333-48ed-928e-3c77b04d2b87",
+      "from_pin": "exec_out",
+      "to_node": "5c9bf588-ed43-4162-acb6-9fc034e0d011",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4f40b781-82fb-4416-acbc-5ef2a0d8a3f9",
+      "from_pin": "value",
+      "to_node": "5c9bf588-ed43-4162-acb6-9fc034e0d011",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "IsOpen": false,
+    "SlideOffset": 3.0
+  },
+  "var_defs": [
+    {
+      "name": "IsOpen",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_Puzzle",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Matrice interruttori logica con stato risolto"
+    },
+    {
+      "name": "SlideOffset",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 3.0,
+      "category": "MiniGame_Puzzle",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Matrice interruttori logica con stato risolto"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

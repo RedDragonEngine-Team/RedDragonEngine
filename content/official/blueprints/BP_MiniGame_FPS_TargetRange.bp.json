@@ -1,0 +1,165 @@
+{
+  "name": "BP_MiniGame_FPS_TargetRange",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "f838f371-72c5-4bba-8b5a-200f225b5f2f": {
+      "id": "f838f371-72c5-4bba-8b5a-200f225b5f2f",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "d6890fb2-70c2-4070-9672-ac49a0d3451f": {
+      "id": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 100.0
+        }
+      }
+    },
+    "c88cf24c-daa0-4104-9131-bfb56c37050d": {
+      "id": "c88cf24c-daa0-4104-9131-bfb56c37050d",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "8d25bb81-bebf-4299-a45d-809d26e9eb73": {
+      "id": "8d25bb81-bebf-4299-a45d-809d26e9eb73",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b": {
+      "id": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "aa66b880-4c2e-4616-8ecf-1cc61b6fb243": {
+      "id": "aa66b880-4c2e-4616-8ecf-1cc61b6fb243",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "8d25bb81-bebf-4299-a45d-809d26e9eb73",
+      "from_pin": "exec_out",
+      "to_node": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d6890fb2-70c2-4070-9672-ac49a0d3451f",
+      "from_pin": "exec_out",
+      "to_node": "f838f371-72c5-4bba-8b5a-200f225b5f2f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c88cf24c-daa0-4104-9131-bfb56c37050d",
+      "from_pin": "exec_out",
+      "to_node": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "aa66b880-4c2e-4616-8ecf-1cc61b6fb243",
+      "from_pin": "value",
+      "to_node": "e6de1f14-c82e-4eb0-8e6f-c2b08f88ba6b",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 100.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 100.0,
+      "category": "MiniGame_FPS",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Bersaglio reattivo FPS con punteggio"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_FPS",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Bersaglio reattivo FPS con punteggio"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

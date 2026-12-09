@@ -1,0 +1,152 @@
+{
+  "name": "BP_UsableTerminal",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "a81e2223-1be7-41c5-b4f9-4c398f6777ce": {
+      "id": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "533e020f-df78-4240-ba8b-0d8ed1730b7a": {
+      "id": "533e020f-df78-4240-ba8b-0d8ed1730b7a",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "Terminal"
+          }
+        }
+      }
+    },
+    "16b70c40-2781-4e8e-b23b-430b950204f2": {
+      "id": "16b70c40-2781-4e8e-b23b-430b950204f2",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "22abb093-3b74-47b1-b896-e0f15446f681": {
+      "id": "22abb093-3b74-47b1-b896-e0f15446f681",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "343c78f0-996d-4c3d-b7e9-d04d1d29fef4": {
+      "id": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "83627f7c-4c99-43f2-bd74-6bed98cd3f3e": {
+      "id": "83627f7c-4c99-43f2-bd74-6bed98cd3f3e",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "16b70c40-2781-4e8e-b23b-430b950204f2",
+      "from_pin": "exec_out",
+      "to_node": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a81e2223-1be7-41c5-b4f9-4c398f6777ce",
+      "from_pin": "exec_out",
+      "to_node": "533e020f-df78-4240-ba8b-0d8ed1730b7a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "22abb093-3b74-47b1-b896-e0f15446f681",
+      "from_pin": "exec_out",
+      "to_node": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "83627f7c-4c99-43f2-bd74-6bed98cd3f3e",
+      "from_pin": "value",
+      "to_node": "343c78f0-996d-4c3d-b7e9-d04d1d29fef4",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Terminale utilizzabile che apre porte o log"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}
