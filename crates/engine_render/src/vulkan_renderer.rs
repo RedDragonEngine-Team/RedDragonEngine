@@ -73,6 +73,7 @@ pub(crate) struct ObjectPush {
     emissive_flags: [f32; 4],
 }
 
+#[allow(dead_code)]
 pub(crate) struct DrawItem {
     entity_id: engine_core::world::EntityId,
     mesh_name: String,

@@ -738,6 +738,69 @@ impl WorldAccel {
     }
 }
 
+/// Compact ECS-to-Renderer incremental change journal (Mandato 11E §4).
+/// Avoids per-entity heap events and automatically collapses bulk mutations (>16k) into a single full rebuild.
+#[derive(Default)]
+pub struct RenderChangeJournal {
+    pub dirty_entities: Vec<EntityId>,
+    dirty_set: HashSet<EntityId>,
+    pub removed_entities: Vec<EntityId>,
+    pub full_rebuild_needed: bool,
+    pub revision_bump: u64,
+}
+
+impl RenderChangeJournal {
+    #[inline]
+    pub fn mark_dirty(&mut self, id: EntityId) {
+        if self.full_rebuild_needed {
+            return;
+        }
+        if self.dirty_set.insert(id) {
+            if self.dirty_entities.len() >= 16_384 {
+                self.full_rebuild_needed = true;
+                self.dirty_entities.clear();
+                self.dirty_set.clear();
+            } else {
+                self.dirty_entities.push(id);
+            }
+        }
+    }
+
+    #[inline]
+    pub fn mark_removed(&mut self, id: EntityId) {
+        if self.full_rebuild_needed {
+            return;
+        }
+        self.removed_entities.push(id);
+        if self.removed_entities.len() >= 16_384 {
+            self.full_rebuild_needed = true;
+            self.dirty_entities.clear();
+            self.dirty_set.clear();
+            self.removed_entities.clear();
+        }
+    }
+
+    #[inline]
+    pub fn mark_full_rebuild(&mut self) {
+        self.full_rebuild_needed = true;
+        self.dirty_entities.clear();
+        self.dirty_set.clear();
+        self.removed_entities.clear();
+        self.revision_bump = self.revision_bump.wrapping_add(1);
+    }
+
+    pub fn drain(&mut self) -> (Vec<EntityId>, Vec<EntityId>, bool) {
+        let full = self.full_rebuild_needed;
+        self.full_rebuild_needed = false;
+        self.dirty_set.clear();
+        (
+            std::mem::take(&mut self.dirty_entities),
+            std::mem::take(&mut self.removed_entities),
+            full,
+        )
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct World {
     pub level_name: String,
@@ -752,6 +815,8 @@ pub struct World {
     revision_counter: u64,
     #[serde(skip)]
     entity_revisions: HashMap<EntityId, u64>,
+    #[serde(skip)]
+    render_journal: RwLock<RenderChangeJournal>,
 }
 
 impl std::fmt::Debug for World {
@@ -773,6 +838,10 @@ impl Clone for World {
             accel: RwLock::new(WorldAccel::default()),
             revision_counter: self.revision_counter,
             entity_revisions: self.entity_revisions.clone(),
+            render_journal: RwLock::new(RenderChangeJournal {
+                full_rebuild_needed: true,
+                ..Default::default()
+            }),
         }
     }
 }
@@ -791,6 +860,10 @@ impl Default for World {
             accel: RwLock::new(accel),
             revision_counter: 1,
             entity_revisions: HashMap::new(),
+            render_journal: RwLock::new(RenderChangeJournal {
+                full_rebuild_needed: true,
+                ..Default::default()
+            }),
         }
     }
 }
@@ -807,6 +880,7 @@ impl World {
     fn bump_entity_revision(&mut self, id: EntityId) -> u64 {
         self.revision_counter = self.revision_counter.wrapping_add(1).max(1);
         self.entity_revisions.insert(id, self.revision_counter);
+        self.render_journal.get_mut().mark_dirty(id);
         self.revision_counter
     }
 
@@ -815,14 +889,27 @@ impl World {
         self.entity_revisions.get(&id).copied().unwrap_or(0)
     }
 
+    /// Monotonic world scene revision combining entity mutations and explicit cache invalidations (Mandato 11E §4).
+    #[inline]
+    pub fn effective_scene_revision(&self) -> u64 {
+        self.revision_counter
+            .wrapping_add(self.render_journal.read().revision_bump)
+    }
+
+    /// Drains incremental render changes `(dirty_entities, removed_entities, full_rebuild_needed)` without requiring `&mut World`.
+    pub fn drain_render_journal(&self) -> (Vec<EntityId>, Vec<EntityId>, bool) {
+        self.render_journal.write().drain()
+    }
+
     /// Looks up a live entity by its stable `PersistentId`.
     pub fn find_by_persistent_id(&self, pid: crate::persistence_id::PersistentId) -> Option<&Entity> {
         self.entities.values().find(|e| e.persistent_id == Some(pid))
     }
 
-    /// Explicitly marks acceleration indexes stale after direct `world.entities` map manipulation.
+    /// Explicitly marks acceleration indexes and render caches stale after direct `world.entities` map manipulation.
     pub fn invalidate_caches(&self) {
         self.accel.write().clear();
+        self.render_journal.write().mark_full_rebuild();
     }
 
     /// Flushes any registered serializable typed ECS columns back into `Entity.components` JSON bags.
@@ -876,10 +963,12 @@ impl World {
     pub fn despawn(&mut self, id: EntityId) -> Option<Entity> {
         let removed = self.entities.remove(&id);
         if removed.is_some() {
+            self.revision_counter = self.revision_counter.wrapping_add(1).max(1);
             self.handles.free_uuid(id);
             self.typed_components.remove_all_for_entity(id);
             self.entity_revisions.remove(&id);
             self.accel.get_mut().remove_entity(id);
+            self.render_journal.get_mut().mark_removed(id);
         }
         removed
     }

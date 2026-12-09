@@ -141,7 +141,8 @@ struct FrameGpuDrivenSlot {
     visible_indices_ssbo: GpuBuffer,
     compute_desc_set: vk::DescriptorSet,
     graphics_desc_set: vk::DescriptorSet,
-    last_uploaded_object_hash: u64,
+    synced_scene_version: u64,
+    pending_dirty_slots: Vec<usize>,
     last_dispatched_instances: u32,
     last_cmd_count: u32,
     last_cpu_visible_instances: u32,
@@ -162,6 +163,8 @@ pub struct GpuDrivenVulkanPass {
     pub instance_capacity: usize,
     pub indirect_cmd_capacity: usize,
     pub buffer_resizes: u64,
+    pub buffer_shrinks: u64,
+    underutilized_frames: u32,
     pub last_dispatched_instances: u32,
     pub last_indirect_cmds: u32,
     pub last_batch_count: u32,
@@ -173,6 +176,9 @@ pub struct GpuDrivenVulkanPass {
     pub total_dispatches: u64,
     pub total_indirect_draws: u64,
     pub ssbo_uploads_skipped_static: u64,
+    pub partial_ssbo_updates: u64,
+    pub full_ssbo_uploads: u64,
+    pub last_frame_upload_bytes: u64,
 }
 
 impl GpuDrivenVulkanPass {
@@ -325,7 +331,8 @@ impl GpuDrivenVulkanPass {
                 visible_indices_ssbo,
                 compute_desc_set,
                 graphics_desc_set,
-                last_uploaded_object_hash: 0,
+                synced_scene_version: 0,
+                pending_dirty_slots: Vec::new(),
                 last_dispatched_instances: 0,
                 last_cmd_count: 0,
                 last_cpu_visible_instances: 0,
@@ -347,6 +354,8 @@ impl GpuDrivenVulkanPass {
             instance_capacity,
             indirect_cmd_capacity,
             buffer_resizes: 0,
+            buffer_shrinks: 0,
+            underutilized_frames: 0,
             last_dispatched_instances: 0,
             last_indirect_cmds: 0,
             last_batch_count: 0,
@@ -358,6 +367,9 @@ impl GpuDrivenVulkanPass {
             total_dispatches: 0,
             total_indirect_draws: 0,
             ssbo_uploads_skipped_static: 0,
+            partial_ssbo_updates: 0,
+            full_ssbo_uploads: 0,
+            last_frame_upload_bytes: 0,
         })
     }
 
@@ -433,7 +445,7 @@ impl GpuDrivenVulkanPass {
                 )?;
                 destroy_buffer(device, old_obj);
                 destroy_buffer(device, old_vis);
-                slot.last_uploaded_object_hash = 0;
+                slot.synced_scene_version = 0;
             }
             if grow_cmds {
                 let old_cmd = GpuBuffer { buffer: slot.indirect_cmd_ssbo.buffer, memory: slot.indirect_cmd_ssbo.memory, size: slot.indirect_cmd_ssbo.size };
@@ -479,8 +491,57 @@ impl GpuDrivenVulkanPass {
         }
     }
 
-    /// Uploads incremental `GpuObjectData` + batch indirect command templates into `frame_slot`'s exclusive buffers,
-    /// dispatches `cs_cull_compact`, and inserts `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER | FRAGMENT_SHADER` barrier.
+    /// Hysteresis shrink policy reclaiming oversized SSBO VRAM after closing large scenes (Mandato 11E §20).
+    pub unsafe fn maybe_shrink_capacity(
+        &mut self,
+        instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
+        device: &ash::Device,
+        active_instances: usize,
+    ) -> Result<()> {
+        if self.instance_capacity <= INITIAL_GPU_INSTANCES || active_instances * 4 > self.instance_capacity {
+            self.underutilized_frames = 0;
+            return Ok(());
+        }
+        self.underutilized_frames += 1;
+        if self.underutilized_frames < 60 {
+            return Ok(());
+        }
+        self.underutilized_frames = 0;
+        let target_cap = active_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
+        if target_cap >= self.instance_capacity {
+            return Ok(());
+        }
+        let _ = device.device_wait_idle();
+        for slot in &mut self.slots {
+            let old_obj = GpuBuffer { buffer: slot.object_ssbo.buffer, memory: slot.object_ssbo.memory, size: slot.object_ssbo.size };
+            let old_vis = GpuBuffer { buffer: slot.visible_indices_ssbo.buffer, memory: slot.visible_indices_ssbo.memory, size: slot.visible_indices_ssbo.size };
+            slot.object_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (target_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            slot.visible_indices_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (target_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            destroy_buffer(device, old_obj);
+            destroy_buffer(device, old_vis);
+            slot.synced_scene_version = 0;
+            Self::write_slot_descriptors(device, slot);
+        }
+        self.instance_capacity = target_cap;
+        self.buffer_shrinks += 1;
+        Ok(())
+    }
+
+    /// Uploads incremental `GpuObjectData` (skipping static scenes, partial-writing dirty slots, or full upload on rebuild)
+    /// into `frame_slot`'s exclusive buffers, dispatches `cs_cull_compact`, and inserts compute->graphics barrier.
     #[allow(clippy::too_many_arguments)]
     pub unsafe fn record_compute_cull(
         &mut self,
@@ -493,32 +554,78 @@ impl GpuDrivenVulkanPass {
         cam_pos: [f32; 3],
         objects: &[GpuObjectData],
         indirect_templates: &[DrawIndexedIndirectCmd],
-        scene_hash: u64,
+        scene_version: u64,
+        dirty_slots: &[usize],
     ) -> Result<()> {
         if !self.enabled || objects.is_empty() || indirect_templates.is_empty() {
             self.last_dispatched_instances = 0;
             self.last_indirect_cmds = 0;
+            self.last_frame_upload_bytes = 0;
             return Ok(());
         }
         self.ensure_capacity(instance, physical_device, device, objects.len(), indirect_templates.len())?;
+        let _ = self.maybe_shrink_capacity(instance, physical_device, device, objects.len());
         let inst_count = objects.len();
         let cmd_count = indirect_templates.len();
         let cpu_vis = cpu_frustum_visible_count_objects(frustum_planes, objects);
 
         let slot_idx = frame_slot % self.slots.len();
-        let slot = &mut self.slots[slot_idx];
+        let mut frame_upload_bytes = 0u64;
 
-        if scene_hash != slot.last_uploaded_object_hash || scene_hash == 0 {
+        // Broadcast dirty slots to ALL FIF slots so multi-FIF (2 or 3 FIF) never misses an incremental update!
+        if !dirty_slots.is_empty() {
+            for s in &mut self.slots {
+                if s.synced_scene_version != 0 {
+                    s.pending_dirty_slots.extend_from_slice(dirty_slots);
+                }
+            }
+        } else if scene_version != 0 && self.slots[slot_idx].synced_scene_version != scene_version {
+            // Full structural rebuild: clear stale partial queues so each slot performs a clean full upload once
+            for s in &mut self.slots {
+                if s.synced_scene_version != scene_version {
+                    s.pending_dirty_slots.clear();
+                }
+            }
+        }
+
+        let slot = &mut self.slots[slot_idx];
+        if scene_version != 0 && scene_version == slot.synced_scene_version && slot.pending_dirty_slots.is_empty() {
+            // Static scene hit: 0 bytes uploaded for object SSBO!
+            self.ssbo_uploads_skipped_static += 1;
+        } else if scene_version != 0
+            && slot.synced_scene_version != 0
+            && !slot.pending_dirty_slots.is_empty()
+            && slot.pending_dirty_slots.len() * 4 < objects.len()
+        {
+            // Partial SSBO upload: map once and write ONLY the accumulated dirty GpuObjectData slots for this FIF slot!
+            let elem_size = std::mem::size_of::<GpuObjectData>();
+            let total_map = (objects.len() * elem_size) as vk::DeviceSize;
+            if let Ok(ptr) = device.map_memory(slot.object_ssbo.memory, 0, total_map, vk::MemoryMapFlags::empty()) {
+                let dst_slice = std::slice::from_raw_parts_mut(ptr as *mut GpuObjectData, objects.len());
+                for &s_idx in &slot.pending_dirty_slots {
+                    if s_idx < objects.len() {
+                        dst_slice[s_idx] = objects[s_idx];
+                    }
+                }
+                device.unmap_memory(slot.object_ssbo.memory);
+                frame_upload_bytes += (slot.pending_dirty_slots.len() * elem_size) as u64;
+                slot.pending_dirty_slots.clear();
+                slot.synced_scene_version = scene_version;
+                self.partial_ssbo_updates += 1;
+            }
+        } else {
             let obj_bytes: &[u8] = bytemuck::cast_slice(objects);
             upload_to_buffer(device, &slot.object_ssbo, obj_bytes)?;
-            slot.last_uploaded_object_hash = scene_hash;
-        } else {
-            self.ssbo_uploads_skipped_static += 1;
+            slot.pending_dirty_slots.clear();
+            slot.synced_scene_version = scene_version;
+            frame_upload_bytes += obj_bytes.len() as u64;
+            self.full_ssbo_uploads += 1;
         }
 
         // Reset batch indirect command templates (`instance_count = 0`, `first_instance = batch.first_instance`)
         let tmpl_bytes: &[u8] = bytemuck::cast_slice(indirect_templates);
         upload_to_buffer(device, &slot.indirect_cmd_ssbo, tmpl_bytes)?;
+        frame_upload_bytes += tmpl_bytes.len() as u64;
 
         let u = GpuCullUniforms {
             frustum_planes,
@@ -528,7 +635,10 @@ impl GpuDrivenVulkanPass {
             hiz_height: 0,
             _pad: 0,
         };
-        upload_to_buffer(device, &slot.cull_ubo, bytemuck::bytes_of(&u))?;
+        let u_bytes = bytemuck::bytes_of(&u);
+        upload_to_buffer(device, &slot.cull_ubo, u_bytes)?;
+        frame_upload_bytes += u_bytes.len() as u64;
+        self.last_frame_upload_bytes = frame_upload_bytes;
 
         device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.compute_pipeline);
         device.cmd_bind_descriptor_sets(
