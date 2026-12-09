@@ -1,0 +1,49 @@
+{
+  "blueprint_runtime": {
+    "final_energy_var": 0.9938497078903643,
+    "links": 28,
+    "nodes": 24,
+    "tick_p50_us": 3.700000047683716,
+    "tick_p95_us": 6.5,
+    "tick_p99_us": 7.599999904632568,
+    "ticks_2000_total_ms": 9.322099999999999
+  },
+  "ecs_world_10k": {
+    "entities": 10000,
+    "find_by_name_1k_ms": 8.2355,
+    "find_by_name_verified": 1000,
+    "find_by_tag_200_ms": 15.803700000000001,
+    "find_by_tag_matches": 250000,
+    "matrix_checksum": 86.97473907470703,
+    "spawn_10k_ms": 14.6524,
+    "undo_delta_32_on_5k_ms": 0.0499,
+    "undo_snapshot_32_on_5k_ms": 18.807399999999998,
+    "world_matrix_10k_120f_avg_ms": 1.1395405530929565,
+    "world_matrix_10k_120f_p50_ms": 0.7148000001907349,
+    "world_matrix_10k_120f_p95_ms": 2.9953999519348145,
+    "world_matrix_10k_120f_p99_ms": 4.511499881744385
+  },
+  "editor_and_pie_hotpaths": {
+    "content_folder_scan_120_frames_ms": 5.436599999999999,
+    "folders_indexed": 50,
+    "vehicle_json_roundtrip_25x120_ms": 8.6114,
+    "vehicle_typed_cache_25x120_ms": 0.22039999999999998
+  },
+  "messaging": {
+    "event_bus_5k_topic_drain_ms": 3.3582,
+    "hooks_20k_total_ms": 3.8248,
+    "hooks_call_p50_us": 0.10000000149011612,
+    "hooks_call_p95_us": 0.20000000298023224,
+    "hooks_call_p99_us": 0.20000000298023224,
+    "hooks_callbacks_executed": 80000
+  },
+  "plugin_isolation": {
+    "active_hook_listeners_while_disabled": 0,
+    "disabled_plugins_5k_frames_ms": 5.7671,
+    "registered_plugin_classes_while_disabled": 0
+  },
+  "profiler_overhead": {
+    "frames_1000_x_25_scopes_ms": 7.2689,
+    "per_frame_us": 7.2689
+  }
+}

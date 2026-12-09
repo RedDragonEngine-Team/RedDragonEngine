@@ -35,7 +35,18 @@ struct ScenarioSpec {
     measure_frames: usize,
 }
 
-fn populate_scene(ctx: &EngineContext, entity_count: usize) {
+fn populate_scene(ctx: &EngineContext, entity_count: usize, urban_synthetic: bool) {
+    // Register additional procedural mesh variants so benchmarks test diverse geometries, not just 1 mesh (Mandato 11C §2)
+    if !ctx.contains_mesh("proc_pillar") {
+        ctx.insert_mesh("proc_pillar", engine_core::mesh::MeshData::sphere(0.65, 16, 24));
+    }
+    if !ctx.contains_mesh("proc_spire") {
+        ctx.insert_mesh("proc_spire", engine_core::mesh::MeshData::plane(2.4, 2.4, 6));
+    }
+    if !ctx.contains_mesh("proc_block") {
+        ctx.insert_mesh("proc_block", engine_core::mesh::MeshData::cube(1.8));
+    }
+
     let mut w = ctx.world.write();
     w.entities.clear();
     w.invalidate_caches();
@@ -45,21 +56,35 @@ fn populate_scene(ctx: &EngineContext, entity_count: usize) {
             .with_transform(Transform::from_xyz(0.0, -0.5, 0.0)),
     );
     let side = (entity_count as f32).sqrt().ceil().max(1.0) as usize;
+    let meshes = ["cube", "sphere", "proc_pillar", "proc_spire", "proc_block"];
+    let mats = ["metal", "wood", "rock", "glass", "default"];
     let mut batch = Vec::with_capacity(entity_count);
     for i in 0..entity_count {
         let gx = (i % side) as f32 - (side as f32 * 0.5);
         let gz = (i / side) as f32 - (side as f32 * 0.5);
-        let mesh = if i % 3 == 0 { "sphere" } else { "cube" };
-        let mat = match i % 4 {
-            0 => "metal",
-            1 => "wood",
-            2 => "rock",
-            _ => "default",
+        let mesh = meshes[i % meshes.len()];
+        let mat = mats[(i / 3) % mats.len()];
+        let mut tf = if urban_synthetic {
+            // Representative synthetic urban grid: streets, varied building heights, balconies/props, vehicles
+            let street_gap_x = ((i % side) / 4) as f32 * 4.5;
+            let street_gap_z = ((i / side) / 4) as f32 * 4.5;
+            let h = 1.0 + ((i * 7) % 12) as f32 * 0.7;
+            Transform {
+                position: Vec3::new(gx * 3.2 + street_gap_x, h * 0.5, gz * 3.2 + street_gap_z),
+                rotation: glam::Quat::IDENTITY,
+                scale: Vec3::new(1.0 + (i % 3) as f32 * 0.4, h, 1.0 + (i % 2) as f32 * 0.4),
+            }
+        } else {
+            Transform::from_xyz(gx * 2.2, 0.5 + (i % 5) as f32 * 0.3, gz * 2.2)
         };
+        if i % 97 == 0 {
+            // Mix in very large & very small objects for culling parity validation (Mandato 11C §4)
+            tf.scale = if i % 2 == 0 { Vec3::splat(4.5) } else { Vec3::splat(0.15) };
+        }
         batch.push(
             Entity::new(format!("Inst_{i}"))
                 .with_mesh(mesh, mat)
-                .with_transform(Transform::from_xyz(gx * 2.2, 0.5 + (i % 5) as f32 * 0.3, gz * 2.2)),
+                .with_transform(tf),
         );
     }
     w.spawn_batch(batch);
@@ -228,15 +253,130 @@ impl ApplicationHandler for VulkanBenchRunner {
                 warmup_frames: 15,
                 measure_frames: 120,
             },
+            // Mandato 11C §2 & §3: Progressive Scalability (5k, 10k, 25k, 50k, 100k — exercises dynamic SSBO resize!)
+            ScenarioSpec {
+                name: "scale_5000_gpu_driven_2fif",
+                entity_count: 5_000,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 5,
+                measure_frames: 30,
+            },
+            ScenarioSpec {
+                name: "scale_10000_gpu_driven_2fif",
+                entity_count: 10_000,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 4,
+                measure_frames: 20,
+            },
+            ScenarioSpec {
+                name: "scale_25000_gpu_driven_2fif",
+                entity_count: 25_000,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 3,
+                measure_frames: 12,
+            },
+            ScenarioSpec {
+                name: "scale_50000_gpu_driven_2fif",
+                entity_count: 50_000,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 2,
+                measure_frames: 8,
+            },
+            ScenarioSpec {
+                name: "scale_100000_gpu_driven_2fif",
+                entity_count: 100_000,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 2,
+                measure_frames: 5,
+            },
+            // Mandato 11C §15: Representative Synthetic Urban Scene (explicitly NOT Metallari vs Truzzi)
+            ScenarioSpec {
+                name: "synthetic_urban_2500_traditional",
+                entity_count: 2_500,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: false,
+                warmup_frames: 5,
+                measure_frames: 30,
+            },
+            ScenarioSpec {
+                name: "synthetic_urban_2500_gpu_driven",
+                entity_count: 2_500,
+                pacing: FramePacingConfig {
+                    vsync: false,
+                    present_mode: PresentModePreference::Auto,
+                    fps_cap: 0,
+                    low_latency: false,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: 2,
+                },
+                gpu_driven_indirect: true,
+                warmup_frames: 5,
+                measure_frames: 30,
+            },
         ];
 
         let mut results = Vec::new();
-        let mut last_entity_count = usize::MAX;
+        let mut last_scene_key: (usize, bool) = (usize::MAX, false);
 
         for spec in &scenarios {
-            if spec.entity_count != last_entity_count {
-                populate_scene(&ctx, spec.entity_count);
-                last_entity_count = spec.entity_count;
+            let is_urban = spec.name.starts_with("synthetic_urban_");
+            if (spec.entity_count, is_urban) != last_scene_key {
+                populate_scene(&ctx, spec.entity_count, is_urban);
+                last_scene_key = (spec.entity_count, is_urban);
             }
             let _ = renderer.set_frame_pacing(spec.pacing.clone());
             renderer.gpu_driven_indirect_enabled = spec.gpu_driven_indirect;
@@ -279,9 +419,16 @@ impl ApplicationHandler for VulkanBenchRunner {
             let pacing_rep = analyze_frame_pacing(&frame_times_ms);
             let avg_of = |v: &[f64]| if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 };
             let gdp_stats = renderer.gpu_driven_pass.as_ref().map(|p| {
+                let parity_delta = (p.last_gpu_visible_instances as i64 - p.last_cpu_visible_instances as i64).abs();
                 json!({
                     "dispatched_instances": p.last_dispatched_instances,
                     "gpu_visible_instances": p.last_gpu_visible_instances,
+                    "cpu_visible_instances": p.last_cpu_visible_instances,
+                    "culling_parity_delta": parity_delta,
+                    "instance_capacity": p.instance_capacity,
+                    "indirect_cmd_capacity": p.indirect_cmd_capacity,
+                    "buffer_resizes": p.buffer_resizes,
+                    "state_binds": p.last_state_binds,
                     "total_dispatches": p.total_dispatches,
                     "total_indirect_draws": p.total_indirect_draws,
                 })
@@ -289,6 +436,7 @@ impl ApplicationHandler for VulkanBenchRunner {
 
             results.push(json!({
                 "scenario": spec.name,
+                "synthetic_urban_representative": is_urban,
                 "entity_count": spec.entity_count,
                 "gpu_driven_indirect": spec.gpu_driven_indirect,
                 "frames_in_flight": renderer.active_frames_in_flight(),
@@ -308,6 +456,7 @@ impl ApplicationHandler for VulkanBenchRunner {
                 "limiter_sleep_avg_ms": avg_of(&limiter_sleeps_ms),
                 "draw_calls": last_draw_calls,
                 "render_graph_passes": renderer.last_render_graph_passes,
+                "render_graph_compilations": renderer.render_graph_compilations,
                 "gpu_driven": gdp_stats,
                 "staging_ring_async_submits": renderer.staging_ring.total_async_submits,
                 "staging_ring_backpressure_waits": renderer.staging_ring.backpressure_waits,
@@ -318,12 +467,62 @@ impl ApplicationHandler for VulkanBenchRunner {
             }));
         }
 
+        // Mandato 11C §8: Live VulkanStagingRing Streaming Stress Test (24 unique meshes + 1 oversized >16 MiB mesh!)
+        let stress_t0 = Instant::now();
+        let submits_before = renderer.staging_ring.total_async_submits;
+        let bytes_before = renderer.staging_ring.total_bytes_staged;
+        let bp_before = renderer.staging_ring.backpressure_waits;
+        let chunked_before = renderer.staging_ring.oversized_chunked_submits;
+        {
+            let mut w = ctx.world.write();
+            w.entities.clear();
+            w.invalidate_caches();
+            for m_idx in 0..24 {
+                let mname = format!("stream_mesh_{m_idx}");
+                // High-subdivision unique spheres (~500 KB each) to saturate the 16 MiB ring!
+                let mesh = engine_core::mesh::MeshData::sphere(1.0 + m_idx as f32 * 0.05, 48, 64);
+                ctx.insert_mesh(mname.clone(), mesh);
+                w.spawn(
+                    Entity::new(format!("StreamEnt_{m_idx}"))
+                        .with_mesh(mname, "metal")
+                        .with_transform(Transform::from_xyz((m_idx % 6) as f32 * 3.0, 1.0, (m_idx / 6) as f32 * 3.0)),
+                );
+            }
+            // Oversized mesh (>16 MiB vertex+index payload!) to exercise chunked ring fallback!
+            let oversized = engine_core::mesh::MeshData::plane(40.0, 40.0, 420);
+            ctx.insert_mesh("stream_oversized_20mb", oversized);
+            w.spawn(
+                Entity::new("OversizedTerrainTile")
+                    .with_mesh("stream_oversized_20mb", "rock")
+                    .with_transform(Transform::from_xyz(0.0, -2.0, 0.0)),
+            );
+            w.prepare_indexes();
+        }
+        let _ = renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0);
+        let stress_ms = stress_t0.elapsed().as_secs_f64() * 1000.0;
+        let bytes_staged = renderer.staging_ring.total_bytes_staged.saturating_sub(bytes_before);
+        let mb_staged = bytes_staged as f64 / (1024.0 * 1024.0);
+        let throughput_mb_s = if stress_ms > 0.0 { mb_staged / (stress_ms / 1000.0) } else { 0.0 };
+        let staging_stress = json!({
+            "unique_meshes_streamed": 25,
+            "includes_oversized_gt_16mb": true,
+            "async_submits": renderer.staging_ring.total_async_submits.saturating_sub(submits_before),
+            "oversized_chunked_submits": renderer.staging_ring.oversized_chunked_submits.saturating_sub(chunked_before),
+            "backpressure_waits": renderer.staging_ring.backpressure_waits.saturating_sub(bp_before),
+            "bytes_staged_mb": mb_staged,
+            "peak_in_flight_mb": renderer.staging_ring.peak_in_flight_bytes as f64 / (1024.0 * 1024.0),
+            "total_time_ms": stress_ms,
+            "throughput_mb_s": throughput_mb_s,
+        });
+
         let report = json!({
-            "benchmark": "live_vulkan_1_3_gpu_fps",
+            "benchmark": "live_vulkan_1_3_gpu_11c_scalability",
             "gpu_name": gpu_name,
             "resolution": format!("{}x{}", renderer.extent.width, renderer.extent.height),
             "supported_present_modes": supported_modes,
             "multi_draw_indirect_supported": mdi_supported,
+            "render_graph_total_compilations": renderer.render_graph_compilations,
+            "staging_ring_stress_test": staging_stress,
             "scenarios": results,
         });
 
