@@ -92,7 +92,9 @@ pub fn compile_wgsl_to_spirv_rtx(
         | naga::valid::Capabilities::RAY_QUERY
         | naga::valid::Capabilities::SHADER_INT64
         | naga::valid::Capabilities::SHADER_FLOAT16_IN_FLOAT32
-        | naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS;
+        | naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS
+        | naga::valid::Capabilities::TEXTURE_AND_SAMPLER_BINDING_ARRAY
+        | naga::valid::Capabilities::TEXTURE_AND_SAMPLER_BINDING_ARRAY_NON_UNIFORM_INDEXING;
     let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), caps)
         .validate(&module)
         .map_err(|e| anyhow::anyhow!("WGSL RTX validation error: {:?}", e))?;
