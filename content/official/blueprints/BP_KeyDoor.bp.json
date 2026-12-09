@@ -3,30 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2": {
-      "id": "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2",
-      "title": "Locked Log",
-      "position": [
-        500.0,
-        140.0
-      ],
-      "kind": {
-        "PrintLog": {
-          "message": "BP_KeyDoor: Locked"
-        }
-      }
-    },
-    "fb079187-6864-45c9-948d-d4f89f2cec39": {
-      "id": "fb079187-6864-45c9-948d-d4f89f2cec39",
-      "title": "Branch HasKey?",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": "Branch"
-    },
-    "afbcc36e-02fb-4af9-88fc-08b80c689218": {
-      "id": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+    "f0f3eb99-5a12-4d68-9f15-8ae23d45590a": {
+      "id": "f0f3eb99-5a12-4d68-9f15-8ae23d45590a",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -38,8 +16,8 @@
         }
       }
     },
-    "fba32c68-0687-4249-a47f-caf5153ed41a": {
-      "id": "fba32c68-0687-4249-a47f-caf5153ed41a",
+    "6b80d2bf-6444-4d3b-b9fd-0c4328d9b8bc": {
+      "id": "6b80d2bf-6444-4d3b-b9fd-0c4328d9b8bc",
       "title": "Set Unlocked",
       "position": [
         500.0,
@@ -51,8 +29,39 @@
         }
       }
     },
-    "85f1e2e5-df75-47f0-a2df-8b9f8e220838": {
-      "id": "85f1e2e5-df75-47f0-a2df-8b9f8e220838",
+    "1bab8fc6-f0e6-466f-a80d-4de73271225c": {
+      "id": "1bab8fc6-f0e6-466f-a80d-4de73271225c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "1948aa28-23d3-46dd-a25c-1da311b954a4": {
+      "id": "1948aa28-23d3-46dd-a25c-1da311b954a4",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "e9c70b35-96df-421f-a8be-d84249d77484": {
+      "id": "e9c70b35-96df-421f-a8be-d84249d77484",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "cbbc6e6c-213f-46b6-b0cd-91fa453376cf": {
+      "id": "cbbc6e6c-213f-46b6-b0cd-91fa453376cf",
       "title": "Get HasKey",
       "position": [
         40.0,
@@ -64,39 +73,21 @@
         }
       }
     },
-    "b9c246bc-cde4-4052-a36a-f87a892528bd": {
-      "id": "b9c246bc-cde4-4052-a36a-f87a892528bd",
-      "title": "True",
+    "b52c489b-9614-4832-a9ec-7e3106129363": {
+      "id": "b52c489b-9614-4832-a9ec-7e3106129363",
+      "title": "Locked Log",
       "position": [
-        320.0,
-        160.0
+        500.0,
+        140.0
       ],
       "kind": {
-        "ConstBool": true
+        "PrintLog": {
+          "message": "BP_KeyDoor: Locked"
+        }
       }
     },
-    "7ed0c570-bdf2-4521-add1-23c659acfd44": {
-      "id": "7ed0c570-bdf2-4521-add1-23c659acfd44",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9": {
-      "id": "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "c0b805b0-2ad6-4691-9c99-ee9725cc8f13": {
-      "id": "c0b805b0-2ad6-4691-9c99-ee9725cc8f13",
+    "8c15d143-448b-493c-bc2a-915d1509e699": {
+      "id": "8c15d143-448b-493c-bc2a-915d1509e699",
       "title": "Event TryUnlock",
       "position": [
         40.0,
@@ -107,49 +98,58 @@
           "event_name": "TryUnlock"
         }
       }
+    },
+    "40bdbe2d-7154-48bb-aa36-da8c6194959c": {
+      "id": "40bdbe2d-7154-48bb-aa36-da8c6194959c",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
     }
   },
   "links": [
     {
-      "from_node": "c0b805b0-2ad6-4691-9c99-ee9725cc8f13",
+      "from_node": "8c15d143-448b-493c-bc2a-915d1509e699",
       "from_pin": "exec_out",
-      "to_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "to_node": "40bdbe2d-7154-48bb-aa36-da8c6194959c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "85f1e2e5-df75-47f0-a2df-8b9f8e220838",
+      "from_node": "cbbc6e6c-213f-46b6-b0cd-91fa453376cf",
       "from_pin": "value",
-      "to_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "to_node": "40bdbe2d-7154-48bb-aa36-da8c6194959c",
       "to_pin": "condition"
     },
     {
-      "from_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "from_node": "40bdbe2d-7154-48bb-aa36-da8c6194959c",
       "from_pin": "true",
-      "to_node": "fba32c68-0687-4249-a47f-caf5153ed41a",
+      "to_node": "6b80d2bf-6444-4d3b-b9fd-0c4328d9b8bc",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b9c246bc-cde4-4052-a36a-f87a892528bd",
+      "from_node": "1948aa28-23d3-46dd-a25c-1da311b954a4",
       "from_pin": "value",
-      "to_node": "fba32c68-0687-4249-a47f-caf5153ed41a",
+      "to_node": "6b80d2bf-6444-4d3b-b9fd-0c4328d9b8bc",
       "to_pin": "value"
     },
     {
-      "from_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "from_node": "40bdbe2d-7154-48bb-aa36-da8c6194959c",
       "from_pin": "false",
-      "to_node": "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2",
+      "to_node": "b52c489b-9614-4832-a9ec-7e3106129363",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7ed0c570-bdf2-4521-add1-23c659acfd44",
+      "from_node": "e9c70b35-96df-421f-a8be-d84249d77484",
       "from_pin": "exec_out",
-      "to_node": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+      "to_node": "f0f3eb99-5a12-4d68-9f15-8ae23d45590a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9",
+      "from_node": "1bab8fc6-f0e6-466f-a80d-4de73271225c",
       "from_pin": "value",
-      "to_node": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+      "to_node": "f0f3eb99-5a12-4d68-9f15-8ae23d45590a",
       "to_pin": "value"
     }
   ],
@@ -190,8 +190,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_KeyDoor cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "f8249680-137a-4ceb-855e-4fa6779a344f",
+      "title": "1. BP_KeyDoor — Porta con chiave e controllo variabile HasKey",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "39a38dcb-1332-42c1-ae02-23a72ad0c7e0",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

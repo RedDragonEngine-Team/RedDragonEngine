@@ -3,8 +3,21 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "fc55b272-cb55-4f35-858b-754073385952": {
-      "id": "fc55b272-cb55-4f35-858b-754073385952",
+    "d9c4c2b4-52c6-43eb-aef3-8ef81394533a": {
+      "id": "d9c4c2b4-52c6-43eb-aef3-8ef81394533a",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "30b032c2-8566-41d9-a841-091a9efa192a": {
+      "id": "30b032c2-8566-41d9-a841-091a9efa192a",
       "title": "Use Charge",
       "position": [
         260.0,
@@ -17,8 +30,17 @@
         }
       }
     },
-    "b3f07806-8511-412c-b502-2a1dfc992742": {
-      "id": "b3f07806-8511-412c-b502-2a1dfc992742",
+    "1dd92ff5-a953-4373-855e-b74d92e82683": {
+      "id": "1dd92ff5-a953-4373-855e-b74d92e82683",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3e06b282-d73e-4fb1-a18c-031020bbcaae": {
+      "id": "3e06b282-d73e-4fb1-a18c-031020bbcaae",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -30,21 +52,8 @@
         }
       }
     },
-    "49075cd3-8575-44c7-abda-e50f5eb610b1": {
-      "id": "49075cd3-8575-44c7-abda-e50f5eb610b1",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "c0f9dbcf-a571-45e7-b3c7-e6f96d7099bb": {
-      "id": "c0f9dbcf-a571-45e7-b3c7-e6f96d7099bb",
+    "15ee07fe-01f7-4738-a44c-1561cbbcf5fb": {
+      "id": "15ee07fe-01f7-4738-a44c-1561cbbcf5fb",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -60,17 +69,8 @@
         }
       }
     },
-    "fe816667-4181-4666-9f9c-b7c6b1350354": {
-      "id": "fe816667-4181-4666-9f9c-b7c6b1350354",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "5f0d4204-949c-4259-a7a0-22f7bb635d29": {
-      "id": "5f0d4204-949c-4259-a7a0-22f7bb635d29",
+    "329b09b3-7f6a-4e12-8920-9a901ce2ff53": {
+      "id": "329b09b3-7f6a-4e12-8920-9a901ce2ff53",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -83,8 +83,8 @@
         }
       }
     },
-    "a7fcc267-e90d-4710-9a50-d8dab0b3694d": {
-      "id": "a7fcc267-e90d-4710-9a50-d8dab0b3694d",
+    "dbe9f66d-c75e-4035-a294-80e413040ee1": {
+      "id": "dbe9f66d-c75e-4035-a294-80e413040ee1",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -97,33 +97,33 @@
   },
   "links": [
     {
-      "from_node": "49075cd3-8575-44c7-abda-e50f5eb610b1",
+      "from_node": "d9c4c2b4-52c6-43eb-aef3-8ef81394533a",
       "from_pin": "exec_out",
-      "to_node": "fc55b272-cb55-4f35-858b-754073385952",
+      "to_node": "30b032c2-8566-41d9-a841-091a9efa192a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "fc55b272-cb55-4f35-858b-754073385952",
+      "from_node": "30b032c2-8566-41d9-a841-091a9efa192a",
       "from_pin": "exec_out",
-      "to_node": "5f0d4204-949c-4259-a7a0-22f7bb635d29",
+      "to_node": "329b09b3-7f6a-4e12-8920-9a901ce2ff53",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5f0d4204-949c-4259-a7a0-22f7bb635d29",
+      "from_node": "329b09b3-7f6a-4e12-8920-9a901ce2ff53",
       "from_pin": "exec_out",
-      "to_node": "c0f9dbcf-a571-45e7-b3c7-e6f96d7099bb",
+      "to_node": "15ee07fe-01f7-4738-a44c-1561cbbcf5fb",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "fe816667-4181-4666-9f9c-b7c6b1350354",
+      "from_node": "1dd92ff5-a953-4373-855e-b74d92e82683",
       "from_pin": "exec_out",
-      "to_node": "b3f07806-8511-412c-b502-2a1dfc992742",
+      "to_node": "3e06b282-d73e-4fb1-a18c-031020bbcaae",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a7fcc267-e90d-4710-9a50-d8dab0b3694d",
+      "from_node": "dbe9f66d-c75e-4035-a294-80e413040ee1",
       "from_pin": "value",
-      "to_node": "b3f07806-8511-412c-b502-2a1dfc992742",
+      "to_node": "3e06b282-d73e-4fb1-a18c-031020bbcaae",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_StealthCloak cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "53f1d0cf-54a6-49bf-99aa-6d3a7b229bf9",
+      "title": "1. BP_StealthCloak — Occultamento temporaneo con consumo energia",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "5a4887e2-125d-4602-b2ed-d8e437196c00",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

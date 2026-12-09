@@ -3,32 +3,8 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "75f97a70-64a5-452e-a725-d9b578235fa3": {
-      "id": "75f97a70-64a5-452e-a725-d9b578235fa3",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "b8afbcd7-9a37-468d-a74a-15ac8786a27c": {
-      "id": "b8afbcd7-9a37-468d-a74a-15ac8786a27c",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "11fd9c29-e1dd-4df6-ad32-65ec811ff870": {
-      "id": "11fd9c29-e1dd-4df6-ad32-65ec811ff870",
+    "605c7d5b-97f0-417f-b803-81e26b9ff291": {
+      "id": "605c7d5b-97f0-417f-b803-81e26b9ff291",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -44,8 +20,8 @@
         }
       }
     },
-    "9ae1ecc9-8175-4a54-abae-632d4e88143f": {
-      "id": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+    "3ca7dcec-2594-40c5-beef-a82527cfe627": {
+      "id": "3ca7dcec-2594-40c5-beef-a82527cfe627",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -58,8 +34,8 @@
         }
       }
     },
-    "493d6bc9-0feb-4f06-bf42-29235838f158": {
-      "id": "493d6bc9-0feb-4f06-bf42-29235838f158",
+    "56f4c06d-3cfa-4196-a418-98924d21d32c": {
+      "id": "56f4c06d-3cfa-4196-a418-98924d21d32c",
       "title": "Use Charge",
       "position": [
         260.0,
@@ -72,8 +48,32 @@
         }
       }
     },
-    "e238a86c-beeb-4c11-a2a5-d531eb03decf": {
-      "id": "e238a86c-beeb-4c11-a2a5-d531eb03decf",
+    "0c006f87-abb7-4d49-9f40-18d05be42558": {
+      "id": "0c006f87-abb7-4d49-9f40-18d05be42558",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "83cfe6b3-92d1-428a-b749-092da62c5e8c": {
+      "id": "83cfe6b3-92d1-428a-b749-092da62c5e8c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "d883708c-f5aa-4214-9776-2cc34591e063": {
+      "id": "d883708c-f5aa-4214-9776-2cc34591e063",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -85,8 +85,8 @@
         }
       }
     },
-    "053207ac-7b30-4072-81fb-dae1d0936837": {
-      "id": "053207ac-7b30-4072-81fb-dae1d0936837",
+    "0530c3af-76df-4a74-9df4-7fd48c41e56a": {
+      "id": "0530c3af-76df-4a74-9df4-7fd48c41e56a",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -97,39 +97,39 @@
   },
   "links": [
     {
-      "from_node": "e238a86c-beeb-4c11-a2a5-d531eb03decf",
+      "from_node": "d883708c-f5aa-4214-9776-2cc34591e063",
       "from_pin": "exec_out",
-      "to_node": "493d6bc9-0feb-4f06-bf42-29235838f158",
+      "to_node": "56f4c06d-3cfa-4196-a418-98924d21d32c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "493d6bc9-0feb-4f06-bf42-29235838f158",
+      "from_node": "56f4c06d-3cfa-4196-a418-98924d21d32c",
       "from_pin": "exec_out",
-      "to_node": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+      "to_node": "3ca7dcec-2594-40c5-beef-a82527cfe627",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+      "from_node": "3ca7dcec-2594-40c5-beef-a82527cfe627",
       "from_pin": "exec_out",
-      "to_node": "11fd9c29-e1dd-4df6-ad32-65ec811ff870",
+      "to_node": "605c7d5b-97f0-417f-b803-81e26b9ff291",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "053207ac-7b30-4072-81fb-dae1d0936837",
+      "from_node": "0530c3af-76df-4a74-9df4-7fd48c41e56a",
       "from_pin": "exec_out",
-      "to_node": "75f97a70-64a5-452e-a725-d9b578235fa3",
+      "to_node": "0c006f87-abb7-4d49-9f40-18d05be42558",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b8afbcd7-9a37-468d-a74a-15ac8786a27c",
+      "from_node": "83cfe6b3-92d1-428a-b749-092da62c5e8c",
       "from_pin": "value",
-      "to_node": "75f97a70-64a5-452e-a725-d9b578235fa3",
+      "to_node": "0c006f87-abb7-4d49-9f40-18d05be42558",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "ChargesUsed": 0,
-    "Power": 40.0
+    "Power": 40.0,
+    "ChargesUsed": 0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Combat",
+      "tooltip": "Emesso quando BP_ParryCounter cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c818da54-cd55-4dd2-9ec2-f8636e0e9454",
+      "title": "1. BP_ParryCounter — Finestra di parata e contrattacco",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "2149301d-da18-43a5-b7f2-ffddfcd2f946",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

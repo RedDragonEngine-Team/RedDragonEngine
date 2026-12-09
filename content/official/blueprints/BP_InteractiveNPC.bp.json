@@ -3,8 +3,54 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "075a2d57-6174-431d-93f5-7ee8e9a2aa54": {
-      "id": "075a2d57-6174-431d-93f5-7ee8e9a2aa54",
+    "147484c3-4dbe-450e-af1f-ba1dee6bbf9c": {
+      "id": "147484c3-4dbe-450e-af1f-ba1dee6bbf9c",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "10260137-fe8c-4d6c-9dd2-7f7860d77bc0": {
+      "id": "10260137-fe8c-4d6c-9dd2-7f7860d77bc0",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "bfbc2c4c-e1e6-43ec-9880-cf73f280896e": {
+      "id": "bfbc2c4c-e1e6-43ec-9880-cf73f280896e",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "98dde47b-0038-4ad5-bce6-c17874022924": {
+      "id": "98dde47b-0038-4ad5-bce6-c17874022924",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "f901fe9b-dcc1-4f74-9aa0-113056158d1e": {
+      "id": "f901fe9b-dcc1-4f74-9aa0-113056158d1e",
       "title": "Count Interaction",
       "position": [
         260.0,
@@ -17,54 +63,8 @@
         }
       }
     },
-    "bb872755-0559-4e5b-8299-29ee7ae5ae91": {
-      "id": "bb872755-0559-4e5b-8299-29ee7ae5ae91",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "bb06a48e-69b4-4df1-8dda-dfbe260f2460": {
-      "id": "bb06a48e-69b4-4df1-8dda-dfbe260f2460",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "ca9d97a2-3a0e-4198-8f52-50f758d8ef3d": {
-      "id": "ca9d97a2-3a0e-4198-8f52-50f758d8ef3d",
-      "title": "Event Interact",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
-        }
-      }
-    },
-    "5c872e55-c20f-467b-b187-7e82be1c000b": {
-      "id": "5c872e55-c20f-467b-b187-7e82be1c000b",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "546a89cd-3dec-4c66-aebd-0ad2193a20f2": {
-      "id": "546a89cd-3dec-4c66-aebd-0ad2193a20f2",
+    "a13d9818-0640-41f0-be8e-89ecf63a0667": {
+      "id": "a13d9818-0640-41f0-be8e-89ecf63a0667",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -82,27 +82,27 @@
   },
   "links": [
     {
-      "from_node": "ca9d97a2-3a0e-4198-8f52-50f758d8ef3d",
+      "from_node": "98dde47b-0038-4ad5-bce6-c17874022924",
       "from_pin": "exec_out",
-      "to_node": "075a2d57-6174-431d-93f5-7ee8e9a2aa54",
+      "to_node": "f901fe9b-dcc1-4f74-9aa0-113056158d1e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "075a2d57-6174-431d-93f5-7ee8e9a2aa54",
+      "from_node": "f901fe9b-dcc1-4f74-9aa0-113056158d1e",
       "from_pin": "exec_out",
-      "to_node": "546a89cd-3dec-4c66-aebd-0ad2193a20f2",
+      "to_node": "a13d9818-0640-41f0-be8e-89ecf63a0667",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "bb06a48e-69b4-4df1-8dda-dfbe260f2460",
+      "from_node": "147484c3-4dbe-450e-af1f-ba1dee6bbf9c",
       "from_pin": "exec_out",
-      "to_node": "bb872755-0559-4e5b-8299-29ee7ae5ae91",
+      "to_node": "10260137-fe8c-4d6c-9dd2-7f7860d77bc0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5c872e55-c20f-467b-b187-7e82be1c000b",
+      "from_node": "bfbc2c4c-e1e6-43ec-9880-cf73f280896e",
       "from_pin": "value",
-      "to_node": "bb872755-0559-4e5b-8299-29ee7ae5ae91",
+      "to_node": "10260137-fe8c-4d6c-9dd2-7f7860d77bc0",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Narrative",
+      "tooltip": "Emesso quando BP_InteractiveNPC cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "83680dde-a22b-431b-8608-b264d7813e4b",
+      "title": "1. BP_InteractiveNPC — NPC interattivo con avvio dialogo",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "4101bc91-ec48-4350-ba42-3d3f53e4ac8b",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

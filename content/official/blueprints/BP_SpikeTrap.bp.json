@@ -3,44 +3,19 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "b47e7bf0-c591-4f87-ab35-03090e8a5613": {
-      "id": "b47e7bf0-c591-4f87-ab35-03090e8a5613",
-      "title": "Event BeginPlay",
+    "3dd16572-c587-4731-83da-4a39dd92bb07": {
+      "id": "3dd16572-c587-4731-83da-4a39dd92bb07",
+      "title": "ReadyTrue",
       "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "b682918a-3ec2-4120-9f34-439673ee9760": {
-      "id": "b682918a-3ec2-4120-9f34-439673ee9760",
-      "title": "Apply Damage",
-      "position": [
-        260.0,
-        60.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "ApplyDamage": {
-          "target_name": "Player",
-          "amount": 25.0
-        }
+        "ConstBool": true
       }
     },
-    "7802c0ae-394f-49a4-abc7-99f40286bd72": {
-      "id": "7802c0ae-394f-49a4-abc7-99f40286bd72",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7": {
-      "id": "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7",
+    "f9ca9755-6964-4ed8-92c7-76a2f8276793": {
+      "id": "f9ca9755-6964-4ed8-92c7-76a2f8276793",
       "title": "Count Hit",
       "position": [
         500.0,
@@ -53,19 +28,8 @@
         }
       }
     },
-    "334cdc7a-2586-4a42-a377-3ca4c5b54ffb": {
-      "id": "334cdc7a-2586-4a42-a377-3ca4c5b54ffb",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "99c67259-b8ab-4521-966c-f0d6b9240dd6": {
-      "id": "99c67259-b8ab-4521-966c-f0d6b9240dd6",
+    "cffd03ee-d450-46c4-a9b7-78a080f2625f": {
+      "id": "cffd03ee-d450-46c4-a9b7-78a080f2625f",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -76,31 +40,67 @@
           "event_name": "OnTrigger"
         }
       }
+    },
+    "8dffb577-533e-4a5d-b4e4-12657336eb73": {
+      "id": "8dffb577-533e-4a5d-b4e4-12657336eb73",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3dacc8d6-d9be-431d-87a3-3bb51d781e7d": {
+      "id": "3dacc8d6-d9be-431d-87a3-3bb51d781e7d",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 25.0
+        }
+      }
+    },
+    "ce4bfc46-63c8-48ad-a491-1b0e9515a947": {
+      "id": "ce4bfc46-63c8-48ad-a491-1b0e9515a947",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "99c67259-b8ab-4521-966c-f0d6b9240dd6",
+      "from_node": "cffd03ee-d450-46c4-a9b7-78a080f2625f",
       "from_pin": "exec_out",
-      "to_node": "b682918a-3ec2-4120-9f34-439673ee9760",
+      "to_node": "3dacc8d6-d9be-431d-87a3-3bb51d781e7d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b682918a-3ec2-4120-9f34-439673ee9760",
+      "from_node": "3dacc8d6-d9be-431d-87a3-3bb51d781e7d",
       "from_pin": "exec_out",
-      "to_node": "4e2cb8d5-6d0f-43e2-ac78-8739668c3be7",
+      "to_node": "f9ca9755-6964-4ed8-92c7-76a2f8276793",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b47e7bf0-c591-4f87-ab35-03090e8a5613",
+      "from_node": "8dffb577-533e-4a5d-b4e4-12657336eb73",
       "from_pin": "exec_out",
-      "to_node": "7802c0ae-394f-49a4-abc7-99f40286bd72",
+      "to_node": "ce4bfc46-63c8-48ad-a491-1b0e9515a947",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "334cdc7a-2586-4a42-a377-3ca4c5b54ffb",
+      "from_node": "3dd16572-c587-4731-83da-4a39dd92bb07",
       "from_pin": "value",
-      "to_node": "7802c0ae-394f-49a4-abc7-99f40286bd72",
+      "to_node": "ce4bfc46-63c8-48ad-a491-1b0e9515a947",
       "to_pin": "value"
     }
   ],
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Hazards",
+      "tooltip": "Emesso quando BP_SpikeTrap cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5eae4c80-4f93-4e6b-9bc8-f26eedd9482f",
+      "title": "1. BP_SpikeTrap — Trappola a spuntoni con danno periodico",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "2b564032-6bf1-4609-b6ed-372b3cddab4e",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

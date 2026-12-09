@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "5fbfe300-a6f8-4b7c-9cc7-f01377137859": {
-      "id": "5fbfe300-a6f8-4b7c-9cc7-f01377137859",
+    "80e0e613-a34e-48e5-ac42-161404a3fcfb": {
+      "id": "80e0e613-a34e-48e5-ac42-161404a3fcfb",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -14,44 +14,8 @@
         "ConstBool": true
       }
     },
-    "bdd22799-c114-4147-892b-b34c9e16b6ac": {
-      "id": "bdd22799-c114-4147-892b-b34c9e16b6ac",
-      "title": "Event OnTrigger",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "OnTrigger"
-        }
-      }
-    },
-    "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7": {
-      "id": "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "951a0f27-21c7-45b9-a9b3-03155fd820b9": {
-      "id": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
-      "title": "Apply Damage",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "ApplyDamage": {
-          "target_name": "Player",
-          "amount": 12.0
-        }
-      }
-    },
-    "756ba451-9698-4097-940d-50196e8e5dee": {
-      "id": "756ba451-9698-4097-940d-50196e8e5dee",
+    "0f406ad2-8c60-47d4-b443-133ca6550712": {
+      "id": "0f406ad2-8c60-47d4-b443-133ca6550712",
       "title": "Count Hit",
       "position": [
         500.0,
@@ -64,8 +28,30 @@
         }
       }
     },
-    "8648bff6-a4f8-41c9-9c70-127da697daef": {
-      "id": "8648bff6-a4f8-41c9-9c70-127da697daef",
+    "01c521a9-4056-463d-b768-822d604f12a3": {
+      "id": "01c521a9-4056-463d-b768-822d604f12a3",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "39ffe03e-520c-447b-a2ff-8ff8f3216f5a": {
+      "id": "39ffe03e-520c-447b-a2ff-8ff8f3216f5a",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "f12be0c4-9bab-4c01-962c-e615239b8b82": {
+      "id": "f12be0c4-9bab-4c01-962c-e615239b8b82",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -76,31 +62,45 @@
           "name": "Initialized"
         }
       }
+    },
+    "48c57be1-31ee-458d-a72d-cfcc84232e41": {
+      "id": "48c57be1-31ee-458d-a72d-cfcc84232e41",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 12.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "bdd22799-c114-4147-892b-b34c9e16b6ac",
+      "from_node": "39ffe03e-520c-447b-a2ff-8ff8f3216f5a",
       "from_pin": "exec_out",
-      "to_node": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
+      "to_node": "48c57be1-31ee-458d-a72d-cfcc84232e41",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "951a0f27-21c7-45b9-a9b3-03155fd820b9",
+      "from_node": "48c57be1-31ee-458d-a72d-cfcc84232e41",
       "from_pin": "exec_out",
-      "to_node": "756ba451-9698-4097-940d-50196e8e5dee",
+      "to_node": "0f406ad2-8c60-47d4-b443-133ca6550712",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5b7effe2-ccc7-48db-b2fc-15d28d4a8fa7",
+      "from_node": "01c521a9-4056-463d-b768-822d604f12a3",
       "from_pin": "exec_out",
-      "to_node": "8648bff6-a4f8-41c9-9c70-127da697daef",
+      "to_node": "f12be0c4-9bab-4c01-962c-e615239b8b82",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5fbfe300-a6f8-4b7c-9cc7-f01377137859",
+      "from_node": "80e0e613-a34e-48e5-ac42-161404a3fcfb",
       "from_pin": "value",
-      "to_node": "8648bff6-a4f8-41c9-9c70-127da697daef",
+      "to_node": "f12be0c4-9bab-4c01-962c-e615239b8b82",
       "to_pin": "value"
     }
   ],
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_RangedTurret cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "8e71d348-74c0-4277-9584-d3df6ce81744",
+      "title": "1. BP_RangedTurret — Torretta automatica con fuoco temporizzato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "ba6438ae-b455-4729-a81d-3549b378031f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

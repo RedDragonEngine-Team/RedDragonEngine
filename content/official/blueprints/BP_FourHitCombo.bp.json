@@ -3,68 +3,8 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "9d4da7a3-8d77-446a-8cdb-59136686d99a": {
-      "id": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "1a18e3bf-3a24-4a54-af54-5aba41971e8a": {
-      "id": "1a18e3bf-3a24-4a54-af54-5aba41971e8a",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "b9966485-b93c-444c-8b5e-2b58bfd8da1a": {
-      "id": "b9966485-b93c-444c-8b5e-2b58bfd8da1a",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "8d78c12a-2375-4b01-a6aa-35244ddc612b": {
-      "id": "8d78c12a-2375-4b01-a6aa-35244ddc612b",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "f52d1baf-8fd5-4ef1-b2f4-9860a443d442": {
-      "id": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Combo",
-          "tag": "Combo"
-        }
-      }
-    },
-    "216a0f1d-0d43-4957-8d78-1bf7a06c2412": {
-      "id": "216a0f1d-0d43-4957-8d78-1bf7a06c2412",
+    "85363e6b-d826-4fdb-81b5-dd319bd8b1b1": {
+      "id": "85363e6b-d826-4fdb-81b5-dd319bd8b1b1",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -80,8 +20,44 @@
         }
       }
     },
-    "0f6a9bfb-b156-4134-a62b-46111e5562ac": {
-      "id": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+    "f6dee36c-748b-486f-82b6-98827147cf05": {
+      "id": "f6dee36c-748b-486f-82b6-98827147cf05",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "5fd3145a-1267-4d24-90f1-7a7af39fee1d": {
+      "id": "5fd3145a-1267-4d24-90f1-7a7af39fee1d",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Combo",
+          "tag": "Combo"
+        }
+      }
+    },
+    "6ddbb154-3d13-47f4-9f94-d1a3b41c1474": {
+      "id": "6ddbb154-3d13-47f4-9f94-d1a3b41c1474",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a8b91452-2ac4-4314-8bfd-9aa00b99adf1": {
+      "id": "a8b91452-2ac4-4314-8bfd-9aa00b99adf1",
       "title": "Use Charge",
       "position": [
         260.0,
@@ -93,43 +69,67 @@
           "delta": 1.0
         }
       }
+    },
+    "c2b3ed9b-01b3-4a6d-b2e5-a949e8d2c730": {
+      "id": "c2b3ed9b-01b3-4a6d-b2e5-a949e8d2c730",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "a48fcaca-bb18-404a-8ebd-7df33119ae3f": {
+      "id": "a48fcaca-bb18-404a-8ebd-7df33119ae3f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "8d78c12a-2375-4b01-a6aa-35244ddc612b",
+      "from_node": "f6dee36c-748b-486f-82b6-98827147cf05",
       "from_pin": "exec_out",
-      "to_node": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+      "to_node": "a8b91452-2ac4-4314-8bfd-9aa00b99adf1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+      "from_node": "a8b91452-2ac4-4314-8bfd-9aa00b99adf1",
       "from_pin": "exec_out",
-      "to_node": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
+      "to_node": "5fd3145a-1267-4d24-90f1-7a7af39fee1d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
+      "from_node": "5fd3145a-1267-4d24-90f1-7a7af39fee1d",
       "from_pin": "exec_out",
-      "to_node": "216a0f1d-0d43-4957-8d78-1bf7a06c2412",
+      "to_node": "85363e6b-d826-4fdb-81b5-dd319bd8b1b1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b9966485-b93c-444c-8b5e-2b58bfd8da1a",
+      "from_node": "6ddbb154-3d13-47f4-9f94-d1a3b41c1474",
       "from_pin": "exec_out",
-      "to_node": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
+      "to_node": "c2b3ed9b-01b3-4a6d-b2e5-a949e8d2c730",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "1a18e3bf-3a24-4a54-af54-5aba41971e8a",
+      "from_node": "a48fcaca-bb18-404a-8ebd-7df33119ae3f",
       "from_pin": "value",
-      "to_node": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
+      "to_node": "c2b3ed9b-01b3-4a6d-b2e5-a949e8d2c730",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "ChargesUsed": 0,
-    "Power": 4.0
+    "Power": 4.0,
+    "ChargesUsed": 0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Combat",
+      "tooltip": "Emesso quando BP_FourHitCombo cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "910dffc9-b568-4bd6-b28d-1ba4eff81be2",
+      "title": "1. BP_FourHitCombo — Attacco combo a quattro colpi con contatore",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "8a7e5e60-49b2-419f-b113-18b9ff52e0cb",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

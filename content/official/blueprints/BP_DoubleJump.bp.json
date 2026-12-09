@@ -3,8 +3,41 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "bcd77024-b713-4bc4-98eb-b6df30155cc4": {
-      "id": "bcd77024-b713-4bc4-98eb-b6df30155cc4",
+    "5a940544-1f13-456e-8067-d97373d73849": {
+      "id": "5a940544-1f13-456e-8067-d97373d73849",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "545fadec-c596-4139-8a88-5bc53b3c181d": {
+      "id": "545fadec-c596-4139-8a88-5bc53b3c181d",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "dd2d7f8e-4df7-4159-af38-fdae3b650735": {
+      "id": "dd2d7f8e-4df7-4159-af38-fdae3b650735",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "1aa327bd-0fe4-4255-854d-8cbdd7460570": {
+      "id": "1aa327bd-0fe4-4255-854d-8cbdd7460570",
       "title": "Event ActivateAbility",
       "position": [
         40.0,
@@ -16,8 +49,22 @@
         }
       }
     },
-    "1e465321-82d9-4862-aff4-9bcd1b18dfc7": {
-      "id": "1e465321-82d9-4862-aff4-9bcd1b18dfc7",
+    "173cf915-932e-4701-95cd-e978d4e146fe": {
+      "id": "173cf915-932e-4701-95cd-e978d4e146fe",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "8d0e2281-514e-4504-beb0-b4bec1bf6c0c": {
+      "id": "8d0e2281-514e-4504-beb0-b4bec1bf6c0c",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -33,55 +80,8 @@
         }
       }
     },
-    "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39": {
-      "id": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "78fb3f00-de38-4e8d-9af2-fa6d91819422": {
-      "id": "78fb3f00-de38-4e8d-9af2-fa6d91819422",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "10707fef-e647-415f-a98f-6f0ee0e3a5d1": {
-      "id": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "bce6f11a-6813-4512-a3f5-008557a58d7b": {
-      "id": "bce6f11a-6813-4512-a3f5-008557a58d7b",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "20fc289c-9f8d-4580-8846-2db9e408443f": {
-      "id": "20fc289c-9f8d-4580-8846-2db9e408443f",
+    "1f098764-3ff4-4acd-b286-db1d637346e3": {
+      "id": "1f098764-3ff4-4acd-b286-db1d637346e3",
       "title": "Spawn Ability VFX",
       "position": [
         480.0,
@@ -97,33 +97,33 @@
   },
   "links": [
     {
-      "from_node": "bcd77024-b713-4bc4-98eb-b6df30155cc4",
+      "from_node": "1aa327bd-0fe4-4255-854d-8cbdd7460570",
       "from_pin": "exec_out",
-      "to_node": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
+      "to_node": "173cf915-932e-4701-95cd-e978d4e146fe",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
+      "from_node": "173cf915-932e-4701-95cd-e978d4e146fe",
       "from_pin": "exec_out",
-      "to_node": "20fc289c-9f8d-4580-8846-2db9e408443f",
+      "to_node": "1f098764-3ff4-4acd-b286-db1d637346e3",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "20fc289c-9f8d-4580-8846-2db9e408443f",
+      "from_node": "1f098764-3ff4-4acd-b286-db1d637346e3",
       "from_pin": "exec_out",
-      "to_node": "1e465321-82d9-4862-aff4-9bcd1b18dfc7",
+      "to_node": "8d0e2281-514e-4504-beb0-b4bec1bf6c0c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "bce6f11a-6813-4512-a3f5-008557a58d7b",
+      "from_node": "dd2d7f8e-4df7-4159-af38-fdae3b650735",
       "from_pin": "exec_out",
-      "to_node": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
+      "to_node": "5a940544-1f13-456e-8067-d97373d73849",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "78fb3f00-de38-4e8d-9af2-fa6d91819422",
+      "from_node": "545fadec-c596-4139-8a88-5bc53b3c181d",
       "from_pin": "value",
-      "to_node": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
+      "to_node": "5a940544-1f13-456e-8067-d97373d73849",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Movement",
+      "tooltip": "Emesso quando BP_DoubleJump cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5edf7020-ffea-4e8e-b632-c0cf5c7f664b",
+      "title": "1. BP_DoubleJump — Doppio salto con contatore salti aerei",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "cc466f50-d2f8-411b-bcc3-ff7aae4d0e9f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

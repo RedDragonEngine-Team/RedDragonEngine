@@ -3,21 +3,63 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "96d545ce-1078-4821-b748-4482c182cdde": {
-      "id": "96d545ce-1078-4821-b748-4482c182cdde",
-      "title": "Set Ready",
+    "410ba47d-88cf-43a8-8f21-0273432701d4": {
+      "id": "410ba47d-88cf-43a8-8f21-0273432701d4",
+      "title": "DoOnce",
       "position": [
-        260.0,
-        300.0
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "bf60a916-4dd1-4fa7-8255-1457f9e8b9a8": {
+      "id": "bf60a916-4dd1-4fa7-8255-1457f9e8b9a8",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
       ],
       "kind": {
         "SetVariable": {
-          "name": "Initialized"
+          "name": "PickedUp"
         }
       }
     },
-    "4b1f22c2-639e-4d2e-9cdc-2e717e475f95": {
-      "id": "4b1f22c2-639e-4d2e-9cdc-2e717e475f95",
+    "889367c0-edb8-485b-a4aa-ef809bbae168": {
+      "id": "889367c0-edb8-485b-a4aa-ef809bbae168",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "e7368f5c-bb0d-4290-9118-945ba345b2f4": {
+      "id": "e7368f5c-bb0d-4290-9118-945ba345b2f4",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "cf663eaa-616c-4f6a-a4ad-727797cbd59a": {
+      "id": "cf663eaa-616c-4f6a-a4ad-727797cbd59a",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "341ac92a-6723-4033-862a-7d74aa699ea1": {
+      "id": "341ac92a-6723-4033-862a-7d74aa699ea1",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -30,63 +72,8 @@
         }
       }
     },
-    "fb860060-b062-48ce-bd2c-c986d9abcd90": {
-      "id": "fb860060-b062-48ce-bd2c-c986d9abcd90",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "e91ee3e2-a296-4a1a-8df0-a352bcaa93be": {
-      "id": "e91ee3e2-a296-4a1a-8df0-a352bcaa93be",
-      "title": "DoOnce",
-      "position": [
-        240.0,
-        60.0
-      ],
-      "kind": "DoOnce"
-    },
-    "f94a8ad2-b860-4786-9e2e-7a2b8af2bf6f": {
-      "id": "f94a8ad2-b860-4786-9e2e-7a2b8af2bf6f",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "7a62ac23-7ecc-4f9f-89c3-fd8b04ce41fc": {
-      "id": "7a62ac23-7ecc-4f9f-89c3-fd8b04ce41fc",
-      "title": "Event OnPickup",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "OnPickup"
-        }
-      }
-    },
-    "450ffb92-b522-488b-8acf-945766c7dc14": {
-      "id": "450ffb92-b522-488b-8acf-945766c7dc14",
-      "title": "Mark PickedUp",
-      "position": [
-        660.0,
-        60.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "PickedUp"
-        }
-      }
-    },
-    "3c8592cc-da72-4a60-872e-5b3154b40ac1": {
-      "id": "3c8592cc-da72-4a60-872e-5b3154b40ac1",
+    "a02f61ef-49da-44b7-9cc7-f527dad57d61": {
+      "id": "a02f61ef-49da-44b7-9cc7-f527dad57d61",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -95,43 +82,56 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "ed6a74f7-29b2-4c26-86d6-d8ecce75b594": {
+      "id": "ed6a74f7-29b2-4c26-86d6-d8ecce75b594",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "7a62ac23-7ecc-4f9f-89c3-fd8b04ce41fc",
+      "from_node": "889367c0-edb8-485b-a4aa-ef809bbae168",
       "from_pin": "exec_out",
-      "to_node": "e91ee3e2-a296-4a1a-8df0-a352bcaa93be",
+      "to_node": "410ba47d-88cf-43a8-8f21-0273432701d4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e91ee3e2-a296-4a1a-8df0-a352bcaa93be",
+      "from_node": "410ba47d-88cf-43a8-8f21-0273432701d4",
       "from_pin": "exec_out",
-      "to_node": "4b1f22c2-639e-4d2e-9cdc-2e717e475f95",
+      "to_node": "341ac92a-6723-4033-862a-7d74aa699ea1",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4b1f22c2-639e-4d2e-9cdc-2e717e475f95",
+      "from_node": "341ac92a-6723-4033-862a-7d74aa699ea1",
       "from_pin": "exec_out",
-      "to_node": "450ffb92-b522-488b-8acf-945766c7dc14",
+      "to_node": "bf60a916-4dd1-4fa7-8255-1457f9e8b9a8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f94a8ad2-b860-4786-9e2e-7a2b8af2bf6f",
+      "from_node": "cf663eaa-616c-4f6a-a4ad-727797cbd59a",
       "from_pin": "value",
-      "to_node": "450ffb92-b522-488b-8acf-945766c7dc14",
+      "to_node": "bf60a916-4dd1-4fa7-8255-1457f9e8b9a8",
       "to_pin": "value"
     },
     {
-      "from_node": "fb860060-b062-48ce-bd2c-c986d9abcd90",
+      "from_node": "e7368f5c-bb0d-4290-9118-945ba345b2f4",
       "from_pin": "exec_out",
-      "to_node": "96d545ce-1078-4821-b748-4482c182cdde",
+      "to_node": "ed6a74f7-29b2-4c26-86d6-d8ecce75b594",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "3c8592cc-da72-4a60-872e-5b3154b40ac1",
+      "from_node": "a02f61ef-49da-44b7-9cc7-f527dad57d61",
       "from_pin": "value",
-      "to_node": "96d545ce-1078-4821-b748-4482c182cdde",
+      "to_node": "ed6a74f7-29b2-4c26-86d6-d8ecce75b594",
       "to_pin": "value"
     }
   ],
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameplayEffects",
+      "tooltip": "Emesso quando BP_HealOverTime cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "88d693ba-9c83-43b2-9d9b-1d76652f26a0",
+      "title": "1. BP_HealOverTime — Rigenerazione salute periodica",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "bcaa9aa9-60c2-434d-8681-83946738b0f5",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "adb74982-1f01-4b2f-8e75-48368d69a487": {
-      "id": "adb74982-1f01-4b2f-8e75-48368d69a487",
+    "0f0ab87d-c5b8-4327-a395-ddaac6f7689d": {
+      "id": "0f0ab87d-c5b8-4327-a395-ddaac6f7689d",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,8 +12,21 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "81004fce-a3c4-4bf1-8c70-b44ad906fc7e": {
-      "id": "81004fce-a3c4-4bf1-8c70-b44ad906fc7e",
+    "46402184-792e-4d22-acca-6d2cd91ac87e": {
+      "id": "46402184-792e-4d22-acca-6d2cd91ac87e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "2c8e5aa4-df20-485e-96e3-26d339d8503a": {
+      "id": "2c8e5aa4-df20-485e-96e3-26d339d8503a",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -26,21 +39,8 @@
         }
       }
     },
-    "ed7d358d-fbbe-468e-a484-12e4de1ef5df": {
-      "id": "ed7d358d-fbbe-468e-a484-12e4de1ef5df",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "cb45077a-1c0a-4f17-a09e-7cbe3ec9e608": {
-      "id": "cb45077a-1c0a-4f17-a09e-7cbe3ec9e608",
+    "3ac43222-225b-4678-854f-3375ca116381": {
+      "id": "3ac43222-225b-4678-854f-3375ca116381",
       "title": "Mark PickedUp",
       "position": [
         660.0,
@@ -52,8 +52,8 @@
         }
       }
     },
-    "07cf9bf0-9229-4209-b24d-4bd0bd637d4f": {
-      "id": "07cf9bf0-9229-4209-b24d-4bd0bd637d4f",
+    "01abf99d-11ff-45dd-958e-fa867675640f": {
+      "id": "01abf99d-11ff-45dd-958e-fa867675640f",
       "title": "DoOnce",
       "position": [
         240.0,
@@ -61,8 +61,8 @@
       ],
       "kind": "DoOnce"
     },
-    "c5cceb94-e0d2-45c1-94a2-26b3f32b0d91": {
-      "id": "c5cceb94-e0d2-45c1-94a2-26b3f32b0d91",
+    "24c27ba6-a581-4544-b0a3-dfcfcda852f0": {
+      "id": "24c27ba6-a581-4544-b0a3-dfcfcda852f0",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -72,8 +72,19 @@
         "ConstBool": true
       }
     },
-    "79907692-51b3-4181-809d-1ec198106b1c": {
-      "id": "79907692-51b3-4181-809d-1ec198106b1c",
+    "39796eb5-f08b-4435-a1a6-350b76fc4e2d": {
+      "id": "39796eb5-f08b-4435-a1a6-350b76fc4e2d",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "421619b4-5836-4a1f-a02f-369faa668afb": {
+      "id": "421619b4-5836-4a1f-a02f-369faa668afb",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -84,60 +95,49 @@
           "event_name": "OnPickup"
         }
       }
-    },
-    "e2955a0f-43d3-423b-be02-8546f57aea20": {
-      "id": "e2955a0f-43d3-423b-be02-8546f57aea20",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "79907692-51b3-4181-809d-1ec198106b1c",
+      "from_node": "421619b4-5836-4a1f-a02f-369faa668afb",
       "from_pin": "exec_out",
-      "to_node": "07cf9bf0-9229-4209-b24d-4bd0bd637d4f",
+      "to_node": "01abf99d-11ff-45dd-958e-fa867675640f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "07cf9bf0-9229-4209-b24d-4bd0bd637d4f",
+      "from_node": "01abf99d-11ff-45dd-958e-fa867675640f",
       "from_pin": "exec_out",
-      "to_node": "81004fce-a3c4-4bf1-8c70-b44ad906fc7e",
+      "to_node": "2c8e5aa4-df20-485e-96e3-26d339d8503a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "81004fce-a3c4-4bf1-8c70-b44ad906fc7e",
+      "from_node": "2c8e5aa4-df20-485e-96e3-26d339d8503a",
       "from_pin": "exec_out",
-      "to_node": "cb45077a-1c0a-4f17-a09e-7cbe3ec9e608",
+      "to_node": "3ac43222-225b-4678-854f-3375ca116381",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e2955a0f-43d3-423b-be02-8546f57aea20",
+      "from_node": "39796eb5-f08b-4435-a1a6-350b76fc4e2d",
       "from_pin": "value",
-      "to_node": "cb45077a-1c0a-4f17-a09e-7cbe3ec9e608",
+      "to_node": "3ac43222-225b-4678-854f-3375ca116381",
       "to_pin": "value"
     },
     {
-      "from_node": "adb74982-1f01-4b2f-8e75-48368d69a487",
+      "from_node": "0f0ab87d-c5b8-4327-a395-ddaac6f7689d",
       "from_pin": "exec_out",
-      "to_node": "ed7d358d-fbbe-468e-a484-12e4de1ef5df",
+      "to_node": "46402184-792e-4d22-acca-6d2cd91ac87e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c5cceb94-e0d2-45c1-94a2-26b3f32b0d91",
+      "from_node": "24c27ba6-a581-4544-b0a3-dfcfcda852f0",
       "from_pin": "value",
-      "to_node": "ed7d358d-fbbe-468e-a484-12e4de1ef5df",
+      "to_node": "46402184-792e-4d22-acca-6d2cd91ac87e",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "StatValue": 50.0,
-    "PickedUp": false
+    "PickedUp": false,
+    "StatValue": 50.0
   },
   "var_defs": [
     {
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Pickups",
+      "tooltip": "Emesso quando BP_AmmoPickup cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "bbf33034-466a-4422-8709-fd314832e1d9",
+      "title": "1. BP_AmmoPickup — Cassa munizioni con incremento scorte",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "1f63f94e-0524-447b-9206-2f59480d21de",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

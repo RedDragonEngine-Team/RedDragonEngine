@@ -3,8 +3,22 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "735c8ce8-8611-4e66-a0b0-1f4117490c9f": {
-      "id": "735c8ce8-8611-4e66-a0b0-1f4117490c9f",
+    "11a7526e-93f1-418b-82b4-ab35c9253885": {
+      "id": "11a7526e-93f1-418b-82b4-ab35c9253885",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "4c262c97-8255-4cb1-9bb2-b5ac150c17da": {
+      "id": "4c262c97-8255-4cb1-9bb2-b5ac150c17da",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -19,17 +33,8 @@
         }
       }
     },
-    "6972d2aa-7caa-4796-981c-c23c2242442c": {
-      "id": "6972d2aa-7caa-4796-981c-c23c2242442c",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "042a89d6-e094-4fbb-a803-928c69eb79bf": {
-      "id": "042a89d6-e094-4fbb-a803-928c69eb79bf",
+    "4c427e71-d994-4e0e-aca8-7f1855db0ad4": {
+      "id": "4c427e71-d994-4e0e-aca8-7f1855db0ad4",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -39,22 +44,8 @@
         "ConstBool": true
       }
     },
-    "9c66140f-b773-40fa-8cdc-0dd12a02dda4": {
-      "id": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
-      "title": "Advance Round",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "CurrentRound",
-          "delta": 1.0
-        }
-      }
-    },
-    "877e61e7-2fbf-45c8-ac20-5db17188b31c": {
-      "id": "877e61e7-2fbf-45c8-ac20-5db17188b31c",
+    "1930c0dc-6719-41ea-9506-f730b47ea830": {
+      "id": "1930c0dc-6719-41ea-9506-f730b47ea830",
       "title": "Event NextRound",
       "position": [
         40.0,
@@ -66,8 +57,17 @@
         }
       }
     },
-    "818d9c9f-ca0c-4d55-b553-809f42f4a427": {
-      "id": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+    "1c96b689-1622-494f-abf1-50d6231533b0": {
+      "id": "1c96b689-1622-494f-abf1-50d6231533b0",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "537c252b-6737-4c38-8ed2-aeb72394d1cb": {
+      "id": "537c252b-6737-4c38-8ed2-aeb72394d1cb",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -82,27 +82,27 @@
   },
   "links": [
     {
-      "from_node": "877e61e7-2fbf-45c8-ac20-5db17188b31c",
+      "from_node": "1930c0dc-6719-41ea-9506-f730b47ea830",
       "from_pin": "exec_out",
-      "to_node": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
+      "to_node": "11a7526e-93f1-418b-82b4-ab35c9253885",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
+      "from_node": "11a7526e-93f1-418b-82b4-ab35c9253885",
       "from_pin": "exec_out",
-      "to_node": "735c8ce8-8611-4e66-a0b0-1f4117490c9f",
+      "to_node": "4c262c97-8255-4cb1-9bb2-b5ac150c17da",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6972d2aa-7caa-4796-981c-c23c2242442c",
+      "from_node": "1c96b689-1622-494f-abf1-50d6231533b0",
       "from_pin": "exec_out",
-      "to_node": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+      "to_node": "537c252b-6737-4c38-8ed2-aeb72394d1cb",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "042a89d6-e094-4fbb-a803-928c69eb79bf",
+      "from_node": "4c427e71-d994-4e0e-aca8-7f1855db0ad4",
       "from_pin": "value",
-      "to_node": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+      "to_node": "537c252b-6737-4c38-8ed2-aeb72394d1cb",
       "to_pin": "value"
     }
   ],
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameRules",
+      "tooltip": "Emesso quando BP_CountdownTimer cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "fc31c8a6-af5b-439c-8749-23a9d07f842d",
+      "title": "1. BP_CountdownTimer — Timer conto alla rovescia con evento scadenza",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "3ce295d6-d0b5-47e6-a046-cedf71772885",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

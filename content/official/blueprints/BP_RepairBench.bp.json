@@ -3,8 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "5b5d97c5-be01-4746-871d-bc34d476a3f4": {
-      "id": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+    "19f1b290-534d-4670-a12a-2568c8a22c7a": {
+      "id": "19f1b290-534d-4670-a12a-2568c8a22c7a",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "11d70970-f226-4ff3-ad94-a085de1f5a76": {
+      "id": "11d70970-f226-4ff3-ad94-a085de1f5a76",
       "title": "DoOnce",
       "position": [
         240.0,
@@ -12,8 +25,8 @@
       ],
       "kind": "DoOnce"
     },
-    "879cd2c4-4240-4673-8311-969689f55703": {
-      "id": "879cd2c4-4240-4673-8311-969689f55703",
+    "f7a75b26-034a-438c-9f69-c8677665d035": {
+      "id": "f7a75b26-034a-438c-9f69-c8677665d035",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -26,28 +39,8 @@
         }
       }
     },
-    "e08d59bd-2f13-475b-ac2f-704c227d92a0": {
-      "id": "e08d59bd-2f13-475b-ac2f-704c227d92a0",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4": {
-      "id": "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "beba030c-1d86-4e30-9177-3227001674ab": {
-      "id": "beba030c-1d86-4e30-9177-3227001674ab",
+    "0f00661a-fcb0-45db-a406-ca3c5d49434e": {
+      "id": "0f00661a-fcb0-45db-a406-ca3c5d49434e",
       "title": "Mark PickedUp",
       "position": [
         660.0,
@@ -59,19 +52,8 @@
         }
       }
     },
-    "5fe488cf-b0ce-4f09-8a15-63414912fd56": {
-      "id": "5fe488cf-b0ce-4f09-8a15-63414912fd56",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "e8398d8b-9048-469d-834b-2c304cfe1b99": {
-      "id": "e8398d8b-9048-469d-834b-2c304cfe1b99",
+    "d8b9257b-7107-4ad4-854c-2473bd960ee1": {
+      "id": "d8b9257b-7107-4ad4-854c-2473bd960ee1",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -83,55 +65,73 @@
         }
       }
     },
-    "f06a7df7-3b9e-4f07-adf5-11b14daad826": {
-      "id": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
-      "title": "Set Ready",
+    "d0e17fdc-e191-43dd-9c03-f81b2b8f9c25": {
+      "id": "d0e17fdc-e191-43dd-9c03-f81b2b8f9c25",
+      "title": "ReadyTrue",
       "position": [
-        260.0,
-        300.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
+        "ConstBool": true
       }
+    },
+    "02d3ac02-0f39-4f99-a81c-5752f895a65c": {
+      "id": "02d3ac02-0f39-4f99-a81c-5752f895a65c",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "6515e3c0-28c1-42b0-a60e-de0496f9b7cf": {
+      "id": "6515e3c0-28c1-42b0-a60e-de0496f9b7cf",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "e8398d8b-9048-469d-834b-2c304cfe1b99",
+      "from_node": "d8b9257b-7107-4ad4-854c-2473bd960ee1",
       "from_pin": "exec_out",
-      "to_node": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+      "to_node": "11d70970-f226-4ff3-ad94-a085de1f5a76",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5b5d97c5-be01-4746-871d-bc34d476a3f4",
+      "from_node": "11d70970-f226-4ff3-ad94-a085de1f5a76",
       "from_pin": "exec_out",
-      "to_node": "879cd2c4-4240-4673-8311-969689f55703",
+      "to_node": "f7a75b26-034a-438c-9f69-c8677665d035",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "879cd2c4-4240-4673-8311-969689f55703",
+      "from_node": "f7a75b26-034a-438c-9f69-c8677665d035",
       "from_pin": "exec_out",
-      "to_node": "beba030c-1d86-4e30-9177-3227001674ab",
+      "to_node": "0f00661a-fcb0-45db-a406-ca3c5d49434e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "5fe488cf-b0ce-4f09-8a15-63414912fd56",
+      "from_node": "02d3ac02-0f39-4f99-a81c-5752f895a65c",
       "from_pin": "value",
-      "to_node": "beba030c-1d86-4e30-9177-3227001674ab",
+      "to_node": "0f00661a-fcb0-45db-a406-ca3c5d49434e",
       "to_pin": "value"
     },
     {
-      "from_node": "6ae85ace-3023-40b3-aa6d-46f4e74ef3b4",
+      "from_node": "6515e3c0-28c1-42b0-a60e-de0496f9b7cf",
       "from_pin": "exec_out",
-      "to_node": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
+      "to_node": "19f1b290-534d-4670-a12a-2568c8a22c7a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e08d59bd-2f13-475b-ac2f-704c227d92a0",
+      "from_node": "d0e17fdc-e191-43dd-9c03-f81b2b8f9c25",
       "from_pin": "value",
-      "to_node": "f06a7df7-3b9e-4f07-adf5-11b14daad826",
+      "to_node": "19f1b290-534d-4670-a12a-2568c8a22c7a",
       "to_pin": "value"
     }
   ],
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Economy",
+      "tooltip": "Emesso quando BP_RepairBench cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "70089d9e-49f4-4999-9f85-da8660a4c4f4",
+      "title": "1. BP_RepairBench — Stazione riparazione durabilità oggetti",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "e137db31-ba9b-418e-9b84-964708276f19",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

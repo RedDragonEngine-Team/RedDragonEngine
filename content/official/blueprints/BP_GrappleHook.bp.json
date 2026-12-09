@@ -3,8 +3,69 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "0591b30d-db6a-448f-b832-f3ee3851c0a7": {
-      "id": "0591b30d-db6a-448f-b832-f3ee3851c0a7",
+    "05792c21-75e6-4e66-b887-3c8398ea6d7c": {
+      "id": "05792c21-75e6-4e66-b887-3c8398ea6d7c",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "f90201b6-0a9c-4ee8-bb10-5845c1715ebd": {
+      "id": "f90201b6-0a9c-4ee8-bb10-5845c1715ebd",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "b59a4fd5-8381-424d-bf9f-c590e4d8ffa2": {
+      "id": "b59a4fd5-8381-424d-bf9f-c590e4d8ffa2",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "8d39c58f-71a5-46a4-b5a3-5bb12bcab6ea": {
+      "id": "8d39c58f-71a5-46a4-b5a3-5bb12bcab6ea",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "42790164-0533-425c-8274-f4e640390454": {
+      "id": "42790164-0533-425c-8274-f4e640390454",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Grapple",
+          "tag": "Grapple"
+        }
+      }
+    },
+    "825c2477-8039-418b-8716-619d5be22393": {
+      "id": "825c2477-8039-418b-8716-619d5be22393",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -20,31 +81,8 @@
         }
       }
     },
-    "a79f4883-c2a4-454a-8b06-f434d2623010": {
-      "id": "a79f4883-c2a4-454a-8b06-f434d2623010",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "239c36c1-b7d8-4a5c-ba7e-af6dca241682": {
-      "id": "239c36c1-b7d8-4a5c-ba7e-af6dca241682",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "7004a4f0-5c87-488f-9f7e-25826d10df3d": {
-      "id": "7004a4f0-5c87-488f-9f7e-25826d10df3d",
+    "3499c0d9-68bd-4639-8c7e-941cc185b287": {
+      "id": "3499c0d9-68bd-4639-8c7e-941cc185b287",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -55,75 +93,37 @@
           "name": "Initialized"
         }
       }
-    },
-    "52766048-60fe-494d-8c58-738637a6f4ef": {
-      "id": "52766048-60fe-494d-8c58-738637a6f4ef",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "3cc17233-fa4a-4564-b27a-2ad667e36789": {
-      "id": "3cc17233-fa4a-4564-b27a-2ad667e36789",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Grapple",
-          "tag": "Grapple"
-        }
-      }
-    },
-    "158f3b09-2c89-47cc-b325-072bd4ef686d": {
-      "id": "158f3b09-2c89-47cc-b325-072bd4ef686d",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "52766048-60fe-494d-8c58-738637a6f4ef",
+      "from_node": "8d39c58f-71a5-46a4-b5a3-5bb12bcab6ea",
       "from_pin": "exec_out",
-      "to_node": "a79f4883-c2a4-454a-8b06-f434d2623010",
+      "to_node": "05792c21-75e6-4e66-b887-3c8398ea6d7c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a79f4883-c2a4-454a-8b06-f434d2623010",
+      "from_node": "05792c21-75e6-4e66-b887-3c8398ea6d7c",
       "from_pin": "exec_out",
-      "to_node": "3cc17233-fa4a-4564-b27a-2ad667e36789",
+      "to_node": "42790164-0533-425c-8274-f4e640390454",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "3cc17233-fa4a-4564-b27a-2ad667e36789",
+      "from_node": "42790164-0533-425c-8274-f4e640390454",
       "from_pin": "exec_out",
-      "to_node": "0591b30d-db6a-448f-b832-f3ee3851c0a7",
+      "to_node": "825c2477-8039-418b-8716-619d5be22393",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "239c36c1-b7d8-4a5c-ba7e-af6dca241682",
+      "from_node": "f90201b6-0a9c-4ee8-bb10-5845c1715ebd",
       "from_pin": "exec_out",
-      "to_node": "7004a4f0-5c87-488f-9f7e-25826d10df3d",
+      "to_node": "3499c0d9-68bd-4639-8c7e-941cc185b287",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "158f3b09-2c89-47cc-b325-072bd4ef686d",
+      "from_node": "b59a4fd5-8381-424d-bf9f-c590e4d8ffa2",
       "from_pin": "value",
-      "to_node": "7004a4f0-5c87-488f-9f7e-25826d10df3d",
+      "to_node": "3499c0d9-68bd-4639-8c7e-941cc185b287",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Movement",
+      "tooltip": "Emesso quando BP_GrappleHook cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3ade4b99-0d19-4802-9ee9-c6c6b1a424b0",
+      "title": "1. BP_GrappleHook — Rampino con raycast e trazione",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "6b5ade29-a638-49fd-a111-f3146a5b0911",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,32 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "dafeffe7-bf51-4d72-a005-324094dfa743": {
-      "id": "dafeffe7-bf51-4d72-a005-324094dfa743",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "60584f8b-c36f-428d-bc43-c496e2059072": {
-      "id": "60584f8b-c36f-428d-bc43-c496e2059072",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "2d1382e0-2169-464a-8df8-93b590a8a774": {
-      "id": "2d1382e0-2169-464a-8df8-93b590a8a774",
+    "64438f42-636b-4138-839b-7ae40e7aea8f": {
+      "id": "64438f42-636b-4138-839b-7ae40e7aea8f",
       "title": "Event PlayCue",
       "position": [
         40.0,
@@ -40,35 +16,8 @@
         }
       }
     },
-    "8bd7e3ad-3737-4730-9a94-c6eeae6382d3": {
-      "id": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
-      "title": "Play Surface SFX",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "PlaySoundSurface": {
-          "surface": "Rock"
-        }
-      }
-    },
-    "239c9616-8ced-4b34-b70a-8edd77ba9df7": {
-      "id": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
-      "title": "Spawn Cue VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Explosive",
-          "tag": "Explosive"
-        }
-      }
-    },
-    "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886": {
-      "id": "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886",
+    "10b9f9d1-41ae-4fe7-9b0d-c44a2a3dde0b": {
+      "id": "10b9f9d1-41ae-4fe7-9b0d-c44a2a3dde0b",
       "title": "Count Cue",
       "position": [
         700.0,
@@ -81,45 +30,96 @@
         }
       }
     },
-    "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8": {
-      "id": "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8",
+    "64c85f7d-01ea-41eb-9aeb-15a539bacc0e": {
+      "id": "64c85f7d-01ea-41eb-9aeb-15a539bacc0e",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Explosive",
+          "tag": "Explosive"
+        }
+      }
+    },
+    "47118948-bdbd-44b7-8ab3-2f92ab4cd83d": {
+      "id": "47118948-bdbd-44b7-8ab3-2f92ab4cd83d",
       "title": "Event BeginPlay",
       "position": [
         40.0,
         300.0
       ],
       "kind": "EventBeginPlay"
+    },
+    "7989a635-977f-4f0d-aa37-07f1ff2f6006": {
+      "id": "7989a635-977f-4f0d-aa37-07f1ff2f6006",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "2aa6e906-101b-480d-b268-6fcfec4d26e7": {
+      "id": "2aa6e906-101b-480d-b268-6fcfec4d26e7",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "42644e10-f670-4ac9-a8e8-d1ebb7c0a679": {
+      "id": "42644e10-f670-4ac9-a8e8-d1ebb7c0a679",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "2d1382e0-2169-464a-8df8-93b590a8a774",
+      "from_node": "64438f42-636b-4138-839b-7ae40e7aea8f",
       "from_pin": "exec_out",
-      "to_node": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
+      "to_node": "42644e10-f670-4ac9-a8e8-d1ebb7c0a679",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8bd7e3ad-3737-4730-9a94-c6eeae6382d3",
+      "from_node": "42644e10-f670-4ac9-a8e8-d1ebb7c0a679",
       "from_pin": "exec_out",
-      "to_node": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
+      "to_node": "64c85f7d-01ea-41eb-9aeb-15a539bacc0e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "239c9616-8ced-4b34-b70a-8edd77ba9df7",
+      "from_node": "64c85f7d-01ea-41eb-9aeb-15a539bacc0e",
       "from_pin": "exec_out",
-      "to_node": "4c22d5d9-817c-4c35-b0cc-c5e25a3ea886",
+      "to_node": "10b9f9d1-41ae-4fe7-9b0d-c44a2a3dde0b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4bb860f9-de7d-478b-9fe3-8bf3e4c05dd8",
+      "from_node": "47118948-bdbd-44b7-8ab3-2f92ab4cd83d",
       "from_pin": "exec_out",
-      "to_node": "60584f8b-c36f-428d-bc43-c496e2059072",
+      "to_node": "7989a635-977f-4f0d-aa37-07f1ff2f6006",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "dafeffe7-bf51-4d72-a005-324094dfa743",
+      "from_node": "2aa6e906-101b-480d-b268-6fcfec4d26e7",
       "from_pin": "value",
-      "to_node": "60584f8b-c36f-428d-bc43-c496e2059072",
+      "to_node": "7989a635-977f-4f0d-aa37-07f1ff2f6006",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Interactables",
+      "tooltip": "Emesso quando BP_ExplosiveBarrel cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c603cd94-ad96-4136-a20d-bc1a61edb8d3",
+      "title": "1. BP_ExplosiveBarrel — Barile esplosivo con danno ad area e shake",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "df404d74-2e92-4c8c-a158-11f76649b2c0",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

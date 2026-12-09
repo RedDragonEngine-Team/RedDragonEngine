@@ -3,21 +3,42 @@
   "parent_class": "GameModeBase",
   "implemented_interfaces": [],
   "nodes": {
-    "97e28a9c-1baf-4087-87ab-98d623b7273b": {
-      "id": "97e28a9c-1baf-4087-87ab-98d623b7273b",
-      "title": "Set Ready",
+    "67c29625-29ca-40ee-9c63-d1c08b53395a": {
+      "id": "67c29625-29ca-40ee-9c63-d1c08b53395a",
+      "title": "Advance Round",
       "position": [
         260.0,
-        300.0
+        60.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
         }
       }
     },
-    "8a23f231-7106-4cbf-ad9b-300904d6f15e": {
-      "id": "8a23f231-7106-4cbf-ad9b-300904d6f15e",
+    "52322085-f3a2-40f7-ac4f-61de5ed7fcfb": {
+      "id": "52322085-f3a2-40f7-ac4f-61de5ed7fcfb",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "66f4bf1e-7ca3-4c20-8c0f-a311d8b2a7be": {
+      "id": "66f4bf1e-7ca3-4c20-8c0f-a311d8b2a7be",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "dd86676b-1d9a-4df9-8b19-a97f5a1bbd64": {
+      "id": "dd86676b-1d9a-4df9-8b19-a97f5a1bbd64",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -32,33 +53,21 @@
         }
       }
     },
-    "d7c36713-0ab4-4a97-9e77-1446aede0f01": {
-      "id": "d7c36713-0ab4-4a97-9e77-1446aede0f01",
-      "title": "Advance Round",
+    "42668032-05ad-4875-8f2f-194e352e9a1f": {
+      "id": "42668032-05ad-4875-8f2f-194e352e9a1f",
+      "title": "Set Ready",
       "position": [
         260.0,
-        60.0
+        300.0
       ],
       "kind": {
-        "IncrementVar": {
-          "name": "CurrentRound",
-          "delta": 1.0
+        "SetVariable": {
+          "name": "Initialized"
         }
       }
     },
-    "cab6fe45-d7ec-4ad1-997d-64309bf0f713": {
-      "id": "cab6fe45-d7ec-4ad1-997d-64309bf0f713",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "63c3dd81-694a-4a9d-bffd-a090c9099e7d": {
-      "id": "63c3dd81-694a-4a9d-bffd-a090c9099e7d",
+    "8e1809ea-17e3-4a35-a7eb-bb8220f30b99": {
+      "id": "8e1809ea-17e3-4a35-a7eb-bb8220f30b99",
       "title": "Event NextRound",
       "position": [
         40.0,
@@ -69,40 +78,31 @@
           "event_name": "NextRound"
         }
       }
-    },
-    "8c3fbcab-33a9-4b31-91be-bdafb9b1cb76": {
-      "id": "8c3fbcab-33a9-4b31-91be-bdafb9b1cb76",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "63c3dd81-694a-4a9d-bffd-a090c9099e7d",
+      "from_node": "8e1809ea-17e3-4a35-a7eb-bb8220f30b99",
       "from_pin": "exec_out",
-      "to_node": "d7c36713-0ab4-4a97-9e77-1446aede0f01",
+      "to_node": "67c29625-29ca-40ee-9c63-d1c08b53395a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d7c36713-0ab4-4a97-9e77-1446aede0f01",
+      "from_node": "67c29625-29ca-40ee-9c63-d1c08b53395a",
       "from_pin": "exec_out",
-      "to_node": "8a23f231-7106-4cbf-ad9b-300904d6f15e",
+      "to_node": "dd86676b-1d9a-4df9-8b19-a97f5a1bbd64",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8c3fbcab-33a9-4b31-91be-bdafb9b1cb76",
+      "from_node": "52322085-f3a2-40f7-ac4f-61de5ed7fcfb",
       "from_pin": "exec_out",
-      "to_node": "97e28a9c-1baf-4087-87ab-98d623b7273b",
+      "to_node": "42668032-05ad-4875-8f2f-194e352e9a1f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "cab6fe45-d7ec-4ad1-997d-64309bf0f713",
+      "from_node": "66f4bf1e-7ca3-4c20-8c0f-a311d8b2a7be",
       "from_pin": "value",
-      "to_node": "97e28a9c-1baf-4087-87ab-98d623b7273b",
+      "to_node": "42668032-05ad-4875-8f2f-194e352e9a1f",
       "to_pin": "value"
     }
   ],
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameRules",
+      "tooltip": "Emesso quando BP_RoundSystem cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "6cc19b4a-abe4-4dbc-bd3f-ff6b49befb89",
+      "title": "1. BP_RoundSystem — Sistema di round con punteggio e vittoria",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "e8c5adfa-4800-40e8-aaf3-3610d7fd654c",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

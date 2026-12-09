@@ -3,8 +3,17 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968": {
-      "id": "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968",
+    "32ce31ca-7e8a-4174-a1cd-ecf0d7a173d9": {
+      "id": "32ce31ca-7e8a-4174-a1cd-ecf0d7a173d9",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "4bd40344-b601-407c-81f0-dbf2814bfb2a": {
+      "id": "4bd40344-b601-407c-81f0-dbf2814bfb2a",
       "title": "Event OnPickup",
       "position": [
         40.0,
@@ -16,8 +25,28 @@
         }
       }
     },
-    "701f337f-edbb-45c7-8390-9f410428790b": {
-      "id": "701f337f-edbb-45c7-8390-9f410428790b",
+    "17ec28ed-ed35-4b4f-bc73-824aa00de1c9": {
+      "id": "17ec28ed-ed35-4b4f-bc73-824aa00de1c9",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "c56cc859-b20e-4bdf-9c31-180478c88df3": {
+      "id": "c56cc859-b20e-4bdf-9c31-180478c88df3",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "7e569a48-cace-46f1-9c3d-3818f9857b48": {
+      "id": "7e569a48-cace-46f1-9c3d-3818f9857b48",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -30,21 +59,19 @@
         }
       }
     },
-    "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0": {
-      "id": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
-      "title": "Set Ready",
+    "cc6bea98-a944-4b5e-8c6b-98ab2d4adfe7": {
+      "id": "cc6bea98-a944-4b5e-8c6b-98ab2d4adfe7",
+      "title": "ReadyTrue",
       "position": [
-        260.0,
-        300.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
+        "ConstBool": true
       }
     },
-    "675abad5-12c1-4235-b1ff-69f92acc9440": {
-      "id": "675abad5-12c1-4235-b1ff-69f92acc9440",
+    "5cd7ac4e-3616-45a4-9d29-83a2e654139d": {
+      "id": "5cd7ac4e-3616-45a4-9d29-83a2e654139d",
       "title": "Mark PickedUp",
       "position": [
         660.0,
@@ -56,82 +83,55 @@
         }
       }
     },
-    "ad6b26d6-a412-4395-91d3-e390260af4e8": {
-      "id": "ad6b26d6-a412-4395-91d3-e390260af4e8",
-      "title": "True",
+    "0ae5e360-a1cd-42d8-8b8e-662d31fbade6": {
+      "id": "0ae5e360-a1cd-42d8-8b8e-662d31fbade6",
+      "title": "Set Ready",
       "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "4902efe0-bddc-4b8c-be60-9d142e023be3": {
-      "id": "4902efe0-bddc-4b8c-be60-9d142e023be3",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "91c571ed-c231-4891-bfca-51c1fd436242": {
-      "id": "91c571ed-c231-4891-bfca-51c1fd436242",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
+        260.0,
         300.0
       ],
-      "kind": "EventBeginPlay"
-    },
-    "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0": {
-      "id": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
-      "title": "DoOnce",
-      "position": [
-        240.0,
-        60.0
-      ],
-      "kind": "DoOnce"
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "e50bc6c9-97f1-42f0-9a0b-c5e3e8c15968",
+      "from_node": "4bd40344-b601-407c-81f0-dbf2814bfb2a",
       "from_pin": "exec_out",
-      "to_node": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
+      "to_node": "32ce31ca-7e8a-4174-a1cd-ecf0d7a173d9",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "34279ae0-dca3-4bdd-b38a-fb6d9dbfaae0",
+      "from_node": "32ce31ca-7e8a-4174-a1cd-ecf0d7a173d9",
       "from_pin": "exec_out",
-      "to_node": "701f337f-edbb-45c7-8390-9f410428790b",
+      "to_node": "7e569a48-cace-46f1-9c3d-3818f9857b48",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "701f337f-edbb-45c7-8390-9f410428790b",
+      "from_node": "7e569a48-cace-46f1-9c3d-3818f9857b48",
       "from_pin": "exec_out",
-      "to_node": "675abad5-12c1-4235-b1ff-69f92acc9440",
+      "to_node": "5cd7ac4e-3616-45a4-9d29-83a2e654139d",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ad6b26d6-a412-4395-91d3-e390260af4e8",
+      "from_node": "17ec28ed-ed35-4b4f-bc73-824aa00de1c9",
       "from_pin": "value",
-      "to_node": "675abad5-12c1-4235-b1ff-69f92acc9440",
+      "to_node": "5cd7ac4e-3616-45a4-9d29-83a2e654139d",
       "to_pin": "value"
     },
     {
-      "from_node": "91c571ed-c231-4891-bfca-51c1fd436242",
+      "from_node": "c56cc859-b20e-4bdf-9c31-180478c88df3",
       "from_pin": "exec_out",
-      "to_node": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
+      "to_node": "0ae5e360-a1cd-42d8-8b8e-662d31fbade6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4902efe0-bddc-4b8c-be60-9d142e023be3",
+      "from_node": "cc6bea98-a944-4b5e-8c6b-98ab2d4adfe7",
       "from_pin": "value",
-      "to_node": "a47213f0-0e17-49ac-bbf6-0d97e7fa9ea0",
+      "to_node": "0ae5e360-a1cd-42d8-8b8e-662d31fbade6",
       "to_pin": "value"
     }
   ],
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Platformer",
+      "tooltip": "Emesso quando BP_MiniGame_Platformer_Controller cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "6212bdaf-e6ed-452e-bd56-984e5007f138",
+      "title": "1. BP_MiniGame_Platformer_Controller — Controller Platform con doppio salto e monete",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "4918f627-7a48-4610-9724-b2aea5e77f9c",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

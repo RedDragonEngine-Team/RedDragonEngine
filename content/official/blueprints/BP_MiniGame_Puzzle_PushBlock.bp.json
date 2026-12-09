@@ -3,8 +3,21 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "c900a571-32e0-4031-9cc1-534ae7c7c1ea": {
-      "id": "c900a571-32e0-4031-9cc1-534ae7c7c1ea",
+    "69ca41a5-b171-4d7f-aed9-06f249fd9bf8": {
+      "id": "69ca41a5-b171-4d7f-aed9-06f249fd9bf8",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "931f9f07-e4f8-4df7-8a9b-1f3110b19f1b": {
+      "id": "931f9f07-e4f8-4df7-8a9b-1f3110b19f1b",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -19,41 +32,8 @@
         }
       }
     },
-    "3c7da721-929e-41b7-957b-66efc65252eb": {
-      "id": "3c7da721-929e-41b7-957b-66efc65252eb",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "4fa8eac6-cb9e-4c42-8951-94e884a65d93": {
-      "id": "4fa8eac6-cb9e-4c42-8951-94e884a65d93",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "0ea64b17-34c3-407e-a493-ad2ad7add039": {
-      "id": "0ea64b17-34c3-407e-a493-ad2ad7add039",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "6c709782-5b35-4953-84dc-293f33e462c3": {
-      "id": "6c709782-5b35-4953-84dc-293f33e462c3",
+    "df492885-77ee-4770-b7b3-79d943542d84": {
+      "id": "df492885-77ee-4770-b7b3-79d943542d84",
       "title": "Count Interaction",
       "position": [
         260.0,
@@ -66,8 +46,28 @@
         }
       }
     },
-    "000a9593-a753-49f9-ae99-301d0006ef99": {
-      "id": "000a9593-a753-49f9-ae99-301d0006ef99",
+    "b094eb6d-e310-4831-9250-c3489e095538": {
+      "id": "b094eb6d-e310-4831-9250-c3489e095538",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "afda6487-502c-48ab-b3fa-a5672e08f3d8": {
+      "id": "afda6487-502c-48ab-b3fa-a5672e08f3d8",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4710d1a7-68f6-4e51-b1be-db29db6d0b98": {
+      "id": "4710d1a7-68f6-4e51-b1be-db29db6d0b98",
       "title": "Event Interact",
       "position": [
         40.0,
@@ -82,27 +82,27 @@
   },
   "links": [
     {
-      "from_node": "000a9593-a753-49f9-ae99-301d0006ef99",
+      "from_node": "4710d1a7-68f6-4e51-b1be-db29db6d0b98",
       "from_pin": "exec_out",
-      "to_node": "6c709782-5b35-4953-84dc-293f33e462c3",
+      "to_node": "df492885-77ee-4770-b7b3-79d943542d84",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6c709782-5b35-4953-84dc-293f33e462c3",
+      "from_node": "df492885-77ee-4770-b7b3-79d943542d84",
       "from_pin": "exec_out",
-      "to_node": "c900a571-32e0-4031-9cc1-534ae7c7c1ea",
+      "to_node": "931f9f07-e4f8-4df7-8a9b-1f3110b19f1b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4fa8eac6-cb9e-4c42-8951-94e884a65d93",
+      "from_node": "b094eb6d-e310-4831-9250-c3489e095538",
       "from_pin": "exec_out",
-      "to_node": "3c7da721-929e-41b7-957b-66efc65252eb",
+      "to_node": "69ca41a5-b171-4d7f-aed9-06f249fd9bf8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0ea64b17-34c3-407e-a493-ad2ad7add039",
+      "from_node": "afda6487-502c-48ab-b3fa-a5672e08f3d8",
       "from_pin": "value",
-      "to_node": "3c7da721-929e-41b7-957b-66efc65252eb",
+      "to_node": "69ca41a5-b171-4d7f-aed9-06f249fd9bf8",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Puzzle",
+      "tooltip": "Emesso quando BP_MiniGame_Puzzle_PushBlock cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "6da98ec2-1486-4365-9e80-d8ca43b2567e",
+      "title": "1. BP_MiniGame_Puzzle_PushBlock — Blocco spingibile su griglia puzzle",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "2a677bae-7b67-48be-a071-45dff24f1b3d",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

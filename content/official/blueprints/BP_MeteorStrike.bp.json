@@ -3,54 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "d67338d6-12ab-4115-99fe-0c88a938cf2d": {
-      "id": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5": {
-      "id": "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "c31d6d3c-b8fa-4682-8cee-b3d0d0866625": {
-      "id": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
-      "title": "Play Surface SFX",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "PlaySoundSurface": {
-          "surface": "Rock"
-        }
-      }
-    },
-    "09dd697c-9326-468d-b89e-42946f1b020f": {
-      "id": "09dd697c-9326-468d-b89e-42946f1b020f",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d": {
-      "id": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+    "314d153c-84ac-477a-9727-9c50cab1f305": {
+      "id": "314d153c-84ac-477a-9727-9c50cab1f305",
       "title": "Spawn Cue VFX",
       "position": [
         480.0,
@@ -63,8 +17,8 @@
         }
       }
     },
-    "859bdc64-1c02-4433-bc7e-754bf3457a38": {
-      "id": "859bdc64-1c02-4433-bc7e-754bf3457a38",
+    "aaee6f70-3cc6-4050-b37f-5941db80a5ad": {
+      "id": "aaee6f70-3cc6-4050-b37f-5941db80a5ad",
       "title": "Count Cue",
       "position": [
         700.0,
@@ -77,8 +31,8 @@
         }
       }
     },
-    "5a85c467-2576-478a-ab31-93005b76db27": {
-      "id": "5a85c467-2576-478a-ab31-93005b76db27",
+    "0c9203b0-29cd-4966-b841-18c2016322a5": {
+      "id": "0c9203b0-29cd-4966-b841-18c2016322a5",
       "title": "Event PlayCue",
       "position": [
         40.0,
@@ -89,37 +43,83 @@
           "event_name": "PlayCue"
         }
       }
+    },
+    "284b829f-7171-4b6f-9850-2064f1f47e3e": {
+      "id": "284b829f-7171-4b6f-9850-2064f1f47e3e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "5b0631bd-2fc3-40d0-ad42-3632ac3a9b57": {
+      "id": "5b0631bd-2fc3-40d0-ad42-3632ac3a9b57",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "d060988b-e463-44b0-a996-95f65dede98b": {
+      "id": "d060988b-e463-44b0-a996-95f65dede98b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "f62fd0dc-94e6-4b45-b640-c162293f4f21": {
+      "id": "f62fd0dc-94e6-4b45-b640-c162293f4f21",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "5a85c467-2576-478a-ab31-93005b76db27",
+      "from_node": "0c9203b0-29cd-4966-b841-18c2016322a5",
       "from_pin": "exec_out",
-      "to_node": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
+      "to_node": "5b0631bd-2fc3-40d0-ad42-3632ac3a9b57",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
+      "from_node": "5b0631bd-2fc3-40d0-ad42-3632ac3a9b57",
       "from_pin": "exec_out",
-      "to_node": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+      "to_node": "314d153c-84ac-477a-9727-9c50cab1f305",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+      "from_node": "314d153c-84ac-477a-9727-9c50cab1f305",
       "from_pin": "exec_out",
-      "to_node": "859bdc64-1c02-4433-bc7e-754bf3457a38",
+      "to_node": "aaee6f70-3cc6-4050-b37f-5941db80a5ad",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5",
+      "from_node": "d060988b-e463-44b0-a996-95f65dede98b",
       "from_pin": "exec_out",
-      "to_node": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
+      "to_node": "284b829f-7171-4b6f-9850-2064f1f47e3e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "09dd697c-9326-468d-b89e-42946f1b020f",
+      "from_node": "f62fd0dc-94e6-4b45-b640-c162293f4f21",
       "from_pin": "value",
-      "to_node": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
+      "to_node": "284b829f-7171-4b6f-9850-2064f1f47e3e",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_MeteorStrike cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "efa55d61-01b0-41a1-b276-c0a424895bdb",
+      "title": "1. BP_MeteorStrike — Impatto meteoritico ritardato con VFX",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "da9c76c6-0054-41fb-b1bb-cf922587c965",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

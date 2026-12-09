@@ -3,41 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d": {
-      "id": "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d",
-      "title": "False",
-      "position": [
-        300.0,
-        140.0
-      ],
-      "kind": {
-        "ConstBool": false
-      }
-    },
-    "511a9e32-7b76-4a52-913f-3494a1ad43e3": {
-      "id": "511a9e32-7b76-4a52-913f-3494a1ad43e3",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "c28392bf-cc51-4baa-b331-91f5fa5396e4": {
-      "id": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
-      "title": "Set IsOpen=True",
-      "position": [
-        480.0,
-        20.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "IsOpen"
-        }
-      }
-    },
-    "7daf8a13-58ed-4be2-9496-11e5d40dceed": {
-      "id": "7daf8a13-58ed-4be2-9496-11e5d40dceed",
+    "9af69690-ab5c-44e3-8d27-535bad08def5": {
+      "id": "9af69690-ab5c-44e3-8d27-535bad08def5",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -47,8 +14,8 @@
         "ConstBool": true
       }
     },
-    "f686df4b-98db-42ca-b68e-390d8f11c76e": {
-      "id": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+    "bef5a069-dd8e-43b7-9c56-7d6d2cec8413": {
+      "id": "bef5a069-dd8e-43b7-9c56-7d6d2cec8413",
       "title": "Set IsOpen=False",
       "position": [
         480.0,
@@ -60,8 +27,8 @@
         }
       }
     },
-    "873dd8dd-c275-4e1b-959c-dbd11a788fe3": {
-      "id": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+    "f7deba01-5df0-4d84-9b07-8fce9200a05a": {
+      "id": "f7deba01-5df0-4d84-9b07-8fce9200a05a",
       "title": "FlipFlop",
       "position": [
         260.0,
@@ -69,32 +36,8 @@
       ],
       "kind": "FlipFlop"
     },
-    "d856081d-5e52-4a5c-badc-f7aa678ed4d6": {
-      "id": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
-      "title": "Door SFX",
-      "position": [
-        720.0,
-        60.0
-      ],
-      "kind": {
-        "PlaySoundSurface": {
-          "surface": "Metal"
-        }
-      }
-    },
-    "b2d32f21-2a52-4e9c-8f71-fbda876ea116": {
-      "id": "b2d32f21-2a52-4e9c-8f71-fbda876ea116",
-      "title": "True",
-      "position": [
-        300.0,
-        20.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "9d131388-73b4-4a75-9493-77705898bce4": {
-      "id": "9d131388-73b4-4a75-9493-77705898bce4",
+    "7c889fd0-0459-46e2-ae96-d4ae744dbb4d": {
+      "id": "7c889fd0-0459-46e2-ae96-d4ae744dbb4d",
       "title": "Event OnInteract",
       "position": [
         40.0,
@@ -106,8 +49,52 @@
         }
       }
     },
-    "18da9ac6-2518-417f-8a13-360b18422ea5": {
-      "id": "18da9ac6-2518-417f-8a13-360b18422ea5",
+    "b5c27621-28e0-4ec5-9edb-0c1005636664": {
+      "id": "b5c27621-28e0-4ec5-9edb-0c1005636664",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "2a29ddf9-b760-4af5-9c6e-6b0b613a28d6": {
+      "id": "2a29ddf9-b760-4af5-9c6e-6b0b613a28d6",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f6e8e740-035e-4dff-bbcb-64f6a3ed7fd9": {
+      "id": "f6e8e740-035e-4dff-bbcb-64f6a3ed7fd9",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "9adc34ad-729a-4211-845d-7ac622f9f31f": {
+      "id": "9adc34ad-729a-4211-845d-7ac622f9f31f",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "0757183a-e156-4ce1-9650-04840fdafe12": {
+      "id": "0757183a-e156-4ce1-9650-04840fdafe12",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -118,61 +105,74 @@
           "name": "Initialized"
         }
       }
+    },
+    "f7d9e9fb-0e0d-439e-854a-f8025262e46c": {
+      "id": "f7d9e9fb-0e0d-439e-854a-f8025262e46c",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "9d131388-73b4-4a75-9493-77705898bce4",
+      "from_node": "7c889fd0-0459-46e2-ae96-d4ae744dbb4d",
       "from_pin": "exec_out",
-      "to_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "to_node": "f7deba01-5df0-4d84-9b07-8fce9200a05a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "from_node": "f7deba01-5df0-4d84-9b07-8fce9200a05a",
       "from_pin": "a",
-      "to_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "to_node": "b5c27621-28e0-4ec5-9edb-0c1005636664",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "from_node": "f7deba01-5df0-4d84-9b07-8fce9200a05a",
       "from_pin": "b",
-      "to_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "to_node": "bef5a069-dd8e-43b7-9c56-7d6d2cec8413",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b2d32f21-2a52-4e9c-8f71-fbda876ea116",
+      "from_node": "2a29ddf9-b760-4af5-9c6e-6b0b613a28d6",
       "from_pin": "value",
-      "to_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "to_node": "b5c27621-28e0-4ec5-9edb-0c1005636664",
       "to_pin": "value"
     },
     {
-      "from_node": "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d",
+      "from_node": "f6e8e740-035e-4dff-bbcb-64f6a3ed7fd9",
       "from_pin": "value",
-      "to_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "to_node": "bef5a069-dd8e-43b7-9c56-7d6d2cec8413",
       "to_pin": "value"
     },
     {
-      "from_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "from_node": "b5c27621-28e0-4ec5-9edb-0c1005636664",
       "from_pin": "exec_out",
-      "to_node": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
+      "to_node": "f7d9e9fb-0e0d-439e-854a-f8025262e46c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "from_node": "bef5a069-dd8e-43b7-9c56-7d6d2cec8413",
       "from_pin": "exec_out",
-      "to_node": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
+      "to_node": "f7d9e9fb-0e0d-439e-854a-f8025262e46c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "511a9e32-7b76-4a52-913f-3494a1ad43e3",
+      "from_node": "9adc34ad-729a-4211-845d-7ac622f9f31f",
       "from_pin": "exec_out",
-      "to_node": "18da9ac6-2518-417f-8a13-360b18422ea5",
+      "to_node": "0757183a-e156-4ce1-9650-04840fdafe12",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7daf8a13-58ed-4be2-9496-11e5d40dceed",
+      "from_node": "9af69690-ab5c-44e3-8d27-535bad08def5",
       "from_pin": "value",
-      "to_node": "18da9ac6-2518-417f-8a13-360b18422ea5",
+      "to_node": "0757183a-e156-4ce1-9650-04840fdafe12",
       "to_pin": "value"
     }
   ],
@@ -213,8 +213,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_AutoDoor cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "42238f80-366d-4829-97c9-c014022c2fae",
+      "title": "1. BP_AutoDoor — Porta automatica su overlap con toggle stato",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "8b0ffcbb-698e-4014-ae06-c8ecb1c888e6",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

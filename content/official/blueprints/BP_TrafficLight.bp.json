@@ -3,21 +3,17 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "f2e9698f-fb62-46b1-b9c7-c65c94d90dcc": {
-      "id": "f2e9698f-fb62-46b1-b9c7-c65c94d90dcc",
-      "title": "Event NextRound",
+    "ce3874ca-66c9-4e5b-a44f-b58ccab1d6c2": {
+      "id": "ce3874ca-66c9-4e5b-a44f-b58ccab1d6c2",
+      "title": "Event BeginPlay",
       "position": [
         40.0,
-        60.0
+        300.0
       ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "NextRound"
-        }
-      }
+      "kind": "EventBeginPlay"
     },
-    "11c0302c-f49b-4283-b546-c09264306635": {
-      "id": "11c0302c-f49b-4283-b546-c09264306635",
+    "25bd496f-d85b-418f-bb96-1ac58ff4e005": {
+      "id": "25bd496f-d85b-418f-bb96-1ac58ff4e005",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -29,8 +25,35 @@
         }
       }
     },
-    "07306857-dd2e-428c-aeaa-3eaf01c0df35": {
-      "id": "07306857-dd2e-428c-aeaa-3eaf01c0df35",
+    "a67b4ba4-6a4a-4265-9439-f5320eb632de": {
+      "id": "a67b4ba4-6a4a-4265-9439-f5320eb632de",
+      "title": "Event NextRound",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
+      }
+    },
+    "7d3010a1-7723-4de9-9640-5ffa9112a27b": {
+      "id": "7d3010a1-7723-4de9-9640-5ffa9112a27b",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "a04b341b-1e70-453b-a89e-598ea512aa6a": {
+      "id": "a04b341b-1e70-453b-a89e-598ea512aa6a",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -40,17 +63,8 @@
         "ConstBool": true
       }
     },
-    "282f3c31-7039-4b06-8d3c-b1f97f2f5cc0": {
-      "id": "282f3c31-7039-4b06-8d3c-b1f97f2f5cc0",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "131a988f-b8eb-41e6-af3f-71dbdfd11231": {
-      "id": "131a988f-b8eb-41e6-af3f-71dbdfd11231",
+    "84ff719b-f1be-4d73-805c-9da56757609b": {
+      "id": "84ff719b-f1be-4d73-805c-9da56757609b",
       "title": "Round Hook",
       "position": [
         480.0,
@@ -64,51 +78,37 @@
           }
         }
       }
-    },
-    "f0ad08b3-bf36-4000-8a60-50f07eded723": {
-      "id": "f0ad08b3-bf36-4000-8a60-50f07eded723",
-      "title": "Advance Round",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "CurrentRound",
-          "delta": 1.0
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "f2e9698f-fb62-46b1-b9c7-c65c94d90dcc",
+      "from_node": "a67b4ba4-6a4a-4265-9439-f5320eb632de",
       "from_pin": "exec_out",
-      "to_node": "f0ad08b3-bf36-4000-8a60-50f07eded723",
+      "to_node": "7d3010a1-7723-4de9-9640-5ffa9112a27b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f0ad08b3-bf36-4000-8a60-50f07eded723",
+      "from_node": "7d3010a1-7723-4de9-9640-5ffa9112a27b",
       "from_pin": "exec_out",
-      "to_node": "131a988f-b8eb-41e6-af3f-71dbdfd11231",
+      "to_node": "84ff719b-f1be-4d73-805c-9da56757609b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "282f3c31-7039-4b06-8d3c-b1f97f2f5cc0",
+      "from_node": "ce3874ca-66c9-4e5b-a44f-b58ccab1d6c2",
       "from_pin": "exec_out",
-      "to_node": "11c0302c-f49b-4283-b546-c09264306635",
+      "to_node": "25bd496f-d85b-418f-bb96-1ac58ff4e005",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "07306857-dd2e-428c-aeaa-3eaf01c0df35",
+      "from_node": "a04b341b-1e70-453b-a89e-598ea512aa6a",
       "from_pin": "value",
-      "to_node": "11c0302c-f49b-4283-b546-c09264306635",
+      "to_node": "25bd496f-d85b-418f-bb96-1ac58ff4e005",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "CurrentRound": 1,
-    "TargetRounds": 4
+    "TargetRounds": 4,
+    "CurrentRound": 1
   },
   "var_defs": [
     {
@@ -143,8 +143,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "World",
+      "tooltip": "Emesso quando BP_TrafficLight cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "21986e8a-82e0-4778-be65-624252b36ef9",
+      "title": "1. BP_TrafficLight — Semaforo ciclico Rosso/Verde/Giallo su timer",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "f1a1f20b-5f64-4883-919e-df3c10e9651a",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

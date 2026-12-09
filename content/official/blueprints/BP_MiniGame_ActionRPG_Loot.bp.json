@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "0638edfe-aac5-4654-999e-e0beb9074a4a": {
-      "id": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+    "08c31e58-cc18-46de-9c5a-56f9932f0a3c": {
+      "id": "08c31e58-cc18-46de-9c5a-56f9932f0a3c",
       "title": "Inc SaveCount",
       "position": [
         480.0,
@@ -17,65 +17,8 @@
         }
       }
     },
-    "585c6627-9215-4eb2-b09e-0fa314e61c1e": {
-      "id": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "714e9909-dd2a-45d4-8084-2e14fb1683e9": {
-      "id": "714e9909-dd2a-45d4-8084-2e14fb1683e9",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "be813a12-58ac-4d7f-9331-8181181ac77b": {
-      "id": "be813a12-58ac-4d7f-9331-8181181ac77b",
-      "title": "True",
-      "position": [
-        120.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "f2ba3a9c-3542-4019-8855-5eab72fbcdff": {
-      "id": "f2ba3a9c-3542-4019-8855-5eab72fbcdff",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "ad0908fb-f2ee-42d7-b238-5963058f7d07": {
-      "id": "ad0908fb-f2ee-42d7-b238-5963058f7d07",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1": {
-      "id": "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1",
+    "d02e421e-875a-4705-96a2-d9c8f806c3e5": {
+      "id": "d02e421e-875a-4705-96a2-d9c8f806c3e5",
       "title": "Persist Flag",
       "position": [
         700.0,
@@ -88,8 +31,30 @@
         }
       }
     },
-    "390a8352-6db0-48cc-b69a-f9406433abec": {
-      "id": "390a8352-6db0-48cc-b69a-f9406433abec",
+    "21f23be6-5fbf-4031-961b-8c0706bfb1da": {
+      "id": "21f23be6-5fbf-4031-961b-8c0706bfb1da",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3e51612a-7986-4ba3-a8c8-ab1a2cac651b": {
+      "id": "3e51612a-7986-4ba3-a8c8-ab1a2cac651b",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "412e8ee0-e2c5-4f28-bc2c-7d3b2495ada2": {
+      "id": "412e8ee0-e2c5-4f28-bc2c-7d3b2495ada2",
       "title": "Mark Activated",
       "position": [
         260.0,
@@ -100,43 +65,78 @@
           "name": "Activated"
         }
       }
+    },
+    "2971aa3f-0d65-41de-9a71-7b8130dc4b48": {
+      "id": "2971aa3f-0d65-41de-9a71-7b8130dc4b48",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "641248e5-d672-4bc9-ab3e-485e81b057ba": {
+      "id": "641248e5-d672-4bc9-ab3e-485e81b057ba",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "857a8f88-6003-48f2-88a9-35baade3a03a": {
+      "id": "857a8f88-6003-48f2-88a9-35baade3a03a",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "f2ba3a9c-3542-4019-8855-5eab72fbcdff",
+      "from_node": "3e51612a-7986-4ba3-a8c8-ab1a2cac651b",
       "from_pin": "exec_out",
-      "to_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "to_node": "412e8ee0-e2c5-4f28-bc2c-7d3b2495ada2",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "be813a12-58ac-4d7f-9331-8181181ac77b",
+      "from_node": "857a8f88-6003-48f2-88a9-35baade3a03a",
       "from_pin": "value",
-      "to_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "to_node": "412e8ee0-e2c5-4f28-bc2c-7d3b2495ada2",
       "to_pin": "value"
     },
     {
-      "from_node": "390a8352-6db0-48cc-b69a-f9406433abec",
+      "from_node": "412e8ee0-e2c5-4f28-bc2c-7d3b2495ada2",
       "from_pin": "exec_out",
-      "to_node": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+      "to_node": "08c31e58-cc18-46de-9c5a-56f9932f0a3c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "0638edfe-aac5-4654-999e-e0beb9074a4a",
+      "from_node": "08c31e58-cc18-46de-9c5a-56f9932f0a3c",
       "from_pin": "exec_out",
-      "to_node": "24b5a93d-a7f9-421d-aa1d-6c4c5f8d33c1",
+      "to_node": "d02e421e-875a-4705-96a2-d9c8f806c3e5",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ad0908fb-f2ee-42d7-b238-5963058f7d07",
+      "from_node": "21f23be6-5fbf-4031-961b-8c0706bfb1da",
       "from_pin": "exec_out",
-      "to_node": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
+      "to_node": "2971aa3f-0d65-41de-9a71-7b8130dc4b48",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "714e9909-dd2a-45d4-8084-2e14fb1683e9",
+      "from_node": "641248e5-d672-4bc9-ab3e-485e81b057ba",
       "from_pin": "value",
-      "to_node": "585c6627-9215-4eb2-b09e-0fa314e61c1e",
+      "to_node": "2971aa3f-0d65-41de-9a71-7b8130dc4b48",
       "to_pin": "value"
     }
   ],
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_ActionRPG",
+      "tooltip": "Emesso quando BP_MiniGame_ActionRPG_Loot cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "a8a89abf-c2b1-449b-9635-2578de286677",
+      "title": "1. BP_MiniGame_ActionRPG_Loot — Forziere loot Action RPG persistente",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "a7b95c9d-a1a4-4c97-ac9e-dd576ce6202d",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

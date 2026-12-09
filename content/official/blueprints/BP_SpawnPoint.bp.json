@@ -3,57 +3,8 @@
   "parent_class": "PlayerStart",
   "implemented_interfaces": [],
   "nodes": {
-    "1e3dcc28-64de-44de-97bc-c1c85143cd7d": {
-      "id": "1e3dcc28-64de-44de-97bc-c1c85143cd7d",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "4286e590-7b6f-4471-a134-75ebf0d806c7": {
-      "id": "4286e590-7b6f-4471-a134-75ebf0d806c7",
-      "title": "Count Interaction",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ActivationCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "937f8a12-0a21-4444-b9f7-5402451f8426": {
-      "id": "937f8a12-0a21-4444-b9f7-5402451f8426",
-      "title": "Event Interact",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
-        }
-      }
-    },
-    "a75bba42-76b8-4ae2-9c04-d07951c58f72": {
-      "id": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "cee2dc6a-c882-408d-8bcf-65ae1f27f078": {
-      "id": "cee2dc6a-c882-408d-8bcf-65ae1f27f078",
+    "062df5e3-02a4-4a2b-afd6-cd6eda691c40": {
+      "id": "062df5e3-02a4-4a2b-afd6-cd6eda691c40",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -68,8 +19,8 @@
         }
       }
     },
-    "6d3644f5-93be-418e-8cc5-8e52993e97ed": {
-      "id": "6d3644f5-93be-418e-8cc5-8e52993e97ed",
+    "d92581ce-26a8-4334-8c7f-153d036673f7": {
+      "id": "d92581ce-26a8-4334-8c7f-153d036673f7",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -78,31 +29,80 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "94bb32cb-a248-40ed-b33a-1c5ef1a4a0ae": {
+      "id": "94bb32cb-a248-40ed-b33a-1c5ef1a4a0ae",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "8d339704-c445-4ea1-a8d8-a5144ad8bed6": {
+      "id": "8d339704-c445-4ea1-a8d8-a5144ad8bed6",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "d67c40b6-967a-4beb-8d72-1746fdc814b4": {
+      "id": "d67c40b6-967a-4beb-8d72-1746fdc814b4",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "19a2a5a2-d1ce-42a8-8b12-104c1963f161": {
+      "id": "19a2a5a2-d1ce-42a8-8b12-104c1963f161",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "937f8a12-0a21-4444-b9f7-5402451f8426",
+      "from_node": "19a2a5a2-d1ce-42a8-8b12-104c1963f161",
       "from_pin": "exec_out",
-      "to_node": "4286e590-7b6f-4471-a134-75ebf0d806c7",
+      "to_node": "94bb32cb-a248-40ed-b33a-1c5ef1a4a0ae",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4286e590-7b6f-4471-a134-75ebf0d806c7",
+      "from_node": "94bb32cb-a248-40ed-b33a-1c5ef1a4a0ae",
       "from_pin": "exec_out",
-      "to_node": "cee2dc6a-c882-408d-8bcf-65ae1f27f078",
+      "to_node": "062df5e3-02a4-4a2b-afd6-cd6eda691c40",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "1e3dcc28-64de-44de-97bc-c1c85143cd7d",
+      "from_node": "8d339704-c445-4ea1-a8d8-a5144ad8bed6",
       "from_pin": "exec_out",
-      "to_node": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
+      "to_node": "d67c40b6-967a-4beb-8d72-1746fdc814b4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6d3644f5-93be-418e-8cc5-8e52993e97ed",
+      "from_node": "d92581ce-26a8-4334-8c7f-153d036673f7",
       "from_pin": "value",
-      "to_node": "a75bba42-76b8-4ae2-9c04-d07951c58f72",
+      "to_node": "d67c40b6-967a-4beb-8d72-1746fdc814b4",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "GameRules",
+      "tooltip": "Emesso quando BP_SpawnPoint cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c3b3f217-d6f8-4233-a13b-f972729620eb",
+      "title": "1. BP_SpawnPoint — Punto di spawn configurabile con tag team",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "3f772922-73d4-4609-b730-e408058bdcc8",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

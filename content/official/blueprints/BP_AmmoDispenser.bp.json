@@ -3,49 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "91ac0937-f517-4278-a93c-c590ebdb74d6": {
-      "id": "91ac0937-f517-4278-a93c-c590ebdb74d6",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "3845c5a4-ee60-46c0-84bd-9beee0521827": {
-      "id": "3845c5a4-ee60-46c0-84bd-9beee0521827",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Dispenser",
-          "tag": "Dispenser"
-        }
-      }
-    },
-    "c88683d1-e89d-454f-a7d5-8ad3c5b0415c": {
-      "id": "c88683d1-e89d-454f-a7d5-8ad3c5b0415c",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0": {
-      "id": "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0",
+    "4c4ad466-fe08-4fb8-aef9-67373ded0f83": {
+      "id": "4c4ad466-fe08-4fb8-aef9-67373ded0f83",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -61,8 +20,21 @@
         }
       }
     },
-    "e2550076-4348-48ef-8fde-6feb5e89f25a": {
-      "id": "e2550076-4348-48ef-8fde-6feb5e89f25a",
+    "2e81a9e1-cf4e-45d7-afc8-7660adfc1cd7": {
+      "id": "2e81a9e1-cf4e-45d7-afc8-7660adfc1cd7",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "8c3c0175-2b11-4bed-893c-d9a89473aa4d": {
+      "id": "8c3c0175-2b11-4bed-893c-d9a89473aa4d",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -70,8 +42,22 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "45520117-32df-4d48-ae9b-3d3fef785965": {
-      "id": "45520117-32df-4d48-ae9b-3d3fef785965",
+    "f831f358-150c-478a-b818-76a0fc9c8933": {
+      "id": "f831f358-150c-478a-b818-76a0fc9c8933",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Dispenser",
+          "tag": "Dispenser"
+        }
+      }
+    },
+    "ce67ba40-e53b-4859-af06-da037a89d63e": {
+      "id": "ce67ba40-e53b-4859-af06-da037a89d63e",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -83,8 +69,8 @@
         }
       }
     },
-    "c5401af3-3d07-47f9-b3e5-90aeabea9b0f": {
-      "id": "c5401af3-3d07-47f9-b3e5-90aeabea9b0f",
+    "48a69a1f-f1d0-4f22-93f3-ba093f88d4f7": {
+      "id": "48a69a1f-f1d0-4f22-93f3-ba093f88d4f7",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -93,37 +79,51 @@
       "kind": {
         "ConstBool": true
       }
+    },
+    "a19205ef-d0e9-4527-80a1-f691a65f1ab2": {
+      "id": "a19205ef-d0e9-4527-80a1-f691a65f1ab2",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "c88683d1-e89d-454f-a7d5-8ad3c5b0415c",
+      "from_node": "2e81a9e1-cf4e-45d7-afc8-7660adfc1cd7",
       "from_pin": "exec_out",
-      "to_node": "91ac0937-f517-4278-a93c-c590ebdb74d6",
+      "to_node": "a19205ef-d0e9-4527-80a1-f691a65f1ab2",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "91ac0937-f517-4278-a93c-c590ebdb74d6",
+      "from_node": "a19205ef-d0e9-4527-80a1-f691a65f1ab2",
       "from_pin": "exec_out",
-      "to_node": "3845c5a4-ee60-46c0-84bd-9beee0521827",
+      "to_node": "f831f358-150c-478a-b818-76a0fc9c8933",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "3845c5a4-ee60-46c0-84bd-9beee0521827",
+      "from_node": "f831f358-150c-478a-b818-76a0fc9c8933",
       "from_pin": "exec_out",
-      "to_node": "8c4dc772-ce1a-4b63-b85b-9a9a3ca9d7a0",
+      "to_node": "4c4ad466-fe08-4fb8-aef9-67373ded0f83",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "e2550076-4348-48ef-8fde-6feb5e89f25a",
+      "from_node": "8c3c0175-2b11-4bed-893c-d9a89473aa4d",
       "from_pin": "exec_out",
-      "to_node": "45520117-32df-4d48-ae9b-3d3fef785965",
+      "to_node": "ce67ba40-e53b-4859-af06-da037a89d63e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c5401af3-3d07-47f9-b3e5-90aeabea9b0f",
+      "from_node": "48a69a1f-f1d0-4f22-93f3-ba093f88d4f7",
       "from_pin": "value",
-      "to_node": "45520117-32df-4d48-ae9b-3d3fef785965",
+      "to_node": "ce67ba40-e53b-4859-af06-da037a89d63e",
       "to_pin": "value"
     }
   ],
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Interactables",
+      "tooltip": "Emesso quando BP_AmmoDispenser cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "9469c8db-e3e1-488f-a816-a49e718d0264",
+      "title": "1. BP_AmmoDispenser — Distributore munizioni con cooldown",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "a39f4a9e-0d99-4a5d-9b33-817485978260",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

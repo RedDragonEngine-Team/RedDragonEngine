@@ -3,8 +3,55 @@
   "parent_class": "TriggerVolume",
   "implemented_interfaces": [],
   "nodes": {
-    "8c45a335-8bfa-4b00-9e61-d2177d80a66b": {
-      "id": "8c45a335-8bfa-4b00-9e61-d2177d80a66b",
+    "baf5d6a3-8d2a-438c-851d-b7da660d1e3f": {
+      "id": "baf5d6a3-8d2a-438c-851d-b7da660d1e3f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "060af850-a4d6-4af7-a8c7-cc94f0463f3c": {
+      "id": "060af850-a4d6-4af7-a8c7-cc94f0463f3c",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "70a62365-e7ab-4819-9a75-510f9ebe702d": {
+      "id": "70a62365-e7ab-4819-9a75-510f9ebe702d",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "ba411ac3-d439-4afc-9607-022a87fec2c4": {
+      "id": "ba411ac3-d439-4afc-9607-022a87fec2c4",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "116e1b96-37d2-48ea-bb36-f06158e22393": {
+      "id": "116e1b96-37d2-48ea-bb36-f06158e22393",
       "title": "Emit Interaction",
       "position": [
         480.0,
@@ -19,32 +66,8 @@
         }
       }
     },
-    "68858d99-8819-4bad-9c68-445a0b4a0a53": {
-      "id": "68858d99-8819-4bad-9c68-445a0b4a0a53",
-      "title": "Event Interact",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Interact"
-        }
-      }
-    },
-    "f89d258f-7b72-4d9b-abf2-a30d157ec8d2": {
-      "id": "f89d258f-7b72-4d9b-abf2-a30d157ec8d2",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb": {
-      "id": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+    "d8351ef1-19db-4467-ad73-f964892a9d7c": {
+      "id": "d8351ef1-19db-4467-ad73-f964892a9d7c",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -55,54 +78,31 @@
           "name": "Initialized"
         }
       }
-    },
-    "19e54789-a03e-415e-9a2f-b9385f549ceb": {
-      "id": "19e54789-a03e-415e-9a2f-b9385f549ceb",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c": {
-      "id": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
-      "title": "Count Interaction",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ActivationCount",
-          "delta": 1.0
-        }
-      }
     }
   },
   "links": [
     {
-      "from_node": "68858d99-8819-4bad-9c68-445a0b4a0a53",
+      "from_node": "70a62365-e7ab-4819-9a75-510f9ebe702d",
       "from_pin": "exec_out",
-      "to_node": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
+      "to_node": "ba411ac3-d439-4afc-9607-022a87fec2c4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
+      "from_node": "ba411ac3-d439-4afc-9607-022a87fec2c4",
       "from_pin": "exec_out",
-      "to_node": "8c45a335-8bfa-4b00-9e61-d2177d80a66b",
+      "to_node": "116e1b96-37d2-48ea-bb36-f06158e22393",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "19e54789-a03e-415e-9a2f-b9385f549ceb",
+      "from_node": "060af850-a4d6-4af7-a8c7-cc94f0463f3c",
       "from_pin": "exec_out",
-      "to_node": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+      "to_node": "d8351ef1-19db-4467-ad73-f964892a9d7c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f89d258f-7b72-4d9b-abf2-a30d157ec8d2",
+      "from_node": "baf5d6a3-8d2a-438c-851d-b7da660d1e3f",
       "from_pin": "value",
-      "to_node": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+      "to_node": "d8351ef1-19db-4467-ad73-f964892a9d7c",
       "to_pin": "value"
     }
   ],
@@ -128,8 +128,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_PressurePlate cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "5e9c1382-80bc-4694-b0d0-f203963b2f23",
+      "title": "1. BP_PressurePlate — Pedana a pressione con attivazione meccanismi",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "43777c8b-5383-4a42-b5a0-0ba55e0430f0",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

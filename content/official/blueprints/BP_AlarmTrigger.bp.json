@@ -3,8 +3,8 @@
   "parent_class": "TriggerVolume",
   "implemented_interfaces": [],
   "nodes": {
-    "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f": {
-      "id": "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f",
+    "0505a810-60be-4694-be28-81916b07fa45": {
+      "id": "0505a810-60be-4694-be28-81916b07fa45",
       "title": "Event PlayCue",
       "position": [
         40.0,
@@ -16,8 +16,8 @@
         }
       }
     },
-    "04270076-068f-4b61-aab2-992b2d19fdc6": {
-      "id": "04270076-068f-4b61-aab2-992b2d19fdc6",
+    "13aa9e7a-60cd-4f18-a4fd-a6385fe65466": {
+      "id": "13aa9e7a-60cd-4f18-a4fd-a6385fe65466",
       "title": "Play Surface SFX",
       "position": [
         260.0,
@@ -29,21 +29,8 @@
         }
       }
     },
-    "0890d60c-484c-4e18-b71f-eeaa0d5d5b98": {
-      "id": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "aa1a5e48-a568-4d6b-a945-73a826c70a41": {
-      "id": "aa1a5e48-a568-4d6b-a945-73a826c70a41",
+    "ac828059-9e41-47d7-b567-d55c6f475edf": {
+      "id": "ac828059-9e41-47d7-b567-d55c6f475edf",
       "title": "Count Cue",
       "position": [
         700.0,
@@ -56,19 +43,8 @@
         }
       }
     },
-    "4b4e5e81-233f-4d56-add9-618fc32b7af1": {
-      "id": "4b4e5e81-233f-4d56-add9-618fc32b7af1",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "6d1599f6-eef1-44fc-9617-1bba6b41ab41": {
-      "id": "6d1599f6-eef1-44fc-9617-1bba6b41ab41",
+    "3021a4bc-edbb-4699-851f-adf2ebe481bc": {
+      "id": "3021a4bc-edbb-4699-851f-adf2ebe481bc",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -76,8 +52,21 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6": {
-      "id": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+    "d0bb33b5-2587-4bbc-9f47-321b54a62db0": {
+      "id": "d0bb33b5-2587-4bbc-9f47-321b54a62db0",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e308347b-8536-4ca4-b3c9-dfb42649762c": {
+      "id": "e308347b-8536-4ca4-b3c9-dfb42649762c",
       "title": "Spawn Cue VFX",
       "position": [
         480.0,
@@ -89,37 +78,48 @@
           "tag": "Alarm"
         }
       }
+    },
+    "5c4d1d98-1881-4274-995a-9b10c5609ec9": {
+      "id": "5c4d1d98-1881-4274-995a-9b10c5609ec9",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "6d5f88c2-2ebe-48b1-9afd-5bd312509e8f",
+      "from_node": "0505a810-60be-4694-be28-81916b07fa45",
       "from_pin": "exec_out",
-      "to_node": "04270076-068f-4b61-aab2-992b2d19fdc6",
+      "to_node": "13aa9e7a-60cd-4f18-a4fd-a6385fe65466",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "04270076-068f-4b61-aab2-992b2d19fdc6",
+      "from_node": "13aa9e7a-60cd-4f18-a4fd-a6385fe65466",
       "from_pin": "exec_out",
-      "to_node": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+      "to_node": "e308347b-8536-4ca4-b3c9-dfb42649762c",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "83c96e37-aedc-4ba2-84c5-fddcdcbc2ad6",
+      "from_node": "e308347b-8536-4ca4-b3c9-dfb42649762c",
       "from_pin": "exec_out",
-      "to_node": "aa1a5e48-a568-4d6b-a945-73a826c70a41",
+      "to_node": "ac828059-9e41-47d7-b567-d55c6f475edf",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6d1599f6-eef1-44fc-9617-1bba6b41ab41",
+      "from_node": "3021a4bc-edbb-4699-851f-adf2ebe481bc",
       "from_pin": "exec_out",
-      "to_node": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
+      "to_node": "d0bb33b5-2587-4bbc-9f47-321b54a62db0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4b4e5e81-233f-4d56-add9-618fc32b7af1",
+      "from_node": "5c4d1d98-1881-4274-995a-9b10c5609ec9",
       "from_pin": "value",
-      "to_node": "0890d60c-484c-4e18-b71f-eeaa0d5d5b98",
+      "to_node": "d0bb33b5-2587-4bbc-9f47-321b54a62db0",
       "to_pin": "value"
     }
   ],
@@ -145,8 +145,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_AlarmTrigger cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3333d0e5-3b03-4c6e-9d30-3823af5823b3",
+      "title": "1. BP_AlarmTrigger — Allarme di sicurezza con hook sonoro",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "7dc671cd-876c-470a-8f21-9e88a8b70ca6",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

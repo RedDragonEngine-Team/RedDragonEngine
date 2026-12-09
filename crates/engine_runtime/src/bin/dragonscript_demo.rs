@@ -1,21 +1,26 @@
 //! DragonScript & Blueprint 2.0 Interactive Playground (`dragonscript-demo.exe`).
 //!
-//! Real standalone Vulkan 1.3 + egui 3D interactive application powered directly by
+//! Real standalone Vulkan 1.3 + egui 3D interactive showcase powered directly by
 //! `engine_scripting::BlueprintGraph` and `content/official/blueprints/` (100 real Blueprints,
-//! 15 Interactive Laboratories & 7 Genre Mini-Games — zero hardcoded fake mechanics!).
+//! 15 Interactive Laboratories & 7 Genre Mini-Games — zero hardcoded fake mechanics!):
+//! - Multi-entity 3D Vulkan Laboratory Arena (sliding twin doors, orbiting energy sphere,
+//!   status beacon, corner studio pylons & 3-point dynamic lighting driven live by Blueprint state)
+//! - Interactive UE5-style Visual Node Graph Canvas (Bezier wires, colored headers, glowing
+//!   execution path, per-node profiler heatmap badges & clickable red Breakpoints)
+//! - Live Variable Editor, Sandbox Trust Tier switcher, Persistent Snapshot Save/Restore & Variant Export.
 
 use engine_core::camera::Camera;
 use engine_core::material::{Material, PhysicalSurfaceType};
-use engine_core::mesh::{MeshData, Vertex};
+use engine_core::mesh::MeshData;
 use engine_core::perf_budget::{FramePacingConfig, PresentModePreference};
 use engine_core::world::{Entity, EntityId, LightComponent, Transform};
 use engine_core::EngineContext;
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::sandbox::{ExecutionBudget, PersistentBlueprintSnapshot, ScriptTrustLevel};
-use engine_scripting::BlueprintGraph;
+use engine_scripting::{BlueprintGraph, BlueprintNodeKind, NodeId};
 use glam::{Quat, Vec3};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -36,7 +41,7 @@ struct LabDef {
 const LABS: &[LabDef] = &[
     LabDef { name: "1. Entity & Component Lab", bp_id: "BP_SpawnPoint", trigger_event: "Interact", accent: [0.35, 0.78, 1.0] },
     LabDef { name: "2. Physics Lab", bp_id: "BP_KnockbackImpulse", trigger_event: "OnTrigger", accent: [1.0, 0.55, 0.25] },
-    LabDef { name: "3. Interaction Lab", bp_id: "BP_AutoDoor", trigger_event: "OnInteract", accent: [0.35, 0.95, 0.55] },
+    LabDef { name: "3. Interaction Lab", bp_id: "BP_AutoDoor", trigger_event: "OnInteract", accent: [0.30, 0.95, 0.58] },
     LabDef { name: "4. Combat Arena", bp_id: "BP_FourHitCombo", trigger_event: "ActivateAbility", accent: [1.0, 0.28, 0.32] },
     LabDef { name: "5. Ability Lab", bp_id: "BP_ChargedEnergyOrb", trigger_event: "ActivateAbility", accent: [0.65, 0.38, 1.0] },
     LabDef { name: "6. Animation Lab", bp_id: "BP_DashAbility", trigger_event: "ActivateAbility", accent: [0.25, 0.92, 0.85] },
@@ -61,7 +66,7 @@ struct MiniGameDef {
 const MINIGAMES: &[MiniGameDef] = &[
     MiniGameDef { name: "Arena Fighter", bp_id: "BP_MiniGame_ArenaFighter_Fighter", trigger_event: "ActivateAbility", accent: [1.0, 0.25, 0.25] },
     MiniGameDef { name: "Action RPG", bp_id: "BP_MiniGame_ActionRPG_Hero", trigger_event: "ActivateAbility", accent: [0.65, 0.35, 1.0] },
-    MiniGameDef { name: "Survival Horror", bp_id: "BP_MiniGame_SurvivalHorror_LockedDoor", trigger_event: "TryUnlock", accent: [0.75, 0.16, 0.20] },
+    MiniGameDef { name: "Survival Horror", bp_id: "BP_MiniGame_SurvivalHorror_LockedDoor", trigger_event: "TryUnlock", accent: [0.78, 0.18, 0.22] },
     MiniGameDef { name: "Racing", bp_id: "BP_MiniGame_Racing_Car", trigger_event: "Throttle", accent: [1.0, 0.55, 0.15] },
     MiniGameDef { name: "FPS", bp_id: "BP_MiniGame_FPS_Weapon", trigger_event: "ActivateAbility", accent: [0.25, 0.85, 0.95] },
     MiniGameDef { name: "Platformer", bp_id: "BP_MiniGame_Platformer_Controller", trigger_event: "OnPickup", accent: [0.35, 0.95, 0.45] },
@@ -112,10 +117,51 @@ struct PlaygroundApp {
     saved_snapshot: Option<PersistentBlueprintSnapshot>,
     event_log: Vec<String>,
     status_banner: String,
+    graph_pan: egui::Vec2,
 
-    subject_entity: Option<EntityId>,
+    // Multi-entity 3D laboratory rig driven live by Blueprint state
+    door_left: Option<EntityId>,
+    door_right: Option<EntityId>,
+    energy_orb: Option<EntityId>,
+    orbit_sat_a: Option<EntityId>,
+    orbit_sat_b: Option<EntityId>,
+    moving_platform: Option<EntityId>,
     accent_light: Option<EntityId>,
+    rim_light: Option<EntityId>,
+    door_open_anim: f32,
+
     capture_dir: Option<PathBuf>,
+}
+
+fn node_accent_color(kind: &BlueprintNodeKind) -> egui::Color32 {
+    match kind {
+        BlueprintNodeKind::EventBeginPlay
+        | BlueprintNodeKind::EventTick
+        | BlueprintNodeKind::EventCustom { .. }
+        | BlueprintNodeKind::EventTimer { .. }
+        | BlueprintNodeKind::EventOnOverlap { .. }
+        | BlueprintNodeKind::EventInputKey { .. }
+        | BlueprintNodeKind::EventEnhancedInput { .. } => egui::Color32::from_rgb(165, 36, 42),
+        BlueprintNodeKind::Branch
+        | BlueprintNodeKind::Sequence { .. }
+        | BlueprintNodeKind::FlipFlop
+        | BlueprintNodeKind::DoOnce
+        | BlueprintNodeKind::ForLoop { .. }
+        | BlueprintNodeKind::Delay { .. } => egui::Color32::from_rgb(104, 112, 128),
+        BlueprintNodeKind::GetVariable { .. }
+        | BlueprintNodeKind::SetVariable { .. }
+        | BlueprintNodeKind::IncrementVar { .. }
+        | BlueprintNodeKind::ConstBool(_)
+        | BlueprintNodeKind::ConstFloat(_)
+        | BlueprintNodeKind::ConstInt(_)
+        | BlueprintNodeKind::ConstString(_) => egui::Color32::from_rgb(36, 138, 112),
+        BlueprintNodeKind::MathAdd
+        | BlueprintNodeKind::MathSub
+        | BlueprintNodeKind::MathMul
+        | BlueprintNodeKind::MathSin
+        | BlueprintNodeKind::MathCos => egui::Color32::from_rgb(46, 146, 62),
+        _ => egui::Color32::from_rgb(42, 102, 178),
+    }
 }
 
 impl PlaygroundApp {
@@ -132,9 +178,9 @@ impl PlaygroundApp {
             last_frame: Instant::now(),
             mouse_pos: egui::pos2(0.0, 0.0),
             orbiting: false,
-            cam_yaw: 0.65,
-            cam_pitch: 0.38,
-            cam_dist: 7.5,
+            cam_yaw: 0.52,
+            cam_pitch: 0.34,
+            cam_dist: 8.6,
             gpu_name: "Vulkan 1.3".into(),
             pack_dir,
             catalog: Vec::new(),
@@ -142,19 +188,27 @@ impl PlaygroundApp {
             active_bp_id: "BP_AutoDoor".into(),
             active_trigger_event: "OnInteract".into(),
             active_title: "3. Interaction Lab".into(),
-            active_accent: [0.35, 0.95, 0.55],
+            active_accent: [0.30, 0.95, 0.58],
             sidebar_tab: SidebarTab::Labs,
             search_filter: String::new(),
             auto_tick: true,
             saved_snapshot: None,
             event_log: Vec::new(),
-            status_banner: "DragonScript Playground pronto — seleziona un Laboratorio o Mini-Game.".into(),
-            subject_entity: None,
+            status_banner: "DragonScript & Blueprint 2.0 Playground — RMB ruota camera · Rotella zoom · Clicca 🔴 su un nodo per Breakpoint.".into(),
+            graph_pan: egui::vec2(0.0, 0.0),
+            door_left: None,
+            door_right: None,
+            energy_orb: None,
+            orbit_sat_a: None,
+            orbit_sat_b: None,
+            moving_platform: None,
             accent_light: None,
+            rim_light: None,
+            door_open_anim: 0.0,
             capture_dir,
         };
         app.load_blueprint_pack();
-        app.select_lab(2); // Start on Interaction Lab (BP_AutoDoor)
+        app.select_lab(2);
         app
     }
 
@@ -185,11 +239,11 @@ impl PlaygroundApp {
             }
             self.catalog.push(PackCatalogEntry { id, category, description, file, trigger_event });
         }
-        self.push_log(format!("Caricati {} Blueprint ufficiali da DragonScript Pack.", self.loaded_bps.len()));
+        self.push_log(format!("Caricati {} Blueprint ufficiali dal Pack DragonScript.", self.loaded_bps.len()));
     }
 
     fn push_log(&mut self, msg: impl Into<String>) {
-        if self.event_log.len() >= 24 {
+        if self.event_log.len() >= 20 {
             self.event_log.remove(0);
         }
         self.event_log.push(msg.into());
@@ -201,6 +255,7 @@ impl PlaygroundApp {
             self.active_trigger_event = lab.trigger_event.to_string();
             self.active_title = lab.name.to_string();
             self.active_accent = lab.accent;
+            self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
         }
     }
@@ -211,6 +266,7 @@ impl PlaygroundApp {
             self.active_trigger_event = mg.trigger_event.to_string();
             self.active_title = format!("Mini-Game: {}", mg.name);
             self.active_accent = mg.accent;
+            self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
         }
     }
@@ -221,75 +277,153 @@ impl PlaygroundApp {
             bp.execute_event(ev, 0.016, &self.ctx);
             let steps = bp.profiler.total_exec_steps;
             let viols = bp.profiler.violations.len();
-            self.push_log(format!("[{}] Event '{}' -> steps={} violations={}", bp_id, ev, steps, viols));
+            self.push_log(format!("[{}] '{}' -> steps={} violations={}", bp_id, ev, steps, viols));
         }
     }
 
     fn build_3d_arena(&mut self) {
-        let floor_mesh = MeshData::plane(18.0, 18.0, 4);
-        let cube_mesh = MeshData::cube(1.0);
-        self.ctx.register_mesh_shared("ds_floor", floor_mesh, true);
-        self.ctx.register_mesh_shared("ds_cube", cube_mesh, true);
+        self.ctx.register_mesh_shared("ds_floor", MeshData::plane(24.0, 24.0, 8), true);
+        self.ctx.register_mesh_shared("ds_cube", MeshData::cube(1.0), true);
+        self.ctx.register_mesh_shared("ds_sphere", MeshData::sphere(0.55, 24, 16), true);
 
         {
             let mut mats = self.ctx.materials.write();
             let mut floor_mat = Material::preset("ds_floor_mat", PhysicalSurfaceType::Rock);
-            floor_mat.base_color = [0.11, 0.13, 0.17, 1.0];
-            floor_mat.roughness = 0.65;
+            floor_mat.base_color = [0.09, 0.11, 0.15, 1.0];
+            floor_mat.roughness = 0.58;
             mats.insert(floor_mat);
 
-            let mut ped_mat = Material::preset("ds_pedestal_mat", PhysicalSurfaceType::Metal);
-            ped_mat.base_color = [0.22, 0.26, 0.34, 1.0];
-            ped_mat.metallic = 0.45;
-            ped_mat.roughness = 0.32;
-            mats.insert(ped_mat);
+            let mut frame_mat = Material::preset("ds_frame_mat", PhysicalSurfaceType::Metal);
+            frame_mat.base_color = [0.18, 0.21, 0.27, 1.0];
+            frame_mat.metallic = 0.72;
+            frame_mat.roughness = 0.28;
+            mats.insert(frame_mat);
 
-            let mut subj_mat = Material::preset("ds_subject_mat", PhysicalSurfaceType::Metal);
-            subj_mat.base_color = [0.28, 0.72, 0.95, 1.0];
-            subj_mat.metallic = 0.35;
-            subj_mat.roughness = 0.25;
-            mats.insert(subj_mat);
+            let mut door_mat = Material::preset("ds_door_mat", PhysicalSurfaceType::Metal);
+            door_mat.base_color = [0.22, 0.52, 0.74, 1.0];
+            door_mat.metallic = 0.55;
+            door_mat.roughness = 0.24;
+            mats.insert(door_mat);
+
+            let mut orb_mat = Material::preset("ds_orb_mat", PhysicalSurfaceType::Glass);
+            orb_mat.base_color = [0.35, 0.88, 1.0, 1.0];
+            orb_mat.emissive = [0.35, 0.88, 1.0];
+            orb_mat.roughness = 0.12;
+            mats.insert(orb_mat);
+
+            let mut accent_mat = Material::preset("ds_accent_mat", PhysicalSurfaceType::Metal);
+            accent_mat.base_color = [0.95, 0.62, 0.20, 1.0];
+            accent_mat.emissive = [0.75, 0.42, 0.10];
+            accent_mat.roughness = 0.22;
+            mats.insert(accent_mat);
         }
 
         let mut w = self.ctx.world.write();
+        // Floor & stepped studio plinth
         w.spawn(
-            Entity::new("Playground_Floor")
+            Entity::new("Arena_Floor")
                 .with_mesh("ds_floor", "ds_floor_mat")
                 .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
         );
         w.spawn(
-            Entity::new("Playground_Pedestal")
-                .with_mesh("ds_cube", "ds_pedestal_mat")
+            Entity::new("Arena_Plinth")
+                .with_mesh("ds_cube", "ds_frame_mat")
                 .with_transform(Transform {
-                    position: Vec3::new(0.0, 0.2, 0.0),
+                    position: Vec3::new(0.0, 0.15, 0.0),
                     rotation: Quat::IDENTITY,
-                    scale: Vec3::new(3.2, 0.4, 3.2),
+                    scale: Vec3::new(6.8, 0.3, 5.2),
                 }),
         );
-        let subj = w.spawn(
-            Entity::new("Blueprint_Subject")
-                .with_mesh("ds_cube", "ds_subject_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(0.0, 1.2, 0.0),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::new(1.15, 1.6, 1.15),
-                }),
-        );
-        self.subject_entity = Some(subj);
 
+        // Architectural Portal / Doorway Frame (2 jambs + lintel)
+        for (name, pos, scale) in [
+            ("Portal_LeftJamb", Vec3::new(-1.85, 1.65, -0.8), Vec3::new(0.32, 3.0, 0.42)),
+            ("Portal_RightJamb", Vec3::new(1.85, 1.65, -0.8), Vec3::new(0.32, 3.0, 0.42)),
+            ("Portal_Lintel", Vec3::new(0.0, 3.22, -0.8), Vec3::new(4.1, 0.32, 0.52)),
+            ("Pylon_FL", Vec3::new(-3.2, 1.1, 2.2), Vec3::new(0.28, 2.2, 0.28)),
+            ("Pylon_FR", Vec3::new(3.2, 1.1, 2.2), Vec3::new(0.28, 2.2, 0.28)),
+            ("Pylon_BL", Vec3::new(-3.2, 1.1, -2.2), Vec3::new(0.28, 2.2, 0.28)),
+            ("Pylon_BR", Vec3::new(3.2, 1.1, -2.2), Vec3::new(0.28, 2.2, 0.28)),
+        ] {
+            w.spawn(
+                Entity::new(name)
+                    .with_mesh("ds_cube", "ds_frame_mat")
+                    .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale }),
+            );
+        }
+
+        // Twin Sliding Doors driven by Blueprint IsOpen / Unlocked / Activated!
+        self.door_left = Some(w.spawn(
+            Entity::new("BP_DoorLeaf_Left")
+                .with_mesh("ds_cube", "ds_door_mat")
+                .with_transform(Transform {
+                    position: Vec3::new(-0.82, 1.62, -0.8),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(1.60, 2.84, 0.16),
+                }),
+        ));
+        self.door_right = Some(w.spawn(
+            Entity::new("BP_DoorLeaf_Right")
+                .with_mesh("ds_cube", "ds_door_mat")
+                .with_transform(Transform {
+                    position: Vec3::new(0.82, 1.62, -0.8),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(1.60, 2.84, 0.16),
+                }),
+        ));
+
+        // Central Floating Energy Core + 2 Orbiting Satellites + Moving Platform!
+        self.energy_orb = Some(w.spawn(
+            Entity::new("BP_EnergyCore")
+                .with_mesh("ds_sphere", "ds_orb_mat")
+                .with_transform(Transform::from_xyz(0.0, 1.65, 0.9)),
+        ));
+        self.orbit_sat_a = Some(w.spawn(
+            Entity::new("BP_Satellite_A")
+                .with_mesh("ds_cube", "ds_accent_mat")
+                .with_transform(Transform {
+                    position: Vec3::new(1.2, 1.65, 0.9),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::splat(0.26),
+                }),
+        ));
+        self.orbit_sat_b = Some(w.spawn(
+            Entity::new("BP_Satellite_B")
+                .with_mesh("ds_cube", "ds_accent_mat")
+                .with_transform(Transform {
+                    position: Vec3::new(-1.2, 1.65, 0.9),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::splat(0.26),
+                }),
+        ));
+        self.moving_platform = Some(w.spawn(
+            Entity::new("BP_MovingPlatform")
+                .with_mesh("ds_cube", "ds_door_mat")
+                .with_transform(Transform {
+                    position: Vec3::new(0.0, 0.45, 0.9),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(2.0, 0.18, 1.5),
+                }),
+        ));
+
+        // 3-Point Studio Lighting (Key Directional + Dynamic Accent Point + Cool Rim Point)
         let mut sun = LightComponent::directional();
-        sun.intensity = 2.6;
+        sun.intensity = 2.4;
         sun.color = [0.95, 0.96, 1.0];
         let mut sun_ent = Entity::new("Sun_Key");
         sun_ent.light = Some(sun);
-        sun_ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, 0.7, -0.85, 0.0);
+        sun_ent.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, 0.65, -0.82, 0.0);
         w.spawn(sun_ent);
 
-        let pt = LightComponent::point(self.active_accent, 7.5, 14.0);
         let mut pt_ent = Entity::new("Lab_AccentLight");
-        pt_ent.light = Some(pt);
-        pt_ent.transform.position = Vec3::new(0.0, 3.4, 2.2);
+        pt_ent.light = Some(LightComponent::point(self.active_accent, 9.5, 16.0));
+        pt_ent.transform.position = Vec3::new(0.0, 3.2, 2.4);
         self.accent_light = Some(w.spawn(pt_ent));
+
+        let mut rim_ent = Entity::new("Lab_RimLight");
+        rim_ent.light = Some(LightComponent::point([0.25, 0.55, 1.0], 7.0, 14.0));
+        rim_ent.transform.position = Vec3::new(-2.8, 2.8, -2.5);
+        self.rim_light = Some(w.spawn(rim_ent));
     }
 
     fn sync_scene_from_blueprint(&mut self, dt: f32) {
@@ -300,51 +434,238 @@ impl PlaygroundApp {
                 }
             }
         }
-        let (lift_y, spin, pulse) = if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
-            let open_y = if bp.variables.get("IsOpen").and_then(|v| v.as_bool()).unwrap_or(false)
+        let t = self.app_start.elapsed().as_secs_f32();
+        let (want_open, osc_y, energy_scale, spin_speed) = if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
+            let open = bp.variables.get("IsOpen").and_then(|v| v.as_bool()).unwrap_or(false)
                 || bp.variables.get("Unlocked").and_then(|v| v.as_bool()).unwrap_or(false)
                 || bp.variables.get("Activated").and_then(|v| v.as_bool()).unwrap_or(false)
-            {
-                1.4
-            } else {
-                0.0
-            };
-            let osc = bp.variables.get("CurrentOffset").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32 * 0.25;
-            let count = bp
-                .variables
-                .values()
-                .filter_map(|v| v.as_f64())
-                .fold(0.0_f64, |acc, x| acc + x.abs().min(50.0)) as f32;
-            (1.2 + open_y + osc.clamp(-0.6, 1.2), count * 0.15, (count * 0.1).sin().abs())
+                || bp.variables.get("PickedUp").and_then(|v| v.as_bool()).unwrap_or(false);
+            let osc = bp.variables.get("CurrentOffset").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32 * 0.22;
+            let activity = bp.profiler.total_exec_steps.min(60) as f32;
+            (open, osc.clamp(-0.3, 1.1), 1.0 + (activity * 0.012).min(0.45), 1.2 + activity * 0.08)
         } else {
-            (1.2, 0.0, 0.0)
+            (false, 0.0, 1.0, 1.0)
         };
+        let target_open = if want_open { 1.0_f32 } else { 0.0_f32 };
+        self.door_open_anim += (target_open - self.door_open_anim) * (dt * 6.5).clamp(0.0, 1.0);
+
+        {
+            let mut mats = self.ctx.materials.write();
+            if let Some(m) = mats.get_mut("ds_orb_mat") {
+                m.base_color = [self.active_accent[0], self.active_accent[1], self.active_accent[2], 1.0];
+                m.emissive = self.active_accent;
+            }
+        }
 
         let mut w = self.ctx.world.write();
-        if let Some(sid) = self.subject_entity {
-            if let Some(e) = w.get_mut(sid) {
-                e.transform.position.y = lift_y;
-                e.transform.rotation = Quat::from_rotation_y(spin + self.app_start.elapsed().as_secs_f32() * 0.45);
+        let slide = 0.82 + self.door_open_anim * 1.18;
+        if let Some(id) = self.door_left {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position.x = -slide;
+            }
+        }
+        if let Some(id) = self.door_right {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position.x = slide;
+            }
+        }
+        let bob = (t * 2.1).sin() * 0.14;
+        if let Some(id) = self.energy_orb {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position = Vec3::new(0.0, 1.65 + bob + osc_y * 0.5, 0.9);
+                e.transform.scale = Vec3::splat(energy_scale);
+                e.transform.rotation = Quat::from_rotation_y(t * spin_speed);
+            }
+        }
+        let angle = t * spin_speed;
+        let orbit_r = 1.35 + self.door_open_anim * 0.35;
+        if let Some(id) = self.orbit_sat_a {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position = Vec3::new(angle.cos() * orbit_r, 1.65 + bob * 1.4, 0.9 + angle.sin() * orbit_r);
+                e.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, angle * 1.5, angle, 0.0);
+            }
+        }
+        if let Some(id) = self.orbit_sat_b {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position = Vec3::new(-angle.cos() * orbit_r, 1.65 - bob * 1.4, 0.9 - angle.sin() * orbit_r);
+                e.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, -angle * 1.5, -angle, 0.0);
+            }
+        }
+        if let Some(id) = self.moving_platform {
+            if let Some(e) = w.get_mut(id) {
+                e.transform.position.y = 0.45 + osc_y.max(0.0);
             }
         }
         if let Some(lid) = self.accent_light {
             if let Some(e) = w.get_mut(lid) {
                 if let Some(ref mut lc) = e.light {
                     lc.color = self.active_accent;
-                    lc.intensity = 6.5 + pulse * 4.5;
+                    lc.intensity = 8.0 + self.door_open_anim * 5.0 + (t * 3.0).sin().abs() * 2.0;
                 }
             }
         }
 
-        let r = self.cam_dist.clamp(3.0, 18.0);
-        let cp = self.cam_pitch.clamp(0.12, 1.25);
+        let r = self.cam_dist.clamp(4.0, 18.0);
+        let cp = self.cam_pitch.clamp(0.14, 1.18);
         self.camera.position = Vec3::new(
             r * cp.cos() * self.cam_yaw.sin(),
-            1.2 + r * cp.sin(),
+            1.4 + r * cp.sin(),
             r * cp.cos() * self.cam_yaw.cos(),
         );
-        self.camera.target = Vec3::new(0.0, 1.2, 0.0);
-        self.camera.fov_degrees = 48.0;
+        self.camera.target = Vec3::new(0.0, 1.45, 0.1);
+        self.camera.fov_degrees = 46.0;
+    }
+
+    fn draw_visual_graph_canvas(ui: &mut egui::Ui, bp: &mut BlueprintGraph, pan: &mut egui::Vec2) {
+        let avail = egui::vec2(ui.available_width().max(260.0), 270.0);
+        let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
+        if resp.dragged() {
+            *pan += resp.drag_delta();
+        }
+        let p = ui.painter_at(rect);
+
+        // UE5 Dark Graph Grid background
+        p.rect_filled(rect, egui::Rounding::same(4.0), egui::Color32::from_rgb(18, 20, 25));
+        let step = 22.0_f32;
+        let ox = pan.x.rem_euclid(step);
+        let oy = pan.y.rem_euclid(step);
+        let grid_col = egui::Color32::from_rgb(28, 31, 38);
+        let mut gx = rect.left() + ox;
+        while gx < rect.right() {
+            p.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.bottom())], egui::Stroke::new(1.0_f32, grid_col));
+            gx += step;
+        }
+        let mut gy = rect.top() + oy;
+        while gy < rect.bottom() {
+            p.line_segment([egui::pos2(rect.left(), gy), egui::pos2(rect.right(), gy)], egui::Stroke::new(1.0_f32, grid_col));
+            gy += step;
+        }
+
+        // Compute auto-fit transform so every graph fits cleanly inside the canvas
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for n in bp.nodes.values() {
+            min_x = min_x.min(n.position[0]);
+            min_y = min_y.min(n.position[1]);
+            max_x = max_x.max(n.position[0] + 185.0);
+            max_y = max_y.max(n.position[1] + 72.0);
+        }
+        if !min_x.is_finite() {
+            return;
+        }
+        let span_x = (max_x - min_x).max(260.0);
+        let span_y = (max_y - min_y).max(180.0);
+        let scale = ((rect.width() - 28.0) / span_x)
+            .min((rect.height() - 28.0) / span_y)
+            .clamp(0.32, 0.72);
+        let to_screen = |wx: f32, wy: f32| -> egui::Pos2 {
+            egui::pos2(
+                rect.left() + 14.0 + (wx - min_x) * scale + pan.x,
+                rect.top() + 14.0 + (wy - min_y) * scale + pan.y,
+            )
+        };
+
+        let mut node_rects: HashMap<NodeId, egui::Rect> = HashMap::new();
+        for (&nid, n) in &bp.nodes {
+            let tl = to_screen(n.position[0], n.position[1]);
+            let nr = egui::Rect::from_min_size(tl, egui::vec2(172.0 * scale, 54.0 * scale));
+            node_rects.insert(nid, nr);
+        }
+
+        // Draw Cubic Bezier wires first
+        for link in &bp.links {
+            if let (Some(a), Some(b)) = (node_rects.get(&link.from_node), node_rects.get(&link.to_node)) {
+                let is_exec = link.from_pin.contains("exec") || link.from_pin == "a" || link.from_pin == "b" || link.from_pin == "true" || link.from_pin == "false";
+                let active = bp.last_executed.contains(&link.from_node) && bp.last_executed.contains(&link.to_node);
+                let p0 = egui::pos2(a.right(), a.center().y);
+                let p3 = egui::pos2(b.left(), b.center().y);
+                let dx = ((p3.x - p0.x).abs() * 0.5).max(24.0 * scale);
+                let p1 = egui::pos2(p0.x + dx, p0.y);
+                let p2 = egui::pos2(p3.x - dx, p3.y);
+                let col = if active && is_exec {
+                    egui::Color32::from_rgb(255, 178, 48)
+                } else if is_exec {
+                    egui::Color32::from_rgb(225, 228, 235)
+                } else {
+                    egui::Color32::from_rgb(80, 205, 165)
+                };
+                let width = if active { 2.6_f32 } else { 1.5_f32 };
+                p.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                    [p0, p1, p2, p3],
+                    false,
+                    egui::Color32::TRANSPARENT,
+                    egui::Stroke::new(width, col),
+                ));
+            }
+        }
+
+        // Draw visual UE5 nodes + clickable Breakpoints + Heatmap glow
+        let click_pos = if resp.clicked() { resp.interact_pointer_pos() } else { None };
+        let mut toggle_bp_id: Option<NodeId> = None;
+
+        for (&nid, n) in &bp.nodes {
+            let nr = node_rects[&nid];
+            let active = bp.last_executed.contains(&nid);
+            let has_bp = bp.debugger.breakpoints.contains(&nid);
+            let paused = bp.debugger.paused_at == Some(nid);
+            let heat = bp.profiler.heatmap_intensity(nid);
+            let calls = bp.profiler.per_node.get(&nid).map(|s| s.calls).unwrap_or(0);
+
+            // Body + colored header
+            p.rect_filled(nr, egui::Rounding::same(5.0 * scale), egui::Color32::from_rgb(26, 29, 36));
+            let hdr = egui::Rect::from_min_size(nr.min, egui::vec2(nr.width(), 19.0 * scale));
+            p.rect_filled(
+                hdr,
+                egui::Rounding { nw: 5.0 * scale, ne: 5.0 * scale, sw: 0.0, se: 0.0 },
+                node_accent_color(&n.kind),
+            );
+            let border = if paused {
+                egui::Color32::from_rgb(255, 228, 64)
+            } else if active {
+                egui::Color32::from_rgb(88, 238, 138)
+            } else if heat > 0.35 {
+                egui::Color32::from_rgb(255, 140, 52)
+            } else {
+                egui::Color32::from_rgb(64, 70, 84)
+            };
+            p.rect_stroke(nr, egui::Rounding::same(5.0 * scale), egui::Stroke::new(if active || paused { 2.0_f32 } else { 1.0_f32 }, border));
+
+            // Title & call count
+            p.text(
+                hdr.left_center() + egui::vec2(6.0 * scale, 0.0),
+                egui::Align2::LEFT_CENTER,
+                &n.title,
+                egui::FontId::proportional((11.0 * scale).clamp(8.0, 12.5)),
+                egui::Color32::WHITE,
+            );
+            if calls > 0 {
+                p.text(
+                    egui::pos2(nr.center().x, nr.bottom() - 10.0 * scale),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{}x", calls),
+                    egui::FontId::proportional((9.5 * scale).clamp(7.5, 11.0)),
+                    egui::Color32::from_rgb(255, 185, 78),
+                );
+            }
+
+            // Clickable Breakpoint dot in top-left corner of node
+            let bp_dot = egui::pos2(nr.left() + 2.0, nr.top() + 2.0);
+            if has_bp || paused {
+                p.circle_filled(bp_dot, 5.5, egui::Color32::from_rgb(225, 44, 44));
+                p.circle_stroke(bp_dot, 5.5, egui::Stroke::new(1.2_f32, egui::Color32::WHITE));
+            }
+            if let Some(cp) = click_pos {
+                if nr.contains(cp) {
+                    toggle_bp_id = Some(nid);
+                }
+            }
+        }
+        if let Some(nid) = toggle_bp_id {
+            bp.debugger.toggle_breakpoint(nid);
+        }
+        p.rect_stroke(rect, egui::Rounding::same(4.0), egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(48, 54, 66)));
     }
 
     fn build_ui(&mut self, w: f32, h: f32, ppp: f32) -> egui::FullOutput {
@@ -364,12 +685,14 @@ impl PlaygroundApp {
         let mut do_reset_bp = false;
 
         let out = self.egui_ctx.run(raw, |ctx| {
-            // Top bar
             egui::TopBottomPanel::top("ds_top").show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.strong("🐉 DragonScript & Blueprint 2.0 Playground");
                     ui.separator();
-                    ui.label(format!("Attivo: {} ({})", self.active_title, self.active_bp_id));
+                    ui.colored_label(
+                        egui::Color32::from_rgb(110, 225, 255),
+                        format!("{} ({})", self.active_title, self.active_bp_id),
+                    );
                     ui.separator();
                     ui.label(format!("Pack: {} Blueprint · GPU: {}", self.loaded_bps.len(), self.gpu_name));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -378,8 +701,7 @@ impl PlaygroundApp {
                 });
             });
 
-            // Left panel: 15 Labs, 7 Mini-Games, 100-BP Official Pack
-            egui::SidePanel::left("ds_left").default_width(250.0).show(ctx, |ui| {
+            egui::SidePanel::left("ds_left").default_width(235.0).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Labs, "15 Labs");
                     ui.selectable_value(&mut self.sidebar_tab, SidebarTab::MiniGames, "7 Mini-Games");
@@ -389,22 +711,20 @@ impl PlaygroundApp {
                 egui::ScrollArea::vertical().show(ui, |ui| match self.sidebar_tab {
                     SidebarTab::Labs => {
                         for (idx, lab) in LABS.iter().enumerate() {
-                            let sel = self.active_bp_id == lab.bp_id;
-                            if ui.selectable_label(sel, lab.name).clicked() {
+                            if ui.selectable_label(self.active_bp_id == lab.bp_id, lab.name).clicked() {
                                 pending_lab = Some(idx);
                             }
                         }
                     }
                     SidebarTab::MiniGames => {
                         for (idx, mg) in MINIGAMES.iter().enumerate() {
-                            let sel = self.active_bp_id == mg.bp_id;
-                            if ui.selectable_label(sel, format!("🎮 {}", mg.name)).clicked() {
+                            if ui.selectable_label(self.active_bp_id == mg.bp_id, format!("🎮 {}", mg.name)).clicked() {
                                 pending_mg = Some(idx);
                             }
                         }
                     }
                     SidebarTab::Pack100 => {
-                        ui.text_edit_singleline(&mut self.search_filter);
+                        ui.add(egui::TextEdit::singleline(&mut self.search_filter).hint_text("Cerca nei 100 Blueprint..."));
                         let q = self.search_filter.to_lowercase();
                         for entry in &self.catalog {
                             if !q.is_empty()
@@ -413,9 +733,8 @@ impl PlaygroundApp {
                             {
                                 continue;
                             }
-                            let sel = self.active_bp_id == entry.id;
                             if ui
-                                .selectable_label(sel, format!("{} [{}]", entry.id, entry.category))
+                                .selectable_label(self.active_bp_id == entry.id, format!("{} [{}]", entry.id, entry.category))
                                 .on_hover_text(&entry.description)
                                 .clicked()
                             {
@@ -426,11 +745,13 @@ impl PlaygroundApp {
                 });
             });
 
-            // Right panel: Live Blueprint Graph, Breakpoints, Variables, Sandbox, Profiler & Persistence
-            egui::SidePanel::right("ds_right").default_width(370.0).show(ctx, |ui| {
-                ui.heading(&self.active_bp_id);
+            egui::SidePanel::right("ds_right").default_width(470.0).show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(format!("▶ Trigger {}", self.active_trigger_event)).clicked() {
+                    ui.heading(&self.active_bp_id);
+                    if ui
+                        .add(egui::Button::new(egui::RichText::new(format!("▶ {}", self.active_trigger_event)).color(egui::Color32::WHITE).strong()).fill(egui::Color32::from_rgb(38, 138, 76)))
+                        .clicked()
+                    {
                         pending_event = Some(self.active_trigger_event.clone());
                     }
                     if ui.button("▶ BeginPlay").clicked() {
@@ -439,37 +760,25 @@ impl PlaygroundApp {
                     if ui.button("🔄 Reset").clicked() {
                         do_reset_bp = true;
                     }
-                    if ui.button("💾 Salva Variante").clicked() {
+                    if ui.button("💾 Variante").clicked() {
                         do_save_variant = true;
                     }
                 });
-                ui.separator();
 
                 if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
-                    // Sandbox Trust Tier
                     ui.horizontal(|ui| {
-                        ui.label("Sandbox Trust:");
-                        for tier in [
-                            ScriptTrustLevel::ProjectAuthor,
-                            ScriptTrustLevel::ModSandbox,
-                            ScriptTrustLevel::Untrusted,
+                        ui.label("🛡 Sandbox:");
+                        for (tier, lbl) in [
+                            (ScriptTrustLevel::ProjectAuthor, "Project"),
+                            (ScriptTrustLevel::ModSandbox, "Mod"),
+                            (ScriptTrustLevel::Untrusted, "Untrusted"),
                         ] {
-                            let label = match tier {
-                                ScriptTrustLevel::ProjectAuthor => "Project",
-                                ScriptTrustLevel::ModSandbox => "Mod",
-                                ScriptTrustLevel::Untrusted => "Untrusted",
-                                ScriptTrustLevel::EngineInternal => "Engine",
-                            };
-                            if ui.selectable_label(bp.execution_budget.trust_level == tier, label).clicked() {
+                            if ui.selectable_label(bp.execution_budget.trust_level == tier, lbl).clicked() {
                                 bp.execution_budget = ExecutionBudget::for_trust(tier);
                             }
                         }
-                    });
-
-                    // Debugger controls
-                    ui.horizontal(|ui| {
-                        if let Some(paused) = bp.debugger.paused_at {
-                            ui.colored_label(egui::Color32::YELLOW, format!("⏸ Paused @ {:?}", paused));
+                        ui.separator();
+                        if bp.debugger.paused_at.is_some() {
                             if ui.button("▶ Resume").clicked() {
                                 bp.debugger.resume();
                             }
@@ -478,45 +787,30 @@ impl PlaygroundApp {
                             }
                         } else {
                             ui.small(format!(
-                                "Nodes: {} · Links: {} · Steps: {} · Violations: {}",
+                                "{} nodi · {} link · {} steps",
                                 bp.nodes.len(),
                                 bp.links.len(),
-                                bp.profiler.total_exec_steps,
-                                bp.profiler.violations.len()
+                                bp.profiler.total_exec_steps
                             ));
                         }
                     });
                     ui.separator();
 
-                    // Live Visual Node List (with execution glow, heatmap & click-to-breakpoint)
-                    ui.strong("Graph Nodes (clicca 🔴 per Breakpoint):");
-                    egui::ScrollArea::vertical().id_salt("ds_nodes").max_height(180.0).show(ui, |ui| {
-                        let mut node_list: Vec<_> = bp.nodes.values().map(|n| (n.id, n.title.clone())).collect();
-                        node_list.sort_by(|a, b| a.1.cmp(&b.1));
-                        for (nid, title) in node_list {
-                            let has_bp = bp.debugger.breakpoints.contains(&nid);
-                            let active = bp.last_executed.contains(&nid);
-                            let heat = bp.profiler.heatmap_intensity(nid);
-                            let calls = bp.profiler.per_node.get(&nid).map(|s| s.calls).unwrap_or(0);
-                            ui.horizontal(|ui| {
-                                if ui.small_button(if has_bp { "🔴" } else { "⚪" }).clicked() {
-                                    bp.debugger.toggle_breakpoint(nid);
-                                }
-                                let col = if active {
-                                    egui::Color32::from_rgb(90, 235, 140)
-                                } else if heat > 0.5 {
-                                    egui::Color32::from_rgb(255, 165, 65)
-                                } else {
-                                    egui::Color32::LIGHT_GRAY
-                                };
-                                ui.colored_label(col, format!("{} ({} calls)", title, calls));
-                            });
-                        }
-                    });
+                    // REAL Visual Node Graph Canvas!
+                    ui.small("Visual Blueprint Graph (clicca un nodo per Breakpoint 🔴 · trascina per Pan):");
+                    Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan);
 
                     ui.separator();
-                    ui.strong("Variabili Live (modificabili a runtime):");
-                    egui::ScrollArea::vertical().id_salt("ds_vars").max_height(130.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.strong("Variabili Live:");
+                        if ui.small_button("💾 Snapshot").clicked() {
+                            do_save_snap = true;
+                        }
+                        if ui.add_enabled(self.saved_snapshot.is_some(), egui::Button::new("↩ Ripristina").small()).clicked() {
+                            do_restore_snap = true;
+                        }
+                    });
+                    egui::ScrollArea::vertical().id_salt("ds_vars").max_height(105.0).show(ui, |ui| {
                         let keys: Vec<String> = bp.variables.keys().cloned().collect();
                         for k in keys {
                             if let Some(val) = bp.variables.get_mut(&k) {
@@ -538,22 +832,9 @@ impl PlaygroundApp {
                         }
                     });
 
-                    ui.horizontal(|ui| {
-                        if ui.button("💾 Snapshot Stato").clicked() {
-                            do_save_snap = true;
-                        }
-                        if ui
-                            .add_enabled(self.saved_snapshot.is_some(), egui::Button::new("↩ Ripristina Snapshot"))
-                            .clicked()
-                        {
-                            do_restore_snap = true;
-                        }
-                    });
-
                     if !bp.profiler.violations.is_empty() {
-                        ui.separator();
-                        ui.colored_label(egui::Color32::from_rgb(255, 110, 110), "Sandbox Violations:");
-                        for v in bp.profiler.violations.iter().rev().take(4) {
+                        ui.colored_label(egui::Color32::from_rgb(255, 110, 110), "⚠ Sandbox Violations:");
+                        for v in bp.profiler.violations.iter().rev().take(3) {
                             ui.small(format!("• [{:?}] {}: {}", v.kind, v.node_title, v.detail));
                         }
                     }
@@ -561,7 +842,7 @@ impl PlaygroundApp {
 
                 ui.separator();
                 ui.strong("Event Log:");
-                egui::ScrollArea::vertical().id_salt("ds_log").max_height(110.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("ds_log").max_height(85.0).show(ui, |ui| {
                     for line in self.event_log.iter().rev() {
                         ui.small(line);
                     }
@@ -583,6 +864,7 @@ impl PlaygroundApp {
             self.active_bp_id = id.clone();
             self.active_trigger_event = ev;
             self.active_title = id;
+            self.graph_pan = egui::vec2(0.0, 0.0);
             self.trigger_active_event("BeginPlay");
         }
         if let Some(ev) = pending_event {
@@ -591,10 +873,7 @@ impl PlaygroundApp {
         if do_save_snap {
             if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
                 let snap = bp.capture_persistent_state("Playground_Instance_01");
-                self.status_banner = format!(
-                    "Snapshot salvato: {} variabili persistenti.",
-                    snap.saved_variables.len()
-                );
+                self.status_banner = format!("Snapshot salvato: {} variabili persistenti.", snap.saved_variables.len());
                 self.saved_snapshot = Some(snap);
             }
         }
@@ -642,13 +921,15 @@ impl PlaygroundApp {
             self.select_lab(lab_idx);
             let ev = self.active_trigger_event.clone();
             self.trigger_active_event(&ev);
-            self.sync_scene_from_blueprint(0.016);
+            for _ in 0..20 {
+                self.sync_scene_from_blueprint(0.03);
+            }
             let (w, h, ppp) = match self.window.as_ref() {
                 Some(win) => {
                     let s = win.inner_size();
                     (s.width.max(1) as f32, s.height.max(1) as f32, win.scale_factor() as f32)
                 }
-                None => (1280.0, 720.0, 1.0),
+                None => (1440.0, 860.0, 1.0),
             };
             let full = self.build_ui(w, h, ppp);
             let prims = self.egui_ctx.tessellate(full.shapes, ppp);
@@ -708,7 +989,7 @@ impl ApplicationHandler for PlaygroundApp {
                 let next = egui::pos2(position.x as f32 / ppp, position.y as f32 / ppp);
                 if self.orbiting {
                     self.cam_yaw -= (next.x - self.mouse_pos.x) * 0.008;
-                    self.cam_pitch = (self.cam_pitch + (next.y - self.mouse_pos.y) * 0.006).clamp(0.12, 1.25);
+                    self.cam_pitch = (self.cam_pitch + (next.y - self.mouse_pos.y) * 0.006).clamp(0.14, 1.18);
                 }
                 self.mouse_pos = next;
                 self.egui_events.push(egui::Event::PointerMoved(next));
@@ -738,7 +1019,7 @@ impl ApplicationHandler for PlaygroundApp {
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.02,
                 };
                 if !self.egui_ctx.wants_pointer_input() {
-                    self.cam_dist = (self.cam_dist - y * 0.6).clamp(3.0, 18.0);
+                    self.cam_dist = (self.cam_dist - y * 0.6).clamp(4.0, 18.0);
                 }
                 self.egui_events.push(egui::Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Line,
@@ -782,9 +1063,6 @@ impl ApplicationHandler for PlaygroundApp {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _vertex_sanity(_v: Vertex) {}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

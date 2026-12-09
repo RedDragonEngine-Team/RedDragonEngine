@@ -3,21 +3,45 @@
   "parent_class": "TriggerVolume",
   "implemented_interfaces": [],
   "nodes": {
-    "c7c80068-26ba-416a-9259-033949e0a270": {
-      "id": "c7c80068-26ba-416a-9259-033949e0a270",
-      "title": "Set Ready",
+    "ef2098cd-e229-457c-886a-18f2c7545452": {
+      "id": "ef2098cd-e229-457c-886a-18f2c7545452",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "eec4e8b4-bab0-4b01-83e8-cc5e8266a356": {
+      "id": "eec4e8b4-bab0-4b01-83e8-cc5e8266a356",
+      "title": "Mark Activated",
       "position": [
         260.0,
-        300.0
+        60.0
       ],
       "kind": {
         "SetVariable": {
-          "name": "Initialized"
+          "name": "Activated"
         }
       }
     },
-    "199608e9-552b-49d2-a0fe-02e3c0634aeb": {
-      "id": "199608e9-552b-49d2-a0fe-02e3c0634aeb",
+    "9d44372e-9ad7-44f2-9b2f-8bc6f8874970": {
+      "id": "9d44372e-9ad7-44f2-9b2f-8bc6f8874970",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "959bc3d7-1826-4d39-bb14-1f69bf3493b3": {
+      "id": "959bc3d7-1826-4d39-bb14-1f69bf3493b3",
       "title": "True",
       "position": [
         120.0,
@@ -27,22 +51,8 @@
         "ConstBool": true
       }
     },
-    "212894e7-e642-4a0c-8dd4-461297b68d01": {
-      "id": "212894e7-e642-4a0c-8dd4-461297b68d01",
-      "title": "Inc SaveCount",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "SaveCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "679d0679-379a-4519-9109-29a253140e19": {
-      "id": "679d0679-379a-4519-9109-29a253140e19",
+    "82d47510-bad7-4b77-abf4-f99d84e7478a": {
+      "id": "82d47510-bad7-4b77-abf4-f99d84e7478a",
       "title": "Persist Flag",
       "position": [
         700.0,
@@ -55,88 +65,78 @@
         }
       }
     },
-    "91da64bb-7f60-4fa7-af5c-32dabb5781e0": {
-      "id": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
-      "title": "Mark Activated",
+    "bf2821ef-5490-4b31-af72-3b405a9d2027": {
+      "id": "bf2821ef-5490-4b31-af72-3b405a9d2027",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "2fd3ed9f-6b84-4357-b71c-457e5aa00586": {
+      "id": "2fd3ed9f-6b84-4357-b71c-457e5aa00586",
+      "title": "Set Ready",
       "position": [
         260.0,
-        60.0
+        300.0
       ],
       "kind": {
         "SetVariable": {
-          "name": "Activated"
+          "name": "Initialized"
         }
       }
     },
-    "58b77f51-9b68-4d57-bddf-55927881934c": {
-      "id": "58b77f51-9b68-4d57-bddf-55927881934c",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "c07f15b2-8816-4f7c-a8b3-23cc956ba04b": {
-      "id": "c07f15b2-8816-4f7c-a8b3-23cc956ba04b",
+    "f13f0dd9-6001-4e99-b273-db8e98bee706": {
+      "id": "f13f0dd9-6001-4e99-b273-db8e98bee706",
       "title": "Event BeginPlay",
       "position": [
         40.0,
         300.0
       ],
       "kind": "EventBeginPlay"
-    },
-    "37f25eaa-22ae-4bdc-ae9c-e295f0e95803": {
-      "id": "37f25eaa-22ae-4bdc-ae9c-e295f0e95803",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
     }
   },
   "links": [
     {
-      "from_node": "58b77f51-9b68-4d57-bddf-55927881934c",
+      "from_node": "9d44372e-9ad7-44f2-9b2f-8bc6f8874970",
       "from_pin": "exec_out",
-      "to_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "to_node": "eec4e8b4-bab0-4b01-83e8-cc5e8266a356",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "199608e9-552b-49d2-a0fe-02e3c0634aeb",
+      "from_node": "959bc3d7-1826-4d39-bb14-1f69bf3493b3",
       "from_pin": "value",
-      "to_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "to_node": "eec4e8b4-bab0-4b01-83e8-cc5e8266a356",
       "to_pin": "value"
     },
     {
-      "from_node": "91da64bb-7f60-4fa7-af5c-32dabb5781e0",
+      "from_node": "eec4e8b4-bab0-4b01-83e8-cc5e8266a356",
       "from_pin": "exec_out",
-      "to_node": "212894e7-e642-4a0c-8dd4-461297b68d01",
+      "to_node": "bf2821ef-5490-4b31-af72-3b405a9d2027",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "212894e7-e642-4a0c-8dd4-461297b68d01",
+      "from_node": "bf2821ef-5490-4b31-af72-3b405a9d2027",
       "from_pin": "exec_out",
-      "to_node": "679d0679-379a-4519-9109-29a253140e19",
+      "to_node": "82d47510-bad7-4b77-abf4-f99d84e7478a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c07f15b2-8816-4f7c-a8b3-23cc956ba04b",
+      "from_node": "f13f0dd9-6001-4e99-b273-db8e98bee706",
       "from_pin": "exec_out",
-      "to_node": "c7c80068-26ba-416a-9259-033949e0a270",
+      "to_node": "2fd3ed9f-6b84-4357-b71c-457e5aa00586",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "37f25eaa-22ae-4bdc-ae9c-e295f0e95803",
+      "from_node": "ef2098cd-e229-457c-886a-18f2c7545452",
       "from_pin": "value",
-      "to_node": "c7c80068-26ba-416a-9259-033949e0a270",
+      "to_node": "2fd3ed9f-6b84-4357-b71c-457e5aa00586",
       "to_pin": "value"
     }
   ],
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "MiniGame_Platformer",
+      "tooltip": "Emesso quando BP_MiniGame_Platformer_GoalFlag cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "755ad543-f96c-4d59-b9b0-ea48d83eb84f",
+      "title": "1. BP_MiniGame_Platformer_GoalFlag — Bandiera fine livello Platformer",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "a9891792-3a48-49d3-afa6-a8da994e8f97",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,21 +3,8 @@
   "parent_class": "TriggerVolume",
   "implemented_interfaces": [],
   "nodes": {
-    "8064c565-5844-4793-932f-cbe21620a4c6": {
-      "id": "8064c565-5844-4793-932f-cbe21620a4c6",
-      "title": "Camera Shake",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "CameraShake": {
-          "intensity": 0.35
-        }
-      }
-    },
-    "2692a304-c399-438d-a9cc-2995580bf72a": {
-      "id": "2692a304-c399-438d-a9cc-2995580bf72a",
+    "65f15363-3a22-4eb4-925b-52dac80040ab": {
+      "id": "65f15363-3a22-4eb4-925b-52dac80040ab",
       "title": "Event TriggerCamera",
       "position": [
         40.0,
@@ -29,17 +16,8 @@
         }
       }
     },
-    "61755031-9723-4fac-af97-4d49764c6219": {
-      "id": "61755031-9723-4fac-af97-4d49764c6219",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "609ea771-5426-4ff4-895b-82355ce876f7": {
-      "id": "609ea771-5426-4ff4-895b-82355ce876f7",
+    "7714e087-3fed-4247-80f2-9d273e16be74": {
+      "id": "7714e087-3fed-4247-80f2-9d273e16be74",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -49,21 +27,8 @@
         "ConstBool": true
       }
     },
-    "3f336a79-5415-487c-ae5a-14b18b080169": {
-      "id": "3f336a79-5415-487c-ae5a-14b18b080169",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "565d225e-057a-4d3c-9d3b-ed1591b08145": {
-      "id": "565d225e-057a-4d3c-9d3b-ed1591b08145",
+    "24dfdc30-1803-4016-bb32-35558a2530d8": {
+      "id": "24dfdc30-1803-4016-bb32-35558a2530d8",
       "title": "Count Camera",
       "position": [
         480.0,
@@ -75,31 +40,66 @@
           "delta": 1.0
         }
       }
+    },
+    "ea938927-76e7-4f01-8853-4495b9907949": {
+      "id": "ea938927-76e7-4f01-8853-4495b9907949",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "dd73f5d7-d040-4694-8395-a990834a2682": {
+      "id": "dd73f5d7-d040-4694-8395-a990834a2682",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "baacf523-d7fa-4893-a464-bd037e65599f": {
+      "id": "baacf523-d7fa-4893-a464-bd037e65599f",
+      "title": "Camera Shake",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "CameraShake": {
+          "intensity": 0.35
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "2692a304-c399-438d-a9cc-2995580bf72a",
+      "from_node": "65f15363-3a22-4eb4-925b-52dac80040ab",
       "from_pin": "exec_out",
-      "to_node": "8064c565-5844-4793-932f-cbe21620a4c6",
+      "to_node": "baacf523-d7fa-4893-a464-bd037e65599f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8064c565-5844-4793-932f-cbe21620a4c6",
+      "from_node": "baacf523-d7fa-4893-a464-bd037e65599f",
       "from_pin": "exec_out",
-      "to_node": "565d225e-057a-4d3c-9d3b-ed1591b08145",
+      "to_node": "24dfdc30-1803-4016-bb32-35558a2530d8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "61755031-9723-4fac-af97-4d49764c6219",
+      "from_node": "ea938927-76e7-4f01-8853-4495b9907949",
       "from_pin": "exec_out",
-      "to_node": "3f336a79-5415-487c-ae5a-14b18b080169",
+      "to_node": "dd73f5d7-d040-4694-8395-a990834a2682",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "609ea771-5426-4ff4-895b-82355ce876f7",
+      "from_node": "7714e087-3fed-4247-80f2-9d273e16be74",
       "from_pin": "value",
-      "to_node": "3f336a79-5415-487c-ae5a-14b18b080169",
+      "to_node": "dd73f5d7-d040-4694-8395-a990834a2682",
       "to_pin": "value"
     }
   ],
@@ -125,8 +125,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Camera",
+      "tooltip": "Emesso quando BP_CameraSwitchTrigger cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "cf0de278-2060-4525-b886-74e280aab530",
+      "title": "1. BP_CameraSwitchTrigger — Trigger cambio telecamera su ingresso volume",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "01d2e066-4817-454d-bcd5-27ea3b3f7f1a",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

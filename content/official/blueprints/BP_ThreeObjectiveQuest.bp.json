@@ -3,17 +3,21 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "358c8e62-9ba3-4a95-bc71-233c94d551b8": {
-      "id": "358c8e62-9ba3-4a95-bc71-233c94d551b8",
-      "title": "Event BeginPlay",
+    "b059dd76-16a7-4e78-be49-6e076293e1df": {
+      "id": "b059dd76-16a7-4e78-be49-6e076293e1df",
+      "title": "Event AdvanceObjective",
       "position": [
         40.0,
-        300.0
+        60.0
       ],
-      "kind": "EventBeginPlay"
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
     },
-    "76d4afe8-6184-4f3c-bd94-ef7aa053603c": {
-      "id": "76d4afe8-6184-4f3c-bd94-ef7aa053603c",
+    "842bcc18-16aa-4b3d-ac7d-43152ea63051": {
+      "id": "842bcc18-16aa-4b3d-ac7d-43152ea63051",
       "title": "Notify Quest",
       "position": [
         480.0,
@@ -26,32 +30,17 @@
         }
       }
     },
-    "f6d549e6-2934-493f-b920-f7677918432d": {
-      "id": "f6d549e6-2934-493f-b920-f7677918432d",
-      "title": "Event AdvanceObjective",
+    "3f3526f5-2380-42ad-aeae-fdbd7d2c3184": {
+      "id": "3f3526f5-2380-42ad-aeae-fdbd7d2c3184",
+      "title": "Event BeginPlay",
       "position": [
         40.0,
-        60.0
+        300.0
       ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "AdvanceObjective"
-        }
-      }
+      "kind": "EventBeginPlay"
     },
-    "eb2f6240-1f6f-4da2-983b-506a5f7849bf": {
-      "id": "eb2f6240-1f6f-4da2-983b-506a5f7849bf",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "cc86cf9f-619d-4d4f-bf12-0517a85ae980": {
-      "id": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+    "5093adc7-77bd-44c2-a7c2-6ab627075fb4": {
+      "id": "5093adc7-77bd-44c2-a7c2-6ab627075fb4",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -63,8 +52,19 @@
         }
       }
     },
-    "28ed83b2-090b-4c32-9ab1-9b6f23c06953": {
-      "id": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+    "96ce1d84-638b-4f65-bc99-f101d2b7ecfb": {
+      "id": "96ce1d84-638b-4f65-bc99-f101d2b7ecfb",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "29f11df9-e53e-41f7-95ae-ceeb2d818f1a": {
+      "id": "29f11df9-e53e-41f7-95ae-ceeb2d818f1a",
       "title": "Increment Step",
       "position": [
         260.0,
@@ -80,34 +80,34 @@
   },
   "links": [
     {
-      "from_node": "f6d549e6-2934-493f-b920-f7677918432d",
+      "from_node": "b059dd76-16a7-4e78-be49-6e076293e1df",
       "from_pin": "exec_out",
-      "to_node": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+      "to_node": "29f11df9-e53e-41f7-95ae-ceeb2d818f1a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "28ed83b2-090b-4c32-9ab1-9b6f23c06953",
+      "from_node": "29f11df9-e53e-41f7-95ae-ceeb2d818f1a",
       "from_pin": "exec_out",
-      "to_node": "76d4afe8-6184-4f3c-bd94-ef7aa053603c",
+      "to_node": "842bcc18-16aa-4b3d-ac7d-43152ea63051",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "358c8e62-9ba3-4a95-bc71-233c94d551b8",
+      "from_node": "3f3526f5-2380-42ad-aeae-fdbd7d2c3184",
       "from_pin": "exec_out",
-      "to_node": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+      "to_node": "5093adc7-77bd-44c2-a7c2-6ab627075fb4",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "eb2f6240-1f6f-4da2-983b-506a5f7849bf",
+      "from_node": "96ce1d84-638b-4f65-bc99-f101d2b7ecfb",
       "from_pin": "value",
-      "to_node": "cc86cf9f-619d-4d4f-bf12-0517a85ae980",
+      "to_node": "5093adc7-77bd-44c2-a7c2-6ab627075fb4",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "RequiredSteps": 3,
     "CompletedSteps": 0,
-    "RewardXP": 250.0
+    "RewardXP": 250.0,
+    "RequiredSteps": 3
   },
   "var_defs": [
     {
@@ -156,8 +156,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Quests",
+      "tooltip": "Emesso quando BP_ThreeObjectiveQuest cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "a0bb2ae2-0b6d-48c1-a9b9-fbfec07d8de3",
+      "title": "1. BP_ThreeObjectiveQuest — Quest a tre obiettivi con ricompensa finale",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "8c75f2f4-7a38-4822-83f6-b13f1dd90621",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,73 +3,8 @@
   "parent_class": "ActorComponent",
   "implemented_interfaces": [],
   "nodes": {
-    "8b09c8cb-3a27-41c8-9b00-a33b3848be16": {
-      "id": "8b09c8cb-3a27-41c8-9b00-a33b3848be16",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "2d7e7fb7-3416-4225-9c82-8622998117ca": {
-      "id": "2d7e7fb7-3416-4225-9c82-8622998117ca",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "df01526d-ff5f-4d96-b6e5-a78cfe7af23f": {
-      "id": "df01526d-ff5f-4d96-b6e5-a78cfe7af23f",
-      "title": "Event ActivateAbility",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "ActivateAbility"
-        }
-      }
-    },
-    "912d8c22-b347-462b-9e52-ec4bbc4a122e": {
-      "id": "912d8c22-b347-462b-9e52-ec4bbc4a122e",
-      "title": "Spawn Ability VFX",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "SpawnVfx": {
-          "system_name": "VFX_Crit",
-          "tag": "Crit"
-        }
-      }
-    },
-    "6e2f4f55-1ebf-46a3-8f80-37d30a0855e5": {
-      "id": "6e2f4f55-1ebf-46a3-8f80-37d30a0855e5",
-      "title": "Use Charge",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "ChargesUsed",
-          "delta": 1.0
-        }
-      }
-    },
-    "8c685c79-761c-4c41-94bd-b82dc22fd929": {
-      "id": "8c685c79-761c-4c41-94bd-b82dc22fd929",
+    "bf54bdd3-f249-4146-9d41-d4a1787b974f": {
+      "id": "bf54bdd3-f249-4146-9d41-d4a1787b974f",
       "title": "Notify Ability",
       "position": [
         720.0,
@@ -85,51 +20,116 @@
         }
       }
     },
-    "315495fd-f8ea-40e0-b176-b681451dcbe1": {
-      "id": "315495fd-f8ea-40e0-b176-b681451dcbe1",
+    "7bbe273b-3f21-45af-ab65-c00ee7fd2fea": {
+      "id": "7bbe273b-3f21-45af-ab65-c00ee7fd2fea",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "0a5b35da-381f-4382-b816-2783d28efe7e": {
+      "id": "0a5b35da-381f-4382-b816-2783d28efe7e",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "da86ea29-e701-43e6-a16e-7e622e81c910": {
+      "id": "da86ea29-e701-43e6-a16e-7e622e81c910",
       "title": "Event BeginPlay",
       "position": [
         40.0,
         300.0
       ],
       "kind": "EventBeginPlay"
+    },
+    "7c37039e-acee-4d04-9ee8-3ab1875eae32": {
+      "id": "7c37039e-acee-4d04-9ee8-3ab1875eae32",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Crit",
+          "tag": "Crit"
+        }
+      }
+    },
+    "370556e5-d0f8-4de9-8693-fcf8e99af064": {
+      "id": "370556e5-d0f8-4de9-8693-fcf8e99af064",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "36b66faa-2a29-49e9-9e6c-a0d94cfa7653": {
+      "id": "36b66faa-2a29-49e9-9e6c-a0d94cfa7653",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "df01526d-ff5f-4d96-b6e5-a78cfe7af23f",
+      "from_node": "36b66faa-2a29-49e9-9e6c-a0d94cfa7653",
       "from_pin": "exec_out",
-      "to_node": "6e2f4f55-1ebf-46a3-8f80-37d30a0855e5",
+      "to_node": "370556e5-d0f8-4de9-8693-fcf8e99af064",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6e2f4f55-1ebf-46a3-8f80-37d30a0855e5",
+      "from_node": "370556e5-d0f8-4de9-8693-fcf8e99af064",
       "from_pin": "exec_out",
-      "to_node": "912d8c22-b347-462b-9e52-ec4bbc4a122e",
+      "to_node": "7c37039e-acee-4d04-9ee8-3ab1875eae32",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "912d8c22-b347-462b-9e52-ec4bbc4a122e",
+      "from_node": "7c37039e-acee-4d04-9ee8-3ab1875eae32",
       "from_pin": "exec_out",
-      "to_node": "8c685c79-761c-4c41-94bd-b82dc22fd929",
+      "to_node": "bf54bdd3-f249-4146-9d41-d4a1787b974f",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "315495fd-f8ea-40e0-b176-b681451dcbe1",
+      "from_node": "da86ea29-e701-43e6-a16e-7e622e81c910",
       "from_pin": "exec_out",
-      "to_node": "8b09c8cb-3a27-41c8-9b00-a33b3848be16",
+      "to_node": "7bbe273b-3f21-45af-ab65-c00ee7fd2fea",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "2d7e7fb7-3416-4225-9c82-8622998117ca",
+      "from_node": "0a5b35da-381f-4382-b816-2783d28efe7e",
       "from_pin": "value",
-      "to_node": "8b09c8cb-3a27-41c8-9b00-a33b3848be16",
+      "to_node": "7bbe273b-3f21-45af-ab65-c00ee7fd2fea",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "Power": 2.0,
-    "ChargesUsed": 0
+    "ChargesUsed": 0,
+    "Power": 2.0
   },
   "var_defs": [
     {
@@ -164,8 +164,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Combat",
+      "tooltip": "Emesso quando BP_CriticalHitCalc cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "2961e217-317a-4d06-8785-0a435f4e782e",
+      "title": "1. BP_CriticalHitCalc — Calcolatore danno critico con probabilità",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "a668e813-fc38-4fde-a311-e0c116a3605a",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

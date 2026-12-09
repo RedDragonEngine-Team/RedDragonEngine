@@ -3,8 +3,8 @@
   "parent_class": "Pawn",
   "implemented_interfaces": [],
   "nodes": {
-    "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7": {
-      "id": "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7",
+    "48c25d8e-9cdd-48ee-87c5-aa129a3d3a4b": {
+      "id": "48c25d8e-9cdd-48ee-87c5-aa129a3d3a4b",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -12,32 +12,8 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "a019a521-c77a-472b-91ed-3e8ef4be8120": {
-      "id": "a019a521-c77a-472b-91ed-3e8ef4be8120",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "a75b1910-d839-4674-8112-275fe7474509": {
-      "id": "a75b1910-d839-4674-8112-275fe7474509",
-      "title": "Event Throttle",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "Throttle"
-        }
-      }
-    },
-    "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be": {
-      "id": "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be",
+    "1c7ede85-35a1-4d63-ba7b-8d7d72efdd72": {
+      "id": "1c7ede85-35a1-4d63-ba7b-8d7d72efdd72",
       "title": "Accelerate",
       "position": [
         260.0,
@@ -50,8 +26,21 @@
         }
       }
     },
-    "c3434ea8-23cc-48f0-ad95-36d8c2749b49": {
-      "id": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+    "2543db3b-b124-4b56-82fc-f2ee2066d19d": {
+      "id": "2543db3b-b124-4b56-82fc-f2ee2066d19d",
+      "title": "Event Throttle",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Throttle"
+        }
+      }
+    },
+    "b4d953f5-cbde-4ed3-bd06-494d96a190bc": {
+      "id": "b4d953f5-cbde-4ed3-bd06-494d96a190bc",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -62,25 +51,36 @@
           "name": "Initialized"
         }
       }
+    },
+    "161b16ff-2be0-402b-aafe-5c609c60967f": {
+      "id": "161b16ff-2be0-402b-aafe-5c609c60967f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "a75b1910-d839-4674-8112-275fe7474509",
+      "from_node": "2543db3b-b124-4b56-82fc-f2ee2066d19d",
       "from_pin": "exec_out",
-      "to_node": "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be",
+      "to_node": "1c7ede85-35a1-4d63-ba7b-8d7d72efdd72",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7",
+      "from_node": "48c25d8e-9cdd-48ee-87c5-aa129a3d3a4b",
       "from_pin": "exec_out",
-      "to_node": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+      "to_node": "b4d953f5-cbde-4ed3-bd06-494d96a190bc",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a019a521-c77a-472b-91ed-3e8ef4be8120",
+      "from_node": "161b16ff-2be0-402b-aafe-5c609c60967f",
       "from_pin": "value",
-      "to_node": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+      "to_node": "b4d953f5-cbde-4ed3-bd06-494d96a190bc",
       "to_pin": "value"
     }
   ],
@@ -121,8 +121,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Vehicles",
+      "tooltip": "Emesso quando BP_DrivableVehicle cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "b44b7cd7-e766-4507-bfca-7093ddb3a9f4",
+      "title": "1. BP_DrivableVehicle — Veicolo guidabile con accelerazione e sterzo",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "706facdc-9324-492c-bb16-c6bf6124bab3",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

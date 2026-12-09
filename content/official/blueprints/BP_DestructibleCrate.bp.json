@@ -3,8 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "5e619334-c566-4396-96ef-8ca40fd833a4": {
-      "id": "5e619334-c566-4396-96ef-8ca40fd833a4",
+    "e81fbac8-a2bb-4bc1-86e2-743a424778ff": {
+      "id": "e81fbac8-a2bb-4bc1-86e2-743a424778ff",
       "title": "Event OnTrigger",
       "position": [
         40.0,
@@ -16,8 +16,19 @@
         }
       }
     },
-    "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d": {
-      "id": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+    "0123ba0f-f951-475b-80a0-98705f92b653": {
+      "id": "0123ba0f-f951-475b-80a0-98705f92b653",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "3d7b2b19-0952-49cc-be40-c4873c105061": {
+      "id": "3d7b2b19-0952-49cc-be40-c4873c105061",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -29,31 +40,8 @@
         }
       }
     },
-    "ce2fe380-3c95-44f9-a759-d6e4b6b83353": {
-      "id": "ce2fe380-3c95-44f9-a759-d6e4b6b83353",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "e23df17b-0d89-4d91-b797-eb6284bdf1c5": {
-      "id": "e23df17b-0d89-4d91-b797-eb6284bdf1c5",
-      "title": "Count Hit",
-      "position": [
-        500.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "HitCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a": {
-      "id": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+    "5fa9afd2-cb2e-4751-9294-a97f2d439502": {
+      "id": "5fa9afd2-cb2e-4751-9294-a97f2d439502",
       "title": "Apply Damage",
       "position": [
         260.0,
@@ -66,41 +54,53 @@
         }
       }
     },
-    "4e8b55aa-222b-4ad1-a409-0bde85df94f0": {
-      "id": "4e8b55aa-222b-4ad1-a409-0bde85df94f0",
-      "title": "ReadyTrue",
+    "cd9faa06-3ebb-45eb-be1c-03ffe26b5af1": {
+      "id": "cd9faa06-3ebb-45eb-be1c-03ffe26b5af1",
+      "title": "Event BeginPlay",
       "position": [
-        120.0,
-        380.0
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "b2c3b2b0-9914-401f-8aae-1913d1c47703": {
+      "id": "b2c3b2b0-9914-401f-8aae-1913d1c47703",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
       ],
       "kind": {
-        "ConstBool": true
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
       }
     }
   },
   "links": [
     {
-      "from_node": "5e619334-c566-4396-96ef-8ca40fd833a4",
+      "from_node": "e81fbac8-a2bb-4bc1-86e2-743a424778ff",
       "from_pin": "exec_out",
-      "to_node": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+      "to_node": "5fa9afd2-cb2e-4751-9294-a97f2d439502",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+      "from_node": "5fa9afd2-cb2e-4751-9294-a97f2d439502",
       "from_pin": "exec_out",
-      "to_node": "e23df17b-0d89-4d91-b797-eb6284bdf1c5",
+      "to_node": "b2c3b2b0-9914-401f-8aae-1913d1c47703",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ce2fe380-3c95-44f9-a759-d6e4b6b83353",
+      "from_node": "cd9faa06-3ebb-45eb-be1c-03ffe26b5af1",
       "from_pin": "exec_out",
-      "to_node": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+      "to_node": "3d7b2b19-0952-49cc-be40-c4873c105061",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "4e8b55aa-222b-4ad1-a409-0bde85df94f0",
+      "from_node": "0123ba0f-f951-475b-80a0-98705f92b653",
       "from_pin": "value",
-      "to_node": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+      "to_node": "3d7b2b19-0952-49cc-be40-c4873c105061",
       "to_pin": "value"
     }
   ],
@@ -141,8 +141,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Interactables",
+      "tooltip": "Emesso quando BP_DestructibleCrate cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "be51b515-a53d-4bee-9f30-0e0f3a1bf18f",
+      "title": "1. BP_DestructibleCrate — Cassa distruttibile con HP, VFX e loot",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "89c4214c-a239-42a2-b9c4-7ffbb93712d0",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

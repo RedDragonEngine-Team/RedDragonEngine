@@ -3,17 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "0ea12c69-578c-4d3e-bfea-7310e420e14b": {
-      "id": "0ea12c69-578c-4d3e-bfea-7310e420e14b",
-      "title": "Event Tick",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": "EventTick"
-    },
-    "d550dab1-7a0b-4f91-89f0-64935b00dcd6": {
-      "id": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+    "c09cbb11-5d71-4253-938d-e5529a6785f8": {
+      "id": "c09cbb11-5d71-4253-938d-e5529a6785f8",
       "title": "Advance Phase",
       "position": [
         260.0,
@@ -26,52 +17,8 @@
         }
       }
     },
-    "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055": {
-      "id": "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055",
-      "title": "Amplitude",
-      "position": [
-        440.0,
-        260.0
-      ],
-      "kind": {
-        "GetVariable": {
-          "name": "Amplitude"
-        }
-      }
-    },
-    "59bf9a58-6a45-4b70-b87f-63931ab7125f": {
-      "id": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
-      "title": "Sin",
-      "position": [
-        440.0,
-        180.0
-      ],
-      "kind": "MathSin"
-    },
-    "83597ff5-e216-4394-9fcc-981684c5f50d": {
-      "id": "83597ff5-e216-4394-9fcc-981684c5f50d",
-      "title": "Get Phase",
-      "position": [
-        260.0,
-        180.0
-      ],
-      "kind": {
-        "GetVariable": {
-          "name": "Phase"
-        }
-      }
-    },
-    "3b274574-66d7-4611-acd8-e5896867b3d6": {
-      "id": "3b274574-66d7-4611-acd8-e5896867b3d6",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "9a5be6f3-cb82-460a-ac11-ace182ed6088": {
-      "id": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+    "38eea78d-1121-47a8-87f2-9e75e2b7c80b": {
+      "id": "38eea78d-1121-47a8-87f2-9e75e2b7c80b",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -83,8 +30,39 @@
         }
       }
     },
-    "095740df-bfa3-4c7f-b92d-12452bdbf454": {
-      "id": "095740df-bfa3-4c7f-b92d-12452bdbf454",
+    "52d2379d-b448-49b6-9c0c-3dfe1a1b223d": {
+      "id": "52d2379d-b448-49b6-9c0c-3dfe1a1b223d",
+      "title": "Amplitude",
+      "position": [
+        440.0,
+        260.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Amplitude"
+        }
+      }
+    },
+    "e2a0fa13-a5a8-45ed-b4cd-7f2ccdafe654": {
+      "id": "e2a0fa13-a5a8-45ed-b4cd-7f2ccdafe654",
+      "title": "Sin",
+      "position": [
+        440.0,
+        180.0
+      ],
+      "kind": "MathSin"
+    },
+    "90cb36ca-b169-4ba2-aace-297b7ae62625": {
+      "id": "90cb36ca-b169-4ba2-aace-297b7ae62625",
+      "title": "Scale",
+      "position": [
+        600.0,
+        180.0
+      ],
+      "kind": "MathMul"
+    },
+    "cc6431fe-150a-46d1-9606-b6927164e073": {
+      "id": "cc6431fe-150a-46d1-9606-b6927164e073",
       "title": "ReadyTrue",
       "position": [
         120.0,
@@ -94,17 +72,17 @@
         "ConstBool": true
       }
     },
-    "16f04e35-b14e-46d8-8c72-cc40ae25ae4d": {
-      "id": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
-      "title": "Scale",
+    "d1ca0f51-c1d0-48ac-a23d-d3a596391f31": {
+      "id": "d1ca0f51-c1d0-48ac-a23d-d3a596391f31",
+      "title": "Event Tick",
       "position": [
-        600.0,
-        180.0
+        40.0,
+        60.0
       ],
-      "kind": "MathMul"
+      "kind": "EventTick"
     },
-    "de18f158-72b8-41ff-a3b1-8dd3ab7c4517": {
-      "id": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+    "a0aec223-cefc-42a8-8474-1b8b7d6939ad": {
+      "id": "a0aec223-cefc-42a8-8474-1b8b7d6939ad",
       "title": "Set CurrentOffset",
       "position": [
         780.0,
@@ -115,55 +93,77 @@
           "name": "CurrentOffset"
         }
       }
+    },
+    "045b583b-17f8-42a1-8af5-cea997b8b889": {
+      "id": "045b583b-17f8-42a1-8af5-cea997b8b889",
+      "title": "Get Phase",
+      "position": [
+        260.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Phase"
+        }
+      }
+    },
+    "f0014e70-5d77-4e55-b983-a995661bd4f2": {
+      "id": "f0014e70-5d77-4e55-b983-a995661bd4f2",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
     }
   },
   "links": [
     {
-      "from_node": "0ea12c69-578c-4d3e-bfea-7310e420e14b",
+      "from_node": "d1ca0f51-c1d0-48ac-a23d-d3a596391f31",
       "from_pin": "exec_out",
-      "to_node": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+      "to_node": "c09cbb11-5d71-4253-938d-e5529a6785f8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+      "from_node": "c09cbb11-5d71-4253-938d-e5529a6785f8",
       "from_pin": "exec_out",
-      "to_node": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+      "to_node": "a0aec223-cefc-42a8-8474-1b8b7d6939ad",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "83597ff5-e216-4394-9fcc-981684c5f50d",
+      "from_node": "045b583b-17f8-42a1-8af5-cea997b8b889",
       "from_pin": "value",
-      "to_node": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
+      "to_node": "e2a0fa13-a5a8-45ed-b4cd-7f2ccdafe654",
       "to_pin": "x"
     },
     {
-      "from_node": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
+      "from_node": "e2a0fa13-a5a8-45ed-b4cd-7f2ccdafe654",
       "from_pin": "result",
-      "to_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "to_node": "90cb36ca-b169-4ba2-aace-297b7ae62625",
       "to_pin": "a"
     },
     {
-      "from_node": "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055",
+      "from_node": "52d2379d-b448-49b6-9c0c-3dfe1a1b223d",
       "from_pin": "value",
-      "to_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "to_node": "90cb36ca-b169-4ba2-aace-297b7ae62625",
       "to_pin": "b"
     },
     {
-      "from_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "from_node": "90cb36ca-b169-4ba2-aace-297b7ae62625",
       "from_pin": "result",
-      "to_node": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+      "to_node": "a0aec223-cefc-42a8-8474-1b8b7d6939ad",
       "to_pin": "value"
     },
     {
-      "from_node": "3b274574-66d7-4611-acd8-e5896867b3d6",
+      "from_node": "f0014e70-5d77-4e55-b983-a995661bd4f2",
       "from_pin": "exec_out",
-      "to_node": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+      "to_node": "38eea78d-1121-47a8-87f2-9e75e2b7c80b",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "095740df-bfa3-4c7f-b92d-12452bdbf454",
+      "from_node": "cc6431fe-150a-46d1-9606-b6927164e073",
       "from_pin": "value",
-      "to_node": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+      "to_node": "38eea78d-1121-47a8-87f2-9e75e2b7c80b",
       "to_pin": "value"
     }
   ],
@@ -204,8 +204,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Abilities",
+      "tooltip": "Emesso quando BP_HomingProjectile cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "3cd83c1c-2976-47cf-87f7-99480bab522f",
+      "title": "1. BP_HomingProjectile — Proiettile guidato con avanzamento su Tick",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "365f0db1-45f8-4bf0-aaaf-a1cea70c0d05",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

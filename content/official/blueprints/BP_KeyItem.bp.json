@@ -3,79 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "67f3d0e9-1e17-423a-a780-85d72833eb19": {
-      "id": "67f3d0e9-1e17-423a-a780-85d72833eb19",
-      "title": "True",
-      "position": [
-        120.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "21900003-20cb-44b6-9590-6a46e0d459cd": {
-      "id": "21900003-20cb-44b6-9590-6a46e0d459cd",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "94b6176e-8371-439b-ba77-7fd4c8f7dcc2": {
-      "id": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
-      "title": "Inc SaveCount",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "IncrementVar": {
-          "name": "SaveCount",
-          "delta": 1.0
-        }
-      }
-    },
-    "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e": {
-      "id": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "5e363ea4-5583-42c3-82ba-36c058eaf41f": {
-      "id": "5e363ea4-5583-42c3-82ba-36c058eaf41f",
-      "title": "Event SaveCheckpoint",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "SaveCheckpoint"
-        }
-      }
-    },
-    "b0bac01c-dda6-4d5a-a8e0-903f455ea484": {
-      "id": "b0bac01c-dda6-4d5a-a8e0-903f455ea484",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "7ba3be30-9876-42cc-a2e3-f617403b2b46": {
-      "id": "7ba3be30-9876-42cc-a2e3-f617403b2b46",
+    "7b832f3b-bab3-4b5f-8c37-1b146bfdbc54": {
+      "id": "7b832f3b-bab3-4b5f-8c37-1b146bfdbc54",
       "title": "Persist Flag",
       "position": [
         700.0,
@@ -88,8 +17,53 @@
         }
       }
     },
-    "4635ca39-9216-48f2-bb8c-21c8a81a4bdc": {
-      "id": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+    "f82f0706-3ef2-4af2-b2f3-d99b5b351938": {
+      "id": "f82f0706-3ef2-4af2-b2f3-d99b5b351938",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "20f49f29-c65a-43f0-8029-041a2d62d297": {
+      "id": "20f49f29-c65a-43f0-8029-041a2d62d297",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "a84e9f7f-2829-44b2-b23c-34a60bf5266a": {
+      "id": "a84e9f7f-2829-44b2-b23c-34a60bf5266a",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "70d0b924-bbbf-44bb-ae5a-671c7d95fc5a": {
+      "id": "70d0b924-bbbf-44bb-ae5a-671c7d95fc5a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "fb485107-43db-4962-907c-688d13737de6": {
+      "id": "fb485107-43db-4962-907c-688d13737de6",
       "title": "Mark Activated",
       "position": [
         260.0,
@@ -100,49 +74,75 @@
           "name": "Activated"
         }
       }
+    },
+    "d6de5214-c03f-4293-ae93-d8bb281e918e": {
+      "id": "d6de5214-c03f-4293-ae93-d8bb281e918e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "98417493-0853-4ea8-b433-d135045bcacc": {
+      "id": "98417493-0853-4ea8-b433-d135045bcacc",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "5e363ea4-5583-42c3-82ba-36c058eaf41f",
+      "from_node": "98417493-0853-4ea8-b433-d135045bcacc",
       "from_pin": "exec_out",
-      "to_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "to_node": "fb485107-43db-4962-907c-688d13737de6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "67f3d0e9-1e17-423a-a780-85d72833eb19",
+      "from_node": "20f49f29-c65a-43f0-8029-041a2d62d297",
       "from_pin": "value",
-      "to_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "to_node": "fb485107-43db-4962-907c-688d13737de6",
       "to_pin": "value"
     },
     {
-      "from_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "from_node": "fb485107-43db-4962-907c-688d13737de6",
       "from_pin": "exec_out",
-      "to_node": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
+      "to_node": "f82f0706-3ef2-4af2-b2f3-d99b5b351938",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
+      "from_node": "f82f0706-3ef2-4af2-b2f3-d99b5b351938",
       "from_pin": "exec_out",
-      "to_node": "7ba3be30-9876-42cc-a2e3-f617403b2b46",
+      "to_node": "7b832f3b-bab3-4b5f-8c37-1b146bfdbc54",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "21900003-20cb-44b6-9590-6a46e0d459cd",
+      "from_node": "a84e9f7f-2829-44b2-b23c-34a60bf5266a",
       "from_pin": "exec_out",
-      "to_node": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
+      "to_node": "d6de5214-c03f-4293-ae93-d8bb281e918e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "b0bac01c-dda6-4d5a-a8e0-903f455ea484",
+      "from_node": "70d0b924-bbbf-44bb-ae5a-671c7d95fc5a",
       "from_pin": "value",
-      "to_node": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
+      "to_node": "d6de5214-c03f-4293-ae93-d8bb281e918e",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "Activated": false,
-    "SaveCount": 0
+    "SaveCount": 0,
+    "Activated": false
   },
   "var_defs": [
     {
@@ -177,8 +177,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Pickups",
+      "tooltip": "Emesso quando BP_KeyItem cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "46942fc8-3b08-40bc-a751-698c260c8678",
+      "title": "1. BP_KeyItem — Oggetto chiave raccoglibile e persistente",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "d48f6e07-c49b-4870-8ba5-fd0fcf4b29a1",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

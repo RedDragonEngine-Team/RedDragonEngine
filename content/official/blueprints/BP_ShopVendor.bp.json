@@ -3,65 +3,8 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "50cb0f33-189b-4104-8660-41dd963d07fa": {
-      "id": "50cb0f33-189b-4104-8660-41dd963d07fa",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "41405115-1f36-4308-8953-109594d4f182": {
-      "id": "41405115-1f36-4308-8953-109594d4f182",
-      "title": "Locked Log",
-      "position": [
-        500.0,
-        140.0
-      ],
-      "kind": {
-        "PrintLog": {
-          "message": "BP_ShopVendor: Locked"
-        }
-      }
-    },
-    "1f1da224-f600-4ada-8203-b9933d1afbba": {
-      "id": "1f1da224-f600-4ada-8203-b9933d1afbba",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "570c7419-8245-423b-99f6-29e32e8f723a": {
-      "id": "570c7419-8245-423b-99f6-29e32e8f723a",
-      "title": "True",
-      "position": [
-        320.0,
-        160.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4": {
-      "id": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
-      "title": "Branch HasKey?",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": "Branch"
-    },
-    "9c6a833b-5888-456e-96ac-f7a0d4560a35": {
-      "id": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+    "230a53f6-8f6c-42b6-ab4f-e305119f30ba": {
+      "id": "230a53f6-8f6c-42b6-ab4f-e305119f30ba",
       "title": "Set Unlocked",
       "position": [
         500.0,
@@ -73,21 +16,8 @@
         }
       }
     },
-    "a637e9b2-24ac-4d55-9315-cbe50693699f": {
-      "id": "a637e9b2-24ac-4d55-9315-cbe50693699f",
-      "title": "Event TryUnlock",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "TryUnlock"
-        }
-      }
-    },
-    "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e": {
-      "id": "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e",
+    "c81444fb-202a-4142-8edb-866c193f5cc6": {
+      "id": "c81444fb-202a-4142-8edb-866c193f5cc6",
       "title": "Get HasKey",
       "position": [
         40.0,
@@ -99,63 +29,133 @@
         }
       }
     },
-    "a0da02f4-f84f-448f-807c-7ee507fa4299": {
-      "id": "a0da02f4-f84f-448f-807c-7ee507fa4299",
+    "9e249422-d6f9-43da-8444-938a646821e0": {
+      "id": "9e249422-d6f9-43da-8444-938a646821e0",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "b89da37e-43c5-4946-900f-cc54788f3320": {
+      "id": "b89da37e-43c5-4946-900f-cc54788f3320",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f8c84a9c-1ac2-4db8-8c8b-3b8f18b7233e": {
+      "id": "f8c84a9c-1ac2-4db8-8c8b-3b8f18b7233e",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    },
+    "c323c0bf-ac64-45ba-ad4a-d3dfc86d7681": {
+      "id": "c323c0bf-ac64-45ba-ad4a-d3dfc86d7681",
       "title": "Event BeginPlay",
       "position": [
         40.0,
         300.0
       ],
       "kind": "EventBeginPlay"
+    },
+    "e3644aa0-83a8-43fa-b6c1-46d21a506f08": {
+      "id": "e3644aa0-83a8-43fa-b6c1-46d21a506f08",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_ShopVendor: Locked"
+        }
+      }
+    },
+    "305cb014-b39f-4af6-8cca-17994690431a": {
+      "id": "305cb014-b39f-4af6-8cca-17994690431a",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "3e93b393-1f71-4b49-aa89-3ce5452bc189": {
+      "id": "3e93b393-1f71-4b49-aa89-3ce5452bc189",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
     }
   },
   "links": [
     {
-      "from_node": "a637e9b2-24ac-4d55-9315-cbe50693699f",
+      "from_node": "f8c84a9c-1ac2-4db8-8c8b-3b8f18b7233e",
       "from_pin": "exec_out",
-      "to_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "to_node": "305cb014-b39f-4af6-8cca-17994690431a",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "7a9c8542-b2c0-4e3e-b179-9a1eacb4349e",
+      "from_node": "c81444fb-202a-4142-8edb-866c193f5cc6",
       "from_pin": "value",
-      "to_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "to_node": "305cb014-b39f-4af6-8cca-17994690431a",
       "to_pin": "condition"
     },
     {
-      "from_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "from_node": "305cb014-b39f-4af6-8cca-17994690431a",
       "from_pin": "true",
-      "to_node": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+      "to_node": "230a53f6-8f6c-42b6-ab4f-e305119f30ba",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "570c7419-8245-423b-99f6-29e32e8f723a",
+      "from_node": "b89da37e-43c5-4946-900f-cc54788f3320",
       "from_pin": "value",
-      "to_node": "9c6a833b-5888-456e-96ac-f7a0d4560a35",
+      "to_node": "230a53f6-8f6c-42b6-ab4f-e305119f30ba",
       "to_pin": "value"
     },
     {
-      "from_node": "b3798e9a-cf38-4f8a-9a9a-e982b377d6b4",
+      "from_node": "305cb014-b39f-4af6-8cca-17994690431a",
       "from_pin": "false",
-      "to_node": "41405115-1f36-4308-8953-109594d4f182",
+      "to_node": "e3644aa0-83a8-43fa-b6c1-46d21a506f08",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a0da02f4-f84f-448f-807c-7ee507fa4299",
+      "from_node": "c323c0bf-ac64-45ba-ad4a-d3dfc86d7681",
       "from_pin": "exec_out",
-      "to_node": "50cb0f33-189b-4104-8660-41dd963d07fa",
+      "to_node": "9e249422-d6f9-43da-8444-938a646821e0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "1f1da224-f600-4ada-8203-b9933d1afbba",
+      "from_node": "3e93b393-1f71-4b49-aa89-3ce5452bc189",
       "from_pin": "value",
-      "to_node": "50cb0f33-189b-4104-8660-41dd963d07fa",
+      "to_node": "9e249422-d6f9-43da-8444-938a646821e0",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "Unlocked": false,
-    "HasKey": true
+    "HasKey": true,
+    "Unlocked": false
   },
   "var_defs": [
     {
@@ -190,8 +190,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Economy",
+      "tooltip": "Emesso quando BP_ShopVendor cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "4fe967b0-b5be-4486-8452-3b134849ef66",
+      "title": "1. BP_ShopVendor — Negozio con verifica valuta e acquisto oggetto",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "37306ba9-8772-43c6-93f9-f16e254e86b8",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

@@ -3,34 +3,39 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "3199657e-8945-4bcb-b48e-e5f727c31ab8": {
-      "id": "3199657e-8945-4bcb-b48e-e5f727c31ab8",
-      "title": "Event OnInteract",
+    "eb45ca9f-1418-4184-842c-274476e8795b": {
+      "id": "eb45ca9f-1418-4184-842c-274476e8795b",
+      "title": "True",
       "position": [
-        40.0,
-        60.0
+        300.0,
+        20.0
       ],
       "kind": {
-        "EventCustom": {
-          "event_name": "OnInteract"
-        }
+        "ConstBool": true
       }
     },
-    "d976c188-5aeb-43f3-a986-862dc65a687d": {
-      "id": "d976c188-5aeb-43f3-a986-862dc65a687d",
-      "title": "Set IsOpen=False",
+    "584fd8fc-8682-40c2-ac27-7a7fdec3c3ab": {
+      "id": "584fd8fc-8682-40c2-ac27-7a7fdec3c3ab",
+      "title": "FlipFlop",
       "position": [
-        480.0,
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "cc5427d7-cc46-4021-89e1-4f8feef4bd6e": {
+      "id": "cc5427d7-cc46-4021-89e1-4f8feef4bd6e",
+      "title": "False",
+      "position": [
+        300.0,
         140.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "IsOpen"
-        }
+        "ConstBool": false
       }
     },
-    "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1": {
-      "id": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+    "70a76c0c-0c2a-48be-8826-54c0501ca9f6": {
+      "id": "70a76c0c-0c2a-48be-8826-54c0501ca9f6",
       "title": "Door SFX",
       "position": [
         720.0,
@@ -42,17 +47,8 @@
         }
       }
     },
-    "f37e8fc0-6506-43bd-b95c-c42d0047cb7e": {
-      "id": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
-      "title": "FlipFlop",
-      "position": [
-        260.0,
-        60.0
-      ],
-      "kind": "FlipFlop"
-    },
-    "53547a55-b21f-4e9d-8f1a-0fcf6438e907": {
-      "id": "53547a55-b21f-4e9d-8f1a-0fcf6438e907",
+    "b5827194-c24f-4874-809d-42612ca9c38e": {
+      "id": "b5827194-c24f-4874-809d-42612ca9c38e",
       "title": "Event BeginPlay",
       "position": [
         40.0,
@@ -60,21 +56,19 @@
       ],
       "kind": "EventBeginPlay"
     },
-    "c5b52e39-d410-48f8-8588-fc3120461ea4": {
-      "id": "c5b52e39-d410-48f8-8588-fc3120461ea4",
-      "title": "Set IsOpen=True",
+    "71b5b9d8-5965-410d-9d61-cd9c6159beb0": {
+      "id": "71b5b9d8-5965-410d-9d61-cd9c6159beb0",
+      "title": "ReadyTrue",
       "position": [
-        480.0,
-        20.0
+        120.0,
+        380.0
       ],
       "kind": {
-        "SetVariable": {
-          "name": "IsOpen"
-        }
+        "ConstBool": true
       }
     },
-    "1d16c96f-fbbb-459c-b894-38f067f1f46f": {
-      "id": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+    "93e8d9a5-acac-43fd-b4fe-9e29f35511b7": {
+      "id": "93e8d9a5-acac-43fd-b4fe-9e29f35511b7",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -86,93 +80,99 @@
         }
       }
     },
-    "ddbfc724-f30c-4991-864f-1b05e0046a13": {
-      "id": "ddbfc724-f30c-4991-864f-1b05e0046a13",
-      "title": "True",
+    "07d4cfe1-b97e-4a66-a0cb-32d2ae0dd7fb": {
+      "id": "07d4cfe1-b97e-4a66-a0cb-32d2ae0dd7fb",
+      "title": "Set IsOpen=True",
       "position": [
-        300.0,
+        480.0,
         20.0
       ],
       "kind": {
-        "ConstBool": true
+        "SetVariable": {
+          "name": "IsOpen"
+        }
       }
     },
-    "22b04b19-30e0-4376-aea4-327a0e86d96e": {
-      "id": "22b04b19-30e0-4376-aea4-327a0e86d96e",
-      "title": "False",
+    "e1e280f9-23f7-4a32-a698-68ecc000962a": {
+      "id": "e1e280f9-23f7-4a32-a698-68ecc000962a",
+      "title": "Event OnInteract",
       "position": [
-        300.0,
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "72a24cb3-8e11-4d30-b03a-aba75e1fa521": {
+      "id": "72a24cb3-8e11-4d30-b03a-aba75e1fa521",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
         140.0
       ],
       "kind": {
-        "ConstBool": false
-      }
-    },
-    "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6": {
-      "id": "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
+        "SetVariable": {
+          "name": "IsOpen"
+        }
       }
     }
   },
   "links": [
     {
-      "from_node": "3199657e-8945-4bcb-b48e-e5f727c31ab8",
+      "from_node": "e1e280f9-23f7-4a32-a698-68ecc000962a",
       "from_pin": "exec_out",
-      "to_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "to_node": "584fd8fc-8682-40c2-ac27-7a7fdec3c3ab",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "from_node": "584fd8fc-8682-40c2-ac27-7a7fdec3c3ab",
       "from_pin": "a",
-      "to_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "to_node": "07d4cfe1-b97e-4a66-a0cb-32d2ae0dd7fb",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "from_node": "584fd8fc-8682-40c2-ac27-7a7fdec3c3ab",
       "from_pin": "b",
-      "to_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "to_node": "72a24cb3-8e11-4d30-b03a-aba75e1fa521",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "ddbfc724-f30c-4991-864f-1b05e0046a13",
+      "from_node": "eb45ca9f-1418-4184-842c-274476e8795b",
       "from_pin": "value",
-      "to_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "to_node": "07d4cfe1-b97e-4a66-a0cb-32d2ae0dd7fb",
       "to_pin": "value"
     },
     {
-      "from_node": "22b04b19-30e0-4376-aea4-327a0e86d96e",
+      "from_node": "cc5427d7-cc46-4021-89e1-4f8feef4bd6e",
       "from_pin": "value",
-      "to_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "to_node": "72a24cb3-8e11-4d30-b03a-aba75e1fa521",
       "to_pin": "value"
     },
     {
-      "from_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "from_node": "07d4cfe1-b97e-4a66-a0cb-32d2ae0dd7fb",
       "from_pin": "exec_out",
-      "to_node": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+      "to_node": "70a76c0c-0c2a-48be-8826-54c0501ca9f6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "from_node": "72a24cb3-8e11-4d30-b03a-aba75e1fa521",
       "from_pin": "exec_out",
-      "to_node": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+      "to_node": "70a76c0c-0c2a-48be-8826-54c0501ca9f6",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "53547a55-b21f-4e9d-8f1a-0fcf6438e907",
+      "from_node": "b5827194-c24f-4874-809d-42612ca9c38e",
       "from_pin": "exec_out",
-      "to_node": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+      "to_node": "93e8d9a5-acac-43fd-b4fe-9e29f35511b7",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6",
+      "from_node": "71b5b9d8-5965-410d-9d61-cd9c6159beb0",
       "from_pin": "value",
-      "to_node": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+      "to_node": "93e8d9a5-acac-43fd-b4fe-9e29f35511b7",
       "to_pin": "value"
     }
   ],
@@ -213,8 +213,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Mechanisms",
+      "tooltip": "Emesso quando BP_LightSwitch cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "9dbb447f-1e14-48c9-a64d-8f7f178181f5",
+      "title": "1. BP_LightSwitch — Interruttore luce con FlipFlop e suono",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "0e057dbc-e358-49ad-9fc2-94c7e903b61f",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

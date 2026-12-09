@@ -3,17 +3,19 @@
   "parent_class": "Actor",
   "implemented_interfaces": [],
   "nodes": {
-    "04f6d298-901a-48b0-b904-0c00e6f8092b": {
-      "id": "04f6d298-901a-48b0-b904-0c00e6f8092b",
-      "title": "DoOnce",
+    "12ef41ff-2369-4db9-800f-72be4780dac8": {
+      "id": "12ef41ff-2369-4db9-800f-72be4780dac8",
+      "title": "True",
       "position": [
-        240.0,
-        60.0
+        480.0,
+        180.0
       ],
-      "kind": "DoOnce"
+      "kind": {
+        "ConstBool": true
+      }
     },
-    "3915504a-3a76-4167-a45b-f59fb383b7aa": {
-      "id": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+    "b65c3d78-b9c7-4c2c-95c9-b245a0e9eee0": {
+      "id": "b65c3d78-b9c7-4c2c-95c9-b245a0e9eee0",
       "title": "Set Ready",
       "position": [
         260.0,
@@ -25,52 +27,8 @@
         }
       }
     },
-    "6a38bdec-4f7d-4b6b-9b68-30d265135cf5": {
-      "id": "6a38bdec-4f7d-4b6b-9b68-30d265135cf5",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec": {
-      "id": "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec",
-      "title": "Event OnPickup",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "OnPickup"
-        }
-      }
-    },
-    "a9215151-70cc-4bf7-a9a7-1b6e162160d2": {
-      "id": "a9215151-70cc-4bf7-a9a7-1b6e162160d2",
-      "title": "True",
-      "position": [
-        480.0,
-        180.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5": {
-      "id": "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "81174270-eab1-4bb8-a2b0-5c434d973817": {
-      "id": "81174270-eab1-4bb8-a2b0-5c434d973817",
+    "4c8b4ce6-8114-4a88-8ba3-459483711b65": {
+      "id": "4c8b4ce6-8114-4a88-8ba3-459483711b65",
       "title": "Add Stat",
       "position": [
         440.0,
@@ -83,8 +41,50 @@
         }
       }
     },
-    "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41": {
-      "id": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+    "9553f7e5-6b4d-471e-adee-cf6594be5e30": {
+      "id": "9553f7e5-6b4d-471e-adee-cf6594be5e30",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "bbe469f7-293b-4d5d-aa01-4edcc2b294f6": {
+      "id": "bbe469f7-293b-4d5d-aa01-4edcc2b294f6",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "03dca367-32eb-45ac-bcd2-20de38daac20": {
+      "id": "03dca367-32eb-45ac-bcd2-20de38daac20",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4590d346-2cae-4a81-aafd-901b9d4297dc": {
+      "id": "4590d346-2cae-4a81-aafd-901b9d4297dc",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "a01d09dc-254a-4623-86bc-84770c170ee8": {
+      "id": "a01d09dc-254a-4623-86bc-84770c170ee8",
       "title": "Mark PickedUp",
       "position": [
         660.0,
@@ -99,45 +99,45 @@
   },
   "links": [
     {
-      "from_node": "777bd36f-7b12-4dd6-86c4-cb40e9ed10ec",
+      "from_node": "4590d346-2cae-4a81-aafd-901b9d4297dc",
       "from_pin": "exec_out",
-      "to_node": "04f6d298-901a-48b0-b904-0c00e6f8092b",
+      "to_node": "9553f7e5-6b4d-471e-adee-cf6594be5e30",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "04f6d298-901a-48b0-b904-0c00e6f8092b",
+      "from_node": "9553f7e5-6b4d-471e-adee-cf6594be5e30",
       "from_pin": "exec_out",
-      "to_node": "81174270-eab1-4bb8-a2b0-5c434d973817",
+      "to_node": "4c8b4ce6-8114-4a88-8ba3-459483711b65",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "81174270-eab1-4bb8-a2b0-5c434d973817",
+      "from_node": "4c8b4ce6-8114-4a88-8ba3-459483711b65",
       "from_pin": "exec_out",
-      "to_node": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+      "to_node": "a01d09dc-254a-4623-86bc-84770c170ee8",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "a9215151-70cc-4bf7-a9a7-1b6e162160d2",
+      "from_node": "12ef41ff-2369-4db9-800f-72be4780dac8",
       "from_pin": "value",
-      "to_node": "ee03d8c8-1ff3-45c1-9d2c-c43c15d81f41",
+      "to_node": "a01d09dc-254a-4623-86bc-84770c170ee8",
       "to_pin": "value"
     },
     {
-      "from_node": "4819d95c-1ff5-4bd9-9d70-bf06bdffabc5",
+      "from_node": "bbe469f7-293b-4d5d-aa01-4edcc2b294f6",
       "from_pin": "exec_out",
-      "to_node": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+      "to_node": "b65c3d78-b9c7-4c2c-95c9-b245a0e9eee0",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "6a38bdec-4f7d-4b6b-9b68-30d265135cf5",
+      "from_node": "03dca367-32eb-45ac-bcd2-20de38daac20",
       "from_pin": "value",
-      "to_node": "3915504a-3a76-4167-a45b-f59fb383b7aa",
+      "to_node": "b65c3d78-b9c7-4c2c-95c9-b245a0e9eee0",
       "to_pin": "value"
     }
   ],
   "variables": {
-    "PickedUp": false,
-    "StatValue": 50.0
+    "StatValue": 50.0,
+    "PickedUp": false
   },
   "var_defs": [
     {
@@ -172,8 +172,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "Pickups",
+      "tooltip": "Emesso quando BP_CoinPickup cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "866360eb-bbba-4132-bdf4-40f0298dc733",
+      "title": "1. BP_CoinPickup — Valuta raccoglibile con contatore",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "0eb0e7cb-3e8d-49a2-82d1-bcae983070dc",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

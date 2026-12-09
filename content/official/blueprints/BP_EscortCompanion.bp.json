@@ -3,17 +3,8 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815": {
-      "id": "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "51abff3e-1a23-4ed6-b969-5330d37528cb": {
-      "id": "51abff3e-1a23-4ed6-b969-5330d37528cb",
+    "31645dd3-b6c6-413c-899f-0479e1e45e6f": {
+      "id": "31645dd3-b6c6-413c-899f-0479e1e45e6f",
       "title": "Event OnPerception",
       "position": [
         40.0,
@@ -25,32 +16,8 @@
         }
       }
     },
-    "d9c76f05-5128-475b-84b4-768c4691c9b3": {
-      "id": "d9c76f05-5128-475b-84b4-768c4691c9b3",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca": {
-      "id": "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "d415fa4f-152e-470a-a83f-4e33db4e3dd4": {
-      "id": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+    "833043be-434e-42c9-907b-d7ca370ffd72": {
+      "id": "833043be-434e-42c9-907b-d7ca370ffd72",
       "title": "Raise Alert",
       "position": [
         260.0,
@@ -63,8 +30,41 @@
         }
       }
     },
-    "8eb846cb-1500-4b7c-aa4f-aff03383eef2": {
-      "id": "8eb846cb-1500-4b7c-aa4f-aff03383eef2",
+    "036126bf-0d2f-4cc3-b7f8-02decb792214": {
+      "id": "036126bf-0d2f-4cc3-b7f8-02decb792214",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e7cb6ca2-593a-4286-a73a-6ab5be65d9a5": {
+      "id": "e7cb6ca2-593a-4286-a73a-6ab5be65d9a5",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "48becd39-c055-4ee1-9ac7-c7a49fccf594": {
+      "id": "48becd39-c055-4ee1-9ac7-c7a49fccf594",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "6f84af76-e866-48ea-a78b-f47759525e5e": {
+      "id": "6f84af76-e866-48ea-a78b-f47759525e5e",
       "title": "AI State Log",
       "position": [
         480.0,
@@ -79,27 +79,27 @@
   },
   "links": [
     {
-      "from_node": "51abff3e-1a23-4ed6-b969-5330d37528cb",
+      "from_node": "31645dd3-b6c6-413c-899f-0479e1e45e6f",
       "from_pin": "exec_out",
-      "to_node": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+      "to_node": "833043be-434e-42c9-907b-d7ca370ffd72",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "d415fa4f-152e-470a-a83f-4e33db4e3dd4",
+      "from_node": "833043be-434e-42c9-907b-d7ca370ffd72",
       "from_pin": "exec_out",
-      "to_node": "8eb846cb-1500-4b7c-aa4f-aff03383eef2",
+      "to_node": "6f84af76-e866-48ea-a78b-f47759525e5e",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "48308ccf-f9b7-4dcf-b6fa-e7da5e5a9815",
+      "from_node": "48becd39-c055-4ee1-9ac7-c7a49fccf594",
       "from_pin": "exec_out",
-      "to_node": "d9c76f05-5128-475b-84b4-768c4691c9b3",
+      "to_node": "036126bf-0d2f-4cc3-b7f8-02decb792214",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "20e32a67-bd3e-4ca8-bd7b-f60ac48cc7ca",
+      "from_node": "e7cb6ca2-593a-4286-a73a-6ab5be65d9a5",
       "from_pin": "value",
-      "to_node": "d9c76f05-5128-475b-84b4-768c4691c9b3",
+      "to_node": "036126bf-0d2f-4cc3-b7f8-02decb792214",
       "to_pin": "value"
     }
   ],
@@ -140,8 +140,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_EscortCompanion cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c951c522-dcfc-4dd2-8cfd-b1066af97a50",
+      "title": "1. BP_EscortCompanion — Alleato che segue il giocatore a distanza sicura",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "f10b1d1b-bb2d-458a-ac5c-69c6ed6bf9e9",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",

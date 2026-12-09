@@ -3,67 +3,8 @@
   "parent_class": "Character",
   "implemented_interfaces": [],
   "nodes": {
-    "2c8697ea-719d-4e4f-b57b-38430e23ab5b": {
-      "id": "2c8697ea-719d-4e4f-b57b-38430e23ab5b",
-      "title": "ReadyTrue",
-      "position": [
-        120.0,
-        380.0
-      ],
-      "kind": {
-        "ConstBool": true
-      }
-    },
-    "ba80c616-a419-45b1-8fb7-86a32a6d31f4": {
-      "id": "ba80c616-a419-45b1-8fb7-86a32a6d31f4",
-      "title": "Event OnPerception",
-      "position": [
-        40.0,
-        60.0
-      ],
-      "kind": {
-        "EventCustom": {
-          "event_name": "OnPerception"
-        }
-      }
-    },
-    "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0": {
-      "id": "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0",
-      "title": "Event BeginPlay",
-      "position": [
-        40.0,
-        300.0
-      ],
-      "kind": "EventBeginPlay"
-    },
-    "a4912303-e132-49bf-92f1-57623f446b05": {
-      "id": "a4912303-e132-49bf-92f1-57623f446b05",
-      "title": "Set Ready",
-      "position": [
-        260.0,
-        300.0
-      ],
-      "kind": {
-        "SetVariable": {
-          "name": "Initialized"
-        }
-      }
-    },
-    "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00": {
-      "id": "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00",
-      "title": "AI State Log",
-      "position": [
-        480.0,
-        60.0
-      ],
-      "kind": {
-        "PrintLog": {
-          "message": "BP_BossPhaseController alerted"
-        }
-      }
-    },
-    "73570a38-1413-4935-afc3-fb03d9c7ff11": {
-      "id": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+    "840effed-e180-4f1a-922f-16ae9fc6af32": {
+      "id": "840effed-e180-4f1a-922f-16ae9fc6af32",
       "title": "Raise Alert",
       "position": [
         260.0,
@@ -75,31 +16,90 @@
           "delta": 1.0
         }
       }
+    },
+    "aed4838f-0cb9-4369-8169-7cec4b1bbc51": {
+      "id": "aed4838f-0cb9-4369-8169-7cec4b1bbc51",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_BossPhaseController alerted"
+        }
+      }
+    },
+    "e5e5e59f-f85e-4207-b968-00e26f924815": {
+      "id": "e5e5e59f-f85e-4207-b968-00e26f924815",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3643e2e4-f7d6-4f06-a74e-b62b48cd8892": {
+      "id": "3643e2e4-f7d6-4f06-a74e-b62b48cd8892",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "480f2e55-961e-4c92-a928-66c9d5ae2bb9": {
+      "id": "480f2e55-961e-4c92-a928-66c9d5ae2bb9",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "652e7e18-bf6f-4e9c-936a-268672430406": {
+      "id": "652e7e18-bf6f-4e9c-936a-268672430406",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
     }
   },
   "links": [
     {
-      "from_node": "ba80c616-a419-45b1-8fb7-86a32a6d31f4",
+      "from_node": "652e7e18-bf6f-4e9c-936a-268672430406",
       "from_pin": "exec_out",
-      "to_node": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+      "to_node": "840effed-e180-4f1a-922f-16ae9fc6af32",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+      "from_node": "840effed-e180-4f1a-922f-16ae9fc6af32",
       "from_pin": "exec_out",
-      "to_node": "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00",
+      "to_node": "aed4838f-0cb9-4369-8169-7cec4b1bbc51",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0",
+      "from_node": "e5e5e59f-f85e-4207-b968-00e26f924815",
       "from_pin": "exec_out",
-      "to_node": "a4912303-e132-49bf-92f1-57623f446b05",
+      "to_node": "3643e2e4-f7d6-4f06-a74e-b62b48cd8892",
       "to_pin": "exec_in"
     },
     {
-      "from_node": "2c8697ea-719d-4e4f-b57b-38430e23ab5b",
+      "from_node": "480f2e55-961e-4c92-a928-66c9d5ae2bb9",
       "from_pin": "value",
-      "to_node": "a4912303-e132-49bf-92f1-57623f446b05",
+      "to_node": "3643e2e4-f7d6-4f06-a74e-b62b48cd8892",
       "to_pin": "value"
     }
   ],
@@ -140,8 +140,55 @@
   "functions": [],
   "extra_graphs": [],
   "macros": [],
-  "dispatchers": [],
-  "comments": [],
+  "dispatchers": [
+    {
+      "name": "OnStateChanged",
+      "params": [
+        [
+          "Tag",
+          "String"
+        ]
+      ],
+      "category": "AI",
+      "tooltip": "Emesso quando BP_BossPhaseController cambia stato a runtime"
+    }
+  ],
+  "comments": [
+    {
+      "id": "c603a223-845c-409c-9ab7-adca55cf8218",
+      "title": "1. BP_BossPhaseController — Controller fasi boss basato su soglie HP",
+      "position": [
+        16.0,
+        -24.0
+      ],
+      "size": [
+        920.0,
+        275.0
+      ],
+      "color": [
+        42,
+        92,
+        152
+      ]
+    },
+    {
+      "id": "7a46c9e3-69ad-4ff9-8192-ec08ddd4689d",
+      "title": "2. Lifecycle Initialization (BeginPlay)",
+      "position": [
+        16.0,
+        268.0
+      ],
+      "size": [
+        460.0,
+        175.0
+      ],
+      "color": [
+        44,
+        128,
+        78
+      ]
+    }
+  ],
   "components": [],
   "compile_report": {
     "status": "UpToDate",
