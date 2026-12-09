@@ -1,0 +1,50 @@
+# Mandato 20 · Rapporto di avanzamento
+
+Prima tranche basata su `c6cc54783c4a8894ab0f2830907143d3a5e4003c`, verificato sul ramo remoto `main` prima delle modifiche. I requisiti del mandato rimangono aperti. La [matrice](MANDATO_20_TRACEABILITY.md) indica lo stato di ciascuno degli 80 requisiti.
+
+## Audit iniziale
+
+| Area | Capacità operative | Limite rilevato |
+|---|---|---|
+| Graph e runtime | `engine_scripting/src/lib.rs` serializza graph, variabili e sottografi. `runtime.rs` esegue eventi, timer e flussi. | `BlueprintLibrary` indicizza per nome. La gestione completa di istanze, proprietà persistenti e dipendenze resta aperta. |
+| Compiler | `BlueprintGraph::compile` controlla riferimenti a funzioni, macro, dispatcher e variabili. `vm.rs` e `rust_nodes/` hanno test separati. | La produzione usa l’interprete JSON. Mancano nella pipeline effettiva controlli completi per tipi, cicli e dipendenze. |
+| Host | `engine_editor/src/app/pie_loop.rs` ed `engine_runtime/src/main.rs` chiamano `tick_all`. Standalone carica `game.blueprints.json`. | PIE inoltra eventi di danno, VFX e overlap senza percorso equivalente rilevato in standalone. `engine_editor/src/packager.rs` esporta anche graph con errori di compilazione. |
+| Editor | Canvas con pan, zoom, selezione, commenti, reroute, minimappa e palette filtrata per tipo e direzione. Highlight alimentato da `last_executed`. | Copertura completa di Inspector, ricerca per capability, stepping, watch per istanza e heatmap da realizzare o verificare. |
+| Reflection e plugin | `engine_core/src/reflection.rs` e MCP `engine.reflection_schema` espongono classi, hook e azioni. Entrambi gli host sincronizzano gli schemi dei plugin. | Il validatore MCP costruisce un registro Blueprint vuoto. Il debugger e il registro estensibile di `blueprint_ext.rs` sono separati dall’esecuzione di produzione. |
+| Gameplay e asset | `engine_gameplay` contiene GAS, inventario, interazioni, quest e dialoghi. DragonVault, DragonFX e DragonUI hanno implementazioni native. | Copertura Blueprint ed equivalenza tra host da verificare. Alcune query di `engine_scripting/src/trace.rs` scandiscono il world direttamente anziché usare la fisica nativa. |
+| AI e sicurezza | MCP dispone di operazioni di authoring. L’interprete limita la profondità e i passi di singole valutazioni. | Le modifiche live e il trigger possono agire direttamente. Approvazione transazionale, livelli di fiducia e limiti aggregati restano aperti. |
+
+Il formato JSON e il runtime esistente restano il punto di integrazione di questa tranche. Una futura IR comune va valutata a partire dalle semantiche di eventi, controllo di flusso ed effetti collaterali effettivamente supportate. Le due rappresentazioni Rust esistenti richiedono misure e test di equivalenza prima di collegarle alla produzione. La valutazione del linguaggio testuale embedded è ancora aperta.
+
+## Interventi verificati
+
+- **Runtime.** Le scadenze di `Delay` vengono rimosse prima di eseguire le continuazioni. Due delay che scadono insieme possono riattivarsi per il tick successivo. Sostituire il nodo con un tipo diverso annulla la continuazione. I due test in `engine_scripting/src/runtime.rs` invocano `execute_event`, il percorso condiviso dai due host.
+- **Compilazione.** `BlueprintGraph::compile` invalida gli indici runtime. Le modifiche ai nodi che lasciano invariato il numero di nodi e link vengono quindi rilevate dall’interprete al prossimo evento.
+- **Editor.** Undo e redo ripristinano il graph di origine attraverso i cambi di scheda. Sono incluse le modifiche strutturali ai sottografi e la disposizione automatica. Le regressioni sono in `engine_editor/src/blueprint_editor/mod.rs`.
+- **CLI.** `bp-validate-file` compila in memoria il graph principale, le funzioni, le macro e gli event graph con il compilatore esistente. Emette un report JSON versione 1 e termina con errore se uno dei graph riporta `CompileStatus::Error`. Il file sorgente rimane intatto. Il test copre un errore in un sottografo con root valido.
+
+Non è richiesta una migrazione del formato Blueprint per queste modifiche.
+
+## Uso della validazione offline
+
+```powershell
+cargo run --offline -p engine_cli --bin engine-cli -- bp-validate-file path/to/graph.json
+```
+
+Il comando accetta un singolo `BlueprintGraph` in JSON. Ogni elemento di `graphs` contiene il percorso nel graph e il risultato del compilatore. Un percorso vuoto identifica il graph principale. I warning del compilatore riportano eventuali riparazioni effettuate sulla copia in memoria. Questa verifica copre la compilazione corrente e va integrata con prove di esecuzione per validare i comportamenti di gameplay.
+
+## Verifiche e misure
+
+- `cargo test --offline -p engine_scripting --lib` è passato con 33 test, dai 31 della baseline.
+- `cargo test --offline -p engine_cli blueprint_file` è passato.
+- La prima esecuzione di `cargo test --offline --workspace` ha registrato 562 test passati, incluse le prime due regressioni dell’editor. Questa esecuzione precede le ultime modifiche alla storia tra asset e all’invalidazione degli indici.
+- `cargo test --offline -p engine_editor blueprint_editor::tests` è passato con tutte e tre le regressioni. Il test mirato `recompiling_reindexes_entry_nodes_after_same_size_edits` è passato.
+- `cargo fmt --all -- --check` ha segnalato differenze preesistenti, fra cui `engine_ai/src/agent_tools.rs`. Il diff di questa tranche è stato controllato con `git diff --check`.
+- `cargo check --offline -p engine_cli -p engine_editor -p engine_runtime --no-default-features` è passato.
+- `cargo clippy --offline --workspace --all-targets` si è fermato su due istanze preesistenti di `clippy::approx_constant` in `engine_world/src/tiled_navmesh.rs`, alle righe 1029 e 1339.
+- `cargo build --offline --workspace --release` è passato su uno snapshot intermedio della tranche. Smoke CLI sul prodotto release con exit code 0 per un file valido e 1 per un riferimento a una funzione mancante.
+- I [dati esplorativi in JSON](MANDATO_20_BENCHMARK.json) riportano tre esecuzioni di `bench-bp` per ciascuno dei due eseguibili release. L’eseguibile già presente ha provenienza non verificata. Le misure riguardano l’IR tipizzato e le condizioni del confronto rimangono non controllate. L’interprete effettivo, la RAM, le allocazioni, i percentili e la reattività dell’editor rimangono da misurare.
+
+## Evidenze ancora richieste
+
+Il DragonScript Playground, il launcher Windows, i sette mini-game, il content pack da 100 Blueprint, i manuali e gli screenshot richiesti restano da realizzare. La parità grafica fra PIE e standalone, la campagna di esportazione e le regressioni dei mandati precedenti richiedono smoke test dedicati. Il completamento dipende dalla Definition of Done del mandato per ogni funzionalità.
