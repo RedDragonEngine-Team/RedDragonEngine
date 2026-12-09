@@ -58,6 +58,42 @@ pub enum AnimProperty {
     Progress,
 }
 
+impl AnimProperty {
+    /// Returns true when animating this property does NOT alter widget layout geometry,
+    /// allowing the retained UI cache to patch in O(1) without triggering a layout pass!
+    pub const fn is_compositing_only(self) -> bool {
+        matches!(self, Self::Opacity | Self::OffsetX | Self::OffsetY | Self::Scale | Self::RotationDeg | Self::Progress)
+    }
+}
+
+/// Real damped harmonic oscillator spring for responsive UI physics (drag release, drawer snap, hover pop).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SpringState {
+    pub value: f32,
+    pub target: f32,
+    pub velocity: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+}
+
+impl SpringState {
+    pub fn new(initial: f32, stiffness: f32, damping: f32) -> Self {
+        Self { value: initial, target: initial, velocity: 0.0, stiffness: stiffness.max(1.0), damping: damping.max(0.1) }
+    }
+
+    pub fn step(&mut self, dt_s: f32) -> f32 {
+        let dt = dt_s.clamp(0.0, 0.05);
+        let force = -self.stiffness * (self.value - self.target) - self.damping * self.velocity;
+        self.velocity += force * dt;
+        self.value += self.velocity * dt;
+        self.value
+    }
+
+    pub fn is_settled(&self) -> bool {
+        (self.value - self.target).abs() < 0.001 && self.velocity.abs() < 0.001
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiTween {
     pub widget_id: WidgetId,

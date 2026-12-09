@@ -201,4 +201,34 @@ mod tests {
             }
         }
     }
+
+    /// Mandato 13 §77: Guardrails ensuring `engine_ui` remains 100% game-agnostic and decoupled
+    /// from gameplay, renderer, and editor crates.
+    #[test]
+    fn test_mandato_13_ui_layer_isolation_and_zero_game_hardcoding() {
+        let root = workspace_root();
+        let ui_toml = read_toml("crates/engine_ui/Cargo.toml");
+        for forbidden in ["engine_gameplay", "engine_render", "engine_editor", "plugin_"] {
+            assert!(
+                !ui_toml.contains(forbidden),
+                "UI ISOLATION VIOLATION: crates/engine_ui/Cargo.toml must NOT depend on '{}'",
+                forbidden
+            );
+        }
+
+        let forbidden_terms = ["Palermo", "Metallari", "Truzzi", "Samurai Edge", "Remy"];
+        let mut ui_files = Vec::new();
+        collect_rs_files(&root.join("crates/engine_ui/src"), &mut ui_files);
+        for file in ui_files {
+            let txt = std::fs::read_to_string(&file).unwrap();
+            for term in forbidden_terms {
+                assert!(
+                    !txt.contains(term),
+                    "UI GAME-AGNOSTIC VIOLATION: {:?} must NOT reference game-specific term '{}'",
+                    file.strip_prefix(&root).unwrap_or(&file),
+                    term
+                );
+            }
+        }
+    }
 }

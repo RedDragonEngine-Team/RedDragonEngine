@@ -300,6 +300,215 @@ impl ThemeTokens {
         t.radius_lg = 2.0;
         t
     }
+
+    pub fn anime_vibrant() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Anime".into();
+        t.background = UiColor::from_hex("#0B0E1A").unwrap();
+        t.surface = UiColor::from_hex("#161B33").unwrap();
+        t.primary = UiColor::from_hex("#FF2E63").unwrap();
+        t.accent = UiColor::from_hex("#08D9D6").unwrap();
+        t.border = UiColor::from_hex("#EAEAEA").unwrap();
+        t.radius_sm = 0.0;
+        t.radius_md = 2.0;
+        t.radius_lg = 4.0;
+        t
+    }
+
+    pub fn fantasy_parchment() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Fantasy".into();
+        t.background = UiColor::from_hex("#1B140E").unwrap();
+        t.surface = UiColor::from_hex("#2C2118").unwrap();
+        t.primary = UiColor::from_hex("#C9963B").unwrap();
+        t.accent = UiColor::from_hex("#E8C56E").unwrap();
+        t.text_primary = UiColor::from_hex("#F5EAD6").unwrap();
+        t.border = UiColor::from_hex("#8C6A32").unwrap();
+        t
+    }
+
+    pub fn scifi_holo() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Sci-Fi".into();
+        t.background = UiColor::from_hex("#050A14").unwrap();
+        t.surface = UiColor::from_hex("#0A192F").unwrap();
+        t.primary = UiColor::from_hex("#00E5FF").unwrap();
+        t.accent = UiColor::from_hex("#64FFDA").unwrap();
+        t.border = UiColor::from_hex("#1D4E89").unwrap();
+        t.radius_md = 2.0;
+        t
+    }
+
+    pub fn horror_minimal() -> Self {
+        let mut t = Self::retro_ps1();
+        t.name = "Horror".into();
+        t.background = UiColor::from_hex("#060608").unwrap();
+        t.surface = UiColor::from_hex("#111014").unwrap();
+        t.primary = UiColor::from_hex("#8B1E24").unwrap();
+        t.accent = UiColor::from_hex("#C2A878").unwrap();
+        t
+    }
+
+    pub fn minimal_clean() -> Self {
+        let mut t = Self::studio_light();
+        t.name = "Minimal".into();
+        t.primary = UiColor::from_hex("#111111").unwrap();
+        t.accent = UiColor::from_hex("#444444").unwrap();
+        t.radius_sm = 2.0;
+        t.radius_md = 4.0;
+        t
+    }
+
+    pub fn industrial_steel() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Industrial".into();
+        t.background = UiColor::from_hex("#181A1B").unwrap();
+        t.surface = UiColor::from_hex("#242729").unwrap();
+        t.primary = UiColor::from_hex("#E67E22").unwrap();
+        t.accent = UiColor::from_hex("#F1C40F").unwrap();
+        t.border = UiColor::from_hex("#5D6368").unwrap();
+        t.radius_md = 1.0;
+        t
+    }
+}
+
+/// Typed Design Token value supporting colors, spacing, radii, typography sizes, durations & z-index.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum DesignTokenValue {
+    Color(UiColor),
+    Scalar(f32),
+    ZIndex(i32),
+    String(String),
+}
+
+/// Centralized Design Token Store with targeted dependency tracking: updating a token returns
+/// ONLY the `WidgetId`s subscribed to that token so unrelated widgets are never invalidated!
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DesignTokenStore {
+    pub tokens: BTreeMap<String, DesignTokenValue>,
+    #[serde(skip)]
+    subscribers: BTreeMap<String, Vec<crate::WidgetId>>,
+}
+
+impl DesignTokenStore {
+    pub fn from_theme(theme: &ThemeTokens) -> Self {
+        let mut s = Self::default();
+        s.load_theme(theme);
+        s
+    }
+
+    pub fn load_theme(&mut self, theme: &ThemeTokens) -> Vec<crate::WidgetId> {
+        let mut affected = Vec::new();
+        for (k, v) in [
+            ("color.primary", DesignTokenValue::Color(theme.primary)),
+            ("color.secondary", DesignTokenValue::Color(theme.secondary)),
+            ("color.surface", DesignTokenValue::Color(theme.surface)),
+            ("color.background", DesignTokenValue::Color(theme.background)),
+            ("color.text.primary", DesignTokenValue::Color(theme.text_primary)),
+            ("color.text.secondary", DesignTokenValue::Color(theme.text_secondary)),
+            ("color.border", DesignTokenValue::Color(theme.border)),
+            ("color.accent", DesignTokenValue::Color(theme.accent)),
+            ("color.error", DesignTokenValue::Color(theme.error)),
+            ("color.warning", DesignTokenValue::Color(theme.warning)),
+            ("color.success", DesignTokenValue::Color(theme.success)),
+            ("spacing.sm", DesignTokenValue::Scalar(theme.spacing_sm)),
+            ("spacing.md", DesignTokenValue::Scalar(theme.spacing_md)),
+            ("spacing.lg", DesignTokenValue::Scalar(theme.spacing_lg)),
+            ("radius.sm", DesignTokenValue::Scalar(theme.radius_sm)),
+            ("radius.md", DesignTokenValue::Scalar(theme.radius_md)),
+            ("radius.lg", DesignTokenValue::Scalar(theme.radius_lg)),
+        ] {
+            affected.extend(self.set_token(k, v));
+        }
+        affected.sort();
+        affected.dedup();
+        affected
+    }
+
+    pub fn bind_widget(&mut self, token_name: impl Into<String>, widget_id: crate::WidgetId) {
+        let list = self.subscribers.entry(token_name.into()).or_default();
+        if !list.contains(&widget_id) {
+            list.push(widget_id);
+        }
+    }
+
+    /// Updates a single design token and returns ONLY the widgets subscribed to it.
+    pub fn set_token(&mut self, token_name: impl Into<String>, value: DesignTokenValue) -> Vec<crate::WidgetId> {
+        let key = token_name.into();
+        if self.tokens.get(&key) == Some(&value) {
+            return Vec::new();
+        }
+        self.tokens.insert(key.clone(), value);
+        self.subscribers.get(&key).cloned().unwrap_or_default()
+    }
+
+    pub fn get_color(&self, token_name: &str) -> Option<UiColor> {
+        match self.tokens.get(token_name) {
+            Some(DesignTokenValue::Color(c)) => Some(*c),
+            _ => None,
+        }
+    }
+
+    pub fn get_scalar(&self, token_name: &str) -> Option<f32> {
+        match self.tokens.get(token_name) {
+            Some(DesignTokenValue::Scalar(v)) => Some(*v),
+            _ => None,
+        }
+    }
+}
+
+/// Registry of all built-in and game-defined themes with runtime switching & inheritance/override.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThemeRegistry {
+    pub active_theme: String,
+    pub themes: BTreeMap<String, ThemeTokens>,
+}
+
+impl Default for ThemeRegistry {
+    fn default() -> Self {
+        Self::with_builtin_themes()
+    }
+}
+
+impl ThemeRegistry {
+    pub fn with_builtin_themes() -> Self {
+        let mut themes = BTreeMap::new();
+        for t in [
+            ThemeTokens::ue5_dark(),
+            ThemeTokens::studio_light(),
+            ThemeTokens::anime_vibrant(),
+            ThemeTokens::fantasy_parchment(),
+            ThemeTokens::horror_minimal(),
+            ThemeTokens::scifi_holo(),
+            ThemeTokens::retro_ps1(),
+            ThemeTokens::minimal_clean(),
+            ThemeTokens::industrial_steel(),
+            ThemeTokens::high_contrast(),
+        ] {
+            themes.insert(t.name.clone(), t);
+        }
+        Self { active_theme: "UE5 Dark".into(), themes }
+    }
+
+    pub fn register_theme(&mut self, theme: ThemeTokens) {
+        self.themes.insert(theme.name.clone(), theme);
+    }
+
+    pub fn set_active(&mut self, name: &str) -> Option<&ThemeTokens> {
+        if self.themes.contains_key(name) {
+            self.active_theme = name.to_string();
+            self.themes.get(name)
+        } else {
+            None
+        }
+    }
+
+    pub fn active(&self) -> &ThemeTokens {
+        self.themes
+            .get(&self.active_theme)
+            .or_else(|| self.themes.values().next())
+            .expect("ThemeRegistry always has at least one theme")
+    }
 }
 
 /// Hex & sRGB/Linear color helpers on `UiColor`.

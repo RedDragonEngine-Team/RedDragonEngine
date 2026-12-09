@@ -79,9 +79,14 @@ impl UiEvent {
 }
 
 /// Topmost Z-order hit-test against a resolved draw list (iterates back-to-front in reverse).
+/// For `WidgetKind::Shape`, performs exact geometric/analytical hit-testing against the shape!
 pub fn hit_test(draw_list: &[UiDrawCommand], x: f32, y: f32) -> Option<WidgetId> {
     for cmd in draw_list.iter().rev() {
-        if cmd.resolved_rect.contains_point(x, y) {
+        let hit = match &cmd.kind {
+            WidgetKind::Shape { kind, .. } => kind.hit_test_point(cmd.resolved_rect, x, y),
+            _ => cmd.resolved_rect.contains_point(x, y),
+        };
+        if hit {
             return Some(cmd.widget_id);
         }
     }

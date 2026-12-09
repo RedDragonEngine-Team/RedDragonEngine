@@ -1,177 +1,169 @@
-//! Repeatable Release-mode UI Framework Benchmark Suite (`engine-cli bench-ui`).
-//! Measures 0 / 100 / 1,000 / 10,000 widgets, layout cache hit speedup, hit-testing,
-//! event dispatch, 100k-row virtualized table, 100k-sample downsampled chart, animations, and themes.
+//! Mandato 13 — Real Retained UI Engine & Virtualized Data Benchmark Runner (`engine-cli bench-ui`).
 
 use anyhow::Result;
-use engine_ui::animation::{AnimProperty, Easing, UiAnimator, UiTween};
+use engine_ui::builder::UiBuilder;
 use engine_ui::data_viz::{CellValue, ChartSeries, ColumnWidth, TableColumn, TableRow, VirtualTable};
-use engine_ui::interaction::{dispatch_event, hit_test, PointerButton, UiEvent, UiEventKind};
 use engine_ui::layout::{UiDirtyFlags, UiLayoutCache};
-use engine_ui::prefab::{apply_theme_to_tree, gallery_presets, UiPrefab};
+use engine_ui::paint::UiPaintCompiler;
+use engine_ui::prefab::apply_theme_to_tree;
 use engine_ui::style::ThemeTokens;
-use engine_ui::{UiColor, UiRect, UiTree, Widget, WidgetKind};
+use engine_ui::{UiColor, UiRect};
 use serde_json::json;
+use std::path::Path;
 use std::time::Instant;
 
-pub fn run_ui_benchmarks() -> Result<()> {
-    let mut report = serde_json::Map::new();
+pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
+    let vp = UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
+    let mut widget_scaling = Vec::new();
 
-    // 1. Widget Tree Scaling: 0, 100, 1_000, 10_000 widgets (uncached vs UiLayoutCache hit + hit-testing)
-    let mut scaling = Vec::new();
-    for &count in &[0usize, 100, 1_000, 10_000] {
-        let mut tree = UiTree::new();
-        let root = tree.add_root(Widget::new(
-            "BenchRoot",
-            WidgetKind::Canvas,
-            UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 },
-        ));
-        let mut last_id = root;
-        for i in 0..count {
-            let x = (i % 40) as f32 * 44.0;
-            let y = (i / 40) as f32 * 26.0;
-            let mut w = Widget::new(
-                format!("W_{}", i),
-                WidgetKind::Button { label: format!("Btn {}", i), on_click_hook: "ui.click".into() },
-                UiRect { x, y, width: 40.0, height: 22.0 },
-            );
-            // Hide 50% of widgets in 10k test to verify invisible-branch culling
-            if count == 10_000 && i % 2 == 1 {
-                w.visible = false;
+    for &count in &[100usize, 1_000, 5_000, 10_000] {
+        let mut b = UiBuilder::new();
+        let mut ids = Vec::with_capacity(count);
+        b.hud_layer("BenchRoot", |ui| {
+            let cols = 100usize;
+            for i in 0..count {
+                let x = (i % cols) as f32 * 18.0;
+                let y = (i / cols) as f32 * 10.0;
+                let id = ui.progress_bar(
+                    format!("W_{}", i),
+                    (i % 100) as f32,
+                    100.0,
+                    UiColor::ACCENT,
+                    UiRect { x, y, width: 16.0, height: 8.0 },
+                );
+                ids.push(id);
             }
-            last_id = tree.add_child(root, w);
-        }
-
+        });
+        let mut tree = b.build();
         let mut cache = UiLayoutCache::default();
-        let t_cold = Instant::now();
-        let draw_len = cache.get_or_build(&tree, 1920.0, 1080.0).len();
-        let uncached_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+        let mut paint = UiPaintCompiler::new();
 
-        let t_hot = Instant::now();
-        for _ in 0..1000 {
-            let _ = cache.get_or_build(&tree, 1920.0, 1080.0);
-        }
-        let cached_avg_us = (t_hot.elapsed().as_secs_f64() * 1_000_000.0) / 1000.0;
+        // 1. Initial full layout build
+        let t0 = Instant::now();
+        let _ = cache.get_or_build(&tree, vp.width, vp.height);
+        let initial_layout_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
-        let dl = cache.get_or_build(&tree, 1920.0, 1080.0).to_vec();
-        let t_hit = Instant::now();
+        // 2. Static frame cache hit (average over 100 frames)
+        let t1 = Instant::now();
         for _ in 0..100 {
-            let _ = hit_test(&dl, 20.0, 12.0);
+            let _ = cache.get_or_build(&tree, vp.width, vp.height);
         }
-        let hit_avg_us = (t_hit.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
+        let static_cache_hit_us = (t1.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
 
-        let t_ev = Instant::now();
-        let mut ev = UiEvent::new(last_id, UiEventKind::Click { button: PointerButton::Primary });
-        dispatch_event(&tree, &mut ev, |_, _| {});
-        let dispatch_ms = t_ev.elapsed().as_secs_f64() * 1000.0;
+        // 3. 1% dirty compositing-only partial patch
+        let n1 = (count / 100).max(1);
+        for &id in &ids[..n1] {
+            cache.invalidate_widget(id, UiDirtyFlags::DATA);
+        }
+        let t2 = Instant::now();
+        let _ = cache.get_or_build(&tree, vp.width, vp.height);
+        let dirty_1pct_patch_ms = t2.elapsed().as_secs_f64() * 1000.0;
 
-        // Theme switch timing
-        let t_theme = Instant::now();
-        apply_theme_to_tree(&mut tree, &ThemeTokens::high_contrast());
-        cache.invalidate(UiDirtyFlags::STYLE);
-        let theme_switch_ms = t_theme.elapsed().as_secs_f64() * 1000.0;
+        // 4. 10% dirty compositing-only partial patch
+        let n10 = (count / 10).max(1);
+        for &id in &ids[..n10] {
+            cache.invalidate_widget(id, UiDirtyFlags::DATA);
+        }
+        let t3 = Instant::now();
+        let _ = cache.get_or_build(&tree, vp.width, vp.height);
+        let dirty_10pct_patch_ms = t3.elapsed().as_secs_f64() * 1000.0;
 
-        scaling.push(json!({
-            "widgets": count,
-            "draw_commands": draw_len,
-            "uncached_layout_ms": uncached_ms,
-            "cached_layout_us": cached_avg_us,
-            "cache_speedup_x": (uncached_ms * 1000.0) / cached_avg_us.max(0.001),
-            "hit_test_avg_us": hit_avg_us,
-            "event_dispatch_ms": dispatch_ms,
+        // 5. Runtime Theme Switch (without rebuilding widget tree!)
+        let anime = ThemeTokens::anime_vibrant();
+        let t4 = Instant::now();
+        apply_theme_to_tree(&mut tree, &anime);
+        let theme_switch_ms = t4.elapsed().as_secs_f64() * 1000.0;
+
+        // 6. Paint compiler batching (cold compile + static cache hit)
+        let cmds = cache.get_or_build(&tree, vp.width, vp.height);
+        let t5 = Instant::now();
+        let pstats = paint.compile(cmds, vp, 1);
+        let paint_compile_ms = t5.elapsed().as_secs_f64() * 1000.0;
+
+        let t6 = Instant::now();
+        for _ in 0..100 {
+            let _ = paint.compile(cmds, vp, 1);
+        }
+        let paint_static_hit_us = (t6.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
+
+        widget_scaling.push(json!({
+            "widget_count": count,
+            "initial_layout_ms": initial_layout_ms,
+            "static_cache_hit_us": static_cache_hit_us,
+            "dirty_1pct_patch_ms": dirty_1pct_patch_ms,
+            "dirty_10pct_patch_ms": dirty_10pct_patch_ms,
             "theme_switch_ms": theme_switch_ms,
+            "paint_compile_ms": paint_compile_ms,
+            "paint_static_hit_us": paint_static_hit_us,
+            "draw_calls": pstats.draw_calls,
+            "batch_merges": pstats.batch_merges,
+            "vertex_count": pstats.vertex_count,
+            "upload_bytes": pstats.upload_bytes,
         }));
     }
-    report.insert("widget_scaling".into(), json!(scaling));
 
-    // 2. Virtualized Data Table: 100,000 rows (windowed O(visible) query + filter)
-    let mut tbl = VirtualTable::new(
-        vec![
-            TableColumn { id: "id".into(), title: "ID".into(), width: ColumnWidth::Fixed(64.0), min_width: 40.0, max_width: 120.0, sortable: true, resizable: true },
-            TableColumn { id: "name".into(), title: "Actor".into(), width: ColumnWidth::Proportional(1.0), min_width: 100.0, max_width: 400.0, sortable: true, resizable: true },
-        ],
-        24.0,
-    );
-    let t_pop = Instant::now();
-    for i in 0..100_000u64 {
-        tbl.push_row(TableRow {
-            id: i,
-            cells: vec![CellValue::Number(i as f64), CellValue::Text(format!("SM_Prop_{}", i))],
-        });
+    // Virtualized Table: 100k & 1,000,000 logical rows
+    let mut virtual_tables = Vec::new();
+    for &rows in &[100_000usize, 1_000_000] {
+        let cols = vec![TableColumn {
+            id: "id".into(),
+            title: "ID".into(),
+            width: ColumnWidth::Fixed(100.0),
+            min_width: 40.0,
+            max_width: 200.0,
+            sortable: false,
+            resizable: false,
+        }];
+        let mut table = VirtualTable::new(cols, 24.0);
+        table.rows = (0..rows as u64)
+            .map(|i| TableRow { id: i, cells: vec![CellValue::Number(i as f64)] })
+            .collect();
+        // Prime index once
+        let _ = table.visible_rows(0.0, 600.0, 2);
+
+        let t0 = Instant::now();
+        let mut vis_len = 0usize;
+        for step in 0..100 {
+            let scroll_y = (step as f32) * 12000.0;
+            vis_len = table.visible_rows(scroll_y, 600.0, 2).len();
+        }
+        let scroll_query_us = (t0.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
+        virtual_tables.push(json!({
+            "logical_rows": rows,
+            "visible_rows_materialized": vis_len,
+            "scroll_query_us": scroll_query_us,
+        }));
     }
-    let populate_ms = t_pop.elapsed().as_secs_f64() * 1000.0;
-    let _ = tbl.total_filtered_rows(); // warm index
 
-    let t_scroll = Instant::now();
-    let mut vis_count = 0usize;
-    for step in 0..100 {
-        vis_count = tbl.visible_rows(step as f32 * 480.0, 600.0, 2).len();
-    }
-    let scroll_frame_us = (t_scroll.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
-    report.insert(
-        "virtual_table_100k".into(),
-        json!({
-            "total_rows": 100_000,
-            "visible_rows_materialized": vis_count,
-            "populate_100k_ms": populate_ms,
-            "scroll_query_avg_us": scroll_frame_us,
-        }),
-    );
-
-    // 3. Real-Time Chart: 100,000 samples -> 512px GPU vertex cap via min-max downsampling
+    // 100k Chart Downsampling
     let mut series = ChartSeries::new("FrameTime", UiColor::ACCENT, 100_000);
     for i in 0..100_000 {
-        series.push(((i as f32) * 0.005).sin() * 8.0 + 16.6);
+        series.push(4.0 + ((i as f32) * 0.01).sin() * 2.5);
     }
-    let t_ds = Instant::now();
+    let tc = Instant::now();
     let pts = series.downsample(512);
-    let downsample_ms = t_ds.elapsed().as_secs_f64() * 1000.0;
-    report.insert(
-        "chart_100k_downsampling".into(),
-        json!({
-            "input_samples": 100_000,
-            "output_gpu_points": pts.len(),
-            "vertex_reduction_pct": 100.0 * (1.0 - pts.len() as f64 / 100_000.0),
-            "downsample_ms": downsample_ms,
-        }),
-    );
+    let chart_100k_downsample_us = tc.elapsed().as_secs_f64() * 1_000_000.0;
 
-    // 4. Simultaneous UI Animations (1,000 active tweens stepped 60 frames)
-    let mut anim = UiAnimator::new();
-    for _ in 0..1_000 {
-        anim.play(UiTween::new(uuid::Uuid::new_v4(), AnimProperty::Opacity, 0.0, 1.0, 2.0, Easing::Spring));
-    }
-    let t_anim = Instant::now();
-    for _ in 0..60 {
-        let _ = anim.step(1.0 / 60.0);
-    }
-    let anim_step_avg_us = (t_anim.elapsed().as_secs_f64() * 1_000_000.0) / 60.0;
-    report.insert(
-        "animations_1000".into(),
-        json!({
-            "simultaneous_tweens": 1_000,
-            "step_avg_us": anim_step_avg_us,
-        }),
-    );
+    let report = json!({
+        "mandate": "Mandato 13 — Next-Gen Retained UI Engine",
+        "viewport": [vp.width, vp.height],
+        "widget_scaling": widget_scaling,
+        "virtual_tables": virtual_tables,
+        "chart_100k_downsample_us": chart_100k_downsample_us,
+        "chart_100k_output_points": pts.len(),
+    });
 
-    // 5. Declarative Prefab RON/JSON Serialization (all 10 Gallery Presets)
-    let presets = gallery_presets();
-    let t_prefab = Instant::now();
-    let mut ron_bytes = 0usize;
-    for p in &presets {
-        let r = p.to_ron()?;
-        ron_bytes += r.len();
-        let _ = UiPrefab::from_ron(&r)?;
+    let json_str = serde_json::to_string_pretty(&report)?;
+    if let Some(p) = out_path {
+        if let Some(parent) = p.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        std::fs::write(p, &json_str)?;
+        println!("Saved Mandato 13 UI benchmark report to {}", p.display());
+    } else {
+        println!("{}", json_str);
     }
-    let prefab_roundtrip_ms = t_prefab.elapsed().as_secs_f64() * 1000.0;
-    report.insert(
-        "prefabs_10_gallery".into(),
-        json!({
-            "preset_count": presets.len(),
-            "total_ron_bytes": ron_bytes,
-            "roundtrip_10_presets_ms": prefab_roundtrip_ms,
-        }),
-    );
-
-    println!("{}", serde_json::to_string_pretty(&serde_json::Value::Object(report))?);
     Ok(())
 }
