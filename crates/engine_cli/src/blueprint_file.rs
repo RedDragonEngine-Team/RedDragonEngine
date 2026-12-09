@@ -19,47 +19,20 @@ fn read_report(path: &Path) -> Result<Value> {
     let mut graph: BlueprintGraph = serde_json::from_reader(BufReader::new(file))
         .with_context(|| format!("Reading Blueprint {}", path.display()))?;
 
-    let mut graphs = Vec::new();
-    let valid = compile_graph(&mut graph, &mut Vec::new(), &mut graphs);
-    Ok(json!({
+    Ok(build_report(&mut graph))
+}
+
+fn build_report(graph: &mut BlueprintGraph) -> Value {
+    let graphs = graph.compile_hierarchy();
+    let valid = graphs
+        .iter()
+        .all(|item| item.report.status != CompileStatus::Error);
+    json!({
         "schema_version": 1,
         "blueprint": graph.name,
         "valid": valid,
         "graphs": graphs,
-    }))
-}
-
-fn compile_graph(
-    graph: &mut BlueprintGraph,
-    path: &mut Vec<(String, String)>,
-    reports: &mut Vec<Value>,
-) -> bool {
-    let report = graph.compile();
-    let mut valid = report.status != CompileStatus::Error;
-    reports.push(json!({ "path": path, "report": report }));
-
-    for (kind, name, child) in graph
-        .functions
-        .iter_mut()
-        .map(|f| ("function", &f.name, f.graph.as_mut()))
-        .chain(
-            graph
-                .macros
-                .iter_mut()
-                .map(|m| ("macro", &m.name, m.graph.as_mut())),
-        )
-        .chain(
-            graph
-                .extra_graphs
-                .iter_mut()
-                .map(|g| ("event_graph", &g.name, g.graph.as_mut())),
-        )
-    {
-        path.push((kind.to_owned(), name.clone()));
-        valid &= compile_graph(child, path, reports);
-        path.pop();
-    }
-    valid
+    })
 }
 
 #[cfg(test)]
@@ -87,8 +60,9 @@ mod tests {
             graph: Box::new(nested),
         });
 
-        let mut reports = Vec::new();
-        assert!(!compile_graph(&mut root, &mut Vec::new(), &mut reports));
+        let outcome = build_report(&mut root);
+        assert_eq!(outcome["valid"], false);
+        let reports = &outcome["graphs"];
         assert_eq!(reports[0]["report"]["status"], "UpToDate");
         assert_eq!(reports[1]["path"], json!([["function", "Nested"]]));
         assert_eq!(reports[1]["report"]["status"], "Error");

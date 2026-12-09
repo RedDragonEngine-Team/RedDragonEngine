@@ -22,6 +22,7 @@ Il formato JSON e il runtime esistente restano il punto di integrazione di quest
 - **Compilazione.** `BlueprintGraph::compile` invalida gli indici runtime. Le modifiche ai nodi che lasciano invariato il numero di nodi e link vengono quindi rilevate dall’interprete al prossimo evento.
 - **Editor.** Undo e redo ripristinano il graph di origine attraverso i cambi di scheda. Sono incluse le modifiche strutturali ai sottografi e la disposizione automatica. Le regressioni sono in `engine_editor/src/blueprint_editor/mod.rs`.
 - **CLI.** `bp-validate-file` compila in memoria il graph principale, le funzioni, le macro e gli event graph con il compilatore esistente. Emette un report JSON versione 1 e termina con errore se uno dei graph riporta `CompileStatus::Error`. Il file sorgente rimane intatto. Il test copre un errore in un sottografo con root valido.
+- **Esportazione.** `engine_editor/src/packager.rs` usa lo stesso percorso di compilazione gerarchica della CLI. Se l’inclusione dei Blueprint è attiva, gli errori interrompono l’export prima che venga pulita o creata la destinazione. Il log riporta il percorso del graph con errore. I warning rimangono informativi.
 
 Non è richiesta una migrazione del formato Blueprint per queste modifiche.
 
@@ -39,6 +40,7 @@ Il comando accetta un singolo `BlueprintGraph` in JSON. Ogni elemento di `graphs
 - `cargo test --offline -p engine_cli blueprint_file` è passato.
 - La prima esecuzione di `cargo test --offline --workspace` ha registrato 562 test passati, incluse le prime due regressioni dell’editor. Questa esecuzione precede le ultime modifiche alla storia tra asset e all’invalidazione degli indici.
 - `cargo test --offline -p engine_editor blueprint_editor::tests` è passato con tutte e tre le regressioni. Il test mirato `recompiling_reindexes_entry_nodes_after_same_size_edits` è passato.
+- La suite conclusiva `cargo test --offline --workspace` ha superato 565 test. La regressione di esportazione verifica che un sottografo con errore lasci intatto un pacchetto già presente anche con l’opzione di pulizia attiva.
 - `cargo fmt --all -- --check` ha segnalato differenze preesistenti, fra cui `engine_ai/src/agent_tools.rs`. Il diff di questa tranche è stato controllato con `git diff --check`.
 - `cargo check --offline -p engine_cli -p engine_editor -p engine_runtime --no-default-features` è passato.
 - `cargo clippy --offline --workspace --all-targets` si è fermato su due istanze preesistenti di `clippy::approx_constant` in `engine_world/src/tiled_navmesh.rs`, alle righe 1029 e 1339.

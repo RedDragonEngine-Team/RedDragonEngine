@@ -196,6 +196,12 @@ pub struct CompileReport {
     pub messages: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct GraphCompileReport {
+    pub path: Vec<(&'static str, String)>,
+    pub report: CompileReport,
+}
+
 fn default_parent_class() -> String {
     "Actor".into()
 }
@@ -756,6 +762,43 @@ impl BlueprintGraph {
         let report = CompileReport { status, messages };
         self.compile_report = report.clone();
         report
+    }
+
+    /// Compiles the graph and each independently executed nested graph.
+    pub fn compile_hierarchy(&mut self) -> Vec<GraphCompileReport> {
+        let mut reports = Vec::new();
+        self.collect_compile_reports(&mut Vec::new(), &mut reports);
+        reports
+    }
+
+    fn collect_compile_reports(
+        &mut self,
+        path: &mut Vec<(&'static str, String)>,
+        reports: &mut Vec<GraphCompileReport>,
+    ) {
+        reports.push(GraphCompileReport {
+            path: path.clone(),
+            report: self.compile(),
+        });
+        for (kind, name, child) in self
+            .functions
+            .iter_mut()
+            .map(|f| ("function", &f.name, f.graph.as_mut()))
+            .chain(
+                self.macros
+                    .iter_mut()
+                    .map(|m| ("macro", &m.name, m.graph.as_mut())),
+            )
+            .chain(
+                self.extra_graphs
+                    .iter_mut()
+                    .map(|g| ("event_graph", &g.name, g.graph.as_mut())),
+            )
+        {
+            path.push((kind, name.clone()));
+            child.collect_compile_reports(path, reports);
+            path.pop();
+        }
     }
 
     pub fn add_node(&mut self, title: impl Into<String>, pos: [f32; 2], kind: BlueprintNodeKind) -> NodeId {
