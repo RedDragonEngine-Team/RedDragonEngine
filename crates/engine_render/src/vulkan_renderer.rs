@@ -261,6 +261,9 @@ pub struct VulkanRenderer {
     /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + `vkCmdDrawIndexedIndirect`.
     pub gpu_driven_indirect_enabled: bool,
     pub last_render_graph_passes: Vec<String>,
+    /// Topology cache key `(width, height, gpu_driven, prerendered_mode)` avoiding per-frame RenderGraph recompilation (Mandato 11C §5).
+    pub(crate) cached_render_graph_key: Option<(u32, u32, bool, bool)>,
+    pub render_graph_compilations: u64,
     pub upload_scheduler: AsyncUploadScheduler,
     pub staging_ring: async_upload::VulkanStagingRing,
     transfer_fence: vk::Fence,
@@ -886,6 +889,8 @@ impl VulkanRenderer {
                 gpu_driven_pass,
                 gpu_driven_indirect_enabled: true,
                 last_render_graph_passes: Vec::new(),
+            cached_render_graph_key: None,
+            render_graph_compilations: 0,
                 upload_scheduler: AsyncUploadScheduler::default(),
                 staging_ring,
                 transfer_fence,
