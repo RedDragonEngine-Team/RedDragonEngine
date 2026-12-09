@@ -142,6 +142,46 @@ impl EngineContext {
 
     /// Registers a mesh atomically in BOTH `asset_registry` (with content-hash deduplication &
     /// generational `MeshHandle`) and the legacy name-indexed `meshes` table.
+    /// Registers a mesh solely in the authoritative `AssetRegistry` + `AssetCatalog` with ZERO
+    /// RAM duplication into the legacy `ctx.meshes` map (Mandato 11 P10).
+    pub fn register_mesh_authoritative(
+        &self,
+        name: impl Into<String>,
+        mesh: MeshData,
+        pinned: bool,
+    ) -> asset_registry::MeshHandle {
+        let name_str = name.into();
+        let hash = asset_registry::ContentHash::for_mesh(&mesh);
+        let mem = AssetRegistry::estimate_mesh_bytes(&mesh) as u64;
+        let handle = self
+            .asset_registry
+            .write()
+            .register_mesh(name_str.clone(), mesh, pinned);
+        self.asset_catalog.write().register(AssetRecord {
+            guid: AssetGuid::deterministic("game", &format!("/Game/Meshes/{}", name_str)),
+            logical_path: format!("/Game/Meshes/{}", name_str),
+            source_path: None,
+            asset_type: AssetTypeId::StaticMesh,
+            content_hash_hex: hash.short_hex(),
+            version: 1,
+            estimated_memory_bytes: mem,
+            tags: vec!["mesh".into(), name_str],
+            dependencies: Vec::new(),
+            license: LicenseInfo::proprietary_internal("Project"),
+            package_id: None,
+        });
+        handle
+    }
+
+    /// Resolves a mesh by name from the authoritative `AssetRegistry` first (zero-copy `Arc`),
+    /// falling back to the legacy `ctx.meshes` map for unmigrated callers (Mandato 11 P10).
+    pub fn get_mesh_shared(&self, name: &str) -> Option<Arc<MeshData>> {
+        if let Some(arc) = self.asset_registry.read().peek_mesh_by_name(name) {
+            return Some(arc);
+        }
+        self.meshes.read().get(name).cloned().map(Arc::new)
+    }
+
     pub fn register_mesh_shared(
         &self,
         name: impl Into<String>,
@@ -193,5 +233,24 @@ mod tests {
         assert_eq!(ctx.asset_registry.read().stats().mesh_count, initial_unique + 1);
         assert!(ctx.meshes.read().contains_key("gate_cube_a"));
         assert!(ctx.meshes.read().contains_key("gate_cube_b"));
+    }
+
+    #[test]
+    fn authoritative_asset_store_deduplicates_without_legacy_ram_copy_and_preserves_aliases() {
+        let ctx = EngineContext::new();
+        let initial_legacy_len = ctx.meshes.read().len();
+        let h1 = ctx.register_mesh_authoritative("auth_cube_a", MeshData::cube(3.0), false);
+        let h2 = ctx.register_mesh_authoritative("auth_cube_b", MeshData::cube(3.0), false);
+        assert_eq!(h1, h2);
+        // Zero RAM duplication into legacy `ctx.meshes` map!
+        assert_eq!(ctx.meshes.read().len(), initial_legacy_len);
+        assert!(ctx.get_mesh_shared("auth_cube_a").is_some());
+        assert!(ctx.get_mesh_shared("auth_cube_b").is_some());
+
+        // Re-registering alias A with new geometry must NOT break alias B (Mandato 11 P10 alias bug fix)
+        let h3 = ctx.register_mesh_authoritative("auth_cube_a", MeshData::cube(5.0), false);
+        assert_ne!(h3, h2);
+        assert!(ctx.get_mesh_shared("auth_cube_b").is_some());
+        assert!(ctx.get_mesh_shared("auth_cube_a").is_some());
     }
 }

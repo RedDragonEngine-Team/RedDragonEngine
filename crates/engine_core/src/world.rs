@@ -705,8 +705,10 @@ impl Clone for World {
 
 impl Default for World {
     fn default() -> Self {
-        let mut accel = WorldAccel::default();
-        accel.built = true;
+        // Keep `accel.built = false` so bulk `spawn()` loops incur zero secondary-index
+        // HashMap/String overhead; `ensure_built()` lazily builds with pre-reserved capacity
+        // on the first `find_by_name` / `find_by_tag` / `children_of` query (Mandato 11 P9).
+        let accel = WorldAccel::default();
         Self {
             level_name: "MainLevel".into(),
             entities: BTreeMap::new(),
@@ -756,20 +758,44 @@ impl World {
 
     pub fn spawn(&mut self, entity: Entity) -> EntityId {
         let id = entity.id;
-        let existed = self.entities.contains_key(&id);
-        if existed {
-            self.accel.get_mut().remove_entity(id);
+        let accel = self.accel.get_mut();
+        let accel_built = accel.built;
+        if accel_built {
+            if self.entities.contains_key(&id) {
+                accel.remove_entity(id);
+            }
+            accel.insert_entity(&entity);
         }
         self.handles.allocate_for(id);
         self.bump_entity_revision(id);
-        self.accel.get_mut().insert_entity(&entity);
         self.entities.insert(id, entity);
         id
     }
 
+    /// Bulk-spawns entities with pre-reserved revision storage and lazy index rebuild (Mandato 11 P9).
+    pub fn spawn_batch(&mut self, entities: impl IntoIterator<Item = Entity>) -> Vec<EntityId> {
+        let iter = entities.into_iter();
+        let (lower, _) = iter.size_hint();
+        self.entity_revisions.reserve(lower);
+        let mut ids = Vec::with_capacity(lower);
+        for entity in iter {
+            ids.push(self.spawn(entity));
+        }
+        ids
+    }
+
     pub fn spawn_with_handle(&mut self, entity: Entity) -> (EntityId, EntityHandle) {
-        let id = self.spawn(entity);
+        let id = entity.id;
+        let accel = self.accel.get_mut();
+        if accel.built {
+            if self.entities.contains_key(&id) {
+                accel.remove_entity(id);
+            }
+            accel.insert_entity(&entity);
+        }
         let handle = self.handles.allocate_for(id);
+        self.bump_entity_revision(id);
+        self.entities.insert(id, entity);
         (id, handle)
     }
 

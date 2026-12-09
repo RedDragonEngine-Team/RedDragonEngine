@@ -164,9 +164,12 @@ impl AssetRegistry {
             }
         }
 
-        // If replacing an existing name with different geometry, remove old entry first
+        // If replacing an existing name with different geometry, only free the old entry
+        // if no other deduplicated name alias still references `old_h` (Mandato 11 P10).
         if let Some(old_h) = self.name_to_mesh.remove(&name) {
-            self.remove_mesh_by_handle(old_h);
+            if !self.name_to_mesh.values().any(|&v| v == old_h) {
+                self.remove_mesh_by_handle(old_h);
+            }
         }
 
         let ram_bytes = Self::estimate_mesh_bytes(&mesh);
@@ -205,6 +208,12 @@ impl AssetRegistry {
     pub fn get_mesh_by_name(&mut self, name: &str) -> Option<Arc<MeshData>> {
         let h = self.name_to_mesh.get(name).copied()?;
         self.get_mesh(h)
+    }
+
+    /// Read-only shared lookup returning `Arc<MeshData>` without requiring a write lock (Mandato 11 P10).
+    pub fn peek_mesh_by_name(&self, name: &str) -> Option<Arc<MeshData>> {
+        let h = self.name_to_mesh.get(name).copied()?;
+        self.meshes.get(h).map(|e| Arc::clone(&e.data))
     }
 
     pub fn get_mesh_entry(&self, handle: MeshHandle) -> Option<&MeshAssetEntry> {
