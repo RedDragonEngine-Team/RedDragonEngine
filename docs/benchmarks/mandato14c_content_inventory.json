@@ -1,0 +1,730 @@
+{
+  "scope": [
+    "assets",
+    "plugins",
+    "projects",
+    "scenes",
+    "textures"
+  ],
+  "tracked_content_entries": 84,
+  "entries_with_literal_reference_candidates": 21,
+  "duplicate_git_blob_groups": [],
+  "limitations": [
+    "The inventory uses Git index paths and blob IDs. Untracked and ignored project content is outside its scope.",
+    "Literal basenames may be ambiguous. Binary resources, scripted paths, reflection, dynamic discovery and transitive consumers require separate verification.",
+    "A missing literal reference or duplicate blob does not establish that a path is obsolete or safe to remove."
+  ],
+  "files_removed": [],
+  "entries": [
+    {
+      "path": "assets/characters/remy/Fast Run.fbx",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/FastRun.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference",
+        "tool_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_cli/src/bench_locomotion.rs",
+        "crates/engine_cli/src/validate_locomotion.rs",
+        "crates/engine_editor/src/app/character_rig.rs",
+        "crates/engine_runtime/src/main.rs",
+        "docs/benchmarks/locomotion_after.json"
+      ]
+    },
+    {
+      "path": "assets/characters/remy/Pistol Idle.fbx",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/PistolIdle.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/character_rig.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/remy/Remy.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference",
+        "tool_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_cli/src/bench_locomotion.rs",
+        "crates/engine_cli/src/validate_locomotion.rs",
+        "crates/engine_editor/src/app/character_rig.rs",
+        "crates/engine_editor/src/main.rs",
+        "crates/engine_runtime/src/main.rs",
+        "docs/benchmarks/locomotion_after.json",
+        "docs/benchmarks/locomotion_validation_report.json"
+      ]
+    },
+    {
+      "path": "assets/characters/remy/Remy_Body_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Body_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Body_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Body_Opacity1.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Body_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Bottom_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Bottom_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Bottom_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Bottom_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Hair_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Hair_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Hair_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Hair_Opacity.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Hair_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Shoes_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Shoes_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Shoes_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Shoes_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Top_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Top_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Top_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Remy_Top_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Shooting.fbx",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/remy/Shooting.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/character_rig.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/Zombie.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference",
+        "tool_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_cli/src/validate_locomotion.rs",
+        "crates/engine_editor/src/app/zombie_enemy.rs",
+        "crates/engine_runtime/src/main.rs",
+        "docs/benchmarks/locomotion_validation_report.json"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/ZombieAttack.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/zombie_enemy.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/ZombieDeath.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/zombie_enemy.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/ZombieIdle.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/zombie_enemy.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/ZombieWalk.glb",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_assets/src/lib.rs",
+        "crates/engine_editor/src/app/zombie_enemy.rs",
+        "crates/engine_runtime/src/main.rs"
+      ]
+    },
+    {
+      "path": "assets/characters/zombie/Zombie_Ch10_body1_Albedo.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/zombie/Zombie_Ch10_body1_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/zombie/Zombie_Ch10_body_Albedo.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/characters/zombie/Zombie_Ch10_body_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "assets/icons/engine_dragon.ico",
+      "categories": [
+        "source_content",
+        "runtime_literal_reference",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_editor/build.rs",
+        "crates/engine_runtime/build.rs"
+      ]
+    },
+    {
+      "path": "assets/icons/engine_dragon.png",
+      "categories": [
+        "source_content",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_editor/src/app/events.rs"
+      ]
+    },
+    {
+      "path": "assets/prerendered/victorian_library/cam01_entry.png",
+      "categories": [
+        "source_content",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_ai/src/animation_tools.rs",
+        "crates/engine_editor/src/blueprint_palette.rs",
+        "crates/engine_editor/src/templates/template_blueprints.rs",
+        "plugins/plugin_prerendered_bg/src/lib.rs"
+      ]
+    },
+    {
+      "path": "assets/prerendered/victorian_library/cam02_fireplace.png",
+      "categories": [
+        "source_content",
+        "editor_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_editor/src/templates/template_blueprints.rs",
+        "plugins/plugin_prerendered_bg/src/lib.rs"
+      ]
+    },
+    {
+      "path": "assets/prerendered/victorian_library/cam03_window.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": [
+        "plugins/plugin_prerendered_bg/src/lib.rs"
+      ]
+    },
+    {
+      "path": "assets/vehicles/vehicle_001_automobile.json",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_gameplay/src/vehicle_hierarchy.rs"
+      ]
+    },
+    {
+      "path": "assets/vehicles/vehicle_002_urban_bus.json",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_gameplay/src/vehicle_hierarchy.rs"
+      ]
+    },
+    {
+      "path": "assets/vehicles/vehicle_003_motorcycle.json",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_gameplay/src/vehicle_hierarchy.rs"
+      ]
+    },
+    {
+      "path": "assets/vehicles/vehicle_004_electric_scooter.json",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_gameplay/src/vehicle_hierarchy.rs"
+      ]
+    },
+    {
+      "path": "plugins/plugin_prerendered_bg/Cargo.toml",
+      "categories": [
+        "build_manifest",
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_prerendered_bg/src/lib.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/Cargo.toml",
+      "categories": [
+        "build_manifest",
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/inventory/mod.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/inventory/navigation.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/lib.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/save_system.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/ui/icons.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/ui/mod.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/ui/overlay.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/ui/textures.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_render/src/vulkan_renderer.rs"
+      ]
+    },
+    {
+      "path": "plugins/plugin_survival_horror/src/weapons.rs",
+      "categories": [
+        "plugin"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "projects/MetallariVsTruzzi/Content/Data/ATTRIBUTION.txt",
+      "categories": [
+        "project_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "projects/MetallariVsTruzzi/Content/Data/items.json",
+      "categories": [
+        "project_content",
+        "editor_literal_reference",
+        "tool_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_ai/src/lib.rs",
+        "crates/engine_ai/src/manifest.rs",
+        "crates/engine_cli/src/validate_gameplay.rs",
+        "crates/engine_cli/src/validate_locomotion.rs",
+        "crates/engine_editor/src/action_rpg_pie.rs",
+        "crates/engine_editor/src/app/project_io.rs",
+        "crates/engine_editor/src/blueprint_palette.rs",
+        "crates/engine_editor/src/combat_editor.rs",
+        "crates/engine_gameplay/src/equipment_attach.rs",
+        "crates/engine_gameplay/src/items_inventory.rs",
+        "docs/benchmarks/locomotion_validation_report.json"
+      ]
+    },
+    {
+      "path": "scenes/main.scene.json",
+      "categories": [
+        "scene_data",
+        "editor_literal_reference",
+        "tool_literal_reference"
+      ],
+      "literal_reference_candidates": [
+        "crates/engine_ai/src/lib.rs",
+        "crates/engine_cli/src/project_scaffold.rs",
+        "crates/engine_cli/src/validate_ai_world.rs",
+        "crates/engine_cli/src/validate_pipeline.rs",
+        "crates/engine_core/src/project.rs",
+        "crates/engine_editor/src/app/project_io.rs"
+      ]
+    },
+    {
+      "path": "textures/Remy_Body_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Body_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Body_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Body_Opacity.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Body_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Bottom_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Bottom_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Bottom_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Bottom_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Hair_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Hair_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Hair_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Hair_Opacity.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Hair_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Shoes_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Shoes_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Shoes_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Shoes_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Top_Diffuse.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Top_Gloss.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Top_Normal.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    },
+    {
+      "path": "textures/Remy_Top_Specular.png",
+      "categories": [
+        "source_content"
+      ],
+      "literal_reference_candidates": []
+    }
+  ]
+}

@@ -21,7 +21,7 @@
 | `crates/engine_ai` | **Server MCP (JSON-RPC 2.0)** stdio + **Bridge TCP/HTTP Realtime (`127.0.0.1:7777`)** + **Multi-Agent Coordinator** |
 | `crates/engine_editor` | Editor Windows nativo Vulkan 1.3 + egui (Level Viewport, Blueprint Editor, UMG Widget Designer, Material Editor, Content Browser) |
 | `crates/engine_cli` | CLI (`engine-cli`), server MCP stdio, asset cooker e suite completa di benchmark Release |
-| `plugins/plugin_prerendered_bg` | Plugin per fondali prerenderizzati stile Resident Evil (GameCube) con camere fisse e depth mask |
+| `plugins/plugin_prerendered_bg` | Plugin per fondali prerenderizzati con camere fisse e maschere di profondità |
 | `plugins/plugin_survival_horror` | Plugin Survival Horror (inventario a slot, combinazioni, persistenza via hook) |
 
 ---
@@ -69,4 +69,16 @@ cargo build --release --workspace
 # Controlla l'Editor live tramite CLI / MCP
 .\target\release\engine-cli.exe spawn Torre_Palermo --mesh cube --material rock --x 4 --y 2 --z -2
 .\target\release\engine-cli.exe mcp-stdio
+```
+
+## Qualità video
+
+Editor e runtime usano lo stesso renderer. Nelle impostazioni di progetto puoi regolare illuminazione, esposizione, bloom, saturazione, nebbia ed effetti visivi. La griglia dei vertici, la quantizzazione del colore e le scanline si regolano separatamente. Impostare un effetto a zero lo disattiva. L'export trasferisce le impostazioni del progetto al gioco standalone.
+
+Il limite software dei fotogrammi è facoltativo. Il valore `0` lascia gli FPS liberi e VSync si può abilitare separatamente. L'effettiva modalità di presentazione dipende da quelle offerte dal driver.
+
+Con l'editor aperto puoi aggiornare un singolo effetto lasciando gli altri valori impostati.
+
+```powershell
+.\target\release\engine-cli.exe video-effects --color-levels 32
 ```

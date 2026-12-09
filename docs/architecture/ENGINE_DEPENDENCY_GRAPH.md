@@ -1,6 +1,6 @@
 # RedDragonEngine — Engine Dependency Graph
 
-Verified across all 16 workspace crates (`14` engine crates + `2` optional plugins) and enforced automatically by `engine_core::tests_architecture`.
+The 14 engine crates and two optional plugins share the workspace. Selected dependency boundaries are covered by `engine_core::tests_architecture`.
 
 ```mermaid
 flowchart TD
@@ -12,14 +12,14 @@ flowchart TD
     ASSETS["engine_assets (Importers, DDC, Cooked Formats)"]
     GAME["engine_gameplay (GameSession, Combat, GAS, Vehicles, Builders)"]
     WORLD["engine_world (World Partition, Streaming, NavMesh, Urban)"]
-    SCRIPT["engine_scripting (Blueprint VM, Safe PureMemoTable)"]
+    SCRIPT["engine_scripting (Blueprint VM, evaluation-local memoization)"]
     RENDER["engine_render (Vulkan 1.3 Multi-FIF, GPU-Driven Indirect, UI Pipeline)"]
     AI["engine_ai (MCP Server, Diagnostics, Memory/UI Tools)"]
 
     P_BG["plugin_prerendered_bg (optional)"]
     P_SH["plugin_survival_horror (optional)"]
 
-    RT["engine_runtime (Standalone Binary — 13.89 MB plugin-free)"]
+    RT["engine_runtime (Standalone Binary)"]
     ED["engine_editor (Authoring, PIE, UI Designer, Inspector)"]
     CLI["engine_cli (Benchmarks, Cooking, Packaging)"]
 
@@ -33,6 +33,7 @@ flowchart TD
     CORE --> GAME
     GAME --> SCRIPT
     CORE --> SCRIPT
+    UI --> RENDER
 
     RENDER --> RT
     GAME --> RT

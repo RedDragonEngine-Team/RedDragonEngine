@@ -1,0 +1,231 @@
+{
+  "build_profile": "release",
+  "offscreen_npc_1k_catchup_ms": 0.0467,
+  "save_10k_deltas": {
+    "async_main_thread_snapshot_ms": 2.9247,
+    "file_bytes": 3796785,
+    "load_verified_ms": 51.7568,
+    "save_atomic_ms": 55.2435
+  },
+  "shared_simulation_scene_switch": {
+    "frames_per_scene": 6,
+    "mode": "headless shared simulation and scene lifecycle",
+    "runs": [
+      {
+        "bodies_peak": 25,
+        "cycles": 50,
+        "frame": {
+          "max_ms": 1.8070000410079956,
+          "mean_ms": 0.23198732733726501,
+          "p50_ms": 0.2241000086069107,
+          "p95_ms": 1.0196999311447144,
+          "p99_ms": 1.5811001062393188,
+          "samples": 300,
+          "stddev_ms": 0.3163371980190277
+        },
+        "load_and_initialize": {
+          "max_ms": 8.151700019836426,
+          "mean_ms": 0.4735119640827179,
+          "p50_ms": 0.269599974155426,
+          "p95_ms": 0.5583999752998352,
+          "p99_ms": 8.151700019836426,
+          "samples": 50,
+          "stddev_ms": 1.1033324003219604
+        },
+        "registry_bytes_after_release": 40620,
+        "registry_bytes_peak": 42095,
+        "release": {
+          "max_ms": 0.29930001497268677,
+          "mean_ms": 0.061187997460365295,
+          "p50_ms": 0.06130000203847885,
+          "p95_ms": 0.14190000295639038,
+          "p99_ms": 0.29930001497268677,
+          "samples": 50,
+          "stddev_ms": 0.051881931722164154
+        }
+      },
+      {
+        "bodies_peak": 25,
+        "cycles": 100,
+        "frame": {
+          "max_ms": 1.3442000150680542,
+          "mean_ms": 0.19670048356056213,
+          "p50_ms": 0.22190000116825104,
+          "p95_ms": 0.8734999895095825,
+          "p99_ms": 1.0190999507904053,
+          "samples": 600,
+          "stddev_ms": 0.2513315677642822
+        },
+        "load_and_initialize": {
+          "max_ms": 0.6590999960899353,
+          "mean_ms": 0.2558170258998871,
+          "p50_ms": 0.21789999306201935,
+          "p95_ms": 0.44359999895095825,
+          "p99_ms": 0.5911999940872192,
+          "samples": 100,
+          "stddev_ms": 0.09382132440805435
+        },
+        "registry_bytes_after_release": 40620,
+        "registry_bytes_peak": 42095,
+        "release": {
+          "max_ms": 0.17389999330043793,
+          "mean_ms": 0.053926993161439896,
+          "p50_ms": 0.05420000106096268,
+          "p95_ms": 0.13130000233650208,
+          "p99_ms": 0.16979999840259552,
+          "samples": 100,
+          "stddev_ms": 0.03643849492073059
+        }
+      },
+      {
+        "bodies_peak": 25,
+        "cycles": 500,
+        "frame": {
+          "max_ms": 2.080699920654297,
+          "mean_ms": 0.2034389227628708,
+          "p50_ms": 0.22190000116825104,
+          "p95_ms": 0.8849999904632568,
+          "p99_ms": 1.1775000095367432,
+          "samples": 3000,
+          "stddev_ms": 0.27101799845695496
+        },
+        "load_and_initialize": {
+          "max_ms": 1.3105000257492065,
+          "mean_ms": 0.2730265259742737,
+          "p50_ms": 0.22830000519752502,
+          "p95_ms": 0.5281000137329102,
+          "p99_ms": 0.7889000177383423,
+          "samples": 500,
+          "stddev_ms": 0.13380081951618195
+        },
+        "registry_bytes_after_release": 40620,
+        "registry_bytes_peak": 42095,
+        "release": {
+          "max_ms": 0.41509997844696045,
+          "mean_ms": 0.039966799318790436,
+          "p50_ms": 0.022599998861551285,
+          "p95_ms": 0.1128000020980835,
+          "p99_ms": 0.21480000019073486,
+          "samples": 500,
+          "stddev_ms": 0.04180524870753288
+        }
+      }
+    ],
+    "systems": [
+      "World",
+      "AssetRegistry",
+      "Rapier",
+      "GameSession",
+      "BlueprintGraph"
+    ]
+  },
+  "total_benchmark_ms": 1194.6058,
+  "environment": {
+    "profile": "release",
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "cpu": "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+    "logical_processors": 8,
+    "binary_sha256": "260A8A5BFD4D5B284FB1B203B6278AD8B77DAE298803B9ACD3D1E25CDB928828"
+  },
+  "windows_process_memory": {
+    "scope": "whole benchmark process including save/load, NPC, all scene-switch runs",
+    "requested_sample_interval_ms": 50,
+    "samples": [
+      {
+        "elapsed_ms": 5,
+        "working_set_bytes": 2723840,
+        "private_bytes": 581632
+      },
+      {
+        "elapsed_ms": 82,
+        "working_set_bytes": 17432576,
+        "private_bytes": 11866112
+      },
+      {
+        "elapsed_ms": 147,
+        "working_set_bytes": 18001920,
+        "private_bytes": 10743808
+      },
+      {
+        "elapsed_ms": 214,
+        "working_set_bytes": 16134144,
+        "private_bytes": 8863744
+      },
+      {
+        "elapsed_ms": 281,
+        "working_set_bytes": 19177472,
+        "private_bytes": 10137600
+      },
+      {
+        "elapsed_ms": 347,
+        "working_set_bytes": 18960384,
+        "private_bytes": 9785344
+      },
+      {
+        "elapsed_ms": 415,
+        "working_set_bytes": 19808256,
+        "private_bytes": 10878976
+      },
+      {
+        "elapsed_ms": 481,
+        "working_set_bytes": 19103744,
+        "private_bytes": 10047488
+      },
+      {
+        "elapsed_ms": 548,
+        "working_set_bytes": 19341312,
+        "private_bytes": 10231808
+      },
+      {
+        "elapsed_ms": 613,
+        "working_set_bytes": 20062208,
+        "private_bytes": 11190272
+      },
+      {
+        "elapsed_ms": 678,
+        "working_set_bytes": 20692992,
+        "private_bytes": 12324864
+      },
+      {
+        "elapsed_ms": 747,
+        "working_set_bytes": 20942848,
+        "private_bytes": 12095488
+      },
+      {
+        "elapsed_ms": 814,
+        "working_set_bytes": 21553152,
+        "private_bytes": 12435456
+      },
+      {
+        "elapsed_ms": 881,
+        "working_set_bytes": 22388736,
+        "private_bytes": 15269888
+      },
+      {
+        "elapsed_ms": 947,
+        "working_set_bytes": 22945792,
+        "private_bytes": 15683584
+      },
+      {
+        "elapsed_ms": 1016,
+        "working_set_bytes": 23347200,
+        "private_bytes": 15212544
+      },
+      {
+        "elapsed_ms": 1080,
+        "working_set_bytes": 23961600,
+        "private_bytes": 15757312
+      },
+      {
+        "elapsed_ms": 1147,
+        "working_set_bytes": 24371200,
+        "private_bytes": 15757312
+      },
+      {
+        "elapsed_ms": 1209,
+        "working_set_bytes": 25333760,
+        "private_bytes": 22138880
+      }
+    ]
+  }
+}

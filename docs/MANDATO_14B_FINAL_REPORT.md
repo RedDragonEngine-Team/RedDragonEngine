@@ -1,5 +1,7 @@
 # MANDATO 14B — DEEP ENGINE ARCHITECTURE, RESOURCE LIFECYCLE, ZERO-WASTE RUNTIME & SYSTEM CONSOLIDATION — FINAL REPORT
 
+> **Rettifica del Mandato 14C.** In `347776e` solo il benchmark chiamava il convertitore tight. Il renderer continuava a scrivere entrambi i buffer UI anche su frame statici. Gli stati del registry avevano integrazione parziale e il mutex audio non rispettava da solo i vincoli del tipo `cpal::Stream`. Le dichiarazioni di maturità qui sotto riflettono il report storico. [Verifica indipendente](MANDATO_14C_FINAL_REPORT.md)
+
 - **Branch**: `modifiche-marco`
 - **Base Commit**: `563e17e` (Mandato 14)
 - **Architecture Diagrams**:
