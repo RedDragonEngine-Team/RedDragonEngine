@@ -1778,6 +1778,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recompiling_reindexes_entry_nodes_after_same_size_edits() {
+        let ctx = EngineContext::new();
+        let mut graph = BlueprintGraph::new("EditedEntry");
+        let entry = graph.add_node("Entry", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
+        let increment = graph.add_node(
+            "Count",
+            [1.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "ticks".into(),
+                delta: 1.0,
+            },
+        );
+        graph.connect(entry, "exec_out", increment, "exec_in");
+        graph.execute_event("Tick", 0.1, &ctx);
+        assert!(!graph.variables.contains_key("ticks"));
+
+        graph.nodes.get_mut(&entry).unwrap().kind = BlueprintNodeKind::EventTick;
+        graph.compile();
+        graph.execute_event("Tick", 0.1, &ctx);
+
+        assert_eq!(graph.variables["ticks"], serde_json::json!(1.0));
+    }
+
+    #[test]
     fn simultaneous_delays_can_rearm_each_other_for_the_next_tick() {
         let ctx = EngineContext::new();
         let mut graph = BlueprintGraph::new("LinkedDelays");
