@@ -460,16 +460,67 @@ impl Entity {
     }
 }
 
+#[inline]
+fn fnv1a_hash_str(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in s.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// Inline single-entry bucket avoiding per-entity heap `Vec` allocation for unique entity names (Mandato 11B §6).
+enum IdBucket {
+    Single(EntityId),
+    Multi(Vec<EntityId>),
+}
+
+impl IdBucket {
+    #[inline]
+    fn push(&mut self, id: EntityId) {
+        match self {
+            Self::Single(existing) => {
+                let first = *existing;
+                *self = Self::Multi(vec![first, id]);
+            }
+            Self::Multi(v) => v.push(id),
+        }
+    }
+
+    #[inline]
+    fn remove(&mut self, id: EntityId) -> bool {
+        match self {
+            Self::Single(existing) => *existing == id,
+            Self::Multi(v) => {
+                v.retain(|&x| x != id);
+                v.is_empty()
+            }
+        }
+    }
+
+    #[inline]
+    fn find_matching<'a>(&self, entities: &'a BTreeMap<EntityId, Entity>, name: &str) -> Option<EntityId> {
+        match self {
+            Self::Single(id) => entities.get(id).filter(|e| e.name == name).map(|_| *id),
+            Self::Multi(v) => v
+                .iter()
+                .copied()
+                .find(|id| entities.get(id).map(|e| e.name == name).unwrap_or(false)),
+        }
+    }
+}
+
 /// Internal O(1) secondary lookup & hierarchical transform cache (`#[serde(skip)]`).
 #[derive(Default)]
 struct WorldAccel {
     built: bool,
     indexed_len: usize,
-    by_name: HashMap<String, Vec<EntityId>>,
+    by_name_hash: HashMap<u64, IdBucket>,
     by_tag: HashMap<String, Vec<EntityId>>,
-    indexed_name_of: HashMap<EntityId, String>,
+    indexed_name_hash_of: HashMap<EntityId, u64>,
     indexed_tags_of: HashMap<EntityId, Vec<String>>,
-    indexed_parent_of: HashMap<EntityId, Option<EntityId>>,
+    indexed_parent_of: HashMap<EntityId, EntityId>,
     children_of: HashMap<EntityId, Vec<EntityId>>,
     world_matrices: HashMap<EntityId, Mat4>,
     dirty_entities: Vec<EntityId>,
@@ -480,9 +531,9 @@ impl WorldAccel {
     fn clear(&mut self) {
         self.built = false;
         self.indexed_len = 0;
-        self.by_name.clear();
+        self.by_name_hash.clear();
         self.by_tag.clear();
-        self.indexed_name_of.clear();
+        self.indexed_name_hash_of.clear();
         self.indexed_tags_of.clear();
         self.indexed_parent_of.clear();
         self.children_of.clear();
@@ -491,26 +542,55 @@ impl WorldAccel {
         self.dirty_set.clear();
     }
 
+    #[inline]
+    fn insert_name_hash(&mut self, id: EntityId, name: &str) {
+        let h = fnv1a_hash_str(name);
+        self.indexed_name_hash_of.insert(id, h);
+        match self.by_name_hash.get_mut(&h) {
+            Some(bucket) => bucket.push(id),
+            None => {
+                self.by_name_hash.insert(h, IdBucket::Single(id));
+            }
+        }
+    }
+
+    #[inline]
+    fn remove_name_hash(&mut self, id: EntityId, old_hash: u64) {
+        if let Some(bucket) = self.by_name_hash.get_mut(&old_hash) {
+            if bucket.remove(id) {
+                self.by_name_hash.remove(&old_hash);
+            }
+        }
+    }
+
+    #[inline]
+    fn push_tag_id(&mut self, tag: &str, id: EntityId) {
+        if let Some(v) = self.by_tag.get_mut(tag) {
+            v.push(id);
+        } else {
+            self.by_tag.insert(tag.to_string(), vec![id]);
+        }
+    }
+
     fn rebuild_full(&mut self, entities: &BTreeMap<EntityId, Entity>) {
         self.clear();
         let cap = entities.len();
-        self.by_name.reserve(cap);
-        self.indexed_name_of.reserve(cap);
-        self.indexed_tags_of.reserve(cap);
-        self.indexed_parent_of.reserve(cap);
+        self.by_name_hash.reserve(cap);
+        self.indexed_name_hash_of.reserve(cap);
         self.world_matrices.reserve(cap);
 
         for (&id, ent) in entities {
-            self.by_name.entry(ent.name.clone()).or_default().push(id);
-            self.indexed_name_of.insert(id, ent.name.clone());
-            let mut tvec = Vec::with_capacity(ent.tags.len());
-            for tag in &ent.tags {
-                self.by_tag.entry(tag.clone()).or_default().push(id);
-                tvec.push(tag.clone());
+            self.insert_name_hash(id, &ent.name);
+            if !ent.tags.is_empty() {
+                let mut tvec = Vec::with_capacity(ent.tags.len());
+                for tag in &ent.tags {
+                    self.push_tag_id(tag, id);
+                    tvec.push(tag.clone());
+                }
+                self.indexed_tags_of.insert(id, tvec);
             }
-            self.indexed_tags_of.insert(id, tvec);
-            self.indexed_parent_of.insert(id, ent.parent);
             if let Some(pid) = ent.parent {
+                self.indexed_parent_of.insert(id, pid);
                 self.children_of.entry(pid).or_default().push(id);
             }
         }
@@ -523,16 +603,17 @@ impl WorldAccel {
             return;
         }
         let id = ent.id;
-        self.by_name.entry(ent.name.clone()).or_default().push(id);
-        self.indexed_name_of.insert(id, ent.name.clone());
-        let mut tvec = Vec::with_capacity(ent.tags.len());
-        for tag in &ent.tags {
-            self.by_tag.entry(tag.clone()).or_default().push(id);
-            tvec.push(tag.clone());
+        self.insert_name_hash(id, &ent.name);
+        if !ent.tags.is_empty() {
+            let mut tvec = Vec::with_capacity(ent.tags.len());
+            for tag in &ent.tags {
+                self.push_tag_id(tag, id);
+                tvec.push(tag.clone());
+            }
+            self.indexed_tags_of.insert(id, tvec);
         }
-        self.indexed_tags_of.insert(id, tvec);
-        self.indexed_parent_of.insert(id, ent.parent);
         if let Some(pid) = ent.parent {
+            self.indexed_parent_of.insert(id, pid);
             self.children_of.entry(pid).or_default().push(id);
         }
         self.world_matrices.remove(&id);
@@ -543,13 +624,8 @@ impl WorldAccel {
         if !self.built {
             return;
         }
-        if let Some(old_name) = self.indexed_name_of.remove(&id) {
-            if let Some(v) = self.by_name.get_mut(&old_name) {
-                v.retain(|&x| x != id);
-                if v.is_empty() {
-                    self.by_name.remove(&old_name);
-                }
-            }
+        if let Some(old_hash) = self.indexed_name_hash_of.remove(&id) {
+            self.remove_name_hash(id, old_hash);
         }
         if let Some(old_tags) = self.indexed_tags_of.remove(&id) {
             for t in old_tags {
@@ -561,7 +637,7 @@ impl WorldAccel {
                 }
             }
         }
-        if let Some(Some(old_parent)) = self.indexed_parent_of.remove(&id) {
+        if let Some(old_parent) = self.indexed_parent_of.remove(&id) {
             if let Some(ch) = self.children_of.get_mut(&old_parent) {
                 ch.retain(|&x| x != id);
             }
@@ -608,26 +684,20 @@ impl WorldAccel {
                 continue;
             };
             // 1. Check if name changed
-            let name_changed = self
-                .indexed_name_of
-                .get(&id)
-                .map(|n| n != &ent.name)
-                .unwrap_or(true);
-            if name_changed {
-                if let Some(old_name) = self.indexed_name_of.insert(id, ent.name.clone()) {
-                    if let Some(v) = self.by_name.get_mut(&old_name) {
-                        v.retain(|&x| x != id);
-                    }
+            let new_hash = fnv1a_hash_str(&ent.name);
+            let old_hash = self.indexed_name_hash_of.get(&id).copied();
+            if old_hash != Some(new_hash) {
+                if let Some(oh) = old_hash {
+                    self.remove_name_hash(id, oh);
                 }
-                self.by_name.entry(ent.name.clone()).or_default().push(id);
+                self.insert_name_hash(id, &ent.name);
             }
 
             // 2. Check if tags changed
-            let tags_changed = self
-                .indexed_tags_of
-                .get(&id)
-                .map(|old_t| old_t.len() != ent.tags.len() || old_t.iter().any(|t| !ent.tags.contains(t)))
-                .unwrap_or(true);
+            let tags_changed = match self.indexed_tags_of.get(&id) {
+                Some(old_t) => old_t.len() != ent.tags.len() || old_t.iter().any(|t| !ent.tags.contains(t)),
+                None => !ent.tags.is_empty(),
+            };
             if tags_changed {
                 if let Some(old_tags) = self.indexed_tags_of.remove(&id) {
                     for t in old_tags {
@@ -636,16 +706,18 @@ impl WorldAccel {
                         }
                     }
                 }
-                let mut tvec = Vec::with_capacity(ent.tags.len());
-                for tag in &ent.tags {
-                    self.by_tag.entry(tag.clone()).or_default().push(id);
-                    tvec.push(tag.clone());
+                if !ent.tags.is_empty() {
+                    let mut tvec = Vec::with_capacity(ent.tags.len());
+                    for tag in &ent.tags {
+                        self.push_tag_id(tag, id);
+                        tvec.push(tag.clone());
+                    }
+                    self.indexed_tags_of.insert(id, tvec);
                 }
-                self.indexed_tags_of.insert(id, tvec);
             }
 
             // 3. Check if parent changed
-            let old_parent = self.indexed_parent_of.get(&id).copied().flatten();
+            let old_parent = self.indexed_parent_of.get(&id).copied();
             if old_parent != ent.parent {
                 if let Some(op) = old_parent {
                     if let Some(ch) = self.children_of.get_mut(&op) {
@@ -654,8 +726,10 @@ impl WorldAccel {
                 }
                 if let Some(np) = ent.parent {
                     self.children_of.entry(np).or_default().push(id);
+                    self.indexed_parent_of.insert(id, np);
+                } else {
+                    self.indexed_parent_of.remove(&id);
                 }
-                self.indexed_parent_of.insert(id, ent.parent);
             }
 
             // 4. Always invalidate world matrix for this entity and its descendants
@@ -867,10 +941,8 @@ impl World {
             self.bump_entity_revision(id);
             let accel = self.accel.get_mut();
             if accel.built && accel.indexed_len == self.entities.len() {
-                accel.by_tag.entry(tag.clone()).or_default().push(id);
-                if let Some(tvec) = accel.indexed_tags_of.get_mut(&id) {
-                    tvec.push(tag);
-                }
+                accel.push_tag_id(&tag, id);
+                accel.indexed_tags_of.entry(id).or_default().push(tag);
             }
         }
         inserted
@@ -906,15 +978,21 @@ impl World {
         self.accel.write().flush_dirty(&self.entities);
     }
 
-    /// O(1) indexed lookup by actor name (falls back gracefully if duplicate names exist).
+    /// Pre-warms secondary lookup indexes off the frame critical path (e.g. after level load or streaming).
+    pub fn prepare_indexes(&self) {
+        self.ensure_accel_synced();
+    }
+
+    /// O(1) indexed lookup by actor name (zero String allocation; collision-checked against entity name).
     pub fn find_by_name(&self, name: &str) -> Option<&Entity> {
         self.ensure_accel_synced();
+        let name_hash = fnv1a_hash_str(name);
         let id = {
             let accel = self.accel.read();
             accel
-                .by_name
-                .get(name)
-                .and_then(|ids| ids.iter().copied().find(|id| self.entities.get(id).map(|e| e.name == name).unwrap_or(false)))
+                .by_name_hash
+                .get(&name_hash)
+                .and_then(|bucket| bucket.find_matching(&self.entities, name))
         };
         if let Some(valid_id) = id {
             return self.entities.get(&valid_id);
