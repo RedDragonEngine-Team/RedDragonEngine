@@ -68,6 +68,11 @@ pub struct NodeActionMenu {
     pub just_opened: bool,
 }
 
+struct GraphSnapshot {
+    tab: ActiveGraphTab,
+    graph: BlueprintGraph,
+}
+
 pub struct BlueprintEditorState {
     pub active_tab: ActiveGraphTab,
     pub selection: BpSelection,
@@ -96,8 +101,9 @@ pub struct BlueprintEditorState {
     /// Active project's `Content/` directory so Blueprint Details pickers list only this project's maps & assets.
     pub project_content_dir: std::path::PathBuf,
     /// Per-Blueprint Editor Undo/Redo history (`Ctrl+Z` / `Ctrl+Y`).
-    pub undo_stack: Vec<BlueprintGraph>,
-    pub redo_stack: Vec<BlueprintGraph>,
+    undo_stack: Vec<GraphSnapshot>,
+    redo_stack: Vec<GraphSnapshot>,
+    history_asset: Option<(std::path::PathBuf, String)>,
     /// Set by the Blueprint toolbar `Save` button so `EditorApp` persists `Saved/blueprints.json`.
     pub save_requested: bool,
     /// Inline / Details rename buffer for the selected Event Dispatcher.
@@ -141,6 +147,7 @@ impl Default for BlueprintEditorState {
             project_content_dir: std::path::PathBuf::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            history_asset: None,
             save_requested: false,
             dispatcher_rename_buf: String::new(),
             dispatcher_inline_rename: None,
@@ -162,84 +169,133 @@ impl BlueprintEditorState {
         }
     }
 
-    /// Saves a snapshot of the active Blueprint graph before any destructive or layout edit.
-    pub fn push_undo(&mut self, graph: &BlueprintGraph) {
-        self.undo_stack.push(graph.clone());
+    pub fn push_root_undo(&mut self, graph: &BlueprintGraph) {
+        self.push_undo(ActiveGraphTab::EventGraph, graph);
+    }
+
+    pub fn push_active_undo(&mut self, graph: &BlueprintGraph) {
+        self.push_undo(self.active_tab.clone(), graph);
+    }
+
+    fn push_undo(&mut self, tab: ActiveGraphTab, graph: &BlueprintGraph) {
+        self.undo_stack.push(GraphSnapshot {
+            tab,
+            graph: graph.clone(),
+        });
         if self.undo_stack.len() > 64 {
             self.undo_stack.remove(0);
         }
         self.redo_stack.clear();
     }
 
-    /// Restores the previous Blueprint snapshot (`Ctrl+Z`).
-    pub fn undo(&mut self, graph: &mut BlueprintGraph) -> bool {
-        if let Some(prev) = self.undo_stack.pop() {
-            self.redo_stack.push(graph.clone());
-            *graph = prev;
-            self.dragging_pin = None;
-            self.node_menu = None;
-            true
-        } else {
-            false
-        }
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
     }
 
-    /// Re-applies an undone Blueprint snapshot (`Ctrl+Y` / `Ctrl+Shift+Z`).
-    pub fn redo(&mut self, graph: &mut BlueprintGraph) -> bool {
-        if let Some(next) = self.redo_stack.pop() {
-            self.undo_stack.push(graph.clone());
-            *graph = next;
-            self.dragging_pin = None;
-            self.node_menu = None;
-            true
-        } else {
-            false
-        }
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
     }
 
     pub fn undo_active(&mut self, root: &mut BlueprintGraph) -> bool {
-        let tab = self.active_tab.clone();
-        let active = active_graph_mut(root, &tab);
-        self.undo(active)
+        self.bind_history(root);
+        let tab = restore_snapshot(root, &mut self.undo_stack, &mut self.redo_stack);
+        self.finish_history_operation(tab)
     }
 
     pub fn redo_active(&mut self, root: &mut BlueprintGraph) -> bool {
-        let tab = self.active_tab.clone();
-        let active = active_graph_mut(root, &tab);
-        self.redo(active)
+        self.bind_history(root);
+        let tab = restore_snapshot(root, &mut self.redo_stack, &mut self.undo_stack);
+        self.finish_history_operation(tab)
+    }
+
+    fn finish_history_operation(&mut self, tab: Option<ActiveGraphTab>) -> bool {
+        let Some(tab) = tab else {
+            return false;
+        };
+        self.switch_graph_tab(tab);
+        true
+    }
+
+    fn switch_graph_tab(&mut self, tab: ActiveGraphTab) {
+        self.active_tab = tab;
+        self.selection = BpSelection::ClassDefaults;
+        self.selected_nodes.clear();
+        self.dragging_pin = None;
+        self.node_menu = None;
+        self.marquee_start = None;
     }
 
     pub fn clear_undo_history(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
     }
+
+    fn bind_history(&mut self, root: &BlueprintGraph) {
+        if self.history_asset.as_ref().is_some_and(|(directory, name)| {
+            directory == &self.project_content_dir && name == &root.name
+        }) {
+            return;
+        }
+        self.clear_undo_history();
+        self.history_asset = Some((self.project_content_dir.clone(), root.name.clone()));
+    }
 }
 
-/// Helper to get mutable reference to whichever graph tab is currently open (`EventGraph`, `Function`, or `Macro`).
-pub(super) fn active_graph_mut<'a>(root: &'a mut BlueprintGraph, tab: &ActiveGraphTab) -> &'a mut BlueprintGraph {
+fn restore_snapshot(
+    root: &mut BlueprintGraph,
+    history: &mut Vec<GraphSnapshot>,
+    reverse_history: &mut Vec<GraphSnapshot>,
+) -> Option<ActiveGraphTab> {
+    while let Some(mut snapshot) = history.pop() {
+        // A graph removed outside the history cannot receive a snapshot.
+        let Some(target) = graph_for_tab_mut(root, &snapshot.tab) else {
+            continue;
+        };
+        std::mem::swap(target, &mut snapshot.graph);
+        let tab = snapshot.tab.clone();
+        reverse_history.push(snapshot);
+        return Some(tab);
+    }
+    None
+}
+
+fn graph_for_tab_mut<'a>(
+    root: &'a mut BlueprintGraph,
+    tab: &ActiveGraphTab,
+) -> Option<&'a mut BlueprintGraph> {
     match tab {
-        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph => root,
-        ActiveGraphTab::SubGraph(name) => {
-            if let Some(idx) = root.extra_graphs.iter().position(|g| g.name == *name) {
-                &mut root.extra_graphs[idx].graph
-            } else {
-                root
-            }
+        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph => Some(root),
+        ActiveGraphTab::SubGraph(name) => root
+            .extra_graphs
+            .iter_mut()
+            .find(|g| g.name == *name)
+            .map(|g| g.graph.as_mut()),
+        ActiveGraphTab::Function(name) => root
+            .functions
+            .iter_mut()
+            .find(|f| f.name == *name)
+            .map(|f| f.graph.as_mut()),
+        ActiveGraphTab::Macro(name) => root
+            .macros
+            .iter_mut()
+            .find(|m| m.name == *name)
+            .map(|m| m.graph.as_mut()),
+    }
+}
+
+pub(super) fn active_graph_mut<'a>(root: &'a mut BlueprintGraph, tab: &ActiveGraphTab) -> &'a mut BlueprintGraph {
+    // Normalize invalid tabs before recording edits or drawing their canvas.
+    match tab {
+        ActiveGraphTab::SubGraph(name) if root.extra_graphs.iter().any(|g| g.name == *name) => {
+            graph_for_tab_mut(root, tab).expect("existing graph tab")
         }
-        ActiveGraphTab::Function(name) => {
-            if let Some(idx) = root.functions.iter().position(|f| f.name == *name) {
-                &mut root.functions[idx].graph
-            } else {
-                root
-            }
+        ActiveGraphTab::Function(name) if root.functions.iter().any(|f| f.name == *name) => {
+            graph_for_tab_mut(root, tab).expect("existing function tab")
         }
-        ActiveGraphTab::Macro(name) => {
-            if let Some(idx) = root.macros.iter().position(|m| m.name == *name) {
-                &mut root.macros[idx].graph
-            } else {
-                root
-            }
+        ActiveGraphTab::Macro(name) if root.macros.iter().any(|m| m.name == *name) => {
+            graph_for_tab_mut(root, tab).expect("existing macro tab")
         }
+        _ => root,
     }
 }
 
@@ -264,6 +320,8 @@ pub fn draw_blueprint_editor(
     state: &mut BlueprintEditorState,
     ctx: &EngineContext,
 ) {
+    state.bind_history(graph);
+
     // Dispatch to dedicated UE5 Asset Editors based on Blueprint asset type!
     match graph.parent_class.as_str() {
         "UserDefinedEnum" => {
@@ -315,7 +373,7 @@ pub fn draw_blueprint_editor(
         if ui.input(|i| i.key_pressed(egui::Key::Delete)) {
             if !state.selected_nodes.is_empty() {
                 let active = active_graph_mut(graph, &state.active_tab);
-                state.push_undo(active);
+                state.push_active_undo(active);
                 let to_del: Vec<NodeId> = state.selected_nodes.drain().collect();
                 for nid in to_del {
                     if !active.remove_reroute_and_reconnect(nid) {
@@ -329,7 +387,7 @@ pub fn draw_blueprint_editor(
                 match state.selection {
                     BpSelection::Node(nid) => {
                         let active = active_graph_mut(graph, &state.active_tab);
-                        state.push_undo(active);
+                        state.push_active_undo(active);
                         if !active.remove_reroute_and_reconnect(nid) {
                             active.nodes.remove(&nid);
                             active.links.retain(|l| l.from_node != nid && l.to_node != nid);
@@ -339,12 +397,12 @@ pub fn draw_blueprint_editor(
                     }
                     BpSelection::Comment(cid) => {
                         let active = active_graph_mut(graph, &state.active_tab);
-                        state.push_undo(active);
+                        state.push_active_undo(active);
                         active.comments.retain(|c| c.id != cid);
                         state.selection = BpSelection::ClassDefaults;
                     }
                     BpSelection::Component(cid) => {
-                        state.push_undo(graph);
+                        state.push_root_undo(graph);
                         if graph.remove_component(cid) {
                             state.selection = BpSelection::ClassDefaults;
                         }
@@ -365,7 +423,7 @@ pub fn draw_blueprint_editor(
             }
             if targets.len() >= 2 {
                 let active = active_graph_mut(graph, &state.active_tab);
-                state.push_undo(active);
+                state.push_active_undo(active);
                 let target_set: std::collections::HashSet<NodeId> = targets.iter().copied().collect();
                 // Sort left-to-right so anchor is the leftmost node
                 targets.sort_by(|a, b| {
@@ -432,7 +490,7 @@ pub fn draw_blueprint_editor(
             if dx != 0.0 || dy != 0.0 {
                 if !state.selected_nodes.is_empty() {
                     let active = active_graph_mut(graph, &state.active_tab);
-                    state.push_undo(active);
+                    state.push_active_undo(active);
                     for &nid in &state.selected_nodes {
                         if let Some(n) = active.nodes.get_mut(&nid) {
                             n.position[0] = ((n.position[0] + dx) / 16.0).round() * 16.0;
@@ -443,7 +501,7 @@ pub fn draw_blueprint_editor(
                     match state.selection {
                         BpSelection::Node(nid) => {
                             let active = active_graph_mut(graph, &state.active_tab);
-                            state.push_undo(active);
+                            state.push_active_undo(active);
                             if let Some(n) = active.nodes.get_mut(&nid) {
                                 n.position[0] = ((n.position[0] + dx) / 16.0).round() * 16.0;
                                 n.position[1] = ((n.position[1] + dy) / 16.0).round() * 16.0;
@@ -451,7 +509,7 @@ pub fn draw_blueprint_editor(
                         }
                         BpSelection::Comment(cid) => {
                             let active = active_graph_mut(graph, &state.active_tab);
-                            state.push_undo(active);
+                            state.push_active_undo(active);
                             if let Some(c) = active.comments.iter_mut().find(|c| c.id == cid) {
                                 c.position[0] = ((c.position[0] + dx) / 16.0).round() * 16.0;
                                 c.position[1] = ((c.position[1] + dy) / 16.0).round() * 16.0;
@@ -471,7 +529,7 @@ pub fn draw_blueprint_editor(
                 _ => None,
             };
             let active = active_graph_mut(graph, &state.active_tab);
-            state.push_undo(active);
+            state.push_active_undo(active);
             let (pos, size) = if let Some(p) = sel_node_pos {
                 ([p[0] - 24.0, p[1] - 42.0], [260.0, 150.0])
             } else {
@@ -492,7 +550,7 @@ pub fn draw_blueprint_editor(
             if let BpSelection::Node(nid) = state.selection {
                 let active = active_graph_mut(graph, &state.active_tab);
                 if let Some(orig) = active.nodes.get(&nid).cloned() {
-                    state.push_undo(active);
+                    state.push_active_undo(active);
                     let new_id = active.add_node(
                         orig.title,
                         [orig.position[0] + 32.0, orig.position[1] + 32.0],
@@ -559,9 +617,6 @@ pub fn draw_blueprint_editor(
                             }
                             let is_ev = state.active_tab == ActiveGraphTab::EventGraph;
                             if ui.selectable_label(is_ev, "📐 EventGraph").clicked() {
-                                if !is_ev {
-                                    state.clear_undo_history();
-                                }
                                 state.active_tab = ActiveGraphTab::EventGraph;
                                 state.dragging_pin = None;
                                 state.node_menu = None;
@@ -570,9 +625,6 @@ pub fn draw_blueprint_editor(
                             for sg_name in sub_graphs {
                                 let active = state.active_tab == ActiveGraphTab::SubGraph(sg_name.clone());
                                 if ui.selectable_label(active, format!("📐 {}", sg_name)).clicked() {
-                                    if !active {
-                                        state.clear_undo_history();
-                                    }
                                     state.active_tab = ActiveGraphTab::SubGraph(sg_name.clone());
                                     state.selection = BpSelection::SubGraph(sg_name);
                                     state.dragging_pin = None;
@@ -588,9 +640,6 @@ pub fn draw_blueprint_editor(
                                     format!("f {}", fn_name)
                                 };
                                 if ui.selectable_label(active, lbl).clicked() {
-                                    if !active {
-                                        state.clear_undo_history();
-                                    }
                                     state.active_tab = ActiveGraphTab::Function(fn_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
@@ -600,9 +649,6 @@ pub fn draw_blueprint_editor(
                             for m_name in macs {
                                 let active = state.active_tab == ActiveGraphTab::Macro(m_name.clone());
                                 if ui.selectable_label(active, format!("M {}", m_name)).clicked() {
-                                    if !active {
-                                        state.clear_undo_history();
-                                    }
                                     state.active_tab = ActiveGraphTab::Macro(m_name);
                                     state.dragging_pin = None;
                                     state.node_menu = None;
@@ -622,7 +668,7 @@ pub fn draw_blueprint_editor(
                         state.active_tab = ActiveGraphTab::EventGraph;
                     }
                     let active_g = active_graph_mut(graph, &state.active_tab);
-                    state.push_undo(active_g);
+                    state.push_active_undo(active_g);
                     let pos = [
                         (140.0 - state.pan_offset.x) / state.zoom + (active_g.nodes.len() as f32 * 24.0) % 220.0,
                         (80.0 - state.pan_offset.y) / state.zoom + (active_g.nodes.len() as f32 * 20.0) % 140.0,
@@ -750,4 +796,75 @@ pub fn draw_blueprint_editor(
     });
 
     state.allow_viewport = prev_allow_viewport;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_restores_the_original_graph_across_tab_switches() {
+        let mut graph = BlueprintGraph::new("Actor");
+        graph.add_function("Move");
+        graph.add_macro("Repeat");
+
+        let tab = ActiveGraphTab::Function("Move".into());
+        let mut state = BlueprintEditorState {
+            active_tab: tab.clone(),
+            ..BlueprintEditorState::default()
+        };
+        state.bind_history(&graph);
+        let function = active_graph_mut(&mut graph, &tab);
+        state.push_active_undo(function);
+        function.add_comment("Function edit", [0.0, 0.0], [100.0, 50.0], [0, 0, 0]);
+
+        state.push_root_undo(&graph);
+        graph.add_comment("Root edit", [0.0, 0.0], [100.0, 50.0], [0, 0, 0]);
+        state.active_tab = ActiveGraphTab::Macro("Repeat".into());
+
+        assert!(state.undo_active(&mut graph));
+        assert_eq!(state.active_tab, ActiveGraphTab::EventGraph);
+        assert!(graph.comments.is_empty());
+        assert_eq!(graph.functions[0].graph.comments.len(), 1);
+        assert!(state.undo_active(&mut graph));
+        assert_eq!(state.active_tab, tab);
+        assert!(graph.functions[0].graph.comments.is_empty());
+        assert_eq!(graph.name, "Actor");
+        assert_eq!(graph.macros[0].name, "Repeat");
+
+        assert!(state.redo_active(&mut graph));
+        assert_eq!(graph.functions[0].graph.comments.len(), 1);
+        assert!(state.redo_active(&mut graph));
+        assert_eq!(graph.comments.len(), 1);
+        assert_eq!(graph.functions[0].graph.comments.len(), 1);
+    }
+
+    #[test]
+    fn deleted_graph_snapshot_cannot_replace_the_root() {
+        let mut graph = BlueprintGraph::new("Actor");
+        graph.add_event_graph("Events");
+        let mut state = BlueprintEditorState {
+            active_tab: ActiveGraphTab::SubGraph("Events".into()),
+            ..BlueprintEditorState::default()
+        };
+        state.bind_history(&graph);
+        state.push_active_undo(graph.extra_graphs[0].graph.as_ref());
+        graph.delete_event_graph("Events");
+
+        assert!(!state.undo_active(&mut graph));
+        assert_eq!(graph.name, "Actor");
+        assert!(graph.extra_graphs.is_empty());
+    }
+
+    #[test]
+    fn switching_assets_discards_history_before_undo() {
+        let mut state = BlueprintEditorState::default();
+        let graph = BlueprintGraph::new("FirstActor");
+        state.bind_history(&graph);
+        state.push_root_undo(&graph);
+
+        let mut other_graph = BlueprintGraph::new("SecondActor");
+        assert!(!state.undo_active(&mut other_graph));
+        assert_eq!(other_graph.name, "SecondActor");
+    }
 }

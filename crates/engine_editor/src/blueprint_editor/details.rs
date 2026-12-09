@@ -359,7 +359,10 @@ pub(super) fn draw_bp_details_panel(
                     delete_sg = true;
                 }
             }
-            if let Some(new_name) = commit_rename {
+            if let Some(new_name) = commit_rename.filter(|name| {
+                name != "EventGraph" && !graph.extra_graphs.iter().any(|g| g.name == *name)
+            }) {
+                state.push_root_undo(graph);
                 if graph.rename_event_graph(&gname, &new_name) {
                     if state.active_tab == super::ActiveGraphTab::SubGraph(gname.clone()) {
                         state.active_tab = super::ActiveGraphTab::SubGraph(new_name.clone());
@@ -367,6 +370,7 @@ pub(super) fn draw_bp_details_panel(
                     state.selection = BpSelection::SubGraph(new_name);
                 }
             } else if delete_sg {
+                state.push_root_undo(graph);
                 graph.delete_event_graph(&gname);
                 if state.active_tab == super::ActiveGraphTab::SubGraph(gname) {
                     state.active_tab = super::ActiveGraphTab::EventGraph;

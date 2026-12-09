@@ -52,9 +52,8 @@ pub(super) fn draw_bp_toolbar(
                     if let Ok(text) = std::fs::read_to_string(&path) {
                         if let Ok(loaded) = serde_json::from_str::<BlueprintGraph>(&text) {
                             *graph = loaded;
-                            state.selection = BpSelection::ClassDefaults;
-                            state.dragging_pin = None;
-                            state.node_menu = None;
+                            state.clear_undo_history();
+                            state.switch_graph_tab(super::ActiveGraphTab::EventGraph);
                             ctx.logger.info("Blueprint", format!("Loaded {}", path.display()));
                         }
                     }
@@ -81,8 +80,8 @@ pub(super) fn draw_bp_toolbar(
                 }
 
                 // Undo / Redo
-                let can_undo = !state.undo_stack.is_empty();
-                let can_redo = !state.redo_stack.is_empty();
+                let can_undo = state.can_undo();
+                let can_redo = state.can_redo();
                 if ui
                     .add_enabled(can_undo, egui::Button::new("↩"))
                     .on_hover_text("Annulla (Ctrl+Z)")
@@ -191,7 +190,7 @@ pub(super) fn draw_bp_toolbar(
                             _ => None,
                         };
                         let active = active_graph_mut(graph, &state.active_tab);
-                        state.push_undo(active);
+                        state.push_active_undo(active);
                         let (pos, sz) = if let Some(p) = sel_pos {
                             ([p[0] - 24.0, p[1] - 42.0], [260.0, 150.0])
                         } else {
@@ -212,6 +211,9 @@ pub(super) fn draw_bp_toolbar(
                     ui.checkbox(&mut state.show_minimap, "Map");
                     if ui.small_button("Auto").on_hover_text("Ordina automaticamente i nodi").clicked() {
                         let active = active_graph_mut(graph, &state.active_tab);
+                        if !active.nodes.is_empty() {
+                            state.push_active_undo(active);
+                        }
                         let mut ids: Vec<NodeId> = active.nodes.keys().copied().collect();
                         ids.sort_unstable();
                         for (idx, nid) in ids.into_iter().enumerate() {

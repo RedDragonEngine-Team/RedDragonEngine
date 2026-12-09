@@ -214,7 +214,7 @@ pub(super) fn draw_component_details_panel(
         }
     }
     if del_comp {
-        state.push_undo(graph);
+        state.push_root_undo(graph);
         if graph.remove_component(cid) {
             state.selection = root_id
                 .map(BpSelection::Component)
@@ -271,7 +271,7 @@ pub(super) fn draw_class_settings_panel(
             if chosen_parent != graph.parent_class {
                 match ctx.classes.write().reparent_class(&graph.name, &chosen_parent) {
                     Ok(()) => {
-                        state.push_undo(graph);
+                        state.push_root_undo(graph);
                         graph.parent_class = chosen_parent.clone();
                         graph.compile_report.status = CompileStatus::Dirty;
                         ctx.logger.info(
@@ -380,7 +380,7 @@ pub(super) fn draw_class_settings_panel(
                 ui.add_space(2.0);
             }
             if let Some(rem) = remove_iface {
-                state.push_undo(graph);
+                state.push_root_undo(graph);
                 graph.implemented_interfaces.retain(|i| i != &rem);
                 ctx.classes.write().set_class_interfaces(
                     &graph.name,
@@ -390,7 +390,7 @@ pub(super) fn draw_class_settings_panel(
                 graph.compile_report.status = CompileStatus::Dirty;
             }
             if let Some((iname, mname)) = spawn_iface_ev {
-                state.push_undo(graph);
+                state.push_root_undo(graph);
                 let nid = graph.add_node(
                     format!("Event {}::{}", iname, mname),
                     [80.0, 220.0 + graph.nodes.len() as f32 * 24.0],
@@ -417,7 +417,7 @@ pub(super) fn draw_class_settings_panel(
                             .on_hover_text(&bpi.description)
                             .clicked()
                         {
-                            state.push_undo(graph);
+                            state.push_root_undo(graph);
                             graph.implemented_interfaces.push(iname.clone());
                             ctx.classes.write().set_class_interfaces(
                                 &graph.name,
