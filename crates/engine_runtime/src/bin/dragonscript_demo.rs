@@ -175,9 +175,42 @@ fn node_accent_color(kind: &BlueprintNodeKind) -> egui::Color32 {
     }
 }
 
+fn resolve_official_pack_dir() -> PathBuf {
+    let rel = Path::new("content").join("official").join("blueprints");
+    if rel.join("manifest.json").is_file() {
+        return rel;
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for anc in cwd.ancestors() {
+            let cand = anc.join(&rel);
+            if cand.join("manifest.json").is_file() {
+                return cand;
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for anc in dir.ancestors() {
+                let cand = anc.join(&rel);
+                if cand.join("manifest.json").is_file() {
+                    return cand;
+                }
+            }
+        }
+    }
+    let fallback = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join(&rel);
+    if fallback.join("manifest.json").is_file() {
+        return fallback;
+    }
+    rel
+}
+
 impl PlaygroundApp {
     fn new(capture_dir: Option<PathBuf>) -> Self {
-        let pack_dir = PathBuf::from("content/official/blueprints");
+        let pack_dir = resolve_official_pack_dir();
         let mut app = Self {
             ctx: EngineContext::new(),
             camera: Camera::default(),
@@ -1044,7 +1077,14 @@ impl PlaygroundApp {
         }
         if do_save_variant {
             if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
-                let out_dir = PathBuf::from("examples/dragonscript_playground/saved_variants");
+                let root = self
+                    .pack_dir
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .and_then(|p| p.parent())
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| PathBuf::from("."));
+                let out_dir = root.join("examples").join("dragonscript_playground").join("saved_variants");
                 let _ = std::fs::create_dir_all(&out_dir);
                 let out_path = out_dir.join(format!("{}_Variant.bp.json", bp.name));
                 if let Ok(txt) = serde_json::to_string_pretty(bp) {
