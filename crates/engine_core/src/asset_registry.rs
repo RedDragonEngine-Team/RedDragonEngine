@@ -9,8 +9,11 @@
 use crate::mesh::MeshData;
 use serde::{Deserialize, Serialize};
 use slotmap::{new_key_type, SlotMap};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Reserved names for authoring edits that override a single entity's shared mesh.
+pub const ENTITY_MESH_VARIANT_PREFIX: &str = "__entity_mesh_";
 
 new_key_type! {
     /// Generational O(1) handle to a registered 3D mesh asset.
@@ -30,13 +33,26 @@ impl ContentHash {
         Self(*blake3::hash(bytes).as_bytes())
     }
 
-    /// Computes a deterministic fingerprint for a `MeshData` (vertices, indices, skin weights, material).
+    /// Fingerprints the mesh payload. The authoring name and derived bounds are excluded.
     pub fn for_mesh(mesh: &MeshData) -> Self {
         let mut hasher = blake3::Hasher::new();
-        hasher.update(b"EMSH_CONTENT_V1");
+        hasher.update(b"EMSH_CONTENT_V2");
+        hasher.update(&(mesh.vertices.len() as u64).to_le_bytes());
         hasher.update(bytemuck::cast_slice(&mesh.vertices));
+        hasher.update(&(mesh.indices.len() as u64).to_le_bytes());
         hasher.update(bytemuck::cast_slice(&mesh.indices));
         hasher.update(&(mesh.skin_weights.len() as u64).to_le_bytes());
+        for weight in &mesh.skin_weights {
+            hasher.update(bytemuck::cast_slice(&weight.joints));
+            hasher.update(bytemuck::cast_slice(&weight.weights));
+        }
+        hasher.update(&(mesh.lod_meshes.len() as u64).to_le_bytes());
+        for (threshold, indices) in &mesh.lod_meshes {
+            hasher.update(&threshold.to_le_bytes());
+            hasher.update(&(indices.len() as u64).to_le_bytes());
+            hasher.update(bytemuck::cast_slice(indices));
+        }
+        hasher.update(&(mesh.material_name.len() as u64).to_le_bytes());
         hasher.update(mesh.material_name.as_bytes());
         Self(*hasher.finalize().as_bytes())
     }
@@ -73,6 +89,7 @@ pub struct MeshAssetEntry {
     pub ram_bytes: usize,
     pub last_used_frame: u64,
     pub pinned: bool,
+    aliases: HashSet<String>,
 }
 
 /// Memory budget & hit/miss telemetry for the Asset Registry RAM cache.
@@ -100,7 +117,7 @@ pub enum ResourceLifecycleState {
     Cancelled,
 }
 
-/// Real Memory & Asset Dependency Inspector snapshot emitted by `AssetRegistry` (Mandato 14 §5–§7).
+/// Memory & dependency inspector for registry-owned mesh payloads.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MemoryInspectorSnapshot {
     pub max_ram_bytes: usize,
@@ -189,43 +206,67 @@ impl AssetRegistry {
     }
 
     pub fn estimate_mesh_bytes(mesh: &MeshData) -> usize {
-        let v_bytes = mesh.vertices.len() * std::mem::size_of::<crate::mesh::Vertex>();
-        let i_bytes = mesh.indices.len() * std::mem::size_of::<u32>();
-        let s_bytes = mesh.skin_weights.len() * std::mem::size_of::<crate::mesh::SkinWeight>();
+        let v_bytes = mesh.vertices.capacity() * std::mem::size_of::<crate::mesh::Vertex>();
+        let i_bytes = mesh.indices.capacity() * std::mem::size_of::<u32>();
+        let s_bytes = mesh.skin_weights.capacity() * std::mem::size_of::<crate::mesh::SkinWeight>();
         let lod_bytes: usize = mesh
             .lod_meshes
             .iter()
-            .map(|(_, idx)| idx.len() * std::mem::size_of::<u32>())
+            .map(|(_, idx)| idx.capacity() * std::mem::size_of::<u32>())
             .sum();
-        v_bytes + i_bytes + s_bytes + lod_bytes + 128
+        let lod_headers = mesh.lod_meshes.capacity() * std::mem::size_of::<(f32, Vec<u32>)>();
+        std::mem::size_of::<MeshData>() + v_bytes + i_bytes + s_bytes + lod_bytes
+            + lod_headers + mesh.name.capacity() + mesh.material_name.capacity()
     }
 
     /// Registers a mesh (deduplicating identical geometry by `ContentHash`), returning its generational `MeshHandle`.
     pub fn register_mesh(&mut self, name: impl Into<String>, mesh: MeshData, pinned: bool) -> MeshHandle {
-        let name = name.into();
         let hash = ContentHash::for_mesh(&mesh);
+        self.register_mesh_with_hash(name.into(), mesh, pinned, hash)
+    }
 
-        // Deduplicate by content hash if an identical mesh is already resident
-        if let Some(&existing_h) = self.hash_to_mesh.get(&hash) {
-            if let Some(entry) = self.meshes.get_mut(existing_h) {
-                entry.last_used_frame = self.current_frame;
-                if pinned {
-                    entry.pinned = true;
-                }
-                self.name_to_mesh.insert(name, existing_h);
-                self.hits += 1;
-                return existing_h;
-            }
+    pub(crate) fn register_mesh_with_hash(
+        &mut self,
+        name: String,
+        mesh: MeshData,
+        pinned: bool,
+        hash: ContentHash,
+    ) -> MeshHandle {
+        if !self.in_flight_loads.contains(&name) {
+            self.resource_states.remove(&name);
         }
 
-        // If replacing an existing name with different geometry, only free the old entry
-        // if no other deduplicated name alias still references `old_h` (Mandato 11 P10).
-        if let Some(old_h) = self.name_to_mesh.remove(&name) {
-            if !self.name_to_mesh.values().any(|&v| v == old_h) {
-                self.remove_mesh_by_handle(old_h);
+        if let Some(&handle) = self.hash_to_mesh.get(&hash) {
+            if self.name_to_mesh.get(&name) != Some(&handle) {
+                self.remove_mesh_by_name(&name);
+                self.meshes[handle].aliases.insert(name.clone());
+                self.name_to_mesh.insert(name, handle);
+                self.bump_mesh_version();
             }
+            let entry = &mut self.meshes[handle];
+            entry.last_used_frame = self.current_frame;
+            entry.pinned |= pinned;
+            self.hits += 1;
+            return handle;
         }
 
+        let handle = self.insert_mesh_entry(name, mesh, hash, pinned);
+        self.hash_to_mesh.insert(hash, handle);
+        handle
+    }
+
+    /// Registers a dedicated mutable/dynamic mesh (e.g. skinned character, sculpted terrain, edited geometry).
+    /// Always pinned and excluded from `hash_to_mesh` deduplication so in-place updates never alias shared assets.
+    pub fn register_mutable_mesh(&mut self, name: impl Into<String>, mesh: MeshData) -> MeshHandle {
+        let hash = ContentHash::for_mesh(&mesh);
+        self.insert_mesh_entry(name.into(), mesh, hash, true)
+    }
+
+    pub(crate) fn insert_mesh_entry(&mut self, name: String, mesh: MeshData, hash: ContentHash, pinned: bool) -> MeshHandle {
+        self.remove_mesh_by_name(&name);
+        if !self.in_flight_loads.contains(&name) {
+            self.resource_states.remove(&name);
+        }
         let ram_bytes = Self::estimate_mesh_bytes(&mesh);
         let entry = MeshAssetEntry {
             name: name.clone(),
@@ -235,44 +276,25 @@ impl AssetRegistry {
             ram_bytes,
             last_used_frame: self.current_frame,
             pinned,
+            aliases: HashSet::new(),
         };
         let handle = self.meshes.insert(entry);
         self.name_to_mesh.insert(name, handle);
-        self.hash_to_mesh.insert(hash, handle);
         self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
         self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
         self.misses += 1;
-        self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
+        self.bump_mesh_version();
         handle
     }
 
-    /// Registers a dedicated mutable/dynamic mesh (e.g. skinned character, sculpted terrain, edited geometry).
-    /// Always pinned and excluded from `hash_to_mesh` deduplication so in-place updates never alias shared assets.
-    pub fn register_mutable_mesh(&mut self, name: impl Into<String>, mesh: MeshData) -> MeshHandle {
-        let name = name.into();
-        if let Some(old_h) = self.name_to_mesh.remove(&name) {
-            if !self.name_to_mesh.values().any(|&v| v == old_h) {
-                self.remove_mesh_by_handle(old_h);
-            }
-        }
-        let hash = ContentHash::for_mesh(&mesh);
-        let ram_bytes = Self::estimate_mesh_bytes(&mesh);
-        let entry = MeshAssetEntry {
-            name: name.clone(),
-            asset_id: hash.to_asset_id(),
-            content_hash: hash,
-            data: Arc::new(mesh),
-            ram_bytes,
-            last_used_frame: self.current_frame,
-            pinned: true,
-        };
-        let handle = self.meshes.insert(entry);
-        self.name_to_mesh.insert(name, handle);
-        self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
-        self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
-        self.misses += 1;
+    fn bump_mesh_version(&mut self) {
         self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
-        handle
+    }
+
+    fn remove_hash_mapping(&mut self, handle: MeshHandle, hash: ContentHash) {
+        if self.hash_to_mesh.get(&hash) == Some(&handle) {
+            self.hash_to_mesh.remove(&hash);
+        }
     }
 
     /// Copy-on-write mutable access to a named mesh. If other deduplicated names share this handle,
@@ -281,35 +303,36 @@ impl AssetRegistry {
         let Some(&handle) = self.name_to_mesh.get(name) else {
             return false;
         };
-        let alias_count = self.name_to_mesh.values().filter(|&&v| v == handle).count();
-        let target_handle = if alias_count > 1 {
-            let cloned = match self.meshes.get(handle) {
-                Some(e) => (*e.data).clone(),
-                None => return false,
-            };
-            self.register_mutable_mesh(name, cloned)
-        } else {
-            if let Some(e) = self.meshes.get(handle) {
-                self.hash_to_mesh.remove(&e.content_hash);
-            }
-            handle
-        };
-        if let Some(entry) = self.meshes.get_mut(target_handle) {
-            let old_bytes = entry.ram_bytes;
-            let mesh_mut = Arc::make_mut(&mut entry.data);
-            f(mesh_mut);
-            let new_bytes = Self::estimate_mesh_bytes(mesh_mut);
-            entry.ram_bytes = new_bytes;
-            entry.last_used_frame = self.current_frame;
-            self.used_ram_bytes = self
-                .used_ram_bytes
-                .saturating_sub(old_bytes)
-                .saturating_add(new_bytes);
-            self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
-            true
-        } else {
-            false
+        let entry = &self.meshes[handle];
+        if !entry.aliases.is_empty() {
+            let pinned = entry.pinned;
+            let mut mesh = (*entry.data).clone();
+            f(&mut mesh);
+            mesh.recalculate_bounds();
+            let hash = ContentHash::for_mesh(&mesh);
+            self.insert_mesh_entry(name.into(), mesh, hash, pinned);
+            return true;
         }
+
+        // Keep the installed version intact if the supplied edit unwinds.
+        let old_hash = entry.content_hash;
+        let old_bytes = entry.ram_bytes;
+        let mut mesh = (*entry.data).clone();
+        f(&mut mesh);
+        mesh.recalculate_bounds();
+        let hash = ContentHash::for_mesh(&mesh);
+        let ram_bytes = Self::estimate_mesh_bytes(&mesh);
+        self.remove_hash_mapping(handle, old_hash);
+        let entry = &mut self.meshes[handle];
+        entry.asset_id = hash.to_asset_id();
+        entry.content_hash = hash;
+        entry.data = Arc::new(mesh);
+        entry.ram_bytes = ram_bytes;
+        entry.last_used_frame = self.current_frame;
+        self.used_ram_bytes = self.used_ram_bytes.saturating_sub(old_bytes).saturating_add(ram_bytes);
+        self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
+        self.bump_mesh_version();
+        true
     }
 
     pub fn contains_mesh(&self, name: &str) -> bool {
@@ -331,16 +354,41 @@ impl AssetRegistry {
             .collect()
     }
 
+    /// Mesh variants are serialized alongside scenes and may be referenced by a backup or prefab.
+    pub fn entity_mesh_variants(&self) -> impl Iterator<Item = (&str, &MeshData)> {
+        self.name_to_mesh.iter().filter_map(|(name, &handle)| {
+            name.starts_with(ENTITY_MESH_VARIANT_PREFIX)
+                .then(|| (name.as_str(), self.meshes[handle].data.as_ref()))
+        })
+    }
+
+    /// Loads a project-local variant independently of global shared or pinned mesh aliases.
+    pub fn restore_entity_mesh_variant(&mut self, name: String, mesh: MeshData) {
+        if name.starts_with(ENTITY_MESH_VARIANT_PREFIX) {
+            let hash = ContentHash::for_mesh(&mesh);
+            self.insert_mesh_entry(name, mesh, hash, false);
+        }
+    }
+
     /// Removes a name mapping and frees the underlying mesh only if no other alias references it.
     pub fn remove_mesh_by_name(&mut self, name: &str) -> bool {
-        if let Some(h) = self.name_to_mesh.remove(name) {
-            if !self.name_to_mesh.values().any(|&v| v == h) {
-                self.remove_mesh_by_handle(h);
-            }
-            true
-        } else {
-            false
+        let Some(handle) = self.name_to_mesh.remove(name) else {
+            return false;
+        };
+        if !self.in_flight_loads.contains(name) {
+            self.resource_states.remove(name);
         }
+        let entry = &mut self.meshes[handle];
+        if entry.name != name {
+            entry.aliases.remove(name);
+        } else if let Some(next_primary) = entry.aliases.iter().next().cloned() {
+            entry.aliases.remove(&next_primary);
+            entry.name = next_primary;
+        } else {
+            return self.remove_mesh_by_handle(handle);
+        }
+        self.bump_mesh_version();
+        true
     }
 
     pub fn lookup_mesh_handle(&self, name: &str) -> Option<MeshHandle> {
@@ -391,8 +439,18 @@ impl AssetRegistry {
     fn remove_mesh_by_handle(&mut self, handle: MeshHandle) -> bool {
         if let Some(removed) = self.meshes.remove(handle) {
             self.used_ram_bytes = self.used_ram_bytes.saturating_sub(removed.ram_bytes);
-            self.hash_to_mesh.remove(&removed.content_hash);
-            self.name_to_mesh.retain(|_, v| *v != handle);
+            self.remove_hash_mapping(handle, removed.content_hash);
+            self.name_to_mesh.remove(&removed.name);
+            if !self.in_flight_loads.contains(&removed.name) {
+                self.resource_states.remove(&removed.name);
+            }
+            for alias in removed.aliases {
+                self.name_to_mesh.remove(&alias);
+                if !self.in_flight_loads.contains(&alias) {
+                    self.resource_states.remove(&alias);
+                }
+            }
+            self.bump_mesh_version();
             true
         } else {
             false
@@ -497,17 +555,20 @@ impl AssetRegistry {
     /// Releases all unpinned scene assets on scene unload/transition, reclaiming RAM cleanly.
     /// Returns `(evicted_mesh_count, reclaimed_bytes)`.
     pub fn release_unpinned_scene_assets(&mut self) -> (usize, usize) {
-        self.release_unreferenced_scene_assets(&std::collections::HashSet::new())
+        self.cancelled_loads += self.in_flight_loads.len() as u64;
+        self.in_flight_loads.clear();
+        self.resource_states.clear();
+        self.release_unreferenced_scene_assets(&HashSet::new())
     }
 
     /// Releases unpinned scene assets that are NOT referenced by any name in `active_mesh_names`,
     /// ensuring shared resources still used by the incoming/current scene are never destroyed!
     pub fn release_unreferenced_scene_assets(
         &mut self,
-        active_mesh_names: &std::collections::HashSet<String>,
+        active_mesh_names: &HashSet<String>,
     ) -> (usize, usize) {
         let before_bytes = self.used_ram_bytes;
-        let active_handles: std::collections::HashSet<MeshHandle> = active_mesh_names
+        let active_handles: HashSet<MeshHandle> = active_mesh_names
             .iter()
             .filter_map(|name| self.name_to_mesh.get(name).copied())
             .collect();
@@ -519,33 +580,23 @@ impl AssetRegistry {
             .collect();
         let mut evicted = 0usize;
         for h in to_remove {
-            if let Some(name) = self.meshes.get(h).map(|e| e.name.clone()) {
-                self.resource_states.insert(name, ResourceLifecycleState::Unloaded);
-            }
             if self.remove_mesh_by_handle(h) {
                 evicted += 1;
                 self.evictions += 1;
             }
-        }
-        if evicted > 0 {
-            self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
         }
         (evicted, before_bytes.saturating_sub(self.used_ram_bytes))
     }
 
     /// Captures a real Memory & Asset Dependency Inspector snapshot for Editor/CLI/benchmarks.
     pub fn memory_inspector_snapshot(&self, top_n: usize) -> MemoryInspectorSnapshot {
-        let mut alias_counts: HashMap<MeshHandle, usize> = HashMap::new();
-        for &h in self.name_to_mesh.values() {
-            *alias_counts.entry(h).or_insert(0) += 1;
-        }
         let mut pinned_count = 0usize;
         let mut unpinned_count = 0usize;
         let mut dedup_saved_bytes = 0usize;
         let mut costly: Vec<(String, usize, usize)> = Vec::with_capacity(self.meshes.len());
-        for (h, e) in &self.meshes {
+        for (_, e) in &self.meshes {
             if e.pinned { pinned_count += 1; } else { unpinned_count += 1; }
-            let aliases = alias_counts.get(&h).copied().unwrap_or(1);
+            let aliases = e.aliases.len() + 1;
             if aliases > 1 {
                 dedup_saved_bytes = dedup_saved_bytes.saturating_add(e.ram_bytes * (aliases - 1));
             }
@@ -638,5 +689,45 @@ mod tests {
         assert!(reg.remove_mesh_by_name("window_b"));
         assert_eq!(reg.stats().mesh_count, 0);
         assert_eq!(reg.stats().used_ram_bytes, 0);
+    }
+
+    #[test]
+    fn rebinding_to_an_existing_payload_reclaims_the_previous_handle() {
+        let mut reg = AssetRegistry::default();
+        let old = reg.register_mesh("a", MeshData::cube(1.0), false);
+        let new = reg.register_mesh("b", MeshData::cube(2.0), false);
+        let before = reg.mesh_version();
+        assert_eq!(reg.register_mesh("a", MeshData::cube(2.0), false), new);
+        assert!(reg.get_mesh(old).is_none());
+        assert_eq!(reg.mesh_count(), 1);
+        assert_ne!(reg.mesh_version(), before);
+        assert_eq!(reg.memory_inspector_snapshot(1).top_costly_assets[0].2, 2);
+
+        assert!(reg.remove_mesh_by_name("b"));
+        assert_eq!(reg.memory_inspector_snapshot(1).top_costly_assets[0].0, "a");
+        assert!(reg.remove_mesh_by_name("a"));
+        assert_eq!(reg.stats().used_ram_bytes, 0);
+    }
+
+    #[test]
+    fn mesh_hash_covers_skinning_and_lods_and_survives_private_removal() {
+        use crate::mesh::SkinWeight;
+
+        let mut reg = AssetRegistry::default();
+        let mut first = MeshData::cube(1.0);
+        first.skin_weights = vec![SkinWeight { joints: [1, 0, 0, 0], weights: [1.0, 0.0, 0.0, 0.0] }];
+        first.lod_meshes.push((10.0, vec![0, 1, 2]));
+        let original = reg.register_mesh("shared", first.clone(), false);
+        let mut other_skin = first.clone();
+        other_skin.skin_weights[0].joints[0] = 2;
+        assert_ne!(reg.register_mesh("other_skin", other_skin, false), original);
+
+        let mut other_lod = first.clone();
+        other_lod.lod_meshes[0].1[1] = 3;
+        assert_ne!(reg.register_mesh("other_lod", other_lod, false), original);
+
+        reg.register_mutable_mesh("private", first.clone());
+        assert!(reg.remove_mesh_by_name("private"));
+        assert_eq!(reg.register_mesh("another", first, false), original);
     }
 }

@@ -316,8 +316,15 @@ pub struct PhysicsWorld {
     kinematic_controls: HashMap<EntityId, KinematicControl>,
     body_from_entity_offsets: HashMap<EntityId, Isometry<Real>>,
     suspended_bodies: HashMap<EntityId, SuspendedBody>,
+    generated_static_meshes: HashMap<EntityId, StaticMeshSource>,
     cached_mat_revision: u64,
     cached_mat_collider_count: usize,
+}
+
+struct StaticMeshSource {
+    mesh: std::sync::Weak<MeshData>,
+    scale: Vec3,
+    trimesh: bool,
 }
 
 impl Default for PhysicsWorld {
@@ -352,6 +359,7 @@ impl PhysicsWorld {
             kinematic_controls: HashMap::new(),
             body_from_entity_offsets: HashMap::new(),
             suspended_bodies: HashMap::new(),
+            generated_static_meshes: HashMap::new(),
             cached_mat_revision: u64::MAX,
             cached_mat_collider_count: usize::MAX,
         }
@@ -506,16 +514,15 @@ impl PhysicsWorld {
         self.kinematic_controls.remove(&entity);
         self.body_from_entity_offsets.remove(&entity);
         self.suspended_bodies.remove(&entity);
+        self.generated_static_meshes.remove(&entity);
         if let Some(handle) = self.entity_to_body.remove(&entity) {
-            self.collider_to_entity.retain(|ch, &mut eid| {
-                if eid == entity {
-                    self.sensor_colliders.remove(ch);
-                    self.collider_materials.remove(ch);
-                    false
-                } else {
-                    true
+            if let Some(body) = self.rigid_body_set.get(handle) {
+                for collider in body.colliders() {
+                    self.collider_to_entity.remove(collider);
+                    self.sensor_colliders.remove(collider);
+                    self.collider_materials.remove(collider);
                 }
-            });
+            }
             self.rigid_body_set.remove(
                 handle,
                 &mut self.island_manager,
@@ -1275,10 +1282,11 @@ impl PhysicsWorld {
             self.remove_body(entity_id);
         }
         for ent in world.entities.values() {
-            if !ent.active || ent.light.is_some() {
+            if !ent.active {
                 continue;
             }
-            if ent.class_name == "PlayerStart"
+            if ent.light.is_some()
+                || ent.class_name == "PlayerStart"
                 || ent.class_name == "NiagaraActor"
                 || ent.tags.contains("PlayerStart")
                 || ent.tags.contains("NiagaraVFX")
@@ -1290,11 +1298,20 @@ impl PhysicsWorld {
                 || ent.tags.contains("SkyDome")
                 || ent.name.contains("Sky")
             {
+                if self.generated_static_meshes.contains_key(&ent.id) {
+                    self.remove_body(ent.id);
+                }
                 continue;
             }
             rep.entities_checked += 1;
-            let Some(mname) = ent.mesh.as_deref() else { continue; };
-            let Some(mesh_arc) = meshes.peek_mesh_by_name(mname) else { continue; };
+            let Some((mname, mesh_arc)) = ent.mesh.as_deref()
+                .and_then(|name| meshes.peek_mesh_by_name(name).map(|mesh| (name, mesh)))
+            else {
+                if self.generated_static_meshes.contains_key(&ent.id) {
+                    self.remove_body(ent.id);
+                }
+                continue;
+            };
             let mesh: &MeshData = &mesh_arc;
             let surface = ent.material.as_deref()
                 .and_then(|name| materials.and_then(|library| library.get(name)));
@@ -1305,17 +1322,24 @@ impl PhysicsWorld {
             }
 
             let requested_dynamic = ent.tags.contains("PhysicsDynamic");
+            let trimesh = !requested_dynamic && (mname.starts_with("urban_")
+                || mname.contains("Terrain")
+                || mname.contains("Sponza")
+                || mesh.indices.len() >= 180);
+            let source = std::sync::Arc::downgrade(&mesh_arc);
+            let changed = self.generated_static_meshes.get(&ent.id).is_some_and(|prior| {
+                !std::sync::Weak::ptr_eq(&prior.mesh, &source)
+                    || prior.scale != ent.transform.scale
+                    || prior.trimesh != trimesh
+            });
             let body_needs_rebuild = !self.has_body(ent.id)
-                || (requested_dynamic && self.dynamic_body_mass_and_velocity(ent.id).is_none());
+                || (requested_dynamic && self.dynamic_body_mass_and_velocity(ent.id).is_none())
+                || changed;
             if body_needs_rebuild {
                 if self.has_body(ent.id) {
                     self.remove_body(ent.id);
                 }
-                let is_large_or_arch = mname.starts_with("urban_")
-                    || mname.contains("Terrain")
-                    || mname.contains("Sponza")
-                    || mesh.indices.len() >= 180;
-                let ok = if is_large_or_arch && !requested_dynamic {
+                let ok = if trimesh {
                     self.add_trimesh_collider(
                         ent.id,
                         ent.transform.position,
@@ -1350,6 +1374,13 @@ impl PhysicsWorld {
                     true
                 };
                 if ok {
+                    if !requested_dynamic {
+                        self.generated_static_meshes.insert(ent.id, StaticMeshSource {
+                            mesh: source,
+                            scale: ent.transform.scale,
+                            trimesh,
+                        });
+                    }
                     rep.missing_colliders_repaired += 1;
                 }
             }
@@ -2392,5 +2423,32 @@ mod tests {
         assert!(!physics.has_body(root_id), "character roots need their dedicated controller/body path");
         assert!(!physics.has_body(visual_id), "skeletal render parts must not become duplicate static colliders");
         assert!(physics.has_body(wall_id), "ordinary environment meshes still need colliders");
+    }
+
+    #[test]
+    fn static_mesh_collider_follows_replacement_and_registry_eviction() {
+        let ctx = EngineContext::new();
+        let mut physics = PhysicsWorld::default();
+        ctx.insert_mesh("changeable", MeshData::cube(1.0));
+        let entity = ctx.world.write().spawn(
+            engine_core::world::Entity::new("ChangeableMesh").with_mesh("changeable", "default"),
+        );
+        let ray_start = Vec3::new(1.5, 5.0, 0.0);
+
+        assert_eq!(physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read())
+            .missing_colliders_repaired, 1);
+        assert!(physics.raycast(ray_start, Vec3::NEG_Y, 10.0).is_none());
+        assert_eq!(physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read())
+            .missing_colliders_repaired, 0);
+
+        ctx.insert_mesh("changeable", MeshData::cube(4.0));
+        assert_eq!(physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read())
+            .missing_colliders_repaired, 1);
+        assert_eq!(physics.raycast(ray_start, Vec3::NEG_Y, 10.0).unwrap().entity, Some(entity));
+
+        assert!(ctx.remove_mesh("changeable"));
+        physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
+        assert!(!physics.has_body(entity));
+        assert!(physics.raycast(ray_start, Vec3::NEG_Y, 10.0).is_none());
     }
 }
