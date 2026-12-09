@@ -294,7 +294,17 @@ impl BlueprintGraph {
     }
 
     pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
-        if *steps >= MAX_EXEC_STEPS {
+        let max_steps = self.execution_budget.max_exec_steps.max(1);
+        if *steps >= max_steps {
+            self.profiler.record_violation(crate::sandbox::SandboxViolation {
+                node_id: from,
+                node_title: self.nodes.get(&from).map(|n| n.title.clone()).unwrap_or_default(),
+                kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
+                detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
+            });
+            return;
+        }
+        if self.debugger.paused_at.is_some() {
             return;
         }
         let mut targets: Vec<(NodeId, String)> = Vec::new();
@@ -314,12 +324,77 @@ impl BlueprintGraph {
                 }
             }
         }
+        let wall_cap_us = self.execution_budget.max_wall_time_us;
+        let dispatch_start = (wall_cap_us > 0 || self.profiler.enabled).then(std::time::Instant::now);
         for (target, in_pin) in targets {
-            if *steps >= MAX_EXEC_STEPS {
+            if *steps >= max_steps {
+                self.profiler.record_violation(crate::sandbox::SandboxViolation {
+                    node_id: target,
+                    node_title: self.nodes.get(&target).map(|n| n.title.clone()).unwrap_or_default(),
+                    kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
+                    detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
+                });
                 break;
             }
+            if let Some(start_t) = dispatch_start {
+                if wall_cap_us > 0 && start_t.elapsed().as_micros() as u64 >= wall_cap_us {
+                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
+                        node_id: target,
+                        node_title: self.nodes.get(&target).map(|n| n.title.clone()).unwrap_or_default(),
+                        kind: crate::sandbox::SandboxViolationKind::WallTimeBudgetExceeded,
+                        detail: format!("Execution exceeded max_wall_time_us ({}us)", wall_cap_us),
+                    });
+                    break;
+                }
+            }
+            // Live Visual Debugger: check breakpoints & single-step allowance (§44)
+            if self.debugger.breakpoints.contains(&target) && self.debugger.step_allowance.is_none() {
+                self.debugger.paused_at = Some(target);
+                break;
+            }
+            if let Some(rem) = self.debugger.step_allowance {
+                if rem == 0 {
+                    self.debugger.paused_at = Some(target);
+                    break;
+                }
+                self.debugger.step_allowance = Some(rem - 1);
+            }
+            // Sandbox capability checks (§57)
+            if let Some(node) = self.nodes.get(&target) {
+                if !self.execution_budget.allow_world_mutation && crate::schema::node_mutates_world(&node.kind) {
+                    let title = node.title.clone();
+                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
+                        node_id: target,
+                        node_title: title,
+                        kind: crate::sandbox::SandboxViolationKind::WorldMutationDenied,
+                        detail: format!("Trust level {:?} forbids world mutation", self.execution_budget.trust_level),
+                    });
+                    continue;
+                }
+                if !self.execution_budget.allow_hooks && crate::schema::node_uses_hooks(&node.kind) {
+                    let title = node.title.clone();
+                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
+                        node_id: target,
+                        node_title: title,
+                        kind: crate::sandbox::SandboxViolationKind::HookAccessDenied,
+                        detail: format!("Trust level {:?} forbids engine hook dispatch", self.execution_budget.trust_level),
+                    });
+                    continue;
+                }
+                if !self.debugger.breakpoints.is_empty() || self.debugger.step_allowance.is_some() {
+                    let title = node.title.clone();
+                    self.debugger.record_step(target, &title);
+                }
+            }
             *steps += 1;
+            let node_t0 = self.profiler.enabled.then(std::time::Instant::now);
             self.eval_exec_node(target, &in_pin, dt, ctx, steps);
+            if let Some(t0) = node_t0 {
+                self.profiler.record_node(target, t0.elapsed().as_micros() as u64);
+            }
+            if self.debugger.paused_at.is_some() {
+                break;
+            }
         }
     }
 

@@ -23,6 +23,8 @@ pub mod nodes;
 pub mod ue5_core_nodes;
 mod nodes_rust;
 pub mod rust_nodes;
+pub mod sandbox;
+pub mod schema;
 pub mod trace;
 pub mod vm;
 pub use components::{BlueprintComponent, BlueprintComponentKind};
@@ -61,6 +63,18 @@ pub struct BlueprintVariable {
     /// UE5 "Eye" icon: exposes this variable in the Level Details panel per instance.
     pub instance_editable: bool,
     pub replicated: bool,
+    /// Marks this variable for per-instance persistent Save/Load snapshots (§58).
+    #[serde(default)]
+    pub save_game: bool,
+    /// Transient runtime-only variable excluded from serialization & save snapshots (§7, §58).
+    #[serde(default)]
+    pub transient: bool,
+    /// Read-only in Blueprint graphs & Inspector (§7).
+    #[serde(default)]
+    pub read_only: bool,
+    /// Networking-readiness replication condition metadata (§59).
+    #[serde(default)]
+    pub replication_condition: sandbox::ReplicationCondition,
     pub tooltip: String,
 }
 
@@ -107,6 +121,10 @@ impl BlueprintVariable {
             category: "Default".into(),
             instance_editable: true,
             replicated: false,
+            save_game: false,
+            transient: false,
+            read_only: false,
+            replication_condition: sandbox::ReplicationCondition::None,
             tooltip: String::new(),
         }
     }
@@ -264,9 +282,18 @@ pub struct BlueprintGraph {
     pub components: Vec<BlueprintComponent>,
     #[serde(default)]
     pub compile_report: CompileReport,
+    /// Sandbox trust tier & configurable runtime execution budget (§57, §70).
+    #[serde(default)]
+    pub execution_budget: sandbox::ExecutionBudget,
 
     #[serde(skip)]
     pub last_executed: HashSet<NodeId>,
+    /// Live per-node profiler & sandbox violation log (§45, §57).
+    #[serde(skip)]
+    pub profiler: sandbox::GraphRuntimeProfiler,
+    /// Live visual debugger state (breakpoints, pause/step, watch list, trace history) (§44).
+    #[serde(skip)]
+    pub debugger: sandbox::GraphDebuggerState,
     #[serde(skip)]
     flip_flop_state: HashMap<NodeId, bool>,
     #[serde(skip)]
@@ -341,7 +368,10 @@ impl BlueprintGraph {
                 status: CompileStatus::UpToDate,
                 messages: vec!["Blueprint ready.".into()],
             },
+            execution_budget: sandbox::ExecutionBudget::default(),
             last_executed: HashSet::new(),
+            profiler: sandbox::GraphRuntimeProfiler::default(),
+            debugger: sandbox::GraphDebuggerState::default(),
             flip_flop_state: HashMap::new(),
             do_once_fired: HashSet::new(),
             active_delays: HashMap::new(),
@@ -369,6 +399,7 @@ impl BlueprintGraph {
         child.components = self.components.clone();
         child.var_defs = self.var_defs.clone();
         child.variables = self.variables.clone();
+        child.execution_budget = self.execution_budget;
         let bp_node = child.add_node("Event BeginPlay (Override)", [60.0, 60.0], BlueprintNodeKind::EventBeginPlay);
         let log_node = child.add_node(
             format!("Child {} Ready", child_name),
