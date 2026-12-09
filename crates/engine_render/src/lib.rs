@@ -20,6 +20,7 @@ pub mod render_graph;
 pub mod shaders;
 pub mod shadow_cache;
 pub mod stylized_anime;
+mod texture_coverage;
 pub mod texture_path;
 pub mod view_mode;
 pub mod virtual_texture;

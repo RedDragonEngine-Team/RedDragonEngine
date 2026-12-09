@@ -18,7 +18,9 @@
 
 use super::resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 use crate::texture_path::resolve_material_texture_path;
+use crate::texture_coverage::{alpha_coverage_cutoff, coverage_mips};
 use crate::vulkan_helpers::create_rgba_texture;
+use super::resource_manager::AllocatedImage;
 use crate::shaders::{compile_wgsl_to_spirv, compile_wgsl_to_spirv_rtx};
 use crate::view_mode::RenderSettings;
 use anyhow::{Context, Result};
@@ -176,11 +178,34 @@ struct ProdTriGpu {
     tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
 }
 
+enum RtTextureAllocation {
+    Dedicated(vk::Image, vk::DeviceMemory, vk::ImageView),
+    Managed(AllocatedImage),
+}
+
 struct RtTextureImage {
-    image: vk::Image,
-    memory: vk::DeviceMemory,
-    view: vk::ImageView,
+    allocation: RtTextureAllocation,
     size_bytes: u64,
+}
+
+impl RtTextureImage {
+    fn view(&self) -> vk::ImageView {
+        match &self.allocation {
+            RtTextureAllocation::Dedicated(_, _, view) => *view,
+            RtTextureAllocation::Managed(image) => image.view,
+        }
+    }
+
+    unsafe fn free(self, device: &ash::Device, mem: &mut VulkanMemoryManager) {
+        match self.allocation {
+            RtTextureAllocation::Dedicated(image, memory, view) => {
+                device.destroy_image_view(view, None);
+                device.destroy_image(image, None);
+                device.free_memory(memory, None);
+            }
+            RtTextureAllocation::Managed(image) => mem.free_image_immediate(device, image),
+        }
+    }
 }
 
 #[repr(C)]
@@ -1193,7 +1218,7 @@ pub struct PersistentRtxEngine {
     texture_sampler: vk::Sampler,
     fallback_texture_view: vk::ImageView,
     texture_views: Vec<vk::ImageView>,
-    texture_images: std::collections::HashMap<PathBuf, RtTextureImage>,
+    texture_images: std::collections::HashMap<(PathBuf, u8), RtTextureImage>,
     accel: Option<PersistentAccel>,
     targets: Option<PersistentFrameTargets>,
     frame_index: u32,
@@ -1451,8 +1476,8 @@ impl PersistentRtxEngine {
         let mut resolved_texture_maps = 0u32;
         let mut missing_texture_paths = Vec::<String>::new();
         let mut texture_descriptor_overflow = 0u32;
-        let mut texture_indices = std::collections::HashMap::<PathBuf, u32>::new();
-        let mut active_texture_paths = std::collections::HashSet::<PathBuf>::new();
+        let mut texture_indices = std::collections::HashMap::<(PathBuf, u8), u32>::new();
+        let mut active_texture_paths = std::collections::HashSet::<(PathBuf, u8)>::new();
         self.texture_views.fill(self.fallback_texture_view);
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
@@ -1492,26 +1517,44 @@ impl PersistentRtxEngine {
                                 continue;
                             }
                         };
-                        active_texture_paths.insert(path.clone());
-                        let texture_index = if let Some(index) = texture_indices.get(&path) {
+                        let cutoff = if map_slot == 0 { alpha_coverage_cutoff(material) } else { 0 };
+                        let key = (path.clone(), cutoff);
+                        active_texture_paths.insert(key.clone());
+                        let texture_index = if let Some(index) = texture_indices.get(&key) {
                             Some(*index)
                         } else if texture_indices.len() + 1 >= RT_TEXTURE_DESCRIPTOR_COUNT as usize {
                             texture_descriptor_overflow += 1;
                             None
                         } else {
-                            let uploaded = if let Some(texture) = self.texture_images.get(&path) {
-                                Some(texture.view)
+                            let uploaded = if let Some(texture) = self.texture_images.get(&key) {
+                                Some(texture.view())
                             } else {
                                 match image::open(&path) {
                                     Ok(image) => {
                                         let image = image.to_rgba8();
                                         let (width, height) = image.dimensions();
-                                        match unsafe {
-                                            create_rgba_texture(instance, physical_device, device, command_pool, graphics_queue, width, height, image.as_raw())
-                                        } {
-                                            Ok((image, memory, view)) => {
+                                        let uploaded = unsafe {
+                                            if cutoff == 0 {
+                                                create_rgba_texture(instance, physical_device, device, command_pool, graphics_queue, width, height, image.as_raw())
+                                                    .map(|(image, memory, view)| RtTextureAllocation::Dedicated(image, memory, view))
+                                            } else {
+                                                let mips = coverage_mips(image, cutoff);
+                                                mem.create_sampled_mip_image(
+                                                    device, command_pool, graphics_queue, "rt_masked_albedo",
+                                                    [width, height], vk::Format::R8G8B8A8_UNORM, &mips,
+                                                ).map(RtTextureAllocation::Managed)
+                                            }
+                                        };
+                                        match uploaded {
+                                            Ok(allocation) => {
+                                                let image = match &allocation {
+                                                    RtTextureAllocation::Dedicated(image, _, _) => *image,
+                                                    RtTextureAllocation::Managed(image) => image.image,
+                                                };
                                                 let size_bytes = unsafe { device.get_image_memory_requirements(image).size };
-                                                self.texture_images.insert(path.clone(), RtTextureImage { image, memory, view, size_bytes });
+                                                let texture = RtTextureImage { allocation, size_bytes };
+                                                let view = texture.view();
+                                                self.texture_images.insert(key.clone(), texture);
                                                 Some(view)
                                             }
                                             Err(error) => {
@@ -1530,7 +1573,7 @@ impl PersistentRtxEngine {
                             };
                             uploaded.map(|view| {
                                 let index = texture_indices.len() as u32 + 1;
-                                texture_indices.insert(path.clone(), index);
+                                texture_indices.insert(key, index);
                                 self.texture_views[index as usize] = view;
                                 index
                             })
@@ -1634,17 +1677,13 @@ impl PersistentRtxEngine {
             .descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT)
             .image_info(&current_texture_infos)];
         unsafe { device.update_descriptor_sets(&current_texture_write, &[]) };
-        let stale_texture_paths: Vec<PathBuf> = self.texture_images.keys()
+        let stale_texture_paths: Vec<_> = self.texture_images.keys()
             .filter(|path| !active_texture_paths.contains(*path))
             .cloned()
             .collect();
         for path in stale_texture_paths {
             if let Some(texture) = self.texture_images.remove(&path) {
-                unsafe {
-                    device.destroy_image_view(texture.view, None);
-                    device.destroy_image(texture.image, None);
-                    device.free_memory(texture.memory, None);
-                }
+                unsafe { texture.free(device, mem) };
             }
         }
         let parity = SceneParityDiagnostics {
@@ -2122,9 +2161,7 @@ impl PersistentRtxEngine {
         mem.free_buffer_immediate(device, self.ray_counter_buf);
         device.destroy_descriptor_pool(self.dpool, None);
         for (_, texture) in self.texture_images.drain() {
-            device.destroy_image_view(texture.view, None);
-            device.destroy_image(texture.image, None);
-            device.free_memory(texture.memory, None);
+            texture.free(device, mem);
         }
         device.destroy_sampler(self.texture_sampler, None);
         device.destroy_fence(self.fence, None);
