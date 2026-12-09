@@ -22,6 +22,8 @@ pub struct HorrorIntroCutsceneState {
     pub dialogue_end: f32,
     /// Brief fade-from-black right after cutscene ends so gameplay begins smoothly without pop.
     pub post_fade_alpha: f32,
+    /// Tracks `cutscene_id`s already played in this PIE session so `play_once` never loops/replays.
+    pub played_ids: std::collections::HashSet<String>,
 }
 
 impl Default for HorrorIntroCutsceneState {
@@ -37,6 +39,7 @@ impl Default for HorrorIntroCutsceneState {
             dialogue_start: 4.1,
             dialogue_end: 6.5,
             post_fade_alpha: 0.0,
+            played_ids: std::collections::HashSet::new(),
         }
     }
 }
@@ -56,7 +59,15 @@ impl HorrorIntroCutsceneState {
     }
 
     /// Starts a cutscene driven directly by a `CutsceneActor` placed in the level.
-    pub fn start_from_component(&mut self, cs: &engine_core::world::CutsceneComponent, pos: Vec3, yaw: f32) {
+    /// Respects `cs.play_once` using `self.played_ids` so cutscenes never loop or replay unintentionally.
+    /// Returns `true` if the cutscene actually started.
+    pub fn start_from_component(&mut self, cs: &engine_core::world::CutsceneComponent, pos: Vec3, yaw: f32) -> bool {
+        if cs.play_once && !cs.cutscene_id.is_empty() && self.played_ids.contains(&cs.cutscene_id) {
+            return false;
+        }
+        if !cs.cutscene_id.is_empty() {
+            self.played_ids.insert(cs.cutscene_id.clone());
+        }
         self.active = true;
         self.elapsed = 0.0;
         self.duration = cs.duration.clamp(1.5, 60.0);
@@ -67,12 +78,18 @@ impl HorrorIntroCutsceneState {
         self.dialogue_start = cs.dialogue_start.clamp(0.0, self.duration);
         self.dialogue_end = cs.dialogue_end.clamp(self.dialogue_start, self.duration);
         self.post_fade_alpha = 0.0;
+        true
     }
 
     pub fn stop(&mut self) {
         self.active = false;
         self.elapsed = 0.0;
         self.post_fade_alpha = 0.0;
+    }
+
+    pub fn reset_session(&mut self) {
+        self.stop();
+        self.played_ids.clear();
     }
 
     /// Computes the cinematic camera `(position, target, fov_deg)` for the current cutscene timestamp.
@@ -102,13 +119,14 @@ impl HorrorIntroCutsceneState {
         if !self.active {
             return self.post_fade_alpha.clamp(0.0, 1.0);
         }
-        // 0.0..1.35s: slow fade in from black
-        if self.elapsed < 1.35 {
-            return (1.0 - (self.elapsed / 1.35)).clamp(0.0, 1.0);
+        let fade_in_end = 1.35_f32.min(self.duration * 0.25);
+        if self.elapsed < fade_in_end {
+            return (1.0 - (self.elapsed / fade_in_end.max(0.1))).clamp(0.0, 1.0);
         }
-        // 6.60..7.90s: smooth cinematic fade to black, hold black until 8.20s
-        if self.elapsed >= 6.60 {
-            return ((self.elapsed - 6.60) / 1.30).clamp(0.0, 1.0);
+        let fade_out_start = (self.duration - 1.60).max(fade_in_end + 0.1);
+        let fade_out_len = (self.duration - fade_out_start - 0.30).max(0.35);
+        if self.elapsed >= fade_out_start {
+            return ((self.elapsed - fade_out_start) / fade_out_len).clamp(0.0, 1.0);
         }
         0.0
     }
@@ -144,9 +162,10 @@ pub fn draw_horror_intro_cutscene_overlay(
     }
 
     if state.active && ui_ctx.input(|i| i.key_pressed(egui::Key::Space)) {
-        // Fast-forward cleanly to the ending fade-to-black
-        if state.elapsed < 6.60 {
-            state.elapsed = 6.60;
+        // Fast-forward cleanly to the ending fade-to-black, or exit immediately if already fading out
+        let fade_out_start = (state.duration - 1.60).max(1.40);
+        if state.elapsed < fade_out_start {
+            state.elapsed = fade_out_start;
         } else {
             state.active = false;
             state.post_fade_alpha = 0.6;

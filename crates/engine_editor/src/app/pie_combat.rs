@@ -433,11 +433,15 @@ impl EditorApp {
                 .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
                 .and_then(|e| e.cutscene.clone());
             if let Some(cs) = auto_cutscene {
-                self.re_fixed_camera_mode = false;
-                self.scene_cam_director.reset();
-                self.horror_intro_cutscene
-                    .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
-                self.set_pie_mouse_capture(false);
+                if self.horror_intro_cutscene.start_from_component(
+                    &cs,
+                    self.player_ctrl.position,
+                    self.player_ctrl.yaw,
+                ) {
+                    self.re_fixed_camera_mode = false;
+                    self.scene_cam_director.reset();
+                    self.set_pie_mouse_capture(false);
+                }
             }
         }
     }
@@ -492,7 +496,7 @@ impl EditorApp {
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
         self.horror_main_menu.close();
-        self.horror_intro_cutscene.stop();
+        self.horror_intro_cutscene.reset_session();
         self.scene_cam_director.reset();
         if let Some(r) = self.renderer.as_mut() {
             #[cfg(feature = "plugin_prerendered_bg")]
