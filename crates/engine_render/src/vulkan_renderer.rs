@@ -31,6 +31,8 @@ mod growable_buffer;
 mod resource_manager;
 #[path = "vulkan/rtx_accel.rs"]
 pub mod rtx_accel;
+#[path = "vulkan/rtx_pipeline.rs"]
+pub mod rtx_pipeline;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
 #[path = "vulkan/textures.rs"]
@@ -1169,6 +1171,51 @@ impl VulkanRenderer {
 
     pub fn present_mode_label(&self) -> &'static str {
         present_mode_name(self.active_present_mode)
+    }
+
+    pub fn swapchain_extent(&self) -> (u32, u32) {
+        (self.extent.width, self.extent.height)
+    }
+
+    /// Executes the REAL per-pixel Hardware Vulkan Ray Query pipeline (`VK_KHR_ray_query` +
+    /// `VK_KHR_acceleration_structure` + Bilateral Denoiser + HDR Bloom + Complete AgX) at exact
+    /// resolution `(width, height)` on the live `World` scene!
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_scene_hardware_rtx(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        width: u32,
+        height: u32,
+        debug_mode: rtx_pipeline::RtxDebugMode,
+        ablation_flags: u32,
+        gi_samples: u32,
+        shadow_samples: u32,
+        save_png_path: Option<&std::path::Path>,
+    ) -> Result<rtx_pipeline::RtxRenderStats> {
+        anyhow::ensure!(
+            self.rt_hw_enabled,
+            "Hardware Vulkan Ray Query is not enabled on this GPU ({})",
+            self.gpu_name
+        );
+        rtx_pipeline::render_scene_hardware_rtx(
+            &self.instance,
+            &self.device,
+            self.graphics_queue,
+            self.command_pool,
+            &mut self.mem_mgr,
+            self.timestamp_period_ns,
+            ctx,
+            camera,
+            &self.settings,
+            width,
+            height,
+            debug_mode,
+            ablation_flags,
+            gi_samples,
+            shadow_samples,
+            save_png_path,
+        )
     }
 
     pub fn active_frames_in_flight(&self) -> usize {

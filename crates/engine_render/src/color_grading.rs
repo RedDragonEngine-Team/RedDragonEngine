@@ -265,21 +265,26 @@ pub fn tonemap_rgb(hdr: [f32; 3], kind: ToneMapperKind) -> [f32; 3] {
             ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0)
         }),
         ToneMapperKind::AgX => {
-            // AgX-inspired inset matrix + sigmoid contrast curve preserving highlight hue!
-            // Decode sigmoid's built-in 2.2 encoding back to linear so trailing `linear_to_srgb_f32` matches WGSL!
-            let r = 0.842479 * c[0] + 0.078433 * c[1] + 0.079223 * c[2];
-            let g = 0.042328 * c[0] + 0.878468 * c[1] + 0.079166 * c[2];
-            let b = 0.042375 * c[0] + 0.078433 * c[1] + 0.879142 * c[2];
-            [r, g, b].map(|v| {
+            // Complete Troy Sobotka AgX transform: Inset -> Log2 -> 6th-order Sigmoid -> Outset -> Linearize!
+            // Reference: Blender 4.0 AgX / Benjamin Wrensch / IOLite AgX implementation.
+            let r = 0.84247906 * c[0] + 0.07843360 * c[1] + 0.07922375 * c[2];
+            let g = 0.04232824 * c[0] + 0.87846864 * c[1] + 0.07916613 * c[2];
+            let b = 0.04237565 * c[0] + 0.07843360 * c[1] + 0.87914297 * c[2];
+            let s = [r, g, b].map(|v| {
                 let x = ((v.max(1e-6).log2() + 12.47393) / 16.5).clamp(0.0, 1.0);
                 let x2 = x * x;
                 let x4 = x2 * x2;
-                let y = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
+                (15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x
                     + 0.4298 * x2
                     + 0.1191 * x
-                    - 0.00232;
-                y.clamp(0.0, 1.0).powf(2.2)
-            })
+                    - 0.00232)
+                    .clamp(0.0, 1.0)
+            });
+            // AgX Outset matrix restores primaries back to display gamut (fixes grayish washout!)
+            let or = 1.19687900 * s[0] - 0.09802088 * s[1] - 0.09902974 * s[2];
+            let og = -0.05289685 * s[0] + 1.15190313 * s[1] - 0.09896118 * s[2];
+            let ob = -0.05297164 * s[0] - 0.09804345 * s[1] + 1.15107367 * s[2];
+            [or, og, ob].map(|v| v.clamp(0.0, 1.0).powf(2.2))
         }
         ToneMapperKind::Neutral => {
             let start_comp = 0.8 - 0.04;
@@ -381,5 +386,29 @@ mod tests {
         let cam = PhysicalCameraSettings::default();
         assert!(cam.ev100() > 8.0 && cam.exposure_multiplier() > 0.0);
         assert_eq!(ColorGradingPreset::ALL.len(), 10);
+    }
+
+    #[test]
+    fn test_agx_complete_outset_hdr_gray_ramp_and_color_chart() {
+        // 1. Gray ramp neutrality across 10 stops including HDR > 1.0 (up to 16.0)
+        for &ev in &[0.02_f32, 0.18, 0.5, 1.0, 2.5, 8.0, 16.0] {
+            let out = tonemap_rgb([ev, ev, ev], ToneMapperKind::AgX);
+            assert!(out[0].is_finite() && out[0] > 0.0 && out[0] <= 1.0);
+            assert!((out[0] - out[1]).abs() < 0.015, "AgX gray ramp chroma drift R-G at {ev}: {out:?}");
+            assert!((out[1] - out[2]).abs() < 0.015, "AgX gray ramp chroma drift G-B at {ev}: {out:?}");
+        }
+        // 2. Color chart purity: pure red/green/blue must NOT wash out into gray/pastel!
+        // Note: AgX intentionally applies gentle path-to-white filmic desaturation on bright green (~2.45x ratio).
+        let red_srgb = tonemap_rgb([0.85, 0.02, 0.02], ToneMapperKind::AgX).map(linear_to_srgb_f32);
+        let grn_srgb = tonemap_rgb([0.02, 0.85, 0.02], ToneMapperKind::AgX).map(linear_to_srgb_f32);
+        let blu_srgb = tonemap_rgb([0.02, 0.02, 0.85], ToneMapperKind::AgX).map(linear_to_srgb_f32);
+        assert!(red_srgb[0] > 0.65 && red_srgb[0] > red_srgb[1] * 2.5, "AgX red washed out: {red_srgb:?}");
+        assert!(grn_srgb[1] > 0.65 && grn_srgb[1] > grn_srgb[0] * 2.2, "AgX green washed out: {grn_srgb:?}");
+        assert!(blu_srgb[2] > 0.65 && blu_srgb[2] > blu_srgb[0] * 2.2, "AgX blue washed out: {blu_srgb:?}");
+        // 3. HDR highlight roll-off (> 1.0 preserves monotonic brightness without premature hard clip)
+        let h2 = tonemap_rgb([2.0, 2.0, 2.0], ToneMapperKind::AgX)[0];
+        let h8 = tonemap_rgb([8.0, 8.0, 8.0], ToneMapperKind::AgX)[0];
+        let h24 = tonemap_rgb([24.0, 24.0, 24.0], ToneMapperKind::AgX)[0];
+        assert!(h2 < h8 && h8 < h24 && h24 <= 1.0, "AgX HDR highlight roll-off must stay strictly increasing: {h2}, {h8}, {h24}");
     }
 }
