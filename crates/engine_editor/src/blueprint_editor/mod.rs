@@ -11,7 +11,7 @@ use crate::blueprint_palette::pins_compatible;
 use crate::theme;
 use egui::{Color32, Pos2, Rounding, Vec2};
 use engine_core::EngineContext;
-use engine_scripting::{BlueprintGraph, BlueprintNodeKind, CompileStatus, NodeId, PinType};
+use engine_scripting::{BlueprintGraph, BlueprintNodeKind, CompileStatus, NodeId, PinType, VariableContainer};
 
 mod asset_editors;
 mod canvas;
@@ -123,6 +123,10 @@ pub struct BlueprintEditorState {
     pub dragonscript_code: String,
     pub dragonscript_diag: Option<String>,
     pub pack_search: String,
+    /// Active variable drag from `My Blueprint -> Variables` onto the EventGraph: `(name, pin_type, container, is_component)`.
+    pub dragging_variable: Option<(String, PinType, VariableContainer, bool)>,
+    /// UE5 floating `Get <Var> / Set <Var>` drop menu after releasing a dragged variable on the canvas.
+    pub var_drop_menu: Option<(String, Pos2, [f32; 2], bool)>,
 }
 
 impl Default for BlueprintEditorState {
@@ -164,6 +168,8 @@ impl Default for BlueprintEditorState {
             dragonscript_code: String::new(),
             dragonscript_diag: None,
             pack_search: String::new(),
+            dragging_variable: None,
+            var_drop_menu: None,
         }
     }
 }

@@ -8,7 +8,7 @@
 use crate::blueprint_palette::pin_color;
 use egui::{Color32, Rounding, Stroke, Vec2};
 use engine_core::EngineContext;
-use engine_scripting::{BlueprintVariable, PinType};
+use engine_scripting::{BlueprintVariable, PinType, VariableContainer};
 use serde_json::{json, Value};
 
 const BUILTIN_STRUCTS: &[&str] = &[
@@ -33,6 +33,139 @@ const BUILTIN_ENUMS: &[&str] = &[
 fn paint_ue5_pill(ui: &mut egui::Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(14.0, 7.0), egui::Sense::hover());
     ui.painter().rect_filled(rect, Rounding::same(3.5), color);
+}
+
+/// Paints the authentic UE5 Variable Container icon (`Single`, `Array`, `Set`, `Map`) matching 1.PNG & 2.PNG.
+pub(super) fn paint_ue5_container_icon_at(
+    p: &egui::Painter,
+    rect: egui::Rect,
+    container: VariableContainer,
+    color: Color32,
+) {
+    let c = rect.center();
+    match container {
+        VariableContainer::Single => {
+            let pill = egui::Rect::from_center_size(c, Vec2::new(13.0, 6.0));
+            p.rect_filled(pill, Rounding::same(3.0), color);
+        }
+        VariableContainer::Array => {
+            // Crisp 3x3 colored grid (exact UE5 Array icon from 2.PNG)
+            let cell = 2.6_f32;
+            let gap = 1.2_f32;
+            let total = cell * 3.0 + gap * 2.0;
+            let start = egui::pos2(c.x - total * 0.5, c.y - total * 0.5);
+            for gy in 0..3 {
+                for gx in 0..3 {
+                    let r = egui::Rect::from_min_size(
+                        egui::pos2(start.x + gx as f32 * (cell + gap), start.y + gy as f32 * (cell + gap)),
+                        Vec2::splat(cell),
+                    );
+                    p.rect_filled(r, Rounding::same(0.5), color);
+                }
+            }
+        }
+        VariableContainer::Set => {
+            // Crisp colored `{}` braces (exact UE5 Set icon from 2.PNG)
+            p.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                "{}",
+                egui::FontId::monospace(12.0),
+                color,
+            );
+        }
+        VariableContainer::Map => {
+            // Crisp 3-row key(colored) -> value(gray) bars (exact UE5 Map icon from 2.PNG)
+            let val_col = Color32::from_rgb(172, 178, 190);
+            for row in 0..3 {
+                let y = c.y - 3.6 + row as f32 * 3.6;
+                let kr = egui::Rect::from_center_size(egui::pos2(c.x - 4.0, y), Vec2::new(3.6, 2.2));
+                let vr = egui::Rect::from_center_size(egui::pos2(c.x + 2.4, y), Vec2::new(7.0, 2.2));
+                p.rect_filled(kr, Rounding::same(0.6), color);
+                p.rect_filled(vr, Rounding::same(0.6), val_col);
+            }
+        }
+    }
+}
+
+pub(super) fn paint_ue5_container_icon(ui: &mut egui::Ui, container: VariableContainer, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(15.0, 13.0), egui::Sense::hover());
+    paint_ue5_container_icon_at(ui.painter(), rect, container, color);
+}
+
+/// Renders the authentic UE5 Variable Container dropdown (`Single` / `Array` / `Set` / `Map`) matching 2.PNG.
+pub(super) fn draw_ue5_container_picker(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash,
+    var_type: PinType,
+    container: &mut VariableContainer,
+) -> bool {
+    let popup_id = ui.make_persistent_id(id_salt);
+    let is_open = ui.memory(|m| m.is_popup_open(popup_id));
+    let color = pin_color(var_type);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(34.0, 22.0), egui::Sense::click());
+    let bg = if is_open {
+        Color32::from_rgb(30, 68, 118)
+    } else if resp.hovered() {
+        Color32::from_rgb(48, 52, 62)
+    } else {
+        Color32::from_rgb(32, 35, 42)
+    };
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, Rounding::same(4.0), bg);
+    p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 62, 74)));
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.left() + 11.0, rect.center().y), Vec2::new(14.0, 12.0));
+    paint_ue5_container_icon_at(&p, icon_rect, *container, color);
+    // Crisp vector downward chevron `v`
+    let cc = egui::pos2(rect.right() - 7.0, rect.center().y + 0.5);
+    p.add(egui::Shape::line(
+        vec![cc + Vec2::new(-2.8, -1.2), cc + Vec2::new(0.0, 1.6), cc + Vec2::new(2.8, -1.2)],
+        Stroke::new(1.25_f32, Color32::from_rgb(176, 182, 194)),
+    ));
+
+    let resp = resp.on_hover_text(format!("Container: {} (Single / Array / Set / Map)", container.label()));
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup_id));
+    }
+
+    let mut changed = false;
+    egui::popup_below_widget(
+        ui,
+        popup_id,
+        &resp,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            ui.set_min_width(118.0);
+            for &opt in &VariableContainer::ALL {
+                let sel = *container == opt;
+                let (r, row_resp) = ui.allocate_exact_size(Vec2::new(ui.available_width().max(110.0), 23.0), egui::Sense::click());
+                if sel || row_resp.hovered() {
+                    ui.painter().rect_filled(
+                        r,
+                        Rounding::same(3.0),
+                        if sel { Color32::from_rgb(16, 108, 212) } else { Color32::from_rgb(44, 48, 58) },
+                    );
+                }
+                let ir = egui::Rect::from_center_size(egui::pos2(r.left() + 14.0, r.center().y), Vec2::new(14.0, 12.0));
+                paint_ue5_container_icon_at(ui.painter(), ir, opt, color);
+                ui.painter().text(
+                    egui::pos2(r.left() + 28.0, r.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    opt.label(),
+                    egui::FontId::proportional(11.5),
+                    Color32::WHITE,
+                );
+                if row_resp.clicked() {
+                    if *container != opt {
+                        *container = opt;
+                        changed = true;
+                    }
+                    ui.memory_mut(|m| m.close_popup());
+                }
+            }
+        },
+    );
+    changed
 }
 
 fn format_type_label(pt: PinType, subtype: &str) -> String {
