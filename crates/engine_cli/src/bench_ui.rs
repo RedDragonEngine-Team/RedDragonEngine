@@ -23,47 +23,19 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-/// Converts `UiPaintCompiler`'s retained GPU batches into `egui::ClippedPrimitive` meshes
-/// slicing ONLY the tight `[min_v..=max_v]` vertex range referenced by each batch (zero 5x vertex duplication!).
+/// Delegates to the production `VulkanRenderer::build_tight_ui_primitives` path (Mandato 14B §13).
 fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::ClippedPrimitive> {
-    let mut out = Vec::with_capacity(paint.batches.len());
-    for batch in &paint.batches {
-        let start = batch.index_offset as usize;
-        let end = (start + batch.index_count as usize).min(paint.indices.len());
-        if start >= end {
-            continue;
-        }
-        let idx_slice = &paint.indices[start..end];
-        let mut min_v = u32::MAX;
-        let mut max_v = 0u32;
-        for &ix in idx_slice {
-            min_v = min_v.min(ix);
-            max_v = max_v.max(ix);
-        }
-        if min_v > max_v || (max_v as usize) >= paint.vertices.len() {
-            continue;
-        }
-        let mut mesh = egui::epaint::Mesh::default();
-        mesh.texture_id = egui::TextureId::default();
-        mesh.vertices = paint.vertices[min_v as usize..=max_v as usize]
-            .iter()
-            .map(|v| egui::epaint::Vertex {
-                pos: egui::pos2(v.pos[0], v.pos[1]),
-                uv: egui::pos2(v.uv[0], v.uv[1]),
-                color: egui::Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3]),
-            })
-            .collect();
-        mesh.indices = idx_slice.iter().map(|&ix| ix - min_v).collect();
-        let clip = egui::Rect::from_min_size(
-            egui::pos2(batch.clip_rect.x, batch.clip_rect.y),
-            egui::vec2(batch.clip_rect.width, batch.clip_rect.height),
-        );
-        out.push(egui::ClippedPrimitive {
-            clip_rect: clip,
-            primitive: egui::epaint::Primitive::Mesh(mesh),
-        });
-    }
-    out
+    let verts: Vec<([f32; 2], [f32; 2], [u8; 4])> = paint
+        .vertices
+        .iter()
+        .map(|v| (v.pos, v.uv, v.color))
+        .collect();
+    let batches: Vec<([f32; 4], u32, u32)> = paint
+        .batches
+        .iter()
+        .map(|b| ([b.clip_rect.x, b.clip_rect.y, b.clip_rect.width, b.clip_rect.height], b.index_offset, b.index_count))
+        .collect();
+    VulkanRenderer::build_tight_ui_primitives(&verts, &paint.indices, &batches)
 }
 
 struct HiddenVulkanUiBench {
@@ -142,36 +114,48 @@ impl ApplicationHandler for HiddenVulkanUiBench {
 
             let warmup = 10usize;
             let measure = 60usize;
-            let mut ftimes = Vec::with_capacity(measure);
-            let mut gpu_ms = Vec::with_capacity(measure);
-            let mut wall_start = Instant::now();
+            let repetitions = if name == "vulkan_ui_10000_widgets" { 3usize } else { 1usize };
+            let mut run_fps = Vec::with_capacity(repetitions);
+            let mut last_pacing = analyze_frame_pacing(&[1.0]);
+            let mut last_gpu_ms = 0.0f64;
 
-            for f in 0..(warmup + measure) {
-                if f == warmup { wall_start = Instant::now(); }
-                ctx.profiler.begin_frame();
-                let _ = renderer.render_frame(&ctx, &camera, None, None, &prims, 1.0, 1.0 / 60.0);
-                let fm = ctx.profiler.end_frame();
-                if f >= warmup {
-                    ftimes.push(fm.total_frame_ms as f32);
-                    gpu_ms.push(fm.gpu_frame_ms);
+            for _rep in 0..repetitions {
+                let mut ftimes = Vec::with_capacity(measure);
+                let mut gpu_ms = Vec::with_capacity(measure);
+                let mut wall_start = Instant::now();
+                for f in 0..(warmup + measure) {
+                    if f == warmup { wall_start = Instant::now(); }
+                    ctx.profiler.begin_frame();
+                    let _ = renderer.render_frame(&ctx, &camera, None, None, &prims, 1.0, 1.0 / 60.0);
+                    let fm = ctx.profiler.end_frame();
+                    if f >= warmup {
+                        ftimes.push(fm.total_frame_ms as f32);
+                        gpu_ms.push(fm.gpu_frame_ms);
+                    }
                 }
+                let wall_s = wall_start.elapsed().as_secs_f64().max(1e-6);
+                run_fps.push(measure as f64 / wall_s);
+                last_pacing = analyze_frame_pacing(&ftimes);
+                last_gpu_ms = gpu_ms.iter().sum::<f64>() / gpu_ms.len().max(1) as f64;
             }
-            let wall_s = wall_start.elapsed().as_secs_f64().max(1e-6);
-            let avg_fps = measure as f64 / wall_s;
-            let pacing_rep = analyze_frame_pacing(&ftimes);
-            let avg_gpu_ms = gpu_ms.iter().sum::<f64>() / gpu_ms.len().max(1) as f64;
+            let mean_fps = run_fps.iter().sum::<f64>() / run_fps.len() as f64;
+            let var = run_fps.iter().map(|&x| (x - mean_fps).powi(2)).sum::<f64>() / run_fps.len() as f64;
+            let stddev_fps = var.sqrt();
 
             self.results.push(json!({
                 "scenario": name,
                 "widgets": tree.widgets.len(),
+                "repetitions": repetitions,
                 "vulkan_ui_draw_calls": prims.len(),
                 "vertices": pstats.vertex_count,
                 "indices": pstats.index_count,
-                "avg_fps": avg_fps,
-                "p50_ms": pacing_rep.p50_ms,
-                "p95_ms": pacing_rep.p95_ms,
-                "p99_ms": pacing_rep.p99_ms,
-                "avg_gpu_ms": avg_gpu_ms,
+                "avg_fps": mean_fps,
+                "stddev_fps": stddev_fps,
+                "run_fps": run_fps,
+                "p50_ms": last_pacing.p50_ms,
+                "p95_ms": last_pacing.p95_ms,
+                "p99_ms": last_pacing.p99_ms,
+                "avg_gpu_ms": last_gpu_ms,
             }));
         }
         event_loop.exit();
@@ -338,8 +322,42 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         let _ = event_loop.run_app(&mut vk_bench);
     }
 
+    // Engine-Wide Lifecycle & Scalability Checks (Mandato 14B §15 & §23):
+    // 1. 500-cycle Scene Switch Memory Lifecycle + Shared Asset Deduplication
+    let ctx_life = EngineContext::new();
+    ctx_life.logger.set_stdout(false);
+    let _ = ctx_life.register_mesh_shared("pinned_core", engine_core::mesh::MeshData::cube(1.0), true);
+    let base_ram = ctx_life.memory_inspector_snapshot(5).used_ram_bytes;
+    let t_sw = Instant::now();
+    for cycle in 0..500u32 {
+        let m = engine_core::mesh::MeshData::plane(2.0 + cycle as f32 * 0.01, 2.0, 2);
+        let _ = ctx_life.insert_mesh(format!("sc_{cycle}"), m);
+        let _ = ctx_life.clear_scene_and_release_assets();
+    }
+    let scene_switch_500_ms = t_sw.elapsed().as_secs_f64() * 1000.0;
+    let life_snap = ctx_life.memory_inspector_snapshot(5);
+
+    // 2. Shared Asset Deduplication (100 identical aliases -> 1 resident mesh)
+    let dedup_mesh = engine_core::mesh::MeshData::sphere(1.0, 16, 24);
+    for i in 0..100u32 {
+        let _ = ctx_life.insert_mesh(format!("shared_char_mesh_{i}"), dedup_mesh.clone());
+    }
+    let dedup_snap = ctx_life.memory_inspector_snapshot(5);
+
+    // 3. 100,000 Static Entities ECS Spawn + Index Prepare
+    let t_ecs = Instant::now();
+    {
+        let mut w = ctx_life.world.write();
+        let batch: Vec<_> = (0..100_000u32)
+            .map(|i| engine_core::world::Entity::new(format!("E_{i}")))
+            .collect();
+        w.spawn_batch(batch);
+        w.prepare_indexes();
+    }
+    let ecs_100k_spawn_and_index_ms = t_ecs.elapsed().as_secs_f64() * 1000.0;
+
     let report = json!({
-        "mandate": "Mandato 13B — Advanced UI Toolkit & Real Vulkan GPU UI Benchmark",
+        "mandate": "Mandato 14B — Engine-Wide Architecture, Resource Lifecycle & Statistical UI GPU Benchmark",
         "gpu_name": vk_bench.gpu_name,
         "viewport": [vp.width, vp.height],
         "widget_scaling": widget_scaling,
@@ -347,6 +365,17 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         "chart_100k_downsample_us": chart_100k_downsample_us,
         "chart_100k_output_points": pts.len(),
         "real_vulkan_ui_gpu": vk_bench.results,
+        "engine_wide_lifecycle": {
+            "scene_switch_500_cycles_ms": scene_switch_500_ms,
+            "baseline_ram_bytes": base_ram,
+            "final_ram_bytes": life_snap.used_ram_bytes,
+            "leaked_bytes": life_snap.used_ram_bytes.saturating_sub(base_ram),
+            "peak_ram_bytes": life_snap.peak_ram_bytes,
+            "total_evictions": life_snap.evictions,
+            "dedup_100_aliases_resident_meshes": dedup_snap.mesh_count,
+            "dedup_saved_bytes": dedup_snap.estimated_dedup_saved_bytes,
+            "ecs_100k_spawn_and_index_ms": ecs_100k_spawn_and_index_ms,
+        }
     });
 
     let json_str = serde_json::to_string_pretty(&report)?;

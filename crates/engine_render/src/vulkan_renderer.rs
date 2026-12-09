@@ -1165,4 +1165,53 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Production tight-sliced UI batch builder (Mandato 14B §13):
+    /// Converts retained UI vertices/indices/batches into `egui::ClippedPrimitive` meshes
+    /// copying ONLY the `[min_v..=max_v]` vertex range referenced by each batch and rebasing indices,
+    /// eliminating N× vertex buffer duplication on multi-batch HUDs.
+    pub fn build_tight_ui_primitives(
+        vertices: &[([f32; 2], [f32; 2], [u8; 4])],
+        indices: &[u32],
+        batches: &[([f32; 4], u32, u32)], // (clip [x,y,w,h], index_offset, index_count)
+    ) -> Vec<egui::ClippedPrimitive> {
+        let mut out = Vec::with_capacity(batches.len());
+        for &(clip_arr, idx_off, idx_cnt) in batches {
+            let start = idx_off as usize;
+            let end = (start + idx_cnt as usize).min(indices.len());
+            if start >= end {
+                continue;
+            }
+            let idx_slice = &indices[start..end];
+            let mut min_v = u32::MAX;
+            let mut max_v = 0u32;
+            for &ix in idx_slice {
+                min_v = min_v.min(ix);
+                max_v = max_v.max(ix);
+            }
+            if min_v > max_v || (max_v as usize) >= vertices.len() {
+                continue;
+            }
+            let mut mesh = egui::epaint::Mesh::default();
+            mesh.texture_id = egui::TextureId::default();
+            mesh.vertices = vertices[min_v as usize..=max_v as usize]
+                .iter()
+                .map(|&(pos, uv, col)| egui::epaint::Vertex {
+                    pos: egui::pos2(pos[0], pos[1]),
+                    uv: egui::pos2(uv[0], uv[1]),
+                    color: egui::Color32::from_rgba_unmultiplied(col[0], col[1], col[2], col[3]),
+                })
+                .collect();
+            mesh.indices = idx_slice.iter().map(|&ix| ix - min_v).collect();
+            let clip = egui::Rect::from_min_size(
+                egui::pos2(clip_arr[0], clip_arr[1]),
+                egui::vec2(clip_arr[2], clip_arr[3]),
+            );
+            out.push(egui::ClippedPrimitive {
+                clip_rect: clip,
+                primitive: egui::epaint::Primitive::Mesh(mesh),
+            });
+        }
+        out
+    }
+
 }

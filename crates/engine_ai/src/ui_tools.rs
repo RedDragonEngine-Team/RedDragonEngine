@@ -29,6 +29,7 @@ impl McpServer {
             "ui.control_view" => Some(self.tool_ui_control_view(agent_id, args)),
             "ui.profile_tree" => Some(self.tool_ui_profile_tree(agent_id, args)),
             "ui.list_themes" => Some(self.tool_ui_list_themes(agent_id)),
+            "engine.memory_inspector" => Some(self.tool_engine_memory_inspector(agent_id, args)),
             _ => None,
         }
     }
@@ -211,5 +212,13 @@ impl McpServer {
         self.coordinator
             .record_activity(agent_id, "ui.list_themes", "Listed built-in UI themes", &self.ctx);
         Ok(json!({ "active": reg.active_theme, "themes": names }))
+    }
+
+    fn tool_engine_memory_inspector(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let top_n = args.get("top_n").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+        let snap = self.ctx.memory_inspector_snapshot(top_n);
+        self.coordinator
+            .record_activity(agent_id, "engine.memory_inspector", "Captured live AssetRegistry memory snapshot", &self.ctx);
+        Ok(json!(snap))
     }
 }

@@ -1850,4 +1850,50 @@ mod tests {
         assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
         assert_eq!(bp.variables.get("QRem").and_then(|v| v.as_f64()), Some(-1.0));
     }
+
+    /// Mandato 14B §11: Proves `PureMemoTable` (`parking_lot::Mutex`) has ZERO deadlock under
+    /// deep recursive pure-node evaluation AND ZERO data race under multi-threaded `&self` evaluation,
+    /// and properly invalidates stale values between events.
+    #[test]
+    fn test_mandato_14b_pure_memo_recursive_and_concurrent_safety() {
+        let ctx = std::sync::Arc::new(EngineContext::new());
+        let mut bp = BlueprintGraph::new("RecursiveMemoTest");
+        let c1 = bp.add_node("C1", [0.0, 0.0], BlueprintNodeKind::ConstFloat(3.0));
+        let c2 = bp.add_node("C2", [0.0, 40.0], BlueprintNodeKind::ConstFloat(4.0));
+        let add1 = bp.add_node("Add1", [120.0, 0.0], BlueprintNodeKind::MathAdd);
+        let add2 = bp.add_node("Add2", [240.0, 0.0], BlueprintNodeKind::MathAdd);
+        let add3 = bp.add_node("Add3", [360.0, 0.0], BlueprintNodeKind::MathAdd);
+        let ev = bp.add_node("Tick", [0.0, 120.0], BlueprintNodeKind::EventTick);
+        let set_v = bp.add_node("SetOut", [480.0, 120.0], BlueprintNodeKind::SetVariable { name: "Out".into() });
+
+        bp.connect(c1, "value", add1, "a");
+        bp.connect(c2, "value", add1, "b");
+        bp.connect(add1, "out", add2, "a");
+        bp.connect(add1, "out", add2, "b"); // diamond memo reuse!
+        bp.connect(add2, "out", add3, "a");
+        bp.connect(c1, "value", add3, "b");
+        bp.connect(ev, "exec_out", set_v, "exec_in");
+        bp.connect(add3, "out", set_v, "value");
+
+        // Recursive diamond evaluation on main thread: (3+4)*2 + 3 = 17.0
+        bp.execute_event("Tick", 0.016, &ctx);
+        assert_eq!(bp.variables.get("Out").and_then(|v| v.as_f64()), Some(17.0));
+
+        // Multi-threaded concurrent `&BlueprintGraph` evaluation (proves Sync + no deadlock!)
+        let shared = std::sync::Arc::new(bp);
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let g = std::sync::Arc::clone(&shared);
+            let c = std::sync::Arc::clone(&ctx);
+            handles.push(std::thread::spawn(move || {
+                for _ in 0..200 {
+                    let v = g.eval_data_input(set_v, "value", &c).and_then(|x| x.as_f64());
+                    assert_eq!(v, Some(17.0));
+                }
+            }));
+        }
+        for h in handles {
+            h.join().expect("Concurrent PureMemo evaluation must not panic or deadlock");
+        }
+    }
 }

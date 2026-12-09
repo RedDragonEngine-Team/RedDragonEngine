@@ -225,7 +225,7 @@ impl EditorApp {
     /// Completely wipes ALL in-memory state from any previous project so zero files, classes,
     /// Blueprints, Widgets, or Actors can ever leak into a newly created or loaded project.
     pub(crate) fn reset_project_state(&mut self) {
-        self.ctx.world.write().entities.clear();
+        let _ = self.ctx.clear_scene_and_release_assets();
         self.tiled_nav_mesh = engine_world::tiled_navmesh::TiledNavMesh::new(self.tiled_nav_mesh.config);
         *self.ctx.undo.write() = engine_core::world::UndoHistory::new(64);
         *self.ctx.classes.write() = engine_core::actor_class::ClassRegistry::with_builtin_classes();

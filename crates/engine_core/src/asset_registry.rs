@@ -86,6 +86,20 @@ pub struct CacheBudgetStats {
     pub evictions: u64,
 }
 
+/// Explicit operational lifecycle state of a managed resource (Mandato 14B §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResourceLifecycleState {
+    Unloaded,
+    Queued,
+    Loading,
+    Decoding,
+    Uploading,
+    Ready,
+    Evicting,
+    Failed,
+    Cancelled,
+}
+
 /// Real Memory & Asset Dependency Inspector snapshot emitted by `AssetRegistry` (Mandato 14 §5–§7).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MemoryInspectorSnapshot {
@@ -99,6 +113,8 @@ pub struct MemoryInspectorSnapshot {
     pub pinned_count: usize,
     pub unpinned_count: usize,
     pub in_flight_requests: usize,
+    pub failed_loads: u64,
+    pub cancelled_loads: u64,
     pub hits: u64,
     pub misses: u64,
     pub evictions: u64,
@@ -106,18 +122,21 @@ pub struct MemoryInspectorSnapshot {
     pub top_costly_assets: Vec<(String, usize, usize)>,
 }
 
-/// Central Asset Registry with generational handles, content deduplication, in-flight load coalescing & LRU eviction.
+/// Central Asset Registry with generational handles, content deduplication, lifecycle states, in-flight coalescing & LRU eviction.
 pub struct AssetRegistry {
     meshes: SlotMap<MeshHandle, MeshAssetEntry>,
     name_to_mesh: HashMap<String, MeshHandle>,
     hash_to_mesh: HashMap<ContentHash, MeshHandle>,
     in_flight_loads: std::collections::HashSet<String>,
+    resource_states: HashMap<String, ResourceLifecycleState>,
     max_ram_bytes: usize,
     used_ram_bytes: usize,
     peak_ram_bytes: usize,
     hits: u64,
     misses: u64,
     evictions: u64,
+    failed_loads: u64,
+    cancelled_loads: u64,
     current_frame: u64,
     mesh_version: u64,
 }
@@ -136,12 +155,15 @@ impl AssetRegistry {
             name_to_mesh: HashMap::new(),
             hash_to_mesh: HashMap::new(),
             in_flight_loads: std::collections::HashSet::new(),
+            resource_states: HashMap::new(),
             max_ram_bytes: max_ram_bytes.max(1024 * 1024),
             used_ram_bytes: 0,
             peak_ram_bytes: 0,
             hits: 0,
             misses: 0,
             evictions: 0,
+            failed_loads: 0,
+            cancelled_loads: 0,
             current_frame: 0,
             mesh_version: 1,
         }
@@ -419,25 +441,87 @@ impl AssetRegistry {
     /// Coalesces concurrent async load requests: returns `true` if the caller acquired the load slot,
     /// `false` if another system is already loading `asset_key` in-flight.
     pub fn begin_in_flight_load(&mut self, asset_key: impl Into<String>) -> bool {
-        self.in_flight_loads.insert(asset_key.into())
+        let key = asset_key.into();
+        if self.in_flight_loads.insert(key.clone()) {
+            self.resource_states.insert(key, ResourceLifecycleState::Loading);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_resource_state(&mut self, asset_key: impl Into<String>, state: ResourceLifecycleState) {
+        self.resource_states.insert(asset_key.into(), state);
+    }
+
+    pub fn resource_state(&self, asset_key: &str) -> ResourceLifecycleState {
+        if let Some(&s) = self.resource_states.get(asset_key) {
+            return s;
+        }
+        if self.name_to_mesh.contains_key(asset_key) {
+            ResourceLifecycleState::Ready
+        } else {
+            ResourceLifecycleState::Unloaded
+        }
     }
 
     pub fn finish_in_flight_load(&mut self, asset_key: &str) -> bool {
-        self.in_flight_loads.remove(asset_key)
+        let removed = self.in_flight_loads.remove(asset_key);
+        if removed {
+            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Ready);
+        }
+        removed
+    }
+
+    /// Marks an in-flight load as failed and guarantees it is removed from `in_flight_loads`
+    /// so no asset can ever remain permanently stuck in-flight (Mandato 14B §4).
+    pub fn fail_in_flight_load(&mut self, asset_key: &str) -> bool {
+        let removed = self.in_flight_loads.remove(asset_key);
+        if removed {
+            self.failed_loads += 1;
+            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Failed);
+        }
+        removed
+    }
+
+    /// Cancels an in-flight load cleanly (e.g. on scene transition or streaming cancel).
+    pub fn cancel_in_flight_load(&mut self, asset_key: &str) -> bool {
+        let removed = self.in_flight_loads.remove(asset_key);
+        if removed {
+            self.cancelled_loads += 1;
+            self.resource_states.insert(asset_key.to_string(), ResourceLifecycleState::Cancelled);
+        }
+        removed
     }
 
     /// Releases all unpinned scene assets on scene unload/transition, reclaiming RAM cleanly.
     /// Returns `(evicted_mesh_count, reclaimed_bytes)`.
     pub fn release_unpinned_scene_assets(&mut self) -> (usize, usize) {
+        self.release_unreferenced_scene_assets(&std::collections::HashSet::new())
+    }
+
+    /// Releases unpinned scene assets that are NOT referenced by any name in `active_mesh_names`,
+    /// ensuring shared resources still used by the incoming/current scene are never destroyed!
+    pub fn release_unreferenced_scene_assets(
+        &mut self,
+        active_mesh_names: &std::collections::HashSet<String>,
+    ) -> (usize, usize) {
         let before_bytes = self.used_ram_bytes;
+        let active_handles: std::collections::HashSet<MeshHandle> = active_mesh_names
+            .iter()
+            .filter_map(|name| self.name_to_mesh.get(name).copied())
+            .collect();
         let to_remove: Vec<MeshHandle> = self
             .meshes
             .iter()
-            .filter(|(_, e)| !e.pinned)
+            .filter(|(h, e)| !e.pinned && !active_handles.contains(h))
             .map(|(h, _)| h)
             .collect();
         let mut evicted = 0usize;
         for h in to_remove {
+            if let Some(name) = self.meshes.get(h).map(|e| e.name.clone()) {
+                self.resource_states.insert(name, ResourceLifecycleState::Unloaded);
+            }
             if self.remove_mesh_by_handle(h) {
                 evicted += 1;
                 self.evictions += 1;
@@ -482,6 +566,8 @@ impl AssetRegistry {
             pinned_count,
             unpinned_count,
             in_flight_requests: self.in_flight_loads.len(),
+            failed_loads: self.failed_loads,
+            cancelled_loads: self.cancelled_loads,
             hits: self.hits,
             misses: self.misses,
             evictions: self.evictions,
