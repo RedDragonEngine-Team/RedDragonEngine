@@ -9,7 +9,7 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
-/// Hardware scalability tiers balancing visual fidelity and frame rate (`Cinematic` -> `Performance`).
+/// Quality levels for the atmosphere and lighting director.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NextGenScalabilityProfile {
     Cinematic,

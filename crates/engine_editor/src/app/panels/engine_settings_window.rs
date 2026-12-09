@@ -538,7 +538,8 @@ fn draw_rendering_tab(
     s: &mut EngineSettings,
     director: &mut engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
 ) -> bool {
-    use engine_render::nextgen_pipeline::{BiomeRenderProfile, NextGenScalabilityProfile};
+    use engine_render::gi::GiQuality;
+    use engine_render::nextgen_pipeline::BiomeRenderProfile;
     let mut dirty = false;
     ui.heading("🎨 Next-Gen Vulkan 1.3, Lumen GI & Atmosphere Director");
     ui.separator();
@@ -574,10 +575,8 @@ fn draw_rendering_tab(
     egui::Grid::new("settings_render_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
         ui.strong("Qualità illuminazione globale");
         ui.horizontal(|ui| {
-            for tier in NextGenScalabilityProfile::ALL {
-                if ui.selectable_value(&mut director.scalability, tier, format!("{:?}", tier)).changed() {
-                    dirty = true;
-                }
+            for quality in GiQuality::ALL {
+                dirty |= ui.selectable_value(&mut s.gi_quality, quality, quality.label()).changed();
             }
         });
         ui.end_row();
@@ -661,16 +660,7 @@ pub(crate) fn apply_render_settings(
     atmosphere: &engine_render::nextgen_pipeline::AtmosphereAndLightingDirector,
 ) {
     atmosphere.apply_to_render_settings(renderer);
-    renderer.gi_intensity = settings.gi_intensity;
-    renderer.gi_bounce_strength = settings.gi_bounce_strength;
-    renderer.gi_ao_strength = settings.gi_ao_strength;
-    renderer.sun_intensity = settings.sun_intensity;
-    renderer.bloom_intensity = settings.bloom_intensity;
-    renderer.exposure = settings.exposure;
-    renderer.saturation = settings.saturation;
-    renderer.vignette = settings.vignette;
-    renderer.fog_density = settings.fog_density;
-    renderer.apply_video_effects(&settings.video_effects);
+    renderer.apply_engine_video_settings(settings);
 }
 
 pub(crate) fn draw_video_effect_controls(ui: &mut egui::Ui, effects: &mut VideoEffects) -> bool {

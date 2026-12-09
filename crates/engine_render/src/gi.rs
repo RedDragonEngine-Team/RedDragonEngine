@@ -1,54 +1,11 @@
 //! Real-Time Dynamic Global Illumination (GI) & 6-Axis Ambient Cube Probe System.
 //!
-//! Designed for both high-end visuals (Lumen-style multi-directional color bleeding,
-//! specular IBL, soft shadow bounce) AND low-end hardware (zero RT hardware required,
-//! amortized probe updates, 4 scalability tiers: Low/iGPU, Medium, High, Ultra).
+//! Multi-directional color bleeding, specular IBL and amortized probe updates.
 
+pub use engine_core::settings::GiQuality;
 use engine_core::EngineContext;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
-
-/// Scalability presets balancing visual richness and performance across low-end to high-end GPUs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[repr(u32)]
-pub enum GiQuality {
-    /// Low-End / iGPU: 1-tap shadows, amortized probe updates (every 4 frames), fast 6-axis ambient cube.
-    Low = 0,
-    /// Balanced: 4-tap PCF shadows, directional color bleeding, cavity AO, updates every 2 frames.
-    Medium = 1,
-    /// Lumen-Like: 9-tap soft PCF shadows, multi-bounce color bleeding, 6-axis specular IBL & atmospheric haze.
-    #[default]
-    High = 2,
-    /// Cinematic: Per-frame dynamic probe updates, rich 2-bounce color bleeding, full specular IBL & sun haze.
-    Ultra = 3,
-}
-
-impl GiQuality {
-    pub const ALL: [GiQuality; 4] = [
-        GiQuality::Low,
-        GiQuality::Medium,
-        GiQuality::High,
-        GiQuality::Ultra,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Low => "Low (iGPU)",
-            Self::Medium => "Medium",
-            Self::High => "High (Lumen)",
-            Self::Ultra => "Ultra",
-        }
-    }
-
-    /// How many frames between full probe re-evaluations (amortizes CPU cost on low-end hardware).
-    pub fn update_interval_frames(self) -> u32 {
-        match self {
-            Self::Low => 4,
-            Self::Medium => 2,
-            Self::High | Self::Ultra => 1,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PointLight {

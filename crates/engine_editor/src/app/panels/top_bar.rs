@@ -1925,12 +1925,13 @@ impl EditorApp {
                                                 ui,
                                                 MenuIcon::Gauge,
                                                 Color32::from_rgb(76, 188, 232),
-                                                "Livello Scalabilità (Quality Tier)",
+                                                "Qualità illuminazione globale",
                                                 |ui| {
                                                     configure_dropdown_ui(ui, 210.0, 245.0);
-                                                    for tier in engine_render::adaptive_quality::QualityTier::ALL {
-                                                        if draw_menu_row(ui, MenuIcon::Gauge, Color32::from_rgb(76, 188, 232), tier.label(), None, "") {
-                                                            engine_render::adaptive_quality::AdaptiveQualityController::apply_tier(tier, &mut r.settings);
+                                                    for quality in engine_render::gi::GiQuality::ALL {
+                                                        if draw_menu_row(ui, MenuIcon::Gauge, Color32::from_rgb(76, 188, 232), quality.label(), None, "") {
+                                                            self.engine_settings.gi_quality = quality;
+                                                            r.settings.gi_quality = quality;
                                                             ui.close_menu();
                                                         }
                                                     }

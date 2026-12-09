@@ -141,6 +141,7 @@ impl RenderSettings {
 
     pub fn apply_engine_video_settings(&mut self, settings: &EngineSettings) {
         self.gi_intensity = settings.gi_intensity;
+        self.gi_quality = settings.gi_quality;
         self.gi_bounce_strength = settings.gi_bounce_strength;
         self.gi_ao_strength = settings.gi_ao_strength;
         self.sun_intensity = settings.sun_intensity;
