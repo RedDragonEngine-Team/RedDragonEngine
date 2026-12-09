@@ -1,0 +1,16 @@
+[package]
+name = "dragon_graphics_ultimate"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+egui.workspace = true
+engine_core.workspace = true
+engine_gameplay.workspace = true
+engine_render.workspace = true
+glam.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winit.workspace = true
