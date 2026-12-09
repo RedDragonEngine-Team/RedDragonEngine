@@ -1384,15 +1384,14 @@ impl VulkanRenderer {
         Ok(result)
     }
 
-    /// Runs the REAL 32-Byte Compact Vulkan 1.3 GPU VFX Pipeline (`FixedQualityOptimized`: 32B SSBO +
-    /// GPU frustum culling + tight hexagon cutout + branchless falloff, Mandato 17 §84, §87, §118).
-    /// Returns `(avg_compute_ms, avg_graphics_ms, workgroups, real_vram_bytes, per_frame_upload_bytes)`.
+    /// Runs the REAL 32-Byte Compact Vulkan 1.3 GPU VFX Pipeline (`FixedQualityOptimized`) with
+    /// full audit telemetry: `(avg_compute_ms, avg_draw_ms, p50_ms, p95_ms, p99_ms, visible_particles, vertices_processed, workgroups, real_vram_bytes, upload_bytes)` (Mandato 18 §4, §43).
     pub fn benchmark_gpu_vfx_compact_fixed_optimized(
         &self,
         particle_count: usize,
         warmup: usize,
         iterations: usize,
-    ) -> Result<(f64, f64, u32, usize, usize)> {
+    ) -> Result<(f64, f64, f64, f64, f64, u32, u64, u32, usize, usize)> {
         let pass = gpu_vfx_pass::GpuVfxCompactPass::new(
             &self.instance,
             self.physical_device,
@@ -1434,6 +1433,7 @@ impl VulkanRenderer {
 
         let mut total_compute_ms = 0.0f64;
         let mut total_gfx_ms = 0.0f64;
+        let mut samples_total: Vec<f64> = Vec::with_capacity(iterations.max(1));
         let mut last_groups = 0u32;
         let total_runs = warmup + iterations.max(1);
         for i in 0..total_runs {
@@ -1478,15 +1478,33 @@ impl VulkanRenderer {
                     && ts[2] >= ts[1]
                     && ts[1] >= ts[0]
                 {
-                    total_compute_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
-                    total_gfx_ms += ((ts[2] - ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
+                    let c_ms = ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                    let g_ms = ((ts[2] - ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
+                    total_compute_ms += c_ms;
+                    total_gfx_ms += g_ms;
+                    samples_total.push(c_ms + g_ms);
                 }
             }
         }
+        let visible_particles = pass.readback_visible_count(&self.device).unwrap_or(0);
+        let vertices_processed = (visible_particles as u64) * 12;
+        samples_total.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let pct = |p: f64| -> f64 {
+            if samples_total.is_empty() {
+                return 0.0;
+            }
+            let idx = ((samples_total.len() as f64 - 1.0) * p).round() as usize;
+            samples_total[idx.min(samples_total.len() - 1)]
+        };
         let n = iterations.max(1) as f64;
         let result = (
             total_compute_ms / n,
             total_gfx_ms / n,
+            pct(0.50),
+            pct(0.95),
+            pct(0.99),
+            visible_particles,
+            vertices_processed,
             last_groups,
             pass.real_vram_bytes(),
             std::mem::size_of::<gpu_vfx_pass::GpuVfxCompactUniforms>() + std::mem::size_of::<gpu_vfx_pass::GpuVfxIndirectCmd>(),
@@ -1500,15 +1518,15 @@ impl VulkanRenderer {
         Ok(result)
     }
 
-    /// Runs the REAL Vulkan 1.3 `DragonFluidGpuPass` (Semi-Lagrangian Advection + Buoyancy +
-    /// Vorticity + Jacobi Pressure Projection, Mandato 17 §90). Returns `(avg_gpu_ms, real_vram_bytes)`.
+    /// Runs the REAL Vulkan 1.3 `DragonFluidGpuPass` + scientific readback validation (Mandato 18 §11).
+    /// Returns `(avg_gpu_ms, real_vram_bytes, DragonFluidValidationMetrics)`.
     pub fn benchmark_dragon_fluid_gpu(
         &self,
         grid_size: u32,
         jacobi_iters: u32,
         warmup: usize,
         iterations: usize,
-    ) -> Result<(f64, usize)> {
+    ) -> Result<(f64, usize, dragon_fluid_pass::DragonFluidValidationMetrics)> {
         let pass = dragon_fluid_pass::DragonFluidGpuPass::new(&self.instance, self.physical_device, &self.device, grid_size, grid_size)?;
         let cmd = unsafe {
             self.device.allocate_command_buffers(
@@ -1556,7 +1574,8 @@ impl VulkanRenderer {
                 }
             }
         }
-        let res = (total_ms / iterations.max(1) as f64, pass.vram_bytes());
+        let metrics = pass.readback_scientific_validation(&self.device)?;
+        let res = (total_ms / iterations.max(1) as f64, pass.vram_bytes(), metrics);
         unsafe {
             self.device.destroy_query_pool(query_pool, None);
             self.device.destroy_fence(fence, None);

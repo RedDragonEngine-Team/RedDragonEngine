@@ -105,7 +105,7 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             let compact_opt = renderer.benchmark_gpu_vfx_compact_fixed_optimized(count, 5, iters);
             if let (
                 Ok((f_comp, f_gfx, workgroups, vram_64b, upload_bytes)),
-                Ok((o_comp, o_gfx, _, real_vram_32b, _)),
+                Ok((o_comp, o_gfx, o_p50, o_p95, o_p99, vis_count, verts_proc, _, real_vram_32b, _)),
                 Ok((a_comp, a_gfx, _, _, _)),
             ) = (fixed, compact_opt, adaptive)
             {
@@ -118,6 +118,11 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
                     "fixed_quality_optimized_32b_compute_ms": o_comp,
                     "fixed_quality_optimized_32b_draw_ms": o_gfx,
                     "fixed_quality_optimized_32b_total_ms": o_comp + o_gfx,
+                    "fixed_quality_optimized_32b_p50_ms": o_p50,
+                    "fixed_quality_optimized_32b_p95_ms": o_p95,
+                    "fixed_quality_optimized_32b_p99_ms": o_p99,
+                    "fixed_quality_optimized_32b_visible_rendered": vis_count,
+                    "fixed_quality_optimized_32b_vertices_processed": verts_proc,
                     "adaptive_quality_compute_ms": a_comp,
                     "adaptive_quality_draw_ms": a_gfx,
                     "adaptive_quality_total_ms": a_comp + a_gfx,
@@ -129,14 +134,15 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
                 }));
             }
         }
-        // REAL Vulkan 1.3 DragonFluid GPU Compute Benchmark (128x128 & 256x256, Mandato 17 §90)
+        // REAL Vulkan 1.3 DragonFluid GPU Compute + Scientific Validation Readback (Mandato 18 §11)
         for &grid in &[128u32, 256] {
-            if let Ok((fluid_ms, fluid_vram)) = renderer.benchmark_dragon_fluid_gpu(grid, 8, 5, 25) {
+            if let Ok((fluid_ms, fluid_vram, metrics)) = renderer.benchmark_dragon_fluid_gpu(grid, 8, 5, 25) {
                 self.gpu_scaling.push(json!({
                     "dragon_fluid_gpu_grid": format!("{}x{}", grid, grid),
                     "jacobi_iterations": 8,
                     "dragon_fluid_gpu_step_ms": fluid_ms,
                     "dragon_fluid_real_vram_mb": fluid_vram as f64 / (1024.0 * 1024.0),
+                    "scientific_validation": metrics,
                 }));
             }
         }

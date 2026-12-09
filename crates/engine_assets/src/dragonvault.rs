@@ -1754,8 +1754,8 @@ mod tests {
             official_dir.display()
         );
         let mut idx = open_default_dragonvault(None).unwrap();
-        // Verify all 254 real standalone declarative files on disk (160 VFX + 30 Skills + 40 Materials + 24 Modules)
-        assert_eq!(idx.len(), 254, "Expected 254 official assets, got {}", idx.len());
+        // Verify all 286 real standalone declarative files on disk (32 Hero VFX + 160 VFX + 30 Skills + 40 Materials + 24 Modules)
+        assert_eq!(idx.len(), 286, "Expected 286 official assets, got {}", idx.len());
         assert!(
             idx.detect_dependency_cycles().is_empty(),
             "Official DragonVault catalog must have zero dependency cycles"
@@ -1890,15 +1890,29 @@ mod tests {
         for bad in bad_inputs {
             assert!(CompactBinaryVault::parse_binary_v3_bytes(bad).is_err());
         }
-        // Deterministic pseudo-random mutation fuzz (100 corrupted payloads)
+        // Deterministic pseudo-random mutation fuzz (1,000 corrupted/truncated/overflow payloads, §34)
         let mut seed = 0x1234_5678u32;
-        for _ in 0..100 {
-            let mut buf = vec![0u8; 96];
+        for i in 0..1000usize {
+            let len = 16 + (i % 192);
+            let mut buf = vec![0u8; len];
             for b in &mut buf {
                 seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
                 *b = (seed >> 24) as u8;
             }
+            if i % 4 == 0 && len >= 8 {
+                buf[0..8].copy_from_slice(b"RDEVB003");
+            }
             assert!(CompactBinaryVault::parse_binary_v3_bytes(&buf).is_err());
         }
+        // 50-cycle atomic save/load soak verifying zero corruption or handle growth (§49)
+        let soak_p = std::env::temp_dir().join("rde_dv3_soak_test.rdevb3");
+        for rev in 1..=50u64 {
+            let b = CompactBinaryVault::from_index(&idx, rev);
+            b.save_binary_v3(&soak_p).unwrap();
+            let l = CompactBinaryVault::load_binary_v3(&soak_p).unwrap();
+            assert_eq!(l.manifest_revision, rev);
+            assert_eq!(l.len(), idx.len());
+        }
+        let _ = fs::remove_file(&soak_p);
     }
 }

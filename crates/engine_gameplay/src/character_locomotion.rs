@@ -1399,4 +1399,67 @@ mod tests {
         assert!(onto_step.position.y >= 0.27, "fallback motor failed to step onto low obstacle: y={}", onto_step.position.y);
         assert!(onto_step.grounded, "motor should be grounded on step top at x={:.6}, y={:.6}, z={:.6}, radius={}, dx={}, dz={}, dy={}", onto_step.position.x, onto_step.position.y, onto_step.position.z, onto_step.profile.capsule_radius_m, onto_step.position.x - onto_step.position.x.clamp(step.min.x, step.max.x), onto_step.position.z - onto_step.position.z.clamp(step.min.z, step.max.z), onto_step.position.y-step.max.y);
     }
+
+    /// Mandato 18 §3 — Regression Guardrail preserving Michele's Tank Sprint & Speed Authority Fixes (2dc4792 / f00657d):
+    /// 1. In Tank/Strafe mode (`strafe_mode = true`), forward sprint MUST work (`gait == Sprint`).
+    /// 2. Sideways or backpedal sprint in Tank mode MUST be blocked (no sideways sprint exploit).
+    /// 3. Transient knockback / impact modifiers MUST NEVER permanently alter `profile` base speeds.
+    #[test]
+    fn michele_regression_tank_forward_sprint_and_profile_immutability() {
+        let mut profile = CharacterMovementProfile::default();
+        profile.orient_rotation_to_movement = false; // Tank / Strafe mode
+        profile.run_speed_m_s = 1.7;
+        profile.walk_speed_m_s = (1.7 * 0.65_f32).max(0.4);
+        profile.sprint_speed_m_s = 1.7 * 1.8;
+        let orig_run = profile.run_speed_m_s;
+        let orig_sprint = profile.sprint_speed_m_s;
+
+        // Character facing +Z (yaw = 0.0 -> fwd_facing = (0, 0, 1))
+        let mut motor = UniversalCharacterMotor::new(profile, Vec3::ZERO, 0.0);
+        for _ in 0..30 {
+            motor.step(
+                CharacterMoveIntent {
+                    wish_dir_world: Vec3::Z,
+                    sprint: true,
+                    ..Default::default()
+                },
+                None,
+                Some(0.0),
+                None,
+                1.0 / 60.0,
+            );
+        }
+        assert_eq!(motor.gait, LocomotionGait::Sprint, "Tank forward sprint must NOT be locked out");
+        assert!(motor.velocity.z > orig_run + 0.5, "Tank forward sprint must exceed run speed: vz={}", motor.velocity.z);
+
+        // Backpedal (-Z) with sprint held in Tank mode must NOT sprint
+        for _ in 0..30 {
+            motor.step(
+                CharacterMoveIntent {
+                    wish_dir_world: -Vec3::Z,
+                    sprint: true,
+                    ..Default::default()
+                },
+                None,
+                Some(0.0),
+                None,
+                1.0 / 60.0,
+            );
+        }
+        assert_ne!(motor.gait, LocomotionGait::Sprint, "Tank backpedal must not trigger Sprint gait");
+
+        // Apply strong transient knockback and confirm base profile speeds remain untouched
+        motor.step(
+            CharacterMoveIntent {
+                external_knockback_velocity: Vec3::X * 8.0,
+                ..Default::default()
+            },
+            None,
+            Some(0.0),
+            None,
+            1.0 / 60.0,
+        );
+        assert!((motor.profile.run_speed_m_s - orig_run).abs() < 1e-6);
+        assert!((motor.profile.sprint_speed_m_s - orig_sprint).abs() < 1e-6);
+    }
 }
