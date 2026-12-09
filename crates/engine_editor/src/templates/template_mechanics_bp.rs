@@ -185,8 +185,8 @@ impl EditorApp {
         surv.ensure_default_components();
 
         // Exposed instance-editable Variables (synced live to PlayerController & Survival Horror PIE!)
-        add_var(&mut surv, "WalkSpeed", PinType::Float, json!(2.4), "Tank Movement", "Velocità camminata tesa Survival Horror (m/s) — sincronizzata live in PIE");
-        add_var(&mut surv, "SprintMultiplier", PinType::Float, json!(1.75), "Tank Movement", "Moltiplicatore corsa panico tenendo premuto Shift");
+        add_var(&mut surv, "WalkSpeed", PinType::Float, json!(1.7), "Tank Movement", "Velocità camminata tesa Survival Horror (m/s) — sincronizzata live in PIE");
+        add_var(&mut surv, "SprintMultiplier", PinType::Float, json!(1.8), "Tank Movement", "Moltiplicatore corsa panico tenendo premuto Shift");
         add_var(&mut surv, "TankTurnSpeedDeg", PinType::Float, json!(145.0), "Tank Movement", "Velocità rotazione Tank Controls A/D (deg/s)");
         add_var(&mut surv, "Gravity", PinType::Float, json!(-20.0), "Tank Movement", "Accelerazione di gravità verticale (m/s^2)");
         add_var(&mut surv, "Health", PinType::Float, json!(100.0), "Vitals", "Salute attuale del sopravvissuto (Fine / Caution / Danger)");
