@@ -476,8 +476,12 @@ impl VulkanRenderer {
             }
             let rt_hw_enabled = rt_exts_present
                 && q_vk12.buffer_device_address == vk::TRUE
+                && q_vk12.descriptor_indexing == vk::TRUE
+                && q_vk12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE
                 && q_as.acceleration_structure == vk::TRUE
-                && q_rq.ray_query == vk::TRUE;
+                && q_rq.ray_query == vk::TRUE
+                && instance.get_physical_device_properties(physical_device).limits.max_per_stage_descriptor_sampled_images >= 128
+                && instance.get_physical_device_properties(physical_device).limits.max_descriptor_set_sampled_images >= 128;
 
             let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
             if rt_hw_enabled {
@@ -495,7 +499,9 @@ impl VulkanRenderer {
                 .multi_draw_indirect(mdi_ok)
                 .draw_indirect_first_instance(first_inst_ok);
             let mut en_vk12 = vk::PhysicalDeviceVulkan12Features::default()
-                .buffer_device_address(true);
+                .buffer_device_address(true)
+                .descriptor_indexing(true)
+                .shader_sampled_image_array_non_uniform_indexing(true);
             let mut en_as = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
                 .acceleration_structure(true);
             let mut en_rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
@@ -1210,7 +1216,7 @@ impl VulkanRenderer {
     ) -> Result<rtx_production::RtxProductionFrameMetrics> {
         anyhow::ensure!(
             self.rt_hw_enabled,
-            "Hardware Vulkan Ray Query is not enabled on this GPU ({})",
+            "Hardware RTX ray queries with non-uniform sampled-texture indexing are unavailable on this GPU ({})",
             self.gpu_name
         );
         if self.prod_rtx.is_none() {
@@ -1218,11 +1224,13 @@ impl VulkanRenderer {
                 &self.device,
                 self.command_pool,
                 &mut self.mem_mgr,
+                self.pbr_albedo_view,
             )?);
         }
         let eng = self.prod_rtx.as_mut().unwrap();
         eng.render_frame_device_local(
             &self.instance,
+            self.physical_device,
             &self.device,
             self.graphics_queue,
             self.command_pool,

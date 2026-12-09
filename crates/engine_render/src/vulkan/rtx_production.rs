@@ -17,6 +17,7 @@
 //!    frame query pool so `total_gpu_ms == blas_tlas_ms + rayquery_ms + temporal_ms + resolve_ms`.
 
 use super::resource_manager::{AllocatedBuffer, VulkanMemoryManager};
+use crate::vulkan_helpers::create_rgba_texture;
 use crate::shaders::{compile_wgsl_to_spirv, compile_wgsl_to_spirv_rtx};
 use crate::view_mode::RenderSettings;
 use anyhow::{Context, Result};
@@ -29,6 +30,9 @@ use engine_core::EngineContext;
 use glam::{Mat3, Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::path::PathBuf;
+
+const RT_TEXTURE_DESCRIPTOR_COUNT: u32 = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum RtxProductionMode {
@@ -110,10 +114,13 @@ pub struct SceneParityDiagnostics {
     pub missing_materials: Vec<String>,
     #[serde(default)]
     pub assigned_texture_maps: u32,
-    /// Number of maps actually sampled by the RTX shader. Currently zero: texture
-    /// descriptors and UV interpolation are not yet part of this backend.
+    /// Assigned material-map references resolved to a resident RTX descriptor.
     #[serde(default)]
-    pub sampled_texture_maps: u32,
+    pub resolved_texture_maps: u32,
+    #[serde(default)]
+    pub missing_texture_paths: Vec<String>,
+    #[serde(default)]
+    pub texture_descriptor_overflow: u32,
     #[serde(default)]
     pub material_parity_100_percent: bool,
 }
@@ -133,6 +140,8 @@ pub struct RtxProductionFrameMetrics {
     pub gpu_hdr_resolve_ms: f64,
     pub gpu_total_ms: f64,
     pub gpu_actual_rays_traced: u64,
+    pub gpu_texture_samples: u64,
+    pub gpu_texture_vram_bytes: u64,
     pub actual_rays_per_pixel: f64,
     pub device_local_vram_bytes: u64,
     pub blas_tlas_vram_bytes: u64,
@@ -154,9 +163,20 @@ struct ProdTriGpu {
     color0: [f32; 4],
     color1: [f32; 4],
     color2: [f32; 4],
+    p0: [f32; 4],
+    p1: [f32; 4],
+    p2: [f32; 4],
     albedo_met: [f32; 4],
     emissive_rough: [f32; 4],
     inst_mat: [u32; 4], // x = entity_id, y = material_pattern_id, z = clearcoat_x100, w = wetness_x100
+    tex_indices: [u32; 4], // albedo, normal, metallic-roughness (G/B), emissive
+}
+
+struct RtTextureImage {
+    image: vk::Image,
+    memory: vk::DeviceMemory,
+    view: vk::ImageView,
+    size_bytes: u64,
 }
 
 #[repr(C)]
@@ -196,9 +216,13 @@ struct ProdTri {
     color0: vec4<f32>,
     color1: vec4<f32>,
     color2: vec4<f32>,
+    p0: vec4<f32>,
+    p1: vec4<f32>,
+    p2: vec4<f32>,
     albedo_met: vec4<f32>,
     emissive_rough: vec4<f32>,
     inst_mat: vec4<u32>,
+    tex_indices: vec4<u32>,
 };
 
 struct ProdParams {
@@ -237,6 +261,8 @@ struct ProdParams {
 @group(0) @binding(6) var<storage, read_write> ray_counter: array<atomic<u32>>;
 // Albedo Modulation Buffer (FP16 packed: rgb = linear albedo, a = 1.0 if demodulated, 0.0 if direct)
 @group(0) @binding(7) var<storage, read_write> albedo_fp16_out: array<vec2<u32>>;
+@group(0) @binding(8) var pbr_textures: binding_array<texture_2d<f32>, 128>;
+@group(0) @binding(9) var pbr_sampler: sampler;
 
 const PI: f32 = 3.14159265359;
 
@@ -325,6 +351,95 @@ fn interpolate_uv(tri: ProdTri, bary: vec2<f32>) -> vec2<f32> {
 fn interpolate_vertex_color(tri: ProdTri, bary: vec2<f32>) -> vec3<f32> {
     let b0 = 1.0 - bary.x - bary.y;
     return tri.color0.xyz * b0 + tri.color1.xyz * bary.x + tri.color2.xyz * bary.y;
+}
+
+fn srgb_channel_to_linear(c: f32) -> f32 {
+    let x = clamp(c, 0.0, 1.0);
+    if (x <= 0.04045) { return x / 12.92; }
+    return pow((x + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_rgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(srgb_channel_to_linear(c.r), srgb_channel_to_linear(c.g), srgb_channel_to_linear(c.b));
+}
+
+fn texture_lod_for_hit(tri: ProdTri, texture_index: u32, ray_footprint_world: f32) -> f32 {
+    if (texture_index == 0u) { return 0.0; }
+    let uv0 = tri.uv01.xy;
+    let uv1 = tri.uv01.zw;
+    let uv2 = tri.uv2.xy;
+    let duv1 = uv1 - uv0;
+    let duv2 = uv2 - uv0;
+    let dp1 = tri.p1.xyz - tri.p0.xyz;
+    let dp2 = tri.p2.xyz - tri.p0.xyz;
+    let det = duv1.x * duv2.y - duv1.y * duv2.x;
+    if (abs(det) < 1e-8) { return 0.0; }
+    let inv_det = 1.0 / det;
+    let dpdu = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
+    let dpdv = (dp2 * duv1.x - dp1 * duv2.x) * inv_det;
+    let size = textureDimensions(pbr_textures[texture_index], 0);
+    let texel_footprint = max(
+        ray_footprint_world * f32(size.x) / max(length(dpdu), 1e-6),
+        ray_footprint_world * f32(size.y) / max(length(dpdv), 1e-6),
+    );
+    let max_lod = f32(max(textureNumLevels(pbr_textures[texture_index]), 1u) - 1u);
+    return clamp(log2(max(texel_footprint, 1.0)), 0.0, max_lod);
+}
+
+fn sample_pbr_texture(texture_index: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
+    if (texture_index == 0u) { return vec4<f32>(1.0); }
+    atomicAdd(&ray_counter[1], 1u);
+    return textureSampleLevel(pbr_textures[texture_index], pbr_sampler, uv, lod);
+}
+
+fn apply_normal_map(tri: ProdTri, n_geom: vec3<f32>, uv: vec2<f32>, footprint: f32) -> vec3<f32> {
+    let texture_index = tri.tex_indices.y;
+    if (texture_index == 0u) { return n_geom; }
+    let lod = texture_lod_for_hit(tri, texture_index, footprint);
+    let texel = sample_pbr_texture(texture_index, uv, lod).rgb;
+    let xy = texel.xy * 2.0 - vec2<f32>(1.0);
+    let z = select(texel.z * 2.0 - 1.0, sqrt(max(1.0 - dot(xy, xy), 0.0)), texel.z < 0.05);
+    let duv1 = tri.uv01.zw - tri.uv01.xy;
+    let duv2 = tri.uv2.xy - tri.uv01.xy;
+    let dp1 = tri.p1.xyz - tri.p0.xyz;
+    let dp2 = tri.p2.xyz - tri.p0.xyz;
+    let det = duv1.x * duv2.y - duv1.y * duv2.x;
+    if (abs(det) < 1e-8) { return n_geom; }
+    let inv_det = 1.0 / det;
+    let dpdu = (dp1 * duv2.y - dp2 * duv1.y) * inv_det;
+    let tangent = normalize(dpdu - n_geom * dot(dpdu, n_geom));
+    let handedness = select(-1.0, 1.0, det > 0.0);
+    let bitangent = normalize(cross(n_geom, tangent)) * handedness;
+    return normalize(tangent * xy.x + bitangent * xy.y + n_geom * max(z, 0.1));
+}
+
+struct RtMaterialSample {
+    albedo: vec3<f32>,
+    roughness: f32,
+    metallic: f32,
+    emissive: vec3<f32>,
+    normal: vec3<f32>,
+};
+
+fn sample_rt_material(tri: ProdTri, bary: vec2<f32>, geom_normal: vec3<f32>, footprint: f32) -> RtMaterialSample {
+    let uv = interpolate_uv(tri, bary);
+    let alb_lod = texture_lod_for_hit(tri, tri.tex_indices.x, footprint);
+    let normal = apply_normal_map(tri, geom_normal, uv, footprint);
+    let albedo_tex = sample_pbr_texture(tri.tex_indices.x, uv, alb_lod);
+    let mr_lod = texture_lod_for_hit(tri, tri.tex_indices.z, footprint);
+    let mr_tex = sample_pbr_texture(tri.tex_indices.z, uv, mr_lod);
+    let em_lod = texture_lod_for_hit(tri, tri.tex_indices.w, footprint);
+    let em_tex = sample_pbr_texture(tri.tex_indices.w, uv, em_lod);
+    let raw_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, bary) * albedo_tex.rgb;
+    let base_albedo = srgb_rgb_to_linear(raw_albedo);
+    let base_emissive = tri.emissive_rough.xyz * srgb_rgb_to_linear(em_tex.rgb);
+    return RtMaterialSample(
+        base_albedo,
+        clamp(tri.emissive_rough.w * mr_tex.g, 0.03, 1.0),
+        clamp(tri.albedo_met.w * mr_tex.b, 0.0, 1.0),
+        base_emissive,
+        normal,
+    );
 }
 
 // Physically-based Rayleigh + Mie + Atmospheric Horizon Haze Sky (NO artificial brown ground cut! §14)
@@ -509,6 +624,8 @@ fn trace_secondary(
     origin: vec3<f32>,
     dir: vec3<f32>,
     max_dist: f32,
+    cone_width: f32,
+    cone_spread: f32,
     enable_ibl: bool,
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
@@ -528,11 +645,12 @@ fn trace_secondary(
     var hn = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
     if (dot(hn, dir) > 0.0) { hn = -hn; }
     let hpos = origin + dir * hit.t;
-    let vertex_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, b);
-    let d_res = eval_direct(hpos, hn, -dir, vertex_albedo, tri.albedo_met.w, max(tri.emissive_rough.w, 0.28), 1u, true, seed, local_rays);
-    let sky_fill = select(vec3<f32>(0.0), vertex_albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
+    let material = sample_rt_material(tri, b, hn, cone_width + hit.t * cone_spread);
+    hn = material.normal;
+    let d_res = eval_direct(hpos, hn, -dir, material.albedo, material.metallic, max(material.roughness, 0.28), 1u, true, seed, local_rays);
+    let sky_fill = select(vec3<f32>(0.0), material.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
     // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
-    return clamp_secondary_firefly(d_res + tri.emissive_rough.xyz + sky_fill, 3.8);
+    return clamp_secondary_firefly(d_res + material.emissive + sky_fill, 3.8);
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -560,6 +678,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         + params.cam_up.xyz * (ndc_y * params.cam_pos.w)
     );
     let ray_orig = params.cam_pos.xyz;
+    let primary_ray_spread = 2.0 * params.cam_pos.w / f32(max(h, 1u));
 
     var rq: ray_query;
     let desc = RayDesc(0x1u, 0xFFu, 0.005, 500.0, ray_orig, ray_dir);
@@ -585,13 +704,14 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     gbuf_curr[idx] = vec4<f32>(n, hit.t);
     pos_id_curr[idx] = vec4<f32>(hit_pos, f32(tri.inst_mat.x & 65535u));
 
-    let uv = interpolate_uv(tri, b);
-    let interpolated_albedo = tri.albedo_met.xyz * interpolate_vertex_color(tri, b);
-    let det = apply_procedural_pbr_detail(hit_pos, n, interpolated_albedo, clamp(tri.emissive_rough.w, 0.03, 0.98), tri.inst_mat.y);
+    let material = sample_rt_material(tri, b, n, hit.t * primary_ray_spread);
+    n = material.normal;
+    gbuf_curr[idx] = vec4<f32>(n, hit.t);
+    let det = apply_procedural_pbr_detail(hit_pos, n, material.albedo, clamp(material.roughness, 0.03, 0.98), tri.inst_mat.y);
     let albedo = det.xyz;
     let roughness = det.w;
-    let metallic = clamp(tri.albedo_met.w, 0.0, 1.0);
-    let emissive = tri.emissive_rough.xyz;
+    let metallic = material.metallic;
+    let emissive = material.emissive;
     let v = -ray_dir;
     let ndv = max(dot(n, v), 0.001);
     let f0 = mix(vec3<f32>(0.04), albedo, metallic);
@@ -625,7 +745,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
             let u = r2_jitter(gid.xy, frame_idx, 31u + i);
             let bdir = sample_cosine_hemisphere(n, u.x, u.y);
-            gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, enable_ibl, &seed, &local_rays);
+            gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
         }
         let kd = (vec3<f32>(1.0) - f_schlick(ndv, f0)) * (1.0 - metallic);
         indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * contact_ao;
@@ -640,7 +760,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
             let h_vec = select(n, sample_ggx_half(n, roughness, u.x, u.y), roughness > 0.04);
             let rdir = reflect(-v, h_vec);
             if (dot(rdir, n) > 0.001) {
-                let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), 85.0, enable_ibl, &seed, &local_rays);
+                let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), 85.0, hit.t * primary_ray_spread, roughness * 0.5, enable_ibl, &seed, &local_rays);
                 indirect_spec = r_rad * f_spec * mix(0.45, 1.0, contact_ao);
             }
         } else if (enable_ibl) {
@@ -965,6 +1085,37 @@ fn material_pattern_id(mat_name: Option<&str>) -> u32 {
     }
 }
 
+fn resolve_material_texture_path(raw: &str) -> std::result::Result<PathBuf, String> {
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        return path.canonicalize().map_err(|error| error.to_string());
+    }
+    if path.is_file() {
+        return path.canonicalize().map_err(|error| error.to_string());
+    }
+
+    let projects_dir = std::env::current_dir()
+        .map_err(|error| error.to_string())?
+        .join("projects");
+    let entries = std::fs::read_dir(&projects_dir).map_err(|error| error.to_string())?;
+    let mut candidates = Vec::<PathBuf>::new();
+    for entry in entries.flatten() {
+        let project_root = entry.path();
+        if !project_root.is_dir() { continue; }
+        let candidate = project_root.join(&path);
+        if candidate.is_file() {
+            if let Ok(canonical) = candidate.canonicalize() {
+                if !candidates.contains(&canonical) { candidates.push(canonical); }
+            }
+        }
+    }
+    match candidates.as_slice() {
+        [only] => Ok(only.clone()),
+        [] => Err(format!("texture path not found: {raw}")),
+        _ => Err(format!("texture path is ambiguous across projects: {raw}")),
+    }
+}
+
 struct PersistentAccel {
     scene_sig: u64,
     tri_count: u32,
@@ -1019,6 +1170,10 @@ pub struct PersistentRtxEngine {
     fence: vk::Fence,
     params_buf: AllocatedBuffer,
     ray_counter_buf: AllocatedBuffer,
+    texture_sampler: vk::Sampler,
+    fallback_texture_view: vk::ImageView,
+    texture_views: Vec<vk::ImageView>,
+    texture_images: std::collections::HashMap<PathBuf, RtTextureImage>,
     accel: Option<PersistentAccel>,
     targets: Option<PersistentFrameTargets>,
     frame_index: u32,
@@ -1031,6 +1186,7 @@ impl PersistentRtxEngine {
         device: &ash::Device,
         command_pool: vk::CommandPool,
         mem: &mut VulkanMemoryManager,
+        fallback_texture_view: vk::ImageView,
     ) -> Result<Self> {
         let rt_spv = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)?;
         let temp_spv = compile_wgsl_to_spirv(PROD_TEMPORAL_SVGF_WGSL, "cs_temporal_svgf", naga::ShaderStage::Compute)?;
@@ -1052,6 +1208,8 @@ impl PersistentRtxEngine {
         let rt_b = [
             vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
             sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7),
+            vk::DescriptorSetLayoutBinding::default().binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default().binding(9).descriptor_type(vk::DescriptorType::SAMPLER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
         let res_b = [sb(0), sb(1), sb(2), sb(3)];
@@ -1063,6 +1221,8 @@ impl PersistentRtxEngine {
         let pool_sizes = [
             vk::DescriptorPoolSize { ty: vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, descriptor_count: 2 },
             vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 32 },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: RT_TEXTURE_DESCRIPTOR_COUNT },
+            vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 1 },
         ];
         let dpool = unsafe {
             device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(4).pool_sizes(&pool_sizes), None)?
@@ -1094,6 +1254,20 @@ impl PersistentRtxEngine {
         let ray_counter_buf = unsafe {
             mem.create_host_buffer(device, "prod_rtx_ray_counter", &[0u8; 16], vk::BufferUsageFlags::STORAGE_BUFFER)?
         };
+        let texture_sampler = unsafe {
+            device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::LINEAR)
+                    .min_filter(vk::Filter::LINEAR)
+                    .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                    .address_mode_u(vk::SamplerAddressMode::REPEAT)
+                    .address_mode_v(vk::SamplerAddressMode::REPEAT)
+                    .address_mode_w(vk::SamplerAddressMode::REPEAT)
+                    .min_lod(0.0)
+                    .max_lod(vk::LOD_CLAMP_NONE),
+                None,
+            )?
+        };
 
         Ok(Self {
             rt_dsl, rt_pl, rt_pipe, rt_sm,
@@ -1101,6 +1275,10 @@ impl PersistentRtxEngine {
             res_dsl, res_pl, res_pipe, res_sm,
             dpool, dsets, qpool, cmd, fence,
             params_buf, ray_counter_buf,
+            texture_sampler,
+            fallback_texture_view,
+            texture_views: vec![fallback_texture_view; RT_TEXTURE_DESCRIPTOR_COUNT as usize],
+            texture_images: std::collections::HashMap::new(),
             accel: None,
             targets: None,
             frame_index: 0,
@@ -1115,14 +1293,41 @@ impl PersistentRtxEngine {
 
     fn compute_scene_signature(ctx: &EngineContext) -> u64 {
         let w = ctx.world.read();
+        let materials = ctx.materials.read();
         let mesh_ver = ctx.asset_registry.read().mesh_version();
         let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ mesh_ver.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         for (&id, e) in &w.entities {
             if !e.active || e.mesh.is_none() { continue; }
             h = h.wrapping_mul(0x0100_0000_01b3) ^ (id.as_u128() as u64);
-            h = h.wrapping_mul(0x0100_0000_01b3) ^ (e.transform.position.x.to_bits() as u64);
-            h = h.wrapping_mul(0x0100_0000_01b3) ^ (e.transform.position.y.to_bits() as u64);
-            h = h.wrapping_mul(0x0100_0000_01b3) ^ (e.transform.scale.x.to_bits() as u64);
+            for value in [
+                e.transform.position.x, e.transform.position.y, e.transform.position.z,
+                e.transform.rotation.x, e.transform.rotation.y, e.transform.rotation.z, e.transform.rotation.w,
+                e.transform.scale.x, e.transform.scale.y, e.transform.scale.z,
+            ] {
+                h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(value.to_bits());
+            }
+            if let Some(mesh_name) = &e.mesh {
+                for byte in mesh_name.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
+            }
+            if let Some(material_id) = &e.material {
+                for byte in material_id.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
+                if let Some(material) = materials.get(material_id) {
+                    for value in material.base_color.into_iter()
+                        .chain([material.metallic, material.roughness, material.opacity, material.emissive_strength])
+                        .chain(material.emissive)
+                    {
+                        h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(value.to_bits());
+                    }
+                    for path in [
+                        material.albedo_texture.as_deref(),
+                        material.normal_texture.as_deref(),
+                        material.metallic_roughness_texture.as_deref(),
+                        material.emissive_texture.as_deref(),
+                    ].into_iter().flatten() {
+                        for byte in path.as_bytes() { h = h.wrapping_mul(0x0100_0000_01b3) ^ u64::from(*byte); }
+                    }
+                }
+            }
         }
         h ^ (w.entities.len() as u64)
     }
@@ -1178,6 +1383,7 @@ impl PersistentRtxEngine {
     fn ensure_persistent_accel(
         &mut self,
         instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
         device: &ash::Device,
         command_pool: vk::CommandPool,
         graphics_queue: vk::Queue,
@@ -1224,6 +1430,12 @@ impl PersistentRtxEngine {
         let mut resolved_material_entities = 0u32;
         let mut missing_materials = Vec::<String>::new();
         let mut assigned_texture_maps = 0u32;
+        let mut resolved_texture_maps = 0u32;
+        let mut missing_texture_paths = Vec::<String>::new();
+        let mut texture_descriptor_overflow = 0u32;
+        let mut texture_indices = std::collections::HashMap::<PathBuf, u32>::new();
+        let mut active_texture_paths = std::collections::HashSet::<PathBuf>::new();
+        self.texture_views.fill(self.fallback_texture_view);
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
             let Some(ref mesh_id) = ent.mesh else { continue };
@@ -1232,6 +1444,7 @@ impl PersistentRtxEngine {
             raster_mesh_entities += 1;
 
             let mat = ent.material.as_deref().and_then(|id| mats.get(id));
+            let mut material_tex_indices = [0u32; 4];
             raster_material_entities += 1;
             if let Some(material_id) = ent.material.as_deref() {
                 if let Some(material) = mat {
@@ -1245,6 +1458,70 @@ impl PersistentRtxEngine {
                     .iter()
                     .filter(|map| map.is_some())
                     .count() as u32;
+                    let paths = [
+                        material.albedo_texture.as_deref(),
+                        material.normal_texture.as_deref(),
+                        material.metallic_roughness_texture.as_deref(),
+                        material.emissive_texture.as_deref(),
+                    ];
+                    for (map_slot, raw_path) in paths.into_iter().enumerate() {
+                        let Some(raw_path) = raw_path else { continue };
+                        let path = match resolve_material_texture_path(raw_path) {
+                            Ok(path) => path,
+                            Err(error) => {
+                                let item = format!("{raw_path} ({error})");
+                                if !missing_texture_paths.contains(&item) { missing_texture_paths.push(item); }
+                                continue;
+                            }
+                        };
+                        active_texture_paths.insert(path.clone());
+                        let texture_index = if let Some(index) = texture_indices.get(&path) {
+                            Some(*index)
+                        } else if texture_indices.len() + 1 >= RT_TEXTURE_DESCRIPTOR_COUNT as usize {
+                            texture_descriptor_overflow += 1;
+                            None
+                        } else {
+                            let uploaded = if let Some(texture) = self.texture_images.get(&path) {
+                                Some(texture.view)
+                            } else {
+                                match image::open(&path) {
+                                    Ok(image) => {
+                                        let image = image.to_rgba8();
+                                        let (width, height) = image.dimensions();
+                                        match unsafe {
+                                            create_rgba_texture(instance, physical_device, device, command_pool, graphics_queue, width, height, image.as_raw())
+                                        } {
+                                            Ok((image, memory, view)) => {
+                                                let size_bytes = unsafe { device.get_image_memory_requirements(image).size };
+                                                self.texture_images.insert(path.clone(), RtTextureImage { image, memory, view, size_bytes });
+                                                Some(view)
+                                            }
+                                            Err(error) => {
+                                                let item = format!("{} (GPU upload failed: {error})", path.display());
+                                                if !missing_texture_paths.contains(&item) { missing_texture_paths.push(item); }
+                                                None
+                                            }
+                                        }
+                                    }
+                                    Err(error) => {
+                                        let item = format!("{} (decode failed: {error})", path.display());
+                                        if !missing_texture_paths.contains(&item) { missing_texture_paths.push(item); }
+                                        None
+                                    }
+                                }
+                            };
+                            uploaded.map(|view| {
+                                let index = texture_indices.len() as u32 + 1;
+                                texture_indices.insert(path.clone(), index);
+                                self.texture_views[index as usize] = view;
+                                index
+                            })
+                        };
+                        if let Some(index) = texture_index {
+                            material_tex_indices[map_slot] = index;
+                            resolved_texture_maps += 1;
+                        }
+                    }
                 } else if !missing_materials.iter().any(|missing| missing == material_id) {
                     missing_materials.push(material_id.to_string());
                 }
@@ -1274,7 +1551,7 @@ impl PersistentRtxEngine {
             } else {
                 ([0.75, 0.75, 0.75, 1.0], 0.0, 0.5, [0.0; 3], 0.0)
             };
-            let alb = [srgb_to_lin(alb_srgb[0]), srgb_to_lin(alb_srgb[1]), srgb_to_lin(alb_srgb[2])];
+            let alb = [alb_srgb[0], alb_srgb[1], alb_srgb[2]];
             let em = [srgb_to_lin(emiss_srgb[0]) * emiss_str, srgb_to_lin(emiss_srgb[1]) * emiss_str, srgb_to_lin(emiss_srgb[2]) * emiss_str];
             let model = Mat4::from_scale_rotation_translation(ent.transform.scale, ent.transform.rotation, ent.transform.position);
             let nmat = Mat3::from_mat4(model).inverse().transpose();
@@ -1289,13 +1566,16 @@ impl PersistentRtxEngine {
                 let v0 = &mesh_ref.vertices[i0];
                 let v1 = &mesh_ref.vertices[i1];
                 let v2 = &mesh_ref.vertices[i2];
-                positions.push(model.transform_point3(Vec3::from_array(v0.position)).to_array());
-                positions.push(model.transform_point3(Vec3::from_array(v1.position)).to_array());
-                positions.push(model.transform_point3(Vec3::from_array(v2.position)).to_array());
+                let p0 = model.transform_point3(Vec3::from_array(v0.position));
+                let p1 = model.transform_point3(Vec3::from_array(v1.position));
+                let p2 = model.transform_point3(Vec3::from_array(v2.position));
+                positions.push(p0.to_array());
+                positions.push(p1.to_array());
+                positions.push(p2.to_array());
                 let n0 = (nmat * Vec3::from_array(v0.normal)).normalize_or_zero();
                 let n1 = (nmat * Vec3::from_array(v1.normal)).normalize_or_zero();
                 let n2 = (nmat * Vec3::from_array(v2.normal)).normalize_or_zero();
-                // Vertex colors are linear multipliers in the raster PBR shader.
+                // Preserve the raster PBR shader's raw vertex-color multiplier semantics.
                 let vertex_color = |color: [f32; 4]| {
                     [
                         color[0].clamp(0.0, 1.0),
@@ -1313,10 +1593,37 @@ impl PersistentRtxEngine {
                     color0: vertex_color(v0.color),
                     color1: vertex_color(v1.color),
                     color2: vertex_color(v2.color),
+                    p0: [p0.x, p0.y, p0.z, 0.0],
+                    p1: [p1.x, p1.y, p1.z, 0.0],
+                    p2: [p2.x, p2.y, p2.z, 0.0],
                     albedo_met: [alb[0], alb[1], alb[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
                     inst_mat: [eh, pat, 0, 0],
+                    tex_indices: material_tex_indices,
                 });
+            }
+        }
+        let current_texture_infos: Vec<vk::DescriptorImageInfo> = self.texture_views.iter()
+            .map(|&view| vk::DescriptorImageInfo::default().image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
+            .collect();
+        let current_texture_write = [vk::WriteDescriptorSet::default()
+            .dst_set(self.dsets[0])
+            .dst_binding(8)
+            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+            .descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT)
+            .image_info(&current_texture_infos)];
+        unsafe { device.update_descriptor_sets(&current_texture_write, &[]) };
+        let stale_texture_paths: Vec<PathBuf> = self.texture_images.keys()
+            .filter(|path| !active_texture_paths.contains(*path))
+            .cloned()
+            .collect();
+        for path in stale_texture_paths {
+            if let Some(texture) = self.texture_images.remove(&path) {
+                unsafe {
+                    device.destroy_image_view(texture.view, None);
+                    device.destroy_image(texture.image, None);
+                    device.free_memory(texture.memory, None);
+                }
             }
         }
         let parity = SceneParityDiagnostics {
@@ -1330,12 +1637,14 @@ impl PersistentRtxEngine {
             resolved_material_entities,
             missing_materials,
             assigned_texture_maps,
-            sampled_texture_maps: 0,
-            // Until the RT shader samples texture maps, material parity is only
-            // complete for scenes whose resolved materials have no texture maps.
+            resolved_texture_maps,
+            missing_texture_paths: missing_texture_paths.clone(),
+            texture_descriptor_overflow,
             material_parity_100_percent: unassigned_material_entities == 0
                 && raster_material_entities == resolved_material_entities
-                && assigned_texture_maps == 0,
+                && resolved_texture_maps == assigned_texture_maps
+                && missing_texture_paths.is_empty()
+                && texture_descriptor_overflow == 0,
         };
         if tris.is_empty() {
             positions.extend_from_slice(&[[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [0.0, 0.0, 1.0]]);
@@ -1343,7 +1652,9 @@ impl PersistentRtxEngine {
                 n0: [0.0, 1.0, 0.0, 0.0], n1: [0.0, 1.0, 0.0, 0.0], n2: [0.0, 1.0, 0.0, 0.0],
                 uv01: [0.0; 4], uv2: [0.0; 4],
                 color0: [1.0; 4], color1: [1.0; 4], color2: [1.0; 4],
+                p0: [-1.0, 0.0, -1.0, 0.0], p1: [1.0, 0.0, -1.0, 0.0], p2: [0.0, 0.0, 1.0, 0.0],
                 albedo_met: [0.5, 0.5, 0.5, 0.0], emissive_rough: [0.0, 0.0, 0.0, 0.5], inst_mat: [1, 0, 0, 0],
+                tex_indices: [0; 4],
             });
         }
         let tri_count = tris.len() as u32;
@@ -1446,6 +1757,7 @@ impl PersistentRtxEngine {
     pub(crate) fn render_frame_device_local(
         &mut self,
         instance: &ash::Instance,
+        physical_device: vk::PhysicalDevice,
         device: &ash::Device,
         graphics_queue: vk::Queue,
         command_pool: vk::CommandPool,
@@ -1462,7 +1774,7 @@ impl PersistentRtxEngine {
         save_png_path: Option<&Path>,
     ) -> Result<RtxProductionFrameMetrics> {
         self.ensure_targets(device, mem, width, height)?;
-        let need_build = self.ensure_persistent_accel(instance, device, command_pool, graphics_queue, mem, ctx, false)?;
+        let need_build = self.ensure_persistent_accel(instance, physical_device, device, command_pool, graphics_queue, mem, ctx, false)?;
 
         let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
         let accel = self.accel.as_ref().context("accel missing")?;
@@ -1565,6 +1877,10 @@ impl PersistentRtxEngine {
         let bi_ho = [vk::DescriptorBufferInfo::default().buffer(hist_out).range(vk::WHOLE_SIZE)];
         let bi_den = [vk::DescriptorBufferInfo::default().buffer(targets.denoised_fp16.buffer).range(vk::WHOLE_SIZE)];
         let bi_out = [vk::DescriptorBufferInfo::default().buffer(targets.bgra_out.buffer).range(vk::WHOLE_SIZE)];
+        let rt_texture_infos: Vec<vk::DescriptorImageInfo> = self.texture_views.iter()
+            .map(|&view| vk::DescriptorImageInfo::default().image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
+            .collect();
+        let rt_sampler_info = [vk::DescriptorImageInfo::default().sampler(self.texture_sampler)];
 
         let mut w0 = vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1);
         w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
@@ -1577,6 +1893,8 @@ impl PersistentRtxEngine {
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rc),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).image_info(&rt_texture_infos),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&rt_sampler_info),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
@@ -1696,6 +2014,10 @@ impl PersistentRtxEngine {
             .and_then(|a| a.mapped_slice())
             .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as u64)
             .unwrap_or(0);
+        let actual_texture_samples: u64 = self.ray_counter_buf.allocation.as_ref()
+            .and_then(|a| a.mapped_slice())
+            .map(|s| u32::from_le_bytes([s[4], s[5], s[6], s[7]]) as u64)
+            .unwrap_or(0);
 
         // Optional diagnostic PNG capture (only allocates staging when explicitly requested!)
         if let Some(out_path) = save_png_path {
@@ -1742,8 +2064,10 @@ impl PersistentRtxEngine {
             gpu_hdr_resolve_ms: res_ms,
             gpu_total_ms: total_ms,
             gpu_actual_rays_traced: actual_rays,
+            gpu_texture_samples: actual_texture_samples,
+            gpu_texture_vram_bytes: self.texture_images.values().map(|texture| texture.size_bytes).sum(),
             actual_rays_per_pixel: actual_rays as f64 / ((width as f64) * (height as f64)).max(1.0),
-            device_local_vram_bytes: targets.vram_bytes + accel.vram_bytes,
+            device_local_vram_bytes: targets.vram_bytes + accel.vram_bytes + self.texture_images.values().map(|texture| texture.size_bytes).sum::<u64>(),
             blas_tlas_vram_bytes: accel.blas_buf.size + accel.tlas_buf.size,
             frame_index: self.frame_index,
             hdr_format: "FP16_PACKED_DEMOD_DEVICE_LOCAL (8 B/px)".to_string(),
@@ -1781,10 +2105,16 @@ impl PersistentRtxEngine {
         }
         mem.free_buffer_immediate(device, self.params_buf);
         mem.free_buffer_immediate(device, self.ray_counter_buf);
+        device.destroy_descriptor_pool(self.dpool, None);
+        for (_, texture) in self.texture_images.drain() {
+            device.destroy_image_view(texture.view, None);
+            device.destroy_image(texture.image, None);
+            device.free_memory(texture.memory, None);
+        }
+        device.destroy_sampler(self.texture_sampler, None);
         device.destroy_fence(self.fence, None);
         device.free_command_buffers(command_pool, &[self.cmd]);
         device.destroy_query_pool(self.qpool, None);
-        device.destroy_descriptor_pool(self.dpool, None);
         for (dsl, pl, pipe, sm) in [
             (self.rt_dsl, self.rt_pl, self.rt_pipe, self.rt_sm),
             (self.temp_dsl, self.temp_pl, self.temp_pipe, self.temp_sm),
@@ -1811,5 +2141,22 @@ mod tests {
         let res = compile_wgsl_to_spirv(PROD_HDR_RESOLVE_WGSL, "cs_prod_resolve", naga::ShaderStage::Compute)
             .expect("PROD_HDR_RESOLVE_WGSL must compile to SPIR-V");
         assert!(rt.len() > 200 && temp.len() > 80 && res.len() > 80);
+    }
+
+    #[test]
+    fn test_rt_nonuniform_sampled_texture_binding_array_compiles_spirv() {
+        let wgsl = r#"
+@group(0) @binding(0) var tex: binding_array<texture_2d<f32>, 8>;
+@group(0) @binding(1) var tex_sampler: sampler;
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x & 7u;
+    let sampled = textureSampleLevel(tex[idx], tex_sampler, vec2<f32>(0.5, 0.5), 0.0);
+    if (sampled.x < 0.0) { return; }
+}
+"#;
+        let spv = compile_wgsl_to_spirv_rtx(wgsl, "main", naga::ShaderStage::Compute)
+            .expect("non-uniform sampled texture binding arrays must compile to SPIR-V");
+        assert!(spv.len() > 16);
     }
 }
