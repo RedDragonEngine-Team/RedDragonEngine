@@ -570,6 +570,12 @@ pub fn draw_blueprint_editor(
                 }
             }
         }
+        if ui.input(|i| i.key_pressed(egui::Key::F5)) && graph.debugger.paused_at.is_some() {
+            graph.debugger.resume();
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::F10)) && graph.debugger.paused_at.is_some() {
+            graph.debugger.step_over();
+        }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             state.dragging_pin = None;
             state.node_menu = None;
@@ -620,6 +626,21 @@ pub fn draw_blueprint_editor(
                             }
                         }
                     }
+                    ui.separator();
+                    ui.menu_button("✨ Snippet", |ui| {
+                        if ui.button("🚪 Door Toggle").clicked() {
+                            state.dragonscript_code = "let IsOpen = false;\non OnInteract {\n    bp_set(\"IsOpen\", !bp_get(\"IsOpen\"));\n    log(\"Door toggled!\");\n}\n".into();
+                            ui.close_menu();
+                        }
+                        if ui.button("⚡ Ability Burst").clicked() {
+                            state.dragonscript_code = "let Energy = 100;\non ActivateAbility {\n    if bp_get(\"Energy\") >= 20 {\n        bp_inc(\"Energy\", -20);\n        log(\"Ability fired! Energy=\" + bp_get(\"Energy\"));\n    }\n}\n".into();
+                            ui.close_menu();
+                        }
+                        if ui.button("🔁 For-Loop Wave").clicked() {
+                            state.dragonscript_code = "let WaveCount = 0;\non BeginPlay {\n    for i in 1..4 {\n        bp_inc(\"WaveCount\", 1);\n        log(\"Wave #\" + i);\n    }\n}\n".into();
+                            ui.close_menu();
+                        }
+                    });
                 });
                 if let Some(err) = &state.dragonscript_diag {
                     ui.colored_label(Color32::from_rgb(255, 110, 110), err);
