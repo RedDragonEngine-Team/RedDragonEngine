@@ -386,7 +386,11 @@ impl EditorApp {
 
                     // Optional Live UMG HUD Preview inside viewport (executes Widget Blueprint Graph on Button clicks!)
                     // Strictly hidden during Cutscenes and Main Menu / Loading Screen!
-                    if self.show_hud_overlay && !self.horror_intro_cutscene.active && !self.horror_main_menu.is_open() {
+                    if self.show_hud_overlay
+                        && !self.horror_intro_cutscene.active
+                        && !self.horror_main_menu.is_open()
+                        && !(self.pie_active && self.action_rpg.enabled)
+                    {
                         #[cfg(feature = "plugin_survival_horror")]
                         let handled_horror_inv = self.pie_active && self.horror_weapon_enabled && self.active_widget_name == "WBP_Inventory";
                         #[cfg(not(feature = "plugin_survival_horror"))]
