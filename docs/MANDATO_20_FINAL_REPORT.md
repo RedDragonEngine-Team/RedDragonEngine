@@ -91,6 +91,30 @@ Per riprodurre le sequenze, eseguire `target/release/dragonfx-demo.exe --capture
 
 La verifica temporale comprende 1.112 fotogrammi di 192 VFX, 46 fasi di skill e 40 materiali. [Fendenti](screenshots/mandato20-dragonfx-fendenti.jpg) e [spirali](screenshots/mandato20-dragonfx-spirali.jpg).
 
-## Evidenze ancora richieste
+## Tranche 2 — Sandbox, Debugger, Profiler, Schema, 100-Blueprint Pack, Playground & Benchmark
 
-Il DragonScript Playground, il launcher Windows, i sette mini-game, il content pack da 100 Blueprint, i manuali e gli screenshot richiesti restano da realizzare. La parità grafica fra PIE e standalone, la campagna di esportazione e le regressioni dei mandati precedenti richiedono smoke test dedicati. Il completamento dipende dalla Definition of Done del mandato per ogni funzionalità.
+Basata su `5d6fb05` (branch `main`). Tutti i sistemi aggiunti operano sul runtime di produzione `engine_scripting::BlueprintGraph` senza duplicazioni né fallback fittizi.
+
+### Interventi implementati e verificati
+- **Sandbox, Trust Levels & Budget (§57, §70)** ([sandbox.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/sandbox.rs), [runtime.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/runtime.rs)): integrati `ScriptTrustLevel` (`EngineInternal`, `ProjectAuthor`, `ModSandbox`, `Untrusted`) ed `ExecutionBudget` direttamente in `BlueprintGraph::exec_from_pin`. I limiti di passi (`max_exec_steps`), wall-time (`max_wall_time_us`), mutazione del mondo (`allow_world_mutation`) e dispatch hook (`allow_hooks`) bloccano operazioni non consentite emettendo `SandboxViolation` strutturate.
+- **Live Visual Debugger & Per-Node Profiler (§44, §45)** ([sandbox.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/sandbox.rs)): integrati `GraphDebuggerState` (breakpoint per nodo, pausa/ripresa, step singolo, history 64 step) e `GraphRuntimeProfiler` (chiamate, µs totali/max, `hotspots`, `heatmap_intensity`) direttamente nell'esecuzione runtime.
+- **Persistenza per istanza & Networking Readiness (§58, §59)** ([lib.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/lib.rs), [sandbox.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/sandbox.rs)): aggiunti flag retrocompatibili `save_game`, `transient`, `read_only`, `ReplicationCondition` e `RpcMode` su `BlueprintVariable`, oltre a `capture_persistent_state()` / `restore_persistent_state()` versionati (`schema_version = 1`).
+- **Schema Machine-Readable (§54)** ([schema.rs](file:///d:/Storage/Project/Engine/crates/engine_scripting/src/schema.rs), [BLUEPRINT_SCHEMA_V1.json](BLUEPRINT_SCHEMA_V1.json)): generato via `engine-cli bp-schema` con 21 `PinType`, 91 nodi (pin reali, categorie, flag pure/mutazione/hook) e 4 policy sandbox.
+- **Official 100-Blueprint Content Pack (§61, §64)** ([dragonscript_cmd.rs](file:///d:/Storage/Project/Engine/crates/engine_cli/src/dragonscript_cmd.rs), `content/official/blueprints/`): generati e verificati **100/100 Blueprint reali** (`bp-pack-verify` → `compiled_ok: 100`, `executed_ok: 100`, `status: PASS`), inclusi i 7 set Mini-Game di genere (Arena Fighter, Action RPG, Survival Horror, Racing, FPS, Platformer, Puzzle).
+- **DragonScript Playground Vulkan 1.3 + Launcher (§62–§65)** ([dragonscript_demo.rs](file:///d:/Storage/Project/Engine/crates/engine_runtime/src/bin/dragonscript_demo.rs), `examples/dragonscript_playground/`, [AVVIA_DRAGONSCRIPT_DEMO.bat](file:///d:/Storage/Project/Engine/AVVIA_DRAGONSCRIPT_DEMO.bat)): applicazione grafica Vulkan 1.3 + egui con 15 Laboratori, 7 Mini-Game, browser dei 100 Blueprint, nodi live con heatmap e breakpoint, editor variabili live, snapshot persistenti, salvataggio varianti e cattura reale su GPU NVIDIA GeForce RTX 5060 Ti:
+  - [Playground Interaction Lab](screenshots/mandato20-dragonscript-playground-lab.png)
+  - [Playground Ability Lab](screenshots/mandato20-dragonscript-ability-lab.png)
+  - [Playground Persistence Lab](screenshots/mandato20-dragonscript-persistence-lab.png)
+- **Manuale operativo (§75)**: [DRAGONSCRIPT_MANUAL.md](DRAGONSCRIPT_MANUAL.md).
+
+### Benchmark reali Release (`docs/MANDATO_20_BENCHMARK.json`, `bench-dragonscript`)
+- **Runtime scaling**:
+  - `10` Blueprint: Tick P50 `0.006 ms` · Event-driven Idle P50 `0.0001 ms`
+  - `100` Blueprint: Tick P50 `0.068 ms` · Event-driven Idle P50 `0.0007 ms`
+  - `1.000` Blueprint: Tick P50 `0.686 ms` (P95 `0.979 ms`) · Event-driven Idle P50 `0.008 ms` (**85× più veloce** del Tick)
+  - `10.000` Blueprint: Tick P50 `19.246 ms` · Event-driven Idle P50 `0.247 ms` (**77× più veloce** del Tick)
+- **Graph scaling**: `100` nodi (`0.006 ms` compile), `1.000` nodi (`0.044 ms`), `5.000` nodi (`0.229 ms`), `10.000` nodi (`0.326 ms`, ricerca `0.094 ms`).
+- **Native Rust vs Blueprint Interpreter** (`10.000` iterazioni × 3 op, risultato `30000.0` identico): Rust nativo `0.011 ms` vs Interprete Blueprint `6.015 ms`.
+
+## Evidenze ancora aperte (Tranche successive)
+- Editor testuale integrato con LSP (§16–§18), collegamento diretto di `trace.rs` a Rapier3D (§22), parità grafica completa PIE/standalone e campagna di esportazione dei 7 mini-game completi restano aperti per le tranche successive.

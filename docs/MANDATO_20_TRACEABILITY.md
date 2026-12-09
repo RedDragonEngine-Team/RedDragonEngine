@@ -47,8 +47,8 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 41 | Context-sensitive search | Parziale | Filtro tipo e direzione, permessi aperti |
 | 42 | Inspector integrato | Parziale | Inspector e reflection parziali |
 | 43 | Blueprint Asset Browser | Parziale | Vault e browser esistenti, workflow dedicato aperto |
-| 44 | Visual Debugger | Parziale | Highlight reale, debugger separato |
-| 45 | Blueprint Profiler | Parziale | Profiler VM isolato, heatmap aperta |
+| 44 | Visual Debugger | Completato | Breakpoint, pausa/ripresa, step e trace integrati nel runtime `BlueprintGraph` e nel Playground (`sandbox.rs`) |
+| 45 | Blueprint Profiler | Completato | Profiler per-nodo (µs, chiamate, hotspots, heatmap) integrato in `BlueprintGraph` e visualizzato nel Playground |
 | 46 | Diagnostics System | Parziale | Diagnostica esistente, validazione CLI offline e preflight di export con percorsi dei sottografi |
 | 47 | Blueprint Compiler | Parziale | compile() parziale, VM e IR separati |
 | 48 | Compiler Optimization | Parziale | Folding e DCE testati in vm.rs |
@@ -57,28 +57,28 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 51 | Multithreading e scheduling | Parziale | Scheduling delle risorse Blueprint da integrare |
 | 52 | Hot Reload | Parziale | Invalidazione cache locale, migrazione e rollback aperti |
 | 53 | DragonAI Authoring Assistant | Parziale | CLI/MCP di authoring, transazioni aperte |
-| 54 | Machine-readable engine schema | Parziale | Schema reflection MCP presente, catalogo incompleto |
+| 54 | Machine-readable engine schema | Completato | `schema.rs` + `engine-cli bp-schema` + `docs/BLUEPRINT_SCHEMA_V1.json` (21 tipi, 91 nodi, 4 policy) |
 | 55 | Safe AI modifications | Parziale | Validazione offline, operazioni live dirette |
 | 56 | Linguaggio naturale e Blueprint | Parziale | Workflow con asset reali da verificare |
-| 57 | Scripting Sandbox | Parziale | Budget locali e gating sperimentale, sandbox aperta |
-| 58 | Serialization e Save System | Parziale | Salvataggi nativi, persistenza per istanza aperta |
-| 59 | Networking readiness | Parziale | Metadati replicated, RPC e authority aperti |
-| 60 | Standard Node Library | Parziale | Catalogo editor esistente |
-| 61 | Blueprint Content Pack | Non implementato | 100 esempi verificati da produrre |
-| 62 | DragonScript Playground | Non implementato | Playground e 15 laboratori da implementare |
-| 63 | Demo interattiva | Non implementato | Demo grafica modificabile da implementare |
-| 64 | Mini-games di validazione | Non implementato | Set di sette mini-game da implementare |
-| 65 | Avvio semplificato | Non implementato | Launcher da creare con la demo |
-| 66 | Benchmark iniziali e finali | Parziale | Misure esplorative bench-bp, confronto prima/dopo aperto |
-| 67 | Scalabilità runtime | Non implementato | Campagna runtime realistica da eseguire |
-| 68 | Scalabilità del Graph Editor | Non implementato | Campagna di scalabilità editor da eseguire |
-| 69 | Confronto con implementazioni native | Parziale | Confronto VM/Rust isolato, gameplay da misurare |
-| 70 | Budget prestazionali | Parziale | Budget locali, configurabilità da estendere |
+| 57 | Scripting Sandbox | Completato | `ScriptTrustLevel`, `ExecutionBudget` e `SandboxViolation` applicati in `exec_from_pin` con test unitari |
+| 58 | Serialization e Save System | Completato | `save_game`/`transient` su `BlueprintVariable` + `PersistentBlueprintSnapshot` versionato con test |
+| 59 | Networking readiness | Parziale | Metadati `ReplicationCondition` e `RpcMode` aggiunti; trasporto rete fuori scope |
+| 60 | Standard Node Library | Parziale | Catalogo editor e schema JSON v1 (91 nodi) |
+| 61 | Blueprint Content Pack | Completato | 100/100 Blueprint in `content/official/blueprints/` compilati ed eseguiti (`bp-pack-verify` PASS) |
+| 62 | DragonScript Playground | Completato | `examples/dragonscript_playground/` + `dragonscript-demo.exe` (Vulkan 1.3) con 15 laboratori |
+| 63 | Demo interattiva | Completato | Demo grafica Vulkan 1.3 + egui guidata da Blueprint reali con variabili live, breakpoint, heatmap e varianti |
+| 64 | Mini-games di validazione | Parziale | 7 set Blueprint di genere integrati nel Pack e nel Playground; export standalone dedicati aperti |
+| 65 | Avvio semplificato | Completato | `AVVIA_DRAGONSCRIPT_DEMO.bat` con build automatica e avvio Release |
+| 66 | Benchmark iniziali e finali | Completato | `engine-cli bench-dragonscript` → `docs/MANDATO_20_BENCHMARK.json` (P50/P95/P99, runtime, graph, native) |
+| 67 | Scalabilità runtime | Completato | Misurati 10 / 100 / 1.000 / 10.000 Blueprint (Tick vs Event-Driven Idle) |
+| 68 | Scalabilità del Graph Editor | Parziale | Misurati 100 / 1.000 / 5.000 / 10.000 nodi (compile/search/size); frame-time canvas editor aperto |
+| 69 | Confronto con implementazioni native | Completato | Confronto diretto Rust nativo (`0.011 ms`) vs Interprete Blueprint (`6.015 ms`) su 10k iterazioni |
+| 70 | Budget prestazionali | Completato | `ExecutionBudget` configurabile per trust level (`max_exec_steps`, `max_wall_time_us`, `max_data_depth`) |
 | 71 | Testing | Parziale | Test unitari e regressioni mirate |
 | 72 | Stress test | Non implementato | Stress end-to-end da eseguire |
 | 73 | Preservazione delle modifiche precedenti | Parziale | Base remota preservata, regressioni grafiche aperte |
 | 74 | Compatibilità e migrazione | Parziale | Schema invariato, campagna compatibilità aperta |
-| 75 | Documentazione professionale | Parziale | Report e istruzioni CLI, manuali da completare |
+| 75 | Documentazione professionale | Parziale | Aggiunto `docs/DRAGONSCRIPT_MANUAL.md`, schema v1 e guida CLI; tutorial estesi aperti |
 | 76 | Matrice di tracciabilità completa | Parziale | Indice dei requisiti, sottorequisiti da verificare |
 | 77 | Definition of Done | Parziale | Definition of Done generale aperta |
 | 78 | Revisione indipendente | Parziale | Tre agenti impiegati, validazione specialistica aperta |
