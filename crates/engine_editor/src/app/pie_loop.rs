@@ -11,10 +11,7 @@ use engine_gameplay::collision::CharacterCollider;
 use engine_gameplay::character_locomotion::{CharacterMoveIntent, MotionAuthorityMode, MovementDomain};
 use engine_gameplay::player_controller::PlayerInput;
 use engine_animation::root_motion::RootMotionMode;
-use crate::{ColliderShapeDesc, Entity, RigidBodyDesc};
-use engine_physics::destruction::fracture_box_preserving_momentum;
-use engine_physics::impact::shattered_entity_ids;
-use engine_physics::materials::ImpactEffectProfile;
+use crate::Entity;
 use engine_render::niagara::VfxImpactEvent;
 use glam::{Mat4, Quat, Vec3};
 use std::collections::HashSet;
@@ -94,92 +91,26 @@ pub(crate) enum BoneRole {
 
 impl EditorApp {
     fn process_impact_vfx_events(&mut self) {
-        let reports = self
-            .impact_vfx_queue
-            .lock()
-            .map(|mut queue| std::mem::take(&mut *queue))
-            .unwrap_or_default();
-        for report in reports {
-            let surface = match report.effect_profile {
-                ImpactEffectProfile::MetalSparks => engine_core::material::PhysicalSurfaceType::Metal,
-                ImpactEffectProfile::StoneDust => engine_core::material::PhysicalSurfaceType::Rock,
-                ImpactEffectProfile::WoodSplinters => engine_core::material::PhysicalSurfaceType::Wood,
-                ImpactEffectProfile::GlassShatter => engine_core::material::PhysicalSurfaceType::Glass,
-                ImpactEffectProfile::SoftThud => engine_core::material::PhysicalSurfaceType::Flesh,
-                ImpactEffectProfile::WaterSplash => engine_core::material::PhysicalSurfaceType::Water,
-                ImpactEffectProfile::MudSpray => engine_core::material::PhysicalSurfaceType::Mud,
-                ImpactEffectProfile::SnowPuff => engine_core::material::PhysicalSurfaceType::Snow,
-            };
-            let intensity = (report.absorbed_energy_j / 250.0).sqrt().clamp(0.25, 3.0);
+        let (spawns, cam_cues) = self
+            .game_session
+            .drain_impact_vfx(&self.ctx, &self.impact_vfx_queue);
+        for spawn in spawns {
             let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
-                surface,
-                location: report.contact_point,
-                normal: report.contact_normal,
-                intensity,
+                surface: spawn.surface,
+                location: spawn.location,
+                normal: spawn.normal,
+                intensity: spawn.intensity,
             });
+        }
+        for cam_cue in cam_cues {
+            self.camera.shake_intensity = self.camera.shake_intensity.max(cam_cue.trauma_01 * 0.35);
         }
     }
 
     fn process_fracture_events(&mut self, dt: f32) {
-        let reports = self
-            .fracture_queue
-            .lock()
-            .map(|mut q| std::mem::take(&mut *q))
-            .unwrap_or_default();
-        for report in reports {
-            for target in shattered_entity_ids(&report) {
-                let Some((mass, velocity)) = self.physics.dynamic_body_mass_and_velocity(target) else {
-                    continue;
-                };
-                let parent = self.ctx.world.read().get(target).cloned();
-                let Some(parent) = parent else { continue };
-                // Until mesh slicing is available, only fracture unit-cube props so the rendered
-                // debris boxes remain a faithful approximation of the source geometry.
-                if parent.mesh.as_deref() != Some("cube") || parent.tags.contains("Debris") {
-                    continue;
-                }
-                let half = (parent.transform.scale.abs() * 0.5).max(Vec3::splat(0.06));
-                let shards = fracture_box_preserving_momentum(half, mass, velocity, [2, 2, 2]);
-                self.physics.remove_body(target);
-                self.ctx.world.write().despawn(target);
-                for (index, shard) in shards.into_iter().enumerate() {
-                    let position = parent.transform.position + parent.transform.rotation * shard.local_offset;
-                    let mut entity = Entity::new(format!("{}_Shard_{index}", parent.name))
-                        .with_transform(crate::Transform {
-                            position,
-                            rotation: parent.transform.rotation,
-                            scale: shard.half_extents * 2.0,
-                        })
-                        .with_mesh("cube", parent.material.as_deref().unwrap_or("default"))
-                        .with_tag("Debris");
-                    entity.persistent = false;
-                    entity.components.insert("DebrisSource".into(), serde_json::json!(parent.name));
-                    let id = self.ctx.world.write().spawn(entity);
-                    self.physics.add_body(
-                        id,
-                        position,
-                        parent.transform.rotation,
-                        &RigidBodyDesc {
-                            kind: crate::BodyKind::Dynamic,
-                            shape: ColliderShapeDesc::Box {
-                                half_extents: shard.half_extents.to_array(),
-                            },
-                            mass: shard.mass_kg,
-                            ..Default::default()
-                        },
-                    );
-                    self.physics.set_velocity(id, shard.linear_velocity);
-                    if let Some(evicted) = self.debris_budget.register_fragment(id) {
-                        self.physics.remove_body(evicted);
-                        self.ctx.world.write().despawn(evicted);
-                    }
-                }
-            }
-        }
-        for expired in self.debris_budget.tick(dt) {
-            self.physics.remove_body(expired);
-            self.ctx.world.write().despawn(expired);
-        }
+        self.game_session
+            .process_fracture_events(&self.ctx, &mut self.physics, &self.fracture_queue, dt);
+        self.game_session.tick_scheduler(&self.ctx, dt);
     }
 
     pub(crate) fn build_mannequin_masks(skeleton: &engine_animation::Skeleton) -> (Vec<f32>, Vec<f32>) {

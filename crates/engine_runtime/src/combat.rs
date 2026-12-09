@@ -154,8 +154,8 @@ impl StandaloneGame {
         self.audio.play_patch_pitched(&sfx, &HashMap::new(), vol, vol, pitch);
     }
 
-    /// Fires Remy's equipped Samurai Edge pistol with gunshot audio, muzzle flash, recoil shake,
-    /// and 3D hit detection against all live Zombie enemies.
+    /// Fires the equipped sidearm with gunshot audio, muzzle flash, recoil shake,
+    /// and 3D hit detection against all active hostile actors.
     pub(crate) fn fire_pistol(&mut self) {
         if !self.has_survival_inventory || self.inventory_open || self.player_hp <= 0.0 {
             return;

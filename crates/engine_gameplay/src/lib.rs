@@ -24,6 +24,7 @@ pub mod items_inventory;
 pub mod persistence;
 pub mod player_controller;
 pub mod quest;
+pub mod session;
 pub mod traversal;
 pub mod unified_combat;
 pub mod universal_gas;

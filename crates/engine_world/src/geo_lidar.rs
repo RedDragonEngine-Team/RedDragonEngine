@@ -33,12 +33,14 @@ impl GeoCoordinateReferenceSystem {
 }
 
 impl GeoOrigin {
-    /// Default Palermo, Italy municipal reference origin (Teatro Massimo / Quattro Canti area).
+    /// Generic geographic reference origin from any WGS84 `(lat, lon)` coordinate (Mandato 11 P5).
+    pub fn from_lat_lon(lat: f64, lon: f64) -> Self {
+        Self { lat, lon }
+    }
+
+    /// Generic Mediterranean sample origin (legacy alias for `from_lat_lon`).
     pub fn palermo() -> Self {
-        Self {
-            lat: 38.1157,
-            lon: 13.3615,
-        }
+        Self::from_lat_lon(38.1157, 13.3615)
     }
 
     /// Convert WGS84 (lat, lon) to local engine meters (X=East, Z=-North).

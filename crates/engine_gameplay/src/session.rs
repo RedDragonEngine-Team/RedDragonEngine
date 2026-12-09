@@ -1,0 +1,272 @@
+//! Unified Runtime / Play-In-Editor `GameSession` (Mandato 11 P4).
+//!
+//! Consolidates the shared simulation pipeline used identically by both `engine_editor` (PIE)
+//! and `engine_runtime` (standalone executables):
+//! - Deterministic `SystemScheduler` driving `PreUpdate`, `FixedUpdate`, `Update`, `PostUpdate`, `RenderPrep`
+//! - Shared physical impact -> surface VFX descriptor translation (both legacy hook reports and typed cues)
+//! - Shared rigid-body fracture sharding + `DebrisBudgetManager` eviction
+//! - Shared session lifecycle (`SessionMode::PlayInEditor` vs `SessionMode::Standalone`)
+
+use engine_core::ecs::SystemScheduler;
+use engine_core::impact_pipeline::{CameraFeedbackCue, SurfaceVfxImpactCue};
+use engine_core::material::PhysicalSurfaceType;
+use engine_core::world::{Entity, Transform};
+use engine_core::EngineContext;
+use engine_physics::destruction::{fracture_box_preserving_momentum, DebrisBudgetManager};
+use engine_physics::impact::{shattered_entity_ids, ImpactReport};
+use engine_physics::materials::ImpactEffectProfile;
+use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
+use glam::Vec3;
+use std::sync::{Arc, Mutex};
+
+/// Execution host mode of a `GameSession`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionMode {
+    PlayInEditor,
+    Standalone,
+}
+
+/// Renderer-agnostic surface impact VFX trigger emitted by `GameSession::drain_impact_vfx`.
+#[derive(Debug, Clone)]
+pub struct SurfaceVfxSpawn {
+    pub surface: PhysicalSurfaceType,
+    pub location: Vec3,
+    pub normal: Vec3,
+    pub intensity: f32,
+}
+
+/// Summary of one unified `GameSession::step_frame` execution.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SessionFrameReport {
+    pub fixed_steps_executed: u32,
+    pub scheduled_systems_run: usize,
+    pub shards_spawned: usize,
+    pub debris_evicted: usize,
+    pub vfx_spawns_emitted: usize,
+}
+
+/// Unified gameplay simulation session shared between Editor PIE and Standalone Runtime.
+pub struct GameSession {
+    pub mode: SessionMode,
+    pub scheduler: SystemScheduler,
+    pub debris_budget: DebrisBudgetManager,
+    pub elapsed_time: f32,
+    pub frame_count: u64,
+    pub fixed_dt: f32,
+    pub active: bool,
+}
+
+impl GameSession {
+    pub fn new(mode: SessionMode) -> Self {
+        Self {
+            mode,
+            scheduler: SystemScheduler::new(1.0 / 60.0),
+            debris_budget: DebrisBudgetManager::new(96, 10.0),
+            elapsed_time: 0.0,
+            frame_count: 0,
+            fixed_dt: 1.0 / 60.0,
+            active: true,
+        }
+    }
+
+    pub fn with_debris_budget(mut self, max_fragments: usize, lifetime_secs: f32) -> Self {
+        self.debris_budget = DebrisBudgetManager::new(max_fragments, lifetime_secs);
+        self
+    }
+
+    /// Maps a physics `ImpactEffectProfile` to its canonical `PhysicalSurfaceType`.
+    pub fn surface_for_impact_profile(profile: ImpactEffectProfile) -> PhysicalSurfaceType {
+        match profile {
+            ImpactEffectProfile::MetalSparks => PhysicalSurfaceType::Metal,
+            ImpactEffectProfile::StoneDust => PhysicalSurfaceType::Rock,
+            ImpactEffectProfile::WoodSplinters => PhysicalSurfaceType::Wood,
+            ImpactEffectProfile::GlassShatter => PhysicalSurfaceType::Glass,
+            ImpactEffectProfile::SoftThud => PhysicalSurfaceType::Flesh,
+            ImpactEffectProfile::WaterSplash => PhysicalSurfaceType::Water,
+            ImpactEffectProfile::MudSpray => PhysicalSurfaceType::Mud,
+            ImpactEffectProfile::SnowPuff => PhysicalSurfaceType::Snow,
+        }
+    }
+
+    /// Drains both legacy `impact_vfx_queue` reports and typed `SurfaceVfxImpactCue` / `CameraFeedbackCue`
+    /// events from `EngineContext` into renderer-agnostic `SurfaceVfxSpawn` commands.
+    pub fn drain_impact_vfx(
+        &self,
+        ctx: &EngineContext,
+        impact_vfx_queue: &Arc<Mutex<Vec<ImpactReport>>>,
+    ) -> (Vec<SurfaceVfxSpawn>, Vec<CameraFeedbackCue>) {
+        let mut spawns = Vec::new();
+        let reports = impact_vfx_queue
+            .lock()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default();
+        for report in reports {
+            let surface = Self::surface_for_impact_profile(report.effect_profile);
+            let intensity = (report.absorbed_energy_j / 250.0).sqrt().clamp(0.25, 3.0);
+            spawns.push(SurfaceVfxSpawn {
+                surface,
+                location: report.contact_point,
+                normal: report.contact_normal,
+                intensity,
+            });
+        }
+
+        for cue in ctx.events.drain_typed::<SurfaceVfxImpactCue>() {
+            spawns.push(SurfaceVfxSpawn {
+                surface: cue.surface,
+                location: cue.position,
+                normal: cue.normal,
+                intensity: cue.intensity.clamp(0.2, 4.0),
+            });
+        }
+
+        let camera_cues = ctx.events.drain_typed::<CameraFeedbackCue>();
+        (spawns, camera_cues)
+    }
+
+    /// Single authoritative fracture & debris-budget processor shared by PIE and Standalone Runtime.
+    pub fn process_fracture_events(
+        &mut self,
+        ctx: &EngineContext,
+        physics: &mut PhysicsWorld,
+        fracture_queue: &Arc<Mutex<Vec<ImpactReport>>>,
+        dt: f32,
+    ) -> (usize, usize) {
+        let mut shards_spawned = 0usize;
+        let mut debris_evicted = 0usize;
+
+        let reports = fracture_queue
+            .lock()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default();
+        for report in reports {
+            for target in shattered_entity_ids(&report) {
+                let Some((mass, velocity)) = physics.dynamic_body_mass_and_velocity(target) else {
+                    continue;
+                };
+                let parent = ctx.world.read().get(target).cloned();
+                let Some(parent) = parent else { continue };
+                if parent.mesh.as_deref() != Some("cube") || parent.tags.contains("Debris") {
+                    continue;
+                }
+                let half = (parent.transform.scale.abs() * 0.5).max(Vec3::splat(0.06));
+                let shards = fracture_box_preserving_momentum(half, mass, velocity, [2, 2, 2]);
+                physics.remove_body(target);
+                ctx.world.write().despawn(target);
+                for (index, shard) in shards.into_iter().enumerate() {
+                    let position =
+                        parent.transform.position + parent.transform.rotation * shard.local_offset;
+                    let mut entity = Entity::new(format!("{}_Shard_{index}", parent.name))
+                        .with_transform(Transform {
+                            position,
+                            rotation: parent.transform.rotation,
+                            scale: shard.half_extents * 2.0,
+                        })
+                        .with_mesh("cube", parent.material.as_deref().unwrap_or("default"))
+                        .with_tag("Debris");
+                    entity.persistent = false;
+                    entity
+                        .components
+                        .insert("DebrisSource".into(), serde_json::json!(parent.name));
+                    let id = ctx.world.write().spawn(entity);
+                    physics.add_body(
+                        id,
+                        position,
+                        parent.transform.rotation,
+                        &RigidBodyDesc {
+                            kind: BodyKind::Dynamic,
+                            shape: ColliderShapeDesc::Box {
+                                half_extents: shard.half_extents.to_array(),
+                            },
+                            mass: shard.mass_kg,
+                            ..Default::default()
+                        },
+                    );
+                    physics.set_velocity(id, shard.linear_velocity);
+                    shards_spawned += 1;
+                    if let Some(evicted) = self.debris_budget.register_fragment(id) {
+                        physics.remove_body(evicted);
+                        ctx.world.write().despawn(evicted);
+                        debris_evicted += 1;
+                    }
+                }
+            }
+        }
+        for expired in self.debris_budget.tick(dt) {
+            physics.remove_body(expired);
+            ctx.world.write().despawn(expired);
+            debris_evicted += 1;
+        }
+        (shards_spawned, debris_evicted)
+    }
+
+    /// Advances the deterministic `SystemScheduler` for one frame (separated from rendering).
+    pub fn tick_scheduler(&mut self, ctx: &EngineContext, dt: f32) -> SessionFrameReport {
+        self.elapsed_time += dt;
+        self.frame_count += 1;
+        self.scheduler.tick_frame(ctx, dt);
+        let systems_run = self.scheduler.stats().len();
+        SessionFrameReport {
+            fixed_steps_executed: 1,
+            scheduled_systems_run: systems_run,
+            ..Default::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::ecs::{ScheduleStage, SystemFrequency};
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn pie_and_standalone_sessions_execute_identically() {
+        let run_scenario = |mode: SessionMode| {
+            let ctx = EngineContext::new();
+            let mut session = GameSession::new(mode);
+            let ticks = Arc::new(AtomicU32::new(0));
+            let ticks_ref = Arc::clone(&ticks);
+            session.scheduler.add_system(
+                "test.fixed_sim",
+                ScheduleStage::FixedUpdate,
+                0,
+                SystemFrequency::FixedStep,
+                None,
+                move |_ctx| {
+                    ticks_ref.fetch_add(1, Ordering::Relaxed);
+                },
+            );
+            let mut total_fixed = 0u32;
+            for _ in 0..12 {
+                let rep = session.tick_scheduler(&ctx, 1.0 / 60.0);
+                total_fixed += rep.fixed_steps_executed;
+            }
+            (total_fixed, ticks.load(Ordering::Relaxed), session.frame_count)
+        };
+
+        let pie = run_scenario(SessionMode::PlayInEditor);
+        let standalone = run_scenario(SessionMode::Standalone);
+        assert_eq!(pie, standalone);
+        assert!(pie.0 >= 11);
+        assert_eq!(pie.2, 12);
+    }
+
+    #[test]
+    fn shared_impact_vfx_drains_typed_cues() {
+        let ctx = EngineContext::new();
+        let queue = Arc::new(Mutex::new(Vec::new()));
+        ctx.events.publish_typed(SurfaceVfxImpactCue {
+            surface: PhysicalSurfaceType::Metal,
+            position: Vec3::new(1.0, 2.0, 3.0),
+            normal: Vec3::Y,
+            intensity: 1.5,
+            energy_j: 250.0,
+        });
+        let session = GameSession::new(SessionMode::Standalone);
+        let (spawns, _) = session.drain_impact_vfx(&ctx, &queue);
+        assert_eq!(spawns.len(), 1);
+        assert_eq!(spawns[0].surface, PhysicalSurfaceType::Metal);
+        assert!((spawns[0].intensity - 1.5).abs() < 1e-4);
+    }
+}
