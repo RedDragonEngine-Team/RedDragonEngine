@@ -74,7 +74,7 @@
           "off_hand_bone": "LeftHand",
           "local_grip_offset": [0.0, 0.44, 0.02],
           "local_grip_euler_rad": [0.0, 0.0, 0.0],
-          "elbow_pole_character_local": [0.36, -0.20, -0.24],
+          "elbow_pole_character_local": [-0.36, -0.20, -0.24],
           "ik_weight": 0.96
         },
         "alternate_poses": {

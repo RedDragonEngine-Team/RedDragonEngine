@@ -441,8 +441,10 @@ impl CivilianCrowdSystem {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CinematicAbilityState {
     pub active: bool,
+    pub ability_slot: usize,
     pub ability_title: String,
     pub remaining_s: f32,
+    pub total_duration_s: f32,
     pub target_fov_deg: f32,
     pub time_scale: f32,
     pub hitstop_remaining_s: f32,
@@ -452,7 +454,9 @@ impl CinematicAbilityState {
     pub fn trigger(&mut self, title: impl Into<String>, duration_s: f32, fov_deg: f32, time_scale: f32, hitstop_s: f32) {
         self.active = true;
         self.ability_title = title.into();
-        self.remaining_s = duration_s.clamp(0.15, 3.0);
+        let d = duration_s.clamp(0.15, 3.0);
+        self.remaining_s = d;
+        self.total_duration_s = d;
         self.target_fov_deg = fov_deg.clamp(35.0, 95.0);
         self.time_scale = time_scale.clamp(0.05, 1.0);
         self.hitstop_remaining_s = hitstop_s.clamp(0.0, 0.25);

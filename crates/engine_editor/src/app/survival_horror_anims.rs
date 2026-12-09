@@ -74,7 +74,7 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let u = s as f32 / steps as f32;
                 let crouch = (u * std::f32::consts::PI).sin();
                 let mut pose = base_p;
-                if nl.contains("spine") {
+                if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.22)).normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-crouch * 0.48)).normalize();
@@ -122,7 +122,7 @@ pub fn install_locomotion_jump_and_fall_clips(
 
             if nl.contains("hips") || nl.contains("pelvis") {
                 pose.translation = base_p.translation;
-            } else if nl.contains("spine") {
+            } else if nl.ends_with("spine1") || nl == "spine" {
                 pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.07)).normalize();
             } else if nl.contains("leftupleg") {
                 pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.78)).normalize();
@@ -259,7 +259,7 @@ pub fn install_locomotion_jump_and_fall_clips(
                     ((1.0 - u) / 0.72 * std::f32::consts::FRAC_PI_2).sin().max(0.0)
                 };
                 let mut pose = base_p;
-                if nl.contains("spine") {
+                if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(0.24 * flex_scale * impact)).normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.62 * flex_scale * impact)).normalize();
@@ -313,7 +313,7 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") || nl.contains("pelvis") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch_sign * 1.38 * down_w)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-pitch_sign * 0.25 * (down_w * std::f32::consts::PI).sin())).normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
                     let tuck = (down_w * std::f32::consts::PI).sin();
@@ -425,7 +425,7 @@ pub fn install_combat_melee_clips(
                 let u = s as f32 / steps as f32;
                 let w = strike_env(u, 0.35);
                 let mut pose = base_p;
-                if nl.contains("spine") {
+                if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(-0.28 * w) * Quat::from_rotation_x(0.08 * w)).normalize();
                 } else if nl.contains("leftshoulder") || nl.contains("leftarm") || nl.contains("leftforearm") || nl.contains("lefthand") {
                     pose = base_p.lerp(shoot_p, (0.20 + 0.80 * w).clamp(0.0, 1.0));
@@ -459,7 +459,7 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.18 * w)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.34 * w) * Quat::from_rotation_x(0.12 * w)).normalize();
                 } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
                     pose = base_p.lerp(shoot_p, (0.18 + 0.82 * w).clamp(0.0, 1.0));
@@ -493,7 +493,7 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.46 * w)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.18 * w) * Quat::from_rotation_y(0.22 * w)).normalize();
                 } else if nl.contains("rightupleg") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-1.32 * w) * Quat::from_rotation_z(-0.36 * w)).normalize();
@@ -528,7 +528,7 @@ pub fn install_combat_melee_clips(
                 if nl.contains("hips") {
                     pose.translation.y += rise * 0.08 - dip * 0.09;
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.28 * rise)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(dip * 0.18 - rise * 0.14) * Quat::from_rotation_y(0.36 * rise)).normalize();
                 } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") {
                     pose = base_p.lerp(shoot_p, rise.clamp(0.0, 1.0));
@@ -570,7 +570,7 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.30)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.48) * Quat::from_rotation_x(0.10 * arm_up)).normalize();
                 } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
                     pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_up).clamp(0.0, 1.0));
@@ -619,7 +619,7 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.translation.y -= pitch.max(0.0) * 0.10;
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch * 0.34)).normalize();
                 } else if nl.contains("rightarm") || nl.contains("leftarm") || nl.contains("rightforearm") || nl.contains("leftforearm") {
                     pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_w).clamp(0.0, 1.0));
@@ -655,7 +655,7 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("head") || nl.contains("neck") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(headbang * 0.24)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(0.08 + headbang * 0.06)).normalize();
                 } else if nl.contains("leftarm") || nl.contains("leftforearm") {
                     pose = base_p.lerp(guard_p, 0.72);
@@ -961,7 +961,7 @@ pub fn install_survival_horror_remake_clips(
                     pose.translation.z += 0.11 * plunge_w + 0.07 * shove_w - 0.04 * chamber_w;
                     let yaw_twist = -0.22 * chamber_w + 0.32 * plunge_w + 0.10 * shove_w;
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(yaw_twist)).normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     let twist = -0.26 * chamber_w + 0.38 * plunge_w + 0.12 * shove_w;
                     let lean = -0.14 * chamber_w + 0.24 * plunge_w + 0.18 * shove_w;
                     pose.rotation = (pose.rotation
@@ -1095,7 +1095,7 @@ pub fn install_survival_horror_remake_clips(
                         * Quat::from_rotation_x(-1.42 * lying + 0.24 * kneel)
                         * Quat::from_rotation_z(0.22 * lying + 0.12 * brace))
                     .normalize();
-                } else if nl.contains("spine") {
+                } else if nl.ends_with("spine1") || nl == "spine" {
                     let hunch = 0.28 * kneel + 0.14 * brace - 0.10 * lying;
                     pose.rotation = (pose.rotation
                         * Quat::from_rotation_x(hunch)

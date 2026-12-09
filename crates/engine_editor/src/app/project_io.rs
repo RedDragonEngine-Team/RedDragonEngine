@@ -1631,6 +1631,14 @@ impl EditorApp {
                     let names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
                     for mname in names {
                         let low = mname.to_lowercase();
+                        // Never overwrite enemy materials with protagonist slot overrides (e.g. "body" vs "Ch10_body").
+                        if low.contains("ch10")
+                            || low.contains("zombie")
+                            || low.contains("parasite")
+                            || low.contains("enemy")
+                        {
+                            continue;
+                        }
                         for (slot_key, ov) in ov_map {
                             if low.contains(slot_key.as_str()) {
                                 if let Some(m) = mats.get_mut(&mname) {
@@ -1775,8 +1783,12 @@ impl EditorApp {
                                     }
                                 }
                                 if let Some(v) = et["emissive_strength"].as_f64() { m.emissive_strength = v as f32; }
-                                if et["stylized_anime"].as_bool().unwrap_or(false) {
-                                    m.shading_model = engine_core::material::MaterialShadingModel::StylizedAnime;
+                                if let Some(anime) = et["stylized_anime"].as_bool() {
+                                    m.shading_model = if anime {
+                                        engine_core::material::MaterialShadingModel::StylizedAnime
+                                    } else {
+                                        engine_core::material::MaterialShadingModel::DefaultLit
+                                    };
                                 }
                             }
                         }
@@ -1785,6 +1797,7 @@ impl EditorApp {
             }
 
             self.action_rpg.enemies_total = self.zombie_enemies.len();
+            self.action_rpg.populate_minimap_from_world(&self.ctx.world.read());
             // Frame heroic third-person angle showing protagonist + guitar + rival squad + buildings + night sky & moon!
             self.camera.position = Vec3::new(-6.8, 3.3, -8.2);
             self.camera.target = Vec3::new(3.8, 2.7, 4.5);

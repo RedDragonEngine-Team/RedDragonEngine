@@ -494,8 +494,12 @@ impl EditorApp {
                         driving_active = false;
                     }
                     if self.action_rpg.edge_trigger(12, v_input.horn) {
-                        engine_audio::domain_systems::VehicleAudioRig::default()
-                            .play_horn(&self.audio_mixer);
+                        if let Some(sfx) = self.action_rpg.skill_sfx.get("vehicle.horn") {
+                            self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.88, 0.88);
+                        } else {
+                            engine_audio::domain_systems::VehicleAudioRig::default()
+                                .play_horn(&self.audio_mixer);
+                        }
                     }
                     let prev_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     engine_gameplay::vehicle::step_vehicle_physics(
@@ -2701,6 +2705,9 @@ impl EditorApp {
                         };
                         match def_outcome {
                             engine_gameplay::advanced_combat::DefenseOutcome::PerfectDodgeEvaded => {
+                                if let Some(sfx) = self.action_rpg.skill_sfx.get("locomotion.dodge") {
+                                    self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.85, 0.85);
+                                }
                                 let _ = self.niagara.vfx.spawn_system_at_location(
                                     &self.action_rpg.vfx_bindings.dodge_vfx,
                                     self.player_ctrl.position + Vec3::Y * 0.9,
@@ -2717,6 +2724,9 @@ impl EditorApp {
                             }
                             engine_gameplay::advanced_combat::DefenseOutcome::PerfectParryCounter => {
                                 self.camera.shake_intensity = 0.16;
+                                if let Some(sfx) = self.action_rpg.skill_sfx.get("combat.parry") {
+                                    self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.95, 0.95);
+                                }
                                 let _ = self.niagara.vfx.spawn_system_at_location(
                                     &self.action_rpg.vfx_bindings.parry_vfx,
                                     self.player_ctrl.position + Vec3::Y * 1.15,
@@ -2848,9 +2858,18 @@ impl EditorApp {
                 );
                 if prev_jp != jp {
                     match jp {
+                        engine_animation::combat_reactions::JumpPhase::JumpStart => {
+                            if let Some(sfx) = self.action_rpg.skill_sfx.get("locomotion.jump") {
+                                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.72, 0.72);
+                            }
+                        }
                         engine_animation::combat_reactions::JumpPhase::Landing => {
                             self.camera.shake_intensity = self.camera.shake_intensity.max(0.035);
-                            self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Dirt);
+                            if let Some(sfx) = self.action_rpg.skill_sfx.get("locomotion.land") {
+                                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.75, 0.75);
+                            } else {
+                                self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Dirt);
+                            }
                             let _ = self.niagara.vfx.spawn_system_at_location(
                                 &self.action_rpg.vfx_bindings.landing_vfx,
                                 self.player_ctrl.position + Vec3::Y * 0.08,
@@ -2861,7 +2880,11 @@ impl EditorApp {
                         }
                         engine_animation::combat_reactions::JumpPhase::HardLanding => {
                             self.camera.shake_intensity = self.camera.shake_intensity.max(0.14);
-                            self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Rock);
+                            if let Some(sfx) = self.action_rpg.skill_sfx.get("locomotion.land") {
+                                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.98, 0.98);
+                            } else {
+                                self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Rock);
+                            }
                             let _ = self.niagara.vfx.spawn_system_at_location(
                                 &self.action_rpg.vfx_bindings.landing_vfx,
                                 self.player_ctrl.position + Vec3::Y * 0.08,
@@ -2961,12 +2984,28 @@ impl EditorApp {
                 );
                 poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, self.upper_body_weight);
             } else if self.action_rpg.enabled && !gameplay_pose_locked && self.action_rpg.cinematic.active {
-                if !self.action_rpg.cinematic_pose_clip.is_empty() {
-                    if let Some(gc) = self.mannequin_clips.get(&self.action_rpg.cinematic_pose_clip) {
-                        let t_norm = ((1.35 - self.action_rpg.cinematic.remaining_s).max(0.0) / gc.duration.max(0.1)).fract();
-                        let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
-                        poses = blend_layered_pose(&poses, &ov, &self.mannequin_upper_body_mask, 0.92);
-                    }
+                let cin_clip_name = match self.action_rpg.cinematic.ability_slot {
+                    1 => "UppercutRight",
+                    2 => "GuitarSlashRight",
+                    3 => "GuitarOverheadSlam",
+                    _ => self.action_rpg.cinematic_pose_clip.as_str(),
+                };
+                let clip_ref = self
+                    .mannequin_clips
+                    .get(cin_clip_name)
+                    .or_else(|| self.mannequin_clips.get(&self.action_rpg.cinematic_pose_clip));
+                if let Some(gc) = clip_ref {
+                    let dur = self.action_rpg.cinematic.total_duration_s.max(0.45);
+                    let elapsed = (dur - self.action_rpg.cinematic.remaining_s).clamp(0.0, dur);
+                    let t_norm = (elapsed / dur).clamp(0.0, 0.999);
+                    let env = (t_norm / 0.14).clamp(0.0, 1.0) * ((1.0 - t_norm) / 0.18).clamp(0.0, 1.0);
+                    let ov = sample_clip_normalized(Some(gc), t_norm, &self.mannequin_skel);
+                    let mask = if self.mannequin_speed > 0.8 {
+                        &self.mannequin_upper_body_mask
+                    } else {
+                        &self.mannequin_full_body_mask
+                    };
+                    poses = blend_layered_pose(&poses, &ov, mask, 0.92 * env);
                 }
             } else if self.action_rpg.enabled
                 && !gameplay_pose_locked
@@ -2982,16 +3021,19 @@ impl EditorApp {
                     self.action_rpg.combat_ctrl.active_attack_node(graph).map(|node| {
                         (node.animation_clip.as_str(),
                          (self.action_rpg.combat_ctrl.node_elapsed_s / node.total_duration_s.max(0.1)).clamp(0.0, 0.999_999),
-                         0.92, node.socket_bone.to_ascii_lowercase().contains("foot"))
+                         0.94, node.socket_bone.to_ascii_lowercase().contains("foot"))
                     })
                 } else {
                     Some(("MeleeHorizontal", (self.action_rpg.melee.elapsed_s / self.action_rpg.melee.duration_s.max(0.1)).clamp(0.0, 0.999_999), 0.90, false))
                 };
-                if let Some((mc, t_norm, weight, uses_legs)) = attack.and_then(|(clip, t, w, legs)| {
+                if let Some((mc, t_norm, base_weight, uses_legs)) = attack.and_then(|(clip, t, w, legs)| {
                     self.mannequin_clips.get(clip).map(|clip| (clip, t, w, legs))
                 }) {
+                    // Smooth blend-in (first 15%) and blend-out (last 22%) eliminates harsh 1-frame snapping!
+                    let env = (t_norm / 0.15).clamp(0.0, 1.0) * ((1.0 - t_norm) / 0.22).clamp(0.0, 1.0);
+                    let weight = base_weight * env;
                     let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
-                    let mask = if self.mannequin_speed > 0.35 && !uses_legs {
+                    let mask = if self.mannequin_speed > 0.65 && !uses_legs {
                         &self.mannequin_upper_body_mask
                     } else {
                         &self.mannequin_full_body_mask
@@ -3150,8 +3192,8 @@ impl EditorApp {
                     } else {
                         (actor_pos.y, Vec3::Y)
                     };
-                    let stance = self.player_ctrl.grounded
-                        && (self.mannequin_speed < 0.25 || (foot_w.y - gy).abs() < 0.13);
+                    // Only lock world XZ when nearly stationary so moving feet never lag & snap behind!
+                    let stance = self.player_ctrl.grounded && self.mannequin_speed < 0.25;
                     contacts.push(engine_animation::procedural_ik::FootGroundContact {
                         ground_y: gy,
                         ground_normal: gn,
@@ -3160,8 +3202,9 @@ impl EditorApp {
                 }
                 let foot_ik_w = if self.player_ctrl.grounded
                     && self.action_rpg.combat_ctrl.active_node_id.is_none()
+                    && !self.action_rpg.cinematic.active
                 {
-                    0.92
+                    if self.mannequin_speed < 0.35 { 0.85 } else { 0.45 }
                 } else {
                     0.0
                 };
@@ -3182,10 +3225,18 @@ impl EditorApp {
             if self.action_rpg.enabled && !in_vehicle {
                 let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
                 if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
+                    // Distribute recoil across Spine/Spine1/Spine2 (0.35x each) instead of 3x stacking!
+                    let spine_q = Quat::IDENTITY.slerp(recoil_q, 0.35);
+                    let head_q = Quat::IDENTITY.slerp(recoil_q, 0.45);
                     for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
-                        if matches!(role, BoneRole::Spine | BoneRole::Neck | BoneRole::Head) {
+                        let q = match role {
+                            BoneRole::Spine => Some(spine_q),
+                            BoneRole::Neck | BoneRole::Head => Some(head_q),
+                            _ => None,
+                        };
+                        if let Some(rot_delta) = q {
                             if let Some(p) = poses.get_mut(bi) {
-                                p.rotation = (p.rotation * recoil_q).normalize();
+                                p.rotation = (p.rotation * rot_delta).normalize();
                             }
                         }
                     }
@@ -3415,8 +3466,10 @@ impl EditorApp {
                     r.update_mesh_vertices_in_place(mesh_key, &verts);
                 }
             }
-            // Damped ground-contact sole alignment (smoothly fades to 0 in air so takeoff/landing NEVER snaps 8cm!)
-            let target_foot_align = if self.player_ctrl.grounded
+            // Damped ground-contact sole alignment (disabled when FootPlacementIkSolver owns ground height
+            // so the two systems never fight each other!)
+            let target_foot_align = if !self.character_debug.foot_ik_enabled
+                && self.player_ctrl.grounded
                 && matches!(
                     self.mannequin_sm.current_state.as_str(),
                     "Idle" | "Walk" | "Run" | "WalkBack" | "LandLight" | "LandHeavy"
@@ -4121,57 +4174,56 @@ impl EditorApp {
                     .as_ref()
                     .and_then(|id| self.action_rpg.item_defs.get(id))
                     .and_then(|d| d.socket_attachment.as_ref());
-                let (target_w_pos, target_w_rot) = if self.action_rpg.combat_ctrl.weapon_drawn_in_hand {
-                    let bone_name = item_socket
-                        .map(|s| s.drawn_socket_bone.as_str())
-                        .unwrap_or(&carried_wpn.socket_bone_hint);
-                    let socket = self.mannequin_skel.find_socket_bone(bone_name)
-                        .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
-                    let (off, eul) = item_socket
-                        .map(|s| (s.drawn_local_offset, s.drawn_local_euler_rad))
-                        .unwrap_or((carried_wpn.grip_local_offset, carried_wpn.grip_local_euler_rad));
-                    engine_gameplay::advanced_combat::compute_bone_socket_transform(
-                        player_pos,
-                        player_rot,
-                        player_scale,
-                        socket,
-                        off,
-                        eul,
-                    )
-                } else if let Some(sock) = item_socket.filter(|s| s.holstered_socket_bone.is_some()) {
-                    let hbone = sock.holstered_socket_bone.as_deref().unwrap_or("Spine2");
-                    let socket = self.mannequin_skel.find_socket_bone(hbone)
-                        .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
-                    sock.evaluate_world_transform(false, player_pos, player_rot, player_scale, socket)
-                } else {
-                    (
-                        player_pos + player_rot * Vec3::new(-0.14, 1.16, -0.22),
-                        player_rot * Quat::from_rotation_z(-0.55),
-                    )
-                };
-                let blend = if active_node.is_some() {
-                    (dt * 38.0).clamp(0.0, 1.0)
-                } else {
-                    (dt * 16.0).clamp(0.0, 1.0)
-                };
-                if !self.action_rpg.melee.initialized_weapon_pose {
-                    self.action_rpg.melee.current_weapon_pos = target_w_pos;
-                    self.action_rpg.melee.current_weapon_rot = target_w_rot;
-                    self.action_rpg.melee.initialized_weapon_pose = true;
-                } else {
-                    self.action_rpg.melee.current_weapon_pos = self.action_rpg.melee.current_weapon_pos.lerp(target_w_pos, blend);
-                    self.action_rpg.melee.current_weapon_rot = self.action_rpg.melee.current_weapon_rot.slerp(target_w_rot, blend);
+                // When `item_socket` is present, `EquipmentAttachmentController` already evaluated the
+                // authoritative weapon world transform + wall deflection + LeftHand off-hand IK!
+                // Only run legacy fallback when no `socket_attachment` spec exists.
+                if item_socket.is_none() || !self.action_rpg.melee.initialized_weapon_pose {
+                    let (target_w_pos, target_w_rot) = if self.action_rpg.combat_ctrl.weapon_drawn_in_hand {
+                        let bone_name = item_socket
+                            .map(|s| s.drawn_socket_bone.as_str())
+                            .unwrap_or(&carried_wpn.socket_bone_hint);
+                        let socket = self.mannequin_skel.find_socket_bone(bone_name)
+                            .and_then(|i| self.action_rpg.socket_bone_globals.get(i).copied());
+                        let (off, eul) = item_socket
+                            .map(|s| (s.drawn_local_offset, s.drawn_local_euler_rad))
+                            .unwrap_or((carried_wpn.grip_local_offset, carried_wpn.grip_local_euler_rad));
+                        engine_gameplay::advanced_combat::compute_bone_socket_transform(
+                            player_pos,
+                            player_rot,
+                            player_scale,
+                            socket,
+                            off,
+                            eul,
+                        )
+                    } else {
+                        (
+                            player_pos + player_rot * Vec3::new(-0.14, 1.16, -0.22),
+                            player_rot * Quat::from_rotation_z(-0.55),
+                        )
+                    };
+                    let blend = if active_node.is_some() {
+                        (dt * 38.0).clamp(0.0, 1.0)
+                    } else {
+                        (dt * 16.0).clamp(0.0, 1.0)
+                    };
+                    if !self.action_rpg.melee.initialized_weapon_pose {
+                        self.action_rpg.melee.current_weapon_pos = target_w_pos;
+                        self.action_rpg.melee.current_weapon_rot = target_w_rot;
+                        self.action_rpg.melee.initialized_weapon_pose = true;
+                    } else {
+                        self.action_rpg.melee.current_weapon_pos = self.action_rpg.melee.current_weapon_pos.lerp(target_w_pos, blend);
+                        self.action_rpg.melee.current_weapon_rot = self.action_rpg.melee.current_weapon_rot.slerp(target_w_rot, blend);
+                    }
+                    if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                        ge.transform.position = self.action_rpg.melee.current_weapon_pos;
+                        ge.transform.rotation = self.action_rpg.melee.current_weapon_rot;
+                        ge.active = self.action_rpg.active_vehicle_id.is_none();
+                    }
                 }
                 if is_armed {
                     let wpn_axis = (self.action_rpg.melee.current_weapon_rot * Vec3::Y).normalize_or_zero();
                     curr_weapon_base = self.action_rpg.melee.current_weapon_pos - wpn_axis * 0.36;
                     curr_weapon_tip = self.action_rpg.melee.current_weapon_pos + wpn_axis * carried_wpn.length_m;
-                }
-
-                if let Some(ge) = self.ctx.world.write().get_mut(gid) {
-                    ge.transform.position = self.action_rpg.melee.current_weapon_pos;
-                    ge.transform.rotation = self.action_rpg.melee.current_weapon_rot;
-                    ge.active = self.action_rpg.active_vehicle_id.is_none();
                 }
             }
         }
@@ -4194,35 +4246,13 @@ impl EditorApp {
         }
 
         // Active-Frame Swept Capsule Hitbox vs Humanoid Hurtboxes (zero phantom hits, zero tunneling, zero double-hits!)
+        // Clear any leftover weapon ribbon trails so punches, kicks, and weapon swings never draw stray lines.
+        self.action_rpg.weapon_trail.clear();
+        if let Some(tr) = self.niagara.vfx.weapon_trails.get_mut("ProtagonistWeapon") {
+            tr.samples.clear();
+        }
         if let Some(node) = active_node.cloned() {
             if node.is_hitbox_active(self.action_rpg.combat_ctrl.node_elapsed_s) {
-                let trail_rgba = if is_armed {
-                    self.action_rpg.vfx_bindings.weapon_trail_color
-                } else {
-                    self.action_rpg.vfx_bindings.unarmed_trail_color
-                };
-                let trail_rgb = [trail_rgba[0], trail_rgba[1], trail_rgba[2]];
-                self.action_rpg.weapon_trail.push(crate::action_rpg_pie::WeaponTrailSample {
-                    base: curr_weapon_base,
-                    tip: curr_weapon_tip,
-                    age_s: 0.0,
-                    max_age_s: 0.20,
-                    color: trail_rgb,
-                });
-                // Feed real 3D Vulkan GPU Additive Ribbon Trail (`ANIME_RIBBON_SLASH` shader §8, §13, §27)!
-                let gpu_trail = self
-                    .niagara
-                    .vfx
-                    .weapon_trails
-                    .entry("ProtagonistWeapon".into())
-                    .or_insert_with(|| {
-                        engine_render::niagara::stylized_presets::DualSocketWeaponTrail::new(
-                            24,
-                            0.22,
-                        )
-                    });
-                gpu_trail.color = trail_rgba;
-                gpu_trail.push_blade_sockets(curr_weapon_base, curr_weapon_tip);
                 let mut hurtboxes = Vec::with_capacity(self.zombie_enemies.len() * 3);
                 for (idx, z) in self.zombie_enemies.iter().enumerate() {
                     if z.alive {
@@ -4299,6 +4329,10 @@ impl EditorApp {
                     }
 
                     let impact_pt = sh.impact_point;
+                    // Orient SdfRing / shockwave burst directly toward the active camera so it renders as a
+                    // crisp Tekken-style radial impact instead of an edge-on horizontal line!
+                    let to_camera = (self.camera.position - impact_pt).normalize_or_zero();
+                    let impact_normal = if to_camera.length_squared() > 0.01 { to_camera } else { Vec3::Z };
                     let hit_vfx = if is_armed {
                         &self.action_rpg.vfx_bindings.weapon_hit_vfx
                     } else if is_heavy {
@@ -4306,20 +4340,25 @@ impl EditorApp {
                     } else {
                         &self.action_rpg.vfx_bindings.light_hit_vfx
                     };
+                    let impact_params = engine_render::niagara::assets::NiagaraUserParams {
+                        impact_normal,
+                        intensity: if is_crit { 1.65 } else if is_heavy { 1.45 } else { 1.25 },
+                        ..Default::default()
+                    };
                     let _ = self.niagara.vfx.spawn_system_at_location(
                         hit_vfx,
                         impact_pt,
-                        if is_crit { 1.35 } else { 1.0 },
+                        if is_crit { 1.35 } else if is_heavy { 1.15 } else { 1.0 },
                         "CombatHitVfx",
-                        None,
+                        Some(impact_params.clone()),
                     );
-                    if is_crit {
+                    if is_crit || is_heavy {
                         let _ = self.niagara.vfx.spawn_system_at_location(
                             &self.action_rpg.vfx_bindings.critical_hit_vfx,
                             impact_pt,
-                            1.25,
+                            if is_crit { 1.30 } else { 0.92 },
                             "CombatCritShockwave",
-                            None,
+                            Some(impact_params),
                         );
                     }
                     if died {
@@ -4328,7 +4367,10 @@ impl EditorApp {
                             z_pos + Vec3::Y * 0.9,
                             1.15,
                             "EnemyDefeatVfx",
-                            None,
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal,
+                                ..Default::default()
+                            }),
                         );
                     }
 
@@ -4446,12 +4488,27 @@ impl EditorApp {
                 }
 
                 let z_pos = self.zombie_enemies[idx].loco.position;
+                let impact_pt = z_pos + Vec3::Y * 1.15;
+                let to_camera = (self.camera.position - impact_pt).normalize_or_zero();
+                let impact_normal = if to_camera.length_squared() > 0.01 { to_camera } else { Vec3::Z };
                 let (_, died) = self.zombie_enemies[idx].take_damage(
                     &self.ctx,
                     final_damage,
-                    Vec3::new(impulse.x, 0.0, impulse.z),
+                    impulse,
                     player_pos,
                     &mut self.combat_coordinator,
+                );
+                let hit_vfx = if slot >= 3 { "NS_Hit_Energy" } else if slot == 2 { "NS_Hit_Weapon" } else { "NS_Hit_Kick" };
+                let _ = self.niagara.vfx.spawn_system_at_location(
+                    hit_vfx,
+                    impact_pt,
+                    if slot == 4 { 1.45 } else { 1.2 },
+                    "AbilityHitVfx",
+                    Some(engine_render::niagara::assets::NiagaraUserParams {
+                        impact_normal,
+                        intensity: if slot == 4 { 1.8 } else { 1.5 },
+                        ..Default::default()
+                    }),
                 );
                 self.action_rpg.melee.hitstop_remaining_s = ability.hitstop_s;
                 self.camera.shake_intensity =
@@ -4492,26 +4549,169 @@ impl EditorApp {
                 if let Some(sfx) = self.action_rpg.skill_sfx.get(&ab.attack_id) {
                     self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Sfx, 0.95, 0.95);
                 }
-                let burst_origin = player_pos + Vec3::Y * 1.1 + player_fwd * 0.9;
+                let burst_origin = player_pos + Vec3::Y * 1.15 + player_fwd * 1.05;
+                let to_cam = (self.camera.position - burst_origin).normalize_or_zero();
+                let cam_normal = if to_cam.length_squared() > 0.01 { to_cam } else { Vec3::Z };
                 let bound_vfx = self
                     .action_rpg
                     .vfx_bindings
                     .skill_slot_vfx
                     .get(slot.saturating_sub(1))
                     .map(|s| s.as_str())
-                    .unwrap_or("NS_Anime_SpiritBlast");
-                if bound_vfx.starts_with("COMP_") {
-                    let _ = self.niagara.vfx.spawn_composition(bound_vfx, burst_origin, 1.25);
-                } else {
+                    .unwrap_or("NS_Skill_MetalGrowl");
+                match slot {
+                    // Slot 1: Montante Devastante — rising Tekken uppercut burst facing camera + forward lunge!
+                    1 => {
+                        self.player_ctrl.position += player_fwd * 0.55;
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            bound_vfx,
+                            burst_origin + Vec3::Y * 0.25,
+                            1.35,
+                            "SkillSlot_1_Uppercut",
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: cam_normal,
+                                intensity: 1.65,
+                                ..Default::default()
+                            }),
+                        );
+                    }
+                    // Slot 2: Fendente Power-Chord — electric guitar shock-arc + high-voltage sparks!
+                    2 => {
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            bound_vfx,
+                            burst_origin,
+                            1.45,
+                            "SkillSlot_2_PowerChord",
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: cam_normal,
+                                intensity: 1.75,
+                                ..Default::default()
+                            }),
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Anime_StylizedLightning",
+                            burst_origin + player_fwd * 0.85,
+                            1.15,
+                            "SkillSlot_2_Arc",
+                            None,
+                        );
+                    }
+                    // Slot 3: Onda Growl Metal — 360° ground acoustic shockwave ring + sonic blast + dust wave!
+                    3 => {
+                        let center = player_pos + Vec3::Y * 0.28;
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            bound_vfx,
+                            center,
+                            1.55,
+                            "SkillSlot_3_GrowlGroundRing",
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: Vec3::Y,
+                                intensity: 1.85,
+                                ..Default::default()
+                            }),
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Hit_Shockwave",
+                            player_pos + Vec3::Y * 1.25,
+                            1.45,
+                            "SkillSlot_3_GrowlSonicFront",
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: cam_normal,
+                                intensity: 1.55,
+                                ..Default::default()
+                            }),
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Hit_LandingDust",
+                            player_pos + Vec3::Y * 0.12,
+                            2.2,
+                            "SkillSlot_3_GrowlDust",
+                            None,
+                        );
+                    }
+                    // Slot 4: Urlo dei Dannati (Ultimate) — apocalyptic 360° shockwave + crimson pillar + lightning + cracks!
+                    4 => {
+                        let center = player_pos + Vec3::Y * 0.25;
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            bound_vfx,
+                            center,
+                            1.85,
+                            "SkillSlot_4_UltimateRing",
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: Vec3::Y,
+                                intensity: 2.2,
+                                ..Default::default()
+                            }),
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Anime_EnergyPillar",
+                            player_pos + Vec3::Y * 0.2,
+                            1.55,
+                            "SkillSlot_4_UltimatePillar",
+                            None,
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Anime_StylizedLightning",
+                            player_pos + Vec3::Y * 1.4,
+                            1.75,
+                            "SkillSlot_4_UltimateLightning",
+                            None,
+                        );
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Hit_CracksDecal",
+                            player_pos + Vec3::Y * 0.04,
+                            1.8,
+                            "SkillSlot_4_UltimateCracks",
+                            None,
+                        );
+                    }
+                    _ => {
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            bound_vfx,
+                            burst_origin,
+                            1.25,
+                            format!("SkillSlot_{}", slot),
+                            Some(engine_render::niagara::assets::NiagaraUserParams {
+                                impact_normal: cam_normal,
+                                ..Default::default()
+                            }),
+                        );
+                    }
+                }
+                // Damage / spark nearby Destructible props (e.g. Cassa_Amplificatore_Metal) on heavy/AoE skills!
+                let prop_radius = if slot == 4 { 10.0 } else if slot == 3 { 7.0 } else { 3.5 };
+                let destructible_hits: Vec<(engine_core::world::EntityId, Vec3)> = {
+                    let w = self.ctx.world.read();
+                    w.entities
+                        .values()
+                        .filter(|e| e.active && e.tags.contains("Destructible"))
+                        .filter(|e| e.transform.position.distance(player_pos) <= prop_radius)
+                        .map(|e| (e.id, e.transform.position))
+                        .collect()
+                };
+                for (did, dpos) in destructible_hits {
                     let _ = self.niagara.vfx.spawn_system_at_location(
-                        bound_vfx,
-                        burst_origin,
-                        1.15 + slot as f32 * 0.12,
-                        format!("SkillSlot_{}", slot),
+                        "NS_Debris_MetalSparks",
+                        dpos + Vec3::Y * 0.65,
+                        1.25,
+                        "DestructibleSkillHit",
                         None,
                     );
+                    if slot >= 3 {
+                        if let Some(de) = self.ctx.world.write().get_mut(did) {
+                            de.active = false;
+                        }
+                        let _ = self.niagara.vfx.spawn_system_at_location(
+                            "NS_Debris_Rubble",
+                            dpos + Vec3::Y * 0.5,
+                            1.2,
+                            "DestructibleShatter",
+                            None,
+                        );
+                        self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
+                    }
                 }
-                self.camera.shake_intensity = self.camera.shake_intensity.max(ab.camera_shake * 0.32);
+                self.camera.shake_intensity = self.camera.shake_intensity.max(ab.camera_shake * 0.48);
             }
         }
 
@@ -4521,6 +4721,9 @@ impl EditorApp {
         {
             self.action_rpg.quest_completed = true;
             let lvls = self.action_rpg.progression.grant_xp(250);
+            if let Some(sfx) = self.action_rpg.skill_sfx.get("ui.level_up") {
+                self.audio_mixer.play_stereo_buffer(sfx, engine_audio::AudioBus::Ui, 0.90, 0.90);
+            }
             self.show_toast(format!(
                 "MISSIONE COMPLETATA: {}! (+250 ESP, +{} LIV)",
                 self.action_rpg.quest_title, lvls
