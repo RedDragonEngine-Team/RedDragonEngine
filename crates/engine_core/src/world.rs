@@ -7,6 +7,7 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -224,7 +225,7 @@ pub struct CameraComponent {
     /// Max vertical pitch deviation from the camera's base rotation in `LookAtPlayer` mode (degrees).
     #[serde(default = "default_cam_max_pitch")]
     pub max_pitch_deg: f32,
-    /// Enables a 2D pre-rendered background plate (Resident Evil Remake / GameCube style) for this camera.
+    /// Enables a 2D pre-rendered background plate for this camera.
     #[serde(default)]
     pub use_prerendered: bool,
     /// Path (relative to project/workspace or absolute) to the 2D background plate image (`.png` / `.jpg`).
@@ -538,6 +539,7 @@ struct WorldAccel {
     indexed_parent_of: HashMap<EntityId, EntityId>,
     children_of: HashMap<EntityId, Vec<EntityId>>,
     world_matrices: HashMap<EntityId, Mat4>,
+    subtree_stack: Vec<EntityId>,
     dirty_entities: Vec<EntityId>,
     dirty_set: HashSet<EntityId>,
 }
@@ -553,6 +555,7 @@ impl WorldAccel {
         self.indexed_parent_of.clear();
         self.children_of.clear();
         self.world_matrices.clear();
+        self.subtree_stack.clear();
         self.dirty_entities.clear();
         self.dirty_set.clear();
     }
@@ -635,7 +638,7 @@ impl WorldAccel {
         self.indexed_len += 1;
     }
 
-    fn remove_entity(&mut self, id: EntityId) {
+    fn remove_entity(&mut self, id: EntityId, journal: &mut RenderChangeJournal) {
         if !self.built {
             return;
         }
@@ -657,8 +660,9 @@ impl WorldAccel {
                 ch.retain(|&x| x != id);
             }
         }
-        self.invalidate_matrix_subtree(id);
-        self.children_of.remove(&id);
+        // A child retains its authored parent ID even if the parent is temporarily absent.
+        // Keep the reverse edges so a replacement or restore of that ID can invalidate it again.
+        self.update_transform_subtree(id, true, Some(journal));
         self.dirty_set.remove(&id);
         self.indexed_len = self.indexed_len.saturating_sub(1);
     }
@@ -669,17 +673,32 @@ impl WorldAccel {
         }
     }
 
-    fn invalidate_matrix_subtree(&mut self, root: EntityId) {
-        let mut stack = vec![root];
-        let mut guard = 0usize;
-        while let Some(curr) = stack.pop() {
-            self.world_matrices.remove(&curr);
-            if guard < 4096 {
-                if let Some(children) = self.children_of.get(&curr) {
-                    stack.extend(children.iter().copied());
-                }
+    fn update_transform_subtree(
+        &mut self,
+        root: EntityId,
+        invalidate_matrices: bool,
+        mut journal: Option<&mut RenderChangeJournal>,
+    ) {
+        if invalidate_matrices {
+            self.world_matrices.remove(&root);
+        }
+        let Some(children) = self.children_of.get(&root) else { return; };
+        let stack = &mut self.subtree_stack;
+        stack.extend(children.iter().copied());
+        while let Some(child) = stack.pop() {
+            // Each entity has one parent, so a reachable cycle must return to the root.
+            if child == root {
+                continue;
             }
-            guard += 1;
+            if invalidate_matrices {
+                self.world_matrices.remove(&child);
+            }
+            if let Some(journal) = journal.as_deref_mut() {
+                journal.mark_dirty(child);
+            }
+            if let Some(children) = self.children_of.get(&child) {
+                stack.extend(children.iter().copied());
+            }
         }
     }
 
@@ -748,7 +767,7 @@ impl WorldAccel {
             }
 
             // 4. Always invalidate world matrix for this entity and its descendants
-            self.invalidate_matrix_subtree(id);
+            self.update_transform_subtree(id, true, None);
         }
     }
 }
@@ -826,12 +845,19 @@ pub struct World {
     pub typed_components: TypedComponentRegistry,
     #[serde(skip)]
     accel: RwLock<WorldAccel>,
+    #[serde(skip, default = "next_world_instance_id")]
+    instance_id: u64,
     #[serde(skip)]
     revision_counter: u64,
     #[serde(skip)]
     entity_revisions: HashMap<EntityId, u64>,
     #[serde(skip)]
     render_journal: RwLock<RenderChangeJournal>,
+}
+
+fn next_world_instance_id() -> u64 {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    NEXT_ID.fetch_add(1, Ordering::Relaxed)
 }
 
 impl std::fmt::Debug for World {
@@ -851,6 +877,7 @@ impl Clone for World {
             handles: self.handles.clone(),
             typed_components: TypedComponentRegistry::default(),
             accel: RwLock::new(WorldAccel::default()),
+            instance_id: next_world_instance_id(),
             revision_counter: self.revision_counter,
             entity_revisions: self.entity_revisions.clone(),
             render_journal: RwLock::new(RenderChangeJournal {
@@ -873,6 +900,7 @@ impl Default for World {
             handles: GenerationalEntityAllocator::default(),
             typed_components: TypedComponentRegistry::default(),
             accel: RwLock::new(accel),
+            instance_id: next_world_instance_id(),
             revision_counter: 1,
             entity_revisions: HashMap::new(),
             render_journal: RwLock::new(RenderChangeJournal {
@@ -884,6 +912,11 @@ impl Default for World {
 }
 
 impl World {
+    /// Process-local identity used alongside revisions when consumers switch between worlds.
+    pub fn instance_id(&self) -> u64 {
+        self.instance_id
+    }
+
     pub fn new(level_name: impl Into<String>) -> Self {
         Self {
             level_name: level_name.into(),
@@ -933,19 +966,7 @@ impl World {
     }
 
     pub fn spawn(&mut self, entity: Entity) -> EntityId {
-        let id = entity.id;
-        let accel = self.accel.get_mut();
-        let accel_built = accel.built;
-        if accel_built {
-            if self.entities.contains_key(&id) {
-                accel.remove_entity(id);
-            }
-            accel.insert_entity(&entity);
-        }
-        self.handles.allocate_for(id);
-        self.bump_entity_revision(id);
-        self.entities.insert(id, entity);
-        id
+        self.spawn_with_handle(entity).0
     }
 
     /// Bulk-spawns entities with pre-reserved revision storage and lazy index rebuild (Mandato 11 P9).
@@ -964,8 +985,11 @@ impl World {
         let id = entity.id;
         let accel = self.accel.get_mut();
         if accel.built {
+            let journal = self.render_journal.get_mut();
             if self.entities.contains_key(&id) {
-                accel.remove_entity(id);
+                accel.remove_entity(id, journal);
+            } else if accel.children_of.contains_key(&id) {
+                accel.update_transform_subtree(id, true, Some(journal));
             }
             accel.insert_entity(&entity);
         }
@@ -982,10 +1006,19 @@ impl World {
             self.handles.free_uuid(id);
             self.typed_components.remove_all_for_entity(id);
             self.entity_revisions.remove(&id);
-            self.accel.get_mut().remove_entity(id);
-            self.render_journal.get_mut().mark_removed(id);
+            let journal = self.render_journal.get_mut();
+            self.accel.get_mut().remove_entity(id, journal);
+            journal.mark_removed(id);
         }
         removed
+    }
+
+    pub(crate) fn clear_entities(&mut self) {
+        self.entities.clear();
+        self.handles.clear();
+        self.typed_components = TypedComponentRegistry::default();
+        self.entity_revisions.clear();
+        self.invalidate_caches();
     }
 
     #[inline]
@@ -1015,16 +1048,8 @@ impl World {
             self.bump_entity_revision(id);
             let accel = self.accel.get_mut();
             accel.mark_entity_dirty(id);
-            if accel.built && accel.children_of.contains_key(&id) {
-                // Propagate dirty render mark to descendants in case parent transform/visibility changes (Mandato 12 §44)
-                let mut stack = accel.children_of.get(&id).cloned().unwrap_or_default();
-                let journal = self.render_journal.get_mut();
-                while let Some(child) = stack.pop() {
-                    journal.mark_dirty(child);
-                    if let Some(gc) = accel.children_of.get(&child) {
-                        stack.extend(gc.iter().copied());
-                    }
-                }
+            if accel.built {
+                accel.update_transform_subtree(id, false, Some(self.render_journal.get_mut()));
             }
             self.entities.get_mut(&id)
         } else {
@@ -1042,17 +1067,7 @@ impl World {
             self.bump_entity_revision(id);
             let accel = self.accel.get_mut();
             if accel.built && accel.indexed_len == self.entities.len() {
-                accel.invalidate_matrix_subtree(id);
-                if let Some(children) = accel.children_of.get(&id) {
-                    let mut stack = children.clone();
-                    let journal = self.render_journal.get_mut();
-                    while let Some(child) = stack.pop() {
-                        journal.mark_dirty(child);
-                        if let Some(gc) = accel.children_of.get(&child) {
-                            stack.extend(gc.iter().copied());
-                        }
-                    }
-                }
+                accel.update_transform_subtree(id, true, Some(self.render_journal.get_mut()));
             }
         }
         true
@@ -1156,18 +1171,17 @@ impl World {
             return cached;
         }
 
-        // Walk ancestor chain up to first already-cached ancestor (max depth 32)
-        let mut chain: [EntityId; 33] = [EntityId::nil(); 33];
+        // Keep shallow hierarchies on the stack and grow only for deeper ones.
+        let mut chain = [EntityId::nil(); 32];
         let mut chain_len = 0usize;
+        let mut deep_chain = Vec::new();
+        let mut deep_seen = HashSet::new();
         let mut base_mat = Mat4::IDENTITY;
         let mut cursor = Some(id);
 
         {
             let accel = self.accel.read();
             while let Some(curr) = cursor {
-                if chain_len >= 33 {
-                    break;
-                }
                 if let Some(&cached_anc) = accel.world_matrices.get(&curr) {
                     base_mat = cached_anc;
                     break;
@@ -1175,8 +1189,29 @@ impl World {
                 let Some(e) = self.entities.get(&curr) else {
                     break;
                 };
-                chain[chain_len] = curr;
-                chain_len += 1;
+                let cycle = if chain_len < chain.len() {
+                    if chain[..chain_len].contains(&curr) {
+                        true
+                    } else {
+                        chain[chain_len] = curr;
+                        chain_len += 1;
+                        false
+                    }
+                } else {
+                    if deep_seen.is_empty() {
+                        deep_seen.extend(chain);
+                    }
+                    let new = deep_seen.insert(curr);
+                    if new {
+                        deep_chain.push(curr);
+                    }
+                    !new
+                };
+                if cycle {
+                    // A cyclic hierarchy has no world-space origin. Return local space
+                    // deterministically without caching a partial world matrix.
+                    return self.entities[&id].transform.matrix();
+                }
                 cursor = e.parent;
             }
         }
@@ -1187,8 +1222,7 @@ impl World {
 
         let mut accel = self.accel.write();
         let mut mat = base_mat;
-        for idx in (0..chain_len).rev() {
-            let cid = chain[idx];
+        for &cid in deep_chain.iter().rev().chain(chain[..chain_len].iter().rev()) {
             if let Some(e) = self.entities.get(&cid) {
                 mat = mat * e.transform.matrix();
                 if accel.built {
@@ -1231,6 +1265,17 @@ impl World {
 #[cfg(test)]
 mod serialization_tests {
     use super::*;
+
+    #[test]
+    fn distinct_loaded_worlds_have_distinct_cache_identities() {
+        let json = serde_json::to_value(World::default()).unwrap();
+        assert!(json.get("instance_id").is_none());
+        let first: World = serde_json::from_value(json.clone()).unwrap();
+        let second: World = serde_json::from_value(json).unwrap();
+        assert_eq!(first.effective_scene_revision(), second.effective_scene_revision());
+        assert_ne!(first.instance_id(), second.instance_id());
+        assert_ne!(first.instance_id(), first.clone().instance_id());
+    }
 
     #[test]
     fn save_omits_transient_and_no_save_entities() {
@@ -1279,6 +1324,69 @@ mod serialization_tests {
         world.get_mut(parent_id).unwrap().transform.position.x = 25.0;
         let m1 = world.world_matrix(child_id);
         assert!((m1.w_axis.x - 25.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn parent_move_invalidates_all_cached_descendants_in_a_large_subtree() {
+        let mut world = World::new("WideHierarchy");
+        let root = world.spawn(Entity::new("Root"));
+        let mut leaves = Vec::new();
+        for _ in 0..4100 {
+            let mut branch = Entity::new("Branch");
+            branch.parent = Some(root);
+            let branch = world.spawn(branch);
+            let mut leaf = Entity::new("Leaf");
+            leaf.parent = Some(branch);
+            leaves.push(world.spawn(leaf));
+        }
+        for &leaf in &leaves {
+            assert_eq!(world.world_matrix(leaf).w_axis.x, 0.0);
+        }
+        world.drain_render_journal();
+        assert!(world.set_transform(root, Transform::from_xyz(3.0, 0.0, 0.0)));
+        let (dirty, removed, full) = world.drain_render_journal();
+        assert_eq!(dirty.len(), 8201);
+        assert!(removed.is_empty() && !full);
+        for leaf in leaves {
+            assert_eq!(world.world_matrix(leaf).w_axis.x, 3.0);
+        }
+    }
+
+    #[test]
+    fn missing_parent_can_be_restored_and_deep_hierarchies_are_not_truncated() {
+        let mut world = World::new("DeepHierarchy");
+        let root = world.spawn(Entity::new("Root").with_transform(Transform::from_xyz(1.0, 0.0, 0.0)));
+        let mut tail = root;
+        for _ in 0..48 {
+            let mut entry = Entity::new("Link").with_transform(Transform::from_xyz(1.0, 0.0, 0.0));
+            entry.parent = Some(tail);
+            tail = world.spawn(entry);
+        }
+        assert_eq!(world.world_matrix(tail).w_axis.x, 49.0);
+        world.drain_render_journal();
+        let root_entity = world.despawn(root).unwrap();
+        assert_eq!(world.world_matrix(tail).w_axis.x, 48.0);
+        let (dirty, removed, _) = world.drain_render_journal();
+        assert!(dirty.contains(&tail));
+        assert_eq!(removed, [root]);
+        world.spawn(root_entity);
+        assert_eq!(world.world_matrix(tail).w_axis.x, 49.0);
+        assert!(world.drain_render_journal().0.contains(&tail));
+    }
+
+    #[test]
+    fn cycles_terminate_without_caching_a_partial_world_matrix() {
+        let mut world = World::new("CyclicHierarchy");
+        let root = world.spawn(Entity::new("Root"));
+        let mut child = Entity::new("Child").with_transform(Transform::from_xyz(2.0, 0.0, 0.0));
+        child.parent = Some(root);
+        let child = world.spawn(child);
+        world.get_mut(root).unwrap().parent = Some(child);
+        assert_eq!(world.world_matrix(child).w_axis.x, 2.0);
+        assert!(world.set_transform(root, Transform::from_xyz(3.0, 0.0, 0.0)));
+        assert_eq!(world.world_matrix(root).w_axis.x, 3.0);
+        world.get_mut(root).unwrap().parent = None;
+        assert_eq!(world.world_matrix(child).w_axis.x, 5.0);
     }
 }
 

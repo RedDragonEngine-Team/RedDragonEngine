@@ -11,12 +11,69 @@ use bytemuck::{Pod, Zeroable};
 use engine_core::material::Material;
 use engine_core::mesh::{Aabb, MeshData, SkinWeight, Vertex};
 use glam::Vec3;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const EMSH_MAGIC: [u8; 4] = *b"EMSH";
 pub const EPAK_MAGIC: [u8; 4] = *b"EPAK";
 pub const COOKED_FORMAT_VERSION: u32 = 1;
+const PACKAGED_MESH_MANIFEST_VERSION: u32 = 1;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PackagedMeshManifest {
+    version: u32,
+    /// Registry aliases are separate from the names stored inside `.emesh` payloads.
+    meshes: BTreeMap<String, String>,
+}
+
+/// Publishes a package manifest after all content-addressed meshes have been written.
+pub fn write_packaged_meshes(root: &Path, meshes: &BTreeMap<String, MeshData>) -> Result<()> {
+    let dir = root.join("Content").join("Cooked").join("Meshes");
+    fs::create_dir_all(&dir)?;
+    let mut manifest = PackagedMeshManifest {
+        version: PACKAGED_MESH_MANIFEST_VERSION,
+        meshes: BTreeMap::new(),
+    };
+    for (name, mesh) in meshes {
+        let payload = cook_mesh_to_bytes(mesh).with_context(|| format!("Cook mesh {name}"))?;
+        let hash = blake3::hash(&payload).to_hex().to_string();
+        let path = dir.join(format!("{hash}.emesh"));
+        if fs::read(&path).ok().as_deref() != Some(payload.as_slice()) {
+            fs::write(&path, &payload).with_context(|| format!("Write mesh {name}"))?;
+        }
+        manifest.meshes.insert(name.clone(), hash);
+    }
+    let path = dir.join("manifest.json");
+    fs::write(path, serde_json::to_vec(&manifest)?)?;
+    Ok(())
+}
+
+/// Returns `None` for pre-manifest exports and an error for an incomplete or damaged cooked export.
+pub fn read_packaged_meshes(root: &Path) -> Result<Option<BTreeMap<String, MeshData>>> {
+    let dir = root.join("Content").join("Cooked").join("Meshes");
+    let bytes = match fs::read(dir.join("manifest.json")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let manifest: PackagedMeshManifest = serde_json::from_slice(&bytes)?;
+    if manifest.version != PACKAGED_MESH_MANIFEST_VERSION {
+        bail!("Unsupported packaged mesh manifest version {}", manifest.version);
+    }
+    let mut meshes = BTreeMap::new();
+    for (name, hash) in manifest.meshes {
+        let digest = blake3::Hash::from_hex(&hash).with_context(|| format!("Invalid mesh digest for {name}"))?;
+        let bytes = fs::read(dir.join(format!("{digest}.emesh")))
+            .with_context(|| format!("Read cooked mesh {name}"))?;
+        if blake3::hash(&bytes) != digest {
+            bail!("Cooked mesh {name} did not match its package digest");
+        }
+        let mesh = load_cooked_mesh_from_bytes(&bytes).with_context(|| format!("Decode cooked mesh {name}"))?;
+        meshes.insert(name, mesh);
+    }
+    Ok(Some(meshes))
+}
 
 const COMP_NONE: u32 = 0;
 const COMP_LZ4: u32 = 1;
@@ -452,6 +509,36 @@ pub fn cook_scene_json_to_bytes(scene_json: &[u8]) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packaged_mesh_manifest_preserves_aliases_and_detects_a_damaged_payload() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("rde-cooked-{}-{unique}", std::process::id()));
+        assert!(read_packaged_meshes(&root).unwrap().is_none());
+        let mesh = MeshData::cube(1.0);
+        let meshes = BTreeMap::from([
+            ("my/mesh".to_string(), mesh.clone()),
+            ("my_mesh".to_string(), mesh.clone()),
+        ]);
+        write_packaged_meshes(&root, &meshes).unwrap();
+        let loaded = read_packaged_meshes(&root).unwrap().unwrap();
+        assert_eq!(loaded.keys().collect::<Vec<_>>(), meshes.keys().collect::<Vec<_>>());
+        assert_eq!(loaded["my/mesh"].name, mesh.name);
+        assert_eq!(loaded["my_mesh"].indices, mesh.indices);
+        let dir = root.join("Content").join("Cooked").join("Meshes");
+        let mut payloads = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "emesh"));
+        let payload = payloads.next().unwrap();
+        assert!(payloads.next().is_none());
+        fs::write(payload, b"damaged").unwrap();
+        assert!(read_packaged_meshes(&root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn test_cooked_emesh_roundtrip_and_selective_bounds() {

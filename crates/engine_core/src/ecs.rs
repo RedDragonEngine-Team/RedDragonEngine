@@ -103,10 +103,12 @@ impl GenerationalEntityAllocator {
     }
 
     pub fn clear(&mut self) {
-        self.generations.clear();
-        self.entity_ids.clear();
-        self.free_slots.clear();
-        self.by_uuid.clear();
+        for (_, handle) in self.by_uuid.drain() {
+            let index = handle.index as usize;
+            self.generations[index] = self.generations[index].wrapping_add(1).max(1);
+            self.entity_ids[index] = None;
+            self.free_slots.push(handle.index);
+        }
     }
 }
 
@@ -545,6 +547,12 @@ pub struct SystemStepContext<'a> {
     pub frame_number: u64,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SchedulerFrameReport {
+    pub fixed_substeps: u32,
+    pub systems_run: usize,
+}
+
 struct RegisteredSystem {
     name: String,
     stage: ScheduleStage,
@@ -649,6 +657,10 @@ impl SystemScheduler {
     /// Executes a complete frame across all stages (`PreUpdate` -> deterministic `FixedUpdate` substeps
     /// -> `Update` -> `PostUpdate` -> `RenderPrep`), flushing the `EcsCommandBuffer` between stages.
     pub fn tick_frame(&mut self, ctx: &EngineContext, raw_dt: f32) {
+        self.tick_frame_with_report(ctx, raw_dt);
+    }
+
+    pub fn tick_frame_with_report(&mut self, ctx: &EngineContext, raw_dt: f32) -> SchedulerFrameReport {
         let dt = raw_dt.clamp(0.0, 0.25);
         self.frame_number = self.frame_number.wrapping_add(1);
         self.fixed_accumulator += dt;
@@ -664,6 +676,7 @@ impl SystemScheduler {
         }
         self.interpolation_alpha = (self.fixed_accumulator / self.fixed_dt).clamp(0.0, 1.0);
 
+        let mut systems_run = 0;
         for stage in [
             ScheduleStage::PreUpdate,
             ScheduleStage::FixedUpdate,
@@ -673,24 +686,30 @@ impl SystemScheduler {
         ] {
             if stage == ScheduleStage::FixedUpdate {
                 for _ in 0..substeps {
-                    self.run_stage(ctx, stage, self.fixed_dt);
+                    systems_run += self.run_stage(ctx, stage, self.fixed_dt);
                     self.flush_commands(ctx);
                 }
             } else {
-                self.run_stage(ctx, stage, dt);
+                systems_run += self.run_stage(ctx, stage, dt);
                 self.flush_commands(ctx);
             }
         }
+        SchedulerFrameReport {
+            fixed_substeps: substeps,
+            systems_run,
+        }
     }
 
-    fn run_stage(&mut self, ctx: &EngineContext, stage: ScheduleStage, step_dt: f32) {
+    fn run_stage(&mut self, ctx: &EngineContext, stage: ScheduleStage, step_dt: f32) -> usize {
         let frame_number = self.frame_number;
         let fixed_dt = self.fixed_dt;
         let alpha = self.interpolation_alpha;
         let commands_ref = &self.commands;
 
-        for sys in &mut self.systems {
-            if !sys.enabled || sys.stage != stage {
+        let first = self.systems.partition_point(|sys| sys.stage < stage);
+        let mut systems_run = 0;
+        for sys in self.systems[first..].iter_mut().take_while(|sys| sys.stage == stage) {
+            if !sys.enabled {
                 continue;
             }
             let should_run = match sys.frequency {
@@ -723,6 +742,7 @@ impl SystemScheduler {
             };
             let t0 = Instant::now();
             (sys.callback)(&step_ctx);
+            systems_run += 1;
             let elapsed_ms = t0.elapsed().as_secs_f64() as f32 * 1000.0;
             ctx.profiler.record_scope(&sys.name, "ECS", elapsed_ms as f64);
 
@@ -735,6 +755,7 @@ impl SystemScheduler {
                 }
             }
         }
+        systems_run
     }
 
     fn flush_commands(&self, ctx: &EngineContext) {

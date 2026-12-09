@@ -152,7 +152,7 @@ impl EngineContext {
         let handle = self
             .asset_registry
             .write()
-            .register_mesh(name_str.clone(), mesh, pinned);
+            .register_mesh_with_hash(name_str.clone(), mesh, pinned, hash);
         self.asset_catalog.write().register(AssetRecord {
             guid: AssetGuid::deterministic("game", &format!("/Game/Meshes/{}", name_str)),
             logical_path: format!("/Game/Meshes/{}", name_str),
@@ -196,6 +196,36 @@ impl EngineContext {
         self.asset_registry.write().with_mesh_mut(name, f)
     }
 
+    /// Edits a geometry override owned by the selected entity. Other instances keep their mesh.
+    /// The returned name can be serialized in the scene and resolved through the registry.
+    pub fn with_entity_mesh_mut(
+        &self,
+        id: world::EntityId,
+        f: impl FnOnce(&mut MeshData),
+    ) -> Option<String> {
+        let mut world = self.world.write();
+        let source = world.get(id)?.mesh.as_deref()?;
+        let prefix = format!("{}{}_", asset_registry::ENTITY_MESH_VARIANT_PREFIX, id);
+        let mut meshes = self.asset_registry.write();
+        let entry = meshes.get_mesh_entry(meshes.lookup_mesh_handle(source)?)?;
+        let mut mesh = (*entry.data).clone();
+        f(&mut mesh);
+        mesh.recalculate_bounds();
+        let hash = asset_registry::ContentHash::for_mesh(&mesh);
+        if hash == entry.content_hash {
+            return Some(source.to_owned());
+        }
+        let name = format!("{}{}", prefix, blake3::Hash::from_bytes(hash.0).to_hex());
+        mesh.name.clone_from(&name);
+        if !meshes.contains_mesh(&name) {
+            meshes.insert_mesh_entry(name.clone(), mesh, hash, false);
+        }
+        let entity = world.get_mut(id).expect("entity kept under the world write lock");
+        entity.mesh = Some(name.clone());
+        prefab::Prefab::mark_instance_override(entity, "mesh");
+        Some(name)
+    }
+
     pub fn list_mesh_names(&self) -> Vec<String> {
         self.asset_registry.read().mesh_names()
     }
@@ -208,11 +238,8 @@ impl EngineContext {
     /// and releases all unpinned scene assets from `AssetRegistry` (Mandato 14B §2 & §4).
     /// Returns `(evicted_mesh_count, reclaimed_bytes)`.
     pub fn clear_scene_and_release_assets(&self) -> (usize, usize) {
-        {
-            let mut w = self.world.write();
-            w.entities.clear();
-            w.invalidate_caches();
-        }
+        let mut world = self.world.write();
+        world.clear_entities();
         self.asset_registry.write().release_unpinned_scene_assets()
     }
 
@@ -286,5 +313,58 @@ mod tests {
         assert_ne!(h3, h2);
         assert!(ctx.get_mesh_shared("auth_cube_b").is_some());
         assert!(ctx.get_mesh_shared("auth_cube_a").is_some());
+    }
+
+    #[test]
+    fn editing_one_of_a_hundred_instances_preserves_shared_payload_and_round_trips() {
+        let ctx = EngineContext::new();
+        let original = ctx.get_mesh_shared("cube").unwrap();
+        let ids: Vec<_> = (0..100)
+            .map(|index| {
+                ctx.world.write().spawn(world::Entity::new(format!("actor_{index}")).with_mesh("cube", "default"))
+            })
+            .collect();
+        let variant = ctx.with_entity_mesh_mut(ids[50], |mesh| {
+            mesh.vertices[0].position[0] = 100.0;
+        }).unwrap();
+        for (index, id) in ids.into_iter().enumerate() {
+            let entity_mesh = ctx.world.read().get(id).unwrap().mesh.clone().unwrap();
+            let data = ctx.get_mesh_shared(&entity_mesh).unwrap();
+            if index == 50 {
+                assert_eq!(entity_mesh, variant);
+                assert_eq!(data.aabb().max.x, 100.0);
+            } else {
+                assert!(Arc::ptr_eq(&original, &data));
+            }
+        }
+
+        let world_json = serde_json::to_string(&*ctx.world.read()).unwrap();
+        let variants_json = {
+            let registry = ctx.asset_registry.read();
+            let variants: std::collections::BTreeMap<_, _> = registry.entity_mesh_variants().collect();
+            serde_json::to_string(&variants).unwrap()
+        };
+        let restored = EngineContext::new();
+        *restored.world.write() = serde_json::from_str(&world_json).unwrap();
+        let variants: std::collections::BTreeMap<String, MeshData> = serde_json::from_str(&variants_json).unwrap();
+        for (name, mesh) in variants {
+            restored.asset_registry.write().restore_entity_mesh_variant(name, mesh);
+        }
+        assert_eq!(restored.get_mesh_shared(&variant).unwrap().aabb().max.x, 100.0);
+        assert_eq!(restored.world.read().entities.values().filter(|entity| entity.mesh.as_deref() == Some(&variant)).count(), 1);
+    }
+
+    #[test]
+    fn clearing_scene_invalidates_old_entity_handles_and_typed_rows() {
+        let ctx = EngineContext::new();
+        let (old_id, old_handle) = ctx.world.write().spawn_with_handle(world::Entity::new("old"));
+        ctx.world.write().typed_components.insert(old_id, 7_u32);
+        ctx.clear_scene_and_release_assets();
+        let mut world = ctx.world.write();
+        let (_, new_handle) = world.spawn_with_handle(world::Entity::new("new"));
+        assert_eq!(old_handle.index, new_handle.index);
+        assert_ne!(old_handle.generation, new_handle.generation);
+        assert!(world.get_by_handle(old_handle).is_none());
+        assert!(world.typed_components.get::<u32>(old_id).is_none());
     }
 }

@@ -99,6 +99,7 @@ pub struct GameSession {
     pub fixed_dt: f32,
     pub fixed_accumulator: f32,
     pub active: bool,
+    pending_input: SessionInputState,
 }
 
 impl GameSession {
@@ -113,6 +114,7 @@ impl GameSession {
             fixed_dt: 1.0 / 60.0,
             fixed_accumulator: 0.0,
             active: true,
+            pending_input: SessionInputState::default(),
         }
     }
 
@@ -129,16 +131,26 @@ impl GameSession {
         self.fixed_accumulator += clamped;
         let step_dt = self.fixed_dt.max(1.0 / 240.0);
         let mut steps = 0u32;
-        let mut cur_input = *input;
+        // A render frame can carry an input edge without running a simulation step.
+        self.pending_input = SessionInputState {
+            jump_pressed: self.pending_input.jump_pressed || input.jump_pressed,
+            light_attack_pressed: self.pending_input.light_attack_pressed || input.light_attack_pressed,
+            heavy_attack_pressed: self.pending_input.heavy_attack_pressed || input.heavy_attack_pressed,
+            kick_pressed: self.pending_input.kick_pressed || input.kick_pressed,
+            interact_pressed: self.pending_input.interact_pressed || input.interact_pressed,
+            ..*input
+        };
         while self.fixed_accumulator + 1e-6 >= step_dt && steps < 8 {
             self.fixed_accumulator = (self.fixed_accumulator - step_dt).max(0.0);
-            self.step_player_gameplay(ctx, &cur_input, obstacles, step_dt);
-            // Edge-triggered actions fire only on the first fixed sub-step of this render frame
-            cur_input.jump_pressed = false;
-            cur_input.light_attack_pressed = false;
-            cur_input.heavy_attack_pressed = false;
-            cur_input.kick_pressed = false;
-            cur_input.interact_pressed = false;
+            let step_input = self.pending_input;
+            self.pending_input = SessionInputState {
+                forward: input.forward,
+                right: input.right,
+                sprint: input.sprint,
+                camera_yaw: input.camera_yaw,
+                ..Default::default()
+            };
+            self.step_player_gameplay(ctx, &step_input, obstacles, step_dt);
             steps += 1;
         }
         steps
@@ -319,15 +331,31 @@ impl GameSession {
         (shards_spawned, debris_evicted)
     }
 
+    /// Runs the shared fracture, debris cleanup and scheduler phase after host physics.
+    pub fn step_after_physics(
+        &mut self,
+        ctx: &EngineContext,
+        physics: &mut PhysicsWorld,
+        fracture_queue: &Arc<Mutex<Vec<ImpactReport>>>,
+        dt: f32,
+    ) -> SessionFrameReport {
+        let (shards_spawned, debris_evicted) =
+            self.process_fracture_events(ctx, physics, fracture_queue, dt);
+        SessionFrameReport {
+            shards_spawned,
+            debris_evicted,
+            ..self.tick_scheduler(ctx, dt)
+        }
+    }
+
     /// Advances the deterministic `SystemScheduler` for one frame (separated from rendering).
     pub fn tick_scheduler(&mut self, ctx: &EngineContext, dt: f32) -> SessionFrameReport {
         self.elapsed_time += dt;
         self.frame_count += 1;
-        self.scheduler.tick_frame(ctx, dt);
-        let systems_run = self.scheduler.stats().len();
+        let report = self.scheduler.tick_frame_with_report(ctx, dt);
         SessionFrameReport {
-            fixed_steps_executed: 1,
-            scheduled_systems_run: systems_run,
+            fixed_steps_executed: report.fixed_substeps,
+            scheduled_systems_run: report.systems_run,
             ..Default::default()
         }
     }
@@ -482,5 +510,54 @@ mod tests {
                 ref_60.3
             );
         }
+    }
+
+    #[test]
+    fn scheduler_reports_actual_substeps_and_callback_invocations() {
+        let ctx = EngineContext::new();
+        let mut session = GameSession::new(SessionMode::Standalone);
+        session.scheduler.add_system(
+            "fixed",
+            ScheduleStage::FixedUpdate,
+            0,
+            SystemFrequency::FixedStep,
+            None,
+            |_| {},
+        );
+        session.scheduler.add_system(
+            "every_second_frame",
+            ScheduleStage::Update,
+            0,
+            SystemFrequency::EveryNFrames(2),
+            None,
+            |_| {},
+        );
+        session.scheduler.add_system(
+            "disabled",
+            ScheduleStage::Update,
+            0,
+            SystemFrequency::EveryFrame,
+            None,
+            |_| panic!("disabled system was run"),
+        );
+        assert!(session.scheduler.set_system_enabled("disabled", false));
+
+        let first = session.tick_scheduler(&ctx, 0.0);
+        assert_eq!((first.fixed_steps_executed, first.scheduled_systems_run), (0, 0));
+        let second = session.tick_scheduler(&ctx, 1.0 / 30.0);
+        assert_eq!((second.fixed_steps_executed, second.scheduled_systems_run), (2, 3));
+    }
+
+    #[test]
+    fn fixed_gameplay_keeps_an_input_edge_across_a_render_frame_without_a_step() {
+        let ctx = EngineContext::new();
+        let mut session = GameSession::new(SessionMode::Standalone);
+        let dt = 1.0 / 120.0;
+        let pressed = SessionInputState { light_attack_pressed: true, ..Default::default() };
+        assert_eq!(session.step_player_gameplay_fixed(&ctx, &pressed, &[], dt), 0);
+        assert!(session.player.last_attack_node.is_none());
+        assert_eq!(session.step_player_gameplay_fixed(&ctx, &SessionInputState::default(), &[], dt), 1);
+        assert!(session.player.last_attack_node.is_some());
+        assert!(!session.pending_input.light_attack_pressed);
     }
 }
