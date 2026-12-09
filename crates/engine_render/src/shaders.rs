@@ -72,6 +72,47 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
     Ok(spv)
 }
 
+/// Compiles a WGSL shader using SPIR-V 1.4 + `VK_KHR_ray_query` (`Capabilities::RAY_QUERY`)
+/// for hardware-accelerated per-pixel ray tracing on RTX / RDNA2+ / Arc GPUs.
+pub fn compile_wgsl_to_spirv_rtx(
+    wgsl_src: &str,
+    entry_point: &str,
+    stage: naga::ShaderStage,
+) -> Result<Vec<u32>> {
+    let key = format!("naga28-spv14-rtx_{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
+    let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = mem_cache.lock() {
+        if let Some(cached) = guard.get(&key) {
+            return Ok(cached.clone());
+        }
+    }
+    let module = naga::front::wgsl::parse_str(wgsl_src)
+        .map_err(|e| anyhow::anyhow!("WGSL RTX parse error: {}", e.emit_to_string(wgsl_src)))?;
+    let caps = naga::valid::Capabilities::IMMEDIATES
+        | naga::valid::Capabilities::RAY_QUERY
+        | naga::valid::Capabilities::SHADER_INT64
+        | naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS;
+    let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), caps)
+        .validate(&module)
+        .map_err(|e| anyhow::anyhow!("WGSL RTX validation error: {:?}", e))?;
+
+    let options = naga::back::spv::Options {
+        lang_version: (1, 4),
+        flags: naga::back::spv::WriterFlags::empty(),
+        ..Default::default()
+    };
+    let pipeline_opts = naga::back::spv::PipelineOptions {
+        shader_stage: stage,
+        entry_point: entry_point.to_string(),
+    };
+    let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
+        .map_err(|e| anyhow::anyhow!("SPIR-V 1.4 RTX codegen error: {:?}", e))?;
+    if let Ok(mut guard) = mem_cache.lock() {
+        guard.insert(key, spv.clone());
+    }
+    Ok(spv)
+}
+
 /// Unified Vulkan 3D PBR + Dynamic GI + viewport modes and configurable video effects.
 /// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
 pub const SCENE_WGSL: &str = r#"
@@ -232,20 +273,70 @@ fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
 }
 
 fn agx_tonemap(x: vec3<f32>) -> vec3<f32> {
-    // True Troy Sobotka AgX inset matrix + sigmoid contrast curve for hue-preserving highlight roll-off!
-    // NOTE: Sobotka's polynomial sigmoid already outputs ~sRGB-encoded (gamma 2.2) values; decode back
-    // to linear here so the pipeline's single trailing `linear_to_srgb()` does NOT double-gamma-encode!
+    // Complete Troy Sobotka AgX transform: Inset -> Log2 -> 6th-order Sigmoid -> Outset -> Linearize!
+    // Matches Blender 4.0 / IOLite reference so primaries keep rich saturation and never wash out to gray.
     let c = max(x, vec3<f32>(0.0));
     let inset = vec3<f32>(
-        0.842479 * c.r + 0.078433 * c.g + 0.079223 * c.b,
-        0.042328 * c.r + 0.878468 * c.g + 0.079166 * c.b,
-        0.042375 * c.r + 0.078433 * c.g + 0.879142 * c.b,
+        0.84247906 * c.r + 0.07843360 * c.g + 0.07922375 * c.b,
+        0.04232824 * c.r + 0.87846864 * c.g + 0.07916613 * c.b,
+        0.04237565 * c.r + 0.07843360 * c.g + 0.87914297 * c.b,
     );
     let log_v = clamp((log2(max(inset, vec3<f32>(1e-6))) + 12.47393) / 16.5, vec3<f32>(0.0), vec3<f32>(1.0));
     let x2 = log_v * log_v;
     let x4 = x2 * x2;
-    let sig = 15.5 * x4 * x2 - 40.14 * x4 * log_v + 31.96 * x4 - 6.868 * x2 * log_v + 0.4298 * x2 + 0.1191 * log_v - 0.00232;
-    return pow(clamp(sig, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
+    let s = clamp(
+        15.5 * x4 * x2 - 40.14 * x4 * log_v + 31.96 * x4 - 6.868 * x2 * log_v + 0.4298 * x2 + 0.1191 * log_v - 0.00232,
+        vec3<f32>(0.0),
+        vec3<f32>(1.0),
+    );
+    let outset = vec3<f32>(
+        1.19687900 * s.r - 0.09802088 * s.g - 0.09902974 * s.b,
+        -0.05289685 * s.r + 1.15190313 * s.g - 0.09896118 * s.b,
+        -0.05297164 * s.r - 0.09804345 * s.g + 1.15107367 * s.b,
+    );
+    return pow(clamp(outset, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
+}
+
+// Karis 2014 Split-Sum EnvBRDF analytical LUT (energy-conserving F0 * scale + bias)
+fn env_brdf_approx(f0: vec3<f32>, roughness: f32, ndv: f32) -> vec3<f32> {
+    let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+    let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let r = roughness * c0 + c1;
+    let a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+    let ab = vec2<f32>(-1.04, 1.04) * a004 + r.zw;
+    return f0 * ab.x + vec3<f32>(ab.y);
+}
+
+// High-Dynamic-Range Roughness-Prefiltered Environment IBL (sky Rayleigh/Mie + HDR studio/horizon panels + ground bounce)
+fn evaluate_hdr_ibl_env(
+    dir: vec3<f32>,
+    roughness: f32,
+    sun_dir: vec3<f32>,
+    sun_col: vec3<f32>,
+    sun_int: f32,
+    sky_col: vec3<f32>,
+    ground_col: vec3<f32>,
+) -> vec3<f32> {
+    let d = normalize(dir);
+    let r = clamp(roughness, 0.02, 1.0);
+    let sharp = (1.0 - r) * (1.0 - r);
+    let up = d.y;
+    // Zenith-to-horizon Rayleigh sky gradient + warm horizon haze + darker ground bounce
+    let horizon_col = mix(sky_col * 1.18, sun_col * 0.95 + vec3<f32>(0.18, 0.14, 0.10), 0.38);
+    let zenith_col = sky_col * vec3<f32>(0.55, 0.72, 1.15);
+    let sky_band = mix(horizon_col, zenith_col, pow(clamp(up, 0.0, 1.0), 0.55));
+    let ground_band = mix(ground_col * 0.85, ground_col * 0.32, pow(clamp(-up, 0.0, 1.0), 0.65));
+    // Smooth horizon transition widens with roughness (prefiltered mip simulation!)
+    let h_edge = mix(0.035, 0.42, r);
+    var env = mix(ground_band, sky_band, smoothstep(-h_edge, h_edge, up));
+    // Crisp HDR architectural / studio reflection bands & cloud highlights visible on mirror metals
+    let az = atan2(d.z, d.x);
+    let arch_band = smoothstep(0.02, 0.18, up) * (1.0 - smoothstep(0.28, 0.48, up));
+    let studio_panel = pow(max(0.0, cos(az * 2.0 + 0.6)), 6.0) * arch_band * sharp * 1.15;
+    let softbox_top = smoothstep(0.72 - r * 0.35, 0.94, up) * sharp * 0.85;
+    let sun_disc = pow(max(dot(d, sun_dir), 0.0), mix(180.0, 6.0, r)) * sun_int * mix(0.12, 1.65, sharp);
+    env = env + sky_col * (studio_panel + softbox_top) + sun_col * sun_disc;
+    return max(env, vec3<f32>(0.0));
 }
 
 fn filmic_tonemap(x: vec3<f32>) -> vec3<f32> {
@@ -881,9 +972,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let ltype = u32(scene.point_dir_type[i].w + 0.5);
         let lfwd = normalize(scene.point_dir_type[i].xyz + vec3<f32>(0.0, 0.0001, 0.0));
 
-        // For Rect Light (type == 2): clamp fragment onto light rectangle plane for soft area illumination!
+        // For Rect Light (type == 2): Karis 2013 Most Representative Point (MRP) on light rectangle for true rectangular specular!
         var sample_pos = lp;
+        var spec_pos = lp;
         var area_boost = 1.0;
+        var area_spec_norm = 1.0;
         if (ltype == 2u) {
             let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(lfwd.y) > 0.95);
             let r_right = normalize(cross(up_ref, lfwd));
@@ -895,6 +988,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let cy = clamp(dot(rel, r_up), -half_h, half_h);
             sample_pos = lp + r_right * cx + r_up * cy;
             area_boost = 1.25;
+            // Intersect reflection ray `refl_v` with rect plane for crisp rectangular specular highlight!
+            let refl_v = reflect(-v, n);
+            let denom = dot(refl_v, lfwd);
+            if (abs(denom) > 0.001) {
+                let t_plane = dot(lp - in.world_pos, lfwd) / denom;
+                if (t_plane > 0.0) {
+                    let hit_p = in.world_pos + refl_v * t_plane - lp;
+                    let sx = clamp(dot(hit_p, r_right), -half_w, half_w);
+                    let sy = clamp(dot(hit_p, r_up), -half_h, half_h);
+                    spec_pos = lp + r_right * sx + r_up * sy;
+                    let solid_r = sqrt(half_w * half_h) / max(length(spec_pos - in.world_pos), 0.25);
+                    area_spec_norm = clamp(1.0 / (1.0 + solid_r * 0.65), 0.35, 1.0);
+                } else {
+                    spec_pos = sample_pos;
+                }
+            } else {
+                spec_pos = sample_pos;
+            }
         }
 
         let to_l = sample_pos - in.world_pos;
@@ -931,12 +1042,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 local_weight_acc = local_weight_acc + l_w;
 
                 let p_ndl = max(dot(n, ldir), 0.0);
-                let p_h = normalize(ldir + v);
+                let ldir_spec = select(ldir, normalize(spec_pos - in.world_pos), ltype == 2u);
+                let p_h = normalize(ldir_spec + v);
                 let p_ndh = max(dot(n, p_h), 0.0);
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
-                let eff_r = select(eff_roughness, max(eff_roughness, 0.22), ltype == 2u);
-                let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f)
+                let eff_r = select(eff_roughness, max(eff_roughness, 0.14), ltype == 2u);
+                let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
                     / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
                 let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);
                 let p_col = srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * local_vis * PI * 1.35;
@@ -981,19 +1093,31 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
     let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
 
-    // 6-Axis Directional Irradiance + Live Multi-Bounce Strength (`scene.gi_pz.w`)
+    // 6-Axis Directional Irradiance (energy-conserving 1/PI, zero double-counting!) + Split-Sum HDR IBL
     let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
     let gi_bounce_mult = clamp(scene.gi_pz.w, 0.0, 2.5);
-    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * 0.58 * gi_bounce_mult;
+    let gi_irrad = srgb_to_linear(sample_ambient_cube(n)) * scene.sky_gi.w * (1.0 / PI) * 1.15 * gi_bounce_mult;
     let ambient_gi = select(vec3<f32>(0.0), kd_ibl * base_albedo * gi_irrad * colored_ao, enable_gi_bounce && !is_ab_legacy_left);
 
     let refl = reflect(-v, n);
-    let ibl_env = srgb_to_linear(sample_ambient_cube(refl));
-    let smooth_factor = (1.0 - eff_roughness) * (1.0 - eff_roughness);
-    let ibl_sun = pow(max(dot(refl, l), 0.0), mix(64.0, 3.0, eff_roughness)) * scene.sun_dir_int.w * 0.35 * smooth_factor;
+    let hdr_env = evaluate_hdr_ibl_env(
+        refl,
+        eff_roughness,
+        l,
+        srgb_to_linear(scene.sun_color_sh.xyz),
+        scene.sun_dir_int.w,
+        srgb_to_linear(scene.sky_gi.xyz),
+        srgb_to_linear(scene.ground_and_color_levels.xyz),
+    );
+    let probe_env = srgb_to_linear(sample_ambient_cube(refl));
+    // Blend directional probe bounce with high-detail HDR studio/sky reflection map (roughness-aware)
+    let ibl_env = mix(hdr_env, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
+    let env_brdf = env_brdf_approx(f0, eff_roughness, ndv);
     let rt_refl_mult = max(scene.rt_and_viewport.z, 0.5);
-    let ibl_spec_raw = (ibl_env * 0.85 * smooth_factor + vec3<f32>(ibl_sun)) * f_ibl * max(scene.sky_gi.w, 0.35) * spec_occ * rt_refl_mult;
+    // Respect true `scene.sky_gi.w` (NO artificial 0.35 minimum floor in pitch-dark interiors!)
+    let ibl_scale = clamp(scene.sky_gi.w, 0.02, 2.0);
+    let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
     let ibl_spec = select(vec3<f32>(0.0), ibl_spec_raw, enable_ssr_reflections && !is_ab_legacy_left);
 
     // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
@@ -1005,11 +1129,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // 6 = GI & Indirect Only Debug View (UE5 Lumen Overview!)
     if (mode == 6u) {
-        let gi_vis = linear_to_srgb(apply_tonemap((gi_irrad * colored_ao + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        let gi_vis = linear_to_srgb(apply_tonemap((ambient_gi + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
         return vec4<f32>(gi_vis, 1.0);
     }
 
-    // 11 = Direct Lighting Only | 12 = Light Complexity Heatmap
+    // 11 = Direct Lighting Only | 12 = Light Complexity | 13 = Indirect Diffuse | 14 = Indirect Specular (IBL) | 15 = Shadow Visibility
     if (mode == 11u) {
         let d_vis = linear_to_srgb(apply_tonemap(direct * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
         return vec4<f32>(d_vis, 1.0);
@@ -1018,6 +1142,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let lc_ratio = clamp(f32(pl_count) / 8.0, 0.0, 1.0);
         let heat = mix(vec3<f32>(0.08, 0.28, 0.85), vec3<f32>(0.95, 0.22, 0.12), lc_ratio);
         return vec4<f32>(heat, 1.0);
+    }
+    if (mode == 13u) {
+        let id_vis = linear_to_srgb(apply_tonemap(ambient_gi * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(id_vis, 1.0);
+    }
+    if (mode == 14u) {
+        let is_vis = linear_to_srgb(apply_tonemap(ibl_spec * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(is_vis, 1.0);
+    }
+    if (mode == 15u) {
+        return vec4<f32>(vec3<f32>(shadow_vis), 1.0);
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex)
@@ -1392,5 +1527,29 @@ mod tests {
         )
         .unwrap();
         assert!(!cull_cs.is_empty());
+    }
+
+    #[test]
+    fn test_naga28_ray_query_spirv14_compiles() {
+        const RT_PROBE_WGSL: &str = r#"
+enable wgpu_ray_query;
+
+@group(0) @binding(0) var acc_struct: acceleration_structure;
+@group(0) @binding(1) var<storage, read_write> out_hits: array<vec4<f32>>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_rt_probe(@builtin(global_invocation_id) gid: vec3<u32>) {
+    var rq: ray_query;
+    let desc = RayDesc(0u, 0xFFu, 0.01, 100.0, vec3<f32>(0.0, 1.5, 5.0), vec3<f32>(0.0, 0.0, -1.0));
+    rayQueryInitialize(&rq, acc_struct, desc);
+    while (rayQueryProceed(&rq)) {}
+    let hit = rayQueryGetCommittedIntersection(&rq);
+    let idx = gid.y * 8u + gid.x;
+    out_hits[idx] = vec4<f32>(hit.t, f32(hit.kind), f32(hit.instance_custom_data), f32(hit.primitive_index));
+}
+"#;
+        let spv = compile_wgsl_to_spirv_rtx(RT_PROBE_WGSL, "cs_rt_probe", naga::ShaderStage::Compute)
+            .expect("Naga 28 must compile wgpu_ray_query to SPIR-V 1.4");
+        assert!(spv.len() > 64, "SPIR-V 1.4 ray query module must be non-empty");
     }
 }

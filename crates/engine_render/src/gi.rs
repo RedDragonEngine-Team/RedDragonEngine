@@ -128,18 +128,18 @@ impl DynamicGiSystem {
         let sun_n = sun_dir.normalize_or_zero();
         let sun_dot = sun_n.y.max(0.05);
 
-        // Gather a compact budget of nearby colored/emissive surfaces for real-time Color Bleeding!
+        // Collect real scene AABBs (position, half_extents, albedo, emissive) for ray-AABB occlusion & color bleeding!
         let max_bounce_samples = match quality {
-            GiQuality::Low => 0,
-            GiQuality::Medium => 12,
-            GiQuality::High => 28,
-            GiQuality::Ultra => 48,
+            GiQuality::Low => 12,
+            GiQuality::Medium => 28,
+            GiQuality::High => 48,
+            GiQuality::Ultra => 96,
         };
-        let mut bounce_emitters: Vec<(Vec3, Vec3)> = Vec::new();
-        if max_bounce_samples > 0 {
+        let mut occluders: Vec<(Vec3, Vec3, Vec3, Vec3)> = Vec::new();
+        {
             let world = ctx.world.read();
             let mats = ctx.materials.read();
-            for ent in world.entities.values().take(max_bounce_samples * 2) {
+            for ent in world.entities.values() {
                 if !ent.active || ent.mesh.is_none() {
                     continue;
                 }
@@ -150,66 +150,89 @@ impl DynamicGiSystem {
                     .or_else(|| mats.get("default"));
                 if let Some(m) = mat {
                     let pos = ent.transform.position;
-                    if pos.distance_squared(focus_pos) > 36.0 * 36.0 {
+                    if pos.distance_squared(focus_pos) > 42.0 * 42.0 {
                         continue;
                     }
-                    // Emissive surfaces + sunlit colored albedos contribute indirect bounce!
+                    let half_ext = ent.transform.scale.abs() * 0.5;
                     let albedo = Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]);
                     let emissive = Vec3::from_array(m.emissive) * m.emissive_strength;
-                    let bounce_col = (albedo * sun_color * (0.28 * sun_dot) + emissive * 0.65) * bounce_strength;
-                    if bounce_col.length_squared() > 0.002 {
-                        bounce_emitters.push((pos, bounce_col));
-                        if bounce_emitters.len() >= max_bounce_samples {
-                            break;
-                        }
+                    occluders.push((pos, half_ext, albedo, emissive));
+                    if occluders.len() >= max_bounce_samples {
+                        break;
                     }
                 }
             }
         }
 
-        // Horizon color = warm sunlit mix of sky and ground
-        let horizon = sky_color.lerp(ground_color, 0.45) + sun_color * (0.14 * sun_dot);
-        let warm_sun_bounce = sun_color * self.bounce_albedo * (0.55 * sun_dot * bounce_strength);
+        // Ray-AABB slab intersection returning nearest hit distance & surface radiance
+        let trace_axis = |origin: Vec3, dir: Vec3, max_t: f32| -> Option<(f32, Vec3, Vec3)> {
+            let inv = Vec3::new(
+                if dir.x.abs() > 1e-5 { 1.0 / dir.x } else { 1e9 },
+                if dir.y.abs() > 1e-5 { 1.0 / dir.y } else { 1e9 },
+                if dir.z.abs() > 1e-5 { 1.0 / dir.z } else { 1e9 },
+            );
+            let mut best_t = max_t;
+            let mut hit_data = None;
+            for &(c, he, alb, em) in &occluders {
+                let bmin = c - he;
+                let bmax = c + he;
+                let t1 = (bmin - origin) * inv;
+                let t2 = (bmax - origin) * inv;
+                let tmin = t1.min(t2).max_element();
+                let tmax = t1.max(t2).min_element();
+                if tmax >= tmin.max(0.05) && tmin < best_t && tmin > 0.05 {
+                    best_t = tmin;
+                    hit_data = Some((tmin, alb, em));
+                }
+            }
+            hit_data
+        };
+
+        let horizon = sky_color.lerp(ground_color, 0.45);
+        let warm_sun_bounce = sun_color * self.bounce_albedo * (0.48 * sun_dot * bounce_strength);
 
         for p in &mut self.probes {
+            let eval_dir = |dir: Vec3, miss_col: Vec3| -> Vec3 {
+                if let Some((dist, alb, em)) = trace_axis(p.position, dir, 18.0) {
+                    let att = 1.0 / (1.0 + dist * dist * 0.09);
+                    let lit_surf = alb * (sun_color * (0.35 * sun_dot) + Vec3::splat(0.18)) * bounce_strength + em * 0.75;
+                    lit_surf * att
+                } else {
+                    miss_col
+                }
+            };
+            let sky_open = trace_axis(p.position, Vec3::Y, 16.0).is_none();
+            let sun_open = trace_axis(p.position, sun_n, 24.0).is_none();
+            let sky_mult = if sky_open { 1.0 } else { 0.12 };
+
             let mut target = GiAmbientCube {
-                pos_x: horizon,
-                neg_x: horizon,
-                pos_y: sky_color * (0.45 + 0.55 * sun_dot),
-                neg_y: ground_color + warm_sun_bounce,
-                pos_z: horizon,
-                neg_z: horizon,
+                pos_x: eval_dir(Vec3::X, horizon * sky_mult),
+                neg_x: eval_dir(Vec3::NEG_X, horizon * sky_mult),
+                pos_y: eval_dir(Vec3::Y, sky_color * (0.45 + 0.55 * sun_dot)),
+                neg_y: eval_dir(Vec3::NEG_Y, ground_color + warm_sun_bounce * sky_mult),
+                pos_z: eval_dir(Vec3::Z, horizon * sky_mult),
+                neg_z: eval_dir(Vec3::NEG_Z, horizon * sky_mult),
             };
 
-            // Sun atmospheric indirect scattering along sun horizontal direction
-            target.add_directional(sun_n, sun_color * (0.32 * sun_dot));
-            // Opposite-side warm bounce (e.g. sunlit wall bouncing light back across the courtyard!)
-            target.add_directional(-sun_n, warm_sun_bounce * 0.85);
+            if sun_open {
+                target.add_directional(sun_n, sun_color * (0.24 * sun_dot));
+                target.add_directional(-sun_n, warm_sun_bounce * 0.65);
+            }
 
-            // Inject dynamic Point Lights directionally into the 6-axis cube!
+            // Inject dynamic Point Lights directionally ONLY when unobstructed by scene AABBs!
             for l in &self.point_lights {
                 let to_l = l.position - p.position;
                 let d = to_l.length().max(0.5);
                 if d < l.radius * 1.4 {
-                    let att = (1.0 - d / (l.radius * 1.4)).clamp(0.0, 1.0).powi(2) * l.intensity * 0.34;
+                    let dir = to_l / d;
+                    let occluded = trace_axis(p.position, dir, d - 0.15).is_some();
+                    let vis = if occluded { 0.12 } else { 1.0 };
+                    let att = (1.0 - d / (l.radius * 1.4)).clamp(0.0, 1.0).powi(2) * l.intensity * 0.30 * vis;
                     let col = Vec3::from_array(l.color) * att;
-                    target.add_directional(to_l / d, col);
-                    // Subtle secondary omni-bounce from nearby walls
-                    target.neg_y += col * 0.28;
+                    target.add_directional(dir, col);
                 }
             }
 
-            // Inject real scene surface Color Bleeding (red/gold banners, glowing props, warm stone!)
-            for (bpos, bcol) in &bounce_emitters {
-                let to_b = *bpos - p.position;
-                let d2 = to_b.length_squared().max(2.0);
-                if d2 < 24.0 * 24.0 {
-                    let w = (1.0 / (1.0 + d2 * 0.08)) * 0.18;
-                    target.add_directional(to_b, *bcol * w);
-                }
-            }
-
-            // Smooth temporal blend (prevents any popping when moving lights or changing sun angle)
             p.cube = p.cube.lerp(target, 0.35);
         }
 

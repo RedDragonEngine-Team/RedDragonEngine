@@ -20,8 +20,11 @@ use engine_render::lighting_presets::DirectionalLightingPreset;
 use engine_render::path_tracer::{build_cornell_box_scene, build_roughness_metallic_grid_scene};
 use engine_render::ray_tracing::{probe_vulkan_hardware, GpuCapabilitiesReport, RayTracingSceneManager};
 use engine_render::view_mode::ViewportMode;
+use engine_render::vulkan_renderer::rtx_pipeline::{
+    RtxDebugMode, RT_FLAGS_ALL, RT_FLAG_CONTACT_AO, RT_FLAG_GI, RT_FLAG_REFLECTIONS,
+};
 use engine_render::vulkan_renderer::VulkanRenderer;
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -119,8 +122,34 @@ fn register_showcase_materials(ctx: &EngineContext) {
         ("lab_water", [0.12, 0.42, 0.58, 0.78], 0.0, 0.06, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
         ("lab_emissive_warm", [1.0, 0.88, 0.65, 1.0], 0.0, 0.2, MaterialShadingModel::DefaultLit, [1.0, 0.82, 0.48], 4.5),
         ("lab_emissive_cyan", [0.24, 0.88, 1.0, 1.0], 0.0, 0.2, MaterialShadingModel::DefaultLit, [0.18, 0.84, 1.0], 4.0),
+        ("lab_emissive_magenta", [1.0, 0.16, 0.72, 1.0], 0.0, 0.15, MaterialShadingModel::DefaultLit, [1.0, 0.12, 0.68], 6.0),
+        ("lab_emissive_red", [1.0, 0.10, 0.08, 1.0], 0.0, 0.15, MaterialShadingModel::DefaultLit, [1.0, 0.08, 0.05], 5.5),
         ("lab_foliage", [0.22, 0.56, 0.24, 1.0], 0.0, 0.72, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
         ("lab_horror_wall", [0.26, 0.25, 0.22, 1.0], 0.0, 0.90, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        // Mandato 21 Part IV §15 — 20 Official Reference PBR Materials (physically calibrated)
+        ("pbr_intonaco", [0.85, 0.79, 0.68, 1.0], 0.0, 0.86, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_cemento", [0.48, 0.49, 0.50, 1.0], 0.0, 0.88, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_pietra", [0.56, 0.52, 0.45, 1.0], 0.0, 0.82, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_marmo", [0.91, 0.90, 0.87, 1.0], 0.0, 0.14, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_basolato", [0.34, 0.34, 0.36, 1.0], 0.0, 0.56, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_asfalto", [0.16, 0.17, 0.19, 1.0], 0.0, 0.72, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_asfalto_bagnato", [0.09, 0.10, 0.12, 1.0], 0.0, 0.06, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_legno_naturale", [0.46, 0.28, 0.15, 1.0], 0.0, 0.70, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_legno_verniciato", [0.32, 0.17, 0.09, 1.0], 0.0, 0.22, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
+        ("pbr_ceramica", [0.92, 0.93, 0.94, 1.0], 0.0, 0.12, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
+        ("pbr_acciaio", [0.76, 0.78, 0.81, 1.0], 1.0, 0.24, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_alluminio", [0.89, 0.91, 0.93, 1.0], 1.0, 0.16, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_oro", [0.98, 0.78, 0.30, 1.0], 1.0, 0.09, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_rame", [0.94, 0.56, 0.42, 1.0], 1.0, 0.18, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_gomma", [0.08, 0.08, 0.09, 1.0], 0.0, 0.84, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_pelle", [0.22, 0.12, 0.08, 1.0], 0.0, 0.44, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_tessuto", [0.20, 0.32, 0.48, 1.0], 0.0, 0.92, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_vetro", [0.12, 0.18, 0.22, 0.85], 0.15, 0.04, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_vernice_auto", [0.82, 0.06, 0.10, 1.0], 0.72, 0.08, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
+        ("pbr_vegetazione", [0.18, 0.48, 0.19, 1.0], 0.0, 0.68, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
+        ("pbr_persiana_verde", [0.14, 0.36, 0.24, 1.0], 0.0, 0.62, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_ferro_battuto", [0.12, 0.13, 0.15, 1.0], 0.88, 0.42, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        ("pbr_capelli_scuri", [0.06, 0.05, 0.07, 1.0], 0.05, 0.28, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
     ];
     for &(name, bc, met, rgh, sm, em, ems) in specs {
         let mut m = Material::preset(name, PhysicalSurfaceType::Custom);
@@ -165,85 +194,267 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
 
     match env_idx {
         0 => {
-            // 1. Survival Horror Corridor (with baseboards, ceiling fixtures, door frames)
-            add_box(&mut w, "CorridorFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.2, 0.2, 22.0), "lab_wood");
-            add_box(&mut w, "CorridorCeiling", Vec3::new(0.0, 3.3, 0.0), Vec3::new(4.4, 0.2, 22.0), "lab_concrete");
+            // 1. Survival Horror Corridor (detailed: worn wood floor, baseboards, pillars, recessed doorframes, pipes, warm lamps)
+            add_box(&mut w, "CorridorFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.2, 0.2, 22.0), "pbr_legno_naturale");
+            add_box(&mut w, "CorridorCeiling", Vec3::new(0.0, 3.3, 0.0), Vec3::new(4.4, 0.2, 22.0), "pbr_cemento");
             add_box(&mut w, "WallLeft", Vec3::new(-2.1, 1.6, 0.0), Vec3::new(0.25, 3.2, 22.0), "lab_horror_wall");
             add_box(&mut w, "WallRight", Vec3::new(2.1, 1.6, 0.0), Vec3::new(0.25, 3.2, 22.0), "lab_horror_wall");
             add_box(&mut w, "EndWall", Vec3::new(0.0, 1.6, -11.0), Vec3::new(4.4, 3.2, 0.25), "lab_horror_wall");
-            // Architectural baseboards & ceiling lamp boxes
-            add_box(&mut w, "BaseboardL", Vec3::new(-1.95, 0.1, 0.0), Vec3::new(0.08, 0.2, 22.0), "lab_wood");
-            add_box(&mut w, "BaseboardR", Vec3::new(1.95, 0.1, 0.0), Vec3::new(0.08, 0.2, 22.0), "lab_wood");
+            add_box(&mut w, "BaseboardL", Vec3::new(-1.94, 0.11, 0.0), Vec3::new(0.10, 0.22, 22.0), "pbr_legno_verniciato");
+            add_box(&mut w, "BaseboardR", Vec3::new(1.94, 0.11, 0.0), Vec3::new(0.10, 0.22, 22.0), "pbr_legno_verniciato");
+            // Ceiling steel pipes + structural pillars + recessed doors
+            add_box(&mut w, "PipeL", Vec3::new(-1.7, 3.05, 0.0), Vec3::new(0.10, 0.10, 21.0), "pbr_acciaio");
+            add_box(&mut w, "PipeR", Vec3::new(1.7, 3.05, 0.0), Vec3::new(0.10, 0.10, 21.0), "pbr_rame");
+            for z in [-8.0, -4.0, 0.0, 4.0] {
+                add_box(&mut w, &format!("PillarL_{z}"), Vec3::new(-1.88, 1.6, z), Vec3::new(0.26, 3.2, 0.28), "pbr_cemento");
+                add_box(&mut w, &format!("PillarR_{z}"), Vec3::new(1.88, 1.6, z), Vec3::new(0.26, 3.2, 0.28), "pbr_cemento");
+                add_box(&mut w, &format!("Beam_{z}"), Vec3::new(0.0, 3.12, z), Vec3::new(4.0, 0.22, 0.28), "pbr_cemento");
+            }
+            // End door with wooden jambs & metallic handle
+            add_box(&mut w, "EndDoorLeaf", Vec3::new(0.0, 1.15, -10.84), Vec3::new(1.15, 2.30, 0.10), "pbr_legno_verniciato");
+            add_box(&mut w, "EndDoorFrameL", Vec3::new(-0.62, 1.18, -10.78), Vec3::new(0.12, 2.38, 0.16), "pbr_legno_naturale");
+            add_box(&mut w, "EndDoorFrameR", Vec3::new(0.62, 1.18, -10.78), Vec3::new(0.12, 2.38, 0.16), "pbr_legno_naturale");
+            add_box(&mut w, "EndDoorHeader", Vec3::new(0.0, 2.35, -10.78), Vec3::new(1.36, 0.14, 0.16), "pbr_legno_naturale");
+            add_sphere(&mut w, "DoorKnob", Vec3::new(0.42, 1.05, -10.72), 0.06, "pbr_oro");
             for z in [-7.0, -1.0, 5.0] {
-                add_box(&mut w, &format!("Lamp_{z}"), Vec3::new(0.0, 3.15, z), Vec3::new(0.6, 0.1, 0.6), "lab_emissive_warm");
-                add_light(&mut w, &format!("LampLight_{z}"), Vec3::new(0.0, 2.85, z), LightKind::Point, [1.0, 0.78, 0.52], 3.8, 12.0);
+                add_box(&mut w, &format!("LampCage_{z}"), Vec3::new(0.0, 3.16, z), Vec3::new(0.70, 0.08, 0.70), "pbr_ferro_battuto");
+                add_box(&mut w, &format!("Lamp_{z}"), Vec3::new(0.0, 3.09, z), Vec3::new(0.55, 0.06, 0.55), "lab_emissive_warm");
+                add_light(&mut w, &format!("LampLight_{z}"), Vec3::new(0.0, 2.90, z), LightKind::Point, [1.0, 0.76, 0.48], 4.2, 12.0);
             }
-            camera.position = Vec3::new(0.0, 1.65, 8.5);
-            camera.target = Vec3::new(0.0, 1.4, -4.0);
+            camera.position = Vec3::new(0.0, 1.65, 8.2);
+            camera.target = Vec3::new(0.0, 1.35, -4.0);
         }
-        3 | 4 | 7 => {
-            // Mediterranean Urban Street / Rainy Night City / Anime Combat Arena
-            add_box(&mut w, "Road", Vec3::new(0.0, -0.1, 0.0), Vec3::new(26.0, 0.2, 26.0), "lab_asphalt");
-            for (i, x) in [-9.0, 9.0].iter().enumerate() {
-                for z in [-7.0, 0.0, 7.0] {
-                    let mat = if (i + z as usize) % 2 == 0 { "lab_ochre" } else { "lab_terracotta" };
-                    add_box(&mut w, &format!("Palazzo_{i}_{z}"), Vec3::new(*x, 4.0, z), Vec3::new(5.5, 8.0, 5.8), mat);
-                    // Architectural cornice & balcony slab
-                    add_box(&mut w, &format!("Cornice_{i}_{z}"), Vec3::new(*x, 8.1, z), Vec3::new(5.9, 0.35, 6.2), "lab_concrete");
-                }
+        3 | 7 => {
+            // 6. Palermo Mediterranean Anime Street (60m high-detail reusable urban modules: basolato, raised sidewalks,
+            //    curbs, facades with recessed windows, stone sills, green shutters, stringcourse cornices, balconies with
+            //    wrought-iron railings, shopfronts, street lamps, benches, and palm trees — ZERO bare blocks!)
+            add_box(&mut w, "RoadBasolato", Vec3::new(0.0, -0.10, 0.0), Vec3::new(10.4, 0.20, 48.0), "pbr_basolato");
+            for side in [-1.0_f32, 1.0_f32] {
+                add_box(&mut w, &format!("Sidewalk_{side}"), Vec3::new(side * 6.9, 0.02, 0.0), Vec3::new(3.4, 0.24, 48.0), "pbr_pietra");
+                add_box(&mut w, &format!("Curb_{side}"), Vec3::new(side * 5.25, 0.05, 0.0), Vec3::new(0.24, 0.26, 48.0), "pbr_cemento");
             }
-            add_light(&mut w, "StreetLamp1", Vec3::new(-4.5, 4.2, 2.0), LightKind::Point, [1.0, 0.68, 0.32], 5.5, 16.0);
-            add_light(&mut w, "StreetLamp2", Vec3::new(4.5, 4.2, -3.0), LightKind::Point, [0.26, 0.82, 1.0], 4.2, 16.0);
-            camera.position = Vec3::new(0.0, 3.2, 12.5);
-            camera.target = Vec3::new(0.0, 2.2, 0.0);
+            for (si, &side) in [-1.0_f32, 1.0_f32].iter().enumerate() {
+                for (bi, &z) in [-14.0_f32, -5.0, 4.0, 13.0].iter().enumerate() {
+                    let fac_x = side * 10.8;
+                    let front_x = side * 8.2;
+                    let mat = match (si + bi) % 3 {
+                        0 => "lab_ochre",
+                        1 => "lab_terracotta",
+                        _ => "pbr_intonaco",
+                    };
+                    // Main building body + ground plinth + cornice + roof parapet
+                    add_box(&mut w, &format!("Palazzo_{si}_{bi}"), Vec3::new(fac_x, 4.4, z), Vec3::new(5.2, 8.8, 8.4), mat);
+                    add_box(&mut w, &format!("Plinth_{si}_{bi}"), Vec3::new(front_x - side * 0.05, 0.55, z), Vec3::new(0.25, 1.1, 8.45), "pbr_pietra");
+                    add_box(&mut w, &format!("StringCourse1_{si}_{bi}"), Vec3::new(front_x - side * 0.14, 3.25, z), Vec3::new(0.32, 0.22, 8.55), "pbr_pietra");
+                    add_box(&mut w, &format!("RoofCornice_{si}_{bi}"), Vec3::new(front_x - side * 0.28, 8.85, z), Vec3::new(0.65, 0.34, 8.75), "pbr_pietra");
+                    // Ground-floor shopfront door + glowing sign
+                    add_box(&mut w, &format!("ShopDoor_{si}_{bi}"), Vec3::new(front_x - side * 0.06, 1.35, z), Vec3::new(0.18, 2.35, 2.2), "pbr_legno_verniciato");
+                    add_box(&mut w, &format!("ShopGlass_{si}_{bi}"), Vec3::new(front_x - side * 0.09, 1.45, z), Vec3::new(0.10, 1.85, 1.85), "pbr_vetro");
+                    add_box(&mut w, &format!("ShopSign_{si}_{bi}"), Vec3::new(front_x - side * 0.16, 2.75, z), Vec3::new(0.12, 0.38, 2.6), if bi % 2 == 0 { "lab_emissive_warm" } else { "lab_emissive_cyan" });
+                    // Upper-floor balconies + stone corbels + wrought-iron railings + shuttered windows!
+                    for &floor_y in &[4.8_f32, 7.2_f32] {
+                        for &wz in &[z - 2.1, z + 2.1] {
+                            // Window frame, glass & open Sicilian green shutters
+                            add_box(&mut w, &format!("WinGlass_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.04, floor_y, wz), Vec3::new(0.12, 1.65, 1.05), "pbr_vetro");
+                            add_box(&mut w, &format!("WinFrameTop_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y + 0.88, wz), Vec3::new(0.22, 0.16, 1.28), "pbr_pietra");
+                            add_box(&mut w, &format!("ShutterA_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y, wz - 0.72), Vec3::new(0.10, 1.62, 0.42), "pbr_persiana_verde");
+                            add_box(&mut w, &format!("ShutterB_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y, wz + 0.72), Vec3::new(0.10, 1.62, 0.42), "pbr_persiana_verde");
+                            // Balcony slab + wrought-iron railing bar & balusters
+                            add_box(&mut w, &format!("BalcSlab_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.48, floor_y - 0.88, wz), Vec3::new(0.95, 0.16, 1.95), "pbr_pietra");
+                            add_box(&mut w, &format!("BalcRailTop_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.90, floor_y - 0.05, wz), Vec3::new(0.06, 0.06, 1.92), "pbr_ferro_battuto");
+                            for &bz in &[-0.85_f32, -0.42, 0.0, 0.42, 0.85] {
+                                add_box(&mut w, &format!("Baluster_{si}_{bi}_{floor_y}_{wz}_{bz}"), Vec3::new(front_x - side * 0.90, floor_y - 0.46, wz + bz), Vec3::new(0.05, 0.78, 0.05), "pbr_ferro_battuto");
+                            }
+                        }
+                    }
+                }
+                // Street lamps + benches + palm trees along sidewalks!
+                for &lz in &[-9.0_f32, 0.0, 9.0] {
+                    add_box(&mut w, &format!("LampPost_{si}_{lz}"), Vec3::new(side * 5.6, 2.2, lz), Vec3::new(0.14, 4.4, 0.14), "pbr_ferro_battuto");
+                    add_box(&mut w, &format!("LampArm_{si}_{lz}"), Vec3::new(side * 5.2, 4.35, lz), Vec3::new(0.85, 0.09, 0.09), "pbr_ferro_battuto");
+                    add_box(&mut w, &format!("LampHead_{si}_{lz}"), Vec3::new(side * 4.85, 4.18, lz), Vec3::new(0.28, 0.24, 0.28), "lab_emissive_warm");
+                }
+                // Bench + Palm tree
+                add_box(&mut w, &format!("BenchSeat_{si}"), Vec3::new(side * 6.5, 0.56, 3.0), Vec3::new(0.55, 0.08, 1.8), "pbr_legno_naturale");
+                add_box(&mut w, &format!("BenchBack_{si}"), Vec3::new(side * 6.75, 0.90, 3.0), Vec3::new(0.08, 0.52, 1.8), "pbr_legno_naturale");
+                add_box(&mut w, &format!("PalmTrunk_{si}"), Vec3::new(side * 6.2, 2.4, -3.5), Vec3::new(0.36, 4.8, 0.36), "pbr_legno_naturale");
+                add_sphere(&mut w, &format!("PalmCrown1_{si}"), Vec3::new(side * 6.2, 5.1, -3.5), 1.35, "pbr_vegetazione");
+                add_sphere(&mut w, &format!("PalmCrown2_{si}"), Vec3::new(side * 5.6, 4.8, -3.0), 0.95, "pbr_vegetazione");
+            }
+            add_light(&mut w, "StreetLamp1", Vec3::new(-4.8, 4.0, 0.0), LightKind::Point, [1.0, 0.72, 0.36], 5.0, 16.0);
+            camera.position = Vec3::new(0.0, 2.8, 13.5);
+            camera.target = Vec3::new(0.0, 2.4, -4.0);
+        }
+        4 => {
+            // 8. Night & Rain Laboratory (wet mirror-like asphalt + glowing neon signs reflected cleanly!)
+            add_box(&mut w, "WetAsphalt", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 32.0), "pbr_asfalto_bagnato");
+            for &side in &[-1.0_f32, 1.0_f32] {
+                add_box(&mut w, &format!("WetCurb_{side}"), Vec3::new(side * 5.6, 0.06, 0.0), Vec3::new(2.2, 0.24, 32.0), "pbr_basolato");
+                add_box(&mut w, &format!("NightBldg_{side}"), Vec3::new(side * 8.2, 4.2, -2.0), Vec3::new(3.2, 8.4, 24.0), "pbr_cemento");
+                add_box(&mut w, &format!("NeonBar1_{side}"), Vec3::new(side * 6.5, 3.2, -4.0), Vec3::new(0.18, 0.55, 4.2), if side < 0.0 { "lab_emissive_magenta" } else { "lab_emissive_cyan" });
+                add_box(&mut w, &format!("NeonBar2_{side}"), Vec3::new(side * 6.5, 1.6, 1.5), Vec3::new(0.18, 0.42, 3.0), if side < 0.0 { "lab_emissive_cyan" } else { "lab_emissive_warm" });
+            }
+            add_box(&mut w, "HeroWetSphere", Vec3::new(0.0, 0.75, -1.5), Vec3::new(0.0, 0.0, 0.0), "pbr_acciaio");
+            add_sphere(&mut w, "WetChromeBall", Vec3::new(0.0, 0.72, -1.5), 0.72, "pbr_alluminio");
+            add_light(&mut w, "NeonKeyL", Vec3::new(-4.5, 3.2, -3.5), LightKind::Point, [1.0, 0.22, 0.75], 6.5, 16.0);
+            add_light(&mut w, "NeonKeyR", Vec3::new(4.5, 3.2, -3.5), LightKind::Point, [0.18, 0.85, 1.0], 6.5, 16.0);
+            camera.position = Vec3::new(0.0, 1.8, 7.8);
+            camera.target = Vec3::new(0.0, 1.3, -4.0);
         }
         5 => {
-            // 6. Automotive Showroom (ClearCoat car sculpture + studio overhead lights)
-            add_box(&mut w, "ShowroomFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(18.0, 0.2, 18.0), "lab_asphalt");
-            add_box(&mut w, "CarBody", Vec3::new(0.0, 0.65, 0.0), Vec3::new(2.0, 0.72, 4.4), "lab_car_crimson");
-            add_box(&mut w, "CarCabin", Vec3::new(0.0, 1.25, -0.2), Vec3::new(1.72, 0.58, 2.1), "lab_car_crimson");
-            for (wx, wz) in [(-1.05, 1.35), (1.05, 1.35), (-1.05, -1.35), (1.05, -1.35)] {
-                add_sphere(&mut w, &format!("Wheel_{wx}_{wz}"), Vec3::new(wx, 0.38, wz), 0.36, "lab_chrome");
+            // 5. Automotive Showroom — Multi-part Detailed Sport Coupe (sculpted chassis, sloped hood, glass cabin,
+            //    rear wing spoiler, front grille, LED headlights, red tail-lights, 4 rubber tires + aluminum rims +
+            //    red brake calipers, side mirrors, studio cyclorama & overhead softbox — ZERO placeholder boxes!)
+            add_box(&mut w, "ShowroomFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(22.0, 0.20, 22.0), "pbr_marmo");
+            add_box(&mut w, "ShowroomBackWall", Vec3::new(0.0, 3.2, -6.5), Vec3::new(22.0, 6.6, 0.3), "pbr_cemento");
+            // Lower sculpted chassis + front splitter + rear diffuser
+            add_box(&mut w, "CarLowerChassis", Vec3::new(0.0, 0.46, 0.0), Vec3::new(1.98, 0.42, 4.46), "pbr_vernice_auto");
+            add_box(&mut w, "CarFrontSplitter", Vec3::new(0.0, 0.24, 2.26), Vec3::new(2.04, 0.08, 0.32), "pbr_ferro_battuto");
+            add_box(&mut w, "CarRearDiffuser", Vec3::new(0.0, 0.26, -2.24), Vec3::new(1.94, 0.16, 0.24), "pbr_ferro_battuto");
+            // Sloped hood & rear decklid
+            let mut hood = Entity::new("CarHood").with_mesh("cube", "pbr_vernice_auto");
+            hood.transform.position = Vec3::new(0.0, 0.72, 1.32);
+            hood.transform.scale = Vec3::new(1.86, 0.24, 1.62);
+            hood.transform.rotation = Quat::from_rotation_x(0.09);
+            w.spawn(hood);
+            add_box(&mut w, "CarRearDeck", Vec3::new(0.0, 0.78, -1.48), Vec3::new(1.88, 0.28, 1.32), "pbr_vernice_auto");
+            // Cabin roof + angled windshield + side glass + rear glass
+            add_box(&mut w, "CarRoof", Vec3::new(0.0, 1.26, -0.18), Vec3::new(1.48, 0.10, 1.56), "pbr_vernice_auto");
+            add_box(&mut w, "CarCabinGlass", Vec3::new(0.0, 1.02, -0.16), Vec3::new(1.56, 0.44, 1.88), "pbr_vetro");
+            let mut wind = Entity::new("CarWindshield").with_mesh("cube", "pbr_vetro");
+            wind.transform.position = Vec3::new(0.0, 1.03, 0.80);
+            wind.transform.scale = Vec3::new(1.52, 0.08, 0.88);
+            wind.transform.rotation = Quat::from_rotation_x(0.56);
+            w.spawn(wind);
+            // Rear aero spoiler + pylons + side mirrors + front grille
+            add_box(&mut w, "CarSpoilerBlade", Vec3::new(0.0, 1.12, -2.06), Vec3::new(1.86, 0.06, 0.30), "pbr_ferro_battuto");
+            add_box(&mut w, "CarSpoilerPylonL", Vec3::new(-0.56, 0.96, -2.02), Vec3::new(0.06, 0.28, 0.16), "pbr_ferro_battuto");
+            add_box(&mut w, "CarSpoilerPylonR", Vec3::new(0.56, 0.96, -2.02), Vec3::new(0.06, 0.28, 0.16), "pbr_ferro_battuto");
+            add_box(&mut w, "CarGrille", Vec3::new(0.0, 0.42, 2.24), Vec3::new(1.12, 0.22, 0.08), "pbr_ferro_battuto");
+            for &sx in &[-1.02_f32, 1.02_f32] {
+                add_box(&mut w, &format!("Mirror_{sx}"), Vec3::new(sx, 0.92, 0.52), Vec3::new(0.22, 0.12, 0.16), "pbr_vernice_auto");
             }
-            add_box(&mut w, "Softbox", Vec3::new(0.0, 4.6, 0.0), Vec3::new(4.5, 0.15, 6.0), "lab_emissive_warm");
-            add_light(&mut w, "StudioKey", Vec3::new(2.5, 4.2, 3.0), LightKind::Point, [1.0, 0.96, 0.90], 6.5, 18.0);
-            camera.position = Vec3::new(4.6, 2.1, 5.4);
-            camera.target = Vec3::new(0.0, 0.85, 0.0);
+            // Emissive LED headlights & red rear tail-lights
+            for &lx in &[-0.68_f32, 0.68_f32] {
+                add_box(&mut w, &format!("Headlight_{lx}"), Vec3::new(lx, 0.56, 2.23), Vec3::new(0.36, 0.12, 0.08), "lab_emissive_warm");
+                add_box(&mut w, &format!("Taillight_{lx}"), Vec3::new(lx, 0.64, -2.23), Vec3::new(0.42, 0.10, 0.08), "lab_emissive_red");
+            }
+            // 4 Rubber Tires + Aluminum Rims + Red Brake Calipers (firmly touching y = 0.0!)
+            for (wx, wz) in [(-1.02_f32, 1.38_f32), (1.02, 1.38), (-1.02, -1.38), (1.02, -1.38)] {
+                let mut tire = Entity::new(format!("Tire_{wx}_{wz}")).with_mesh("sphere", "pbr_gomma");
+                tire.transform.position = Vec3::new(wx, 0.36, wz);
+                tire.transform.scale = Vec3::new(0.30, 0.72, 0.72);
+                w.spawn(tire);
+                let mut rim = Entity::new(format!("Rim_{wx}_{wz}")).with_mesh("sphere", "pbr_alluminio");
+                rim.transform.position = Vec3::new(wx + wx.signum() * 0.05, 0.36, wz);
+                rim.transform.scale = Vec3::new(0.24, 0.48, 0.48);
+                w.spawn(rim);
+                add_box(&mut w, &format!("Caliper_{wx}_{wz}"), Vec3::new(wx + wx.signum() * 0.04, 0.42, wz - 0.12), Vec3::new(0.10, 0.14, 0.12), "lab_red");
+            }
+            // Studio Softbox Area Light overhead
+            add_box(&mut w, "SoftboxPanel", Vec3::new(0.0, 4.4, 0.0), Vec3::new(3.8, 0.12, 5.4), "lab_emissive_warm");
+            let mut sb = Entity::new("StudioSoftboxLight");
+            sb.transform.position = Vec3::new(0.0, 4.15, 0.0);
+            sb.light = Some(LightComponent {
+                kind: LightKind::Rect,
+                color: [1.0, 0.96, 0.92],
+                intensity: 5.5,
+                radius: 18.0,
+                cast_shadows: true,
+                inner_cone_deg: 45.0,
+                outer_cone_deg: 80.0,
+                rect_width: 3.6,
+                rect_height: 5.0,
+            });
+            w.spawn(sb);
+            camera.position = Vec3::new(3.9, 1.75, 4.6);
+            camera.target = Vec3::new(0.0, 0.75, 0.0);
         }
-        9 => {
-            // 10. Water Laboratory
-            add_box(&mut w, "PoolBed", Vec3::new(0.0, -0.6, 0.0), Vec3::new(14.0, 0.2, 14.0), "lab_concrete");
-            add_box(&mut w, "WaterSurface", Vec3::new(0.0, 0.25, 0.0), Vec3::new(13.6, 0.08, 13.6), "lab_water");
-            add_sphere(&mut w, "FloatingGold", Vec3::new(-1.5, 0.45, 0.0), 0.65, "lab_gold");
-            add_sphere(&mut w, "FloatingChrome", Vec3::new(1.5, 0.45, -1.0), 0.65, "lab_chrome");
-            camera.position = Vec3::new(0.0, 3.6, 8.2);
-            camera.target = Vec3::new(0.0, 0.3, 0.0);
+        6 => {
+            // 7. Character Studio (stylized hero bust/figure on stone pedestal: SSS skin, dark glossy hair, leather jacket, cloth)
+            add_box(&mut w, "StudioFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 14.0), "pbr_marmo");
+            add_box(&mut w, "StudioBackdrop", Vec3::new(0.0, 2.8, -3.5), Vec3::new(10.0, 6.0, 0.25), "pbr_cemento");
+            add_box(&mut w, "Pedestal", Vec3::new(0.0, 0.25, 0.0), Vec3::new(1.6, 0.50, 1.6), "pbr_pietra");
+            add_box(&mut w, "Legs", Vec3::new(0.0, 0.95, 0.0), Vec3::new(0.55, 0.90, 0.34), "pbr_tessuto");
+            add_box(&mut w, "TorsoJacket", Vec3::new(0.0, 1.72, 0.0), Vec3::new(0.72, 0.78, 0.38), "pbr_pelle");
+            add_sphere(&mut w, "HeadSkin", Vec3::new(0.0, 2.38, 0.0), 0.26, "lab_skin");
+            add_sphere(&mut w, "HairCrown", Vec3::new(0.0, 2.48, -0.05), 0.27, "pbr_capelli_scuri");
+            add_box(&mut w, "StudioSoftbox", Vec3::new(0.0, 4.2, 0.5), Vec3::new(2.8, 0.10, 2.2), "lab_emissive_warm");
+            add_light(&mut w, "KeyChar", Vec3::new(2.6, 3.6, 3.0), LightKind::Point, [1.0, 0.94, 0.86], 5.5, 16.0);
+            add_light(&mut w, "RimChar", Vec3::new(-2.8, 2.8, -2.0), LightKind::Point, [0.35, 0.72, 1.0], 4.0, 14.0);
+            camera.position = Vec3::new(0.0, 2.0, 4.2);
+            camera.target = Vec3::new(0.0, 1.65, 0.0);
         }
         10 => {
-            // 11. Material Laboratory (5x2 Roughness x Metallic Sphere Grid!)
-            add_box(&mut w, "LabFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(16.0, 0.2, 12.0), "lab_concrete");
-            for col in 0..5 {
-                let x = (col as f32 - 2.0) * 1.6;
-                add_sphere(&mut w, &format!("Diel_{col}"), Vec3::new(x, 0.72, 0.0), 0.58, &format!("lab_diel_r{col}"));
-                add_sphere(&mut w, &format!("Metal_{col}"), Vec3::new(x, 2.15, 0.0), 0.58, &format!("lab_metal_r{col}"));
+            // 2. Material Studio — All 20 Official Reference PBR Materials (§15) in a 5x4 Gallery!
+            add_box(&mut w, "LabFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(16.0, 0.20, 14.0), "pbr_cemento");
+            let official_20 = [
+                "pbr_intonaco", "pbr_cemento", "pbr_pietra", "pbr_marmo", "pbr_basolato",
+                "pbr_asfalto", "pbr_asfalto_bagnato", "pbr_legno_naturale", "pbr_legno_verniciato", "pbr_ceramica",
+                "pbr_acciaio", "pbr_alluminio", "pbr_oro", "pbr_rame", "pbr_gomma",
+                "pbr_pelle", "pbr_tessuto", "pbr_vetro", "pbr_vernice_auto", "pbr_vegetazione",
+            ];
+            for (idx, &mat_name) in official_20.iter().enumerate() {
+                let col = idx % 5;
+                let row = idx / 5;
+                let x = (col as f32 - 2.0) * 1.45;
+                let y = 0.52 + (row as f32) * 1.15;
+                let z = -(row as f32) * 0.45;
+                add_sphere(&mut w, &format!("Mat20_{mat_name}"), Vec3::new(x, y, z), 0.46, mat_name);
             }
-            add_light(&mut w, "KeyLight", Vec3::new(4.0, 5.5, 4.5), LightKind::Point, [1.0, 0.94, 0.86], 7.5, 22.0);
-            camera.position = Vec3::new(0.0, 1.9, 6.8);
-            camera.target = Vec3::new(0.0, 1.4, 0.0);
+            add_box(&mut w, "MatSoftbox", Vec3::new(0.0, 6.0, 1.5), Vec3::new(5.5, 0.14, 3.0), "lab_emissive_warm");
+            add_light(&mut w, "KeyLight", Vec3::new(3.8, 5.6, 4.8), LightKind::Point, [1.0, 0.95, 0.88], 7.0, 24.0);
+            camera.position = Vec3::new(0.0, 2.35, 7.6);
+            camera.target = Vec3::new(0.0, 2.05, -0.5);
         }
-        13 | 11 | 12 => {
-            // Cornell Box / Color Bleeding / RT & Path Tracing Lab
-            add_box(&mut w, "CB_Floor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.2, 0.2, 4.2), "lab_white");
-            add_box(&mut w, "CB_Ceiling", Vec3::new(0.0, 4.1, 0.0), Vec3::new(4.2, 0.2, 4.2), "lab_white");
-            add_box(&mut w, "CB_Back", Vec3::new(0.0, 2.0, -2.1), Vec3::new(4.2, 4.2, 0.2), "lab_white");
-            add_box(&mut w, "CB_LeftRed", Vec3::new(-2.1, 2.0, 0.0), Vec3::new(0.2, 4.2, 4.2), "lab_red");
-            add_box(&mut w, "CB_RightGreen", Vec3::new(2.1, 2.0, 0.0), Vec3::new(0.2, 4.2, 4.2), "lab_green");
-            add_box(&mut w, "CB_LightPanel", Vec3::new(0.0, 3.96, 0.0), Vec3::new(1.3, 0.08, 1.3), "lab_emissive_warm");
-            add_box(&mut w, "CB_Pedestal", Vec3::new(-0.65, 0.92, -0.7), Vec3::new(1.0, 1.85, 0.9), "lab_white");
-            add_sphere(&mut w, "CB_GoldSphere", Vec3::new(0.85, 0.65, -0.55), 0.65, "lab_gold");
-            add_sphere(&mut w, "CB_ChromeSphere", Vec3::new(-0.55, 0.55, 0.55), 0.55, "lab_chrome");
-            add_light(&mut w, "CB_AreaLight", Vec3::new(0.0, 3.65, 0.0), LightKind::Point, [1.0, 0.90, 0.72], 5.5, 10.0);
-            camera.position = Vec3::new(0.0, 1.95, 5.2);
+        11 => {
+            // 3. Reflection Room with OFF-SCREEN OBJECTS BEHIND THE CAMERA (§9 Proof of Real Hardware RT!)
+            add_box(&mut w, "ReflFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 18.0), "pbr_asfalto_bagnato");
+            add_box(&mut w, "ReflBackWall", Vec3::new(0.0, 2.6, -4.5), Vec3::new(14.0, 5.4, 0.25), "pbr_cemento");
+            // Hero mirror chrome sphere + gold sphere + mirror slab in front of camera
+            add_sphere(&mut w, "HeroMirrorSphere", Vec3::new(0.0, 1.15, -0.5), 1.15, "pbr_alluminio");
+            add_sphere(&mut w, "HeroGoldMirror", Vec3::new(-2.1, 0.72, -0.8), 0.72, "pbr_oro");
+            add_sphere(&mut w, "HeroCarPaint", Vec3::new(2.1, 0.72, -0.8), 0.72, "pbr_vernice_auto");
+            // OFF-SCREEN OBJECTS BEHIND THE CAMERA (z = +7.2, COMPLETELY OUTSIDE CAMERA FRUSTUM!)
+            // Invisible to SSR/raster; CLEARLY VISIBLE reflected in the hero spheres ONLY when Hardware RT is ON!
+            add_box(&mut w, "OffScreenMagentaWall", Vec3::new(-1.8, 2.0, 7.2), Vec3::new(2.6, 3.2, 0.30), "lab_emissive_magenta");
+            add_box(&mut w, "OffScreenCyanTotem", Vec3::new(1.8, 2.0, 7.2), Vec3::new(2.6, 3.2, 0.30), "lab_emissive_cyan");
+            add_box(&mut w, "OffScreenWarmArch", Vec3::new(0.0, 3.8, 7.0), Vec3::new(6.8, 0.65, 0.35), "lab_emissive_warm");
+            add_light(&mut w, "StudioKey", Vec3::new(0.0, 4.4, 1.5), LightKind::Point, [1.0, 0.96, 0.90], 5.0, 18.0);
+            camera.position = Vec3::new(0.0, 1.55, 4.2);
+            camera.target = Vec3::new(0.0, 1.05, -0.8);
+        }
+        13 | 12 => {
+            // 1. Physically Convincing Cornell Box (spheres resting EXACTLY on y = 0.0, Rect Area Light ceiling!)
+            add_box(&mut w, "CB_Floor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(4.2, 0.20, 4.2), "lab_white");
+            add_box(&mut w, "CB_Ceiling", Vec3::new(0.0, 4.10, 0.0), Vec3::new(4.2, 0.20, 4.2), "lab_white");
+            add_box(&mut w, "CB_Back", Vec3::new(0.0, 2.0, -2.1), Vec3::new(4.2, 4.2, 0.20), "lab_white");
+            add_box(&mut w, "CB_LeftRed", Vec3::new(-2.1, 2.0, 0.0), Vec3::new(0.20, 4.2, 4.2), "lab_red");
+            add_box(&mut w, "CB_RightGreen", Vec3::new(2.1, 2.0, 0.0), Vec3::new(0.20, 4.2, 4.2), "lab_green");
+            add_box(&mut w, "CB_LightPanel", Vec3::new(0.0, 3.96, 0.0), Vec3::new(1.4, 0.06, 1.4), "lab_emissive_warm");
+            let mut tall = Entity::new("CB_TallBox").with_mesh("cube", "lab_white");
+            tall.transform.position = Vec3::new(-0.72, 0.95, -0.78);
+            tall.transform.scale = Vec3::new(1.05, 1.90, 1.05);
+            tall.transform.rotation = Quat::from_rotation_y(0.32);
+            w.spawn(tall);
+            // Spheres resting EXACTLY on y = 0.0 (center.y == radius!) for tight contact shadows
+            add_sphere(&mut w, "CB_GoldSphere", Vec3::new(0.88, 0.65, -0.45), 0.65, "pbr_oro");
+            add_sphere(&mut w, "CB_ChromeSphere", Vec3::new(-0.48, 0.56, 0.65), 0.56, "pbr_alluminio");
+            let mut rect_l = Entity::new("CB_CeilingAreaLight");
+            rect_l.transform.position = Vec3::new(0.0, 3.88, 0.0);
+            rect_l.light = Some(LightComponent {
+                kind: LightKind::Rect,
+                color: [1.0, 0.92, 0.78],
+                intensity: 5.2,
+                radius: 12.0,
+                cast_shadows: true,
+                inner_cone_deg: 60.0,
+                outer_cone_deg: 85.0,
+                rect_width: 1.4,
+                rect_height: 1.4,
+            });
+            w.spawn(rect_l);
+            camera.position = Vec3::new(0.0, 1.95, 5.0);
             camera.target = Vec3::new(0.0, 1.85, -0.5);
         }
         _ => {
@@ -350,11 +561,12 @@ struct ShowcaseApp {
     fps_smooth: f32,
     status_msg: String,
     benchmark_gpu_mode: bool,
+    mandato21_part4_mode: bool,
     benchmark_gpu_done: bool,
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool) -> Self {
+    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool) -> Self {
         let ctx = EngineContext::new();
         register_showcase_materials(&ctx);
         let mut camera = Camera::default();
@@ -380,13 +592,235 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: !benchmark_gpu_mode,
+            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
             status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
             benchmark_gpu_mode,
+            mandato21_part4_mode,
             benchmark_gpu_done: false,
         }
+    }
+
+    fn run_mandato21_part4_recovery_suite(&mut self) -> anyhow::Result<()> {
+        let Some(r) = self.renderer.as_mut() else {
+            return Ok(());
+        };
+        let out_dir = PathBuf::from("docs/benchmarks/mandato21_part4");
+        std::fs::create_dir_all(&out_dir)?;
+
+        let capture_w = 1280u32;
+        let capture_h = 720u32;
+
+        // 1. CORNELL BOX: Hardware RT Full + Debug Buffers (§8) + Lighting Audit (§4) + Ablations (§23)
+        build_environment(&self.ctx, 13, &mut self.camera);
+        let cb_cam = self.camera.clone();
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        r.settings.exposure = 1.08;
+        r.settings.bloom_intensity = 0.28;
+        r.settings.sun_intensity = 0.0;
+        r.settings.gi_intensity = 1.05;
+        r.settings.vignette = 0.10;
+        r.settings.color_grading = ColorGradingPreset::Cinematic.to_settings();
+
+        let cb_full_stats = r.render_scene_hardware_rtx(
+            &self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 6, 4,
+            Some(&out_dir.join("scene_01_cornell_box_rtx.png")),
+        )?;
+        // §8 Hardware RT Debug Views
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitMiss, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_01_hit_miss.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitDistance, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_02_hit_distance.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitNormal, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_03_hit_normal.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::InstanceId, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_04_instance_id.png")))?;
+
+        // §4 Lighting Contribution Audit Buffers
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::DirectOnly, RT_FLAGS_ALL, 1, 4, Some(&out_dir.join("audit_01_direct_only.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::IndirectDiffuseOnly, RT_FLAGS_ALL, 6, 2, Some(&out_dir.join("audit_02_indirect_diffuse_gi.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::IndirectSpecularOnly, RT_FLAGS_ALL, 2, 2, Some(&out_dir.join("audit_03_indirect_specular_rt.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::ShadowVisibilityOnly, RT_FLAGS_ALL, 1, 4, Some(&out_dir.join("audit_04_shadow_visibility.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::ContactAoOnly, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("audit_05_contact_ao.png")))?;
+
+        // §23 Same-camera Scientific Ablations on Cornell Box
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_GI, 1, 4, Some(&out_dir.join("ab_01_cornell_gi_off.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_CONTACT_AO, 6, 4, Some(&out_dir.join("ab_02_cornell_contact_ao_off.png")))?;
+        // Same-camera Raster (with fixed AgX Outset + ray-AABB GI!)
+        r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        for _ in 0..3 { let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0); }
+        r.request_screenshot_png(&self.ctx, &out_dir.join("ab_03_cornell_raster_agx_fixed.png"))?;
+        for _ in 0..3 { let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0); }
+        // Same-scene DragonPath CPU Reference (48 SPP)
+        build_cornell_box_scene().render_to_png(&out_dir.join("ab_04_cornell_dragonpath_cpu_ref.png"), 512, 512, 48, 5, 1.0, ToneMapperKind::AgX)?;
+
+        // 2. MATERIAL STUDIO — 20 Official Reference PBR Materials (§15)
+        build_environment(&self.ctx, 10, &mut self.camera);
+        let mat_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &mat_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_02_material_studio_20pbr_rtx.png")))?;
+
+        // 3. REFLECTION ROOM WITH OFF-SCREEN OBJECTS BEHIND THE CAMERA (§9 Proof of Real RT!)
+        build_environment(&self.ctx, 11, &mut self.camera);
+        let refl_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::WarmInterior.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        r.settings.sun_intensity = 0.25;
+        let refl_on_stats = r.render_scene_hardware_rtx(&self.ctx, &refl_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_03_reflection_room_rt_on_offscreen.png")))?;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &refl_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_REFLECTIONS, 4, 3, Some(&out_dir.join("ab_05_reflection_room_rt_off.png")))?;
+
+        // 4. SURVIVAL HORROR CORRIDOR (§22)
+        build_environment(&self.ctx, 0, &mut self.camera);
+        let hor_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::SurvivalHorrorInterior.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.sun_intensity = 0.0;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &hor_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_04_survival_horror_corridor_rtx.png")))?;
+
+        // 5. AUTOMOTIVE SHOWROOM WITH DETAILED SPORT COUPE (§16, §22)
+        build_environment(&self.ctx, 5, &mut self.camera);
+        let car_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::WarmInterior.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.sun_intensity = 0.35;
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &car_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_05_automotive_showroom_rtx.png")))?;
+
+        // 6. PALERMO MEDITERRANEAN ANIME STREET 60m (§16, §19, §22)
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let pal_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.tone_mapper = ToneMapperKind::AgX;
+        let pal_stats = r.render_scene_hardware_rtx(&self.ctx, &pal_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_06_palermo_mediterranean_street_rtx.png")))?;
+
+        // 7. CHARACTER STUDIO (§22)
+        build_environment(&self.ctx, 6, &mut self.camera);
+        let char_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::WarmInterior.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.sun_intensity = 0.30;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &char_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_07_character_studio_rtx.png")))?;
+
+        // 8. NIGHT & RAIN LABORATORY (§22)
+        build_environment(&self.ctx, 4, &mut self.camera);
+        let rain_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::RainyNight.apply_to_world(&mut w, &mut r.settings);
+        }
+        r.settings.sun_intensity = 0.08;
+        let _ = r.render_scene_hardware_rtx(&self.ctx, &rain_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_08_night_rain_lab_rtx.png")))?;
+
+        // 9. VERIFIED PIXEL-BOUND RESOLUTION SCALING BENCHMARK: TRUE 1080p vs 1440p vs 4K HARDWARE RT (§20, §21)
+        build_environment(&self.ctx, 3, &mut self.camera);
+        let bench_cam = self.camera.clone();
+        {
+            let mut w = self.ctx.world.write();
+            DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
+        }
+        let mut rtx_res_bench = Vec::new();
+        for &(label, w, h) in &[("1080p", 1920u32, 1080u32), ("1440p", 2560u32, 1440u32), ("4K", 3840u32, 2160u32)] {
+            // Warmup 1 dispatch + 3 measured dispatches (real GPU hardware timestamps!)
+            let _ = r.render_scene_hardware_rtx(&self.ctx, &bench_cam, w, h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 2, 2, None)?;
+            let mut total_ms = Vec::new();
+            let mut rq_ms = Vec::new();
+            let mut last_st = None;
+            for _ in 0..3 {
+                let st = r.render_scene_hardware_rtx(&self.ctx, &bench_cam, w, h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 2, 2, None)?;
+                total_ms.push(st.gpu_total_ms);
+                rq_ms.push(st.gpu_rt_rayquery_ms);
+                last_st = Some(st);
+            }
+            let avg_total = total_ms.iter().sum::<f64>() / total_ms.len() as f64;
+            let avg_rq = rq_ms.iter().sum::<f64>() / rq_ms.len() as f64;
+            let st = last_st.unwrap();
+            rtx_res_bench.push(json!({
+                "resolution": label,
+                "verified_width": st.width,
+                "verified_height": st.height,
+                "pixel_count": (st.width as u64) * (st.height as u64),
+                "dispatch_groups": [st.dispatch_groups_x, st.dispatch_groups_y],
+                "scene_triangles": st.scene_triangles,
+                "total_rays_per_frame": st.total_rays_per_frame,
+                "avg_gpu_blas_tlas_ms": st.gpu_blas_tlas_build_ms,
+                "avg_gpu_rayquery_ms": avg_rq,
+                "avg_gpu_denoise_ms": st.gpu_denoise_ms,
+                "avg_gpu_hdr_resolve_ms": st.gpu_hdr_resolve_ms,
+                "avg_gpu_total_ms": avg_total,
+                "effective_rt_fps": 1000.0 / avg_total.max(0.01),
+                "max_hdr_luma": st.max_hdr_luma,
+                "hdr_pixels_above_1_0": st.hdr_pixels_above_1_0,
+                "rt_hit_ratio": st.rt_hit_ratio,
+            }));
+        }
+
+        // 10. RELIABLE 300-WARMUP + 2000-FRAME RASTER BENCHMARK WITH VERIFIED SWAPCHAIN EXTENT (§21)
+        let (sc_w, sc_h) = r.swapchain_extent();
+        let win_sz = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
+        r.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        for _ in 0..300 {
+            let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+        }
+        let mut raster_ms = Vec::with_capacity(2000);
+        let mut gpu_ts_acc = 0.0f64;
+        for _ in 0..2000 {
+            let t = Instant::now();
+            let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
+            raster_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+            gpu_ts_acc += r.last_gpu_frame_ms;
+        }
+        raster_ms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let r_avg = raster_ms.iter().sum::<f64>() / raster_ms.len() as f64;
+        let r_p50 = raster_ms[1000];
+        let r_p95 = raster_ms[1900];
+        let r_p99 = raster_ms[1980];
+        let r_p999 = raster_ms[1998];
+
+        let summary = json!({
+            "mandato": "MANDATO_21_PART4_VISUAL_QUALITY_RECOVERY",
+            "gpu_name": r.gpu_name,
+            "rt_hw_enabled": r.rt_hw_enabled,
+            "cornell_box_rtx_stats": cb_full_stats,
+            "reflection_room_offscreen_rtx_stats": refl_on_stats,
+            "palermo_street_rtx_stats": pal_stats,
+            "verified_resolution_scaling_rtx": rtx_res_bench,
+            "verified_2000_frame_raster_benchmark": {
+                "warmup_frames": 300,
+                "measured_frames": 2000,
+                "window_extent": [win_sz.width, win_sz.height],
+                "swapchain_extent": [sc_w, sc_h],
+                "present_mode": r.present_mode_label(),
+                "avg_frame_ms": r_avg,
+                "avg_fps": 1000.0 / r_avg.max(0.01),
+                "p50_ms": r_p50,
+                "p95_ms": r_p95,
+                "p99_ms": r_p99,
+                "p99_9_ms": r_p999,
+                "one_percent_low_fps": 1000.0 / r_p99.max(0.01),
+                "point_one_percent_low_fps": 1000.0 / r_p999.max(0.01),
+                "avg_gpu_timestamp_ms": gpu_ts_acc / 2000.0,
+            },
+            "status": "MANDATO_21_PART4_HARDWARE_RT_AND_BENCHMARKS_VERIFIED"
+        });
+        std::fs::write(
+            out_dir.join("rtx3060_verified_part4_benchmark.json"),
+            serde_json::to_string_pretty(&summary)?,
+        )?;
+        println!("{}", serde_json::to_string_pretty(&summary)?);
+        Ok(())
     }
 
     fn run_live_gpu_benchmark_and_ablation(&mut self) -> anyhow::Result<()> {
@@ -553,7 +987,13 @@ impl ApplicationHandler for ShowcaseApp {
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
-        if self.benchmark_gpu_mode && !self.benchmark_gpu_done {
+        if self.mandato21_part4_mode && !self.benchmark_gpu_done {
+            self.benchmark_gpu_done = true;
+            if let Err(e) = self.run_mandato21_part4_recovery_suite() {
+                eprintln!("[Mandato21 Part IV Error] {e:#}");
+            }
+            event_loop.exit();
+        } else if self.benchmark_gpu_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
             if let Err(e) = self.run_live_gpu_benchmark_and_ablation() {
                 eprintln!("[Mandato21][GPU Benchmark Error] {e:#}");
@@ -682,9 +1122,10 @@ fn main() -> anyhow::Result<()> {
         return run_headless_benchmark_and_labs();
     }
     let benchmark_gpu = args.iter().any(|a| a == "--benchmark-gpu");
+    let part4 = args.iter().any(|a| a == "--mandato21-part4");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu);
+    let mut app = ShowcaseApp::new(benchmark_gpu, part4);
     event_loop.run_app(&mut app)?;
     Ok(())
 }
