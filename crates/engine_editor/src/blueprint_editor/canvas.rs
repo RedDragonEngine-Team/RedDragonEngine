@@ -639,7 +639,7 @@ pub(super) fn draw_bp_canvas(
         for (i, p) in in_pins.iter().enumerate() {
             let ppos = Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom);
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name.as_ref())), Sense::click_and_drag());
             let hovered = resp.hovered();
             let is_conn = connected_in.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -647,7 +647,7 @@ pub(super) fn draw_bp_canvas(
                 painter.text(
                     ppos + Vec2::new(11.0 * zoom, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    p.label,
+                    p.label.as_ref(),
                     egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
                     Color32::from_rgb(218, 222, 230),
                 );
@@ -680,7 +680,7 @@ pub(super) fn draw_bp_canvas(
                 pos_r
             };
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name)), Sense::click_and_drag());
+            let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name.as_ref())), Sense::click_and_drag());
             let hovered = resp.hovered();
             let is_conn = connected_out.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -688,7 +688,7 @@ pub(super) fn draw_bp_canvas(
                 painter.text(
                     ppos - Vec2::new(11.0 * zoom, 0.0),
                     egui::Align2::RIGHT_CENTER,
-                    p.label,
+                    p.label.as_ref(),
                     egui::FontId::proportional((10.0 * zoom).clamp(8.0, 14.0)),
                     Color32::from_rgb(218, 222, 230),
                 );

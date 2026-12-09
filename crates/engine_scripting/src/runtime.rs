@@ -581,6 +581,12 @@ impl<'a> PureEvaluation<'a> {
                 }
             }
             BlueprintNodeKind::IncrementVar { name, .. } => self.graph.variables.get(name).cloned(),
+            BlueprintNodeKind::ForLoop { .. } | BlueprintNodeKind::ForLoopWithBreak { .. } => {
+                self.graph.variables.get("_loop_index").cloned().or_else(|| Some(json!(0)))
+            }
+            BlueprintNodeKind::FlipFlop => {
+                Some(json!(*self.graph.flip_flop_state.get(&src.id).unwrap_or(&false)))
+            }
             BlueprintNodeKind::Select => {
                 let cond = self.eval_data_input(src.id, "condition", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
                 if cond {
@@ -880,7 +886,7 @@ impl BlueprintGraph {
                 }
             }
             BlueprintNodeKind::Sequence { count } => {
-                for i in 0..count.max(3) {
+                for i in 0..count.clamp(2, 12) {
                     if *steps >= MAX_EXEC_STEPS {
                         break;
                     }
@@ -892,7 +898,9 @@ impl BlueprintGraph {
                 }
             }
             BlueprintNodeKind::ForLoop { start, end } => {
-                for i in start..end {
+                let lo = self.eval_data_input(id, "first_index", ctx).and_then(|v| v.as_i64()).unwrap_or(start);
+                let hi = self.eval_data_input(id, "last_index", ctx).and_then(|v| v.as_i64()).map(|v| v + 1).unwrap_or(end);
+                for i in lo..hi {
                     if *steps >= MAX_EXEC_STEPS {
                         break;
                     }
@@ -904,6 +912,30 @@ impl BlueprintGraph {
                     }
                 }
                 self.exec_from_pin(id, "completed", dt, ctx, steps);
+            }
+            BlueprintNodeKind::ForLoopWithBreak { start, end } => {
+                let break_key = format!("__loop_break_{}", id);
+                if in_pin == "break_in" {
+                    self.variables.insert(break_key, json!(true));
+                } else {
+                    self.variables.insert(break_key.clone(), json!(false));
+                    let lo = self.eval_data_input(id, "first_index", ctx).and_then(|v| v.as_i64()).unwrap_or(start);
+                    let hi = self.eval_data_input(id, "last_index", ctx).and_then(|v| v.as_i64()).map(|v| v + 1).unwrap_or(end);
+                    for i in lo..hi {
+                        if *steps >= MAX_EXEC_STEPS
+                            || self.variables.get(&break_key).and_then(|v| v.as_bool()).unwrap_or(false)
+                        {
+                            break;
+                        }
+                        self.variables.insert("_loop_index".into(), json!(i));
+                        let before = *steps;
+                        self.exec_from_pin(id, "loop_body", dt, ctx, steps);
+                        if *steps == before {
+                            *steps += 1;
+                        }
+                    }
+                    self.exec_from_pin(id, "completed", dt, ctx, steps);
+                }
             }
             BlueprintNodeKind::WhileLoop { max_iterations } => {
                 let cap = max_iterations.clamp(1, 256);
@@ -958,6 +990,18 @@ impl BlueprintGraph {
                 };
                 self.exec_from_pin(id, pin, dt, ctx, steps);
             }
+            BlueprintNodeKind::SwitchOnIntCases { start_index, case_count, has_default } => {
+                let val = self
+                    .eval_data_input(id, "selection", ctx)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(start_index - 1);
+                let offset = val - start_index;
+                if offset >= 0 && (offset as usize) < case_count.clamp(1, 16) {
+                    self.exec_from_pin(id, &format!("case_{}", offset), dt, ctx, steps);
+                } else if has_default {
+                    self.exec_from_pin(id, "default", dt, ctx, steps);
+                }
+            }
             BlueprintNodeKind::SwitchOnString { case_a, case_b } => {
                 let s = self.eval_string_input(id, "selection", ctx);
                 let pin = if s == case_a {
@@ -969,8 +1013,60 @@ impl BlueprintGraph {
                 };
                 self.exec_from_pin(id, pin, dt, ctx, steps);
             }
+            BlueprintNodeKind::SwitchOnStringList { cases, case_sensitive, has_default } => {
+                let s = self.eval_string_input(id, "selection", ctx);
+                let matched = cases.iter().position(|c| {
+                    if case_sensitive {
+                        c == &s
+                    } else {
+                        c.eq_ignore_ascii_case(&s)
+                    }
+                });
+                if let Some(idx) = matched {
+                    self.exec_from_pin(id, &format!("case_{}", idx), dt, ctx, steps);
+                } else if has_default {
+                    self.exec_from_pin(id, "default", dt, ctx, steps);
+                }
+            }
+            BlueprintNodeKind::SwitchOnName { cases, has_default } => {
+                let s = self.eval_string_input(id, "selection", ctx);
+                if let Some(idx) = cases.iter().position(|c| c.eq_ignore_ascii_case(&s)) {
+                    self.exec_from_pin(id, &format!("case_{}", idx), dt, ctx, steps);
+                } else if has_default {
+                    self.exec_from_pin(id, "default", dt, ctx, steps);
+                }
+            }
+            BlueprintNodeKind::SwitchOnEnum { cases, has_default, .. } => {
+                let raw = self.eval_data_input(id, "selection", ctx);
+                let matched = match raw {
+                    Some(Value::Number(n)) => n.as_u64().map(|u| u as usize).filter(|&u| u < cases.len()),
+                    Some(Value::String(s)) => cases.iter().position(|c| c.eq_ignore_ascii_case(&s)),
+                    _ => None,
+                };
+                if let Some(idx) = matched {
+                    self.exec_from_pin(id, &format!("case_{}", idx), dt, ctx, steps);
+                } else if has_default {
+                    self.exec_from_pin(id, "default", dt, ctx, steps);
+                }
+            }
             BlueprintNodeKind::Delay { seconds } => {
-                self.active_delays.entry(id).or_insert(seconds.max(0.01));
+                let dur = self
+                    .eval_data_input(id, "duration", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .unwrap_or(seconds)
+                    .max(0.01);
+                self.active_delays.entry(id).or_insert(dur);
+            }
+            BlueprintNodeKind::RetriggerableDelay { seconds } => {
+                let dur = self
+                    .eval_data_input(id, "duration", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .unwrap_or(seconds)
+                    .max(0.01);
+                // Retriggerable Delay resets the countdown on every re-entry!
+                self.active_delays.insert(id, dur);
             }
             BlueprintNodeKind::CallCustomEvent { event_name } => {
                 let targets: Vec<NodeId> = self

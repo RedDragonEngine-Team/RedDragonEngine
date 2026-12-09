@@ -322,10 +322,10 @@ pub(super) fn auto_connect_dragged_pin(graph: &mut BlueprintGraph, from: &Dragge
     let (in_pins, out_pins) = kind.pins();
     if from.is_output {
         if let Some(target_in) = in_pins.iter().find(|p| pins_compatible(from.pin_type, p.pin_type)) {
-            graph.connect(from.node_id, &from.pin_name, new_node_id, target_in.name);
+            graph.connect(from.node_id, &from.pin_name, new_node_id, &target_in.name);
         }
     } else if let Some(target_out) = out_pins.iter().find(|p| pins_compatible(p.pin_type, from.pin_type)) {
-        graph.connect(new_node_id, target_out.name, from.node_id, &from.pin_name);
+        graph.connect(new_node_id, &target_out.name, from.node_id, &from.pin_name);
     }
 }
 
