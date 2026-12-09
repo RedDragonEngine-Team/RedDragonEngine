@@ -1381,6 +1381,19 @@ impl ApplicationHandler for StandaloneGame {
                     self.last_synced_entity_count = entity_count;
                 }
                 self.niagara.update_with_camera(dt, self.camera.position);
+                for (_, tag) in self.niagara.vfx.finished_instance_ids.drain(..) {
+                    self.blueprints.dispatch_vfx_finished(&tag, dt, &self.ctx);
+                }
+                for event in self.niagara.vfx.exported_events.drain(..) {
+                    self.blueprints.dispatch_vfx_collision(
+                        &event.system_name,
+                        &event.hook_name,
+                        event.position,
+                        event.velocity,
+                        dt,
+                        &self.ctx,
+                    );
+                }
 
                 // 3. Render Live UMG HUD, Interactive Inventory (when survival_horror plugin compiled), Damage Flash, Toast & FPS Overlay
                 #[cfg(feature = "plugin_survival_horror")]

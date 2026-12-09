@@ -16,7 +16,7 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 10 | Funzioni e macro | Parziale | Funzioni e macro nel graph JSON |
 | 11 | Controllo del flusso | Parziale | Flow esistente, Delay corretto e testato |
 | 12 | Variabili e strutture dati | Parziale | Variabili e collection esistenti |
-| 13 | Sistema universale degli eventi | Parziale | Hook bus ed Enhanced Input, parità host incompleta |
+| 13 | Sistema universale degli eventi | Parziale | Hook bus ed Enhanced Input. Completamento e collisione VFX inoltrati da entrambi gli host |
 | 14 | Comunicazione tra oggetti | Parziale | Dispatcher e interfacce già testati |
 | 15 | Timer e operazioni asincrone | Parziale | Timer e Delay, cancellazione generica aperta |
 | 16 | Scripting testuale professionale | Parziale | Generazione Rust esistente, linguaggio embedded da valutare |
@@ -27,7 +27,7 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 21 | Entity e componenti | Parziale | Nodi world/componenti, scheduling aperto |
 | 22 | Fisica e collisioni | Parziale | trace.rs usa query proprie invece di Rapier |
 | 23 | Personaggi e animazioni | Parziale | Sistemi nativi esistenti, regressioni da verificare |
-| 24 | DragonFX e DragonFluid | Parziale | DragonFX/Fluid e Vault esistono, parità da verificare |
+| 24 | DragonFX e DragonFluid | Parziale | Eventi di completamento e collisione condivisi. Consumer dei comandi Blueprint ancora nell’editor |
 | 25 | Audio | Parziale | Audio nativo e alcuni nodi |
 | 26 | Camere e cinematiche | Parziale | Camera nativa, timeline da verificare |
 | 27 | UI e widget | Parziale | Nodi widget e test UMG, data binding aperto |

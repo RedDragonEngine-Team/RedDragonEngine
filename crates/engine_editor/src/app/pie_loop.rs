@@ -2477,33 +2477,20 @@ impl EditorApp {
                 let finished = std::mem::take(&mut self.niagara.vfx.finished_instance_ids);
                 let mut bp_lib = self.blueprints.write();
                 for (_id, tag) in finished {
-                    for g in bp_lib.graphs.values_mut() {
-                        g.variables.insert(format!("__vfx_active_{}", tag), serde_json::json!(false));
-                        g.execute_event(&format!("OnVfxFinished:{}", tag), dt, &self.ctx);
-                        g.execute_event("OnVfxFinished", dt, &self.ctx);
-                    }
+                    bp_lib.dispatch_vfx_finished(&tag, dt, &self.ctx);
                 }
             }
             if !self.niagara.vfx.exported_events.is_empty() {
                 let events = std::mem::take(&mut self.niagara.vfx.exported_events);
                 let mut bp_lib = self.blueprints.write();
                 for ev in events {
-                    for g in bp_lib.graphs.values_mut() {
-                        g.variables.insert(
-                            "__last_vfx_hit_pos".into(),
-                            serde_json::json!([ev.position.x, ev.position.y, ev.position.z]),
-                        );
-                        g.execute_event(&format!("OnVfxCollision:{}", ev.system_name), dt, &self.ctx);
-                        g.execute_event("OnVfxCollision", dt, &self.ctx);
-                    }
-                    self.ctx.hooks.do_action(
+                    bp_lib.dispatch_vfx_collision(
+                        &ev.system_name,
                         &ev.hook_name,
-                        "niagara",
-                        &serde_json::json!({
-                            "system": ev.system_name,
-                            "pos": [ev.position.x, ev.position.y, ev.position.z],
-                            "vel": [ev.velocity.x, ev.velocity.y, ev.velocity.z],
-                        }),
+                        ev.position,
+                        ev.velocity,
+                        dt,
+                        &self.ctx,
                     );
                 }
             }

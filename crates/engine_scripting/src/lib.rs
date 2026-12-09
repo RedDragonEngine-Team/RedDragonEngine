@@ -1181,11 +1181,87 @@ impl BlueprintLibrary {
         }
         self.flush_pending_messages(ctx);
     }
+
+    pub fn dispatch_vfx_finished(&mut self, tag: &str, dt: f32, ctx: &EngineContext) {
+        let active_key = format!("__vfx_active_{tag}");
+        let tagged_event = format!("OnVfxFinished:{tag}");
+        for (name, graph) in &mut self.graphs {
+            if self.enabled.get(name).copied().unwrap_or(true) {
+                graph.variables.insert(active_key.clone(), json!(false));
+                graph.execute_event(&tagged_event, dt, ctx);
+                graph.execute_event("OnVfxFinished", dt, ctx);
+            }
+        }
+        self.flush_pending_messages(ctx);
+    }
+
+    pub fn dispatch_vfx_collision(
+        &mut self,
+        system_name: &str,
+        hook_name: &str,
+        position: Vec3,
+        velocity: Vec3,
+        dt: f32,
+        ctx: &EngineContext,
+    ) {
+        let tagged_event = format!("OnVfxCollision:{system_name}");
+        let position = json!(position.to_array());
+        for (name, graph) in &mut self.graphs {
+            if self.enabled.get(name).copied().unwrap_or(true) {
+                graph.variables.insert("__last_vfx_hit_pos".into(), position.clone());
+                graph.execute_event(&tagged_event, dt, ctx);
+                graph.execute_event("OnVfxCollision", dt, ctx);
+            }
+        }
+        ctx.hooks.do_action(
+            hook_name,
+            "niagara",
+            &json!({ "system": system_name, "pos": position, "vel": velocity.to_array() }),
+        );
+        self.flush_pending_messages(ctx);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vfx_dispatch_routes_filtered_and_wildcard_events_once() {
+        let ctx = EngineContext::new();
+        let mut graph = BlueprintGraph::new("VfxListener");
+        for (label, filter) in [("all", ""), ("matching", "Sparks"), ("other", "Smoke")] {
+            for (event, kind) in [
+                ("finish", BlueprintNodeKind::EventOnVfxFinished { tag_filter: filter.into() }),
+                ("hit", BlueprintNodeKind::EventOnVfxCollision { tag_filter: filter.into() }),
+            ] {
+                let entry = graph.add_node(label, [0.0; 2], kind);
+                let count = graph.add_node("Count", [0.0; 2], BlueprintNodeKind::IncrementVar {
+                    name: format!("{event}_{label}"),
+                    delta: 1.0,
+                });
+                graph.connect(entry, "exec_out", count, "exec_in");
+            }
+        }
+        let mut library = BlueprintLibrary::default();
+        library.insert(graph);
+        let mut disabled = library.graphs["VfxListener"].clone();
+        disabled.name = "Disabled".into();
+        library.insert(disabled);
+        library.enabled.insert("Disabled".into(), false);
+
+        library.dispatch_vfx_finished("Sparks", 0.016, &ctx);
+        library.dispatch_vfx_collision("Sparks", "vfx.test", Vec3::ONE, Vec3::Y, 0.016, &ctx);
+        let vars = &library.graphs["VfxListener"].variables;
+        for key in ["finish_all", "finish_matching", "hit_all", "hit_matching"] {
+            assert_eq!(vars[key], json!(1.0), "{key}");
+        }
+        assert!(!vars.contains_key("finish_other"));
+        assert!(!vars.contains_key("hit_other"));
+        assert_eq!(vars["__vfx_active_Sparks"], json!(false));
+        assert_eq!(vars["__last_vfx_hit_pos"], json!([1.0, 1.0, 1.0]));
+        assert!(library.graphs["Disabled"].variables.is_empty());
+    }
 
     #[test]
     fn test_blueprint_branch_flipflop_delay_and_hook() {

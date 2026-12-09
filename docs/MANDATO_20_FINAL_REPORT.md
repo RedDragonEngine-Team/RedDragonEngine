@@ -47,6 +47,14 @@ Il comando accetta un singolo `BlueprintGraph` in JSON. Ogni elemento di `graphs
 - `cargo build --offline --workspace --release` è passato su uno snapshot intermedio della tranche. Smoke CLI sul prodotto release con exit code 0 per un file valido e 1 per un riferimento a una funzione mancante.
 - I [dati esplorativi in JSON](MANDATO_20_BENCHMARK.json) riportano tre esecuzioni di `bench-bp` per ciascuno dei due eseguibili release. L’eseguibile già presente ha provenienza non verificata. Le misure riguardano l’IR tipizzato e le condizioni del confronto rimangono non controllate. L’interprete effettivo, la RAM, le allocazioni, i percentili e la reattività dell’editor rimangono da misurare.
 
+## Eventi DragonFX tra PIE e standalone
+
+Entrambi gli host inoltrano completamento e collisione al percorso comune di `BlueprintLibrary` dopo l’aggiornamento Niagara. Il filtro del completamento usa il tag, quello della collisione usa il nome del sistema. I nodi senza filtro ricevono una notifica per evento. I graph disabilitati vengono saltati. Il percorso mantiene lo stato pubblicato ai graph e il payload del hook Niagara.
+
+La suite del workspace passa con 566 test, compresa la regressione su filtri, consegna singola, payload e graph disabilitati.
+
+Il consumer di `vfx.command` rimane nell’editor. La parità dei comandi Blueprint e le prove grafiche DragonFX restano aperte.
+
 ## Evidenze ancora richieste
 
 Il DragonScript Playground, il launcher Windows, i sette mini-game, il content pack da 100 Blueprint, i manuali e gli screenshot richiesti restano da realizzare. La parità grafica fra PIE e standalone, la campagna di esportazione e le regressioni dei mandati precedenti richiedono smoke test dedicati. Il completamento dipende dalla Definition of Done del mandato per ogni funzionalità.
