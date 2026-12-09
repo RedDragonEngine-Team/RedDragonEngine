@@ -48,14 +48,20 @@ impl VulkanRenderer {
         // Static frames: O(1) (~0.01 ms) — ZERO World.entities scans, ZERO light scans, ZERO AABB loops, ZERO sorts!
         // Dynamic frames (1%-10% dirty): O(dirty) in-place update + partial GPU SSBO upload!
         let extract_t0 = std::time::Instant::now();
-        let (world_rev, entity_count, mat_count) = {
+        let (world_rev, entity_count, mat_rev, mesh_ver) = {
             let w = ctx.world.read();
             let m = ctx.materials.read();
-            (w.effective_scene_revision(), w.entities.len(), m.len())
+            let r = ctx.asset_registry.read();
+            (w.effective_scene_revision(), w.entities.len(), m.revision(), r.mesh_version())
         };
+        let mesh_assets_changed = self.scene_cache.synced_mesh_version != mesh_ver;
+        if mesh_assets_changed {
+            self.scene_cache.cached_mesh_bounds.clear();
+        }
         let scene_unchanged = self.scene_cache.synced_world_revision == world_rev
             && self.scene_cache.synced_entity_count == entity_count
-            && self.scene_cache.synced_material_count == mat_count
+            && self.scene_cache.synced_material_revision == mat_rev
+            && !mesh_assets_changed
             && self.scene_cache.synced_world_revision != 0;
 
         self.scene_cache.dirty_gpu_slots.clear();
@@ -66,10 +72,11 @@ impl VulkanRenderer {
         } else {
             let (dirty_ids, removed_ids, force_full) = ctx.world.read().drain_render_journal();
             let can_incremental = !force_full
+                && !mesh_assets_changed
                 && removed_ids.is_empty()
                 && self.scene_cache.synced_world_revision != 0
                 && self.scene_cache.synced_entity_count == entity_count
-                && self.scene_cache.synced_material_count == mat_count
+                && self.scene_cache.synced_material_revision == mat_rev
                 && !dirty_ids.is_empty()
                 && dirty_ids.len() * 4 < entity_count.max(1)
                 && !self.scene_cache.cached_batches.is_empty();
@@ -316,7 +323,8 @@ impl VulkanRenderer {
                 self.scene_cache.cached_lights = lights;
                 self.scene_cache.synced_world_revision = world_rev;
                 self.scene_cache.synced_entity_count = entity_count;
-                self.scene_cache.synced_material_count = mat_count;
+                self.scene_cache.synced_material_revision = mat_rev;
+                self.scene_cache.synced_mesh_version = mesh_ver;
                 self.scene_cache.synced_mesh_cache_len = self.mesh_cache.len();
                 self.scene_cache.full_rebuilds += 1;
                 self.scene_cache.last_dirty_entities = entity_count;

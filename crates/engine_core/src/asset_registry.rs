@@ -97,6 +97,7 @@ pub struct AssetRegistry {
     misses: u64,
     evictions: u64,
     current_frame: u64,
+    mesh_version: u64,
 }
 
 impl Default for AssetRegistry {
@@ -118,7 +119,14 @@ impl AssetRegistry {
             misses: 0,
             evictions: 0,
             current_frame: 0,
+            mesh_version: 1,
         }
+    }
+
+    /// Monotonic version bumped on any mesh registration, mutation, or removal (Mandato 12 §44).
+    #[inline]
+    pub fn mesh_version(&self) -> u64 {
+        self.mesh_version
     }
 
     pub fn set_ram_budget(&mut self, max_ram_bytes: usize) {
@@ -187,6 +195,7 @@ impl AssetRegistry {
         self.hash_to_mesh.insert(hash, handle);
         self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
         self.misses += 1;
+        self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
         handle
     }
 
@@ -214,6 +223,7 @@ impl AssetRegistry {
         self.name_to_mesh.insert(name, handle);
         self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
         self.misses += 1;
+        self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
         handle
     }
 
@@ -247,6 +257,7 @@ impl AssetRegistry {
                 .used_ram_bytes
                 .saturating_sub(old_bytes)
                 .saturating_add(new_bytes);
+            self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
             true
         } else {
             false

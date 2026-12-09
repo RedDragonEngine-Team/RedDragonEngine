@@ -5,6 +5,7 @@ pub mod asset_governance;
 pub mod asset_registry;
 pub mod audio_types;
 pub mod camera;
+pub mod capabilities;
 pub mod command;
 pub mod ecs;
 pub mod events;
