@@ -342,6 +342,25 @@ pub enum BlueprintNodeKind {
     GetTimerElapsedTimeByHandle { event_name: String },
     GetTimerRemainingTimeByHandle { event_name: String },
     InvalidateTimerHandle,
+    // ── UE5 Enhanced Input System Nodes ──
+    EventEnhancedInput { action_name: String },
+    AddMappingContext { context_name: String, priority: i32 },
+    RemoveMappingContext { context_name: String },
+    ClearAllMappingContexts,
+    HasMappingContext { context_name: String },
+    GetInputActionValue { action_name: String },
+    RebindInputAction {
+        context_name: String,
+        action_name: String,
+        #[serde(default)]
+        mapping_index: usize,
+        new_key: String,
+    },
+    InjectInputForAction {
+        action_name: String,
+        #[serde(default)]
+        value: [f32; 3],
+    },
     ArrayContains { array_var: String },
     ArrayFind { array_var: String },
     ArrayRemoveIndex { array_var: String },

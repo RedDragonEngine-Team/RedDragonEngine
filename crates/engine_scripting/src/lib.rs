@@ -1855,4 +1855,78 @@ mod tests {
         assert_eq!(bp.variables.get("QActive").and_then(|v| v.as_bool()), Some(false));
         assert_eq!(bp.variables.get("QRem").and_then(|v| v.as_f64()), Some(-1.0));
     }
+
+    #[test]
+    fn test_ue5_enhanced_input_blueprint_nodes_and_events() {
+        let ctx = EngineContext::new();
+        let mut bp = BlueprintGraph::new("BP_EnhancedInputTest");
+        bp.variables.insert("MoveY".into(), json!(0.0));
+        bp.variables.insert("JumpHits".into(), json!(0.0));
+
+        // BeginPlay -> AddMappingContext("IMC_BaseGameplay", 5) -> HasMappingContext
+        let beg = bp.add_node("Event BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
+        let add_imc = bp.add_node(
+            "Add Mapping Context",
+            [200.0, 0.0],
+            BlueprintNodeKind::AddMappingContext { context_name: "IMC_BaseGameplay".into(), priority: 5 },
+        );
+        let has_imc = bp.add_node(
+            "Has Mapping Context",
+            [200.0, 120.0],
+            BlueprintNodeKind::HasMappingContext { context_name: "IMC_BaseGameplay".into() },
+        );
+        let set_has = bp.add_node(
+            "Set HasIMC",
+            [440.0, 0.0],
+            BlueprintNodeKind::SetVariable { name: "HasIMC".into() },
+        );
+        bp.connect(beg, "exec_out", add_imc, "exec_in");
+        bp.connect(add_imc, "exec_out", set_has, "exec_in");
+        bp.connect(has_imc, "out", set_has, "value");
+
+        // EnhancedInputAction IA_Move -> Set MoveY from Value Y pin
+        let ev_move = bp.add_node(
+            "EnhancedInputAction IA_Move",
+            [0.0, 260.0],
+            BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Move".into() },
+        );
+        let set_my = bp.add_node(
+            "Set MoveY",
+            [280.0, 260.0],
+            BlueprintNodeKind::SetVariable { name: "MoveY".into() },
+        );
+        bp.connect(ev_move, "triggered", set_my, "exec_in");
+        bp.connect(ev_move, "value_y", set_my, "value");
+
+        // EnhancedInputAction IA_Jump -> Increment JumpHits on Triggered
+        let ev_jump = bp.add_node(
+            "EnhancedInputAction IA_Jump",
+            [0.0, 440.0],
+            BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Jump".into() },
+        );
+        let inc_jump = bp.add_node(
+            "Inc JumpHits",
+            [280.0, 440.0],
+            BlueprintNodeKind::IncrementVar { name: "JumpHits".into(), delta: 1.0 },
+        );
+        bp.connect(ev_jump, "triggered", inc_jump, "exec_in");
+
+        bp.execute_event("BeginPlay", 0.016, &ctx);
+        assert_eq!(bp.variables.get("HasIMC").and_then(|v| v.as_bool()), Some(true));
+
+        // Simulate W + Space pressed -> evaluate EnhancedInputSubsystem -> dispatch to Blueprint!
+        let fired = {
+            let mut ei = ctx.enhanced_input.write();
+            ei.set_digital(engine_core::enhanced_input::InputKey::KeyW, true);
+            ei.set_digital(engine_core::enhanced_input::InputKey::Space, true);
+            ei.evaluate(0.016, false, engine_core::enhanced_input::InputModifierContext::default())
+        };
+        for st in &fired {
+            bp.execute_enhanced_input(st, 0.016, &ctx);
+        }
+
+        let move_y = bp.variables.get("MoveY").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        assert!(move_y > 0.8, "expected IA_Move Value Y ~1.0, got {}", move_y);
+        assert_eq!(bp.variables.get("JumpHits").and_then(|v| v.as_f64()), Some(1.0));
+    }
 }

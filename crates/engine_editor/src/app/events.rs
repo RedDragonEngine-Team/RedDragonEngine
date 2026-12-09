@@ -541,6 +541,9 @@ impl ApplicationHandler for EditorApp {
         event: DeviceEvent,
     ) {
         if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.pie_active {
+                self.ctx.enhanced_input.write().add_mouse_delta(dx as f32, dy as f32);
+            }
             if self.pie_active && self.pie_mouse_captured {
                 self.player_ctrl.look(dx as f32, dy as f32);
             }
@@ -681,6 +684,12 @@ impl ApplicationHandler for EditorApp {
                 event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, .. },
                 ..
             } => {
+                if let Some(ei_key) = map_winit_to_enhanced_key(code) {
+                    self.ctx
+                        .enhanced_input
+                        .write()
+                        .set_digital(ei_key, state == ElementState::Pressed);
+                }
                 if state == ElementState::Pressed {
                     self.keys_held.insert(code);
                     if let Some(t) = text {
@@ -968,6 +977,20 @@ impl ApplicationHandler for EditorApp {
                 self.last_mouse = Some((position.x, position.y));
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                {
+                    let ei_btn = match button {
+                        MouseButton::Left => Some(engine_core::enhanced_input::InputKey::MouseLeft),
+                        MouseButton::Right => Some(engine_core::enhanced_input::InputKey::MouseRight),
+                        MouseButton::Middle => Some(engine_core::enhanced_input::InputKey::MouseMiddle),
+                        _ => None,
+                    };
+                    if let Some(k) = ei_btn {
+                        self.ctx
+                            .enhanced_input
+                            .write()
+                            .set_digital(k, state == ElementState::Pressed);
+                    }
+                }
                 if self.pie_active && self.pie_mouse_captured {
                     update_pie_mouse_button_state(
                         button,
@@ -1094,6 +1117,9 @@ impl ApplicationHandler for EditorApp {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.05,
                 };
+                if self.pie_active {
+                    self.ctx.enhanced_input.write().set_mouse_wheel(y);
+                }
                 if self.pointer_in_3d_viewport {
                     if self.pie_active {
                         self.player_ctrl.zoom(y);
@@ -1286,5 +1312,31 @@ fn map_winit_key(code: KeyCode) -> Option<egui::Key> {
         KeyCode::F12 => Some(egui::Key::F12),
         _ => None,
     }
+}
+
+/// Maps `winit::keyboard::KeyCode` to `engine_core::enhanced_input::InputKey` for UE5 Enhanced Input.
+fn map_winit_to_enhanced_key(code: KeyCode) -> Option<engine_core::enhanced_input::InputKey> {
+    use engine_core::enhanced_input::InputKey as IK;
+    Some(match code {
+        KeyCode::KeyW => IK::KeyW, KeyCode::KeyA => IK::KeyA, KeyCode::KeyS => IK::KeyS, KeyCode::KeyD => IK::KeyD,
+        KeyCode::KeyQ => IK::KeyQ, KeyCode::KeyE => IK::KeyE, KeyCode::KeyR => IK::KeyR, KeyCode::KeyF => IK::KeyF,
+        KeyCode::KeyG => IK::KeyG, KeyCode::KeyC => IK::KeyC, KeyCode::KeyV => IK::KeyV, KeyCode::KeyX => IK::KeyX,
+        KeyCode::KeyZ => IK::KeyZ, KeyCode::KeyI => IK::KeyI, KeyCode::KeyM => IK::KeyM, KeyCode::KeyP => IK::KeyP,
+        KeyCode::KeyT => IK::KeyT,
+        KeyCode::Digit0 => IK::Digit0, KeyCode::Digit1 => IK::Digit1, KeyCode::Digit2 => IK::Digit2,
+        KeyCode::Digit3 => IK::Digit3, KeyCode::Digit4 => IK::Digit4, KeyCode::Digit5 => IK::Digit5,
+        KeyCode::Digit6 => IK::Digit6, KeyCode::Digit7 => IK::Digit7, KeyCode::Digit8 => IK::Digit8,
+        KeyCode::Digit9 => IK::Digit9,
+        KeyCode::Space => IK::Space, KeyCode::Enter => IK::Enter, KeyCode::Escape => IK::Escape, KeyCode::Tab => IK::Tab,
+        KeyCode::ShiftLeft => IK::ShiftLeft, KeyCode::ShiftRight => IK::ShiftRight,
+        KeyCode::ControlLeft => IK::ControlLeft, KeyCode::ControlRight => IK::ControlRight,
+        KeyCode::AltLeft => IK::AltLeft, KeyCode::AltRight => IK::AltRight,
+        KeyCode::ArrowUp => IK::ArrowUp, KeyCode::ArrowDown => IK::ArrowDown,
+        KeyCode::ArrowLeft => IK::ArrowLeft, KeyCode::ArrowRight => IK::ArrowRight,
+        KeyCode::F1 => IK::F1, KeyCode::F2 => IK::F2, KeyCode::F3 => IK::F3, KeyCode::F4 => IK::F4,
+        KeyCode::F5 => IK::F5, KeyCode::F6 => IK::F6, KeyCode::F7 => IK::F7, KeyCode::F8 => IK::F8,
+        KeyCode::F9 => IK::F9, KeyCode::F10 => IK::F10, KeyCode::F11 => IK::F11, KeyCode::F12 => IK::F12,
+        _ => return None,
+    })
 }
 

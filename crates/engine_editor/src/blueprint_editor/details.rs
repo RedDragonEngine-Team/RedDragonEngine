@@ -417,6 +417,8 @@ struct BpPickerContext {
     dispatchers: Vec<String>,
     custom_events: Vec<String>,
     functions: Vec<String>,
+    input_actions: Vec<String>,
+    input_contexts: Vec<String>,
 }
 
 impl BpPickerContext {
@@ -512,6 +514,10 @@ impl BpPickerContext {
         let mut functions: Vec<String> = graph.functions.iter().map(|f| f.name.clone()).collect();
         functions.sort();
         functions.dedup();
+        let (input_actions, input_contexts) = {
+            let ei = ctx.enhanced_input.read();
+            (ei.action_names(), ei.context_names())
+        };
 
         Self {
             levels,
@@ -528,6 +534,8 @@ impl BpPickerContext {
             dispatchers,
             custom_events,
             functions,
+            input_actions,
+            input_contexts,
         }
     }
 }
@@ -1208,6 +1216,47 @@ fn edit_node_kind_properties(ui: &mut egui::Ui, kind: &mut BlueprintNodeKind, pc
         }
         BlueprintNodeKind::InvalidateTimerHandle => {
             ui.small("Invalida il Timer Handle passato in ingresso.");
+        }
+        BlueprintNodeKind::EventEnhancedInput { action_name } => {
+            draw_ue5_picker(ui, "bp_pk_ei_ev", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+        }
+        BlueprintNodeKind::AddMappingContext { context_name, priority } => {
+            draw_ue5_picker(ui, "bp_pk_ei_add_imc", "Mapping Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
+            ui.horizontal(|ui| {
+                ui.small("Priority:");
+                ui.add(egui::DragValue::new(priority).speed(1).range(-1000..=1000));
+            });
+        }
+        BlueprintNodeKind::RemoveMappingContext { context_name }
+        | BlueprintNodeKind::HasMappingContext { context_name } => {
+            draw_ue5_picker(ui, "bp_pk_ei_imc", "Mapping Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
+        }
+        BlueprintNodeKind::ClearAllMappingContexts => {
+            ui.small("Rimuove tutti gli InputMappingContext attivi.");
+        }
+        BlueprintNodeKind::GetInputActionValue { action_name } => {
+            draw_ue5_picker(ui, "bp_pk_ei_get", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+        }
+        BlueprintNodeKind::RebindInputAction { context_name, action_name, mapping_index, new_key } => {
+            draw_ue5_picker(ui, "bp_pk_ei_rb_imc", "Context:", context_name, &pctx.input_contexts, "IMC_BaseGameplay...");
+            draw_ue5_picker(ui, "bp_pk_ei_rb_ia", "Action:", action_name, &pctx.input_actions, "IA_Jump...");
+            ui.horizontal(|ui| {
+                ui.small("Mapping Index:");
+                ui.add(egui::DragValue::new(mapping_index).speed(1).range(0..=16));
+            });
+            let key_choices: Vec<String> = engine_core::enhanced_input::InputKey::common_key_names()
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            draw_ue5_picker(ui, "bp_pk_ei_rb_key", "New Key:", new_key, &key_choices, "KeyG...");
+        }
+        BlueprintNodeKind::InjectInputForAction { action_name, value } => {
+            draw_ue5_picker(ui, "bp_pk_ei_inj", "Input Action:", action_name, &pctx.input_actions, "IA_Move...");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut value[0]).speed(0.05).prefix("X:"));
+                ui.add(egui::DragValue::new(&mut value[1]).speed(0.05).prefix("Y:"));
+                ui.add(egui::DragValue::new(&mut value[2]).speed(0.05).prefix("Z:"));
+            });
         }
         BlueprintNodeKind::RandomBoolWithWeight { weight } => {
             ui.add(egui::Slider::new(weight, 0.0..=1.0).text("Weight (Prob.)"));
