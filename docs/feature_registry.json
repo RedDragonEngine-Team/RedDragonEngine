@@ -1,31 +1,32 @@
 {
   "schema_version": "1.0.0",
   "engine": "RedDragonEngine",
-  "updated_at": "2026-12-07",
+  "updated_at": "2026-12-09",
   "maturity_scale": {
-    "L0": "ASSENTE",
-    "L1": "STRUTTURA",
-    "L2": "PROTOTIPO",
-    "L3": "FUNZIONALE",
-    "L4": "AVANZATA",
-    "L5": "MATURA"
+    "L0": "NON_IMPLEMENTATO",
+    "L1": "API_E_STRUTTURE_DATI",
+    "L2": "VERIFICATO_ISOLATAMENTE",
+    "L3": "INTEGRATO_NEL_RUNTIME",
+    "L4": "ACCESSIBILE_DA_EDITOR_E_BLUEPRINT",
+    "L5": "VERIFICATO_IN_GAMEPLAY_E_STANDALONE",
+    "L6": "VERIFICATO_CON_BENCHMARK_E_STRESS_TEST"
   },
   "features": [
     {
       "id": "CORE-001",
-      "description": "ECS World, Entity Lifecycle, Undo/Redo, Serialization & Persistence",
-      "mandate_origin": "Core Architecture",
+      "description": "ECS World (BTreeMap + TypedComponentRegistry + GenerationalEntityAllocator + Lazy WorldAccel), Entity Lifecycle, Undo/Redo, Serialization & Persistence",
+      "mandate_origin": "Core Architecture / Mandato 11 P9",
       "subsystem": "Core Engine",
       "priority": "P0",
-      "maturity_level": "L4",
+      "maturity_level": "L6",
       "status": "IMPLEMENTED",
-      "modules": ["crates/engine_core/src/world.rs", "crates/engine_core/src/persistence.rs"],
-      "tests": ["engine_core::persistence::tests::test_level_persistence_across_transitions", "engine_world::tests_deep_audit::tests::test_10000_logical_entities_spawn_and_query_budget"],
-      "evidence": "10,000 logical entities spawn & JSON roundtrip verified",
-      "benchmark": "10k logical entity spawn < 2000ms (debug)",
-      "limitations": "HashMap-based ECS; archetype/SoA storage not yet implemented for 1M+ entities",
+      "modules": ["crates/engine_core/src/world.rs", "crates/engine_core/src/ecs.rs", "crates/engine_core/src/persistence.rs"],
+      "tests": ["engine_core::persistence::tests::test_level_persistence_across_transitions", "engine_core::ecs::tests::typed_component_column_change_detection_and_json_sync", "engine_world::tests_deep_audit::tests::test_10000_logical_entities_spawn_and_query_budget"],
+      "evidence": "10,000 logical entities spawn, lazy WorldAccel rebuild, typed columns & JSON roundtrip verified in release benchmarks",
+      "benchmark": "10k spawn: 17.64ms (-48.7% vs 34.36ms baseline); world_matrix 10k avg 0.60ms (P99 1.26ms) on i5-1145G7",
+      "limitations": "Primary World.entities remains BTreeMap<EntityId, Entity>; full archetype/SoA migration for 1M+ entities remains incremental",
       "dependencies": [],
-      "next_action": "Evaluate archetype/SoA chunk storage if >100k active entities required"
+      "next_action": "Continue migrating remaining hot runtime components from JSON bags to TypedComponentRegistry columns"
     },
     {
       "id": "PHYS-001",
@@ -323,10 +324,10 @@
       "priority": "P0",
       "maturity_level": "L4",
       "status": "IMPLEMENTED",
-      "modules": ["crates/engine_gameplay/src/gas.rs", "crates/engine_gameplay/src/combat.rs", "crates/engine_ai/src/lib.rs"],
-      "tests": ["engine_gameplay::gas::tests::test_derived_attributes_and_cycle_detection", "engine_gameplay::gas::tests::test_gas_ability_costs_cooldowns_blocking_tags_and_periodic_effects", "engine_gameplay::combat::tests::test_melee_hit_window_prevents_duplicate_hits_and_applies_armor"],
-      "evidence": "12-stage GAS lifecycle, derived stat cycle rejection, melee duplicate-hit guard, turn-based zero-animation combat, MCP engine.gameplay_simulate_ability",
-      "benchmark": "24/24 engine_gameplay tests including 1,000-entity GAS/Effects tick finish in 0.01s (--release)",
+      "modules": ["crates/engine_gameplay/src/gas.rs", "crates/engine_gameplay/src/universal_gas.rs", "crates/engine_gameplay/src/combat.rs", "crates/engine_gameplay/src/advanced_combat.rs", "crates/engine_gameplay/src/unified_combat.rs", "crates/engine_gameplay/src/session.rs", "crates/engine_ai/src/lib.rs"],
+      "tests": ["engine_gameplay::gas::tests::test_derived_attributes_and_cycle_detection", "engine_gameplay::advanced_combat::tests::kick_and_punch_resolve_to_distinct_attack_nodes", "engine_gameplay::session::tests::pie_and_standalone_sessions_execute_identically"],
+      "evidence": "12-stage GAS & UniversalAbilityRunner, unified GameSession shared by PIE & Standalone, distinct punch/kick combo routing verified (125/125 unit + 5/5 integration tests)",
+      "benchmark": "combat_and_gas 500v500x60f: 5.89ms (0.098ms/frame); attribute tick 1000x60f: 42.87ms (--release, i5-1145G7)",
       "limitations": "Dedicated visual Ability/Effect Graph Editor panels in egui and multiplayer server-authoritative rollback reconciliation pending",
       "dependencies": ["GAMEPLAY-001"],
       "next_action": "Add dedicated GAS Inspector & Ability Test Sandbox panel in engine_editor"
@@ -465,15 +466,15 @@
       "mandate_origin": "Engine Performance, Rendering Quality & Architectural Optimization Mandate §7, §29-§30, §37-§41, §52-§57, §61, §78",
       "subsystem": "Performance, Streaming & Optimization",
       "priority": "P0",
-      "maturity_level": "L4",
+      "maturity_level": "L5",
       "status": "IMPLEMENTED",
-      "modules": ["crates/engine_core/src/streaming.rs", "crates/engine_core/src/perf_budget.rs", "crates/engine_assets/src/opt_analyzer.rs", "crates/engine_scripting/src/vm.rs"],
-      "tests": ["engine_core::streaming::tests::test_residency_manager_eviction_respects_pinned_and_gpu_in_flight", "engine_core::streaming::tests::test_predictive_world_partition_prefetch_and_hysteresis", "engine_core::perf_budget::tests::test_memory_pressure_bottleneck_and_frame_pacing_percentiles", "engine_assets::opt_analyzer::tests::test_screen_space_lod_with_hysteresis_and_hlod_clusters", "engine_assets::opt_analyzer::tests::test_optimization_analyzer_detects_missing_lods_mips_and_uncompressed_textures"],
-      "evidence": "123/123 release tests pass across workspace with 0 warnings; independent reviewer audit (§78) caught 4 real bugs (EmergencyMemoryRecovery upload bypass, VM register bounds check, cross-type constant folding stale map, tall texture audit) — ALL 4 fixed and re-verified",
-      "benchmark": "Zero unsafe code across streaming, perf_budget, vm, and opt_analyzer; 0.01s core test suite",
-      "limitations": "egui remains linked in engine_render/engine_runtime (feature-gating planned); runtime plugins (plugin_prerendered_bg/plugin_survival_horror) should be Cargo feature-gated in engine_runtime; GPU-driven Virtual Geometry / Meshlet shaders & DLSS/FSR SDKs remain future optional plugins",
+      "modules": ["crates/engine_core/src/streaming.rs", "crates/engine_core/src/perf_budget.rs", "crates/engine_core/src/profiler.rs", "crates/engine_render/src/vulkan_renderer.rs", "crates/engine_render/src/vulkan/async_upload.rs", "crates/engine_render/src/vulkan/scene_cache.rs"],
+      "tests": ["engine_core::streaming::tests::test_residency_manager_eviction_respects_pinned_and_gpu_in_flight", "engine_core::perf_budget::tests::test_memory_pressure_bottleneck_and_frame_pacing_percentiles", "engine_core::profiler::tests::profiler_wait_breakdown_and_flight_recorder", "engine_render::vulkan_renderer::async_upload::tests::async_upload_scheduler_enforces_budget_and_cancellation"],
+      "evidence": "Mandato 11 P1-P3/P6-P8/P12 verified: configurable Vulkan PresentMode (FIFO/FIFO_RELAXED/MAILBOX/IMMEDIATE), 1..=3 FrameContext ring with dynamic UBO offsets, per-image present semaphores, reliable profiler with wait breakdown & Flight Recorder, optional Cargo plugin features in engine_runtime & engine_cli, fenced batched mesh/UI uploads, render-on-demand idle editor",
+      "benchmark": "Profiler overhead 5.12us/frame (-27.3%); GPU-driven/meshlets/render_graph/VT remain CPU-benchmarked (L2) while RenderSceneCache + ShadowAtlasCache + Multi-Frame Vulkan are live (L5)",
+      "limitations": "egui remains linked in engine_render/engine_runtime; GPU-driven compute indirect draw, meshlets, virtual textures & RenderGraph are verified in CPU/SPIR-V benchmarks (L2) and not yet driving the live Vulkan draw submission loop",
       "dependencies": ["CORE-001", "RENDER-002", "ASSET-001", "BLUEPRINT-002"],
-      "next_action": "Feature-gate egui in engine_render/engine_runtime and optional genre plugins in engine_runtime for ultra-lean shipping binaries"
+      "next_action": "Wire live vkCmdDrawIndexedIndirect + compute cull pass on top of RenderSceneCache::gpu_instances"
     },
     {
       "id": "WORLD-002",
@@ -565,11 +566,11 @@
       "status": "IMPLEMENTED",
       "modules": ["crates/engine_core/src/command.rs", "crates/engine_core/src/asset_registry.rs", "crates/engine_core/src/lib.rs", "crates/engine_world/src/geometry_kernel.rs", "crates/engine_ai/src/lib.rs", "crates/engine_ai/src/manifest.rs"],
       "tests": ["engine_core::command::tests::test_universal_command_system_dry_run_undo_redo_and_smart_dirty_flags", "engine_core::command::tests::test_asset_content_hash_deduplication_1000_shared_windows", "engine_world::geometry_kernel::tests::test_scenario_a_geometry_lab_editable_mesh_primitives_and_repair", "engine_world::geometry_kernel::tests::test_scenario_b_and_c_procedural_building_warm_cache_and_100k_city_dedup", "engine_world::geometry_kernel::tests::test_scenarios_d_e_f_g_geospatial_lidar_ai_commands_and_physics_integration"],
-      "evidence": "93/93 release tests pass across engine_core (26), engine_world (30), engine_physics (23), engine_scripting (12), engine_ai (2) with 0 warnings; independent architecture audit verified strictly acyclic 16-crate DAG and 0 unsafe blocks outside Vulkan FFI + 1 cpal::Stream Send/Sync; 100k city buildings deduplicated to 1 shared mesh; MCP engine.command_execute & engine.geometry_create_primitive active",
+      "evidence": "Strictly acyclic 14-crate workspace + 2 optional plugin crates (16 members); authoritative AssetRegistry path (register_mesh_authoritative + get_mesh_shared + alias-safe re-registration) wired directly into VulkanRenderer::render_frame with zero RAM duplication",
       "benchmark": "1,000 shared windows -> 1 MeshAssetEntry; 100,000 instanced city buildings < 50ms; GeometryGraph warm cache 2/2 hits",
-      "limitations": "Interactive 3D sub-object Vertex/Edge/Face viewport gizmo editing, full CSG arbitrary-mesh booleans, and migrating all 39 legacy ctx.meshes.write() sites to Arc<MeshData> remain progressive next steps",
+      "limitations": "57 legacy ctx.meshes.write() sites remain across importers/demos for backwards compatibility while VulkanRenderer now reads AssetRegistry first",
       "dependencies": ["CORE-001", "ARCH-001", "WORLD-002", "WORLD-004"],
-      "next_action": "Migrate legacy EngineContext::meshes map to Arc<MeshData> and wire Editor sub-object Vertex/Edge/Face selection gizmos"
+      "next_action": "Progressively migrate remaining ctx.meshes.write() callers to register_mesh_authoritative()"
     },
     {
       "id": "GAMEPLAY-004",
