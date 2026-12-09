@@ -359,6 +359,12 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Validate source meshes and their material texture dependencies. Prints JSON.
+    ValidateMesh {
+        source: PathBuf,
+        #[arg(long)]
+        project_root: Option<PathBuf>,
+    },
     /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
     ValidatePipeline {
         #[arg(long)]
@@ -911,6 +917,14 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BenchPipeline { out } => {
             bench_pipeline::run_pipeline_benchmarks(out.as_deref())?;
+        }
+        Commands::ValidateMesh { source, project_root } => {
+            let bundle = engine_assets::import_model(&source)?;
+            let report = engine_assets::interchange::validate_imported_bundle(
+                &bundle, project_root.as_deref(),
+            );
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            anyhow::ensure!(report.valid, "Asset validation failed");
         }
         Commands::ValidatePipeline { out } => {
             validate_pipeline::run_pipeline_validation(out.as_deref())?;

@@ -21,7 +21,7 @@ pub mod shaders;
 pub mod shadow_cache;
 pub mod stylized_anime;
 mod texture_coverage;
-pub mod texture_path;
+pub use engine_assets::texture_path;
 pub mod view_mode;
 pub mod virtual_texture;
 pub mod vulkan_helpers;

@@ -17,6 +17,7 @@ pub mod mesh_opt;
 pub mod opt_analyzer;
 pub mod procedural_textures;
 pub mod texture_bcn;
+pub mod texture_path;
 
 use anyhow::{Context, Result};
 use engine_animation::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
@@ -161,15 +162,19 @@ pub fn import_model_with_texture_options(
 
     // Run Interchange validation, optional auto-repair & skeleton validation on every import (§2)
     for mesh in &mut bundle.meshes {
-        let rep = interchange::analyze_mesh(mesh);
-        for w in rep.warnings {
-            bundle.warnings.push(format!("[{}] {}", mesh.name, w));
+        let mut report = interchange::analyze_mesh(mesh);
+        if report.is_valid() && report.degenerate_triangles > 0 {
+            let removed = interchange::remove_degenerate_triangles(mesh);
+            if removed > 0 {
+                bundle.warnings.push(format!("[{}] Removed {removed} degenerate base triangles", mesh.name));
+                report = interchange::analyze_mesh(mesh);
+            }
         }
-        for e in rep.errors {
-            bundle.warnings.push(format!("[{}] ERROR: {}", mesh.name, e));
+        for warning in report.warnings {
+            bundle.warnings.push(format!("[{}] {warning}", mesh.name));
         }
-        if opts.recalculate_normals || rep.non_finite_vertices > 0 || rep.degenerate_triangles > 0 {
-            let _ = interchange::repair_mesh_with_report(mesh, false);
+        for error in report.errors {
+            bundle.warnings.push(format!("[{}] ERROR: {error}", mesh.name));
         }
     }
     for skel in &bundle.skeletons {
@@ -372,6 +377,17 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
         materials.push(m);
     }
 
+    // A glTF mesh may be instantiated with several skins. Its nonzero joint
+    // references must fit every palette, so validate against the smallest one.
+    let mut skin_palette_sizes: HashMap<usize, usize> = HashMap::new();
+    for node in doc.nodes() {
+        if let (Some(mesh), Some(skin)) = (node.mesh(), node.skin()) {
+            let size = skin.joints().count();
+            skin_palette_sizes.entry(mesh.index())
+                .and_modify(|previous| *previous = (*previous).min(size))
+                .or_insert(size);
+        }
+    }
     let mut meshes = Vec::new();
     for (mi, mesh) in doc.meshes().enumerate() {
         let base_name = mesh.name().map(String::from).unwrap_or_else(|| format!("gltf_mesh_{}", mi));
@@ -427,6 +443,20 @@ pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<I
 
             let mut md = MeshData::new(format!("{}_p{}", base_name, pi), vertices, indices);
             md.skin_weights = skin_weights;
+            if let Some(&size) = skin_palette_sizes.get(&mi) {
+                if md.skin_weights.is_empty() {
+                    warnings.push(format!("[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing", md.name));
+                } else {
+                    let invalid = interchange::count_invalid_bone_influences(&md, size);
+                    if invalid > 0 {
+                        warnings.push(format!(
+                            "[{}] ERROR: {} active influences exceed the bound skin palette of {size} joints",
+                            md.name, invalid,
+                        ));
+                    }
+                }
+            }
+
             if let Some(mat_idx) = prim.material().index() {
                 if let Some(m) = materials.get(mat_idx) {
                     md.material_name = m.name.clone();

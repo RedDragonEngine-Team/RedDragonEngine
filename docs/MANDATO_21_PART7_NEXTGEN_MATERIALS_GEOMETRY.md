@@ -30,7 +30,7 @@ Gli stati si riferiscono a prove concrete nel repository, non alla presenza di e
 | M0 — Diagnostica e inventario | §§ 1, 4, 12, 36, 38, 51 | In corso | Diagnostiche distinguono geometria, materiali e mappe; baseline e limiti registrati |
 | M1 — Texture RT P0 | §§ 2–5, 17, 22 | In corso | UV/attributi interpolati, texture e sampler realmente legati; primary e secondary hit corretti; mip selection; test di binding/fallback e confronto raster/RT |
 | M2 — Materiali e DragonVault | §§ 6–9, 39, 41 | Aperto | Stessa definizione usata da entrambe le pipeline; modelli effettivi documentati; catalogo con licenze/provenienza e import/preview funzionanti |
-| M3 — Geometria e validazione | §§ 10–12 | Aperto | Operazioni e validatore eseguibili; errori e correzioni sicure riportati; streaming/LOD misurati |
+| M3 — Geometria e validazione | §§ 10–12 | In corso | Operazioni e validatore eseguibili; errori e correzioni sicure riportati; streaming/LOD misurati |
 | M4 — World e props | §§ 13–15, 42 | Aperto | Slice urbana integrata nel gioco con varietà, superfici e props posati correttamente |
 | M5 — Vegetazione e veicoli | §§ 16–19 | Aperto | Asset/materiali dettagliati; alpha, vento e RT verificati; showroom e gameplay con mesh reali |
 | M6 — Personaggi e illuminazione | §§ 20–28, 43–44 | Aperto | Skinning raster/RT dinamico, materiali dedicati e illuminazione/atmosfera validate in scene di riferimento |
@@ -85,6 +85,14 @@ Il test mip verifica che la media fra nero e bianco produca sRGB 188/255, con al
 Ogni slot glTF conserva wrap U/V, filtri min/mag e scelta del filtro mip. Raster usa questi stati anche nel passaggio ombre per l'albedo mascherata. RTX seleziona il sampler per slot durante l'intersezione e il calcolo del materiale. La palette RTX può contenere 15 stati distinti oltre al default. Se si esaurisce, il report conta i riferimenti che usano il default e la diagnostica di parità materiale fallisce. I materiali esistenti senza sampler espliciti mantengono il default del rispettivo backend.
 
 La scena di prova usa U=1,5. ClampToEdge seleziona la colonna 6 della scacchiera, mentre Repeat selezionerebbe la colonna 3 e invertirebbe le due celle misurate. Su RTX 3060 passano Raster tradizionale, Raster con istanze GPU, ombre Raster e RTX production. Il report registra zero riferimenti RTX in fallback per capienza sampler.
+
+## Validazione degli asset
+
+`cargo run --release -p engine_cli -- validate-mesh <modello> [--project-root <progetto>]` importa e analizza una sorgente e stampa un report JSON. Il report include geometria base, normali, UV, telai tangenti ricostruibili, bounds, indici e soglie LOD, pesi skin, materiali e texture non risolti. Per glTF i joint attivi vengono verificati rispetto a ogni palette associata alla mesh. Il renderer e il validatore condividono la risoluzione dei percorsi texture.
+
+L'import tramite editor registra le anomalie e rimuove automaticamente solo triangoli degeneri da un indice base altrimenti valido, conservando vertici, LOD e skinning. Il report distingue questi interventi dalle anomalie ancora aperte. Le tangenti esplicite restano fuori dal modello dati attuale. La verifica topologica usa gli indici esistenti, perciò le cuciture con vertici duplicati sono valutate separatamente.
+
+Verifica eseguita con sei test Interchange. Il comando ha accettato un OBJ a un triangolo e ha restituito codice 1 dopo l'aggiunta di una mappa base color inesistente al suo MTL, riportando file e materiale nel JSON.
 
 ## Limiti noti e prossimi passi
 

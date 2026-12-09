@@ -30,17 +30,15 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
                 if let Some(tex) = m.diffuse_texture.as_deref().filter(|s| !s.trim().is_empty()) {
                     let clean = tex.trim().replace('\\', "/");
                     let full = base_dir.join(&clean);
+                    mat.albedo_texture = Some(full.display().to_string());
                     if full.exists() {
-                        mat.albedo_texture = Some(full.display().to_string());
                         mat.base_color = [1.0, 1.0, 1.0, 1.0];
                     }
                 }
                 if let Some(ntex) = m.normal_texture.as_deref().filter(|s| !s.trim().is_empty()) {
                     let clean = ntex.trim().replace('\\', "/");
                     let full = base_dir.join(&clean);
-                    if full.exists() {
-                        mat.normal_texture = Some(full.display().to_string());
-                    }
+                    mat.normal_texture = Some(full.display().to_string());
                 } else if let Some(ref alb) = mat.albedo_texture {
                     for (from, to) in [("_diff.", "_ddn."), ("_albedo.", "_normal."), ("_basecolor.", "_normal.")] {
                         if alb.contains(from) {
@@ -66,7 +64,7 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
                 materials.push(mat);
             }
         }
-        Err(e) => warnings.push(format!("MTL load skipped: {:?}", e)),
+        Err(e) => warnings.push(format!("[OBJ] ERROR: MTL load failed: {e:?}")),
     }
 
     let mut meshes = Vec::new();
