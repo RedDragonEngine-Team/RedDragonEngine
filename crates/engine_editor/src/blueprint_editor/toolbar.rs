@@ -201,21 +201,6 @@ pub(super) fn draw_bp_toolbar(
                         format!("⚠ {} Sandbox", graph.profiler.violations.len()),
                     );
                 }
-                let is_ds_tab = state.active_tab == super::ActiveGraphTab::DragonScript;
-                if ui
-                    .selectable_label(is_ds_tab, "❖ DragonScript")
-                    .on_hover_text("Passa alla tab DragonScript IDE con syntax highlighting e IntelliSense")
-                    .clicked()
-                {
-                    if is_ds_tab {
-                        state.switch_graph_tab(super::ActiveGraphTab::EventGraph);
-                    } else {
-                        if state.dragonscript_code.trim().is_empty() {
-                            state.dragonscript_code = graph.export_to_dragonscript();
-                        }
-                        state.switch_graph_tab(super::ActiveGraphTab::DragonScript);
-                    }
-                }
                 ui.menu_button("📦 100-BP Pack", |ui| {
                     ui.set_min_width(240.0);
                     ui.add(egui::TextEdit::singleline(&mut state.pack_search).hint_text("Cerca nei 100 Blueprint..."));
