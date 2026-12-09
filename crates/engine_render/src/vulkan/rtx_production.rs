@@ -91,6 +91,15 @@ impl RayBudgetPreset {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SceneParityDiagnostics {
+    pub raster_active_mesh_entities: u32,
+    pub rtx_extracted_entities: u32,
+    pub unique_meshes_resolved_from_registry: u32,
+    pub missing_meshes_in_registry: Vec<String>,
+    pub parity_100_percent: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RtxProductionFrameMetrics {
     pub width: u32,
     pub height: u32,
@@ -110,6 +119,7 @@ pub struct RtxProductionFrameMetrics {
     pub blas_tlas_vram_bytes: u64,
     pub frame_index: u32,
     pub hdr_format: String,
+    pub scene_parity: SceneParityDiagnostics,
 }
 
 #[repr(C)]
@@ -194,12 +204,37 @@ struct ProdParams {
 @group(0) @binding(5) var<storage, read_write> pos_id_curr: array<vec4<f32>>;
 // GPU Atomic Ray Counter (actual hardware rays executed — never a theoretical guess!)
 @group(0) @binding(6) var<storage, read_write> ray_counter: array<atomic<u32>>;
+// Albedo Modulation Buffer (FP16 packed: rgb = linear albedo, a = 1.0 if demodulated, 0.0 if direct)
+@group(0) @binding(7) var<storage, read_write> albedo_fp16_out: array<vec2<u32>>;
 
 const PI: f32 = 3.14159265359;
 
 fn pack_hdr16(c: vec3<f32>) -> vec2<u32> {
     let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
     return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, 1.0)));
+}
+
+fn pack_hdr16_w(c: vec3<f32>, w: f32) -> vec2<u32> {
+    let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
+    return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, w)));
+}
+
+// Firefly suppression on secondary bounces preserving hue/chromaticity (§8)
+fn clamp_secondary_firefly(c: vec3<f32>, max_luma: f32) -> vec3<f32> {
+    let l = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (l > max_luma && l > 0.0001) {
+        return c * (max_luma / l);
+    }
+    return max(c, vec3<f32>(0.0));
+}
+
+// R2 Low-Discrepancy Quasirandom sequence (Martin Roberts Golden Ratio, §9)
+fn r2_jitter(px: vec2<u32>, frame: u32, salt: u32) -> vec2<f32> {
+    let n = f32((frame * 13u + salt * 7u) & 1023u);
+    let h = f32(pcg_hash(px.x * 1664525u + px.y * 1013904223u + salt * 374761393u) & 65535u) / 65536.0;
+    let u1 = fract(0.754877666 * n + h + f32(px.x & 15u) * 0.0625);
+    let u2 = fract(0.569840291 * n + fract(h * 1.6180339) + f32(px.y & 15u) * 0.0625);
+    return vec2<f32>(u1, u2);
 }
 
 fn pcg_hash(v_in: u32) -> u32 {
@@ -251,30 +286,30 @@ fn f_schlick(cos_t: f32, f0: vec3<f32>) -> vec3<f32> {
     return f0 + (vec3<f32>(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
 }
 
-// Physically-based Rayleigh + Mie + Volumetric Cloud Sky for ray misses & IBL
+// Physically-based Rayleigh + Mie + Atmospheric Horizon Haze Sky (NO artificial brown ground cut! §14)
 fn eval_physical_sky(dir: vec3<f32>) -> vec3<f32> {
     let d = normalize(dir);
     let sun_dir = normalize(params.sun_dir_int.xyz);
     let sun_col = params.sun_col_rad.xyz;
     let sun_int = params.sun_dir_int.w;
     let sky_col = params.sky_col_gi.xyz;
-    let gnd_col = params.ground_col_ao.xyz;
     let up = d.y;
-    let zenith = sky_col * vec3<f32>(0.38, 0.66, 1.28);
-    let horizon = mix(sky_col * 1.18, sun_col * 0.72 + vec3<f32>(0.15, 0.13, 0.11), 0.36);
-    let sky = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.50));
-    let gnd = mix(gnd_col * 0.62, gnd_col * 0.18, pow(clamp(-up, 0.0, 1.0), 0.62));
-    var col = mix(gnd, sky, smoothstep(-0.04, 0.05, up));
-    if (up > 0.03) {
+    let zenith = sky_col * vec3<f32>(0.36, 0.65, 1.32);
+    let horizon = mix(sky_col * 1.25, sun_col * 0.80 + vec3<f32>(0.22, 0.24, 0.28), 0.36);
+    let sky = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.48));
+    // Below horizon: smooth misty atmospheric aerial perspective fading into distant Mediterranean sea/haze (zero ugly brown!)
+    let lower_haze = mix(horizon * 0.88, sky_col * vec3<f32>(0.34, 0.42, 0.52), pow(clamp(-up, 0.0, 1.0), 0.55));
+    var col = mix(lower_haze, sky, smoothstep(-0.08, 0.06, up));
+    if (up > 0.02) {
         let p = d.xz / max(up + 0.16, 0.20);
-        let c1 = sin(p.x * 1.6 + 0.5) * cos(p.y * 1.3 - 0.4);
-        let c2 = sin(p.x * 3.2 - p.y * 2.4) * 0.45;
-        let cloud = smoothstep(0.24, 0.84, (c1 + c2) * 0.5 + 0.36) * smoothstep(0.03, 0.28, up);
-        col = mix(col, sun_col * 1.32 + sky_col * 0.38, cloud * 0.40);
+        let c1 = sin(p.x * 1.5 + 0.5) * cos(p.y * 1.2 - 0.4);
+        let c2 = sin(p.x * 3.1 - p.y * 2.3) * 0.45;
+        let cloud = smoothstep(0.22, 0.82, (c1 + c2) * 0.5 + 0.38) * smoothstep(0.02, 0.26, up);
+        col = mix(col, sun_col * 1.35 + sky_col * 0.42, cloud * 0.44);
     }
     let sdot = max(dot(d, sun_dir), 0.0);
-    let mie = pow(sdot, 12.0) * 0.38 + pow(sdot, 160.0) * 4.2;
-    let disc = smoothstep(0.9988, 0.9997, sdot) * 16.0;
+    let mie = pow(sdot, 12.0) * 0.38 + pow(sdot, 160.0) * 4.0;
+    let disc = smoothstep(0.9988, 0.9997, sdot) * 14.0;
     return max(col + sun_col * (mie + disc) * max(sun_int, 0.05), vec3<f32>(0.0));
 }
 
@@ -452,9 +487,10 @@ fn trace_secondary(
     var hn = normalize(tri.n0.xyz * w0 + tri.n1.xyz * b.x + tri.n2.xyz * b.y);
     if (dot(hn, dir) > 0.0) { hn = -hn; }
     let hpos = origin + dir * hit.t;
-    let d_res = eval_direct(hpos, hn, -dir, tri.albedo_met.xyz, tri.albedo_met.w, clamp(tri.emissive_rough.w, 0.04, 0.98), 1u, true, seed, local_rays);
+    let d_res = eval_direct(hpos, hn, -dir, tri.albedo_met.xyz, tri.albedo_met.w, max(tri.emissive_rough.w, 0.28), 1u, true, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), tri.albedo_met.xyz * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
-    return d_res + tri.emissive_rough.xyz + sky_fill;
+    // Firefly suppression on secondary bounces (§8): prevents extreme 1-SPP emissive/specular spikes!
+    return clamp_secondary_firefly(d_res + tri.emissive_rough.xyz + sky_fill, 3.8);
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -493,6 +529,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         gbuf_curr[idx] = vec4<f32>(0.0, 0.0, 0.0, -1.0);
         pos_id_curr[idx] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
         hdr_fp16_out[idx] = pack_hdr16(eval_physical_sky(ray_dir));
+        albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
         atomicAdd(&ray_counter[0], local_rays);
         return;
     }
@@ -523,12 +560,13 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     // 1. Direct + RT Soft Shadows
     let direct = eval_direct(hit_pos, n, v, albedo, metallic, roughness, sh_spp, enable_shadows, &seed, &local_rays);
 
-    // 2. Short-range RT Contact AO
+    // 2. Short-range RT Contact AO (R2 low-discrepancy stratified!)
     var contact_ao = 1.0;
     if (enable_ao) {
         var ao_unocc = 0.0;
         for (var i: u32 = 0u; i < ao_spp; i = i + 1u) {
-            let adir = sample_cosine_hemisphere(n, rand01(&seed), rand01(&seed));
+            let u = r2_jitter(gid.xy, frame_idx, 11u + i);
+            let adir = sample_cosine_hemisphere(n, u.x, u.y);
             if (!trace_any_hit(hit_pos + n * 0.004, adir, 0.003, 0.80, &local_rays)) {
                 ao_unocc = ao_unocc + 1.0;
             }
@@ -536,36 +574,47 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         contact_ao = mix(1.0, ao_unocc / f32(ao_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
     }
 
-    // 3. 1-Bounce RT Diffuse GI (Real Color Bleeding!)
+    // 3. 1-Bounce RT Diffuse GI (R2 low-discrepancy + firefly-clamped real Color Bleeding!)
     var indirect_diff = vec3<f32>(0.0);
     if (enable_gi && metallic < 0.98) {
         var gi_acc = vec3<f32>(0.0);
         for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
-            let bdir = sample_cosine_hemisphere(n, rand01(&seed), rand01(&seed));
+            let u = r2_jitter(gid.xy, frame_idx, 31u + i);
+            let bdir = sample_cosine_hemisphere(n, u.x, u.y);
             gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, enable_ibl, &seed, &local_rays);
         }
         let kd = (vec3<f32>(1.0) - f_schlick(ndv, f0)) * (1.0 - metallic);
         indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * contact_ao;
     }
 
-    // 4. Adaptive Roughness-Skipped Hardware RT Reflections (skips diffuse rough surfaces for 60 FPS!)
+    // 4. Adaptive Roughness-Skipped Hardware RT Reflections
     var indirect_spec = vec3<f32>(0.0);
     if (enable_refl) {
         let f_spec = f_schlick(ndv, f0);
         if (roughness <= refl_rough_max || metallic > 0.35) {
-            let h_vec = select(n, sample_ggx_half(n, roughness, rand01(&seed), rand01(&seed)), roughness > 0.04);
+            let u = r2_jitter(gid.xy, frame_idx, 67u);
+            let h_vec = select(n, sample_ggx_half(n, roughness, u.x, u.y), roughness > 0.04);
             let rdir = reflect(-v, h_vec);
             if (dot(rdir, n) > 0.001) {
                 let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), 85.0, enable_ibl, &seed, &local_rays);
                 indirect_spec = r_rad * f_spec * mix(0.45, 1.0, contact_ao);
             }
         } else if (enable_ibl) {
-            // Fast analytical IBL fallback for very rough diffuse surfaces (zero wasted RT rays!)
             indirect_spec = eval_physical_sky(reflect(-v, n)) * f_spec * 0.25 * contact_ao;
         }
     }
 
-    hdr_fp16_out[idx] = pack_hdr16(direct + indirect_diff + indirect_spec + emissive);
+    // §6 Albedo Demodulation: demodulate diffuse dielectric surfaces so DragonDenoise 2.0 preserves 100% crisp texture detail!
+    let is_emissive = dot(emissive, vec3<f32>(1.0)) > 0.05;
+    let total_rad = direct + indirect_diff + indirect_spec + emissive;
+    if (metallic < 0.25 && !is_emissive) {
+        let safe_alb = max(albedo, vec3<f32>(0.06));
+        hdr_fp16_out[idx] = pack_hdr16_w(total_rad / safe_alb, 1.0);
+        albedo_fp16_out[idx] = pack_hdr16_w(safe_alb, 1.0);
+    } else {
+        hdr_fp16_out[idx] = pack_hdr16_w(total_rad, 1.0);
+        albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+    }
     atomicAdd(&ray_counter[0], local_rays);
 }
 "#;
@@ -603,15 +652,15 @@ struct ProdParams {
 @group(0) @binding(6) var<storage, read_write> history_out: array<vec2<u32>>;
 @group(0) @binding(7) var<storage, read_write> denoised_out: array<vec2<u32>>;
 
-fn unpack_hdr16(p: vec2<u32>) -> vec3<f32> {
+fn unpack_hdr16_w(p: vec2<u32>) -> vec4<f32> {
     let rg = unpack2x16float(p.x);
     let ba = unpack2x16float(p.y);
-    return vec3<f32>(rg.x, rg.y, ba.x);
+    return vec4<f32>(rg.x, rg.y, ba.x, ba.y);
 }
 
-fn pack_hdr16(c: vec3<f32>) -> vec2<u32> {
+fn pack_hdr16_w(c: vec3<f32>, w: f32) -> vec2<u32> {
     let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
-    return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, 1.0)));
+    return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, clamp(w, 0.0, 64.0))));
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -620,26 +669,28 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     let h = params.dims_flags.y;
     if (gid.x >= w || gid.y >= h) { return; }
     let idx = gid.y * w + gid.x;
-    let curr_c = unpack_hdr16(hdr_curr[idx]);
+    let curr_c = unpack_hdr16_w(hdr_curr[idx]).xyz;
     let curr_g = gbuf_curr[idx];
     let frame_idx = params.dims_flags.z;
     let enable_temporal = (params.dims_flags.w & 16u) != 0u;
 
     if (!enable_temporal || curr_g.w < 0.0) {
-        let pk = pack_hdr16(curr_c);
+        let pk = pack_hdr16_w(curr_c, 1.0);
         history_out[idx] = pk;
         denoised_out[idx] = pk;
         return;
     }
 
-    // 1. 3x3 Edge-Aware Spatial Moments (mean + variance for history clamping + spatial denoise!)
+    // DragonDenoise 2.0 (§7): Multi-Scale Edge-Aware À-Trous Wavelet (step 1 + step 2) + Firefly Rejection!
     let cn = curr_g.xyz;
     let cd = curr_g.w;
+    let cl = dot(curr_c, vec3<f32>(0.2126, 0.7152, 0.0722));
     var spatial_sum = curr_c;
     var spatial_w = 1.0;
     var m1 = curr_c;
     var m2 = curr_c * curr_c;
     var n_cnt = 1.0;
+    // Pass A: tight 3x3 (step = 1) for variance & firefly statistics
     for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
         for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
             if (dx == 0 && dy == 0) { continue; }
@@ -648,10 +699,13 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let nidx = u32(ny) * w + u32(nx);
             let ng = gbuf_curr[nidx];
             if (ng.w < 0.0) { continue; }
-            let nc = unpack_hdr16(hdr_curr[nidx]);
-            let nw = pow(max(dot(cn, ng.xyz), 0.0), 18.0);
-            let dw = exp(-abs(cd - ng.w) / max(cd * 0.07, 0.05));
-            let wt = nw * dw * select(0.5, 0.25, dx != 0 && dy != 0);
+            let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
+            let nw = pow(max(dot(cn, ng.xyz), 0.0), 28.0);
+            let dw = exp(-abs(cd - ng.w) / max(cd * 0.06, 0.04));
+            let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let lw = exp(-abs(cl - nl) / max(cl * 0.85 + 0.25, 0.25));
+            let kw = select(0.5, 0.25, dx != 0 && dy != 0);
+            let wt = nw * dw * lw * kw;
             spatial_sum = spatial_sum + nc * wt;
             spatial_w = spatial_w + wt;
             m1 = m1 + nc;
@@ -659,12 +713,33 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             n_cnt = n_cnt + 1.0;
         }
     }
-    let filtered = spatial_sum / max(spatial_w, 0.0001);
+    // Pass B: wide À-Trous ring (step = 2) for smooth shadow/GI irradiance without blurring edges!
+    for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
+        for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
+            if (dx == 0 && dy == 0) { continue; }
+            let nx = clamp(i32(gid.x) + dx * 2, 0, i32(w) - 1);
+            let ny = clamp(i32(gid.y) + dy * 2, 0, i32(h) - 1);
+            let nidx = u32(ny) * w + u32(nx);
+            let ng = gbuf_curr[nidx];
+            if (ng.w < 0.0) { continue; }
+            let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
+            let nw = pow(max(dot(cn, ng.xyz), 0.0), 32.0);
+            let dw = exp(-abs(cd - ng.w) / max(cd * 0.05, 0.04));
+            let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let lw = exp(-abs(cl - nl) / max(cl * 0.65 + 0.20, 0.20));
+            let wt = nw * dw * lw * 0.32;
+            spatial_sum = spatial_sum + nc * wt;
+            spatial_w = spatial_w + wt;
+        }
+    }
     let mean = m1 / n_cnt;
     let sigma = sqrt(max(m2 / n_cnt - mean * mean, vec3<f32>(0.0)));
+    // Variance-guided firefly outlier suppression on spatial result (§8)
+    let filtered = clamp(spatial_sum / max(spatial_w, 0.0001), max(mean - sigma * 2.2, vec3<f32>(0.0)), mean + sigma * 2.2);
 
-    // 2. Motion-Vector Reprojection + Depth/Normal Disocclusion Rejection + Variance Clamping!
+    // 2. Motion-Vector Reprojection + History Length Tracking (1..48) + Disocclusion Rejection!
     var accum = filtered;
+    var hist_len = 1.0;
     if (frame_idx > 0u) {
         let hit_pos = pos_id_curr[idx].xyz;
         let prev_clip = params.prev_view_proj * vec4<f32>(hit_pos, 1.0);
@@ -676,20 +751,24 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let pidx = u32(prev_v) * w + u32(prev_u);
                 let pg = gbuf_prev[pidx];
                 let normal_ok = dot(cn, pg.xyz) > 0.88;
-                let depth_ok = pg.w > 0.0 && abs(cd - pg.w) < max(cd * 0.09, 0.08);
+                let depth_ok = pg.w > 0.0 && abs(cd - pg.w) < max(cd * 0.08, 0.07);
                 if (normal_ok && depth_ok) {
-                    let prev_c = unpack_hdr16(history_in[pidx]);
-                    // Variance-guided neighborhood clamping eliminates ghosting & light trails!
-                    let clamped_prev = clamp(prev_c, max(mean - sigma * 1.85, vec3<f32>(0.0)), mean + sigma * 1.85);
+                    let prev_hw = unpack_hdr16_w(history_in[pidx]);
+                    let prev_c = prev_hw.xyz;
+                    hist_len = min(max(prev_hw.w, 1.0) + 1.0, 48.0);
                     let motion_px = length(vec2<f32>(prev_u - f32(gid.x), prev_v - f32(gid.y)));
-                    let alpha = select(0.18, 0.34, motion_px > 0.75);
+                    // Tighter variance box when moving -> zero ghosting; wide convergence when static -> zero noise!
+                    let clamp_k = select(2.4, 1.45, motion_px > 0.65);
+                    let clamped_prev = clamp(prev_c, max(mean - sigma * clamp_k, vec3<f32>(0.0)), mean + sigma * clamp_k);
+                    let static_alpha = max(1.0 / hist_len, 0.045);
+                    let alpha = select(static_alpha, max(static_alpha, 0.24), motion_px > 0.65);
                     accum = mix(clamped_prev, filtered, alpha);
                 }
             }
         }
     }
 
-    let pk = pack_hdr16(accum);
+    let pk = pack_hdr16_w(accum, hist_len);
     history_out[idx] = pk;
     denoised_out[idx] = pk;
 }
@@ -722,11 +801,18 @@ struct ProdParams {
 @group(0) @binding(0) var<storage, read> params: ProdParams;
 @group(0) @binding(1) var<storage, read> hdr_in: array<vec2<u32>>;
 @group(0) @binding(2) var<storage, read_write> rgba_out: array<u32>;
+@group(0) @binding(3) var<storage, read> albedo_in: array<vec2<u32>>;
 
 fn unpack_hdr16(p: vec2<u32>) -> vec3<f32> {
     let rg = unpack2x16float(p.x);
     let ba = unpack2x16float(p.y);
     return vec3<f32>(rg.x, rg.y, ba.x);
+}
+
+fn unpack_hdr16_w(p: vec2<u32>) -> vec4<f32> {
+    let rg = unpack2x16float(p.x);
+    let ba = unpack2x16float(p.y);
+    return vec4<f32>(rg.x, rg.y, ba.x, ba.y);
 }
 
 fn agx_complete(x: vec3<f32>) -> vec3<f32> {
@@ -765,7 +851,10 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= w || gid.y >= h) { return; }
     let idx = gid.y * w + gid.x;
     let exp_v = params.cam_up.w;
-    var col = unpack_hdr16(hdr_in[idx]) * exp_v;
+    // §6 Re-modulate denoised irradiance with crisp original albedo!
+    let alb_w = unpack_hdr16_w(albedo_in[idx]);
+    let raw_col = unpack_hdr16(hdr_in[idx]) * select(vec3<f32>(1.0), alb_w.xyz, alb_w.w > 0.5);
+    var col = raw_col * exp_v;
 
     // Fast 5-tap cross HDR Bloom on highlights > 1.05
     let bloom_int = params.cam_fwd.w;
@@ -775,7 +864,9 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         for (var i: u32 = 0u; i < 4u; i = i + 1u) {
             let nx = clamp(i32(gid.x) + offsets[i].x, 0, i32(w) - 1);
             let ny = clamp(i32(gid.y) + offsets[i].y, 0, i32(h) - 1);
-            let nc = unpack_hdr16(hdr_in[u32(ny) * w + u32(nx)]) * exp_v;
+            let nidx = u32(ny) * w + u32(nx);
+            let na = unpack_hdr16_w(albedo_in[nidx]);
+            let nc = unpack_hdr16(hdr_in[nidx]) * select(vec3<f32>(1.0), na.xyz, na.w > 0.5) * exp_v;
             b_acc = b_acc + max(nc - vec3<f32>(1.05), vec3<f32>(0.0));
         }
         col = col + b_acc * (bloom_int * 0.16);
@@ -834,6 +925,7 @@ struct PersistentAccel {
     scene_sig: u64,
     tri_count: u32,
     ent_count: u32,
+    parity: SceneParityDiagnostics,
     blas: vk::AccelerationStructureKHR,
     tlas: vk::AccelerationStructureKHR,
     blas_buf: AllocatedBuffer,
@@ -850,6 +942,7 @@ struct PersistentFrameTargets {
     width: u32,
     height: u32,
     hdr_fp16: AllocatedBuffer,
+    albedo_fp16: AllocatedBuffer,
     history_a: AllocatedBuffer,
     history_b: AllocatedBuffer,
     gbuf_a: AllocatedBuffer,
@@ -914,10 +1007,10 @@ impl PersistentRtxEngine {
         let sb = |i: u32| vk::DescriptorSetLayoutBinding::default().binding(i).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE);
         let rt_b = [
             vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            sb(1), sb(2), sb(3), sb(4), sb(5), sb(6),
+            sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7),
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
-        let res_b = [sb(0), sb(1), sb(2)];
+        let res_b = [sb(0), sb(1), sb(2), sb(3)];
 
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) = mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -978,7 +1071,8 @@ impl PersistentRtxEngine {
 
     fn compute_scene_signature(ctx: &EngineContext) -> u64 {
         let w = ctx.world.read();
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mesh_ver = ctx.asset_registry.read().mesh_version();
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ mesh_ver.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         for (&id, e) in &w.entities {
             if !e.active || e.mesh.is_none() { continue; }
             h = h.wrapping_mul(0x0100_0000_01b3) ^ (id.as_u128() as u64);
@@ -1004,7 +1098,7 @@ impl PersistentRtxEngine {
         if let Some(old) = self.targets.take() {
             unsafe {
                 device.device_wait_idle()?;
-                for b in [old.hdr_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
+                for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
                     mem.free_buffer_immediate(device, b);
                 }
             }
@@ -1019,6 +1113,7 @@ impl PersistentRtxEngine {
                 width,
                 height,
                 hdr_fp16: mem.create_device_local_empty_buffer(device, "prod_hdr_fp16", fp16_bytes, su)?,
+                albedo_fp16: mem.create_device_local_empty_buffer(device, "prod_albedo_fp16", fp16_bytes, su)?,
                 history_a: mem.create_device_local_empty_buffer(device, "prod_hist_a", fp16_bytes, su)?,
                 history_b: mem.create_device_local_empty_buffer(device, "prod_hist_b", fp16_bytes, su)?,
                 gbuf_a: mem.create_device_local_empty_buffer(device, "prod_gbuf_a", vec4_bytes, su)?,
@@ -1026,7 +1121,7 @@ impl PersistentRtxEngine {
                 pos_id: mem.create_device_local_empty_buffer(device, "prod_pos_id", vec4_bytes, su)?,
                 denoised_fp16: mem.create_device_local_empty_buffer(device, "prod_den_fp16", fp16_bytes, su)?,
                 bgra_out: mem.create_device_local_empty_buffer(device, "prod_bgra_out", bgra_bytes, su | vk::BufferUsageFlags::TRANSFER_SRC)?,
-                vram_bytes: fp16_bytes * 4 + vec4_bytes * 3 + bgra_bytes,
+                vram_bytes: fp16_bytes * 5 + vec4_bytes * 3 + bgra_bytes,
             }
         };
         self.targets = Some(targets);
@@ -1066,19 +1161,44 @@ impl PersistentRtxEngine {
             }
         }
 
-        // Extract world triangles
+        // UNIFIED SCENE EXTRACTION (§3): Resolve EVERY entity mesh from the exact same `ctx.asset_registry`
+        // used by the Rasterizer (`render_frame.rs`) — buildings, roads, terrain, vehicles, characters, palms!
         let w = ctx.world.read();
         let mats = ctx.materials.read();
+        let registry = ctx.asset_registry.read();
         let cube_m = MeshData::cube(1.0);
         let sphere_m = MeshData::sphere(0.5, 16, 24);
         let plane_m = MeshData::plane(1.0, 1.0, 1);
         let mut positions: Vec<[f32; 3]> = Vec::new();
         let mut tris: Vec<ProdTriGpu> = Vec::new();
+        let mut raster_mesh_entities = 0u32;
         let mut ent_count = 0u32;
+        let mut resolved_names = std::collections::HashSet::<String>::new();
+        let mut missing_meshes = Vec::<String>::new();
         for (&eid, ent) in &w.entities {
             if !ent.active { continue; }
             let Some(ref mesh_id) = ent.mesh else { continue };
-            let mesh: &MeshData = if mesh_id == "sphere" { &sphere_m } else if mesh_id == "plane" { &plane_m } else { &cube_m };
+            // Skip sky_dome geometry in RT BLAS so miss rays evaluate physical sky cleanly!
+            if mesh_id == "sky_dome" { continue; }
+            raster_mesh_entities += 1;
+
+            let reg_mesh = registry.peek_mesh_by_name(mesh_id);
+            let mesh_ref: &MeshData = if let Some(ref arc_m) = reg_mesh {
+                resolved_names.insert(mesh_id.clone());
+                arc_m.as_ref()
+            } else if mesh_id == "sphere" {
+                &sphere_m
+            } else if mesh_id == "plane" {
+                &plane_m
+            } else if mesh_id == "cube" {
+                &cube_m
+            } else {
+                if !missing_meshes.contains(mesh_id) {
+                    missing_meshes.push(mesh_id.clone());
+                }
+                continue;
+            };
+
             let mat = ent.material.as_deref().and_then(|id| mats.get(id));
             let (alb_srgb, met, rough, emiss_srgb, emiss_str) = if let Some(m) = mat {
                 (m.base_color, m.metallic, m.roughness, m.emissive, m.emissive_strength)
@@ -1092,26 +1212,46 @@ impl PersistentRtxEngine {
             let pat = material_pattern_id(ent.material.as_deref());
             let eh = eid.as_u128() as u32;
             ent_count += 1;
-            for ti in mesh.indices.chunks_exact(3) {
-                let v0 = &mesh.vertices[ti[0] as usize];
-                let v1 = &mesh.vertices[ti[1] as usize];
-                let v2 = &mesh.vertices[ti[2] as usize];
+            for ti in mesh_ref.indices.chunks_exact(3) {
+                let (i0, i1, i2) = (ti[0] as usize, ti[1] as usize, ti[2] as usize);
+                if i0 >= mesh_ref.vertices.len() || i1 >= mesh_ref.vertices.len() || i2 >= mesh_ref.vertices.len() {
+                    continue;
+                }
+                let v0 = &mesh_ref.vertices[i0];
+                let v1 = &mesh_ref.vertices[i1];
+                let v2 = &mesh_ref.vertices[i2];
                 positions.push(model.transform_point3(Vec3::from_array(v0.position)).to_array());
                 positions.push(model.transform_point3(Vec3::from_array(v1.position)).to_array());
                 positions.push(model.transform_point3(Vec3::from_array(v2.position)).to_array());
                 let n0 = (nmat * Vec3::from_array(v0.normal)).normalize_or_zero();
                 let n1 = (nmat * Vec3::from_array(v1.normal)).normalize_or_zero();
                 let n2 = (nmat * Vec3::from_array(v2.normal)).normalize_or_zero();
+                // Multiply material albedo with average vertex color (used by procedural Palermo facades & roads!)
+                let vc0 = (v0.color[0] + v1.color[0] + v2.color[0]) / 3.0;
+                let vc1 = (v0.color[1] + v1.color[1] + v2.color[1]) / 3.0;
+                let vc2 = (v0.color[2] + v1.color[2] + v2.color[2]) / 3.0;
+                let tri_alb = [
+                    alb[0] * srgb_to_lin(vc0.clamp(0.0, 1.0)),
+                    alb[1] * srgb_to_lin(vc1.clamp(0.0, 1.0)),
+                    alb[2] * srgb_to_lin(vc2.clamp(0.0, 1.0)),
+                ];
                 tris.push(ProdTriGpu {
                     n0: [n0.x, n0.y, n0.z, 0.0],
                     n1: [n1.x, n1.y, n1.z, 0.0],
                     n2: [n2.x, n2.y, n2.z, 0.0],
-                    albedo_met: [alb[0], alb[1], alb[2], met],
+                    albedo_met: [tri_alb[0], tri_alb[1], tri_alb[2], met],
                     emissive_rough: [em[0], em[1], em[2], rough],
                     inst_mat: [eh, pat, 0, 0],
                 });
             }
         }
+        let parity = SceneParityDiagnostics {
+            raster_active_mesh_entities: raster_mesh_entities,
+            rtx_extracted_entities: ent_count,
+            unique_meshes_resolved_from_registry: resolved_names.len() as u32,
+            parity_100_percent: missing_meshes.is_empty() && ent_count == raster_mesh_entities,
+            missing_meshes_in_registry: missing_meshes,
+        };
         if tris.is_empty() {
             positions.extend_from_slice(&[[-1.0, 0.0, -1.0], [1.0, 0.0, -1.0], [0.0, 0.0, 1.0]]);
             tris.push(ProdTriGpu {
@@ -1206,7 +1346,7 @@ impl PersistentRtxEngine {
 
         let vram_bytes = blas_buf.size + tlas_buf.size + vbuf.size + tris_buf.size + inst_buf.size + blas_scratch.size + tlas_scratch.size;
         self.accel = Some(PersistentAccel {
-            scene_sig: sig, tri_count, ent_count, blas, tlas,
+            scene_sig: sig, tri_count, ent_count, parity, blas, tlas,
             blas_buf, tlas_buf, vbuf, inst_buf, tris_buf, blas_scratch, tlas_scratch, vram_bytes,
         });
         self.frame_index = 0;
@@ -1329,6 +1469,7 @@ impl PersistentRtxEngine {
         let bi_p = [vk::DescriptorBufferInfo::default().buffer(self.params_buf.buffer).range(vk::WHOLE_SIZE)];
         let bi_t = [vk::DescriptorBufferInfo::default().buffer(accel.tris_buf.buffer).range(vk::WHOLE_SIZE)];
         let bi_hdr = [vk::DescriptorBufferInfo::default().buffer(targets.hdr_fp16.buffer).range(vk::WHOLE_SIZE)];
+        let bi_alb = [vk::DescriptorBufferInfo::default().buffer(targets.albedo_fp16.buffer).range(vk::WHOLE_SIZE)];
         let bi_gc = [vk::DescriptorBufferInfo::default().buffer(gb_curr).range(vk::WHOLE_SIZE)];
         let bi_gp = [vk::DescriptorBufferInfo::default().buffer(gb_prev).range(vk::WHOLE_SIZE)];
         let bi_pos = [vk::DescriptorBufferInfo::default().buffer(targets.pos_id.buffer).range(vk::WHOLE_SIZE)];
@@ -1348,6 +1489,7 @@ impl PersistentRtxEngine {
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rc),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
@@ -1359,6 +1501,7 @@ impl PersistentRtxEngine {
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
             vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_out),
+            vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
@@ -1516,7 +1659,8 @@ impl PersistentRtxEngine {
             device_local_vram_bytes: targets.vram_bytes + accel.vram_bytes,
             blas_tlas_vram_bytes: accel.blas_buf.size + accel.tlas_buf.size,
             frame_index: self.frame_index,
-            hdr_format: "FP16_PACKED_DEVICE_LOCAL (8 B/px)".to_string(),
+            hdr_format: "FP16_PACKED_DEMOD_DEVICE_LOCAL (8 B/px)".to_string(),
+            scene_parity: accel.parity.clone(),
         };
         self.prev_view_proj = curr_vp;
         self.frame_index = self.frame_index.wrapping_add(1);
@@ -1544,7 +1688,7 @@ impl PersistentRtxEngine {
             }
         }
         if let Some(old) = self.targets.take() {
-            for b in [old.hdr_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
+            for b in [old.hdr_fp16, old.albedo_fp16, old.history_a, old.history_b, old.gbuf_a, old.gbuf_b, old.pos_id, old.denoised_fp16, old.bgra_out] {
                 mem.free_buffer_immediate(device, b);
             }
         }
