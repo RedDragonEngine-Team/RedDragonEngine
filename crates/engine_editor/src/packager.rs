@@ -19,7 +19,7 @@ use engine_core::settings::{EngineSettings, GameplayCameraMode};
 use engine_core::world::World;
 use engine_core::EngineContext;
 use engine_physics::materials::MaterialInteractionMatrix;
-use engine_scripting::{BlueprintGraph, BlueprintLibrary};
+use engine_scripting::{BlueprintGraph, BlueprintLibrary, CompileStatus};
 use engine_ui::UiTree;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -669,6 +669,33 @@ fn run_export_worker(
     let export_dir = settings.final_export_dir();
     let exe_path = settings.final_exe_path();
 
+    if settings.include_blueprints {
+        let mut valid = true;
+        for (name, graph) in &mut blueprints {
+            for entry in graph.compile_hierarchy() {
+                let path = entry
+                    .path
+                    .iter()
+                    .map(|(kind, name)| format!("{kind} {name}"))
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                let label = if path.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{name} / {path}")
+                };
+                let mut progress = progress.lock();
+                for message in entry.report.messages {
+                    progress.log(format!("  [BP {label}] {message}"));
+                }
+                valid &= entry.report.status != CompileStatus::Error;
+            }
+        }
+        if !valid {
+            return Err("Esportazione annullata per errori di compilazione Blueprint".into());
+        }
+    }
+
     // Step 1: Optional clean + create destination folder
     {
         let mut p = progress.lock();
@@ -776,16 +803,6 @@ fn run_export_worker(
     ));
 
     let bp_count = if settings.include_blueprints {
-        for (name, g) in &mut blueprints {
-            let rep = g.compile();
-            if !rep.messages.is_empty() {
-                progress.lock().log(format!(
-                    "  [BP {}] {}",
-                    name,
-                    rep.messages.first().cloned().unwrap_or_default()
-                ));
-            }
-        }
         let bp_json = serde_json::to_string_pretty(&blueprints)
             .map_err(|e| format!("Errore serializzazione Blueprints: {}", e))?;
         std::fs::write(export_dir.join("game.blueprints.json"), bp_json)
@@ -1269,4 +1286,78 @@ fn run_export_worker(
         material_count: materials.len(),
     };
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_scripting::{BlueprintEventGraph, BlueprintNodeKind};
+
+    #[test]
+    fn invalid_nested_blueprint_preserves_existing_export() {
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let parent =
+            std::env::temp_dir().join(format!("rde-export-{}-{timestamp}", std::process::id()));
+        let settings = ExportSettings {
+            output_parent_dir: parent.to_string_lossy().into_owned(),
+            clean_output_dir: true,
+            ..ExportSettings::default()
+        };
+        let output = settings.final_export_dir();
+        std::fs::create_dir_all(&output).unwrap();
+        let previous = output.join("previous-build");
+        std::fs::write(&previous, "previous build").unwrap();
+
+        let project = ExportProjectContext {
+            project_template: String::new(),
+            project_content_dir: None,
+            engine_settings: EngineSettings::default(),
+            material_interactions: MaterialInteractionMatrix::default(),
+            active_widget_name: String::new(),
+            remy_dir: None,
+            #[cfg(feature = "plugin_prerendered_bg")]
+            prerendered_bg: None,
+        };
+        let mut graph = BlueprintGraph::new("Main");
+        let mut nested = BlueprintGraph::new("Nested");
+        nested.add_node(
+            "Missing",
+            [0.0; 2],
+            BlueprintNodeKind::CallFunction {
+                function_name: "Missing".into(),
+            },
+        );
+        graph.extra_graphs.push(BlueprintEventGraph {
+            name: "Nested".into(),
+            graph: Box::new(nested),
+        });
+        let progress = Arc::new(Mutex::new(ExportProgress::default()));
+
+        let result = run_export_worker(
+            &settings,
+            &project,
+            &parent,
+            &World::new("Test"),
+            Vec::new(),
+            BTreeMap::new(),
+            BTreeMap::from([(graph.name.clone(), graph)]),
+            None,
+            None,
+            "",
+            &progress,
+        );
+        let preserved = std::fs::read_to_string(previous);
+        std::fs::remove_dir_all(parent).unwrap();
+
+        assert!(result.unwrap_err().contains("compilazione Blueprint"));
+        assert_eq!(preserved.unwrap(), "previous build");
+        assert!(progress
+            .lock()
+            .logs
+            .iter()
+            .any(|log| log.contains("Main / event_graph Nested") && log.contains("Missing")));
+    }
 }

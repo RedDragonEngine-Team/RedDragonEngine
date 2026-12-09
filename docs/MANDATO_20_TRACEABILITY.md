@@ -49,7 +49,7 @@ Lo stato si riferisce al requisito complessivo. Il report riporta i percorsi e l
 | 43 | Blueprint Asset Browser | Parziale | Vault e browser esistenti, workflow dedicato aperto |
 | 44 | Visual Debugger | Parziale | Highlight reale, debugger separato |
 | 45 | Blueprint Profiler | Parziale | Profiler VM isolato, heatmap aperta |
-| 46 | Diagnostics System | Parziale | Diagnostica esistente e validazione CLI offline |
+| 46 | Diagnostics System | Parziale | Diagnostica esistente, validazione CLI offline e preflight di export con percorsi dei sottografi |
 | 47 | Blueprint Compiler | Parziale | compile() parziale, VM e IR separati |
 | 48 | Compiler Optimization | Parziale | Folding e DCE testati in vm.rs |
 | 49 | Runtime Execution | Parziale | Interprete JSON con indici, profilazione da estendere |
