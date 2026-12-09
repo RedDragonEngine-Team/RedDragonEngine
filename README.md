@@ -2,6 +2,8 @@
 
 **RedDragonEngine** è un game engine general-purpose progettato da zero in **Pure Rust**, esclusivamente per **Windows + Vulkan 1.3**, modulare, data-driven, ad alte prestazioni e nativamente orientato all'**AI (MCP JSON-RPC 2.0, CLI, Multi-Agent Realtime Bridge, WordPress-style Hooks)**.
 
+Per trovare, installare e condividere il progetto privato **Metallari vs Truzzi**, consulta la [guida al repository del gioco](docs/METALLARI_VS_TRUZZI_GITHUB.md).
+
 ---
 
 ## Architettura del Workspace
