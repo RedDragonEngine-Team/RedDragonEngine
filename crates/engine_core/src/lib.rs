@@ -3,6 +3,7 @@
 pub mod actor_class;
 pub mod asset_governance;
 pub mod asset_registry;
+pub mod audio_types;
 pub mod camera;
 pub mod command;
 pub mod ecs;
@@ -73,6 +74,7 @@ pub struct EngineContext {
     pub level_streaming: Arc<RwLock<level_streaming::LevelStreamingManager>>,
     pub memory_budget: Arc<RwLock<perf_budget::MemoryBudgetTracker>>,
     pub reflection: Arc<RwLock<reflection::ReflectionRegistry>>,
+    pub audio_commands: Arc<audio_types::AudioCommandQueue>,
 }
 
 impl EngineContext {
@@ -127,6 +129,7 @@ impl EngineContext {
             level_streaming: Arc::new(RwLock::new(level_streaming::LevelStreamingManager::default())),
             memory_budget: Arc::new(RwLock::new(perf_budget::MemoryBudgetTracker::default())),
             reflection: Arc::new(RwLock::new(reflection::ReflectionRegistry::default())),
+            audio_commands: Arc::new(audio_types::AudioCommandQueue::default()),
         }
     }
 

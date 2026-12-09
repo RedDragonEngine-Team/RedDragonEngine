@@ -1,0 +1,15 @@
+{
+  "backend_status": "HardwareActive",
+  "discovered_projects": [
+    "SciFiTacticalArena",
+    "MetallariVsTruzzi",
+    "MyGameProject"
+  ],
+  "output_devices_detected": 4,
+  "presets_count": 32,
+  "rt_active_voices": 3,
+  "rt_virtual_voices": 0,
+  "scenes_verified": 11,
+  "status": "ALL_AUDIO_VALIDATIONS_PASSED",
+  "total_validation_ms": 371.8824
+}

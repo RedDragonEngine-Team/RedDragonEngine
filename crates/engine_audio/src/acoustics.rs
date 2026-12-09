@@ -192,6 +192,112 @@ impl AcousticWorld {
             reverb,
         }
     }
+
+    /// Evaluates propagation with Acoustic LOD + budget caching so distant sources skip full portal/material lookups (§6).
+    #[allow(clippy::too_many_arguments)]
+    pub fn evaluate_propagation_cached(
+        &self,
+        source_id: u64,
+        source_pos: Vec3,
+        source_vel: Vec3,
+        listener_pos: Vec3,
+        listener_right: Vec3,
+        listener_vel: Vec3,
+        max_distance_m: f32,
+        underwater: bool,
+        frame_index: u64,
+        cache: &mut AcousticBudgetCache,
+    ) -> AcousticPropagationResult {
+        let dist = source_pos.distance(listener_pos);
+        let tier = AcousticLodTier::from_distance(dist, max_distance_m);
+        let refresh_interval = match tier {
+            AcousticLodTier::Full => 1,
+            AcousticLodTier::PortalCached => 4,
+            AcousticLodTier::DistanceOnly => 12,
+            AcousticLodTier::Virtualized => 30,
+        };
+        if let Some(entry) = cache.entries.get(&source_id) {
+            if frame_index.saturating_sub(entry.last_frame) < refresh_interval {
+                return entry.result.clone();
+            }
+        }
+        let mut res = if tier == AcousticLodTier::DistanceOnly || tier == AcousticLodTier::Virtualized {
+            let dist_gain = if dist >= max_distance_m {
+                0.0
+            } else {
+                (1.0 / (1.0 + 0.18 * dist)) * (1.0 - (dist / max_distance_m).powi(2)).max(0.0)
+            };
+            AcousticPropagationResult {
+                distance_m: dist.max(0.05),
+                attenuation_gain: dist_gain,
+                occlusion_db: 0.0,
+                low_pass_hz: (16_000.0 * (1.0 - (dist / max_distance_m.max(1.0)).clamp(0.0, 1.0) * 0.7)).max(500.0),
+                doppler_pitch: 1.0,
+                stereo_pan: (source_pos - listener_pos)
+                    .normalize_or_zero()
+                    .dot(listener_right.normalize_or_zero())
+                    .clamp(-1.0, 1.0),
+                reverb: AcousticEnvironmentPreset::OpenAir.reverb_params(),
+            }
+        } else {
+            self.evaluate_propagation(
+                source_pos,
+                source_vel,
+                listener_pos,
+                listener_right,
+                listener_vel,
+                max_distance_m,
+            )
+        };
+        if underwater {
+            res.low_pass_hz = res.low_pass_hz.min(680.0);
+            res.reverb = AcousticEnvironmentPreset::Underwater.reverb_params();
+        }
+        cache.entries.insert(
+            source_id,
+            CachedAcousticEntry {
+                last_frame: frame_index,
+                tier,
+                result: res.clone(),
+            },
+        );
+        res
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AcousticLodTier {
+    Full,
+    PortalCached,
+    DistanceOnly,
+    Virtualized,
+}
+
+impl AcousticLodTier {
+    pub fn from_distance(dist: f32, max_distance: f32) -> Self {
+        let ratio = dist / max_distance.max(1.0);
+        if ratio < 0.35 {
+            Self::Full
+        } else if ratio < 0.65 {
+            Self::PortalCached
+        } else if ratio < 1.0 {
+            Self::DistanceOnly
+        } else {
+            Self::Virtualized
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CachedAcousticEntry {
+    pub last_frame: u64,
+    pub tier: AcousticLodTier,
+    pub result: AcousticPropagationResult,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct AcousticBudgetCache {
+    pub entries: std::collections::HashMap<u64, CachedAcousticEntry>,
 }
 
 /// Material-pair sound interaction categories.

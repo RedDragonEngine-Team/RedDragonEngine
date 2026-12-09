@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 engine_core.workspace = true
+anyhow.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -12,3 +13,4 @@ cpal.workspace = true
 hound.workspace = true
 parking_lot.workspace = true
 uuid.workspace = true
+symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "pcm", "wav"] }

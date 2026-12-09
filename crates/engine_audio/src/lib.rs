@@ -7,10 +7,15 @@
 //! - `mixer.rs`    : Real-Time 32-Voice Stereo WASAPI Mixer & 16-bit Stereo WAV Exporter
 
 pub mod acoustics;
+pub mod device;
+pub mod dialogue_audio;
+pub mod domain_systems;
+pub mod dsp_rack;
 pub mod ecosystem;
 pub mod metasound;
 pub mod middleware;
 pub mod mixer;
+pub mod streaming;
 
 pub use metasound::{
     AudioBus, DspNode, DspNodeKind, MetaSoundParam, MetaSoundPatch, SoundLink, SoundNodeId,

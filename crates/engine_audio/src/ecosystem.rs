@@ -397,6 +397,7 @@ impl AudioAccessibilityProfile {
             AudioBus::Ui => self.ui_volume,
             AudioBus::Voice => self.dialogue_volume,
             AudioBus::Ambient => self.ambience_volume,
+            AudioBus::Foley | AudioBus::Vehicle => self.sfx_volume,
         };
         (self.master_volume * cat).clamp(0.0, 2.0)
     }

@@ -455,16 +455,8 @@ impl EditorApp {
                         driving_active = false;
                     }
                     if self.action_rpg.edge_trigger(12, v_input.horn) {
-                        let horn_patch = engine_audio::MetaSoundPatch::preset_surface_impact(
-                            engine_core::material::PhysicalSurfaceType::Metal,
-                        );
-                        let _ = self.audio_mixer.play_patch_pitched(
-                            &horn_patch,
-                            &std::collections::HashMap::new(),
-                            1.45,
-                            0.75,
-                            0.42,
-                        );
+                        engine_audio::domain_systems::VehicleAudioRig::default()
+                            .play_horn(&self.audio_mixer);
                     }
                     let prev_vpos = Vec3::from_array(self.action_rpg.active_vehicle_state.position);
                     engine_gameplay::vehicle::step_vehicle_physics(

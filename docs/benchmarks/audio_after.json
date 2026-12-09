@@ -1,0 +1,25 @@
+{
+  "acoustic_lod_1k_emitters": {
+    "cold_us": 230.5,
+    "speedup": 5.088300220750551,
+    "warm_cached_us": 45.300000000000004
+  },
+  "build_profile": "release",
+  "rt_mixer_512_frames": {
+    "active_voices": 0,
+    "avg_block_us": 211.37800000000007,
+    "cpu_load_pct": 1.9816687500000005,
+    "p95_block_us": 557.3000000000001,
+    "p99_block_us": 738.2,
+    "rt_budget_us": 10666.666666666666,
+    "sample_rate_hz": 48000,
+    "virtual_voices": 0
+  },
+  "streaming_and_cooking": {
+    "cook_resample_analyze_ms": 12.5823,
+    "eaudio_bytes": 476292,
+    "peak_db": 0.0,
+    "rms_db": -8.510982513427734
+  },
+  "total_benchmark_ms": 99.41709999999999
+}

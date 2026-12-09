@@ -215,13 +215,259 @@ impl MetaSoundPatch {
         p
     }
 
-    /// Returns the full default library of ready-to-use MetaSound Patches.
+    pub fn preset_footstep(surface: PhysicalSurfaceType) -> Self {
+        let (name, freq, dur) = match surface {
+            PhysicalSurfaceType::Wood => ("MS_Footstep_Wood", 145.0, 0.14),
+            PhysicalSurfaceType::Metal => ("MS_Footstep_Metal", 420.0, 0.18),
+            PhysicalSurfaceType::Water => ("MS_Footstep_Water", 520.0, 0.24),
+            PhysicalSurfaceType::Grass | PhysicalSurfaceType::Mud => ("MS_Footstep_Grass", 210.0, 0.16),
+            _ => ("MS_Footstep_Concrete", 180.0, 0.12),
+        };
+        let mut p = Self::new(name, AudioBus::Foley, dur);
+        let n_noise = p.add_node("Step Texture", [20.0, 40.0], DspNodeKind::PinkNoise { gain: 0.72, seed: 401 });
+        let n_thud = p.add_node("Heel Thud", [20.0, 180.0], DspNodeKind::PitchEnvelope { start_hz: freq, end_hz: freq * 0.35, decay_s: 0.06, gain: 0.55 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.65, gain_b: 0.75, gain_c: 0.0, gain_d: 0.0 });
+        let n_bp = p.add_node("Surface Filter", [450.0, 100.0], DspNodeKind::BiquadBandPass { center_hz: freq * 2.4, q: 1.3 });
+        let n_adsr = p.add_node("Step Env", [660.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.004, decay_s: dur * 0.75, sustain: 0.05, release_s: 0.03 });
+        let n_out = p.add_node("Output", [880.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.85 });
+        p.connect(n_noise, "out", n_mix, "in_a");
+        p.connect(n_thud, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_bp, "in");
+        p.connect(n_bp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_glass_shatter() -> Self {
+        let mut p = Self::new("MS_Glass_Shatter", AudioBus::Sfx, 0.75);
+        let n_noise = p.add_node("Shard Burst", [20.0, 40.0], DspNodeKind::WhiteNoise { gain: 0.85, seed: 912 });
+        let n_bell = p.add_node("Glass Ring", [20.0, 180.0], DspNodeKind::AdditiveBell { fundamental_hz: 2450.0, inharmonicity: 0.42, decay_s: 0.45, gain: 0.65 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.75, gain_b: 0.80, gain_c: 0.0, gain_d: 0.0 });
+        let n_hp = p.add_node("HighPass", [460.0, 100.0], DspNodeKind::BiquadHighPass { cutoff_hz: 1200.0, q: 0.8 });
+        let n_adsr = p.add_node("Shatter Env", [680.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.002, decay_s: 0.55, sustain: 0.05, release_s: 0.15 });
+        let n_out = p.add_node("Output", [900.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.9 });
+        p.connect(n_noise, "out", n_mix, "in_a");
+        p.connect(n_bell, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_hp, "in");
+        p.connect(n_hp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_door_creak() -> Self {
+        let mut p = Self::new("MS_Door_Creak", AudioBus::Sfx, 0.65);
+        let n_fm = p.add_node("Wood Creak", [20.0, 80.0], DspNodeKind::FmSynth { carrier_hz: 195.0, mod_hz: 38.0, mod_index: 4.5, gain: 0.68 });
+        let n_bp = p.add_node("Resonance", [250.0, 80.0], DspNodeKind::BiquadBandPass { center_hz: 420.0, q: 2.8 });
+        let n_adsr = p.add_node("Door Env", [470.0, 80.0], DspNodeKind::AdsrEnvelope { attack_s: 0.05, decay_s: 0.4, sustain: 0.25, release_s: 0.15 });
+        let n_out = p.add_node("Output", [700.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.82 });
+        p.connect(n_fm, "out", n_bp, "in");
+        p.connect(n_bp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_wind_loop() -> Self {
+        let mut p = Self::new("MS_Wind_Gust", AudioBus::Ambient, 2.2);
+        let n_pn = p.add_node("Wind PinkNoise", [20.0, 80.0], DspNodeKind::PinkNoise { gain: 0.65, seed: 303 });
+        let n_lfo = p.add_node("Gust LFO", [20.0, 220.0], DspNodeKind::Lfo { rate_hz: 0.45, depth: 380.0, center: 540.0 });
+        let n_bp = p.add_node("Wind Filter", [260.0, 80.0], DspNodeKind::BiquadBandPass { center_hz: 540.0, q: 2.2 });
+        let n_rev = p.add_node("Air Space", [480.0, 80.0], DspNodeKind::SchroederReverb { room_size: 0.8, damping: 0.5, wet: 0.3 });
+        let n_out = p.add_node("Output", [700.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.78 });
+        p.connect(n_pn, "out", n_bp, "in");
+        p.connect(n_lfo, "value", n_bp, "cutoff");
+        p.connect(n_bp, "out", n_rev, "in");
+        p.connect(n_rev, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_rain_loop() -> Self {
+        let mut p = Self::new("MS_Rain_Loop", AudioBus::Ambient, 2.0);
+        let n_wn = p.add_node("Rain Drops", [20.0, 80.0], DspNodeKind::WhiteNoise { gain: 0.48, seed: 505 });
+        let n_hp = p.add_node("Rain Air", [250.0, 80.0], DspNodeKind::BiquadHighPass { cutoff_hz: 950.0, q: 0.7 });
+        let n_lp = p.add_node("Soft Roll", [470.0, 80.0], DspNodeKind::BiquadLowPass { cutoff_hz: 6800.0, q: 0.7 });
+        let n_out = p.add_node("Output", [700.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.72 });
+        p.connect(n_wn, "out", n_hp, "in");
+        p.connect(n_hp, "out", n_lp, "in");
+        p.connect(n_lp, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_thunder_clap() -> Self {
+        let mut p = Self::new("MS_Thunder_Clap", AudioBus::Ambient, 2.4);
+        let n_bn = p.add_node("Rumble", [20.0, 80.0], DspNodeKind::BrownNoise { gain: 0.95, seed: 707 });
+        let n_lp = p.add_node("Low Rumble", [240.0, 80.0], DspNodeKind::BiquadLowPass { cutoff_hz: 240.0, q: 0.9 });
+        let n_adsr = p.add_node("Thunder Env", [460.0, 80.0], DspNodeKind::AdsrEnvelope { attack_s: 0.04, decay_s: 1.6, sustain: 0.18, release_s: 0.65 });
+        let n_rev = p.add_node("Sky Reverb", [680.0, 80.0], DspNodeKind::SchroederReverb { room_size: 0.95, damping: 0.45, wet: 0.48 });
+        let n_out = p.add_node("Output", [900.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.92 });
+        p.connect(n_bn, "out", n_lp, "in");
+        p.connect(n_lp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_rev, "in");
+        p.connect(n_rev, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_ocean_waves() -> Self {
+        let mut p = Self::new("MS_Ocean_Waves", AudioBus::Ambient, 2.5);
+        let n_pn = p.add_node("Surf Noise", [20.0, 80.0], DspNodeKind::PinkNoise { gain: 0.72, seed: 808 });
+        let n_lfo = p.add_node("Wave Swell", [20.0, 220.0], DspNodeKind::Lfo { rate_hz: 0.22, depth: 620.0, center: 780.0 });
+        let n_lp = p.add_node("Wave Filter", [260.0, 80.0], DspNodeKind::BiquadLowPass { cutoff_hz: 780.0, q: 0.8 });
+        let n_out = p.add_node("Output", [480.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.75 });
+        p.connect(n_pn, "out", n_lp, "in");
+        p.connect(n_lfo, "value", n_lp, "cutoff");
+        p.connect(n_lp, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_fire_crackle() -> Self {
+        let mut p = Self::new("MS_Fire_Crackle", AudioBus::Ambient, 1.8);
+        let n_bn = p.add_node("Flame Roar", [20.0, 40.0], DspNodeKind::BrownNoise { gain: 0.52, seed: 901 });
+        let n_wn = p.add_node("Sparks", [20.0, 180.0], DspNodeKind::WhiteNoise { gain: 0.45, seed: 902 });
+        let n_hp = p.add_node("Crack HP", [220.0, 180.0], DspNodeKind::BiquadHighPass { cutoff_hz: 2400.0, q: 1.5 });
+        let n_mix = p.add_node("Mix", [440.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.7, gain_b: 0.55, gain_c: 0.0, gain_d: 0.0 });
+        let n_out = p.add_node("Output", [660.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.8 });
+        p.connect(n_wn, "out", n_hp, "in");
+        p.connect(n_bn, "out", n_mix, "in_a");
+        p.connect(n_hp, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_combat_strike(heavy: bool) -> Self {
+        let (name, start_hz, end_hz, dur) = if heavy {
+            ("MS_Combat_Kick", 240.0, 42.0, 0.28)
+        } else {
+            ("MS_Combat_Punch", 320.0, 68.0, 0.18)
+        };
+        let mut p = Self::new(name, AudioBus::Sfx, dur);
+        let n_thump = p.add_node("Body Impact", [20.0, 40.0], DspNodeKind::PitchEnvelope { start_hz, end_hz, decay_s: 0.09, gain: 0.88 });
+        let n_snap = p.add_node("Air Snap", [20.0, 180.0], DspNodeKind::WhiteNoise { gain: 0.58, seed: 111 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.9, gain_b: 0.5, gain_c: 0.0, gain_d: 0.0 });
+        let n_sat = p.add_node("Punch Drive", [450.0, 100.0], DspNodeKind::SoftClipper { drive: 2.2, mix: 0.65 });
+        let n_adsr = p.add_node("Impact Env", [660.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.002, decay_s: dur * 0.75, sustain: 0.05, release_s: 0.04 });
+        let n_out = p.add_node("Output", [880.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.92 });
+        p.connect(n_thump, "out", n_mix, "in_a");
+        p.connect(n_snap, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_sat, "in");
+        p.connect(n_sat, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_energy_blast() -> Self {
+        let mut p = Self::new("MS_Energy_Blast", AudioBus::Sfx, 0.95);
+        let n_sup = p.add_node("Energy Core", [20.0, 40.0], DspNodeKind::SuperSaw { freq_hz: 165.0, detune_cents: 18.0, voices: 4, gain: 0.72 });
+        let n_fm = p.add_node("Plasma Mod", [20.0, 180.0], DspNodeKind::FmSynth { carrier_hz: 330.0, mod_hz: 110.0, mod_index: 6.0, gain: 0.55 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.75, gain_b: 0.7, gain_c: 0.0, gain_d: 0.0 });
+        let n_lfo = p.add_node("Sweep", [240.0, 260.0], DspNodeKind::Lfo { rate_hz: 4.0, depth: 900.0, center: 1400.0 });
+        let n_lad = p.add_node("Resonant Sweep", [470.0, 100.0], DspNodeKind::LadderLowPass { cutoff_hz: 1400.0, resonance: 2.4, drive: 2.0 });
+        let n_adsr = p.add_node("Blast Env", [690.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.015, decay_s: 0.5, sustain: 0.35, release_s: 0.3 });
+        let n_out = p.add_node("Output", [910.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.9 });
+        p.connect(n_sup, "out", n_mix, "in_a");
+        p.connect(n_fm, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_lad, "in");
+        p.connect(n_lfo, "value", n_lad, "cutoff");
+        p.connect(n_lad, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_shockwave() -> Self {
+        let mut p = Self::new("MS_Shockwave", AudioBus::Sfx, 1.1);
+        let n_sub = p.add_node("Sub Boom", [20.0, 40.0], DspNodeKind::PitchEnvelope { start_hz: 130.0, end_hz: 28.0, decay_s: 0.45, gain: 0.95 });
+        let n_bn = p.add_node("Air Blast", [20.0, 180.0], DspNodeKind::BrownNoise { gain: 0.85, seed: 616 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.85, gain_b: 0.75, gain_c: 0.0, gain_d: 0.0 });
+        let n_lp = p.add_node("Wave LPF", [460.0, 100.0], DspNodeKind::BiquadLowPass { cutoff_hz: 480.0, q: 1.1 });
+        let n_adsr = p.add_node("Wave Env", [680.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.005, decay_s: 0.75, sustain: 0.1, release_s: 0.25 });
+        let n_out = p.add_node("Output", [900.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.94 });
+        p.connect(n_sub, "out", n_mix, "in_a");
+        p.connect(n_bn, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_lp, "in");
+        p.connect(n_lp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_projectile_whiz() -> Self {
+        let mut p = Self::new("MS_Projectile_Whiz", AudioBus::Sfx, 0.26);
+        let n_pitch = p.add_node("Doppler Swoop", [20.0, 40.0], DspNodeKind::PitchEnvelope { start_hz: 1600.0, end_hz: 320.0, decay_s: 0.22, gain: 0.65 });
+        let n_wn = p.add_node("Air Zip", [20.0, 180.0], DspNodeKind::WhiteNoise { gain: 0.5, seed: 222 });
+        let n_mix = p.add_node("Mix", [240.0, 100.0], DspNodeKind::AudioMixer { gain_a: 0.7, gain_b: 0.6, gain_c: 0.0, gain_d: 0.0 });
+        let n_bp = p.add_node("Air Pass", [450.0, 100.0], DspNodeKind::BiquadBandPass { center_hz: 1150.0, q: 1.8 });
+        let n_adsr = p.add_node("Zip Env", [660.0, 100.0], DspNodeKind::AdsrEnvelope { attack_s: 0.02, decay_s: 0.14, sustain: 0.1, release_s: 0.06 });
+        let n_out = p.add_node("Output", [880.0, 100.0], DspNodeKind::AudioOutput { master_gain: 0.85 });
+        p.connect(n_pitch, "out", n_mix, "in_a");
+        p.connect(n_wn, "out", n_mix, "in_b");
+        p.connect(n_mix, "out", n_bp, "in");
+        p.connect(n_bp, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_ui_notify() -> Self {
+        let mut p = Self::new("MS_UI_Notify", AudioBus::Ui, 0.35);
+        p.spatial_3d = false;
+        let n_a = p.add_node("Chime", [20.0, 80.0], DspNodeKind::AdditiveBell { fundamental_hz: 880.0, inharmonicity: 0.02, decay_s: 0.3, gain: 0.62 });
+        let n_adsr = p.add_node("Notify Env", [250.0, 80.0], DspNodeKind::AdsrEnvelope { attack_s: 0.005, decay_s: 0.25, sustain: 0.1, release_s: 0.08 });
+        let n_out = p.add_node("Output", [480.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.72 });
+        p.connect(n_a, "out", n_adsr, "in");
+        p.connect(n_adsr, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_tire_skid() -> Self {
+        let mut p = Self::new("MS_Tire_Skid", AudioBus::Vehicle, 0.75);
+        let n_wn = p.add_node("Screech Noise", [20.0, 80.0], DspNodeKind::WhiteNoise { gain: 0.75, seed: 777 });
+        let n_bp = p.add_node("Tire Squeal", [240.0, 80.0], DspNodeKind::BiquadBandPass { center_hz: 1650.0, q: 4.5 });
+        let n_sat = p.add_node("Rubber Grit", [460.0, 80.0], DspNodeKind::SoftClipper { drive: 2.0, mix: 0.5 });
+        let n_out = p.add_node("Output", [680.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.8 });
+        p.connect(n_wn, "out", n_bp, "in");
+        p.connect(n_bp, "out", n_sat, "in");
+        p.connect(n_sat, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_urban_ambience() -> Self {
+        let mut p = Self::new("MS_Ambience_Urban", AudioBus::Ambient, 2.0);
+        let n_bn = p.add_node("City Hum", [20.0, 80.0], DspNodeKind::BrownNoise { gain: 0.58, seed: 1201 });
+        let n_lp = p.add_node("Traffic LPF", [240.0, 80.0], DspNodeKind::BiquadLowPass { cutoff_hz: 420.0, q: 0.7 });
+        let n_out = p.add_node("Output", [460.0, 80.0], DspNodeKind::AudioOutput { master_gain: 0.65 });
+        p.connect(n_bn, "out", n_lp, "in");
+        p.connect(n_lp, "out", n_out, "in");
+        p
+    }
+
+    pub fn preset_by_name(name: &str) -> Option<Self> {
+        Self::default_library()
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Returns the full default library of 32 ready-to-use license-clean MetaSound Patches (§19).
     pub fn default_library() -> Vec<Self> {
         vec![
             Self::preset_surface_impact(PhysicalSurfaceType::Rock),
             Self::preset_surface_impact(PhysicalSurfaceType::Metal),
             Self::preset_surface_impact(PhysicalSurfaceType::Wood),
             Self::preset_surface_impact(PhysicalSurfaceType::Glass),
+            Self::preset_footstep(PhysicalSurfaceType::Concrete),
+            Self::preset_footstep(PhysicalSurfaceType::Wood),
+            Self::preset_footstep(PhysicalSurfaceType::Metal),
+            Self::preset_footstep(PhysicalSurfaceType::Grass),
+            Self::preset_footstep(PhysicalSurfaceType::Water),
+            Self::preset_glass_shatter(),
+            Self::preset_door_creak(),
+            Self::preset_tire_skid(),
+            Self::preset_wind_loop(),
+            Self::preset_rain_loop(),
+            Self::preset_thunder_clap(),
+            Self::preset_ocean_waves(),
+            Self::preset_fire_crackle(),
+            Self::preset_urban_ambience(),
+            Self::preset_combat_strike(false),
+            Self::preset_combat_strike(true),
+            Self::preset_energy_blast(),
+            Self::preset_shockwave(),
+            Self::preset_projectile_whiz(),
             Self::preset_scifi_laser(),
             Self::preset_ambient_pad(),
             Self::preset_explosion(),
@@ -230,6 +476,7 @@ impl MetaSoundPatch {
             Self::preset_plucked_string(),
             Self::preset_analog_sub_bass(),
             Self::preset_ui_click(),
+            Self::preset_ui_notify(),
         ]
     }
 }

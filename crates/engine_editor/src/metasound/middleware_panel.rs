@@ -50,6 +50,8 @@ pub fn draw_middleware_panel(
             // ==================== LEFT: SNAPSHOTS + SUBMIX RACK ====================
             draw_snapshots_card(&mut cols[0], mixer);
             cols[0].add_space(8.0);
+            draw_telemetry_and_device_card(&mut cols[0], mixer);
+            cols[0].add_space(8.0);
             draw_submix_rack_card(&mut cols[0], mw, mixer);
 
             // ==================== RIGHT: MUSIC DIRECTOR + 3D SPATIAL + SOUNDCUES ====================
@@ -77,6 +79,49 @@ fn draw_snapshots_card(ui: &mut egui::Ui, mixer: &LiveAudioMixer) {
             "Live Master LPF Cutoff: {:.0} Hz (smooth real-time WASAPI blend)",
             mixer.snapshot_lowpass_hz()
         ));
+    });
+}
+
+fn draw_telemetry_and_device_card(ui: &mut egui::Ui, mixer: &LiveAudioMixer) {
+    egui::Frame::group(ui.style()).rounding(Rounding::same(5.0)).show(ui, |ui| {
+        let tel = mixer.telemetry();
+        ui.strong("📊 Real-Time Audio Profiler, Spectrum & Device");
+        ui.small(format!(
+            "Device: {} ({:?}) | {} Hz | Voices: {}/64 active, {} virtual | CB: {}µs (max {}µs) | Underruns: {}",
+            mixer.device_name(),
+            mixer.backend_status(),
+            mixer.sample_rate,
+            tel.active_voices,
+            tel.virtual_voices,
+            tel.callback_us_last,
+            tel.callback_us_max,
+            tel.underruns,
+        ));
+        ui.horizontal(|ui| {
+            for (i, band) in tel.spectrum_bands.iter().enumerate() {
+                let norm = (band * 2.5).clamp(0.05, 1.0);
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(24.0, 28.0), egui::Sense::hover());
+                let fill_h = rect.height() * norm;
+                let bar = egui::Rect::from_min_max(
+                    egui::pos2(rect.min.x, rect.max.y - fill_h),
+                    rect.max,
+                );
+                ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(28, 32, 40));
+                ui.painter().rect_filled(bar, 2.0, Color32::from_rgb(65, 185, 245));
+                ui.painter().text(
+                    rect.center_bottom(),
+                    egui::Align2::CENTER_BOTTOM,
+                    format!("B{}", i + 1),
+                    egui::FontId::proportional(9.0),
+                    Color32::GRAY,
+                );
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.small_button("🔄 Rebind Default Output Device").clicked() {
+                mixer.switch_output_device(None);
+            }
+        });
     });
 }
 
@@ -113,6 +158,14 @@ fn draw_submix_rack_card(ui: &mut egui::Ui, mw: &mut MiddlewarePanelState, mixer
         eq_changed |= ui.add(egui::Slider::new(&mut eq.high_db, -12.0..=12.0).text("High dB")).changed();
         if eq_changed {
             mixer.set_bus_eq(mw.selected_eq_bus, eq);
+        }
+        let mut rev_send = st.reverb_send;
+        let mut del_send = st.delay_send;
+        let mut sends_changed = false;
+        sends_changed |= ui.add(egui::Slider::new(&mut rev_send, 0.0..=1.0).text("Aux Reverb Send")).changed();
+        sends_changed |= ui.add(egui::Slider::new(&mut del_send, 0.0..=1.0).text("Aux Delay Send")).changed();
+        if sends_changed {
+            mixer.set_bus_sends(mw.selected_eq_bus, rev_send, del_send);
         }
         ui.separator();
         let mut duck = mixer.music_duck();

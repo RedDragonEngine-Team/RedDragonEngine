@@ -25,6 +25,18 @@ pub struct SubmixBusState {
     pub muted: bool,
     pub solo: bool,
     pub eq: BusEq,
+    #[serde(default)]
+    pub pan: f32,
+    #[serde(default)]
+    pub reverb_send: f32,
+    #[serde(default)]
+    pub delay_send: f32,
+    #[serde(default = "default_one")]
+    pub saturation: f32,
+}
+
+fn default_one() -> f32 {
+    1.0
 }
 
 impl Default for SubmixBusState {
@@ -34,6 +46,10 @@ impl Default for SubmixBusState {
             muted: false,
             solo: false,
             eq: BusEq::default(),
+            pan: 0.0,
+            reverb_send: 0.12,
+            delay_send: 0.0,
+            saturation: 1.0,
         }
     }
 }
@@ -86,6 +102,20 @@ impl SubmixBusRack {
                 mid_db: eq.mid_db.clamp(-12.0, 12.0),
                 high_db: eq.high_db.clamp(-12.0, 12.0),
             };
+        }
+    }
+
+    pub fn set_sends(&mut self, bus: AudioBus, reverb_send: f32, delay_send: f32) {
+        if let Some(b) = self.buses.get_mut(&bus) {
+            b.reverb_send = reverb_send.clamp(0.0, 1.0);
+            b.delay_send = delay_send.clamp(0.0, 1.0);
+        }
+    }
+
+    pub fn set_pan_saturation(&mut self, bus: AudioBus, pan: f32, saturation: f32) {
+        if let Some(b) = self.buses.get_mut(&bus) {
+            b.pan = pan.clamp(-1.0, 1.0);
+            b.saturation = saturation.clamp(1.0, 4.0);
         }
     }
 
