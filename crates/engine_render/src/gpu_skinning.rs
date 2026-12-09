@@ -94,6 +94,38 @@ impl GpuSkinningUniform {
     }
 }
 
+/// Generic multi-character bone palette SSBO packer (Mandato 11D §12).
+/// Allows N independent skeletons (characters, NPCs, crowds) to share one contiguous GPU bone buffer
+/// indexed via `GpuObjectData::skin_offset`, removing the single-character global UBO bottleneck.
+#[derive(Debug, Default, Clone)]
+pub struct MultiCharacterBonePalette {
+    pub matrices: Vec<[[f32; 4]; 4]>,
+    pub character_offsets: Vec<(u64, u32, u32)>, // (character_id, bone_offset, bone_count)
+}
+
+impl MultiCharacterBonePalette {
+    pub fn clear(&mut self) {
+        self.matrices.clear();
+        self.character_offsets.clear();
+    }
+
+    /// Appends a character's bone palette and returns its `skin_offset` (index into `matrices`).
+    pub fn push_character(&mut self, character_id: u64, mats: &[Mat4]) -> u32 {
+        let offset = self.matrices.len() as u32;
+        let count = mats.len().min(MAX_SKIN_BONES);
+        self.matrices.reserve(count);
+        for m in mats.iter().take(count) {
+            self.matrices.push(m.to_cols_array_2d());
+        }
+        self.character_offsets.push((character_id, offset, count as u32));
+        offset
+    }
+
+    pub fn byte_len(&self) -> usize {
+        self.matrices.len() * std::mem::size_of::<[[f32; 4]; 4]>()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +138,19 @@ mod tests {
         assert_eq!(u.flags[0], 1);
         assert_eq!(u.flags[1], 12);
         assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 16);
+    }
+
+    #[test]
+    fn test_multi_character_bone_palette_scales_to_250_independent_skeletons() {
+        let mut palette = MultiCharacterBonePalette::default();
+        let pose = vec![Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0)); 48];
+        for id in 0..250u64 {
+            let off = palette.push_character(id, &pose);
+            assert_eq!(off, (id as u32) * 48);
+        }
+        assert_eq!(palette.character_offsets.len(), 250);
+        assert_eq!(palette.matrices.len(), 250 * 48);
+        assert_eq!(palette.byte_len(), 250 * 48 * 64);
     }
 
     #[test]

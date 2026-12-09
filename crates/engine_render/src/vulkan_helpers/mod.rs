@@ -420,6 +420,7 @@ pub(crate) unsafe fn create_scene_pipelines(
     device: &ash::Device,
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
+    gpu_inst_desc_layout: Option<vk::DescriptorSetLayout>,
     pipeline_cache: vk::PipelineCache,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
     let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
@@ -491,7 +492,10 @@ pub(crate) unsafe fn create_scene_pipelines(
         .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
         .offset(0)
         .size(std::mem::size_of::<ObjectPush>() as u32)];
-    let layouts = [desc_layout];
+    let mut layouts = vec![desc_layout];
+    if let Some(inst_layout) = gpu_inst_desc_layout {
+        layouts.push(inst_layout);
+    }
     let pipeline_layout = device.create_pipeline_layout(
         &vk::PipelineLayoutCreateInfo::default()
             .set_layouts(&layouts)

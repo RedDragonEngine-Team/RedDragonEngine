@@ -1,34 +1,127 @@
-//! Live Vulkan 1.3 Compute Frustum Culling & Indirect Draw Pipeline (`GpuDrivenVulkanPass`, Mandato 11B §1).
+//! Live Vulkan 1.3 Multi-Frame GPU-Driven Compute Frustum Culling, Compaction & Instanced Multi-Draw Indirect
+//! (`GpuDrivenVulkanPass`, Mandato 11D §2, §4, §6, §7, §8, §9).
 //!
-//! Actually executes `GPU_CULL_COMPACT_WGSL` (`cs_cull_compact`) on the GPU inside `VulkanRenderer::render_frame`:
-//! - Persistent `GpuInstanceRecord` SSBO + `GpuCullUniforms` UBO + `VkDrawIndexedIndirectCommand` SSBO/IndirectBuffer
-//! - Real `vkCmdDispatch` + `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER` pipeline barrier
-//! - Real `vkCmdDrawIndexedIndirect` submission with hardware fallback if compute/indirect is unavailable
+//! Architecture:
+//! - Per-Frame-in-Flight (`MAX_FRAMES_IN_FLIGHT = 3`) mutable GPU buffers (`cull_ubo`, `object_ssbo`,
+//!   `indirect_cmd_ssbo`, `visible_indices_ssbo`) + dedicated Compute (Set 0) & Graphics (Set 1) descriptor sets.
+//!   Eliminates all cross-frame write races at 1, 2, and 3 FIF!
+//! - `GpuObjectData` (144 bytes, 16-byte aligned) replaces per-entity `ObjectPush` push constants.
+//! - `cs_cull_compact` frustum-culls every instance in parallel, atomically increments `indirect_cmds[batch_id].instance_count`,
+//!   and compacts surviving object indices into `visible_indices[first_instance + local_slot]`.
+//! - Graphics pass binds Set 1 ONCE per frame and issues batched `vkCmdDrawIndexedIndirect` (multi-draw where supported)
+//!   proportional to unique `(material, mesh, lod)` batches rather than total entity count!
 
-use crate::gpu_driven::{DrawIndexedIndirectCmd, GpuCullUniforms, GpuInstanceRecord, GPU_CULL_COMPACT_WGSL};
+use crate::gpu_driven::{DrawIndexedIndirectCmd, GpuCullUniforms};
 use crate::vulkan_helpers::{create_buffer, destroy_buffer, upload_to_buffer};
-use crate::vulkan_renderer::GpuBuffer;
+use crate::vulkan_renderer::{GpuBuffer, MAX_FRAMES_IN_FLIGHT};
 use anyhow::Result;
 use ash::vk;
 
 pub const INITIAL_GPU_INSTANCES: usize = 16_384;
 pub const INITIAL_INDIRECT_COMMANDS: usize = 4_096;
-/// Backwards-compatible aliases (buffers now grow dynamically on demand — zero dropped objects!).
+/// Backwards-compatible aliases (buffers grow dynamically power-of-two on demand — zero dropped objects!).
 pub const MAX_GPU_INSTANCES: usize = INITIAL_GPU_INSTANCES;
 pub const MAX_INDIRECT_COMMANDS: usize = INITIAL_INDIRECT_COMMANDS;
 
-/// Exact CPU reference matching `GPU_CULL_COMPACT_WGSL` (`cs_cull_compact`) for GPU vs CPU culling parity validation (Mandato 11C §4).
-pub fn cpu_frustum_visible_count(
+/// 144-byte GPU-resident per-object record replacing per-entity `ObjectPush` push constants (Mandato 11D §4).
+/// Layout matches `struct GpuObjectData` in both `GPU_CULL_BATCH_COMPACT_WGSL` and `SCENE_WGSL` byte-for-byte.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GpuObjectData {
+    pub model: [[f32; 4]; 4],
+    pub base_color: [f32; 4],
+    pub pbr_params: [f32; 4],
+    pub emissive_flags: [f32; 4],
+    pub bound_sphere: [f32; 4], // xyz = world center, w = world radius
+    pub batch_id: u32,
+    pub material_id: u32,
+    pub skin_offset: u32,
+    pub flags: u32, // bit 0 = visible/enabled
+}
+
+/// Adaptive rendering path selection (Mandato 11D §10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderPathMode {
+    /// Automatically selects `GpuDrivenInstanced` for scenes >= threshold (when supported) and `TraditionalCpu` for tiny scenes.
+    Auto,
+    /// Forces traditional CPU frustum culling + per-entity `vkCmdDrawIndexed`.
+    TraditionalCpu,
+    /// Forces live GPU compute culling + compacted instanced multi-draw indirect.
+    GpuDrivenInstanced,
+}
+
+/// WGSL Compute Shader for batched GPU frustum culling + per-batch visible index compaction (Mandato 11D §7, §8, §9).
+pub const GPU_CULL_BATCH_COMPACT_WGSL: &str = r#"
+struct GpuObjectData {
+    model: mat4x4<f32>,
+    base_color: vec4<f32>,
+    pbr_params: vec4<f32>,
+    emissive_flags: vec4<f32>,
+    bound_sphere: vec4<f32>,
+    batch_id: u32,
+    material_id: u32,
+    skin_offset: u32,
+    flags: u32,
+};
+
+struct IndirectCmd {
+    index_count: u32,
+    instance_count: atomic<u32>,
+    first_index: u32,
+    vertex_offset: i32,
+    first_instance: u32,
+};
+
+struct CullUniforms {
+    frustum_planes: array<vec4<f32>, 6>,
+    cam_pos_hiz: vec4<f32>,
+    instance_count: u32,
+    hiz_width: u32,
+    hiz_height: u32,
+    _pad: u32,
+};
+
+@group(0) @binding(0) var<uniform> u_cull: CullUniforms;
+@group(0) @binding(1) var<storage, read> objects: array<GpuObjectData>;
+@group(0) @binding(2) var<storage, read_write> indirect_cmds: array<IndirectCmd>;
+@group(0) @binding(3) var<storage, read_write> visible_indices: array<u32>;
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_cull_compact(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x;
+    if idx >= u_cull.instance_count {
+        return;
+    }
+    let obj = objects[idx];
+    if (obj.flags & 1u) == 0u {
+        return;
+    }
+    let center = obj.bound_sphere.xyz;
+    let radius = obj.bound_sphere.w;
+    for (var p: u32 = 0u; p < 6u; p = p + 1u) {
+        let pl = u_cull.frustum_planes[p];
+        if dot(pl.xyz, center) + pl.w + radius < 0.0 {
+            return;
+        }
+    }
+    let local_slot = atomicAdd(&indirect_cmds[obj.batch_id].instance_count, 1u);
+    let base = indirect_cmds[obj.batch_id].first_instance;
+    visible_indices[base + local_slot] = idx;
+}
+"#;
+
+/// Exact CPU reference matching `GPU_CULL_BATCH_COMPACT_WGSL` (`cs_cull_compact`) for GPU vs CPU culling parity (Mandato 11D §9).
+pub fn cpu_frustum_visible_count_objects(
     frustum_planes: [[f32; 4]; 6],
-    instances: &[GpuInstanceRecord],
+    objects: &[GpuObjectData],
 ) -> u32 {
     let mut visible = 0u32;
-    'inst: for inst in instances {
-        if (inst.flags & 1) == 0 {
+    'inst: for obj in objects {
+        if (obj.flags & 1) == 0 {
             continue;
         }
-        let c = [inst.bound_sphere[0], inst.bound_sphere[1], inst.bound_sphere[2]];
-        let r = inst.bound_sphere[3];
+        let c = [obj.bound_sphere[0], obj.bound_sphere[1], obj.bound_sphere[2]];
+        let r = obj.bound_sphere[3];
         for pl in &frustum_planes {
             let dist = pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] + pl[3] + r;
             if dist < 0.0 {
@@ -40,30 +133,46 @@ pub fn cpu_frustum_visible_count(
     visible
 }
 
-/// Live Vulkan compute-cull & indirect-draw pass owned by `VulkanRenderer`.
+/// Per-Frame-in-Flight mutable GPU buffers & descriptors eliminating cross-frame write races (Mandato 11D §2).
+struct FrameGpuDrivenSlot {
+    cull_ubo: GpuBuffer,
+    object_ssbo: GpuBuffer,
+    indirect_cmd_ssbo: GpuBuffer,
+    visible_indices_ssbo: GpuBuffer,
+    compute_desc_set: vk::DescriptorSet,
+    graphics_desc_set: vk::DescriptorSet,
+    last_uploaded_object_hash: u64,
+    last_dispatched_instances: u32,
+    last_cmd_count: u32,
+    last_cpu_visible_instances: u32,
+}
+
+/// Live Vulkan multi-frame compute-cull & batched instanced indirect-draw pass owned by `VulkanRenderer`.
 pub struct GpuDrivenVulkanPass {
     pub enabled: bool,
     pub multi_draw_indirect_supported: bool,
-    desc_layout: vk::DescriptorSetLayout,
+    pub draw_indirect_first_instance_supported: bool,
+    compute_desc_layout: vk::DescriptorSetLayout,
+    /// Graphics Set 1 descriptor set layout (`binding 0 = gpu_objects`, `binding 1 = visible_indices`).
+    pub graphics_desc_layout: vk::DescriptorSetLayout,
     desc_pool: vk::DescriptorPool,
-    desc_set: vk::DescriptorSet,
     pipeline_layout: vk::PipelineLayout,
     compute_pipeline: vk::Pipeline,
-    cull_ubo: GpuBuffer,
-    instance_ssbo: GpuBuffer,
-    pub(crate) indirect_cmd_ssbo: GpuBuffer,
-    visible_indices_ssbo: GpuBuffer,
+    slots: Vec<FrameGpuDrivenSlot>,
     pub instance_capacity: usize,
     pub indirect_cmd_capacity: usize,
     pub buffer_resizes: u64,
-    last_uploaded_instance_hash: u64,
     pub last_dispatched_instances: u32,
     pub last_indirect_cmds: u32,
+    pub last_batch_count: u32,
+    pub last_vulkan_draw_calls: u32,
     pub last_gpu_visible_instances: u32,
     pub last_cpu_visible_instances: u32,
+    pub last_culling_parity_delta: u32,
     pub last_state_binds: u32,
     pub total_dispatches: u64,
     pub total_indirect_draws: u64,
+    pub ssbo_uploads_skipped_static: u64,
 }
 
 impl GpuDrivenVulkanPass {
@@ -75,15 +184,16 @@ impl GpuDrivenVulkanPass {
     ) -> Result<Self> {
         let feats = instance.get_physical_device_features(physical_device);
         let multi_draw_indirect_supported = feats.multi_draw_indirect == vk::TRUE;
+        let draw_indirect_first_instance_supported = feats.draw_indirect_first_instance == vk::TRUE;
 
         let spv = crate::shaders::compile_wgsl_to_spirv(
-            GPU_CULL_COMPACT_WGSL,
+            GPU_CULL_BATCH_COMPACT_WGSL,
             "cs_cull_compact",
             naga::ShaderStage::Compute,
         )?;
         let sm = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spv), None)?;
 
-        let bindings = [
+        let compute_bindings = [
             vk::DescriptorSetLayoutBinding::default()
                 .binding(0)
                 .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
@@ -105,32 +215,46 @@ impl GpuDrivenVulkanPass {
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
-        let desc_layout = device.create_descriptor_set_layout(
-            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+        let compute_desc_layout = device.create_descriptor_set_layout(
+            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&compute_bindings),
             None,
         )?;
+
+        let graphics_bindings = [
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
+        ];
+        let graphics_desc_layout = device.create_descriptor_set_layout(
+            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&graphics_bindings),
+            None,
+        )?;
+
+        let num_slots = MAX_FRAMES_IN_FLIGHT as u32;
         let pool_sizes = [
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::UNIFORM_BUFFER)
-                .descriptor_count(2),
+                .descriptor_count(num_slots * 2),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::STORAGE_BUFFER)
-                .descriptor_count(6),
+                .descriptor_count(num_slots * 6),
         ];
         let desc_pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
-                .max_sets(2)
+                .max_sets(num_slots * 2)
                 .pool_sizes(&pool_sizes),
             None,
         )?;
-        let desc_set = device.allocate_descriptor_sets(
-            &vk::DescriptorSetAllocateInfo::default()
-                .descriptor_pool(desc_pool)
-                .set_layouts(&[desc_layout]),
-        )?[0];
 
         let pipeline_layout = device.create_pipeline_layout(
-            &vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]),
+            &vk::PipelineLayoutCreateInfo::default().set_layouts(&[compute_desc_layout]),
             None,
         )?;
         let stage = vk::PipelineShaderStageCreateInfo::default()
@@ -148,108 +272,122 @@ impl GpuDrivenVulkanPass {
             .map_err(|(_, e)| anyhow::anyhow!("Failed to create GPU cull compute pipeline: {:?}", e))?[0];
         device.destroy_shader_module(sm, None);
 
-        let cull_ubo = create_buffer(
-            instance,
-            physical_device,
-            device,
-            std::mem::size_of::<GpuCullUniforms>() as vk::DeviceSize,
-            vk::BufferUsageFlags::UNIFORM_BUFFER,
-        )?;
         let instance_capacity = INITIAL_GPU_INSTANCES;
         let indirect_cmd_capacity = INITIAL_INDIRECT_COMMANDS;
-        let instance_ssbo = create_buffer(
-            instance,
-            physical_device,
-            device,
-            (instance_capacity * std::mem::size_of::<GpuInstanceRecord>()) as vk::DeviceSize,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-        )?;
-        let indirect_cmd_ssbo = create_buffer(
-            instance,
-            physical_device,
-            device,
-            (indirect_cmd_capacity * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
-            vk::BufferUsageFlags::STORAGE_BUFFER
-                | vk::BufferUsageFlags::INDIRECT_BUFFER
-                | vk::BufferUsageFlags::TRANSFER_DST,
-        )?;
-        let visible_indices_ssbo = create_buffer(
-            instance,
-            physical_device,
-            device,
-            (instance_capacity * std::mem::size_of::<u32>()) as vk::DeviceSize,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-        )?;
+        let mut slots = Vec::with_capacity(MAX_FRAMES_IN_FLIGHT);
+        for _ in 0..MAX_FRAMES_IN_FLIGHT {
+            let compute_desc_set = device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(desc_pool)
+                    .set_layouts(&[compute_desc_layout]),
+            )?[0];
+            let graphics_desc_set = device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(desc_pool)
+                    .set_layouts(&[graphics_desc_layout]),
+            )?[0];
 
-        let b0 = [vk::DescriptorBufferInfo::default()
-            .buffer(cull_ubo.buffer)
-            .offset(0)
-            .range(cull_ubo.size)];
-        let b1 = [vk::DescriptorBufferInfo::default()
-            .buffer(instance_ssbo.buffer)
-            .offset(0)
-            .range(instance_ssbo.size)];
-        let b2 = [vk::DescriptorBufferInfo::default()
-            .buffer(indirect_cmd_ssbo.buffer)
-            .offset(0)
-            .range(indirect_cmd_ssbo.size)];
-        let b3 = [vk::DescriptorBufferInfo::default()
-            .buffer(visible_indices_ssbo.buffer)
-            .offset(0)
-            .range(visible_indices_ssbo.size)];
-        device.update_descriptor_sets(
-            &[
-                vk::WriteDescriptorSet::default()
-                    .dst_set(desc_set)
-                    .dst_binding(0)
-                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
-                    .buffer_info(&b0),
-                vk::WriteDescriptorSet::default()
-                    .dst_set(desc_set)
-                    .dst_binding(1)
-                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                    .buffer_info(&b1),
-                vk::WriteDescriptorSet::default()
-                    .dst_set(desc_set)
-                    .dst_binding(2)
-                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                    .buffer_info(&b2),
-                vk::WriteDescriptorSet::default()
-                    .dst_set(desc_set)
-                    .dst_binding(3)
-                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                    .buffer_info(&b3),
-            ],
-            &[],
-        );
+            let cull_ubo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                std::mem::size_of::<GpuCullUniforms>() as vk::DeviceSize,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?;
+            let object_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (instance_capacity * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+            let indirect_cmd_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (indirect_cmd_capacity * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER
+                    | vk::BufferUsageFlags::TRANSFER_DST,
+            )?;
+            let visible_indices_ssbo = create_buffer(
+                instance,
+                physical_device,
+                device,
+                (instance_capacity * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?;
+
+            let slot = FrameGpuDrivenSlot {
+                cull_ubo,
+                object_ssbo,
+                indirect_cmd_ssbo,
+                visible_indices_ssbo,
+                compute_desc_set,
+                graphics_desc_set,
+                last_uploaded_object_hash: 0,
+                last_dispatched_instances: 0,
+                last_cmd_count: 0,
+                last_cpu_visible_instances: 0,
+            };
+            Self::write_slot_descriptors(device, &slot);
+            slots.push(slot);
+        }
 
         Ok(Self {
-            enabled: true,
+            enabled: draw_indirect_first_instance_supported,
             multi_draw_indirect_supported,
-            desc_layout,
+            draw_indirect_first_instance_supported,
+            compute_desc_layout,
+            graphics_desc_layout,
             desc_pool,
-            desc_set,
             pipeline_layout,
             compute_pipeline,
-            cull_ubo,
-            instance_ssbo,
-            indirect_cmd_ssbo,
-            visible_indices_ssbo,
+            slots,
             instance_capacity,
             indirect_cmd_capacity,
             buffer_resizes: 0,
-            last_uploaded_instance_hash: 0,
             last_dispatched_instances: 0,
             last_indirect_cmds: 0,
+            last_batch_count: 0,
+            last_vulkan_draw_calls: 0,
             last_gpu_visible_instances: 0,
             last_cpu_visible_instances: 0,
+            last_culling_parity_delta: 0,
             last_state_binds: 0,
             total_dispatches: 0,
             total_indirect_draws: 0,
+            ssbo_uploads_skipped_static: 0,
         })
     }
 
-    /// Dynamically grows GPU SSBOs whenever a scene exceeds current capacity (Mandato 11C §2 — zero dropped objects!).
+    unsafe fn write_slot_descriptors(device: &ash::Device, slot: &FrameGpuDrivenSlot) {
+        let b0 = [vk::DescriptorBufferInfo::default().buffer(slot.cull_ubo.buffer).offset(0).range(slot.cull_ubo.size)];
+        let b1 = [vk::DescriptorBufferInfo::default().buffer(slot.object_ssbo.buffer).offset(0).range(slot.object_ssbo.size)];
+        let b2 = [vk::DescriptorBufferInfo::default().buffer(slot.indirect_cmd_ssbo.buffer).offset(0).range(slot.indirect_cmd_ssbo.size)];
+        let b3 = [vk::DescriptorBufferInfo::default().buffer(slot.visible_indices_ssbo.buffer).offset(0).range(slot.visible_indices_ssbo.size)];
+        device.update_descriptor_sets(
+            &[
+                // Compute Set 0
+                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&b0),
+                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
+                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b2),
+                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
+                // Graphics Set 1
+                vk::WriteDescriptorSet::default().dst_set(slot.graphics_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
+                vk::WriteDescriptorSet::default().dst_set(slot.graphics_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
+            ],
+            &[],
+        );
+    }
+
+    /// Returns the Graphics Set 1 descriptor set for `frame_slot` (bound ONCE per frame before instanced draws).
+    #[inline]
+    pub fn graphics_desc_set(&self, frame_slot: usize) -> vk::DescriptorSet {
+        self.slots[frame_slot % self.slots.len()].graphics_desc_set
+    }
+
+    /// Dynamically grows all per-FIF GPU SSBOs whenever a scene exceeds current capacity (Mandato 11D §2 & §13 — zero dropped objects!).
     pub unsafe fn ensure_capacity(
         &mut self,
         instance: &ash::Instance,
@@ -264,119 +402,123 @@ impl GpuDrivenVulkanPass {
             return Ok(());
         }
         let _ = device.device_wait_idle();
-        if grow_inst {
-            let new_cap = needed_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
-            let old_inst = GpuBuffer { buffer: self.instance_ssbo.buffer, memory: self.instance_ssbo.memory, size: self.instance_ssbo.size };
-            let old_vis = GpuBuffer { buffer: self.visible_indices_ssbo.buffer, memory: self.visible_indices_ssbo.memory, size: self.visible_indices_ssbo.size };
-            self.instance_ssbo = create_buffer(
-                instance,
-                physical_device,
-                device,
-                (new_cap * std::mem::size_of::<GpuInstanceRecord>()) as vk::DeviceSize,
-                vk::BufferUsageFlags::STORAGE_BUFFER,
-            )?;
-            self.visible_indices_ssbo = create_buffer(
-                instance,
-                physical_device,
-                device,
-                (new_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
-                vk::BufferUsageFlags::STORAGE_BUFFER,
-            )?;
-            destroy_buffer(device, old_inst);
-            destroy_buffer(device, old_vis);
-            self.instance_capacity = new_cap;
-            self.last_uploaded_instance_hash = 0;
+        let new_inst_cap = if grow_inst {
+            needed_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES)
+        } else {
+            self.instance_capacity
+        };
+        let new_cmd_cap = if grow_cmds {
+            needed_cmds.next_power_of_two().max(INITIAL_INDIRECT_COMMANDS)
+        } else {
+            self.indirect_cmd_capacity
+        };
+
+        for slot in &mut self.slots {
+            if grow_inst {
+                let old_obj = GpuBuffer { buffer: slot.object_ssbo.buffer, memory: slot.object_ssbo.memory, size: slot.object_ssbo.size };
+                let old_vis = GpuBuffer { buffer: slot.visible_indices_ssbo.buffer, memory: slot.visible_indices_ssbo.memory, size: slot.visible_indices_ssbo.size };
+                slot.object_ssbo = create_buffer(
+                    instance,
+                    physical_device,
+                    device,
+                    (new_inst_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?;
+                slot.visible_indices_ssbo = create_buffer(
+                    instance,
+                    physical_device,
+                    device,
+                    (new_inst_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                )?;
+                destroy_buffer(device, old_obj);
+                destroy_buffer(device, old_vis);
+                slot.last_uploaded_object_hash = 0;
+            }
+            if grow_cmds {
+                let old_cmd = GpuBuffer { buffer: slot.indirect_cmd_ssbo.buffer, memory: slot.indirect_cmd_ssbo.memory, size: slot.indirect_cmd_ssbo.size };
+                slot.indirect_cmd_ssbo = create_buffer(
+                    instance,
+                    physical_device,
+                    device,
+                    (new_cmd_cap * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
+                    vk::BufferUsageFlags::STORAGE_BUFFER
+                        | vk::BufferUsageFlags::INDIRECT_BUFFER
+                        | vk::BufferUsageFlags::TRANSFER_DST,
+                )?;
+                destroy_buffer(device, old_cmd);
+            }
+            Self::write_slot_descriptors(device, slot);
         }
-        if grow_cmds {
-            let new_cmd_cap = needed_cmds.next_power_of_two().max(INITIAL_INDIRECT_COMMANDS);
-            let old_cmd = GpuBuffer { buffer: self.indirect_cmd_ssbo.buffer, memory: self.indirect_cmd_ssbo.memory, size: self.indirect_cmd_ssbo.size };
-            self.indirect_cmd_ssbo = create_buffer(
-                instance,
-                physical_device,
-                device,
-                (new_cmd_cap * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize,
-                vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::INDIRECT_BUFFER
-                    | vk::BufferUsageFlags::TRANSFER_DST,
-            )?;
-            destroy_buffer(device, old_cmd);
-            self.indirect_cmd_capacity = new_cmd_cap;
-        }
-        let b1 = [vk::DescriptorBufferInfo::default().buffer(self.instance_ssbo.buffer).offset(0).range(self.instance_ssbo.size)];
-        let b2 = [vk::DescriptorBufferInfo::default().buffer(self.indirect_cmd_ssbo.buffer).offset(0).range(self.indirect_cmd_ssbo.size)];
-        let b3 = [vk::DescriptorBufferInfo::default().buffer(self.visible_indices_ssbo.buffer).offset(0).range(self.visible_indices_ssbo.size)];
-        device.update_descriptor_sets(
-            &[
-                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
-                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b2),
-                vk::WriteDescriptorSet::default().dst_set(self.desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
-            ],
-            &[],
-        );
+        self.instance_capacity = new_inst_cap;
+        self.indirect_cmd_capacity = new_cmd_cap;
         self.buffer_resizes += 1;
         Ok(())
     }
 
-    /// Reads back the GPU-computed visible instance sum from the previous completed frame's `indirect_cmd_ssbo`.
-    pub unsafe fn readback_visible_count(&mut self, device: &ash::Device) -> u32 {
-        if self.last_indirect_cmds == 0 {
+    /// Reads back the GPU-computed visible instance sum from the completed `frame_slot` AFTER its fence has signaled!
+    /// Compares against `slot.last_cpu_visible_instances` of that EXACT same frame for exact culling parity (Mandato 11D §2 & §9).
+    pub unsafe fn readback_completed_slot(&mut self, device: &ash::Device, frame_slot: usize) -> u32 {
+        let idx = frame_slot % self.slots.len();
+        let slot = &self.slots[idx];
+        if slot.last_cmd_count == 0 {
             return 0;
         }
-        let n = (self.last_indirect_cmds as usize).min(self.indirect_cmd_capacity);
+        let n = (slot.last_cmd_count as usize).min(self.indirect_cmd_capacity);
         let byte_len = (n * std::mem::size_of::<DrawIndexedIndirectCmd>()) as vk::DeviceSize;
-        if let Ok(ptr) = device.map_memory(self.indirect_cmd_ssbo.memory, 0, byte_len, vk::MemoryMapFlags::empty()) {
+        if let Ok(ptr) = device.map_memory(slot.indirect_cmd_ssbo.memory, 0, byte_len, vk::MemoryMapFlags::empty()) {
             let slice = std::slice::from_raw_parts(ptr as *const DrawIndexedIndirectCmd, n);
             let sum: u32 = slice.iter().map(|c| c.instance_count).sum();
-            device.unmap_memory(self.indirect_cmd_ssbo.memory);
+            device.unmap_memory(slot.indirect_cmd_ssbo.memory);
             self.last_gpu_visible_instances = sum;
+            self.last_cpu_visible_instances = slot.last_cpu_visible_instances;
+            self.last_culling_parity_delta = (sum as i64 - slot.last_cpu_visible_instances as i64).unsigned_abs() as u32;
             sum
         } else {
             self.last_gpu_visible_instances
         }
     }
 
-    /// Uploads incremental scene instances + indirect command templates, dynamically growing buffers if needed,
-    /// dispatches `cs_cull_compact` on GPU, and inserts the `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER` barrier.
+    /// Uploads incremental `GpuObjectData` + batch indirect command templates into `frame_slot`'s exclusive buffers,
+    /// dispatches `cs_cull_compact`, and inserts `COMPUTE_SHADER -> DRAW_INDIRECT | VERTEX_SHADER | FRAGMENT_SHADER` barrier.
+    #[allow(clippy::too_many_arguments)]
     pub unsafe fn record_compute_cull(
         &mut self,
         instance: &ash::Instance,
         physical_device: vk::PhysicalDevice,
         device: &ash::Device,
         cmd: vk::CommandBuffer,
+        frame_slot: usize,
         frustum_planes: [[f32; 4]; 6],
         cam_pos: [f32; 3],
-        instances: &[GpuInstanceRecord],
+        objects: &[GpuObjectData],
         indirect_templates: &[DrawIndexedIndirectCmd],
+        scene_hash: u64,
     ) -> Result<()> {
-        if !self.enabled || instances.is_empty() || indirect_templates.is_empty() {
+        if !self.enabled || objects.is_empty() || indirect_templates.is_empty() {
             self.last_dispatched_instances = 0;
             self.last_indirect_cmds = 0;
-            self.last_cpu_visible_instances = 0;
             return Ok(());
         }
-        self.ensure_capacity(instance, physical_device, device, instances.len(), indirect_templates.len())?;
-        let inst_count = instances.len();
+        self.ensure_capacity(instance, physical_device, device, objects.len(), indirect_templates.len())?;
+        let inst_count = objects.len();
         let cmd_count = indirect_templates.len();
-        self.last_cpu_visible_instances = cpu_frustum_visible_count(frustum_planes, instances);
+        let cpu_vis = cpu_frustum_visible_count_objects(frustum_planes, objects);
 
-        // Incremental SSBO upload: hash instance buffer so static scenes avoid redundant memcpy every frame
-        let inst_bytes: &[u8] = bytemuck::cast_slice(&instances[..inst_count]);
-        let mut h: u64 = 0xcbf29ce484222325;
-        for chunk in inst_bytes.chunks(64) {
-            for &b in chunk.iter().take(8) {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x100000001b3);
-            }
-        }
-        h ^= inst_count as u64;
-        if h != self.last_uploaded_instance_hash {
-            upload_to_buffer(device, &self.instance_ssbo, inst_bytes)?;
-            self.last_uploaded_instance_hash = h;
+        let slot_idx = frame_slot % self.slots.len();
+        let slot = &mut self.slots[slot_idx];
+
+        if scene_hash != slot.last_uploaded_object_hash || scene_hash == 0 {
+            let obj_bytes: &[u8] = bytemuck::cast_slice(objects);
+            upload_to_buffer(device, &slot.object_ssbo, obj_bytes)?;
+            slot.last_uploaded_object_hash = scene_hash;
+        } else {
+            self.ssbo_uploads_skipped_static += 1;
         }
 
-        // Reset indirect command templates (instance_count = 0) before GPU atomicAdd compaction
-        let tmpl_bytes: &[u8] = bytemuck::cast_slice(&indirect_templates[..cmd_count]);
-        upload_to_buffer(device, &self.indirect_cmd_ssbo, tmpl_bytes)?;
+        // Reset batch indirect command templates (`instance_count = 0`, `first_instance = batch.first_instance`)
+        let tmpl_bytes: &[u8] = bytemuck::cast_slice(indirect_templates);
+        upload_to_buffer(device, &slot.indirect_cmd_ssbo, tmpl_bytes)?;
 
         let u = GpuCullUniforms {
             frustum_planes,
@@ -386,7 +528,7 @@ impl GpuDrivenVulkanPass {
             hiz_height: 0,
             _pad: 0,
         };
-        upload_to_buffer(device, &self.cull_ubo, bytemuck::bytes_of(&u))?;
+        upload_to_buffer(device, &slot.cull_ubo, bytemuck::bytes_of(&u))?;
 
         device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.compute_pipeline);
         device.cmd_bind_descriptor_sets(
@@ -394,7 +536,7 @@ impl GpuDrivenVulkanPass {
             vk::PipelineBindPoint::COMPUTE,
             self.pipeline_layout,
             0,
-            &[self.desc_set],
+            &[slot.compute_desc_set],
             &[],
         );
         let groups = ((inst_count as u32) + 63) / 64;
@@ -407,12 +549,18 @@ impl GpuDrivenVulkanPass {
         device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::COMPUTE_SHADER,
-            vk::PipelineStageFlags::DRAW_INDIRECT | vk::PipelineStageFlags::VERTEX_SHADER,
+            vk::PipelineStageFlags::DRAW_INDIRECT
+                | vk::PipelineStageFlags::VERTEX_SHADER
+                | vk::PipelineStageFlags::FRAGMENT_SHADER,
             vk::DependencyFlags::empty(),
             &[mem_barrier],
             &[],
             &[],
         );
+
+        slot.last_dispatched_instances = inst_count as u32;
+        slot.last_cmd_count = cmd_count as u32;
+        slot.last_cpu_visible_instances = cpu_vis;
 
         self.last_dispatched_instances = inst_count as u32;
         self.last_indirect_cmds = cmd_count as u32;
@@ -420,28 +568,58 @@ impl GpuDrivenVulkanPass {
         Ok(())
     }
 
-    /// Issues a real `vkCmdDrawIndexedIndirect` for command slot `cmd_slot`.
+    /// Issues a batched `vkCmdDrawIndexedIndirect` (single or multi-draw indirect) for `frame_slot`.
     pub unsafe fn record_draw_indexed_indirect(
         &mut self,
         device: &ash::Device,
         cmd: vk::CommandBuffer,
-        cmd_slot: u32,
+        frame_slot: usize,
+        first_cmd_slot: u32,
         draw_count: u32,
     ) {
+        let slot = &self.slots[frame_slot % self.slots.len()];
         let stride = std::mem::size_of::<DrawIndexedIndirectCmd>() as u32;
-        let offset = (cmd_slot as vk::DeviceSize) * (stride as vk::DeviceSize);
-        device.cmd_draw_indexed_indirect(cmd, self.indirect_cmd_ssbo.buffer, offset, draw_count, stride);
-        self.total_indirect_draws = self.total_indirect_draws.wrapping_add(draw_count as u64);
+        let offset = (first_cmd_slot as vk::DeviceSize) * (stride as vk::DeviceSize);
+        if self.multi_draw_indirect_supported || draw_count <= 1 {
+            device.cmd_draw_indexed_indirect(cmd, slot.indirect_cmd_ssbo.buffer, offset, draw_count, stride);
+            self.total_indirect_draws = self.total_indirect_draws.wrapping_add(draw_count as u64);
+        } else {
+            for i in 0..draw_count {
+                let off = offset + (i as vk::DeviceSize) * (stride as vk::DeviceSize);
+                device.cmd_draw_indexed_indirect(cmd, slot.indirect_cmd_ssbo.buffer, off, 1, stride);
+            }
+            self.total_indirect_draws = self.total_indirect_draws.wrapping_add(draw_count as u64);
+        }
     }
 
     pub unsafe fn destroy(&mut self, device: &ash::Device) {
-        destroy_buffer(device, GpuBuffer { buffer: self.cull_ubo.buffer, memory: self.cull_ubo.memory, size: self.cull_ubo.size });
-        destroy_buffer(device, GpuBuffer { buffer: self.instance_ssbo.buffer, memory: self.instance_ssbo.memory, size: self.instance_ssbo.size });
-        destroy_buffer(device, GpuBuffer { buffer: self.indirect_cmd_ssbo.buffer, memory: self.indirect_cmd_ssbo.memory, size: self.indirect_cmd_ssbo.size });
-        destroy_buffer(device, GpuBuffer { buffer: self.visible_indices_ssbo.buffer, memory: self.visible_indices_ssbo.memory, size: self.visible_indices_ssbo.size });
+        for slot in self.slots.drain(..) {
+            destroy_buffer(device, slot.cull_ubo);
+            destroy_buffer(device, slot.object_ssbo);
+            destroy_buffer(device, slot.indirect_cmd_ssbo);
+            destroy_buffer(device, slot.visible_indices_ssbo);
+        }
         device.destroy_pipeline(self.compute_pipeline, None);
         device.destroy_pipeline_layout(self.pipeline_layout, None);
         device.destroy_descriptor_pool(self.desc_pool, None);
-        device.destroy_descriptor_set_layout(self.desc_layout, None);
+        device.destroy_descriptor_set_layout(self.compute_desc_layout, None);
+        device.destroy_descriptor_set_layout(self.graphics_desc_layout, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gpu_object_data_layout_and_batch_cull_shader_compile_to_spirv() {
+        assert_eq!(std::mem::size_of::<GpuObjectData>(), 144);
+        let spv = crate::shaders::compile_wgsl_to_spirv(
+            GPU_CULL_BATCH_COMPACT_WGSL,
+            "cs_cull_compact",
+            naga::ShaderStage::Compute,
+        )
+        .expect("GPU_CULL_BATCH_COMPACT_WGSL must compile to valid SPIR-V");
+        assert_eq!(spv.first().copied(), Some(0x0723_0203));
     }
 }

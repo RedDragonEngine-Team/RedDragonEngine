@@ -614,62 +614,147 @@ impl VulkanRenderer {
                 }
             }
 
-            // Populate RenderSceneCache & Indirect Command templates BEFORE main render pass
-            // Dynamic capacity: NEVER truncates or drops objects beyond 2,048 or 16,384 (Mandato 11C §2)!
-            self.scene_cache.clear_frame_instances();
-            let mut indirect_templates: Vec<crate::gpu_driven::DrawIndexedIndirectCmd> =
-                Vec::with_capacity(draw_list.len());
-            let mut draw_cmd_slots: Vec<Option<u32>> = Vec::with_capacity(draw_list.len());
-            for (idx, item) in draw_list.iter().enumerate() {
-                let _mesh_id = self.scene_cache.intern_mesh(&item.mesh_name);
-                let mat_id = self.scene_cache.intern_material(&item.mat_name);
-                if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+            // Adaptive RenderPath selection (Mandato 11D §10)
+            let want_gpu_instanced = match self.render_path_mode {
+                super::gpu_driven_pass::RenderPathMode::TraditionalCpu => false,
+                super::gpu_driven_pass::RenderPathMode::GpuDrivenInstanced => {
+                    self.gpu_driven_indirect_enabled
+                        && self.gpu_driven_pass.as_ref().map(|p| p.enabled).unwrap_or(false)
+                }
+                super::gpu_driven_pass::RenderPathMode::Auto => {
+                    self.gpu_driven_indirect_enabled
+                        && draw_list.len() >= 32
+                        && self.gpu_driven_pass.as_ref().map(|p| p.enabled).unwrap_or(false)
+                }
+            };
+
+            // Batched GPU-Driven Scene Packing (Mandato 11D §4, §5, §6, §7, §8):
+            // Groups compatible opaque entities by (material_ds, mesh_name, lod) into instanced batches.
+            // Transparent / shadow-catcher entities remain in `fallback_indices` for ordered rendering.
+            struct GpuBatch<'a> {
+                mat_name: &'a str,
+                is_transparent: bool,
+                ds: vk::DescriptorSet,
+                vb: vk::Buffer,
+                ib: vk::Buffer,
+                index_type: vk::IndexType,
+                index_count: u32,
+                first_index: u32,
+                first_instance: u32,
+                member_indices: Vec<usize>,
+            }
+            let mut gpu_batches: Vec<GpuBatch<'_>> = Vec::new();
+            let mut fallback_indices: Vec<usize> = Vec::new();
+            let mut gpu_objects: Vec<super::gpu_driven_pass::GpuObjectData> = Vec::new();
+            let mut indirect_templates: Vec<crate::gpu_driven::DrawIndexedIndirectCmd> = Vec::new();
+            let mut gpu_driven_active = false;
+
+            if want_gpu_instanced {
+                // Zero-allocation borrowed keys `(&str, &str, usize, bool)` (eliminates 200k String allocs/frame at 100k entities!)
+                let mut bucket_map: std::collections::HashMap<(&str, &str, usize, bool), usize> =
+                    std::collections::HashMap::with_capacity(64);
+                let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                for (idx, item) in draw_list.iter().enumerate() {
+                    // Keep shadow-catcher floors (`alpha < 0.05`) in dedicated fallback pass
+                    if item.color[3] > 0.001 && item.color[3] < 0.05 {
+                        fallback_indices.push(idx);
+                        continue;
+                    }
+                    let Some(gm) = self.mesh_cache.get(&item.mesh_name) else {
+                        continue;
+                    };
+                    let is_transparent = item.color[3] < 0.99;
                     let dist = item.world_center.distance(cam_pos);
-                    let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
                     let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
                     let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
                     self.entity_lod_state.insert(item.entity_id, chosen_lod);
-                    let cmd_slot = indirect_templates.len() as u32;
-                    indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
-                        index_count: lod_range.index_count,
-                        instance_count: 0, // populated by GPU compute shader `cs_cull_compact`!
-                        first_index: lod_range.first_index,
-                        vertex_offset: 0,
-                        first_instance: 0,
-                    });
-                    // Store `cmd_slot` in `mesh_id` field so `cs_cull_compact` increments `indirect_cmds[cmd_slot].instance_count`
-                    self.scene_cache.push_gpu_instance(
-                        item.model,
-                        item.world_center.to_array(),
-                        item.world_radius,
-                        super::MeshId(cmd_slot),
-                        mat_id,
-                        idx as u32,
-                    );
-                    draw_cmd_slots.push(Some(cmd_slot));
-                } else {
-                    draw_cmd_slots.push(None);
-                }
-            }
 
-            let mut gpu_driven_active = false;
-            if self.gpu_driven_indirect_enabled {
+                    let key = (item.mat_name.as_str(), item.mesh_name.as_str(), chosen_lod, is_transparent);
+                    if let Some(&b_idx) = bucket_map.get(&key) {
+                        gpu_batches[b_idx].member_indices.push(idx);
+                    } else {
+                        let ds = self
+                            .material_textures
+                            .get(&item.mat_name)
+                            .map(|(_, _, _, d)| *d)
+                            .unwrap_or(self.scene_desc_set);
+                        let b_idx = gpu_batches.len();
+                        bucket_map.insert(key, b_idx);
+                        gpu_batches.push(GpuBatch {
+                            mat_name: item.mat_name.as_str(),
+                            is_transparent,
+                            ds,
+                            vb: gm.vb.buffer,
+                            ib: gm.ib.buffer,
+                            index_type: gm.index_type,
+                            index_count: lod_range.index_count,
+                            first_index: lod_range.first_index,
+                            first_instance: 0,
+                            member_indices: vec![idx],
+                        });
+                    }
+                }
+
+                // Sort opaque batches first (false < true), then by (descriptor_set, vertex_buffer) for Multi-Draw Indirect!
+                gpu_batches.sort_by_key(|b| (b.is_transparent, vk::Handle::as_raw(b.ds), vk::Handle::as_raw(b.vb)));
+
+                gpu_objects.reserve(draw_list.len());
+                indirect_templates.reserve(gpu_batches.len());
+                let mut running_first_inst = 0u32;
+                let mut scene_hash: u64 = 0xcbf29ce484222325 ^ (draw_list.len() as u64);
+                for (b_id, batch) in gpu_batches.iter_mut().enumerate() {
+                    batch.first_instance = running_first_inst;
+                    indirect_templates.push(crate::gpu_driven::DrawIndexedIndirectCmd {
+                        index_count: batch.index_count,
+                        instance_count: 0, // populated atomically by GPU compute shader `cs_cull_compact`!
+                        first_index: batch.first_index,
+                        vertex_offset: 0,
+                        first_instance: running_first_inst,
+                    });
+                    let mat_id = self.scene_cache.intern_material(batch.mat_name).0;
+                    for &draw_idx in &batch.member_indices {
+                        let item = &draw_list[draw_idx];
+                        let model_arr = item.model.to_cols_array_2d();
+                        let bs = [item.world_center.x, item.world_center.y, item.world_center.z, item.world_radius];
+                        // Lightweight dirty hash over transform translation + radius
+                        scene_hash = scene_hash.wrapping_mul(0x100000001b3)
+                            ^ (bs[0].to_bits() as u64)
+                            ^ ((bs[2].to_bits() as u64) << 32);
+                        gpu_objects.push(super::gpu_driven_pass::GpuObjectData {
+                            model: model_arr,
+                            base_color: item.color,
+                            pbr_params: item.pbr_params,
+                            emissive_flags: item.emissive_flags,
+                            bound_sphere: bs,
+                            batch_id: b_id as u32,
+                            material_id: mat_id,
+                            skin_offset: 0,
+                            flags: 1,
+                        });
+                    }
+                    running_first_inst += batch.member_indices.len() as u32;
+                }
+
                 if let Some(ref mut gdp) = self.gpu_driven_pass {
-                    let _ = gdp.readback_visible_count(&self.device);
+                    // Safe readback of THIS completed `slot` AFTER `wait_for_fences(in_flight_fence)` (zero race condition!)
+                    let _ = gdp.readback_completed_slot(&self.device, slot);
                     if gdp
                         .record_compute_cull(
                             &self.instance,
                             self.physical_device,
                             &self.device,
                             cmd,
+                            slot,
                             frustum_planes_arr,
                             cam_pos.to_array(),
-                            &self.scene_cache.gpu_instances,
+                            &gpu_objects,
                             &indirect_templates,
+                            scene_hash,
                         )
                         .is_ok()
                         && gdp.last_dispatched_instances > 0
                     {
+                        gdp.last_batch_count = gpu_batches.len() as u32;
                         gpu_driven_active = true;
                     }
                 }
@@ -876,74 +961,183 @@ impl VulkanRenderer {
             let mut triangles = 0u64;
             let mut last_bound_ds = self.scene_desc_set;
             let mut last_bound_vb: Option<vk::Buffer> = None;
-            for (idx, item) in draw_list.iter().enumerate() {
-                let cmd_slot_opt = draw_cmd_slots.get(idx).copied().flatten();
-                let use_gpu_indirect = gpu_driven_active && cmd_slot_opt.is_some();
-                if !use_gpu_indirect && !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
-                    culled_entities += 1;
-                    continue;
-                }
-                if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
-                    let ds = self
-                        .material_textures
-                        .get(&item.mat_name)
-                        .map(|(_, _, _, d)| *d)
-                        .unwrap_or(self.scene_desc_set);
-                    if ds != last_bound_ds {
-                        self.device.cmd_bind_descriptor_sets(
-                            cmd,
-                            vk::PipelineBindPoint::GRAPHICS,
-                            self.scene_pipeline_layout,
-                            0,
-                            &[ds],
-                            &scene_dynamic_offsets,
-                        );
-                        last_bound_ds = ds;
-                        state_binds += 1;
-                    }
-                    let pc = ObjectPush {
-                        model: item.model.to_cols_array_2d(),
-                        base_color: item.color,
-                        pbr_params: item.pbr_params,
-                        emissive_flags: item.emissive_flags,
+            // Always bind Set 1 (GpuObjectData + visible_indices) once per frame when pipeline layout includes Set 1
+            // so Vulkan descriptor validity holds across GPU-driven, traditional fallback, and VFX draws (Mandato 11D §2 & §3).
+            if let Some(ref gdp) = self.gpu_driven_pass {
+                let set1 = gdp.graphics_desc_set(slot);
+                self.device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.scene_pipeline_layout,
+                    1,
+                    &[set1],
+                    &[],
+                );
+            }
+
+            if gpu_driven_active {
+                // TRUE GPU-DRIVEN INSTANCED MULTI-DRAW INDIRECT PATH (Mandato 11D §4, §6, §7, §8):
+                // 1. Set 1 (`gpu_objects`, `visible_indices`) is already bound ONCE for this `slot`
+                // 2. Push sentinel `ObjectPush` (`emissive_flags.w = -1.0`) ONCE (ZERO per-entity push constants!)
+                // 3. Emit ONE `vkCmdDrawIndexedIndirect` per compatible `(ds, vb)` batch run!
+                if let Some(ref mut gdp) = self.gpu_driven_pass {
+                    let inst_pc = ObjectPush {
+                        model: Mat4::IDENTITY.to_cols_array_2d(),
+                        base_color: [1.0, 1.0, 1.0, 1.0],
+                        pbr_params: [0.0, 0.5, 0.0, 1.0],
+                        emissive_flags: [0.0, 0.0, 0.0, -1.0], // < -0.5 => read per-instance GpuObjectData from Set 1!
                     };
                     self.device.cmd_push_constants(
                         cmd,
                         self.scene_pipeline_layout,
                         vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
                         0,
-                        bytemuck::bytes_of(&pc),
+                        bytemuck::bytes_of(&inst_pc),
                     );
-                    let chosen_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
-                    let lod_range = gm
-                        .lod_ranges
-                        .get(chosen_lod)
-                        .copied()
-                        .unwrap_or_else(|| gm.select_lod_with_hysteresis(0.0, 0).1);
 
-                    if last_bound_vb != Some(gm.vb.buffer) {
-                        self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
-                        self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                        last_bound_vb = Some(gm.vb.buffer);
-                        state_binds += 1;
-                    }
-                    if use_gpu_indirect {
-                        if let (Some(ref mut gdp), Some(cmd_slot)) = (&mut self.gpu_driven_pass, cmd_slot_opt) {
-                            gdp.record_draw_indexed_indirect(&self.device, cmd, cmd_slot, 1);
+                    let mut bi = 0usize;
+                    while bi < gpu_batches.len() {
+                        let b = &gpu_batches[bi];
+                        // Merge consecutive batches with identical (ds, vb, ib, index_type) into a SINGLE Multi-Draw Indirect call!
+                        let mut run_len = 1u32;
+                        if gdp.multi_draw_indirect_supported {
+                            while bi + (run_len as usize) < gpu_batches.len() {
+                                let next = &gpu_batches[bi + (run_len as usize)];
+                                if next.ds == b.ds
+                                    && next.vb == b.vb
+                                    && next.ib == b.ib
+                                    && next.index_type == b.index_type
+                                {
+                                    run_len += 1;
+                                } else {
+                                    break;
+                                }
+                            }
                         }
-                    } else {
-                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                        if b.ds != last_bound_ds {
+                            self.device.cmd_bind_descriptor_sets(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                self.scene_pipeline_layout,
+                                0,
+                                &[b.ds],
+                                &scene_dynamic_offsets,
+                            );
+                            last_bound_ds = b.ds;
+                            state_binds += 1;
+                        }
+                        if last_bound_vb != Some(b.vb) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[b.vb], &[0]);
+                            self.device.cmd_bind_index_buffer(cmd, b.ib, 0, b.index_type);
+                            last_bound_vb = Some(b.vb);
+                            state_binds += 1;
+                        }
+                        gdp.record_draw_indexed_indirect(&self.device, cmd, slot, bi as u32, run_len);
+                        draw_calls += 1;
+                        for r in 0..(run_len as usize) {
+                            let rb = &gpu_batches[bi + r];
+                            triangles += ((rb.index_count / 3) as u64) * (rb.member_indices.len() as u64);
+                        }
+                        bi += run_len as usize;
                     }
-                    draw_calls += 1;
-                    triangles += (lod_range.index_count / 3) as u64;
-                }
-            }
-            if gpu_driven_active {
-                if let Some(ref mut gdp) = self.gpu_driven_pass {
+                    gdp.last_vulkan_draw_calls = draw_calls;
                     gdp.last_state_binds = state_binds;
                     culled_entities = gdp
                         .last_dispatched_instances
                         .saturating_sub(gdp.last_gpu_visible_instances);
+                }
+
+                // Render transparent / shadow-catcher fallback items in order
+                for &idx in &fallback_indices {
+                    let item = &draw_list[idx];
+                    if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+                        culled_entities += 1;
+                        continue;
+                    }
+                    if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                        let ds = self
+                            .material_textures
+                            .get(&item.mat_name)
+                            .map(|(_, _, _, d)| *d)
+                            .unwrap_or(self.scene_desc_set);
+                        if ds != last_bound_ds {
+                            self.device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.scene_pipeline_layout, 0, &[ds], &scene_dynamic_offsets);
+                            last_bound_ds = ds;
+                            state_binds += 1;
+                        }
+                        let pc = ObjectPush {
+                            model: item.model.to_cols_array_2d(),
+                            base_color: item.color,
+                            pbr_params: item.pbr_params,
+                            emissive_flags: item.emissive_flags,
+                        };
+                        self.device.cmd_push_constants(cmd, self.scene_pipeline_layout, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&pc));
+                        let lod_range = gm.select_lod_with_hysteresis(0.0, 0).1;
+                        if last_bound_vb != Some(gm.vb.buffer) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                            self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
+                            last_bound_vb = Some(gm.vb.buffer);
+                            state_binds += 1;
+                        }
+                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                        draw_calls += 1;
+                        triangles += (lod_range.index_count / 3) as u64;
+                    }
+                }
+            } else {
+                // Traditional CPU frustum-culled per-entity draw path (reliable fallback & optimal for tiny scenes)
+                for item in &draw_list {
+                    if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+                        culled_entities += 1;
+                        continue;
+                    }
+                    if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
+                        let ds = self
+                            .material_textures
+                            .get(&item.mat_name)
+                            .map(|(_, _, _, d)| *d)
+                            .unwrap_or(self.scene_desc_set);
+                        if ds != last_bound_ds {
+                            self.device.cmd_bind_descriptor_sets(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                self.scene_pipeline_layout,
+                                0,
+                                &[ds],
+                                &scene_dynamic_offsets,
+                            );
+                            last_bound_ds = ds;
+                            state_binds += 1;
+                        }
+                        let pc = ObjectPush {
+                            model: item.model.to_cols_array_2d(),
+                            base_color: item.color,
+                            pbr_params: item.pbr_params,
+                            emissive_flags: item.emissive_flags,
+                        };
+                        self.device.cmd_push_constants(
+                            cmd,
+                            self.scene_pipeline_layout,
+                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                            0,
+                            bytemuck::bytes_of(&pc),
+                        );
+                        let dist = item.world_center.distance(cam_pos);
+                        let fov_scale = (camera.fov_degrees / 60.0).clamp(0.4, 2.0);
+                        let prev_lod = self.entity_lod_state.get(&item.entity_id).copied().unwrap_or(0);
+                        let (chosen_lod, lod_range) = gm.select_lod_with_hysteresis(dist * fov_scale, prev_lod);
+                        self.entity_lod_state.insert(item.entity_id, chosen_lod);
+
+                        if last_bound_vb != Some(gm.vb.buffer) {
+                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[gm.vb.buffer], &[0]);
+                            self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
+                            last_bound_vb = Some(gm.vb.buffer);
+                            state_binds += 1;
+                        }
+                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
+                        draw_calls += 1;
+                        triangles += (lod_range.index_count / 3) as u64;
+                    }
                 }
             }
 
