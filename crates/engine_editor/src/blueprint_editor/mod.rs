@@ -786,37 +786,50 @@ pub fn draw_blueprint_editor(
 
         ui.add_space(4.0);
 
-        // 4. RIGHT COLUMN: UE5 `Details` Panel (matches Image 3!)
+        // 4. RIGHT COLUMN: UE5 `Details` Panel
         ui.allocate_ui_with_layout(
             Vec2::new(right_w, body_h),
             egui::Layout::top_down(egui::Align::LEFT),
             |ui| {
                 ui.set_max_width(right_w);
-                egui::Frame::none()
-                    .fill(Color32::from_rgb(32, 35, 42))
-                    .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-                    .rounding(Rounding { nw: 4.0, ne: 4.0, sw: 0.0, se: 0.0 })
+                let dhdr = egui::Frame::none()
+                    .fill(Color32::from_rgb(27, 30, 38))
+                    .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 47, 58)))
+                    .inner_margin(egui::Margin::symmetric(8.0, 4.5))
+                    .rounding(Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            ui.colored_label(Color32::from_rgb(242, 188, 68), egui::RichText::new("◈").size(11.5).strong());
                             ui.label(
                                 egui::RichText::new("Details")
-                                    .small()
+                                    .size(11.5)
                                     .strong()
-                                    .color(Color32::from_rgb(228, 232, 240)),
+                                    .color(Color32::from_rgb(232, 236, 244)),
                             );
                         });
                     });
+                let dr = dhdr.response.rect;
+                ui.painter().line_segment(
+                    [egui::pos2(dr.left() + 2.0, dr.top() + 0.5), egui::pos2(dr.right() - 2.0, dr.top() + 0.5)],
+                    egui::Stroke::new(1.5_f32, Color32::from_rgb(242, 188, 68).linear_multiply(0.75)),
+                );
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(19, 21, 26))
-                    .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(42, 46, 56)))
+                    .fill(Color32::from_rgb(17, 19, 25))
+                    .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(38, 43, 54)))
                     .inner_margin(egui::Margin::same(6.0))
                     .show(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut state.details_search)
-                                .hint_text("🔍 Search Details")
-                                .desired_width(ui.available_width()),
-                        );
-                        ui.separator();
+                        ui.horizontal(|ui| {
+                            let cw = if state.details_search.is_empty() { 0.0 } else { 20.0 };
+                            ui.add(
+                                egui::TextEdit::singleline(&mut state.details_search)
+                                    .hint_text("Search Details...")
+                                    .desired_width((ui.available_width() - cw).max(60.0)),
+                            );
+                            if !state.details_search.is_empty() && ui.small_button("✕").clicked() {
+                                state.details_search.clear();
+                            }
+                        });
+                        ui.add_space(4.0);
                         egui::ScrollArea::vertical()
                             .id_salt("ue5_bp_details_scroll")
                             .show(ui, |ui| {
