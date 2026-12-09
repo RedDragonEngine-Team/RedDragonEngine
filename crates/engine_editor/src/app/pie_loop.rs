@@ -2364,6 +2364,31 @@ impl EditorApp {
                 self.physics.step(&self.ctx, dt);
                 self.process_impact_vfx_events();
                 self.process_fracture_events(dt);
+                // UE5 Enhanced Input per-frame evaluation & Blueprint EventEnhancedInput dispatch
+                {
+                    let cam_fwd = (self.camera.target - self.camera.position).normalize_or_zero();
+                    let cam_yaw = cam_fwd.x.atan2(cam_fwd.z);
+                    let mod_ctx = engine_core::enhanced_input::InputModifierContext {
+                        dt,
+                        camera_yaw_rad: cam_yaw,
+                        camera_fov_deg: self.camera.fov_degrees,
+                    };
+                    let is_paused = self.horror_main_menu.is_open();
+                    let fired = self.ctx.enhanced_input.write().evaluate(dt, is_paused, mod_ctx);
+                    if !fired.is_empty() {
+                        let mut bps = self.blueprints.write();
+                        let enabled_map = bps.enabled.clone();
+                        for (bp_name, graph) in &mut bps.graphs {
+                            if !*enabled_map.get(bp_name).unwrap_or(&true) {
+                                continue;
+                            }
+                            for ev in &fired {
+                                graph.execute_enhanced_input(ev, dt, &self.ctx);
+                            }
+                        }
+                        bps.flush_pending_messages(&self.ctx);
+                    }
+                }
                 self.blueprints.write().tick_all(dt, &self.ctx);
             }
             // Sync socket-attached VFX instances to their live World entity / character bone transforms (§13)

@@ -82,6 +82,7 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::EventOnHook { .. }
         | BlueprintNodeKind::EventCustom { .. }
         | BlueprintNodeKind::EventInputKey { .. }
+        | BlueprintNodeKind::EventEnhancedInput { .. }
         | BlueprintNodeKind::EventOnOverlap { .. }
         | BlueprintNodeKind::EventTimer { .. }
         | BlueprintNodeKind::EventOnInterfaceMessage { .. } => Color32::from_rgb(168, 36, 36),
@@ -153,7 +154,9 @@ pub fn node_header_color(kind: &BlueprintNodeKind) -> Color32 {
         | BlueprintNodeKind::IsTimerPausedByHandle { .. }
         | BlueprintNodeKind::TimerExistsByHandle { .. }
         | BlueprintNodeKind::GetTimerElapsedTimeByHandle { .. }
-        | BlueprintNodeKind::GetTimerRemainingTimeByHandle { .. } => Color32::from_rgb(56, 128, 52),
+        | BlueprintNodeKind::GetTimerRemainingTimeByHandle { .. }
+        | BlueprintNodeKind::HasMappingContext { .. }
+        | BlueprintNodeKind::GetInputActionValue { .. } => Color32::from_rgb(56, 128, 52),
         BlueprintNodeKind::GetPlayerCharacter
         | BlueprintNodeKind::GetPlayerController
         | BlueprintNodeKind::GetGameMode
@@ -371,6 +374,15 @@ pub fn build_node_catalog() -> Vec<(&'static str, &'static str, BlueprintNodeKin
         ("Timers", "Get Timer Elapsed Time by Handle", BlueprintNodeKind::GetTimerElapsedTimeByHandle { event_name: "MyTimerEvent".into() }),
         ("Timers", "Get Timer Remaining Time by Handle", BlueprintNodeKind::GetTimerRemainingTimeByHandle { event_name: "MyTimerEvent".into() }),
         ("Timers", "Invalidate Timer Handle", BlueprintNodeKind::InvalidateTimerHandle),
+        // === UE5 ENHANCED INPUT SYSTEM ===
+        ("Enhanced Input (UE5)", "EnhancedInputAction (Event)", BlueprintNodeKind::EventEnhancedInput { action_name: "IA_Move".into() }),
+        ("Enhanced Input (UE5)", "Add Mapping Context", BlueprintNodeKind::AddMappingContext { context_name: "IMC_BaseGameplay".into(), priority: 0 }),
+        ("Enhanced Input (UE5)", "Remove Mapping Context", BlueprintNodeKind::RemoveMappingContext { context_name: "IMC_BaseGameplay".into() }),
+        ("Enhanced Input (UE5)", "Clear All Mapping Contexts", BlueprintNodeKind::ClearAllMappingContexts),
+        ("Enhanced Input (UE5)", "Has Mapping Context?", BlueprintNodeKind::HasMappingContext { context_name: "IMC_BaseGameplay".into() }),
+        ("Enhanced Input (UE5)", "Get Input Action Value", BlueprintNodeKind::GetInputActionValue { action_name: "IA_Move".into() }),
+        ("Enhanced Input (UE5)", "Rebind Input Action Key (Runtime)", BlueprintNodeKind::RebindInputAction { context_name: "IMC_BaseGameplay".into(), action_name: "IA_Jump".into(), mapping_index: 0, new_key: "KeyG".into() }),
+        ("Enhanced Input (UE5)", "Inject Input For Action (Virtual/AI)", BlueprintNodeKind::InjectInputForAction { action_name: "IA_Move".into(), value: [0.0, 1.0, 0.0] }),
         ("Variables & Data", "Get a reference to self (Self)", BlueprintNodeKind::GetSelf),
         ("Variables & Data", "Const Float", BlueprintNodeKind::ConstFloat(1.0)),
         ("Variables & Data", "Const Integer", BlueprintNodeKind::ConstInt(1)),
@@ -1164,6 +1176,14 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GetTimerElapsedTimeByHandle { .. } => "Restituisce i secondi trascorsi dall'ultimo scatto del Timer (-1.0 se l'handle non è valido).",
         GetTimerRemainingTimeByHandle { .. } => "Restituisce i secondi rimanenti al prossimo scatto del Timer (-1.0 se l'handle non è valido).",
         InvalidateTimerHandle => "Invalida il riferimento a un Timer Handle (restituisce un handle vuoto).",
+        EventEnhancedInput { .. } => "Evento Enhanced Input UE5: emette Triggered, Started, Ongoing, Canceled e Completed con Action Value tipizzato (Bool/1D/2D/3D), Elapsed Seconds e Triggered Seconds.",
+        AddMappingContext { .. } => "Attiva un InputMappingContext con la priorità specificata nell'EnhancedInputSubsystem.",
+        RemoveMappingContext { .. } => "Disattiva e rimuove un InputMappingContext attivo dall'EnhancedInputSubsystem.",
+        ClearAllMappingContexts => "Rimuove tutti gli InputMappingContext attivi dall'EnhancedInputSubsystem.",
+        HasMappingContext { .. } => "Restituisce true se l'InputMappingContext indicato è attualmente attivo.",
+        GetInputActionValue { .. } => "Legge il valore corrente (Vec3, X, Y, Bool e Is Triggered) di un InputAction senza collegare un evento.",
+        RebindInputAction { .. } => "Rimappa a runtime il tasto associato a un InputAction dentro un InputMappingContext senza rompere l'asset.",
+        InjectInputForAction { .. } => "Inietta un valore sintetico/virtuale in un InputAction per questo frame (utile per UI touch, IA o test).",
         ArrayContains { .. } => "Restituisce true se l'Array contiene l'elemento indicato.",
         ArrayFind { .. } => "Restituisce l'indice della prima occorrenza dell'elemento nell'Array (-1 se assente).",
         ArrayRemoveIndex { .. } => "Rimuove l'elemento alla posizione Index dall'Array.",

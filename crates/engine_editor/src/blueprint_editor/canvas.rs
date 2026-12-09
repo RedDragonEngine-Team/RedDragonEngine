@@ -1753,6 +1753,21 @@ fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
         BlueprintNodeKind::UnPauseTimerByHandle { event_name } => {
             Some(format!("▶ Resume {}", trunc(event_name, 13)))
         }
+        BlueprintNodeKind::EventEnhancedInput { action_name } => {
+            Some(format!("🎮 {}", trunc(action_name, 20)))
+        }
+        BlueprintNodeKind::AddMappingContext { context_name, priority } => {
+            Some(format!("➕ {} (P{})", trunc(context_name, 14), priority))
+        }
+        BlueprintNodeKind::RemoveMappingContext { context_name } => {
+            Some(format!("➖ {}", trunc(context_name, 18)))
+        }
+        BlueprintNodeKind::GetInputActionValue { action_name } => {
+            Some(format!("🎮 Val {}", trunc(action_name, 16)))
+        }
+        BlueprintNodeKind::RebindInputAction { action_name, new_key, .. } => {
+            Some(format!("⌨ {} → {}", trunc(action_name, 9), trunc(new_key, 8)))
+        }
         BlueprintNodeKind::Delay { seconds } => Some(format!("⏱ {:.2}s", seconds)),
         BlueprintNodeKind::PrintLog { message } => Some(format!("💬 \"{}\"", trunc(message, 18))),
         BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name } => {
