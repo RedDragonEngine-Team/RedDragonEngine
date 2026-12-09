@@ -42,6 +42,7 @@ impl Default for HorrorIntroCutsceneState {
 }
 
 impl HorrorIntroCutsceneState {
+    #[allow(dead_code)]
     pub fn start_hotel_wakeup(&mut self, pos: Vec3, yaw: f32) {
         self.active = true;
         self.elapsed = 0.0;

@@ -288,10 +288,8 @@ impl BlueprintGraph {
                 | BlueprintNodeKind::EventOnInterfaceMessage { .. }
         );
         if single_out_cacheable {
-            // Safety: `eval_data_input` is only invoked from `&mut self` (`execute_event` / `eval_exec_node`) on a single thread.
-            let memo = unsafe { &*self.pure_memo.0.get() };
-            if let Some(cached) = memo.get(&from_node) {
-                return Some(cached.clone());
+            if let Some(cached) = self.pure_memo.0.lock().get(&from_node).cloned() {
+                return Some(cached);
             }
         }
         let computed = match &src.kind {
@@ -592,8 +590,7 @@ impl BlueprintGraph {
         };
         if single_out_cacheable {
             if let Some(ref val) = computed {
-                let memo = unsafe { &mut *self.pure_memo.0.get() };
-                memo.insert(from_node, val.clone());
+                self.pure_memo.0.lock().insert(from_node, val.clone());
             }
         }
         computed

@@ -2598,6 +2598,7 @@ impl EditorApp {
                         }
                     }
                 }
+                #[allow(unused_variables)]
                 if let Some((zi, attacker, combat_damage)) = attacker_hit {
                     // Invulnerable while already executing a Defensive Dagger counter-stab!
                     #[cfg(feature = "plugin_survival_horror")]
@@ -4789,6 +4790,7 @@ impl EditorApp {
     /// - Smoothly blends (`blend_time_sec`) or hard-cuts (`0.0s`)
     /// - Automatically loads/unloads each camera's Pre-Rendered 2D Background Plate + Depth Map!
     /// Returns `true` when an entity-placed `CameraActor` is actively driving `self.camera`.
+    #[allow(dead_code)]
     pub(crate) fn step_scene_camera_director(&mut self, dt: f32) -> bool {
         use engine_core::world::{CameraComponent, EntityId, SceneCameraMode};
 

@@ -873,6 +873,7 @@ impl EditorApp {
         let mut browse_cam_image: Option<bool> = None; // false = plate, true = depth map
 
         let mut w = self.ctx.world.write();
+        #[allow(unused_variables)]
         let level_name_snap = w.level_name.clone();
         let mut all_scene_cameras: Vec<(EntityId, String)> = w
             .entities
@@ -881,6 +882,7 @@ impl EditorApp {
             .map(|e| (e.id, e.name.clone()))
             .collect();
         all_scene_cameras.sort_by(|a, b| a.1.cmp(&b.1));
+        #[allow(unused_mut)]
         let mut deferred_spawn_ent: Option<engine_core::world::Entity> = None;
         let mut request_snap_floor = false;
         let pre_edit_ent = w.get(sel_id).cloned();

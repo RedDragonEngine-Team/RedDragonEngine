@@ -214,14 +214,9 @@ pub(crate) struct CompiledGraphCache {
     pub(crate) incoming_data: HashMap<NodeId, Vec<(String, NodeId, String)>>,
 }
 
-/// Per-event single-output pure-node memoization table (`NodeId -> Value`, zero `String` key cloning!).
+/// Per-event single-output pure-node memoization table (`NodeId -> Value`, 100% safe `Send + Sync`, zero `unsafe`!).
 #[derive(Default)]
-pub(crate) struct PureMemoTable(pub(crate) std::cell::UnsafeCell<HashMap<NodeId, Value>>);
-
-// Safety: `BlueprintGraph::execute_event` requires `&mut self`, guaranteeing exclusive single-thread
-// access to `PureMemoTable` throughout event evaluation; `Clone` creates a fresh independent table.
-unsafe impl Send for PureMemoTable {}
-unsafe impl Sync for PureMemoTable {}
+pub(crate) struct PureMemoTable(pub(crate) parking_lot::Mutex<HashMap<NodeId, Value>>);
 
 impl PureMemoTable {
     #[inline]

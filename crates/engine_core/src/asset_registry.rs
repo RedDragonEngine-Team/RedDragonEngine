@@ -86,13 +86,35 @@ pub struct CacheBudgetStats {
     pub evictions: u64,
 }
 
-/// Central Asset Registry with generational handles, content deduplication & size-weighted LRU eviction.
+/// Real Memory & Asset Dependency Inspector snapshot emitted by `AssetRegistry` (Mandato 14 §5–§7).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MemoryInspectorSnapshot {
+    pub max_ram_bytes: usize,
+    pub used_ram_bytes: usize,
+    pub peak_ram_bytes: usize,
+    pub mesh_count: usize,
+    pub named_alias_count: usize,
+    pub deduplicated_aliases: usize,
+    pub estimated_dedup_saved_bytes: usize,
+    pub pinned_count: usize,
+    pub unpinned_count: usize,
+    pub in_flight_requests: usize,
+    pub hits: u64,
+    pub misses: u64,
+    pub evictions: u64,
+    /// Top costliest resident assets: `(name, ram_bytes, alias_count)`.
+    pub top_costly_assets: Vec<(String, usize, usize)>,
+}
+
+/// Central Asset Registry with generational handles, content deduplication, in-flight load coalescing & LRU eviction.
 pub struct AssetRegistry {
     meshes: SlotMap<MeshHandle, MeshAssetEntry>,
     name_to_mesh: HashMap<String, MeshHandle>,
     hash_to_mesh: HashMap<ContentHash, MeshHandle>,
+    in_flight_loads: std::collections::HashSet<String>,
     max_ram_bytes: usize,
     used_ram_bytes: usize,
+    peak_ram_bytes: usize,
     hits: u64,
     misses: u64,
     evictions: u64,
@@ -113,8 +135,10 @@ impl AssetRegistry {
             meshes: SlotMap::with_key(),
             name_to_mesh: HashMap::new(),
             hash_to_mesh: HashMap::new(),
+            in_flight_loads: std::collections::HashSet::new(),
             max_ram_bytes: max_ram_bytes.max(1024 * 1024),
             used_ram_bytes: 0,
+            peak_ram_bytes: 0,
             hits: 0,
             misses: 0,
             evictions: 0,
@@ -194,6 +218,7 @@ impl AssetRegistry {
         self.name_to_mesh.insert(name, handle);
         self.hash_to_mesh.insert(hash, handle);
         self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
+        self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
         self.misses += 1;
         self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
         handle
@@ -222,6 +247,7 @@ impl AssetRegistry {
         let handle = self.meshes.insert(entry);
         self.name_to_mesh.insert(name, handle);
         self.used_ram_bytes = self.used_ram_bytes.saturating_add(ram_bytes);
+        self.peak_ram_bytes = self.peak_ram_bytes.max(self.used_ram_bytes);
         self.misses += 1;
         self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
         handle
@@ -387,6 +413,79 @@ impl AssetRegistry {
             hits: self.hits,
             misses: self.misses,
             evictions: self.evictions,
+        }
+    }
+
+    /// Coalesces concurrent async load requests: returns `true` if the caller acquired the load slot,
+    /// `false` if another system is already loading `asset_key` in-flight.
+    pub fn begin_in_flight_load(&mut self, asset_key: impl Into<String>) -> bool {
+        self.in_flight_loads.insert(asset_key.into())
+    }
+
+    pub fn finish_in_flight_load(&mut self, asset_key: &str) -> bool {
+        self.in_flight_loads.remove(asset_key)
+    }
+
+    /// Releases all unpinned scene assets on scene unload/transition, reclaiming RAM cleanly.
+    /// Returns `(evicted_mesh_count, reclaimed_bytes)`.
+    pub fn release_unpinned_scene_assets(&mut self) -> (usize, usize) {
+        let before_bytes = self.used_ram_bytes;
+        let to_remove: Vec<MeshHandle> = self
+            .meshes
+            .iter()
+            .filter(|(_, e)| !e.pinned)
+            .map(|(h, _)| h)
+            .collect();
+        let mut evicted = 0usize;
+        for h in to_remove {
+            if self.remove_mesh_by_handle(h) {
+                evicted += 1;
+                self.evictions += 1;
+            }
+        }
+        if evicted > 0 {
+            self.mesh_version = self.mesh_version.wrapping_add(1).max(1);
+        }
+        (evicted, before_bytes.saturating_sub(self.used_ram_bytes))
+    }
+
+    /// Captures a real Memory & Asset Dependency Inspector snapshot for Editor/CLI/benchmarks.
+    pub fn memory_inspector_snapshot(&self, top_n: usize) -> MemoryInspectorSnapshot {
+        let mut alias_counts: HashMap<MeshHandle, usize> = HashMap::new();
+        for &h in self.name_to_mesh.values() {
+            *alias_counts.entry(h).or_insert(0) += 1;
+        }
+        let mut pinned_count = 0usize;
+        let mut unpinned_count = 0usize;
+        let mut dedup_saved_bytes = 0usize;
+        let mut costly: Vec<(String, usize, usize)> = Vec::with_capacity(self.meshes.len());
+        for (h, e) in &self.meshes {
+            if e.pinned { pinned_count += 1; } else { unpinned_count += 1; }
+            let aliases = alias_counts.get(&h).copied().unwrap_or(1);
+            if aliases > 1 {
+                dedup_saved_bytes = dedup_saved_bytes.saturating_add(e.ram_bytes * (aliases - 1));
+            }
+            costly.push((e.name.clone(), e.ram_bytes, aliases));
+        }
+        costly.sort_by(|a, b| b.1.cmp(&a.1));
+        costly.truncate(top_n);
+        let named_alias_count = self.name_to_mesh.len();
+        let deduplicated_aliases = named_alias_count.saturating_sub(self.meshes.len());
+        MemoryInspectorSnapshot {
+            max_ram_bytes: self.max_ram_bytes,
+            used_ram_bytes: self.used_ram_bytes,
+            peak_ram_bytes: self.peak_ram_bytes,
+            mesh_count: self.meshes.len(),
+            named_alias_count,
+            deduplicated_aliases,
+            estimated_dedup_saved_bytes: dedup_saved_bytes,
+            pinned_count,
+            unpinned_count,
+            in_flight_requests: self.in_flight_loads.len(),
+            hits: self.hits,
+            misses: self.misses,
+            evictions: self.evictions,
+            top_costly_assets: costly,
         }
     }
 }
