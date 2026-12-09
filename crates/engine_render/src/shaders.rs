@@ -756,15 +756,21 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let ndv = max(dot(n, v), 0.001);
     let hdv = max(dot(h, v), 0.0);
 
-    // Physical Cook-Torrance GGX Microfacet Direct Sun Lighting (in true Linear HDR space!)
+    // Physical Cook-Torrance GGX Microfacet Direct Sun Lighting + Kaplanyan Specular Anti-Aliasing (§9)
     // Human skin (shading_model == 3 Subsurface) uses dielectric F0 = 0.028 (IOR ~1.40) and natural micro-roughness floor!
     let is_skin = shading_model == 3u;
-    let eff_roughness = select(roughness, max(roughness, 0.58), is_skin);
+    let base_rough = select(roughness, max(roughness, 0.58), is_skin);
+    let dndu = dpdx(n);
+    let dndv = dpdy(n);
+    let spec_aa_var = min(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.16);
+    let eff_roughness = clamp(sqrt(base_rough * base_rough + spec_aa_var), 0.045, 1.0);
     let f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
     let f_sun = f_schlick(hdv, f0);
     let d_term = d_ggx(ndh, eff_roughness);
     let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
-    let spec_sun = (d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001);
+    // Multi-scattering energy compensation (prevents dark/muddy rough metals & dielectrics)
+    let ms_comp = vec3<f32>(1.0) + f0 * (1.0 / max(1.0 - eff_roughness * 0.42, 0.58) - 1.0);
+    let spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
     var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl;
 
@@ -802,8 +808,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let lit_factor = ndl * shadow_vis;
         let band_mid = smoothstep(0.14, 0.28, lit_factor);
         let band_hi = smoothstep(0.60, 0.72, lit_factor);
-        // Warm-cool artistic shadow tint (avoids muddy/plastic look on anime skin & fabric)
-        let shadow_tint = mix(vec3<f32>(0.34, 0.26, 0.38), vec3<f32>(0.20, 0.16, 0.28), metallic);
+        // Clean cinematic cool-slate shadow tint (avoids purple cast & muddy/plastic look on anime surfaces)
+        let shadow_tint = mix(vec3<f32>(0.36, 0.38, 0.46), vec3<f32>(0.22, 0.24, 0.32), metallic);
         let toon_col = mix(base_albedo * shadow_tint, base_albedo * 0.92, band_mid);
         let toon_lit = mix(toon_col, base_albedo * 1.10, band_hi);
         // Suppress plastic dielectric glare when roughness > 0.45 (skin/fabric); enable crisp Kajiya-Kay hair/eye highlight when glossy
@@ -972,7 +978,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let fog_col = srgb_to_linear(scene.sky_gi.xyz) * 0.55 + srgb_to_linear(scene.sun_color_sh.xyz) * sun_scatter;
         color = mix(color, fog_col, fog_f);
     }
-    if (abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
+    // Draw subtle 1m reference grid ONLY on untextured white-fallback editor ground planes (never over textured game roads/piazzas!)
+    let is_untextured_fallback = dot(abs(tex_sample.rgb - vec3<f32>(1.0)), vec3<f32>(1.0)) < 0.005;
+    if (is_untextured_fallback && abs(in.world_pos.y) < 0.08 && n_geom.y > 0.85 && mode == 0u) {
         let gx = abs(fract(in.world_pos.x + 0.5) - 0.5);
         let gz = abs(fract(in.world_pos.z + 0.5) - 0.5);
         let line = 1.0 - smoothstep(0.015, 0.035, min(gx, gz));

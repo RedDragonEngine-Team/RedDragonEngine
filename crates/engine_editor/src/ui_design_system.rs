@@ -6,23 +6,25 @@
 
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2};
 
-/// Core Heavy-Metal Anime Palette.
+/// Core Palermo Night Heavy-Metal Anime Palette.
 pub struct MetalAnimePalette;
 
 impl MetalAnimePalette {
-    pub const CHARCOAL: Color32 = Color32::from_rgba_premultiplied(10, 9, 18, 238);
-    pub const ANTHRACITE: Color32 = Color32::from_rgb(24, 22, 38);
-    pub const ANTHRACITE_LIGHT: Color32 = Color32::from_rgb(42, 38, 62);
-    pub const ELECTRIC_PURPLE: Color32 = Color32::from_rgb(156, 46, 255);
-    pub const MAGENTA: Color32 = Color32::from_rgb(255, 36, 158);
-    pub const CRIMSON: Color32 = Color32::from_rgb(232, 26, 58);
-    pub const CRIMSON_DARK: Color32 = Color32::from_rgb(56, 12, 24);
-    pub const CYAN: Color32 = Color32::from_rgb(0, 226, 255);
-    pub const SILVER: Color32 = Color32::from_rgb(206, 212, 232);
-    pub const WHITE: Color32 = Color32::from_rgb(248, 248, 255);
-    pub const GOLD: Color32 = Color32::from_rgb(255, 198, 56);
+    pub const CHARCOAL: Color32 = Color32::from_rgba_premultiplied(11, 13, 20, 232);
+    pub const ANTHRACITE: Color32 = Color32::from_rgb(20, 23, 34);
+    pub const ANTHRACITE_LIGHT: Color32 = Color32::from_rgb(36, 41, 58);
+    pub const STEEL_BORDER: Color32 = Color32::from_rgba_premultiplied(74, 82, 108, 195);
+    pub const AMBER: Color32 = Color32::from_rgb(255, 158, 61);
+    pub const ELECTRIC_PURPLE: Color32 = Color32::from_rgb(122, 86, 214);
+    pub const MAGENTA: Color32 = Color32::from_rgb(235, 92, 66);
+    pub const CRIMSON: Color32 = Color32::from_rgb(214, 34, 58);
+    pub const CRIMSON_DARK: Color32 = Color32::from_rgb(52, 14, 22);
+    pub const CYAN: Color32 = Color32::from_rgb(36, 196, 235);
+    pub const SILVER: Color32 = Color32::from_rgb(196, 204, 224);
+    pub const WHITE: Color32 = Color32::from_rgb(246, 248, 255);
+    pub const GOLD: Color32 = Color32::from_rgb(245, 188, 62);
     pub const DAMAGE_TRAIL: Color32 = Color32::from_rgb(255, 178, 72);
-    pub const HEAL_FLASH: Color32 = Color32::from_rgb(76, 255, 148);
+    pub const HEAL_FLASH: Color32 = Color32::from_rgb(76, 235, 148);
 }
 
 /// Draws an asymmetric chamfered/angled metallic panel (top-left & bottom-right diagonal cuts + inner bevel).

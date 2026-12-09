@@ -96,6 +96,7 @@ fn audit_discovered_projects() -> Result<Value> {
             "project '{}' default NPC behavior tree asset is missing",
             manifest.name
         );
+        let urban_integration = audit_urban_scene(&root, &world)?;
         audited.push(json!({
             "project": manifest.name,
             "status": "pass",
@@ -105,8 +106,9 @@ fn audit_discovered_projects() -> Result<Value> {
             "road_network_actors": road_network_count,
             "enemy_archetypes_resolve_to_project_data": true,
             "default_behavior_tree_asset_present": has_behavior_tree,
+            "urban_integration": urban_integration,
             "runtime_simulated": false,
-            "reason": "this audit checks live project data references; PIE movement and combat are reported by the Editor runtime validator"
+            "reason": "project scene and GIS data are passed through the engine's urban adapter in this CLI probe; this does not replace live PIE movement and combat validation"
         }));
     }
     ensure!(!audited.is_empty(), "No AI-populated world projects found under projects/");
@@ -114,5 +116,79 @@ fn audit_discovered_projects() -> Result<Value> {
         "target": "discovered_local_projects",
         "status": "pass",
         "projects_audited": audited
+    }))
+}
+
+/// Exercises the project's persisted urban inputs through the same scene adapter
+/// used by runtime owners. This catches schema drift between GIS exports, scene
+/// components, and the neutral traffic/crowd simulation without claiming a PIE run.
+fn audit_urban_scene(root: &Path, world: &World) -> Result<Value> {
+    use engine_gameplay::urban_adapter::{build_population_from_scene, ScenePopulationConfig};
+    use engine_gameplay::urban_simulation::UrbanEvent;
+    use engine_world::gis_fusion::{FusedBuilding, FusedUrbanPoi, RoadGraphEdge};
+
+    let navmesh_path = root.join("Saved/gis_fused_navmesh.json");
+    let pois_path = root.join("Saved/gis_fused_pois.json");
+    if !navmesh_path.exists() || !pois_path.exists() {
+        return Ok(json!({
+            "status": "skipped",
+            "reason": "project has no persisted fused GIS navmesh/POI pair"
+        }));
+    }
+
+    let navmesh: Value = serde_json::from_slice(&std::fs::read(&navmesh_path)
+        .with_context(|| format!("read {}", navmesh_path.display()))?)
+        .with_context(|| format!("parse {}", navmesh_path.display()))?;
+    let road_graph: Vec<RoadGraphEdge> = serde_json::from_value(
+        navmesh.get("road_graph").cloned().unwrap_or_else(|| json!([])),
+    ).with_context(|| format!("decode road_graph in {}", navmesh_path.display()))?;
+    let pois: Vec<FusedUrbanPoi> = serde_json::from_slice(&std::fs::read(&pois_path)
+        .with_context(|| format!("read {}", pois_path.display()))?)
+        .with_context(|| format!("decode {}", pois_path.display()))?;
+
+    // The current GIS save pair has no canonical fused-building array. Keep that
+    // input empty rather than inferring entrances from collider footprints.
+    let buildings: Vec<FusedBuilding> = Vec::new();
+    let observer = world.entities.values()
+        .find(|entity| entity.class_name == "BP_ThirdPersonCharacter")
+        .map(|entity| entity.transform.position)
+        .unwrap_or_default();
+    let config = ScenePopulationConfig { observer_position: observer, ..Default::default() };
+    let mut population = build_population_from_scene(world, &road_graph, &pois, &buildings, &config);
+
+    // Run a short deterministic free-road IDM probe on mapped project vehicles.
+    // The adapter does not provide route-following/lead-car observations here;
+    // these copied records validate finite traffic updates, not city driving.
+    let mut completed_ticks = 0usize;
+    for _ in 0..120 {
+        for vehicle in &mut population.traffic_vehicles {
+            vehicle.traffic.step_ai(None, false, 1.0 / 60.0);
+        }
+        population.simulation.tick(1.0 / 60.0, observer, &[] as &[UrbanEvent]);
+        completed_ticks += 1;
+    }
+    ensure!(population.traffic_vehicles.iter().all(|vehicle|
+        vehicle.traffic.state.position.iter().all(|value| value.is_finite())
+            && vehicle.traffic.state.forward_speed.is_finite()),
+        "urban adapter produced a non-finite traffic state for project at {}", root.display());
+
+    let diagnostics = &population.diagnostics;
+    Ok(json!({
+        "status": "pass",
+        "gis_road_graph_edges": road_graph.len(),
+        "gis_pois": pois.len(),
+        "fused_buildings_supplied": buildings.len(),
+        "scene_road_network_actors": diagnostics.road_network_actors,
+        "scene_vehicles": diagnostics.vehicle_actors_seen,
+        "traffic_agents_mapped": diagnostics.traffic_vehicles_mapped,
+        "vehicles_using_fallback_config": diagnostics.vehicles_using_fallback_config,
+        "vehicles_without_nearby_road": diagnostics.vehicles_without_nearby_road,
+        "pedestrian_agents_created": diagnostics.pedestrian_agents_created,
+        "poi_bus_stops_imported": diagnostics.poi_bus_stops_imported,
+        "poi_crossings_imported": diagnostics.poi_crossings_imported,
+        "offline_idm_ticks": completed_ticks,
+        "traffic_probe_scope": "free-road IDM; no leader, signals, or route following",
+        "finite_traffic_state_after_probe": true,
+        "pie_simulation": false
     }))
 }

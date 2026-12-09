@@ -307,6 +307,113 @@ impl EditorApp {
             }
         }
 
+        // Action RPG Modern Runtime: WorldTimeState, Dynamic MusicStemDirector & [F5]/[F9] WorldSavePackage v2!
+        if self.pie_active && self.action_rpg.enabled {
+            self.action_rpg.world_time.tick(dt.clamp(0.0, 0.1), 12.0);
+            let boss_near = self.zombie_enemies.iter().any(|z| {
+                z.alive
+                    && (z.display_name.to_lowercase().contains("boss")
+                        || z.display_name.to_lowercase().contains("capo"))
+                    && z.loco.position.distance(self.player_ctrl.position) < 28.0
+            });
+            let combat_active = self.action_rpg.combo.hit_count > 0
+                || self.zombie_enemies.iter().any(|z| {
+                    z.alive && z.loco.position.distance(self.player_ctrl.position) < 16.0
+                });
+            let target_music = if boss_near {
+                engine_audio::middleware::MusicState::Boss
+            } else if combat_active {
+                engine_audio::middleware::MusicState::Combat
+            } else {
+                engine_audio::middleware::MusicState::Explore
+            };
+            self.action_rpg.music_director.set_state(target_music);
+            self.action_rpg.music_director.update_and_mix(dt.clamp(0.0, 0.1), &self.audio_mixer);
+
+            if self.action_rpg.edge_trigger(16, self.keys_held.contains(&KeyCode::F5)) {
+                let save_path = self.current_project.saved_dir().join("QuickSave").join("quicksave.sav");
+                let mut pkg = engine_core::save_system::WorldSavePackage {
+                    save_kind: engine_core::save_system::SaveKind::QuickSave,
+                    preset: engine_core::save_system::WorldSavePreset::OpenWorld,
+                    base_world_id: self.current_project.name.clone(),
+                    world_clock_seconds: self.action_rpg.world_time.calendar.total_game_seconds,
+                    ..Default::default()
+                };
+                pkg.global_state.insert("player_hp".into(), serde_json::json!(self.player_hp));
+                pkg.global_state.insert("player_energy".into(), serde_json::json!(self.action_rpg.progression.energy));
+                pkg.global_state.insert("player_level".into(), serde_json::json!(self.action_rpg.progression.level));
+                pkg.global_state.insert("player_xp".into(), serde_json::json!(self.action_rpg.progression.xp));
+                pkg.global_state.insert("player_pos".into(), serde_json::json!(self.player_ctrl.position.to_array()));
+                pkg.global_state.insert("enemies_defeated".into(), serde_json::json!(self.action_rpg.enemies_defeated));
+                for z in &self.zombie_enemies {
+                    let pid = engine_core::persistence_id::PersistentId::from_seed_key(
+                        &self.current_project.name,
+                        &z.display_name,
+                    );
+                    if z.alive {
+                        let mut rec = engine_core::save_system::EntityDeltaRecord::from_transform(
+                            pid,
+                            "piazza_noce",
+                            z.loco.position,
+                            glam::Quat::IDENTITY,
+                            Vec3::ONE,
+                        );
+                        rec.custom_state.insert("hp".into(), serde_json::json!(z.hp));
+                        pkg.entity_deltas.insert(pid, rec);
+                    } else {
+                        pkg.tombstones.insert(pid);
+                    }
+                }
+                match pkg.save_atomic_verified(&save_path) {
+                    Ok(_) => self.show_toast("Quick Save v2 salvato (Blake3 + .bak) [F5]"),
+                    Err(e) => self.show_toast(format!("Errore Quick Save: {e}")),
+                }
+            } else if self.action_rpg.edge_trigger(17, self.keys_held.contains(&KeyCode::F9)) {
+                let save_path = self.current_project.saved_dir().join("QuickSave").join("quicksave.sav");
+                match engine_core::save_system::WorldSavePackage::load_verified_with_recovery(&save_path) {
+                    Ok(outcome) => {
+                        let pkg = outcome.package;
+                        let recovered = outcome.recovered_from_backup;
+                        self.action_rpg.world_time.calendar.total_game_seconds = pkg.world_clock_seconds;
+                        if let Some(hp) = pkg.global_state.get("player_hp").and_then(|v| v.as_f64()) {
+                            self.player_hp = hp as f32;
+                        }
+                        if let Some(en) = pkg.global_state.get("player_energy").and_then(|v| v.as_f64()) {
+                            self.action_rpg.progression.energy = en as f32;
+                        }
+                        if let Some(arr) = pkg.global_state.get("player_pos").and_then(|v| v.as_array()) {
+                            if arr.len() >= 3 {
+                                self.player_ctrl.position = Vec3::new(
+                                    arr[0].as_f64().unwrap_or(0.0) as f32,
+                                    arr[1].as_f64().unwrap_or(0.0) as f32,
+                                    arr[2].as_f64().unwrap_or(0.0) as f32,
+                                );
+                            }
+                        }
+                        for z in &mut self.zombie_enemies {
+                            let pid = engine_core::persistence_id::PersistentId::from_seed_key(
+                                &self.current_project.name,
+                                &z.display_name,
+                            );
+                            if pkg.tombstones.contains(&pid) {
+                                z.alive = false;
+                                z.hp = 0.0;
+                            } else if let Some(d) = pkg.entity_deltas.get(&pid) {
+                                z.alive = true;
+                                z.loco.position = Vec3::from_array(d.position);
+                                if let Some(hp) = d.custom_state.get("hp").and_then(|v| v.as_f64()) {
+                                    z.hp = hp as f32;
+                                }
+                            }
+                        }
+                        let tag = if recovered { " (recuperato da .bak)" } else { "" };
+                        self.show_toast(format!("Quick Load v2 ripristinato{tag} [F9]"));
+                    }
+                    Err(e) => self.show_toast(format!("Nessun Quick Save valido: {e}")),
+                }
+            }
+        }
+
         // Dynamic City-Wide Tile Streaming (works in BOTH Edit Mode & Play Mode as you explore the entire city!)
         if self.city_streamer.enabled {
             let viewer_xz = if self.pie_active {
@@ -4245,8 +4352,6 @@ impl EditorApp {
         }
 
         // Active-Frame Swept Capsule Hitbox vs Humanoid Hurtboxes (zero phantom hits, zero tunneling, zero double-hits!)
-        // Clear any leftover weapon ribbon trails so punches, kicks, and weapon swings never draw stray lines.
-        self.action_rpg.weapon_trail.clear();
         if let Some(tr) = self.niagara.vfx.weapon_trails.get_mut("ProtagonistWeapon") {
             tr.samples.clear();
         }
@@ -4291,10 +4396,11 @@ impl EditorApp {
                     let (mat_scale, mat_tag) = engine_gameplay::advanced_combat::compute_material_combat_feedback(
                         active_wpn.material,
                         engine_physics::materials::MaterialKind::Flesh,
-                        &engine_physics::materials::MaterialInteractionMatrix::default(),
+                        &self.physics.material_interactions,
                     );
                     let dmg = (node.base_damage
                         * wpn_scale
+                        * mat_scale.clamp(0.75, 1.5)
                         * loc_zone.damage_multiplier()
                         * if is_crit { 1.35 } else { 1.0 })
                     .round()
@@ -4699,6 +4805,58 @@ impl EditorApp {
                     if slot >= 3 {
                         if let Some(de) = self.ctx.world.write().get_mut(did) {
                             de.active = false;
+                        }
+                        // Real 3D Convex Polyhedral Voronoi Fracture + Dynamic Physics Shards!
+                        let seeds = [
+                            Vec3::new(-0.22, 0.25, -0.18),
+                            Vec3::new(0.24, 0.20, 0.15),
+                            Vec3::new(-0.15, -0.22, 0.22),
+                            Vec3::new(0.20, -0.18, -0.20),
+                            Vec3::new(0.0, 0.30, 0.02),
+                        ];
+                        let shards = engine_physics::voronoi_fracture::voronoi_fracture_box(
+                            Vec3::splat(0.45),
+                            &seeds,
+                            2400.0,
+                        );
+                        let mut gc = engine_physics::voronoi_fracture::GeometryCollection::from_shards(shards, 12.0);
+                        let _ = gc.apply_impact(Vec3::ZERO, 120.0, 1.5);
+                        let shard_mat = self
+                            .ctx
+                            .materials
+                            .read()
+                            .get("mat_iron_dark")
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                engine_core::material::Material::preset(
+                                    "shard_iron",
+                                    engine_core::material::PhysicalSurfaceType::Metal,
+                                )
+                            });
+                        for (si, shard) in gc.shards.iter().take(5).enumerate() {
+                            let offset = shard.center_of_mass + Vec3::new(0.0, 0.55, 0.0);
+                            let sid = {
+                                let mut w = self.ctx.world.write();
+                                let mut se = engine_core::world::Entity::new(format!("VoronoiShard_{}_{}", did, si));
+                                se.transform.position = dpos + offset;
+                                se.transform.scale = Vec3::splat(0.26);
+                                se.mesh = Some("cube".into());
+                                se.material = Some("mat_iron_dark".into());
+                                se.tags.insert("NoSave".into());
+                                se.persistence_policy = engine_core::persistence_id::PersistencePolicy::Temporary;
+                                w.spawn(se)
+                            };
+                            let dir = (offset.normalize_or_zero() + Vec3::Y * 0.85).normalize_or_zero();
+                            self.physics.add_mesh_aabb_collider_with_material(
+                                sid,
+                                dpos + offset,
+                                glam::Quat::IDENTITY,
+                                Vec3::splat(0.26),
+                                engine_core::mesh::Aabb { min: Vec3::splat(-0.5), max: Vec3::splat(0.5) },
+                                engine_physics::BodyKind::Dynamic,
+                                &shard_mat,
+                            );
+                            self.physics.apply_impulse(sid, dir * (14.0 + si as f32 * 3.5));
                         }
                         let _ = self.niagara.vfx.spawn_system_at_location(
                             "NS_Debris_Rubble",

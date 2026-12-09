@@ -16,6 +16,7 @@ use engine_core::EngineContext;
 use engine_gameplay::enemy_ai::{
     CombatCoordinator, EnemyAIConfig, EnemyAIController, PerceptionStimulus, StimulusKind,
 };
+use engine_gameplay::ai_framework::{DecisionAsset, DecisionRuntime};
 use engine_gameplay::advanced_combat::{CombatController, ComboGraphAsset, ComboInputKind};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
@@ -126,6 +127,10 @@ pub(crate) struct ZombieEnemyRig {
     pub attack_anim_timer: f32,
     pub death_anim_timer: f32,
     pub ai: EnemyAIController,
+    /// Optional project-authored decision model evaluated after shared perception/BT facts update.
+    pub decision_asset: Option<DecisionAsset>,
+    pub decision_runtime: DecisionRuntime,
+    pub last_decision_action: Option<String>,
     pub combat_ctrl: CombatController,
     pub loco: HorrorLocomotionController,
     pub hit_reaction: engine_animation::combat_reactions::HitReactionController,
@@ -137,6 +142,21 @@ pub(crate) struct ZombieEnemyRig {
     pub core_bone_mask: Vec<bool>,
     pub last_distance_m: f32,
     pub ragdoll: engine_physics::ragdoll::ArticulatedRagdoll,
+}
+
+fn sample_decision_curve(points: &[(f32, f32)], input: f32) -> f32 {
+    let Some(first) = points.first().copied() else { return 0.0 };
+    let x = if input.is_finite() { input } else { first.0 };
+    if x <= first.0 { return first.1; }
+    for pair in points.windows(2) {
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        if x <= x1 {
+            let t = if (x1 - x0).abs() <= f32::EPSILON { 0.0 } else { (x - x0) / (x1 - x0) };
+            return y0 + (y1 - y0) * t;
+        }
+    }
+    points.last().map(|point| point.1).unwrap_or(0.0)
 }
 
 impl ZombieEnemyRig {
@@ -332,6 +352,9 @@ impl ZombieEnemyRig {
             attack_anim_timer: 0.0,
             death_anim_timer: 0.0,
             ai: EnemyAIController::new(EnemyAIConfig::melee_zombie()),
+            decision_asset: None,
+            decision_runtime: DecisionRuntime::default(),
+            last_decision_action: None,
             combat_ctrl: CombatController::new(root_id.as_u128() as u64),
             loco: HorrorLocomotionController::new(LocomotionProfile::zombie_shambler(), spawn_pos, 0.0),
             hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
@@ -545,7 +568,7 @@ impl ZombieEnemyRig {
         }
         self.last_distance_m = self_pos.distance(player_pos);
         let stimuli = std::mem::take(&mut self.pending_stimuli);
-        let cmd = self.ai.tick(
+        let mut cmd = self.ai.tick(
             dt,
             self.entity_id,
             self_pos,
@@ -557,6 +580,67 @@ impl ZombieEnemyRig {
             &stimuli,
             coordinator,
         );
+
+        // Project-authored DecisionAssets share the live controller's perception
+        // facts, then adapt only actions with a concrete executor in this runtime.
+        if let Some(asset) = self.decision_asset.as_ref() {
+            let blackboard = &self.ai.blackboard;
+            let low_health = self.hp / self.max_hp.max(1.0) <= 0.25;
+            let has_line_of_sight = blackboard.get_bool(engine_gameplay::enemy_ai::blackboard::bb_keys::HAS_LINE_OF_SIGHT);
+            let last_known = blackboard.get_vec3(engine_gameplay::enemy_ai::blackboard::bb_keys::LAST_KNOWN_LOCATION);
+            let threat_known = last_known.is_some();
+            let heard_noise = !has_line_of_sight
+                && blackboard.get_float(engine_gameplay::enemy_ai::blackboard::bb_keys::THREAT_SCORE) > 0.0;
+            let mut player_delta = player_pos - self_pos;
+            player_delta.y = 0.0;
+            let distance_to_player = player_delta.length();
+            let in_range = distance_to_player <= self.ai.config.preferred_attack_range + 0.35;
+            let utility_input = if low_health {
+                1.0 - (self.hp / self.max_hp.max(1.0)).clamp(0.0, 1.0)
+            } else if has_line_of_sight {
+                (1.0 - distance_to_player / self.ai.config.sight_radius.max(1.0)).clamp(0.0, 1.0)
+            } else if threat_known { 0.5 } else { 0.0 };
+            let selected = self.decision_runtime.evaluate(
+                asset,
+                |name| match name {
+                    "low_health" => low_health,
+                    "threat_known" => threat_known,
+                    "has_line_of_sight" => has_line_of_sight,
+                    "heard_noise" => heard_noise,
+                    "in_range" => in_range,
+                    _ => false,
+                },
+                |curve| sample_decision_curve(curve, utility_input),
+            ).ok().flatten().map(|choice| choice.action_id);
+            self.last_decision_action = selected.clone();
+            if let Some(action) = selected.as_deref() {
+                match action {
+                    "close_distance" => {
+                        cmd.move_target = Some(player_pos);
+                        cmd.move_speed = self.ai.config.chase_speed;
+                    }
+                    "investigate_last_known_location" | "investigate_noise" | "move_to_last_known_location" | "flank_last_known_location" | "rally_at_noise" => {
+                        if let Some(location) = last_known {
+                            cmd.move_target = Some(location);
+                            cmd.move_speed = self.ai.config.walk_speed;
+                        }
+                    }
+                    "reposition" | "disengage_and_circle" | "fallback_and_rally" | "rally_and_reposition" => {
+                        let mut away = self_pos - player_pos;
+                        away.y = 0.0;
+                        if away.length_squared() <= 1e-4 { away = Vec3::X; }
+                        cmd.move_target = Some(self_pos + away.normalize_or_zero() * 4.0);
+                        cmd.move_speed = self.ai.config.chase_speed;
+                    }
+                    "use_granted_ability" | "hit_and_run_ability" | "counter_with_granted_ability" => {
+                        self.ability_cast_cooldown_s = 0.0;
+                    }
+                    // Squad broadcasts/patrol anchors need a shared squad service or
+                    // authored route, which is not yet owned by this runtime.
+                    _ => {}
+                }
+            }
+        }
 
         let hp_ratio = (self.hp / self.max_hp.max(1.0)).clamp(0.0, 1.0);
         // Shared Heavy Survival Horror Locomotion: wounded zombies automatically shift to severe injured limp!
