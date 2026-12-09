@@ -594,7 +594,9 @@ impl EditorApp {
                                         LightKind::Directional => (ue5_panels::ActorIconKind::DirectionalLight, Color32::from_rgb(245, 205, 72)),
                                         LightKind::Point => (ue5_panels::ActorIconKind::PointLight, Color32::from_rgb(248, 192, 68)),
                                         LightKind::Spot => (ue5_panels::ActorIconKind::SpotLight, Color32::from_rgb(245, 175, 80)),
-                                        LightKind::Rect => (ue5_panels::ActorIconKind::RectLight, Color32::from_rgb(138, 198, 245)),
+                                        LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
+                                            (ue5_panels::ActorIconKind::RectLight, Color32::from_rgb(138, 198, 245))
+                                        }
                                         LightKind::SkyLight => (ue5_panels::ActorIconKind::SkyLight, Color32::from_rgb(96, 178, 246)),
                                     }
                                 } else if e.class_name == "NiagaraActor" {

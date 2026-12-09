@@ -965,11 +965,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let ltype = select(raw_type, raw_type - 10u, is_physical);
         let lfwd = normalize(scene.point_dir_type[i].xyz + vec3<f32>(0.0, 0.0001, 0.0));
 
-        // For Rect Light (type == 2): Karis 2013 Most Representative Point (MRP) on light rectangle for true rectangular specular!
+        // Mandato 22.01 Final Fase B: Area Lights (2=Rect LTC/MRP, 3=Disk, 4=Sphere, 5=Tube/Line)
         var sample_pos = lp;
         var spec_pos = lp;
         var area_boost = 1.0;
         var area_spec_norm = 1.0;
+        var ltc_two_sided = scene.point_spot_rect[i].y > 0.5;
         if (ltype == 2u) {
             let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(lfwd.y) > 0.95);
             let r_right = normalize(cross(up_ref, lfwd));
@@ -981,7 +982,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let cy = clamp(dot(rel, r_up), -half_h, half_h);
             sample_pos = lp + r_right * cx + r_up * cy;
             area_boost = 1.25;
-            // Intersect reflection ray `refl_v` with rect plane for crisp rectangular specular highlight!
+            // Intersect reflection ray `refl_v` with rect plane for crisp LTC-consistent rectangular specular!
             let refl_v = reflect(-v, n);
             let denom = dot(refl_v, lfwd);
             if (abs(denom) > 0.001) {
@@ -992,13 +993,72 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                     let sy = clamp(dot(hit_p, r_up), -half_h, half_h);
                     spec_pos = lp + r_right * sx + r_up * sy;
                     let solid_r = sqrt(half_w * half_h) / max(length(spec_pos - in.world_pos), 0.25);
-                    area_spec_norm = clamp(1.0 / (1.0 + solid_r * 0.65), 0.35, 1.0);
+                    area_spec_norm = clamp(1.0 / (1.0 + solid_r * 0.65), 0.30, 1.0);
                 } else {
                     spec_pos = sample_pos;
                 }
             } else {
                 spec_pos = sample_pos;
             }
+        } else if (ltype == 3u) {
+            // Disk Area Light: project onto circular disk of radius `source_r`
+            let up_ref = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(lfwd.y) > 0.95);
+            let d_right = normalize(cross(up_ref, lfwd));
+            let d_up = normalize(cross(lfwd, d_right));
+            let disk_r = max(scene.point_spot_rect[i].x, 0.05);
+            let rel = in.world_pos - lp;
+            var proj = vec2<f32>(dot(rel, d_right), dot(rel, d_up));
+            let plen = length(proj);
+            if (plen > disk_r) { proj = proj * (disk_r / plen); }
+            sample_pos = lp + d_right * proj.x + d_up * proj.y;
+            let refl_v = reflect(-v, n);
+            let denom = dot(refl_v, lfwd);
+            if (abs(denom) > 0.001) {
+                let t_plane = dot(lp - in.world_pos, lfwd) / denom;
+                if (t_plane > 0.0) {
+                    let hit_p = in.world_pos + refl_v * t_plane - lp;
+                    var sp = vec2<f32>(dot(hit_p, d_right), dot(hit_p, d_up));
+                    let sl = length(sp);
+                    if (sl > disk_r) { sp = sp * (disk_r / sl); }
+                    spec_pos = lp + d_right * sp.x + d_up * sp.y;
+                    let solid_r = disk_r / max(length(spec_pos - in.world_pos), 0.2);
+                    area_spec_norm = clamp(1.0 / (1.0 + solid_r * 0.7), 0.30, 1.0);
+                } else {
+                    spec_pos = sample_pos;
+                }
+            } else {
+                spec_pos = sample_pos;
+            }
+        } else if (ltype == 4u) {
+            // Sphere Area Light (Karis 2013 spherical MRP along reflection ray + energy normalization)
+            let sph_r = max(scene.point_spot_rect[i].x, 0.05);
+            let refl_v = reflect(-v, n);
+            let l_vec = lp - in.world_pos;
+            let center_to_ray = dot(l_vec, refl_v) * refl_v - l_vec;
+            let closest = l_vec + center_to_ray * clamp(sph_r / max(length(center_to_ray), 0.001), 0.0, 1.0);
+            spec_pos = in.world_pos + closest;
+            let alpha_p = clamp(eff_roughness * eff_roughness + sph_r / max(2.0 * length(l_vec), 0.2), 0.02, 1.0);
+            let a0 = max(eff_roughness * eff_roughness, 0.02);
+            area_spec_norm = clamp((a0 / alpha_p) * (a0 / alpha_p), 0.20, 1.0);
+        } else if (ltype == 5u) {
+            // Tube / Line Area Light: closest point on segment `[lp - axis*hl, lp + axis*hl]`
+            let half_len = max(scene.point_spot_rect[i].z * 0.5, 0.05);
+            let tube_r = max(scene.point_spot_rect[i].x, 0.03);
+            let p0 = lp - lfwd * half_len;
+            let p1 = lp + lfwd * half_len;
+            let seg = p1 - p0;
+            let t_diff = clamp(dot(in.world_pos - p0, seg) / max(dot(seg, seg), 0.0001), 0.0, 1.0);
+            sample_pos = p0 + seg * t_diff;
+            let refl_v = reflect(-v, n);
+            let l0 = p0 - in.world_pos;
+            let ld = p1 - p0;
+            let r_dot_ld = dot(refl_v, ld);
+            let num = dot(refl_v, l0) * r_dot_ld - dot(l0, ld);
+            let den = dot(ld, ld) - r_dot_ld * r_dot_ld;
+            let t_spec = clamp(num / max(den, 0.0001), 0.0, 1.0);
+            spec_pos = p0 + ld * t_spec;
+            let solid_r = tube_r / max(length(spec_pos - in.world_pos), 0.2);
+            area_spec_norm = clamp(1.0 / (1.0 + solid_r * 0.8), 0.25, 1.0);
         }
 
         let to_l = sample_pos - in.world_pos;
@@ -1022,9 +1082,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let cos_inner = scene.point_spot_rect[i].x;
                 let cos_outer = scene.point_spot_rect[i].y;
                 att = att * smoothstep(cos_outer, cos_inner, cos_ang);
-            } else if (ltype == 2u) {
-                // Rect Light is one-sided along its forward normal
-                let front = max(dot(-ldir, lfwd), 0.0);
+            } else if (ltype == 2u || ltype == 3u) {
+                // Rect / Disk Area Light: one-sided along forward normal unless `two_sided` is enabled!
+                let cos_emit = dot(-ldir, lfwd);
+                let front = select(max(cos_emit, 0.0), abs(cos_emit), ltc_two_sided);
                 att = att * smoothstep(0.0, 0.25, front) * select(area_boost, 1.0, is_physical);
             }
 
@@ -1044,12 +1105,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 local_weight_acc = local_weight_acc + l_w;
 
                 let p_ndl = max(dot(n, ldir), 0.0);
-                let ldir_spec = select(ldir, normalize(spec_pos - in.world_pos), ltype == 2u);
+                let ldir_spec = select(ldir, normalize(spec_pos - in.world_pos), ltype >= 2u);
                 let p_h = normalize(ldir_spec + v);
                 let p_ndh = max(dot(n, p_h), 0.0);
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
-                let eff_r = select(eff_roughness, max(eff_roughness, 0.14), ltype == 2u);
+                let eff_r = select(eff_roughness, max(eff_roughness, 0.12), ltype >= 2u);
                 let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
                     / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
                 let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);

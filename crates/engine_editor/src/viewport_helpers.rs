@@ -427,7 +427,9 @@ pub fn draw_ue5_scene_visualizers(
                 LightKind::Directional => crate::ue5_panels::ActorIconKind::DirectionalLight,
                 LightKind::Point => crate::ue5_panels::ActorIconKind::PointLight,
                 LightKind::Spot => crate::ue5_panels::ActorIconKind::SpotLight,
-                LightKind::Rect => crate::ue5_panels::ActorIconKind::RectLight,
+                LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
+                    crate::ue5_panels::ActorIconKind::RectLight
+                }
                 LightKind::SkyLight => crate::ue5_panels::ActorIconKind::SkyLight,
             };
             draw_billboard(pos, icon_kind, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });

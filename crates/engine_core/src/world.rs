@@ -60,14 +60,23 @@ pub enum LightKind {
     Spot,
     Rect,
     SkyLight,
+    /// Mandato 22.01 Final §8: Circular disk area light (radius = `source_radius`).
+    Disk,
+    /// Mandato 22.01 Final §8: Spherical area light (radius = `source_radius`).
+    Sphere,
+    /// Mandato 22.01 Final §8: Cylindrical tube / line area light (`tube_length` × `source_radius`).
+    Tube,
 }
 
 impl LightKind {
-    pub const ALL: [LightKind; 5] = [
+    pub const ALL: [LightKind; 8] = [
         LightKind::Directional,
         LightKind::Point,
         LightKind::Spot,
         LightKind::Rect,
+        LightKind::Disk,
+        LightKind::Sphere,
+        LightKind::Tube,
         LightKind::SkyLight,
     ];
 
@@ -76,7 +85,10 @@ impl LightKind {
             Self::Directional => "Directional Light",
             Self::Point => "Point Light",
             Self::Spot => "Spot Light",
-            Self::Rect => "Rect Light",
+            Self::Rect => "Rect Area Light",
+            Self::Disk => "Disk Area Light",
+            Self::Sphere => "Sphere Area Light",
+            Self::Tube => "Tube / Line Light",
             Self::SkyLight => "Sky Light",
         }
     }
@@ -87,6 +99,9 @@ impl LightKind {
             Self::Point => "PointLight",
             Self::Spot => "SpotLight",
             Self::Rect => "RectLight",
+            Self::Disk => "DiskLight",
+            Self::Sphere => "SphereLight",
+            Self::Tube => "TubeLight",
             Self::SkyLight => "SkyLight",
         }
     }
@@ -97,8 +112,15 @@ impl LightKind {
             Self::Point => "💡",
             Self::Spot => "🔦",
             Self::Rect => "▭",
+            Self::Disk => "◯",
+            Self::Sphere => "◉",
+            Self::Tube => "▬",
             Self::SkyLight => "☁",
         }
+    }
+
+    pub fn is_area(self) -> bool {
+        matches!(self, Self::Rect | Self::Disk | Self::Sphere | Self::Tube)
     }
 }
 
@@ -109,6 +131,8 @@ pub enum LightPhotometricUnit {
     Lux,
     Lumen,
     Candela,
+    /// Luminous exitance / luminance (`cd/m²`) for physical area lights.
+    Nits,
 }
 
 impl LightPhotometricUnit {
@@ -118,14 +142,16 @@ impl LightPhotometricUnit {
             Self::Lux => "Lux (lm/m²)",
             Self::Lumen => "Lumen (lm)",
             Self::Candela => "Candela (cd)",
+            Self::Nits => "Nits (cd/m²)",
         }
     }
 
     pub fn for_kind(kind: LightKind) -> &'static [LightPhotometricUnit] {
         match kind {
             LightKind::Directional | LightKind::SkyLight => &[Self::Unitless, Self::Lux],
-            LightKind::Point | LightKind::Spot | LightKind::Rect => {
-                &[Self::Unitless, Self::Candela, Self::Lumen]
+            LightKind::Point | LightKind::Spot => &[Self::Unitless, Self::Candela, Self::Lumen],
+            LightKind::Rect | LightKind::Disk | LightKind::Sphere | LightKind::Tube => {
+                &[Self::Unitless, Self::Lumen, Self::Candela, Self::Nits]
             }
         }
     }
@@ -137,6 +163,22 @@ fn default_color_temperature_k() -> f32 {
 
 fn default_light_source_radius() -> f32 {
     0.05
+}
+
+fn default_true_bool() -> bool {
+    true
+}
+
+fn default_one_f32() -> f32 {
+    1.0
+}
+
+fn default_tube_length() -> f32 {
+    1.5
+}
+
+fn default_all_layers() -> u32 {
+    0xFFFF_FFFF
 }
 
 /// Real UE5 Light Component attached to Light Actors in the World Outliner.
@@ -155,7 +197,7 @@ pub struct LightComponent {
     /// `true` = Physical inverse-square (`1/d²`) + photometric units.
     #[serde(default)]
     pub physical_mode: bool,
-    /// Photometric unit used when `physical_mode == true` (Lux for Directional, Candela/Lumen for Point/Spot).
+    /// Photometric unit used when `physical_mode == true` (Lux for Directional, Candela/Lumen/Nits for local/area).
     #[serde(default)]
     pub photometric_unit: LightPhotometricUnit,
     /// Correlated color temperature in Kelvin `[1500..15000]` (D65 = 6500K).
@@ -164,9 +206,36 @@ pub struct LightComponent {
     /// When `true`, multiplies the light's linear RGB color by the Kelvin Planckian locus tint.
     #[serde(default)]
     pub use_temperature: bool,
-    /// Physical emitter radius in meters (clamps near-field `1/d²` singularity, default `0.05` m).
+    /// Physical emitter radius in meters (clamps near-field `1/d²` singularity, default `0.05` m; also Disk/Sphere/Tube radius).
     #[serde(default = "default_light_source_radius")]
     pub source_radius: f32,
+    /// Green-magenta chromaticity tint `[-1.0 .. +1.0]` applied with temperature (Mandato 22.01 Final §5).
+    #[serde(default)]
+    pub color_tint: f32,
+    /// When `true` (default), normalizes Kelvin RGB to unit Rec.709 luminance so changing K preserves luminous flux.
+    #[serde(default = "default_true_bool")]
+    pub normalize_temperature_luminance: bool,
+    /// Emits from both front and back faces for Rect/Disk area lights (halves per-side candela for fixed Lumens).
+    #[serde(default)]
+    pub two_sided: bool,
+    /// Length in meters for `LightKind::Tube` (line/cylinder area light).
+    #[serde(default = "default_tube_length")]
+    pub tube_length: f32,
+    /// Artistic/lighting contribution multipliers (default 1.0).
+    #[serde(default = "default_one_f32")]
+    pub direct_intensity_scale: f32,
+    #[serde(default = "default_one_f32")]
+    pub indirect_intensity_scale: f32,
+    #[serde(default = "default_one_f32")]
+    pub specular_intensity_scale: f32,
+    #[serde(default = "default_one_f32")]
+    pub volumetric_intensity_scale: f32,
+    /// Bitmask of lighting layers (`0xFFFF_FFFF` = all layers; allows character-only key/rim lights!).
+    #[serde(default = "default_all_layers")]
+    pub light_layer_mask: u32,
+    /// Static vs dynamic classification for probe/shadow caching.
+    #[serde(default)]
+    pub is_static: bool,
 }
 
 impl Default for LightComponent {
@@ -176,12 +245,12 @@ impl Default for LightComponent {
 }
 
 impl LightComponent {
-    pub fn directional() -> Self {
+    fn base_extended(kind: LightKind) -> Self {
         Self {
-            kind: LightKind::Directional,
-            color: [1.0, 0.97, 0.92],
-            intensity: 2.8,
-            radius: 100.0,
+            kind,
+            color: [1.0, 1.0, 1.0],
+            intensity: 1.0,
+            radius: 10.0,
             inner_cone_deg: 25.0,
             outer_cone_deg: 40.0,
             rect_width: 2.0,
@@ -192,82 +261,97 @@ impl LightComponent {
             color_temperature_k: 6500.0,
             use_temperature: false,
             source_radius: 0.05,
+            color_tint: 0.0,
+            normalize_temperature_luminance: true,
+            two_sided: false,
+            tube_length: 1.5,
+            direct_intensity_scale: 1.0,
+            indirect_intensity_scale: 1.0,
+            specular_intensity_scale: 1.0,
+            volumetric_intensity_scale: 1.0,
+            light_layer_mask: 0xFFFF_FFFF,
+            is_static: false,
+        }
+    }
+
+    pub fn directional() -> Self {
+        Self {
+            color: [1.0, 0.97, 0.92],
+            intensity: 2.8,
+            radius: 100.0,
+            ..Self::base_extended(LightKind::Directional)
         }
     }
 
     pub fn point(color: [f32; 3], intensity: f32, radius: f32) -> Self {
         Self {
-            kind: LightKind::Point,
             color,
             intensity,
             radius,
-            inner_cone_deg: 25.0,
-            outer_cone_deg: 40.0,
-            rect_width: 2.0,
-            rect_height: 1.0,
-            cast_shadows: true,
-            physical_mode: false,
-            photometric_unit: LightPhotometricUnit::Unitless,
-            color_temperature_k: 6500.0,
-            use_temperature: false,
-            source_radius: 0.05,
+            ..Self::base_extended(LightKind::Point)
         }
     }
 
     pub fn spot(color: [f32; 3], intensity: f32, radius: f32, inner_deg: f32, outer_deg: f32) -> Self {
         Self {
-            kind: LightKind::Spot,
             color,
             intensity,
             radius,
             inner_cone_deg: inner_deg,
             outer_cone_deg: outer_deg,
-            rect_width: 2.0,
-            rect_height: 1.0,
-            cast_shadows: true,
-            physical_mode: false,
-            photometric_unit: LightPhotometricUnit::Unitless,
-            color_temperature_k: 6500.0,
-            use_temperature: false,
-            source_radius: 0.05,
+            ..Self::base_extended(LightKind::Spot)
         }
     }
 
     pub fn rect(color: [f32; 3], intensity: f32, radius: f32, width: f32, height: f32) -> Self {
         Self {
-            kind: LightKind::Rect,
             color,
             intensity,
             radius,
-            inner_cone_deg: 25.0,
-            outer_cone_deg: 40.0,
             rect_width: width,
             rect_height: height,
-            cast_shadows: true,
-            physical_mode: false,
-            photometric_unit: LightPhotometricUnit::Unitless,
-            color_temperature_k: 6500.0,
-            use_temperature: false,
-            source_radius: 0.05,
+            ..Self::base_extended(LightKind::Rect)
+        }
+    }
+
+    pub fn disk(color: [f32; 3], intensity: f32, radius: f32, disk_radius: f32) -> Self {
+        Self {
+            color,
+            intensity,
+            radius,
+            source_radius: disk_radius.max(0.05),
+            ..Self::base_extended(LightKind::Disk)
+        }
+    }
+
+    pub fn sphere(color: [f32; 3], intensity: f32, radius: f32, sphere_radius: f32) -> Self {
+        Self {
+            color,
+            intensity,
+            radius,
+            source_radius: sphere_radius.max(0.05),
+            ..Self::base_extended(LightKind::Sphere)
+        }
+    }
+
+    pub fn tube(color: [f32; 3], intensity: f32, radius: f32, length: f32, tube_radius: f32) -> Self {
+        Self {
+            color,
+            intensity,
+            radius,
+            tube_length: length.max(0.1),
+            source_radius: tube_radius.max(0.03),
+            ..Self::base_extended(LightKind::Tube)
         }
     }
 
     pub fn sky_light(color: [f32; 3], intensity: f32) -> Self {
         Self {
-            kind: LightKind::SkyLight,
             color,
             intensity,
             radius: 500.0,
-            inner_cone_deg: 25.0,
-            outer_cone_deg: 40.0,
-            rect_width: 2.0,
-            rect_height: 1.0,
             cast_shadows: false,
-            physical_mode: false,
-            photometric_unit: LightPhotometricUnit::Unitless,
-            color_temperature_k: 6500.0,
-            use_temperature: false,
-            source_radius: 0.05,
+            ..Self::base_extended(LightKind::SkyLight)
         }
     }
 
@@ -288,7 +372,7 @@ impl LightComponent {
 
     /// Sets the emitter source radius in meters (clamps near-field `1/d²`).
     pub fn with_source_radius(mut self, radius_m: f32) -> Self {
-        self.source_radius = radius_m.clamp(0.05, 5.0);
+        self.source_radius = radius_m.clamp(0.03, 5.0);
         self
     }
 }
