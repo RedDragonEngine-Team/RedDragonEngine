@@ -1,0 +1,1753 @@
+{
+  "schema_version": 1,
+  "provider_name": "RedDragonEngine Official Content Library",
+  "entries": [
+    {
+      "id": "rde.official.vfx_material.anime_energy",
+      "content_type": "vfx_material",
+      "title": "Anime Energy Core",
+      "short_description": "High-contrast stylized HDR core with fresnel rim and scrolling bands",
+      "description": "High-contrast stylized HDR core with fresnel rim and scrolling bands",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "anime_energy"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "aa263ad1f8610c1263bf58e7a2964d568a3a50e32d91e149feb65982de05ddab",
+      "size_bytes": 363,
+      "payload_path": "materials/anime_energy.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.plasma_core",
+      "content_type": "vfx_material",
+      "title": "Plasma Core",
+      "short_description": "Dense ionized core with turbulent noise distortion",
+      "description": "Dense ionized core with turbulent noise distortion",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "plasma_core"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "77bb66462bddf2cec581791435e83ca7fe0d14231c0ada83f96ff421dd775dcc",
+      "size_bytes": 364,
+      "payload_path": "materials/plasma_core.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.lightning_arc",
+      "content_type": "vfx_material",
+      "title": "Lightning Arc",
+      "short_description": "High-frequency jagged electric discharge shader material",
+      "description": "High-frequency jagged electric discharge shader material",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "lightning_arc"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "29bfe676a76bce68d60b815407938ab87f9015fa98e8e6b970d89cc140909672",
+      "size_bytes": 366,
+      "payload_path": "materials/lightning_arc.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.slash_trail",
+      "content_type": "vfx_material",
+      "title": "Slash Trail",
+      "short_description": "Directional crescent sweep with sharp leading edge and dissolve tail",
+      "description": "Directional crescent sweep with sharp leading edge and dissolve tail",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "slash_trail"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "4d0432c65221a318c895c8ed9674ee7f950057e4e6e0015579ff731ca025a49a",
+      "size_bytes": 365,
+      "payload_path": "materials/slash_trail.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.shockwave_refraction",
+      "content_type": "vfx_material",
+      "title": "Shockwave Refraction",
+      "short_description": "Screen-space radial distortion ring with chromatic fringe",
+      "description": "Screen-space radial distortion ring with chromatic fringe",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "shockwave_refraction"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "0c2d3e0dc27bc4f80be5dd60b7717e7535cb871e435fe5c9a6bbc723aa607593",
+      "size_bytes": 375,
+      "payload_path": "materials/shockwave_refraction.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.aura_shell",
+      "content_type": "vfx_material",
+      "title": "Aura Shell",
+      "short_description": "Layered rising flame/ki envelope with rim fresnel and vertical pan",
+      "description": "Layered rising flame/ki envelope with rim fresnel and vertical pan",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "aura_shell"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "5605b6602d73b5db67ee2eba7cf5b64eb315f69055a41a988006258e1a6e0323",
+      "size_bytes": 363,
+      "payload_path": "materials/aura_shell.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.dissolve_burn",
+      "content_type": "vfx_material",
+      "title": "Dissolve Burn",
+      "short_description": "Threshold noise dissolve with glowing ember border",
+      "description": "Threshold noise dissolve with glowing ember border",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "dissolve_burn"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "7477f99686beb4f4d112896bef39221133d7862f9ab6ccfe615239063c325277",
+      "size_bytes": 368,
+      "payload_path": "materials/dissolve_burn.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.crystal_shard",
+      "content_type": "vfx_material",
+      "title": "Crystal Shard",
+      "short_description": "Faceted refractive emissive fragment material",
+      "description": "Faceted refractive emissive fragment material",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "crystal_shard"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "8f3b7f49e52a0f4a5a794f18e07ed91dce9cb882d241ce29b6be987134275ab8",
+      "size_bytes": 363,
+      "payload_path": "materials/crystal_shard.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.fire_stylized",
+      "content_type": "vfx_material",
+      "title": "Stylized Fire",
+      "short_description": "Cel-stepped procedural flame ramp with soft smoke edge",
+      "description": "Cel-stepped procedural flame ramp with soft smoke edge",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "fire_stylized"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "9f255805a8e1c3b2c5511b1ed6c7ac84e772c0b82dc9ad5758b2813222d9449a",
+      "size_bytes": 366,
+      "payload_path": "materials/fire_stylized.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.smoke_cel",
+      "content_type": "vfx_material",
+      "title": "Cel Smoke",
+      "short_description": "Soft layered impact dust with stylized contour shading",
+      "description": "Soft layered impact dust with stylized contour shading",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "smoke_cel"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "6446c4f688c8ed6a6d932c37c00d7445115ef76914eee08d972edd68b56eab21",
+      "size_bytes": 365,
+      "payload_path": "materials/smoke_cel.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.water_energy",
+      "content_type": "vfx_material",
+      "title": "Water Energy",
+      "short_description": "Flowing caustic ribbons with cyan-emerald foam rim",
+      "description": "Flowing caustic ribbons with cyan-emerald foam rim",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "water_energy"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "39667ec2a34fbafa7279dab47f574648fef98fc8d91cce0a32ce05652af45e05",
+      "size_bytes": 368,
+      "payload_path": "materials/water_energy.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_material.void_rift",
+      "content_type": "vfx_material",
+      "title": "Void Rift",
+      "short_description": "Inverted dark core with intense violet-crimson rim glow",
+      "description": "Inverted dark core with intense violet-crimson rim glow",
+      "category": "Materials",
+      "subcategory": "VFX Materials",
+      "tags": [
+        "material",
+        "vfx",
+        "stylized",
+        "void_rift"
+      ],
+      "required_capabilities": [
+        "render.pbr",
+        "render.vfx"
+      ],
+      "content_hash": "4df1b8c77284d47eeecd273431f3c82bb1602059fc0287e5d90ec8a1404b20a8",
+      "size_bytes": 365,
+      "payload_path": "materials/void_rift.vfxmat.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.spawn_sphere_burst",
+      "content_type": "vfx_module",
+      "title": "Sphere Burst Spawner",
+      "short_description": "Spawns particles radially from a configurable sphere surface",
+      "description": "Spawns particles radially from a configurable sphere surface",
+      "category": "VFX",
+      "subcategory": "Modules/Spawn",
+      "tags": [
+        "module",
+        "vfx",
+        "spawn",
+        "spawn_sphere_burst"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "1d706f5d733fcb954c448c415eb10c6f2a12a7d63604bbd194873a0c4afdf6d7",
+      "size_bytes": 222,
+      "payload_path": "modules/spawn_sphere_burst.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.force_vortex_swirl",
+      "content_type": "vfx_module",
+      "title": "Vortex Swirl Force",
+      "short_description": "Applies tangential rotational force plus inward radial pull",
+      "description": "Applies tangential rotational force plus inward radial pull",
+      "category": "VFX",
+      "subcategory": "Modules/Force",
+      "tags": [
+        "module",
+        "vfx",
+        "force",
+        "force_vortex_swirl"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "d3a57084b63a9abddef2926ba71519e019cc041937097a9288e42cd5c7b5f337",
+      "size_bytes": 223,
+      "payload_path": "modules/force_vortex_swirl.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.shape_morph_beam",
+      "content_type": "vfx_module",
+      "title": "Sphere-to-Beam Morph",
+      "short_description": "Morphs particle emission volume from charged sphere into stretched beam",
+      "description": "Morphs particle emission volume from charged sphere into stretched beam",
+      "category": "VFX",
+      "subcategory": "Modules/Shape",
+      "tags": [
+        "module",
+        "vfx",
+        "shape",
+        "shape_morph_beam"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "43056a8817c9b16443612933b07dad478e80630039d7c9bcfb5810a6bfcc81a2",
+      "size_bytes": 246,
+      "payload_path": "modules/shape_morph_beam.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.color_hdr_ramp",
+      "content_type": "vfx_module",
+      "title": "HDR Emissive Ramp",
+      "short_description": "Evaluates multi-stop HDR color & alpha gradient over normalized age",
+      "description": "Evaluates multi-stop HDR color & alpha gradient over normalized age",
+      "category": "VFX",
+      "subcategory": "Modules/Color",
+      "tags": [
+        "module",
+        "vfx",
+        "color",
+        "color_hdr_ramp"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "f4de1cceca98688c6128287bd548bd87cf6b32c53fa1787765b33fcc1bdd9f41",
+      "size_bytes": 203,
+      "payload_path": "modules/color_hdr_ramp.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.collision_floor_bounce",
+      "content_type": "vfx_module",
+      "title": "Floor Plane Bounce",
+      "short_description": "Analytic ground plane bounce with configurable restitution",
+      "description": "Analytic ground plane bounce with configurable restitution",
+      "category": "VFX",
+      "subcategory": "Modules/Collision",
+      "tags": [
+        "module",
+        "vfx",
+        "collision",
+        "collision_floor_bounce"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "0e11839745ccb22d1793ec650c9828bfe88ffe57123e81771163f961a126ceb7",
+      "size_bytes": 238,
+      "payload_path": "modules/collision_floor_bounce.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx_module.event_impact_subemitter",
+      "content_type": "vfx_module",
+      "title": "Impact Sub-Emitter",
+      "short_description": "Triggers burst sub-emitter and shockwave on collision/death",
+      "description": "Triggers burst sub-emitter and shockwave on collision/death",
+      "category": "VFX",
+      "subcategory": "Modules/Event",
+      "tags": [
+        "module",
+        "vfx",
+        "event",
+        "event_impact_subemitter"
+      ],
+      "required_capabilities": [
+        "render.vfx"
+      ],
+      "content_hash": "99d5faf20ed8b0c6763a47d82fe9efa51cefcb11d8862dc8bbcb52c06a10bbfc",
+      "size_bytes": 211,
+      "payload_path": "modules/event_impact_subemitter.vfxmod.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "dependencies": [],
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.celestial_wave",
+      "content_type": "vfx",
+      "title": "Celestial Wave",
+      "short_description": "Charged sphere morphing into a high-energy volumetric beam with shockwave rings",
+      "description": "Charged sphere morphing into a high-energy volumetric beam with shockwave rings",
+      "category": "VFX",
+      "subcategory": "Beams",
+      "tags": [
+        "beam",
+        "charged",
+        "morph",
+        "energy"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.anime_energy",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shape_morph_beam",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "0a4fe19f25703bf732021ab95f04c74f2a40a7b6240597c7b91043b964ad189e",
+      "size_bytes": 515,
+      "payload_path": "vfx/celestial_wave.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.eclipse_crescent",
+      "content_type": "vfx",
+      "title": "Eclipse Crescent",
+      "short_description": "Dark-core crimson crescent slash arc with bending deformation and dissolve trail",
+      "description": "Dark-core crimson crescent slash arc with bending deformation and dissolve trail",
+      "category": "VFX",
+      "subcategory": "Slashes",
+      "tags": [
+        "slash",
+        "crescent",
+        "arc",
+        "crimson"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.slash_trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "cff4b94c39c36c2773d47494cfcb71ea5a2ff2b0cc16c61fd4ecb958322b2333",
+      "size_bytes": 482,
+      "payload_path": "vfx/eclipse_crescent.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.solar_ascension",
+      "content_type": "vfx",
+      "title": "Solar Ascension",
+      "short_description": "Golden rising energy aura shell with vortex sparks and vertical turbulence",
+      "description": "Golden rising energy aura shell with vortex sparks and vertical turbulence",
+      "category": "VFX",
+      "subcategory": "Auras",
+      "tags": [
+        "aura",
+        "transformation",
+        "golden",
+        "vortex"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.aura_shell",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.force_vortex_swirl",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "719fca6c1c0ccd35f25c3f259462a1b27fc1c1f5efa4a30f6003aaee13a21c0c",
+      "size_bytes": 529,
+      "payload_path": "vfx/solar_ascension.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.astral_vortex",
+      "content_type": "vfx",
+      "title": "Astral Vortex",
+      "short_description": "Concentrated swirling energy sphere with orbital plasma filaments",
+      "description": "Concentrated swirling energy sphere with orbital plasma filaments",
+      "category": "VFX",
+      "subcategory": "Orbs",
+      "tags": [
+        "sphere",
+        "vortex",
+        "charge",
+        "plasma"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.plasma_core",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.force_vortex_swirl",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.spawn_sphere_burst",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "fbf15e4697f1222758016ca198e3d2581250abc4b3553a7717834829b8580a32",
+      "size_bytes": 523,
+      "payload_path": "vfx/astral_vortex.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.fractured_nova",
+      "content_type": "vfx",
+      "title": "Fractured Nova",
+      "short_description": "Explosive radial dispersion and energetic reassembly burst with floor sparks",
+      "description": "Explosive radial dispersion and energetic reassembly burst with floor sparks",
+      "category": "VFX",
+      "subcategory": "Explosions",
+      "tags": [
+        "explosion",
+        "nova",
+        "burst",
+        "reassembly"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.dissolve_burn",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.spawn_sphere_burst",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.collision_floor_bounce",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "0981cbb1ce43dde8cbce1b60608a82fd115bb4d15f2b50df678f5f4bd8da50d8",
+      "size_bytes": 535,
+      "payload_path": "vfx/fractured_nova.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.serpent_arc",
+      "content_type": "vfx",
+      "title": "Serpent Arc",
+      "short_description": "Dynamic spline-driven crackling electric ribbon with helical twist",
+      "description": "Dynamic spline-driven crackling electric ribbon with helical twist",
+      "category": "VFX",
+      "subcategory": "Lightning",
+      "tags": [
+        "spline",
+        "electric",
+        "lightning",
+        "ribbon"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.lightning_arc",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "c65af107eff7d28ce17779e99ad42649589582cef571e11a5aff20c6f46dffca",
+      "size_bytes": 463,
+      "payload_path": "vfx/serpent_arc.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.elemental_morph",
+      "content_type": "vfx",
+      "title": "Elemental Morph",
+      "short_description": "Torus-to-sphere elemental dispersion and reformation sequence",
+      "description": "Torus-to-sphere elemental dispersion and reformation sequence",
+      "category": "VFX",
+      "subcategory": "Morphing",
+      "tags": [
+        "morph",
+        "elemental",
+        "water",
+        "fire"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.water_energy",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.shape_morph_beam",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": null,
+      "content_hash": "f34d971f85fcca72b475b7c9eee47cc65ae71a30d7c64ce2d12a25d120b8d2f1",
+      "size_bytes": 521,
+      "payload_path": "vfx/elemental_morph.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.vfx.infinite_blade",
+      "content_type": "vfx",
+      "title": "Infinite Blade",
+      "short_description": "High-intensity overdrive variant of Eclipse Crescent sharing base mesh/material resources",
+      "description": "High-intensity overdrive variant of Eclipse Crescent sharing base mesh/material resources",
+      "category": "VFX",
+      "subcategory": "Slashes",
+      "tags": [
+        "slash",
+        "variant",
+        "overdrive",
+        "blade"
+      ],
+      "required_capabilities": [
+        "render.vfx",
+        "render.vulkan"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx_material.slash_trail",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx_module.color_hdr_ramp",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx.eclipse_crescent",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "base_asset_id": "rde.official.vfx.eclipse_crescent",
+      "content_hash": "0409de81f1b5777c906b4427b9e169c4ea1f9726d2cff07a2af7e08564db321d",
+      "size_bytes": 509,
+      "payload_path": "vfx/infinite_blade.vfx.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.charged_energy_attack",
+      "content_type": "skill",
+      "title": "Charged Energy Attack",
+      "short_description": "Generic multi-phase offense skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Charged Energy Attack' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Offense",
+      "tags": [
+        "skill",
+        "beam",
+        "charged",
+        "ranged"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.astral_vortex",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx.celestial_wave",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "04134f5073c8c33f5ab1b62982892df747da8cbaff6bc4c8cd8f97358fb0f070",
+      "size_bytes": 715,
+      "payload_path": "skills/charged_energy_attack.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.crescent_projectile",
+      "content_type": "skill",
+      "title": "Crescent Projectile",
+      "short_description": "Generic multi-phase offense skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Crescent Projectile' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Offense",
+      "tags": [
+        "skill",
+        "slash",
+        "projectile",
+        "burst"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.eclipse_crescent",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx.fractured_nova",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "f230a1e6ff6d9f3ef8dde3e2fc8bda84bc9298f5371ea404d4e920f1bb72cec5",
+      "size_bytes": 716,
+      "payload_path": "skills/crescent_projectile.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.energy_transformation",
+      "content_type": "skill",
+      "title": "Energy Transformation",
+      "short_description": "Generic multi-phase buff skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Energy Transformation' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Buff",
+      "tags": [
+        "skill",
+        "aura",
+        "transformation",
+        "buff"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.solar_ascension",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "387fe87353824a682f236ca46c0f65720be8cd48089fb61178bd62c8b87b78c2",
+      "size_bytes": 508,
+      "payload_path": "skills/energy_transformation.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.radial_burst",
+      "content_type": "skill",
+      "title": "Radial Burst",
+      "short_description": "Generic multi-phase area skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Radial Burst' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Area",
+      "tags": [
+        "skill",
+        "aoe",
+        "explosion",
+        "knockback"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.fractured_nova",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "d50184b61ed1b8dab37a115e2188229fee90c9977433088fcd56435f77363fb7",
+      "size_bytes": 490,
+      "payload_path": "skills/radial_burst.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.energy_barrier",
+      "content_type": "skill",
+      "title": "Energy Barrier",
+      "short_description": "Generic multi-phase defense skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Energy Barrier' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Defense",
+      "tags": [
+        "skill",
+        "shield",
+        "barrier",
+        "morph"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.elemental_morph",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "c05d26a0d48f982bee348c6e621839890ef877bc841c1b5d184e5fdda60a2b3d",
+      "size_bytes": 493,
+      "payload_path": "skills/energy_barrier.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.multi_beam_attack",
+      "content_type": "skill",
+      "title": "Multi-Beam Barrage",
+      "short_description": "Generic multi-phase offense skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Multi-Beam Barrage' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Offense",
+      "tags": [
+        "skill",
+        "beam",
+        "multi",
+        "barrage"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.celestial_wave",
+          "min_version": null,
+          "optional": false
+        },
+        {
+          "asset_id": "rde.official.vfx.infinite_blade",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "6cd6130ebd2804c6304dee93ca5b3dd8d0c4a8df2484c23660023d721af9248c",
+      "size_bytes": 709,
+      "payload_path": "skills/multi_beam_attack.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.directional_dash",
+      "content_type": "skill",
+      "title": "Directional Dash",
+      "short_description": "Generic multi-phase mobility skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Directional Dash' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Mobility",
+      "tags": [
+        "skill",
+        "dash",
+        "mobility",
+        "trail"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.infinite_blade",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "316f2449be3241172c0636254306b2665c1253fd1a99e5ceb711cdd818a78b07",
+      "size_bytes": 496,
+      "payload_path": "skills/directional_dash.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    },
+    {
+      "id": "rde.official.skill.lightning_chain",
+      "content_type": "skill",
+      "title": "Lightning Chain",
+      "short_description": "Generic multi-phase offense skill composed with DragonVault VFX assets",
+      "description": "Authoritative gameplay skill 'Lightning Chain' decoupled from VFX presentation via DragonVault references.",
+      "category": "Skills & Abilities",
+      "subcategory": "Offense",
+      "tags": [
+        "skill",
+        "electric",
+        "chain",
+        "spline"
+      ],
+      "required_capabilities": [
+        "gameplay.gas",
+        "render.vfx"
+      ],
+      "dependencies": [
+        {
+          "asset_id": "rde.official.vfx.serpent_arc",
+          "min_version": null,
+          "optional": false
+        }
+      ],
+      "content_hash": "c13253a7c25ddf0f1955fcf8c570877cf2ecaa9449efc5899cbc5ddfed220fff",
+      "size_bytes": 493,
+      "payload_path": "skills/lightning_chain.skill.json",
+      "schema_version": 1,
+      "version": {
+        "major": 1,
+        "minor": 0,
+        "patch": 0
+      },
+      "revision": 1,
+      "cooked_format_version": 1,
+      "author": "RedDragon Official",
+      "publisher": "RedDragonEngine",
+      "license": "MIT",
+      "attributions": [],
+      "provenance": "official-builtin",
+      "created_at": "2026-12-09",
+      "updated_at": "2026-12-09",
+      "min_engine_version": {
+        "major": 0,
+        "minor": 2,
+        "patch": 0
+      },
+      "max_engine_version": null,
+      "source_provider": "official",
+      "external_refs": []
+    }
+  ]
+}

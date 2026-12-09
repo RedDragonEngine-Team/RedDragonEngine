@@ -1135,6 +1135,17 @@ impl EditorApp {
                                 self.show_plugins_window = true;
                                 ui.close_menu();
                             }
+                            if draw_menu_row(
+                                ui,
+                                MenuIcon::Niagara,
+                                Color32::from_rgb(245, 132, 48),
+                                "DragonVault — Content Library...",
+                                None,
+                                "Esplora, valida e istanzia VFX, Skill, Materiali e Pack (Offline-First)",
+                            ) {
+                                self.show_dragonvault_window = true;
+                                ui.close_menu();
+                            }
                         });
                         ui.menu_button("Build", |ui| {
                             configure_dropdown_ui(ui, 270.0, 300.0);

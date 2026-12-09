@@ -1,0 +1,68 @@
+{
+  "official_categories": {
+    "Materials": 12,
+    "Skills & Abilities": 8,
+    "VFX": 14
+  },
+  "official_on_disk_assets": 34,
+  "official_selective_closure_example": {
+    "excluded_count": 25,
+    "included_count": 9,
+    "included_ids": [
+      "rde.official.skill.charged_energy_attack",
+      "rde.official.vfx.astral_vortex",
+      "rde.official.vfx.celestial_wave",
+      "rde.official.vfx_material.plasma_core",
+      "rde.official.vfx_module.force_vortex_swirl",
+      "rde.official.vfx_module.spawn_sphere_burst",
+      "rde.official.vfx_material.anime_energy",
+      "rde.official.vfx_module.shape_morph_beam",
+      "rde.official.vfx_module.color_hdr_ramp"
+    ],
+    "root": "rde.official.skill.charged_energy_attack"
+  },
+  "offline_first": true,
+  "suite": "Mandato 16 — DragonVault Scalability Benchmark",
+  "synthetic_scaling": [
+    {
+      "faceted_search_avg_ms": 0.025,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.02,
+      "index_build_ms": 5.58,
+      "record_count": 1000,
+      "search_matches": 18,
+      "selective_closure_ms": 0.009,
+      "selective_excluded_count": 999
+    },
+    {
+      "faceted_search_avg_ms": 0.141,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.024,
+      "index_build_ms": 55.65,
+      "record_count": 10000,
+      "search_matches": 168,
+      "selective_closure_ms": 0.004,
+      "selective_excluded_count": 9999
+    },
+    {
+      "faceted_search_avg_ms": 1.416,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.022,
+      "index_build_ms": 633.02,
+      "record_count": 100000,
+      "search_matches": 1668,
+      "selective_closure_ms": 0.004,
+      "selective_excluded_count": 99999
+    },
+    {
+      "faceted_search_avg_ms": 7.051,
+      "gpu_payloads_loaded": 0,
+      "id_lookup_avg_us": 0.025,
+      "index_build_ms": 7569.42,
+      "record_count": 1000000,
+      "search_matches": 16668,
+      "selective_closure_ms": 0.005,
+      "selective_excluded_count": 999999
+    }
+  ]
+}

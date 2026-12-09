@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "asset_id": "rde.official.vfx.fractured_nova",
+  "display_name": "Fractured Nova",
+  "base_asset_id": null,
+  "duration_s": 3.0,
+  "looping": false,
+  "renderer": "InstancedMesh",
+  "particle_budget": 1200,
+  "material_ref": "rde.official.vfx_material.dissolve_burn",
+  "modules": [
+    "rde.official.vfx_module.spawn_sphere_burst",
+    "rde.official.vfx_module.collision_floor_bounce"
+  ],
+  "parameters": {
+    "Intensity": 5.0,
+    "Scale": 1.0,
+    "Speed": 1.0
+  },
+  "gpu_simulation_preferred": true
+}

@@ -66,14 +66,34 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             .expect("VulkanRenderer init for bench-vfx");
         self.gpu_name = renderer.gpu_name.clone();
 
-        // 1. REAL End-to-End Vulkan 1.3 GPU Particle Compute + Alive Compaction + vkCmdDrawIndirect Graphics Pass!
+        // Build a real multi-node VfxGraph (Gravity + Vortex + Curl Noise + Floor Bounce -> OutputUpdate)
+        // to benchmark Mandato 16 dynamic VfxGraph -> WGSL -> Vulkan 1.3 SPIR-V compute codegen!
+        let dynamic_graph = VfxGraph {
+            name: "DynamicAnimeVortexGraph".to_string(),
+            nodes: vec![
+                VfxNode::new(1, "Gravity", VfxNodeKind::Gravity { accel: [0.0, -3.2, 0.0] }, VfxPortType::Vec3),
+                VfxNode::new(2, "Vortex", VfxNodeKind::Vortex { strength: 4.5, pull: 1.1 }, VfxPortType::Vec3),
+                VfxNode::new(3, "CurlNoise", VfxNodeKind::ProceduralNoise { frequency: 2.5, strength: 1.6, octaves: 2, curl: true }, VfxPortType::Vec3),
+                VfxNode::new(4, "FloorBounce", VfxNodeKind::PlaneBounce { plane_y: 0.0, restitution: 0.55 }, VfxPortType::Vec3),
+                VfxNode::new(5, "Out", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
+            ],
+            edges: vec![
+                VfxEdge { from_node: 1, to_node: 5, port_type: VfxPortType::Vec3 },
+                VfxEdge { from_node: 2, to_node: 5, port_type: VfxPortType::Vec3 },
+                VfxEdge { from_node: 3, to_node: 5, port_type: VfxPortType::Vec3 },
+                VfxEdge { from_node: 4, to_node: 5, port_type: VfxPortType::Vec3 },
+            ],
+        };
+
+        // 1. REAL End-to-End Vulkan 1.3 GPU Particle Compute (Dynamically Graph-Compiled!) + Alive Compaction + vkCmdDrawIndirect!
         for &count in &[1_000usize, 10_000, 100_000, 500_000, 1_000_000] {
             let iters = if count >= 500_000 { 15 } else { 30 };
             if let Ok((avg_compute_ms, avg_gfx_ms, workgroups, vram_bytes, upload_bytes)) =
-                renderer.benchmark_gpu_vfx_compute(count, 5, iters)
+                renderer.benchmark_gpu_vfx_with_graph(Some(&dynamic_graph), count, 5, iters)
             {
                 self.gpu_scaling.push(json!({
                     "particles": count,
+                    "dynamic_graph_compiled": true,
                     "gpu_compute_avg_ms": avg_compute_ms,
                     "gpu_indirect_draw_avg_ms": avg_gfx_ms,
                     "gpu_total_end_to_end_ms": avg_compute_ms + avg_gfx_ms,

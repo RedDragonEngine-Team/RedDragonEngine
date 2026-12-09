@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "asset_id": "rde.official.vfx.elemental_morph",
+  "display_name": "Elemental Morph",
+  "base_asset_id": null,
+  "duration_s": 4.0,
+  "looping": true,
+  "renderer": "Billboard",
+  "particle_budget": 1000,
+  "material_ref": "rde.official.vfx_material.water_energy",
+  "modules": [
+    "rde.official.vfx_module.shape_morph_beam",
+    "rde.official.vfx_module.color_hdr_ramp"
+  ],
+  "parameters": {
+    "Intensity": 5.0,
+    "Scale": 1.0,
+    "Speed": 1.0
+  },
+  "gpu_simulation_preferred": true
+}

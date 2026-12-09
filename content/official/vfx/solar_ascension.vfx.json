@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "asset_id": "rde.official.vfx.solar_ascension",
+  "display_name": "Solar Ascension",
+  "base_asset_id": null,
+  "duration_s": 5.0,
+  "looping": true,
+  "renderer": "ProceduralSurface",
+  "particle_budget": 2048,
+  "material_ref": "rde.official.vfx_material.aura_shell",
+  "modules": [
+    "rde.official.vfx_module.force_vortex_swirl",
+    "rde.official.vfx_module.color_hdr_ramp"
+  ],
+  "parameters": {
+    "Intensity": 5.0,
+    "Scale": 1.0,
+    "Speed": 1.0
+  },
+  "gpu_simulation_preferred": true
+}

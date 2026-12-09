@@ -866,4 +866,207 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
             cache_hit: false,
         })
     }
+
+    /// Compiles this `VfxGraph` directly into a `GpuVfxComputePass`-compatible Vulkan 1.3 SPIR-V
+    /// compute shader (`cs_vfx_simulate` with alive-compaction + `indirect_cmd` + `alive_indices`).
+    /// Returns `(CompiledVfxShader, diagnostics)` where `diagnostics` explicitly lists any CPU/Hybrid-only
+    /// nodes (zero silent ignores, Mandato 16 §27).
+    pub fn compile_to_gpu_vfx_pass_spirv(&self) -> Result<(CompiledVfxShader, Vec<String>)> {
+        let content_hash = self.content_hash();
+        let (folded, constants_folded) = self.fold_constants()?;
+        let order = folded.validate_and_topo_sort()?;
+        let node_map: HashMap<u32, &VfxNode> = folded.nodes.iter().map(|n| (n.id, n)).collect();
+        let live = folded.compute_live_set();
+        let dead_nodes_eliminated = self.nodes.len().saturating_sub(live.len());
+
+        let mut diagnostics = Vec::new();
+        let mut graph_body = String::new();
+        for id in &order {
+            if !live.contains(id) {
+                continue;
+            }
+            let node = node_map[id];
+            let support = node.kind.backend_support();
+            if !support.gpu {
+                diagnostics.push(format!(
+                    "Node {} ('{}') is not GPU-native: {}",
+                    node.id, node.label, support.reason
+                ));
+                continue;
+            }
+            match &node.kind {
+                VfxNodeKind::Gravity { accel: [x, y, z] } => {
+                    graph_body.push_str(&format!(
+                        "    vel = vel + vec3<f32>({:.4}, {:.4}, {:.4}) * dt;\n",
+                        x, y, z
+                    ));
+                }
+                VfxNodeKind::Drag { coefficient } => {
+                    graph_body.push_str(&format!(
+                        "    vel = vel * clamp(1.0 - {:.4} * dt, 0.0, 1.0);\n",
+                        coefficient
+                    ));
+                }
+                VfxNodeKind::WindForce { velocity: [wx, wy, wz], drag } => {
+                    graph_body.push_str(&format!(
+                        "    vel = vel + (vec3<f32>({:.4}, {:.4}, {:.4}) - vel) * clamp({:.4} * dt, 0.0, 1.0);\n",
+                        wx, wy, wz, drag
+                    ));
+                }
+                VfxNodeKind::Vortex { strength, pull } => {
+                    graph_body.push_str(&format!(
+                        "    {{ let rv = pos - u_sim.emitter_origin_height.xyz; let rlen = max(length(vec2<f32>(rv.x, rv.z)), 0.02); vel = vel + (vec3<f32>(-rv.z / rlen, 0.0, rv.x / rlen) * {:.4} - vec3<f32>(rv.x / rlen, 0.0, rv.z / rlen) * {:.4}) * dt; }}\n",
+                        strength, pull
+                    ));
+                }
+                VfxNodeKind::Orbit { angular_speed } => {
+                    graph_body.push_str(&format!(
+                        "    {{ let rv = pos - u_sim.emitter_origin_height.xyz; let orb = vec3<f32>(-rv.z, 0.0, rv.x) * {:.4}; vel = mix(vel, orb, 0.08); }}\n",
+                        angular_speed
+                    ));
+                }
+                VfxNodeKind::Attractor { target: [tx, ty, tz], strength, radius } => {
+                    graph_body.push_str(&format!(
+                        "    {{ let ad = vec3<f32>({:.4}, {:.4}, {:.4}) - pos; let ad_len = max(length(ad), 0.02); if (ad_len < {:.4}) {{ vel = vel + (ad / ad_len) * {:.4} * dt; }} }}\n",
+                        tx, ty, tz, radius, strength
+                    ));
+                }
+                VfxNodeKind::ProceduralNoise { frequency, strength, .. } => {
+                    graph_body.push_str(&format!(
+                        "    {{ let np = pos * {:.4} + vec3<f32>(time * 1.6); let curl = vec3<f32>(sin(np.y) - cos(np.z), sin(np.z) - cos(np.x), sin(np.x) - cos(np.y)); vel = vel + curl * ({:.4} * dt); }}\n",
+                        frequency, strength
+                    ));
+                }
+                VfxNodeKind::PlaneBounce { plane_y, restitution } => {
+                    graph_body.push_str(&format!(
+                        "    if (pos.y < {:.4} && vel.y < 0.0) {{ pos.y = {:.4}; vel.y = -vel.y * {:.4}; }}\n",
+                        plane_y, plane_y, restitution
+                    ));
+                }
+                VfxNodeKind::SdfSphereCollision { center: [cx, cy, cz], radius, restitution } => {
+                    graph_body.push_str(&format!(
+                        "    {{ let sd = pos - vec3<f32>({:.4}, {:.4}, {:.4}); let sl = max(length(sd), 0.001); if (sl < {:.4}) {{ let sn = sd / sl; pos = vec3<f32>({:.4}, {:.4}, {:.4}) + sn * {:.4}; let vn = dot(vel, sn); if (vn < 0.0) {{ vel = vel - sn * ((1.0 + {:.4}) * vn); }} }} }}\n",
+                        cx, cy, cz, radius, cx, cy, cz, radius, restitution
+                    ));
+                }
+                _ => {}
+            }
+        }
+
+        let wgsl = format!(
+            r#"struct GpuVfxParticle {{
+    pos_age: vec4<f32>,
+    vel_life: vec4<f32>,
+    color_hdr: vec4<f32>,
+    size_seed_flags: vec4<f32>,
+}};
+
+struct GpuVfxSimUniforms {{
+    dt_time_count_spawn: vec4<f32>,
+    emitter_origin_height: vec4<f32>,
+    gravity_drag: vec4<f32>,
+    vortex_turb_bounce: vec4<f32>,
+    color_start_hdr: vec4<f32>,
+    color_end_hdr: vec4<f32>,
+}};
+
+struct GpuVfxIndirectCmd {{
+    vertex_count: u32,
+    instance_count: atomic<u32>,
+    first_vertex: u32,
+    first_instance: u32,
+}};
+
+@group(0) @binding(0) var<uniform> u_sim: GpuVfxSimUniforms;
+@group(0) @binding(1) var<storage, read_write> particles: array<GpuVfxParticle>;
+@group(0) @binding(2) var<storage, read_write> indirect_cmd: GpuVfxIndirectCmd;
+@group(0) @binding(3) var<storage, read_write> alive_indices: array<u32>;
+
+fn hash_u32(v: u32) -> f32 {{
+    var x = v;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return f32(x & 0x00FFFFFFu) / 16777215.0;
+}}
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_vfx_simulate(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let idx = gid.x;
+    let total = u32(u_sim.dt_time_count_spawn.z);
+    if (idx >= total) {{
+        return;
+    }}
+
+    let dt = clamp(u_sim.dt_time_count_spawn.x, 0.0001, 0.05);
+    let time = u_sim.dt_time_count_spawn.y;
+    var p = particles[idx];
+
+    var pos = p.pos_age.xyz;
+    var age = p.pos_age.w + dt;
+    var vel = p.vel_life.xyz;
+    var life = p.vel_life.w;
+
+    if (life <= 0.001 || age >= life) {{
+        let s0 = hash_u32(idx * 747796405u + u32(time * 1000.0) + 1u);
+        let s1 = hash_u32(idx * 2891336453u + u32(time * 1000.0) + 17u);
+        let s2 = hash_u32(idx * 1664525u + 1013904223u);
+        let angle = s0 * 6.2831853;
+        let rad = sqrt(s1) * u_sim.dt_time_count_spawn.w;
+        pos = u_sim.emitter_origin_height.xyz + vec3<f32>(cos(angle) * rad, s2 * u_sim.emitter_origin_height.w, sin(angle) * rad);
+        vel = vec3<f32>(cos(angle) * 1.5, 2.5 + s1 * 4.0, sin(angle) * 1.5);
+        life = 1.2 + s2 * 2.5;
+        age = s0 * 0.25;
+        // Overdraw-aware adaptive particle size attenuation for dense systems (Mandato 16 §32)
+        let density_scale = clamp(1.0 / sqrt(max(f32(total) / 20000.0, 1.0)), 0.35, 1.0);
+        p.size_seed_flags = vec4<f32>((0.07 + s1 * 0.11) * density_scale, s0, 1.0, 0.0);
+    }}
+
+    // Dynamically compiled VfxGraph body ({graph_name}):
+{graph_body}    pos = pos + vel * dt;
+
+    let t_norm = clamp(age / max(life, 0.001), 0.0, 1.0);
+    p.pos_age = vec4<f32>(pos, age);
+    p.vel_life = vec4<f32>(vel, life);
+    p.color_hdr = mix(u_sim.color_start_hdr, u_sim.color_end_hdr, t_norm);
+    particles[idx] = p;
+
+    if (age < life && p.size_seed_flags.z > 0.5) {{
+        let out_slot = atomicAdd(&indirect_cmd.instance_count, 1u);
+        alive_indices[out_slot] = idx;
+    }}
+}}
+"#,
+            graph_name = self.name,
+            graph_body = graph_body,
+        );
+
+        let module = naga::front::wgsl::parse_str(&wgsl)
+            .map_err(|e| anyhow::anyhow!("Dynamic GPU VFX Pass WGSL parse error: {}", e.emit_to_string(&wgsl)))?;
+        let info = naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)?;
+        let spv_opts = naga::back::spv::Options {
+            lang_version: (1, 3),
+            ..Default::default()
+        };
+        let spirv_words = naga::back::spv::write_vec(&module, &info, &spv_opts, None)?;
+
+        Ok((
+            CompiledVfxShader {
+                content_hash,
+                wgsl_source: wgsl,
+                spirv_words,
+                live_node_count: live.len(),
+                dead_nodes_eliminated,
+                constants_folded,
+                cache_hit: false,
+            },
+            diagnostics,
+        ))
+    }
 }

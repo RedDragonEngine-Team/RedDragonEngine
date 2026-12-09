@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "asset_id": "rde.official.vfx.eclipse_crescent",
+  "display_name": "Eclipse Crescent",
+  "base_asset_id": null,
+  "duration_s": 1.4,
+  "looping": false,
+  "renderer": "ProceduralSurface",
+  "particle_budget": 512,
+  "material_ref": "rde.official.vfx_material.slash_trail",
+  "modules": [
+    "rde.official.vfx_module.color_hdr_ramp"
+  ],
+  "parameters": {
+    "Intensity": 5.0,
+    "Scale": 1.0,
+    "Speed": 1.0
+  },
+  "gpu_simulation_preferred": true
+}
