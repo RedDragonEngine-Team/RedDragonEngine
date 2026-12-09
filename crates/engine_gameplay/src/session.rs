@@ -97,6 +97,7 @@ pub struct GameSession {
     pub elapsed_time: f32,
     pub frame_count: u64,
     pub fixed_dt: f32,
+    pub fixed_accumulator: f32,
     pub active: bool,
 }
 
@@ -110,8 +111,37 @@ impl GameSession {
             elapsed_time: 0.0,
             frame_count: 0,
             fixed_dt: 1.0 / 60.0,
+            fixed_accumulator: 0.0,
             active: true,
         }
+    }
+
+    /// Fixed-timestep gameplay stepper decoupling simulation from render FPS (30/60/120/144/200+ FPS, Mandato 11C §10 & §14).
+    /// Returns the number of fixed simulation sub-steps executed this render frame.
+    pub fn step_player_gameplay_fixed(
+        &mut self,
+        ctx: &EngineContext,
+        input: &SessionInputState,
+        obstacles: &[ObstacleBox],
+        render_dt: f32,
+    ) -> u32 {
+        let clamped = render_dt.clamp(0.0, 0.25);
+        self.fixed_accumulator += clamped;
+        let step_dt = self.fixed_dt.max(1.0 / 240.0);
+        let mut steps = 0u32;
+        let mut cur_input = *input;
+        while self.fixed_accumulator + 1e-6 >= step_dt && steps < 8 {
+            self.fixed_accumulator = (self.fixed_accumulator - step_dt).max(0.0);
+            self.step_player_gameplay(ctx, &cur_input, obstacles, step_dt);
+            // Edge-triggered actions fire only on the first fixed sub-step of this render frame
+            cur_input.jump_pressed = false;
+            cur_input.light_attack_pressed = false;
+            cur_input.heavy_attack_pressed = false;
+            cur_input.kick_pressed = false;
+            cur_input.interact_pressed = false;
+            steps += 1;
+        }
+        steps
     }
 
     /// Unified gameplay frame step (Input -> Locomotion -> Capsule Collision -> Combat -> Scheduler)
@@ -393,5 +423,64 @@ mod tests {
         let standalone = run_gameplay(SessionMode::Standalone);
         assert_eq!(pie, standalone);
         assert!(pie.2.is_some());
+    }
+
+    #[test]
+    fn gameplay_and_physics_stay_coherent_across_30_60_120_144_200_fps() {
+        let simulate_at_fps = |fps: u32| -> (Vec3, f32, bool, u64) {
+            let ctx = EngineContext::new();
+            let mut session = GameSession::new(SessionMode::Standalone);
+            let obstacles = vec![ObstacleBox {
+                min: Vec3::new(-10.0, -1.0, -10.0),
+                max: Vec3::new(10.0, 0.0, 40.0),
+            }];
+            let dt = 1.0 / fps as f32;
+            let total_frames = fps * 2; // exact 2.0 seconds of gameplay
+            let mut jumped = false;
+            for frame in 0..total_frames {
+                let t = frame as f32 * dt;
+                let trigger_jump = !jumped && t >= 0.5;
+                if trigger_jump {
+                    jumped = true;
+                }
+                let inp = SessionInputState {
+                    forward: 1.0,
+                    sprint: true,
+                    jump_pressed: trigger_jump,
+                    ..Default::default()
+                };
+                session.step_player_gameplay_fixed(&ctx, &inp, &obstacles, dt);
+            }
+            (
+                session.player.controller.position,
+                session.player.controller.velocity_y,
+                session.player.controller.grounded,
+                session.frame_count,
+            )
+        };
+
+        let ref_60 = simulate_at_fps(60);
+        for fps in [30_u32, 60, 120, 144, 200] {
+            let res = simulate_at_fps(fps);
+            assert!(
+                (res.0 - ref_60.0).length() < 0.25,
+                "Position drifted at {} FPS: {:?} vs 60 FPS {:?}",
+                fps,
+                res.0,
+                ref_60.0
+            );
+            assert_eq!(
+                res.2, ref_60.2,
+                "Grounded state diverged at {} FPS",
+                fps
+            );
+            assert!(
+                (res.3 as i64 - ref_60.3 as i64).abs() <= 2,
+                "Fixed step count diverged at {} FPS: {} vs {}",
+                fps,
+                res.3,
+                ref_60.3
+            );
+        }
     }
 }

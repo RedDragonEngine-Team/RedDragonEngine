@@ -1247,3 +1247,71 @@ impl UndoHistory {
         false
     }
 }
+
+#[cfg(test)]
+mod world_accel_tests {
+    use super::*;
+
+    #[test]
+    fn world_accel_handles_duplicates_renames_tags_reparenting_despawn_and_handles() {
+        let mut w = World::new("AccelConsistency");
+        let (p1, _) = w.spawn_with_handle(
+            Entity::new("ParentA")
+                .with_transform(Transform::from_xyz(10.0, 0.0, 0.0))
+                .with_tag("Group1"),
+        );
+        let (p2, _) = w.spawn_with_handle(
+            Entity::new("ParentB").with_transform(Transform::from_xyz(-5.0, 0.0, 0.0)),
+        );
+        let mut child_ent = Entity::new("SharedName")
+            .with_transform(Transform::from_xyz(2.0, 0.0, 0.0))
+            .with_tag("Dynamic");
+        child_ent.parent = Some(p1);
+        let (c1, h_c1) = w.spawn_with_handle(child_ent);
+        let (c2, _) = w.spawn_with_handle(Entity::new("SharedName").with_tag("Dynamic"));
+
+        // Pre-warm indexes as streaming does
+        w.prepare_indexes();
+        assert!(w.find_by_name("SharedName").is_some());
+        assert_eq!(w.find_by_tag("Dynamic").len(), 2);
+        assert!((w.world_matrix(c1).w_axis.x - 12.0).abs() < 1e-4);
+
+        // Rename c1, change tags, reparent to p2
+        {
+            let e = w.get_mut(c1).unwrap();
+            e.name = "RenamedChild".into();
+            e.parent = Some(p2);
+            e.tags.remove("Dynamic");
+            e.tags.insert("Moved".into());
+        }
+        assert_eq!(w.find_by_name("RenamedChild").map(|e| e.id), Some(c1));
+        assert_eq!(w.find_by_name("SharedName").map(|e| e.id), Some(c2));
+        assert_eq!(w.find_by_tag("Dynamic").len(), 1);
+        assert_eq!(w.find_by_tag("Moved").len(), 1);
+        assert!((w.world_matrix(c1).w_axis.x - (-3.0)).abs() < 1e-4);
+
+        // Despawn c1 and verify stale handle + index cleanup
+        assert!(w.despawn(c1).is_some());
+        assert!(w.get_by_handle(h_c1).is_none());
+        assert!(w.find_by_name("RenamedChild").is_none());
+        assert!(w.find_by_tag("Moved").is_empty());
+    }
+
+    #[test]
+    fn world_accel_hash_collision_never_returns_wrong_entity() {
+        let mut w = World::new("CollisionGuard");
+        let a = w.spawn(Entity::new("AlphaEntity"));
+        let b = w.spawn(Entity::new("BetaEntity"));
+        w.prepare_indexes();
+
+        // Force a synthetic hash collision in `by_name_hash` to verify exact name verification!
+        let h_alpha = fnv1a_hash_str("AlphaEntity");
+        {
+            let mut accel = w.accel.write();
+            accel.by_name_hash.insert(h_alpha, IdBucket::Multi(vec![b, a]));
+        }
+        let found = w.find_by_name("AlphaEntity").expect("must find AlphaEntity despite collision");
+        assert_eq!(found.id, a);
+        assert_eq!(found.name, "AlphaEntity");
+    }
+}

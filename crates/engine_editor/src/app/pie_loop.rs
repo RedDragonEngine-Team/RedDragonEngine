@@ -343,6 +343,8 @@ impl EditorApp {
                     }
                     super::project_io::register_urban_detail_mesh(&self.ctx, props_mesh, "Urban_Tile_Props");
                     super::project_io::register_urban_detail_mesh(&self.ctx, fences_mesh, "Urban_Tile_Fences");
+                    // Mandato 11C §13: Pre-warm WorldAccel indexes during streaming so queries never spike!
+                    self.ctx.world.read().prepare_indexes();
                     if let Some(r) = self.renderer.as_mut() {
                         for n in &invalid_names {
                             r.invalidate_mesh(n);

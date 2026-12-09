@@ -171,4 +171,34 @@ mod tests {
             }
         }
     }
+
+    /// Mandato 11C §16: Automated regression guardrails preventing reintroduction of resolved architectural issues.
+    #[test]
+    fn test_mandato_11c_architectural_guardrails_no_legacy_meshes_and_optional_plugins() {
+        let root = workspace_root();
+        let core_lib = std::fs::read_to_string(root.join("crates/engine_core/src/lib.rs"))
+            .expect("Failed to read engine_core/src/lib.rs");
+        assert!(
+            !core_lib.contains("pub meshes: Arc<RwLock<HashMap<String, MeshData>>>"),
+            "REGRESSION: EngineContext::meshes legacy HashMap must NEVER be reintroduced (AssetRegistry is the single authoritative store)"
+        );
+
+        for crate_toml in [
+            "crates/engine_editor/Cargo.toml",
+            "crates/engine_runtime/Cargo.toml",
+            "crates/engine_cli/Cargo.toml",
+        ] {
+            let txt = read_toml(crate_toml);
+            for plugin in ["plugin_prerendered_bg", "plugin_survival_horror"] {
+                if txt.contains(plugin) {
+                    assert!(
+                        txt.contains("optional = true"),
+                        "REGRESSION: {} must keep {} optional behind Cargo features",
+                        crate_toml,
+                        plugin
+                    );
+                }
+            }
+        }
+    }
 }
