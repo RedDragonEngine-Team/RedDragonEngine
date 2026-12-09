@@ -231,6 +231,16 @@ struct ProdParamsGpu {
     area_size_on: [f32; 4],
     point_pos_rad: [f32; 4],
     point_col_int: [f32; 4],
+    /// Mandato 22.01B: x=point_is_physical, y=point_source_radius, z=area_is_physical, w=area_source_radius
+    point_phys_cfg: [f32; 4],
+    /// Mandato 22.01B: Spot light position (xyz) and radius (w)
+    spot_pos_rad: [f32; 4],
+    /// Mandato 22.01B: Spot light linear RGB color (xyz) and calibrated intensity (w)
+    spot_col_int: [f32; 4],
+    /// Mandato 22.01B: Spot light normalized forward direction (xyz) and unused (w)
+    spot_dir_pad: [f32; 4],
+    /// Mandato 22.01B: x=cos_inner, y=cos_outer, z=spot_is_physical, w=spot_source_radius
+    spot_cone_phys: [f32; 4],
     grading_wb_con: [f32; 4],
     grading_lift_vib: [f32; 4],
     grading_gam_vig: [f32; 4],
@@ -276,6 +286,11 @@ struct ProdParams {
     area_size_on: vec4<f32>,
     point_pos_rad: vec4<f32>,
     point_col_int: vec4<f32>,
+    point_phys_cfg: vec4<f32>,
+    spot_pos_rad: vec4<f32>,
+    spot_col_int: vec4<f32>,
+    spot_dir_pad: vec4<f32>,
+    spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
     grading_gam_vig: vec4<f32>,
@@ -633,13 +648,24 @@ fn eval_direct(
                         occ = 0.0;
                     }
                     if (occ > 0.5) {
-                        let att = pow(1.0 - dist / lrange, 1.6) / (0.35 + dist * dist * 0.22);
+                        let is_phys_a = params.point_phys_cfg.z > 0.5;
+                        var att: f32;
+                        if (is_phys_a) {
+                            let sr = max(params.point_phys_cfg.w, 0.05);
+                            let ratio = dist / lrange;
+                            let ratio2 = ratio * ratio;
+                            let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+                            att = (win * win) / max(dist * dist, sr * sr);
+                        } else {
+                            att = pow(1.0 - dist / lrange, 1.6) / (0.35 + dist * dist * 0.22);
+                        }
                         let h = normalize(ldir + v);
                         let f = f_schlick(max(dot(h, v), 0.0), f0);
                         let spec = (d_ggx(max(dot(n, h), 0.0), max(roughness, 0.06)) * g_smith(ndv, a_ndl, max(roughness, 0.06)) * f)
                             / max(4.0 * ndv * a_ndl, 0.001);
                         let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
-                        area_acc = area_acc + (kd * albedo * (1.0 / PI) + spec) * params.area_col_int.xyz * params.area_col_int.w * att * ecos * a_ndl * PI;
+                        let scale_a = select(PI, 1.0, is_phys_a);
+                        area_acc = area_acc + (kd * albedo * (1.0 / PI) + spec) * params.area_col_int.xyz * params.area_col_int.w * att * ecos * a_ndl * scale_a;
                     }
                 }
             }
@@ -647,26 +673,76 @@ fn eval_direct(
         total_lit = total_lit + area_acc / f32(sh_spp);
     }
 
-    // 3. Secondary Point Light + RT Shadow
-    if (params.point_col_int.w > 0.01) {
+    // 3. Point Light + RT Shadow (Legacy or Physical 1/d² Karis/Frostbite attenuation)
+    if (params.point_col_int.w > 0.001) {
         let to_p = params.point_pos_rad.xyz - pos;
         let dist = length(to_p);
-        let pr = max(params.point_pos_rad.w, 1.0);
-        if (dist < pr && dist > 0.01) {
+        let pr = max(params.point_pos_rad.w, 0.05);
+        if (dist < pr && dist > 0.001) {
             let ldir = to_p / dist;
             let p_ndl = max(dot(n, ldir), 0.0);
-            if (p_ndl > 0.001) {
+            if (p_ndl > 0.0005) {
                 var occ = 1.0;
                 if (enable_shadows && trace_any_hit(pos + n * 0.005, ldir, 0.003, max(dist - 0.05, 0.01), local_rays)) {
                     occ = 0.0;
                 }
                 if (occ > 0.5) {
-                    let att = pow(1.0 - dist / pr, 2.0) / (0.25 + dist * dist * 0.2);
+                    let is_phys = params.point_phys_cfg.x > 0.5;
+                    var att: f32;
+                    if (is_phys) {
+                        let sr = max(params.point_phys_cfg.y, 0.05);
+                        let ratio = dist / pr;
+                        let ratio2 = ratio * ratio;
+                        let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+                        att = (win * win) / max(dist * dist, sr * sr);
+                    } else {
+                        att = pow(1.0 - dist / pr, 2.0) / (0.25 + dist * dist * 0.2);
+                    }
                     let h = normalize(ldir + v);
                     let f = f_schlick(max(dot(h, v), 0.0), f0);
                     let spec = (d_ggx(max(dot(n, h), 0.0), roughness) * g_smith(ndv, p_ndl, roughness) * f) / max(4.0 * ndv * p_ndl, 0.001);
                     let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
-                    total_lit = total_lit + (kd * albedo * (1.0 / PI) + spec) * params.point_col_int.xyz * params.point_col_int.w * att * p_ndl * PI;
+                    let scale = select(PI, 1.0, is_phys);
+                    total_lit = total_lit + (kd * albedo * (1.0 / PI) + spec) * params.point_col_int.xyz * params.point_col_int.w * att * p_ndl * scale;
+                }
+            }
+        }
+    }
+
+    // 4. Spot Light + RT Shadow (Mandato 22.01B: Physical 1/d² + smoothstep inner/outer cone)
+    if (params.spot_col_int.w > 0.001) {
+        let to_s = params.spot_pos_rad.xyz - pos;
+        let dist = length(to_s);
+        let sr_rad = max(params.spot_pos_rad.w, 0.05);
+        if (dist < sr_rad && dist > 0.001) {
+            let ldir = to_s / dist;
+            let s_ndl = max(dot(n, ldir), 0.0);
+            let sfwd = normalize(params.spot_dir_pad.xyz + vec3<f32>(0.0, 0.0001, 0.0));
+            let cos_ang = dot(-ldir, sfwd);
+            let cone = smoothstep(params.spot_cone_phys.y, params.spot_cone_phys.x, cos_ang);
+            if (s_ndl > 0.0005 && cone > 0.0001) {
+                var occ = 1.0;
+                if (enable_shadows && trace_any_hit(pos + n * 0.005, ldir, 0.003, max(dist - 0.05, 0.01), local_rays)) {
+                    occ = 0.0;
+                }
+                if (occ > 0.5) {
+                    let is_phys = params.spot_cone_phys.z > 0.5;
+                    var att: f32;
+                    if (is_phys) {
+                        let sr = max(params.spot_cone_phys.w, 0.05);
+                        let ratio = dist / sr_rad;
+                        let ratio2 = ratio * ratio;
+                        let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+                        att = ((win * win) / max(dist * dist, sr * sr)) * cone;
+                    } else {
+                        att = (pow(1.0 - dist / sr_rad, 2.0) / (1.0 + dist * dist * 0.16)) * cone;
+                    }
+                    let h = normalize(ldir + v);
+                    let f = f_schlick(max(dot(h, v), 0.0), f0);
+                    let spec = (d_ggx(max(dot(n, h), 0.0), roughness) * g_smith(ndv, s_ndl, roughness) * f) / max(4.0 * ndv * s_ndl, 0.001);
+                    let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
+                    let scale = select(PI * 1.35, 1.0, is_phys);
+                    total_lit = total_lit + (kd * albedo * (1.0 / PI) + spec) * params.spot_col_int.xyz * params.spot_col_int.w * att * s_ndl * scale;
                 }
             }
         }
@@ -851,6 +927,11 @@ struct ProdParams {
     area_size_on: vec4<f32>,
     point_pos_rad: vec4<f32>,
     point_col_int: vec4<f32>,
+    point_phys_cfg: vec4<f32>,
+    spot_pos_rad: vec4<f32>,
+    spot_col_int: vec4<f32>,
+    spot_dir_pad: vec4<f32>,
+    spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
     grading_gam_vig: vec4<f32>,
@@ -1007,6 +1088,11 @@ struct ProdParams {
     area_size_on: vec4<f32>,
     point_pos_rad: vec4<f32>,
     point_col_int: vec4<f32>,
+    point_phys_cfg: vec4<f32>,
+    spot_pos_rad: vec4<f32>,
+    spot_col_int: vec4<f32>,
+    spot_dir_pad: vec4<f32>,
+    spot_cone_phys: vec4<f32>,
     grading_wb_con: vec4<f32>,
     grading_lift_vib: vec4<f32>,
     grading_gam_vig: vec4<f32>,
@@ -1890,32 +1976,65 @@ impl PersistentRtxEngine {
         let accel = self.accel.as_ref().context("accel missing")?;
         let targets = self.targets.as_ref().context("targets missing")?;
 
-        // Extract lights
+        // Extract lights (Mandato 22.01B: shared physical_lighting evaluation for Directional, Point, Spot & Rect)
+        let mut sun_dir_world: Option<Vec3> = None;
+        let mut sun_lin_col_world: Option<[f32; 3]> = None;
+        let mut sun_int_world: Option<f32> = None;
         let mut area_pos_rad = [0.0f32, 3.9, 0.0, 14.0];
         let mut area_col_int = [1.0f32, 0.94, 0.84, 0.0];
         let mut area_size_on = [1.0f32, 1.0, 0.0, 0.0];
         let mut point_pos_rad = [0.0f32, 4.0, 2.0, 18.0];
         let mut point_col_int = [1.0f32, 0.90, 0.78, 0.0];
+        let mut point_phys_cfg = [0.0f32, 0.05, 0.0, 0.05];
+        let mut spot_pos_rad = [0.0f32, 4.0, 0.0, 18.0];
+        let mut spot_col_int = [1.0f32, 0.95, 0.88, 0.0];
+        let mut spot_dir_pad = [0.0f32, -1.0, 0.0, 0.0];
+        let mut spot_cone_phys = [0.9f32, 0.8, 0.0, 0.05];
         {
             let w = ctx.world.read();
             for ent in w.entities.values() {
                 if !ent.active { continue; }
                 let Some(ref l) = ent.light else { continue };
-                let lc = [srgb_to_lin(l.color[0]), srgb_to_lin(l.color[1]), srgb_to_lin(l.color[2])];
+                let ev = crate::physical_lighting::evaluate_light_component(l);
+                let lc = ev.linear_color;
                 match l.kind {
+                    LightKind::Directional => {
+                        let sdir = (-ent.transform.forward()).normalize_or_zero();
+                        if sdir.length_squared() > 0.01 {
+                            sun_dir_world = Some(sdir);
+                        }
+                        sun_lin_col_world = Some(lc);
+                        sun_int_world = Some(ev.intensity);
+                    }
                     LightKind::Rect => {
-                        area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(8.0)];
-                        area_col_int = [lc[0], lc[1], lc[2], l.intensity];
-                        area_size_on = [l.rect_width.max(0.8) * 0.5, l.rect_height.max(0.8) * 0.5, 0.0, 1.0];
+                        area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(0.5)];
+                        area_col_int = [lc[0], lc[1], lc[2], ev.intensity];
+                        area_size_on = [l.rect_width.max(0.2) * 0.5, l.rect_height.max(0.2) * 0.5, 0.0, 1.0];
+                        point_phys_cfg[2] = if ev.physical_mode { 1.0 } else { 0.0 };
+                        point_phys_cfg[3] = ev.source_radius;
                     }
                     LightKind::Point => {
-                        if (ent.name.contains("Ceiling") || ent.name.contains("Softbox") || ent.name.contains("Key")) && area_size_on[3] < 0.5 {
+                        if !ev.physical_mode && (ent.name.contains("Ceiling") || ent.name.contains("Softbox") || ent.name.contains("Key")) && area_size_on[3] < 0.5 {
                             area_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(10.0)];
-                            area_col_int = [lc[0], lc[1], lc[2], l.intensity];
+                            area_col_int = [lc[0], lc[1], lc[2], ev.intensity];
                             area_size_on = [0.95, 0.95, 0.0, 1.0];
-                        } else if point_col_int[3] <= 0.01 && !ent.name.contains("SkyFill") {
-                            point_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(10.0)];
-                            point_col_int = [lc[0], lc[1], lc[2], l.intensity];
+                        } else if point_col_int[3] <= 0.001 && !ent.name.contains("SkyFill") {
+                            point_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(0.5)];
+                            point_col_int = [lc[0], lc[1], lc[2], ev.intensity];
+                            point_phys_cfg[0] = if ev.physical_mode { 1.0 } else { 0.0 };
+                            point_phys_cfg[1] = ev.source_radius;
+                        }
+                    }
+                    LightKind::Spot => {
+                        if spot_col_int[3] <= 0.001 {
+                            let sfwd = ent.transform.forward().normalize_or_zero();
+                            let sfwd = if sfwd.length_squared() > 0.01 { sfwd } else { Vec3::NEG_Y };
+                            let cos_inner = l.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos();
+                            let cos_outer = l.outer_cone_deg.max(l.inner_cone_deg + 1.0).clamp(2.0, 89.0).to_radians().cos();
+                            spot_pos_rad = [ent.transform.position.x, ent.transform.position.y, ent.transform.position.z, l.radius.max(0.5)];
+                            spot_col_int = [lc[0], lc[1], lc[2], ev.intensity];
+                            spot_dir_pad = [sfwd.x, sfwd.y, sfwd.z, 0.0];
+                            spot_cone_phys = [cos_inner, cos_outer, if ev.physical_mode { 1.0 } else { 0.0 }, ev.source_radius];
                         }
                     }
                     _ => {}
@@ -1936,7 +2055,13 @@ impl PersistentRtxEngine {
 
         let (gi_spp, sh_spp, ao_spp, refl_rough_max) = budget.sample_counts();
         let wb = settings.color_grading.white_balance_rgb();
-        let sun_dir = settings.sun_direction.normalize_or_zero();
+        let sun_dir = sun_dir_world.unwrap_or_else(|| settings.sun_direction.normalize_or_zero());
+        let sun_lin = sun_lin_col_world.unwrap_or([
+            srgb_to_lin(settings.sun_color[0]),
+            srgb_to_lin(settings.sun_color[1]),
+            srgb_to_lin(settings.sun_color[2]),
+        ]);
+        let sun_int = sun_int_world.unwrap_or(settings.sun_intensity);
         let mut flags = 32u32 | 4u32; // IBL + Shadows
         if settings.gi_enabled { flags |= 1; }
         if settings.ssr_enabled || settings.rt_enabled { flags |= 2; }
@@ -1949,8 +2074,8 @@ impl PersistentRtxEngine {
             cam_up: [up.x, up.y, up.z, settings.effective_exposure()],
             cam_fwd: [fwd.x, fwd.y, fwd.z, settings.bloom_intensity],
             prev_view_proj: prev_vp.to_cols_array_2d(),
-            sun_dir_int: [sun_dir.x, sun_dir.y, sun_dir.z, settings.sun_intensity],
-            sun_col_rad: [srgb_to_lin(settings.sun_color[0]), srgb_to_lin(settings.sun_color[1]), srgb_to_lin(settings.sun_color[2]), 0.026],
+            sun_dir_int: [sun_dir.x, sun_dir.y, sun_dir.z, sun_int],
+            sun_col_rad: [sun_lin[0], sun_lin[1], sun_lin[2], 0.026],
             sky_col_gi: [srgb_to_lin(settings.sky_color[0]), srgb_to_lin(settings.sky_color[1]), srgb_to_lin(settings.sky_color[2]), settings.gi_intensity.max(0.45)],
             ground_col_ao: [srgb_to_lin(settings.ground_bounce_color[0]), srgb_to_lin(settings.ground_bounce_color[1]), srgb_to_lin(settings.ground_bounce_color[2]), 0.82],
             area_pos_rad,
@@ -1958,6 +2083,11 @@ impl PersistentRtxEngine {
             area_size_on,
             point_pos_rad,
             point_col_int,
+            point_phys_cfg,
+            spot_pos_rad,
+            spot_col_int,
+            spot_dir_pad,
+            spot_cone_phys,
             grading_wb_con: [wb[0], wb[1], wb[2], settings.color_grading.contrast],
             grading_lift_vib: [settings.color_grading.lift[0], settings.color_grading.lift[1], settings.color_grading.lift[2], settings.color_grading.vibrance],
             grading_gam_vig: [settings.color_grading.gamma[0], settings.color_grading.gamma[1], settings.color_grading.gamma[2], settings.vignette],

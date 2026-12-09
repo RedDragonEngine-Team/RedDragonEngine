@@ -1328,6 +1328,7 @@ impl DragonFxDemoApp {
             rect_width: 1.0,
             rect_height: 1.0,
             cast_shadows: true,
+            ..Default::default()
         });
         self.sun_light_id = Some(w.spawn(sun));
 
@@ -1343,6 +1344,7 @@ impl DragonFxDemoApp {
             rect_width: 1.0,
             rect_height: 1.0,
             cast_shadows: false,
+            ..Default::default()
         });
         self.fill_light_id = Some(w.spawn(fill));
     }
@@ -1657,6 +1659,7 @@ impl DragonFxDemoApp {
                     rect_width: 1.0,
                     rect_height: 1.0,
                     cast_shadows: false,
+                    ..Default::default()
                 });
                 inst.light_entity = Some(self.ctx.world.write().spawn(entity));
             }

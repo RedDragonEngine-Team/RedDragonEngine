@@ -1,0 +1,209 @@
+{
+  "distance_attenuation_1_2_4_8m": [
+    {
+      "cpu_smooth_inv_sq_attenuation": 0.9999991655349731,
+      "distance_m": 1.0,
+      "raster_png": "01_point_dist_1m_raster.png",
+      "raster_wall_center_linear_rgb": [
+        0.5987879037857056,
+        0.5922476053237915,
+        0.5723314881324768
+      ],
+      "raster_wall_center_luminance": 0.5922001600265503,
+      "rtx_png": "05_point_dist_1m_rtx.png",
+      "rtx_wall_center_linear_rgb": [
+        0.6333310008049011,
+        0.6269630789756775,
+        0.6069011688232422
+      ],
+      "rtx_wall_center_luminance": 0.6268683671951294
+    },
+    {
+      "cpu_smooth_inv_sq_attenuation": 0.2499968707561493,
+      "distance_m": 2.0,
+      "raster_png": "02_point_dist_2m_raster.png",
+      "raster_wall_center_linear_rgb": [
+        0.2849588394165039,
+        0.2797498404979706,
+        0.26353102922439575
+      ],
+      "raster_wall_center_luminance": 0.2796862721443176
+    },
+    {
+      "cpu_smooth_inv_sq_attenuation": 0.06248749792575836,
+      "distance_m": 4.0,
+      "raster_png": "03_point_dist_4m_raster.png",
+      "raster_wall_center_linear_rgb": [
+        0.0884632021188736,
+        0.08599366992712021,
+        0.07886083424091339
+      ],
+      "raster_wall_center_luminance": 0.08600370585918427,
+      "rtx_png": "06_point_dist_4m_rtx.png",
+      "rtx_wall_center_linear_rgb": [
+        0.1125832125544548,
+        0.10905639827251434,
+        0.09966336935758591
+      ],
+      "rtx_wall_center_luminance": 0.10912802070379257
+    },
+    {
+      "cpu_smooth_inv_sq_attenuation": 0.015575039200484753,
+      "distance_m": 8.0,
+      "raster_png": "04_point_dist_8m_raster.png",
+      "raster_wall_center_linear_rgb": [
+        0.01867702789604664,
+        0.018022803589701653,
+        0.016227252781391144
+      ],
+      "raster_wall_center_luminance": 0.0180322527885437
+    }
+  ],
+  "gpu_benchmark_3x": [
+    {
+      "mode": "Legacy",
+      "repetitions": [
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.987951666666667,
+          "avg_gpu_ms": 1.772146133333333,
+          "measured_frames": 60,
+          "repetition": 1,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        },
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.314076666666667,
+          "avg_gpu_ms": 1.1676384000000002,
+          "measured_frames": 60,
+          "repetition": 2,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        },
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.2760666666666667,
+          "avg_gpu_ms": 1.119149866666667,
+          "measured_frames": 60,
+          "repetition": 3,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        }
+      ]
+    },
+    {
+      "mode": "Physical",
+      "repetitions": [
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.369916666666667,
+          "avg_gpu_ms": 1.224368,
+          "measured_frames": 60,
+          "repetition": 1,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        },
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.385406666666666,
+          "avg_gpu_ms": 1.2356533333333333,
+          "measured_frames": 60,
+          "repetition": 2,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        },
+        {
+          "active_directional_lights": 1,
+          "active_local_lights": 6,
+          "avg_frame_ms": 1.3756016666666673,
+          "avg_gpu_ms": 1.2243130666666664,
+          "measured_frames": 60,
+          "repetition": 3,
+          "resolution": "1440x860",
+          "warmup_frames": 15
+        }
+      ]
+    }
+  ],
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "kelvin_2800_4500_6500_10000K": [
+    {
+      "cpu_kelvin_linear_rgb": [
+        1.0,
+        0.40374934673309326,
+        0.1152505874633789
+      ],
+      "cpu_rb_ratio": 8.676745414733887,
+      "gpu_luminance": 0.17172439396381378,
+      "gpu_rb_ratio": 6.899127960205078,
+      "gpu_wall_linear_rgb": [
+        0.3125258982181549,
+        0.14263251423835754,
+        0.045299332588911057
+      ],
+      "kelvin": 2800.0,
+      "png": "09_kelvin_2800K.png"
+    },
+    {
+      "cpu_kelvin_linear_rgb": [
+        1.0,
+        0.6977142691612244,
+        0.4995115101337433
+      ],
+      "cpu_rb_ratio": 2.001955986022949,
+      "gpu_luminance": 0.22675740718841553,
+      "gpu_rb_ratio": 1.9207977056503296,
+      "gpu_wall_linear_rgb": [
+        0.29218918085098267,
+        0.2148420214653015,
+        0.15211866796016693
+      ],
+      "kelvin": 4500.0,
+      "png": "10_kelvin_4500K.png"
+    },
+    {
+      "cpu_kelvin_linear_rgb": [
+        1.0,
+        0.9920796155929565,
+        0.9563378095626831
+      ],
+      "cpu_rb_ratio": 1.045655608177185,
+      "gpu_luminance": 0.277639240026474,
+      "gpu_rb_ratio": 1.1180689334869385,
+      "gpu_wall_linear_rgb": [
+        0.2850545048713684,
+        0.2777252197265625,
+        0.2549525201320648
+      ],
+      "kelvin": 6500.0,
+      "png": "11_kelvin_6500K.png"
+    },
+    {
+      "cpu_kelvin_linear_rgb": [
+        0.5886808037757874,
+        0.7016149759292603,
+        1.0
+      ],
+      "cpu_rb_ratio": 0.5886808037757874,
+      "gpu_luminance": 0.21460503339767456,
+      "gpu_rb_ratio": 0.7168183326721191,
+      "gpu_wall_linear_rgb": [
+        0.19185848534107208,
+        0.2160114347934723,
+        0.26765286922454834
+      ],
+      "kelvin": 10000.0,
+      "png": "12_kelvin_10000K.png"
+    }
+  ],
+  "mandato": "MANDATO_22_01B_PHYSICAL_LIGHTING_RUNTIME_INTEGRATION",
+  "rt_hw_enabled": true,
+  "status": "ALL_CHECKS_PASSED",
+  "verified_swapchain_resolution": "1440x860"
+}
