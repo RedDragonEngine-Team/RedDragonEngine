@@ -1032,16 +1032,24 @@ impl ActionRpgPieState {
                 if !e.active || e.mesh.is_none() {
                     continue;
                 }
+                // Filter out characters, enemies, weapons and sky/ground planes using generic tags/classes (Mandato 11 P5)
+                if e.tags.contains("Player")
+                    || e.tags.contains("Enemy")
+                    || e.tags.contains("NPC")
+                    || e.tags.contains("Character")
+                    || e.tags.contains("Weapon")
+                    || e.tags.contains("Ground")
+                    || e.tags.contains("Sky")
+                {
+                    continue;
+                }
                 let low = e.name.to_lowercase();
                 if low.contains("player")
-                    || low.contains("remy")
-                    || low.contains("truzzo")
+                    || low.contains("enemy")
                     || low.contains("boss")
-                    || low.contains("zombie")
                     || low.contains("ground")
                     || low.contains("sky")
                     || low.contains("sun")
-                    || low.contains("guitar")
                 {
                     continue;
                 }

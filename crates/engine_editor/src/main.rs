@@ -57,7 +57,6 @@ use engine_gameplay::quest::{Quest, QuestManager, QuestObjective, QuestStatus};
 use engine_ui::{UiRect, UiTree, Widget, WidgetKind};
 use gizmo::{GizmoHandle, GizmoTool};
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
-use engine_physics::destruction::DebrisBudgetManager;
 use engine_physics::impact::ImpactReport;
 use engine_physics::materials::MaterialKind;
 use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
@@ -299,7 +298,7 @@ pub(crate) struct EditorApp {
     interaction_material_b: MaterialKind,
     fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
     impact_vfx_queue: Arc<Mutex<Vec<ImpactReport>>>,
-    debris_budget: DebrisBudgetManager,
+    game_session: engine_gameplay::session::GameSession,
     niagara: NiagaraSystem,
     camera: Camera,
     sequencer: CutsceneTimeline,
@@ -993,7 +992,9 @@ impl EditorApp {
             interaction_material_b: MaterialKind::AsphaltWet,
             fracture_queue,
             impact_vfx_queue,
-            debris_budget: DebrisBudgetManager::new(96, 10.0),
+            game_session: engine_gameplay::session::GameSession::new(
+                engine_gameplay::session::SessionMode::PlayInEditor,
+            ),
             niagara,
             camera: Camera::default(),
             sequencer,

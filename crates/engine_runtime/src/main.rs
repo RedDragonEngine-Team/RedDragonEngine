@@ -18,9 +18,7 @@ use engine_core::world::{Entity, EntityId, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
-use engine_physics::destruction::{fracture_box_preserving_momentum, DebrisBudgetManager};
-use engine_physics::impact::{shattered_entity_ids, ImpactReport};
-use engine_physics::materials::ImpactEffectProfile;
+use engine_physics::impact::ImpactReport;
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_render::particles::NiagaraSystem;
@@ -180,7 +178,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) physics: PhysicsWorld,
     fracture_queue: Arc<Mutex<Vec<ImpactReport>>>,
     impact_vfx_queue: Arc<Mutex<Vec<ImpactReport>>>,
-    debris_budget: DebrisBudgetManager,
+    game_session: engine_gameplay::session::GameSession,
     niagara: NiagaraSystem,
     pub(crate) blueprints: BlueprintLibrary,
     last_synced_entity_count: usize,
@@ -223,102 +221,26 @@ pub(crate) struct StandaloneGame {
 
 impl StandaloneGame {
     fn process_impact_vfx_events(&mut self) {
-        // 1. Drain unified typed cross-subsystem impact cues (zero JSON overhead!)
-        for vfx_cue in self.ctx.events.drain_typed::<engine_core::impact_pipeline::SurfaceVfxImpactCue>() {
+        let (spawns, cam_cues) = self
+            .game_session
+            .drain_impact_vfx(&self.ctx, &self.impact_vfx_queue);
+        for spawn in spawns {
             let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
-                surface: vfx_cue.surface,
-                location: vfx_cue.position,
-                normal: vfx_cue.normal,
-                intensity: vfx_cue.intensity,
+                surface: spawn.surface,
+                location: spawn.location,
+                normal: spawn.normal,
+                intensity: spawn.intensity,
             });
         }
-        for cam_cue in self.ctx.events.drain_typed::<engine_core::impact_pipeline::CameraFeedbackCue>() {
+        for cam_cue in cam_cues {
             self.camera.shake_intensity = self.camera.shake_intensity.max(cam_cue.trauma_01 * 0.35);
-        }
-        // 2. Also drain any legacy hook-queued ImpactReports
-        let reports = self
-            .impact_vfx_queue
-            .lock()
-            .map(|mut queue| std::mem::take(&mut *queue))
-            .unwrap_or_default();
-        for report in reports {
-            let surface = match report.effect_profile {
-                ImpactEffectProfile::MetalSparks => PhysicalSurfaceType::Metal,
-                ImpactEffectProfile::StoneDust => PhysicalSurfaceType::Rock,
-                ImpactEffectProfile::WoodSplinters => PhysicalSurfaceType::Wood,
-                ImpactEffectProfile::GlassShatter => PhysicalSurfaceType::Glass,
-                ImpactEffectProfile::SoftThud => PhysicalSurfaceType::Flesh,
-                ImpactEffectProfile::WaterSplash => PhysicalSurfaceType::Water,
-                ImpactEffectProfile::MudSpray => PhysicalSurfaceType::Mud,
-                ImpactEffectProfile::SnowPuff => PhysicalSurfaceType::Snow,
-            };
-            let intensity = (report.absorbed_energy_j / 250.0).sqrt().clamp(0.25, 3.0);
-            let _ = self.niagara.vfx.trigger_surface_impact(&VfxImpactEvent {
-                surface,
-                location: report.contact_point,
-                normal: report.contact_normal,
-                intensity,
-            });
         }
     }
 
     fn process_fracture_events(&mut self, dt: f32) {
-        let reports = self
-            .fracture_queue
-            .lock()
-            .map(|mut queue| std::mem::take(&mut *queue))
-            .unwrap_or_default();
-        for report in reports {
-            for target in shattered_entity_ids(&report) {
-                let Some((mass, velocity)) = self.physics.dynamic_body_mass_and_velocity(target) else {
-                    continue;
-                };
-                let parent = self.ctx.world.read().get(target).cloned();
-                let Some(parent) = parent else { continue };
-                // Current runtime sharding uses cube chunks only; arbitrary mesh cutting is not yet implemented.
-                if parent.mesh.as_deref() != Some("cube") || parent.tags.contains("Debris") {
-                    continue;
-                }
-                let half_extents = (parent.transform.scale.abs() * 0.5).max(Vec3::splat(0.06));
-                let shards = fracture_box_preserving_momentum(half_extents, mass, velocity, [2, 2, 2]);
-                self.physics.remove_body(target);
-                self.ctx.world.write().despawn(target);
-                for (index, shard) in shards.into_iter().enumerate() {
-                    let position = parent.transform.position + parent.transform.rotation * shard.local_offset;
-                    let mut fragment = Entity::new(format!("{}_Shard_{index}", parent.name))
-                        .with_transform(Transform {
-                            position,
-                            rotation: parent.transform.rotation,
-                            scale: shard.half_extents * 2.0,
-                        })
-                        .with_mesh("cube", parent.material.as_deref().unwrap_or("default"))
-                        .with_tag("Debris");
-                    fragment.persistent = false;
-                    fragment.components.insert("DebrisSource".into(), serde_json::json!(parent.name));
-                    let id = self.ctx.world.write().spawn(fragment);
-                    self.physics.add_body(
-                        id,
-                        position,
-                        parent.transform.rotation,
-                        &RigidBodyDesc {
-                            kind: BodyKind::Dynamic,
-                            shape: ColliderShapeDesc::Box { half_extents: shard.half_extents.to_array() },
-                            mass: shard.mass_kg,
-                            ..Default::default()
-                        },
-                    );
-                    self.physics.set_velocity(id, shard.linear_velocity);
-                    if let Some(evicted) = self.debris_budget.register_fragment(id) {
-                        self.physics.remove_body(evicted);
-                        self.ctx.world.write().despawn(evicted);
-                    }
-                }
-            }
-        }
-        for expired in self.debris_budget.tick(dt) {
-            self.physics.remove_body(expired);
-            self.ctx.world.write().despawn(expired);
-        }
+        self.game_session
+            .process_fracture_events(&self.ctx, &mut self.physics, &self.fracture_queue, dt);
+        self.game_session.tick_scheduler(&self.ctx, dt);
     }
 
     fn resolve_remy_dir(base_dir: &Path) -> Option<PathBuf> {
@@ -742,7 +664,9 @@ impl StandaloneGame {
             physics,
             fracture_queue,
             impact_vfx_queue,
-            debris_budget: DebrisBudgetManager::new(96, 10.0),
+            game_session: engine_gameplay::session::GameSession::new(
+                engine_gameplay::session::SessionMode::Standalone,
+            ),
             niagara: NiagaraSystem::new(),
             blueprints,
             last_synced_entity_count,
@@ -1663,7 +1587,7 @@ impl ApplicationHandler for StandaloneGame {
                                                     );
                                                     ui.add_space(3.0);
                                                     let status_txt = if pistol_eq {
-                                                        format!("SAMURAI EDGE {}/15  |  [Tab / I] Inventario", ammo)
+                                                        format!("SIDEARM {}/15  |  [Tab / I] Inventario", ammo)
                                                     } else {
                                                         "DISARMATO  |  [Tab / I] Equipaggia".to_string()
                                                     };
@@ -1814,7 +1738,7 @@ impl ApplicationHandler for StandaloneGame {
                         self.horror_ammo = ammo;
                         if is_handgun {
                             self.ensure_pistol_entity();
-                            self.show_toast("Samurai Edge equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
+                            self.show_toast("Arma equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
                         } else {
                             self.show_toast("Arma riposta");
                         }
