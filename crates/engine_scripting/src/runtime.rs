@@ -1,6 +1,27 @@
 //! Blueprint Graph Runtime Evaluator (Exec Flow, Data Pins, Functions, Macros, Dispatchers & LineTrace).
 
 use super::*;
+use std::cell::{Cell, RefCell};
+
+const MAX_DATA_DEPTH: usize = 64;
+const MAX_DATA_NODES: usize = 4096;
+const MAX_EXEC_STEPS: usize = 256;
+
+struct PureEvaluationState<'a> {
+    stack: [(NodeId, &'a str); MAX_DATA_DEPTH],
+    depth: usize,
+    visited: usize,
+    volatile_visits: usize,
+    memo: HashMap<(NodeId, &'a str), Value>,
+}
+
+/// Scratch state for one root data input, including its recursive dependencies.
+/// A separate input starts a fresh evaluation and observes current graph and world state.
+pub(crate) struct PureEvaluation<'a> {
+    pub(crate) graph: &'a BlueprintGraph,
+    state: RefCell<PureEvaluationState<'a>>,
+    error: Cell<Option<&'static str>>,
+}
 
 impl BlueprintGraph {
     pub fn invalidate_compiled_cache(&mut self) {
@@ -19,6 +40,7 @@ impl BlueprintGraph {
             timer_nodes: Vec::new(),
             outgoing_exec: HashMap::with_capacity(self.nodes.len()),
             incoming_data: HashMap::with_capacity(self.nodes.len()),
+            shared_outputs: HashMap::new(),
         };
         for n in self.nodes.values() {
             match n.kind {
@@ -30,7 +52,11 @@ impl BlueprintGraph {
                 _ => {}
             }
         }
+        let mut linked_outputs = HashSet::with_capacity(self.links.len());
         for l in &self.links {
+            if !linked_outputs.insert((l.from_node, l.from_pin.as_str())) {
+                cache.shared_outputs.entry(l.from_node).or_default().insert(l.from_pin.clone());
+            }
             cache
                 .outgoing_exec
                 .entry(l.from_node)
@@ -46,10 +72,13 @@ impl BlueprintGraph {
     }
 
     pub fn execute_event(&mut self, event_name: &str, dt: f32, ctx: &EngineContext) {
+        self.dispatch_event(event_name, dt, ctx, true);
+    }
+
+    fn dispatch_event(&mut self, event_name: &str, dt: f32, ctx: &EngineContext, advance_timers: bool) {
         self.ensure_compiled_cache();
-        self.pure_memo.clear();
         self.last_dt = dt;
-        if event_name == "Tick" {
+        if advance_timers && event_name == "Tick" {
             self.last_executed.clear();
             // Advance GameCooldownGate timers
             for rem in self.cooldown_state.values_mut() {
@@ -147,7 +176,7 @@ impl BlueprintGraph {
                             continue;
                         }
                     }
-                    self.execute_event(&ev_name, dt, ctx);
+                    self.dispatch_event(&ev_name, dt, ctx, false);
                 }
             }
         }
@@ -210,59 +239,98 @@ impl BlueprintGraph {
             let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
             sub.variables = self.variables.clone();
             sub.last_interface_payload = self.last_interface_payload.clone();
-            sub.execute_event(event_name, dt, ctx);
+            sub.dispatch_event(event_name, dt, ctx, advance_timers);
             self.variables = sub.variables.clone();
             self.extra_graphs[idx].graph = sub;
         }
     }
 
     pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
-        if *steps > 256 {
+        if *steps >= MAX_EXEC_STEPS {
             return;
         }
-        let mut stack_targets: [(NodeId, &str); 4] = [(NodeId::nil(), ""); 4];
-        let mut count = 0usize;
-        let mut overflow: Vec<(NodeId, String)> = Vec::new();
+        let mut targets: Vec<(NodeId, String)> = Vec::new();
 
         if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
             if let Some(edges) = self.compiled_cache.outgoing_exec.get(&from) {
                 for (fp, to_n, tp) in edges {
                     if fp == pin {
-                        overflow.push((*to_n, tp.clone()));
+                        targets.push((*to_n, tp.clone()));
                     }
                 }
             }
         } else {
             for l in &self.links {
                 if l.from_node == from && l.from_pin == pin {
-                    overflow.push((l.to_node, l.to_pin.clone()));
+                    targets.push((l.to_node, l.to_pin.clone()));
                 }
             }
         }
-        let _ = (&mut stack_targets, &mut count);
-
-        for (target, in_pin) in overflow {
+        for (target, in_pin) in targets {
+            if *steps >= MAX_EXEC_STEPS {
+                break;
+            }
             *steps += 1;
             self.eval_exec_node(target, &in_pin, dt, ctx, steps);
         }
     }
 
     pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
-        let (from_node, from_pin): (NodeId, &str) = if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
-            let edges = self.compiled_cache.incoming_data.get(&node_id)?;
-            edges
-                .iter()
-                .find(|(tp, _, _)| tp == pin)
-                .map(|(_, fn_id, fp)| (*fn_id, fp.as_str()))?
-        } else {
-            let l = self
-                .links
-                .iter()
-                .find(|l| l.to_node == node_id && l.to_pin == pin)?;
-            (l.from_node, l.from_pin.as_str())
+        let (source, output) = self.data_source(node_id, pin)?;
+        let eval = PureEvaluation {
+            graph: self,
+            state: RefCell::new(PureEvaluationState {
+                stack: [(NodeId::nil(), ""); MAX_DATA_DEPTH],
+                depth: 0,
+                visited: 0,
+                volatile_visits: 0,
+                memo: HashMap::new(),
+            }),
+            error: Cell::new(None),
         };
-        let src = self.nodes.get(&from_node)?;
-        let single_out_cacheable = !matches!(
+        let value = eval.evaluate_output(source, output, ctx);
+        if let Some(error) = eval.error.get() {
+            ctx.logger.warn("Blueprint", format!("[{}] Input {pin} on node {node_id}: {error}", self.name));
+            return None;
+        }
+        value
+    }
+
+    fn data_source(&self, node_id: NodeId, pin: &str) -> Option<(NodeId, &str)> {
+        if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
+            self.compiled_cache.incoming_data.get(&node_id)?
+                .iter()
+                .find(|(to_pin, _, _)| to_pin == pin)
+                .map(|(_, from_node, from_pin)| (*from_node, from_pin.as_str()))
+        } else {
+            self.links.iter()
+                .find(|link| link.to_node == node_id && link.to_pin == pin)
+                .map(|link| (link.from_node, link.from_pin.as_str()))
+        }
+    }
+
+    pub(crate) fn eval_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Vec3 {
+        value_to_vec3(self.eval_data_input(node_id, pin, ctx))
+    }
+
+    pub(crate) fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
+        value_to_string(self.eval_data_input(node_id, pin, ctx))
+    }
+}
+
+impl<'a> PureEvaluation<'a> {
+    pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
+        if self.error.get().is_some() {
+            return None;
+        }
+        let (source, output) = self.graph.data_source(node_id, pin)?;
+        self.evaluate_output(source, output, ctx)
+    }
+
+    fn evaluate_output(&self, from_node: NodeId, from_pin: &'a str, ctx: &EngineContext) -> Option<Value> {
+        let graph = self.graph;
+        let src = graph.nodes.get(&from_node)?;
+        let volatile = matches!(
             src.kind,
             BlueprintNodeKind::RandomFloat { .. }
                 | BlueprintNodeKind::RandomInt { .. }
@@ -276,6 +344,7 @@ impl BlueprintGraph {
                 | BlueprintNodeKind::StringSplit { .. }
                 | BlueprintNodeKind::RandomBool
                 | BlueprintNodeKind::RandomBoolWithWeight { .. }
+                | BlueprintNodeKind::GameWeightedRandom
                 | BlueprintNodeKind::GetCameraRay { .. }
                 | BlueprintNodeKind::LineTraceByChannel { .. }
                 | BlueprintNodeKind::MultiLineTraceByChannel { .. }
@@ -287,15 +356,47 @@ impl BlueprintGraph {
                 | BlueprintNodeKind::SphereOverlapActors { .. }
                 | BlueprintNodeKind::EventOnInterfaceMessage { .. }
         );
-        if single_out_cacheable {
-            if let Some(cached) = self.pure_memo.0.lock().get(&from_node).cloned() {
-                return Some(cached);
+        let memoize = !volatile && graph.compiled_cache.shared_outputs.get(&from_node)
+            .is_some_and(|outputs| outputs.contains(from_pin));
+        let key = (from_node, from_pin);
+        let volatile_before = {
+            let mut state = self.state.borrow_mut();
+            if memoize {
+                if let Some(value) = state.memo.get(&key) {
+                    return Some(value.clone());
+                }
+            }
+            let depth = state.depth;
+            if state.stack[..depth].contains(&key) {
+                self.error.set(Some("cyclic data dependency"));
+                return None;
+            }
+            if depth == MAX_DATA_DEPTH || state.visited == MAX_DATA_NODES {
+                self.error.set(Some("data evaluation limit exceeded"));
+                return None;
+            }
+            state.stack[depth] = key;
+            state.depth += 1;
+            state.visited += 1;
+            state.volatile_visits += usize::from(volatile);
+            state.volatile_visits
+        };
+        let computed = self.compute(src, from_pin, ctx);
+        let mut state = self.state.borrow_mut();
+        state.depth -= 1;
+        if memoize && state.depth > 0 && state.volatile_visits == volatile_before {
+            if let Some(value) = computed.as_ref().filter(|_| self.error.get().is_none()) {
+                state.memo.insert(key, value.clone());
             }
         }
-        let computed = match &src.kind {
-            BlueprintNodeKind::EventTick if from_pin == "dt" => Some(json!(self.last_dt)),
+        computed
+    }
+
+    fn compute(&self, src: &BlueprintNode, from_pin: &str, ctx: &EngineContext) -> Option<Value> {
+        match &src.kind {
+            BlueprintNodeKind::EventTick if from_pin == "dt" => Some(json!(self.graph.last_dt)),
             BlueprintNodeKind::EventOnVfxCollision { .. } if from_pin == "hit_location" => {
-                self.variables.get("__last_vfx_hit_pos").cloned().or_else(|| Some(json!([0.0, 0.0, 0.0])))
+                self.graph.variables.get("__last_vfx_hit_pos").cloned().or_else(|| Some(json!([0.0, 0.0, 0.0])))
             }
             BlueprintNodeKind::ConstFloat(f) => Some(json!(f)),
             BlueprintNodeKind::ConstInt(i) => Some(json!(i)),
@@ -303,12 +404,12 @@ impl BlueprintGraph {
             BlueprintNodeKind::ConstString(s) => Some(json!(s)),
             BlueprintNodeKind::ConstVec3(v) => Some(json!(v)),
             BlueprintNodeKind::LevelActorRef { actor_name, .. } => Some(json!(actor_name)),
-            BlueprintNodeKind::GetVariable { name } => self
+            BlueprintNodeKind::GetVariable { name } => self.graph
                 .variables
                 .get(name)
                 .cloned()
                 .or_else(|| {
-                    self.components
+                    self.graph.components
                         .iter()
                         .find(|c| c.name == *name)
                         .map(|c| json!(c.name))
@@ -317,7 +418,7 @@ impl BlueprintGraph {
                 let t_in = self.eval_string_input(src.id, "target", ctx);
                 let target = if t_in.is_empty() { target_name.as_str() } else { t_in.as_str() };
                 // 1. Try local BlueprintComponent first
-                if let Some(c) = self.components.iter().find(|c| c.name == target) {
+                if let Some(c) = self.graph.components.iter().find(|c| c.name == target) {
                     return match property_name.as_str() {
                         "Visible" | "Visibility" => Some(json!(c.visible)),
                         "Location" | "RelativeLocation" => Some(json!(c.location)),
@@ -356,7 +457,7 @@ impl BlueprintGraph {
                     other => ent.components.get(other).cloned(),
                 }
             }
-            BlueprintNodeKind::IncrementVar { name, .. } => self.variables.get(name).cloned(),
+            BlueprintNodeKind::IncrementVar { name, .. } => self.graph.variables.get(name).cloned(),
             BlueprintNodeKind::Select => {
                 let cond = self.eval_data_input(src.id, "condition", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
                 if cond {
@@ -367,16 +468,16 @@ impl BlueprintGraph {
             }
             BlueprintNodeKind::ArrayGet { array_var } => {
                 let idx = self.eval_data_input(src.id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
-                self.variables.get(array_var).and_then(|v| v.as_array()).and_then(|a| a.get(idx)).cloned()
+                self.graph.variables.get(array_var).and_then(|v| v.as_array()).and_then(|a| a.get(idx)).cloned()
             }
             BlueprintNodeKind::ArrayLength { array_var } => {
-                let len = self.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+                let len = self.graph.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
                 Some(json!(len as i64))
             }
-            BlueprintNodeKind::GetSelf => Some(json!(self.name)),
-            BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.name, component_name))),
+            BlueprintNodeKind::GetSelf => Some(json!(self.graph.name)),
+            BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.graph.name, component_name))),
             BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
-            BlueprintNodeKind::CreateWidget { widget_class } => self
+            BlueprintNodeKind::CreateWidget { widget_class } => self.graph
                 .variables
                 .get(&format!("__widget_out_{}", src.id))
                 .cloned()
@@ -587,35 +688,33 @@ impl BlueprintGraph {
                     self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx)
                 }
             }
-        };
-        if single_out_cacheable {
-            if let Some(ref val) = computed {
-                self.pure_memo.0.lock().insert(from_node, val.clone());
-            }
         }
-        computed
     }
 
     pub(crate) fn eval_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Vec3 {
-        if let Some(val) = self.eval_data_input(node_id, pin, ctx) {
-            if let Some(arr) = val.as_array() {
-                let x = arr.first().and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                let y = arr.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                let z = arr.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                return Vec3::new(x, y, z);
-            }
-        }
-        Vec3::ZERO
+        value_to_vec3(self.eval_data_input(node_id, pin, ctx))
     }
 
     pub(crate) fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
-        match self.eval_data_input(node_id, pin, ctx) {
-            Some(Value::String(s)) => s,
-            Some(other) => other.to_string(),
-            None => String::new(),
-        }
+        value_to_string(self.eval_data_input(node_id, pin, ctx))
     }
+}
 
+fn value_to_vec3(value: Option<Value>) -> Vec3 {
+    let Some(Value::Array(arr)) = value else { return Vec3::ZERO; };
+    let component = |i: usize| arr.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    Vec3::new(component(0), component(1), component(2))
+}
+
+fn value_to_string(value: Option<Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s,
+        Some(other) => other.to_string(),
+        None => String::new(),
+    }
+}
+
+impl BlueprintGraph {
     fn eval_exec_node(&mut self, id: NodeId, in_pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
         let Some(kind) = self.nodes.get(&id).map(|n| n.kind.clone()) else {
             return;
@@ -636,13 +735,27 @@ impl BlueprintGraph {
             }
             BlueprintNodeKind::Sequence { count } => {
                 for i in 0..count.max(3) {
+                    if *steps >= MAX_EXEC_STEPS {
+                        break;
+                    }
+                    let before = *steps;
                     self.exec_from_pin(id, &format!("then_{}", i), dt, ctx, steps);
+                    if *steps == before {
+                        *steps += 1;
+                    }
                 }
             }
             BlueprintNodeKind::ForLoop { start, end } => {
                 for i in start..end {
+                    if *steps >= MAX_EXEC_STEPS {
+                        break;
+                    }
                     self.variables.insert("_loop_index".into(), json!(i));
+                    let before = *steps;
                     self.exec_from_pin(id, "loop_body", dt, ctx, steps);
+                    if *steps == before {
+                        *steps += 1;
+                    }
                 }
                 self.exec_from_pin(id, "completed", dt, ctx, steps);
             }
@@ -729,14 +842,12 @@ impl BlueprintGraph {
             BlueprintNodeKind::SetVariable { name } => {
                 if let Some(val) = self.eval_data_input(id, "value", ctx) {
                     self.variables.insert(name, val);
-                    self.pure_memo.clear();
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::IncrementVar { name, delta } => {
                 let cur = self.variables.get(&name).and_then(|v| v.as_f64()).unwrap_or(0.0);
                 self.variables.insert(name, json!(cur + delta));
-                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::ArrayPush { array_var } => {
@@ -747,12 +858,10 @@ impl BlueprintGraph {
                 } else {
                     *entry = json!([item]);
                 }
-                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::ArrayClear { array_var } => {
                 self.variables.insert(array_var, json!([]));
-                self.pure_memo.clear();
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::PrintLog { message } => {

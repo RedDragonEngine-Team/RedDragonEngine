@@ -269,7 +269,7 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
 
 /// Evaluates pure UE5 Vector, Rotator, Transform, Actor getter & Scalar Math nodes.
 pub(crate) fn eval_math_transform_pure(
-    bp: &BlueprintGraph,
+    bp: &crate::runtime::PureEvaluation<'_>,
     node_id: NodeId,
     kind: &BlueprintNodeKind,
     from_pin: &str,
@@ -328,7 +328,7 @@ pub(crate) fn eval_math_transform_pure(
         Vec3VInterpTo => {
             let cur = bp.eval_vec3_input(node_id, "current", ctx);
             let tgt = bp.eval_vec3_input(node_id, "target", ctx);
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.last_dt as f64) as f32;
+            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.graph.last_dt as f64) as f32;
             let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
             let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
             let r = cur.lerp(tgt, alpha);
@@ -400,7 +400,7 @@ pub(crate) fn eval_math_transform_pure(
         RInterpTo => {
             let qa = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "current", ctx)));
             let qb = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "target", ctx)));
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.last_dt as f64) as f32;
+            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.graph.last_dt as f64) as f32;
             let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
             let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
             Some(json!(quat_to_rotator(qa.slerp(qb, alpha))))
@@ -555,7 +555,7 @@ pub(crate) fn eval_math_transform_pure(
         MathFInterpTo => {
             let cur = bp.eval_data_input(node_id, "current", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
             let tgt = bp.eval_data_input(node_id, "target", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|v| v.as_f64()).unwrap_or(bp.last_dt as f64);
+            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|v| v.as_f64()).unwrap_or(bp.graph.last_dt as f64);
             let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|v| v.as_f64()).unwrap_or(5.0);
             let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
             Some(json!(cur + (tgt - cur) * alpha))

@@ -21,7 +21,7 @@ fn value_to_quat(v: Option<Value>) -> Quat {
     Quat::IDENTITY
 }
 
-impl BlueprintGraph {
+impl crate::runtime::PureEvaluation<'_> {
     pub(crate) fn eval_rust_pure_node(
         &self,
         src_id: NodeId,
@@ -104,7 +104,7 @@ impl BlueprintGraph {
             }
 
             // Ownership & Borrowing
-            RustBorrowRef { var_name } => self.variables.get(var_name).cloned(),
+            RustBorrowRef { var_name } => self.graph.variables.get(var_name).cloned(),
             RustCloneValue => self.eval_data_input(src_id, "input", ctx),
             RustImplementsTrait { trait_name } => {
                 let target = self.eval_string_input(src_id, "target", ctx);
@@ -135,7 +135,7 @@ impl BlueprintGraph {
             // Vec & HashMap pure queries
             RustVecContains { array_var } => {
                 let needle = self.eval_data_input(src_id, "item", ctx).unwrap_or(Value::Null);
-                let found = self
+                let found = self.graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
@@ -143,7 +143,7 @@ impl BlueprintGraph {
                 Some(json!(found))
             }
             RustVecFilterGt { array_var, threshold } => {
-                let filtered: Vec<Value> = self
+                let filtered: Vec<Value> = self.graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
@@ -152,7 +152,7 @@ impl BlueprintGraph {
                 Some(Value::Array(filtered))
             }
             RustVecMapScale { array_var, factor } => {
-                let mapped: Vec<Value> = self
+                let mapped: Vec<Value> = self.graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
@@ -162,18 +162,18 @@ impl BlueprintGraph {
             }
             RustMapGet { map_var } => {
                 let key = self.eval_string_input(src_id, "key", ctx);
-                match self.variables.get(map_var).and_then(|v| v.as_object()).and_then(|m| m.get(&key)) {
+                match self.graph.variables.get(map_var).and_then(|v| v.as_object()).and_then(|m| m.get(&key)) {
                     Some(v) => Some(json!({ "Some": v })),
                     None => Some(json!({ "None": true })),
                 }
             }
             RustMapContainsKey { map_var } => {
                 let key = self.eval_string_input(src_id, "key", ctx);
-                let has = self.variables.get(map_var).and_then(|v| v.as_object()).is_some_and(|m| m.contains_key(&key));
+                let has = self.graph.variables.get(map_var).and_then(|v| v.as_object()).is_some_and(|m| m.contains_key(&key));
                 Some(json!(has))
             }
             RustMapLen { map_var } => {
-                let len = self.variables.get(map_var).and_then(|v| v.as_object()).map(|m| m.len()).unwrap_or(0);
+                let len = self.graph.variables.get(map_var).and_then(|v| v.as_object()).map(|m| m.len()).unwrap_or(0);
                 Some(json!(len as i64))
             }
 
@@ -264,12 +264,12 @@ impl BlueprintGraph {
                 let w = Vec3::new(3.5 + (p.y * 0.05).min(4.0), 0.0, 0.8);
                 Some(json!([w.x, w.y, w.z]))
             }
-            GetInputAxis { axis_name } => self.variables.get(&format!("input.{axis_name}")).cloned().or(Some(json!(0.0))),
-            IsKeyDown { key } => self.variables.get(&format!("key.{key}")).cloned().or(Some(json!(false))),
-            GetDeltaTime => Some(json!(self.last_dt)),
-            GetGameTime => self.variables.get("__game_time").cloned().or(Some(json!(self.last_dt))),
+            GetInputAxis { axis_name } => self.graph.variables.get(&format!("input.{axis_name}")).cloned().or(Some(json!(0.0))),
+            IsKeyDown { key } => self.graph.variables.get(&format!("key.{key}")).cloned().or(Some(json!(false))),
+            GetDeltaTime => Some(json!(self.graph.last_dt)),
+            GetGameTime => self.graph.variables.get("__game_time").cloned().or(Some(json!(self.graph.last_dt))),
             GetActiveCameraZone => Some(
-                self.variables
+                self.graph.variables
                     .get("__active_camera_zone")
                     .cloned()
                     .unwrap_or_else(|| json!("cam01_entry")),
@@ -278,7 +278,7 @@ impl BlueprintGraph {
             IsPlayerInCameraZone { zone_id } => {
                 let target = self.eval_string_input(src_id, "zone_id", ctx);
                 let expected = if target.is_empty() { zone_id.as_str() } else { target.as_str() };
-                let active = self
+                let active = self.graph
                     .variables
                     .get("__active_camera_zone")
                     .and_then(|v| v.as_str())
@@ -287,13 +287,13 @@ impl BlueprintGraph {
             }
             // Blueprint Interfaces & Class Hierarchy Pure Outputs
             EventOnInterfaceMessage { .. } => match from_pin {
-                "sender" => Some(json!(self.last_interface_payload.0)),
-                "float_val" => Some(json!(self.last_interface_payload.1)),
-                "string_val" => Some(json!(self.last_interface_payload.2)),
-                "vec3_val" => Some(json!(self.last_interface_payload.3)),
+                "sender" => Some(json!(self.graph.last_interface_payload.0)),
+                "float_val" => Some(json!(self.graph.last_interface_payload.1)),
+                "string_val" => Some(json!(self.graph.last_interface_payload.2)),
+                "vec3_val" => Some(json!(self.graph.last_interface_payload.3)),
                 _ => Some(Value::Null),
             },
-            SendInterfaceMessage { .. } => self.variables.get("__last_bpi_handled").cloned().or(Some(json!(false))),
+            SendInterfaceMessage { .. } => self.graph.variables.get("__last_bpi_handled").cloned().or(Some(json!(false))),
             DoesImplementInterface { interface_name, target_entity } => {
                 let t_in = self.eval_string_input(src_id, "target", ctx);
                 let target = if t_in.is_empty() { target_entity.as_str() } else { t_in.as_str() };
@@ -316,32 +316,32 @@ impl BlueprintGraph {
             | SphereTraceByChannel { .. }
             | BoxTraceByChannel { .. }
             | CapsuleTraceByChannel { .. } => match from_pin {
-                "return_value" => Some(json!(self.last_hit_result.blocking_hit)),
-                "out_hit" => Some(self.last_hit_result.to_json()),
-                "hit_actor" => Some(json!(self.last_hit_result.hit_actor)),
-                "hit_location" => Some(json!(self.last_hit_result.impact_point)),
-                "hit_normal" => Some(json!(self.last_hit_result.impact_normal)),
-                "hit_distance" => Some(json!(self.last_hit_result.distance)),
-                "hit_surface" => Some(json!(self.last_hit_result.phys_mat)),
+                "return_value" => Some(json!(self.graph.last_hit_result.blocking_hit)),
+                "out_hit" => Some(self.graph.last_hit_result.to_json()),
+                "hit_actor" => Some(json!(self.graph.last_hit_result.hit_actor)),
+                "hit_location" => Some(json!(self.graph.last_hit_result.impact_point)),
+                "hit_normal" => Some(json!(self.graph.last_hit_result.impact_normal)),
+                "hit_distance" => Some(json!(self.graph.last_hit_result.distance)),
+                "hit_surface" => Some(json!(self.graph.last_hit_result.phys_mat)),
                 _ => Some(Value::Null),
             },
             MultiLineTraceByChannel { .. } | MultiSphereTraceByChannel { .. } => match from_pin {
-                "return_value" => Some(json!(!self.last_trace_hits.is_empty())),
-                "hit_count" => Some(json!(self.last_trace_hits.len() as i64)),
+                "return_value" => Some(json!(!self.graph.last_trace_hits.is_empty())),
+                "hit_count" => Some(json!(self.graph.last_trace_hits.len() as i64)),
                 "out_hit" => Some(
-                    self.last_trace_hits
+                    self.graph.last_trace_hits
                         .first()
-                        .unwrap_or(&self.last_hit_result)
+                        .unwrap_or(&self.graph.last_hit_result)
                         .to_json(),
                 ),
                 "hit_actor" => Some(json!(
-                    self.last_trace_hits
+                    self.graph.last_trace_hits
                         .first()
                         .map(|h| h.hit_actor.as_str())
                         .unwrap_or("None")
                 )),
                 "all_actors" => Some(json!(
-                    self.last_trace_hits
+                    self.graph.last_trace_hits
                         .iter()
                         .map(|h| h.hit_actor.as_str())
                         .collect::<Vec<_>>()
@@ -350,19 +350,19 @@ impl BlueprintGraph {
                 _ => Some(Value::Null),
             },
             SphereOverlapActors { .. } => match from_pin {
-                "return_value" => Some(json!(!self.last_overlap_actors.is_empty())),
-                "count" => Some(json!(self.last_overlap_actors.len() as i64)),
+                "return_value" => Some(json!(!self.graph.last_overlap_actors.is_empty())),
+                "count" => Some(json!(self.graph.last_overlap_actors.len() as i64)),
                 "nearest_actor" => Some(json!(
-                    self.last_overlap_actors.first().map(|s| s.as_str()).unwrap_or("None")
+                    self.graph.last_overlap_actors.first().map(|s| s.as_str()).unwrap_or("None")
                 )),
-                "all_actors" => Some(json!(self.last_overlap_actors.join(", "))),
+                "all_actors" => Some(json!(self.graph.last_overlap_actors.join(", "))),
                 _ => Some(Value::Null),
             },
             BreakHitResult => {
                 let hr = self
                     .eval_data_input(src_id, "hit", ctx)
                     .and_then(|v| crate::BpHitResult::from_json(&v))
-                    .unwrap_or_else(|| self.last_hit_result.clone());
+                    .unwrap_or_else(|| self.graph.last_hit_result.clone());
                 match from_pin {
                     "blocking_hit" => Some(json!(hr.blocking_hit)),
                     "time" => Some(json!(hr.time)),
@@ -465,7 +465,7 @@ impl BlueprintGraph {
                 let mut runtime = engine_gameplay::ai_framework::DecisionRuntime::default();
                 let choice = runtime.evaluate(
                     &asset,
-                    |condition| self.variables.get(condition).and_then(Value::as_bool).unwrap_or(false),
+                    |condition| self.graph.variables.get(condition).and_then(Value::as_bool).unwrap_or(false),
                     |curve| curve.iter().map(|(_, score)| *score).fold(0.0_f32, f32::max),
                 ).ok().flatten();
                 match from_pin {
@@ -483,12 +483,12 @@ impl BlueprintGraph {
                     let s = f_in("speed") as f32;
                     if s > 0.001 { s } else { *speed }
                 };
-                let alpha = 1.0 - (-spd * self.last_dt.max(0.001)).exp();
+                let alpha = 1.0 - (-spd * self.graph.last_dt.max(0.001)).exp();
                 let out = cur.lerp(tgt, alpha.clamp(0.0, 1.0));
                 Some(json!([out.x, out.y, out.z]))
             }
             GameCooldownGate { .. } => {
-                let rem = self.cooldown_state.get(&src_id).copied().unwrap_or(0.0);
+                let rem = self.graph.cooldown_state.get(&src_id).copied().unwrap_or(0.0);
                 Some(json!(rem))
             }
             GameWeightedRandom => {
@@ -496,7 +496,7 @@ impl BlueprintGraph {
                 let w1 = f_in("w1").max(0.0);
                 let w2 = f_in("w2").max(0.0);
                 let total = (w0 + w1 + w2).max(1e-6);
-                let t = (self.variables.get("__game_time").and_then(|v| v.as_f64()).unwrap_or(0.37) * 12.9898)
+                let t = (self.graph.variables.get("__game_time").and_then(|v| v.as_f64()).unwrap_or(0.37) * 12.9898)
                     .sin()
                     .abs()
                     .fract();
@@ -543,16 +543,16 @@ impl BlueprintGraph {
                 let key_act = format!("__vfx_active_{}", instance_tag);
                 let key_cnt = format!("__vfx_particles_{}", instance_tag);
                 if from_pin == "particles" {
-                    Some(self.variables.get(&key_cnt).cloned().unwrap_or_else(|| json!(0)))
+                    Some(self.graph.variables.get(&key_cnt).cloned().unwrap_or_else(|| json!(0)))
                 } else {
-                    Some(self.variables.get(&key_act).cloned().unwrap_or_else(|| json!(true)))
+                    Some(self.graph.variables.get(&key_act).cloned().unwrap_or_else(|| json!(true)))
                 }
             }
             GasGetAttribute { entity_name, attribute_id } => {
                 let e_in = self.eval_string_input(src_id, "entity", ctx);
                 let name = if e_in.is_empty() { entity_name.as_str() } else { e_in.as_str() };
                 let var_key = format!("__gas_attr_{}_{}", name, attribute_id);
-                let val = self
+                let val = self.graph
                     .variables
                     .get(&var_key)
                     .and_then(|v| v.as_f64())
@@ -569,7 +569,7 @@ impl BlueprintGraph {
             }
             GasActivateAbility { ability_id, .. } => {
                 let key = format!("__gas_last_activated_{}", ability_id);
-                Some(self.variables.get(&key).cloned().unwrap_or_else(|| json!(true)))
+                Some(self.graph.variables.get(&key).cloned().unwrap_or_else(|| json!(true)))
             }
             FactionGetAttitude { faction_a, faction_b } => {
                 let same = faction_a.eq_ignore_ascii_case(faction_b);
@@ -583,6 +583,9 @@ impl BlueprintGraph {
         }
     }
 
+}
+
+impl BlueprintGraph {
     pub(crate) fn exec_rust_impure_node(
         &mut self,
         id: NodeId,
