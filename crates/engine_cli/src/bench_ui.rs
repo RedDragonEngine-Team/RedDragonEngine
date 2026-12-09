@@ -24,7 +24,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 /// Converts `UiPaintCompiler`'s retained GPU batches into `egui::ClippedPrimitive` meshes
-/// so they execute as REAL `vkCmdDrawIndexed` calls on `VulkanRenderer::ui_pipeline`!
+/// slicing ONLY the tight `[min_v..=max_v]` vertex range referenced by each batch (zero 5x vertex duplication!).
 fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::ClippedPrimitive> {
     let mut out = Vec::with_capacity(paint.batches.len());
     for batch in &paint.batches {
@@ -33,10 +33,19 @@ fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::Cli
         if start >= end {
             continue;
         }
+        let idx_slice = &paint.indices[start..end];
+        let mut min_v = u32::MAX;
+        let mut max_v = 0u32;
+        for &ix in idx_slice {
+            min_v = min_v.min(ix);
+            max_v = max_v.max(ix);
+        }
+        if min_v > max_v || (max_v as usize) >= paint.vertices.len() {
+            continue;
+        }
         let mut mesh = egui::epaint::Mesh::default();
         mesh.texture_id = egui::TextureId::default();
-        mesh.vertices = paint
-            .vertices
+        mesh.vertices = paint.vertices[min_v as usize..=max_v as usize]
             .iter()
             .map(|v| egui::epaint::Vertex {
                 pos: egui::pos2(v.pos[0], v.pos[1]),
@@ -44,7 +53,7 @@ fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::Cli
                 color: egui::Color32::from_rgba_unmultiplied(v.color[0], v.color[1], v.color[2], v.color[3]),
             })
             .collect();
-        mesh.indices = paint.indices[start..end].to_vec();
+        mesh.indices = idx_slice.iter().map(|&ix| ix - min_v).collect();
         let clip = egui::Rect::from_min_size(
             egui::pos2(batch.clip_rect.x, batch.clip_rect.y),
             egui::vec2(batch.clip_rect.width, batch.clip_rect.height),
@@ -202,10 +211,11 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         let _ = cache.get_or_build(&tree, vp.width, vp.height);
         let initial_layout_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
-        // 2. Static frame cache hit (average over 100 frames)
+        // 2. Static frame cache hit (average over 100 frames, black_box guarded against DCE!)
         let t1 = Instant::now();
         for _ in 0..100 {
-            let _ = cache.get_or_build(&tree, vp.width, vp.height);
+            let cmds = std::hint::black_box(cache.get_or_build(std::hint::black_box(&tree), vp.width, vp.height));
+            std::hint::black_box(cmds.len());
         }
         let static_cache_hit_us = (t1.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
 
@@ -241,7 +251,8 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
 
         let t6 = Instant::now();
         for _ in 0..100 {
-            let _ = paint.compile(cmds, vp, 1);
+            let st = std::hint::black_box(paint.compile(std::hint::black_box(cmds), vp, 1));
+            std::hint::black_box(st.draw_calls);
         }
         let paint_static_hit_us = (t6.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
 
@@ -283,14 +294,31 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         let t0 = Instant::now();
         let mut vis_len = 0usize;
         for step in 0..100 {
-            let scroll_y = (step as f32) * 12000.0;
-            vis_len = table.visible_rows(scroll_y, 600.0, 2).len();
+            let scroll_y = std::hint::black_box((step as f32) * 12000.0);
+            let rows_slice = std::hint::black_box(table.visible_rows(scroll_y, 600.0, 2));
+            vis_len = rows_slice.len();
         }
         let scroll_query_us = (t0.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
+
+        // Also measure full row materialization into UiTree + draw list (distinguishing query vs render prep!)
+        let tm = Instant::now();
+        let vis_rows = table.visible_rows(24000.0, 600.0, 2);
+        let mut row_builder = UiBuilder::new();
+        row_builder.hud_layer("VirtRows", |ui| {
+            for (idx, row) in &vis_rows {
+                ui.text(format!("R_{}", row.id), format!("Row {}", row.id), 14.0, UiColor::WHITE, UiRect { x: 0.0, y: (*idx as f32) * 24.0, width: 320.0, height: 22.0 });
+            }
+        });
+        let row_tree = row_builder.build();
+        let row_cmds = std::hint::black_box(row_tree.build_draw_list(1920.0, 1080.0));
+        let materialize_and_layout_us = tm.elapsed().as_secs_f64() * 1_000_000.0;
+
         virtual_tables.push(json!({
             "logical_rows": rows,
             "visible_rows_materialized": vis_len,
             "scroll_query_us": scroll_query_us,
+            "materialize_and_layout_us": materialize_and_layout_us,
+            "materialized_draw_commands": row_cmds.len(),
         }));
     }
 
