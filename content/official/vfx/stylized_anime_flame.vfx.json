@@ -1,0 +1,96 @@
+{
+  "schema_version": 2,
+  "asset_id": "rde.official.vfx.stylized_anime_flame",
+  "display_name": "Stylized Anime Flame",
+  "family": "Fire & Combustion",
+  "base_asset_id": null,
+  "execution_mode": "GpuSimulated",
+  "duration_s": 4.0,
+  "looping": true,
+  "layers": [
+    {
+      "name": "Stylized Anime Flame Primary",
+      "renderer": "ProceduralSurface",
+      "shape": "Cone",
+      "particle_budget": 960,
+      "material_ref": "rde.official.vfx_material.fire_stylized",
+      "modules": [
+        "rde.official.vfx_module.twist",
+        "rde.official.vfx_module.erosion",
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    },
+    {
+      "name": "Stylized Anime Flame Secondary Sparks",
+      "renderer": "Billboard",
+      "shape": "Cone",
+      "particle_budget": 240,
+      "material_ref": "rde.official.vfx_material.fire_stylized",
+      "modules": [
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    }
+  ],
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.25,
+        0.85,
+        1.0,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 5.0,
+      "min": 0.1,
+      "max": 15.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0
+    },
+    "Speed": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    "Turbulence": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 5.0
+    }
+  },
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "Ultra": {
+      "density_scale": 1.35,
+      "secondary_layers": true,
+      "lights": true
+    }
+  },
+  "quality_gate": {
+    "silhouette_verified": true,
+    "temporal_stability": true,
+    "fixed_quality_ready": true
+  }
+}

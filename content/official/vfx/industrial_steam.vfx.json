@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "asset_id": "rde.official.vfx.industrial_steam",
+  "display_name": "Industrial Steam",
+  "family": "Smoke & Dust",
+  "base_asset_id": null,
+  "execution_mode": "GpuSimulated",
+  "duration_s": 4.5,
+  "looping": true,
+  "layers": [
+    {
+      "name": "Industrial Steam Primary",
+      "renderer": "Billboard",
+      "shape": "Cylinder",
+      "particle_budget": 900,
+      "material_ref": "rde.official.vfx_material.smoke_steam",
+      "modules": [
+        "rde.official.vfx_module.expansion",
+        "rde.official.vfx_module.turbulence"
+      ]
+    },
+    {
+      "name": "Industrial Steam Secondary Sparks",
+      "renderer": "Billboard",
+      "shape": "Cylinder",
+      "particle_budget": 225,
+      "material_ref": "rde.official.vfx_material.smoke_steam",
+      "modules": [
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    }
+  ],
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.25,
+        0.85,
+        1.0,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 5.0,
+      "min": 0.1,
+      "max": 15.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0
+    },
+    "Speed": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    "Turbulence": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 5.0
+    }
+  },
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "Ultra": {
+      "density_scale": 1.35,
+      "secondary_layers": true,
+      "lights": true
+    }
+  },
+  "quality_gate": {
+    "silhouette_verified": true,
+    "temporal_stability": true,
+    "fixed_quality_ready": true
+  }
+}

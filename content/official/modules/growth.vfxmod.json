@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.growth",
+  "display_name": "Radial Growth",
+  "stage": "Update",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "rate": 1.4
+  }
+}

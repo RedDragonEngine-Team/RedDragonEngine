@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.multi_slash_skill",
+  "display_name": "Multi-Slash",
+  "category": "Melee",
+  "resource_cost": 32.0,
+  "cooldown_s": 7.5,
+  "base_damage": 160.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.multi_slash",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

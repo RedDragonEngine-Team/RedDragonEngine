@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.vortex",
+  "display_name": "Vortex Swirl Force",
+  "stage": "Force",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "strength": 4.5,
+    "pull": 1.2
+  }
+}

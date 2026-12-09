@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.wind_blade_skill",
+  "display_name": "Wind Blade",
+  "category": "Offense",
+  "resource_cost": 18.0,
+  "cooldown_s": 3.5,
+  "base_damage": 90.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.wind_blade",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

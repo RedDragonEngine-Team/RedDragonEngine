@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.turbulence",
+  "display_name": "Turbulence Field",
+  "stage": "Force",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "strength": 2.0,
+    "frequency": 2.5
+  }
+}

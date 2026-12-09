@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "material_id": "rde.official.vfx_material.dust_fog",
+  "family": "Dust",
+  "base_shader": "rde.shader.vfx_stylized_hdr",
+  "blend_mode": "AlphaBlend",
+  "hdr_intensity": 0.9,
+  "base_color": [
+    0.72,
+    0.78,
+    0.86
+  ],
+  "fresnel_power": 2.4,
+  "dissolve_enabled": true,
+  "uv_scroll_speed": [
+    0.0,
+    1.6
+  ],
+  "soft_particle_fade_m": 0.35,
+  "refraction_enabled": false
+}

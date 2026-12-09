@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.heavy_punch",
+  "display_name": "Heavy Punch",
+  "category": "Melee",
+  "resource_cost": 15.0,
+  "cooldown_s": 3.0,
+  "base_damage": 85.0,
+  "phases": [
+    {
+      "phase": "Charge",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.charged_punch",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 0.25
+    },
+    {
+      "phase": "Release",
+      "duration_s": 1.1,
+      "cancellable": false,
+      "vfx_asset_id": "rde.official.vfx.heavy_punch_impact",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

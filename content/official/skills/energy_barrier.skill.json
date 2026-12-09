@@ -1,22 +1,17 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "skill_id": "rde.official.skill.energy_barrier",
   "display_name": "Energy Barrier",
   "category": "Defense",
-  "tags": [
-    "shield",
-    "barrier",
-    "morph"
-  ],
   "resource_cost": 25.0,
   "cooldown_s": 12.0,
   "base_damage": 0.0,
   "phases": [
     {
       "phase": "Release",
-      "duration_s": 0.8,
+      "duration_s": 0.7,
       "cancellable": true,
-      "vfx_asset_id": "rde.official.vfx.elemental_morph",
+      "vfx_asset_id": "rde.official.vfx.celestial_barrier",
       "hitbox_radius_m": 0.0,
       "damage_multiplier": 1.0
     }

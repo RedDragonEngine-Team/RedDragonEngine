@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.fire_tornado_skill",
+  "display_name": "Fire Tornado",
+  "category": "Area",
+  "resource_cost": 45.0,
+  "cooldown_s": 15.0,
+  "base_damage": 175.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.fire_tornado",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

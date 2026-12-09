@@ -1,23 +1,18 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "skill_id": "rde.official.skill.radial_burst",
   "display_name": "Radial Burst",
   "category": "Area",
-  "tags": [
-    "aoe",
-    "explosion",
-    "knockback"
-  ],
   "resource_cost": 35.0,
-  "cooldown_s": 10.0,
+  "cooldown_s": 9.0,
   "base_damage": 140.0,
   "phases": [
     {
       "phase": "Release",
-      "duration_s": 0.8,
+      "duration_s": 0.7,
       "cancellable": true,
-      "vfx_asset_id": "rde.official.vfx.fractured_nova",
-      "hitbox_radius_m": 2.0,
+      "vfx_asset_id": "rde.official.vfx.omega_burst",
+      "hitbox_radius_m": 2.2,
       "damage_multiplier": 1.0
     }
   ]

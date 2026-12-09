@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.counterattack",
+  "display_name": "Counterattack",
+  "category": "Defense",
+  "resource_cost": 18.0,
+  "cooldown_s": 5.0,
+  "base_damage": 115.0,
+  "phases": [
+    {
+      "phase": "Charge",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.parry_burst",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 0.25
+    },
+    {
+      "phase": "Release",
+      "duration_s": 1.1,
+      "cancellable": false,
+      "vfx_asset_id": "rde.official.vfx.cross_slash",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

@@ -1,21 +1,96 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "asset_id": "rde.official.vfx.solar_ascension",
   "display_name": "Solar Ascension",
+  "family": "Anime Energy",
   "base_asset_id": null,
+  "execution_mode": "GpuSimulated",
   "duration_s": 5.0,
   "looping": true,
-  "renderer": "ProceduralSurface",
-  "particle_budget": 2048,
-  "material_ref": "rde.official.vfx_material.aura_shell",
-  "modules": [
-    "rde.official.vfx_module.force_vortex_swirl",
-    "rde.official.vfx_module.color_hdr_ramp"
+  "layers": [
+    {
+      "name": "Solar Ascension Primary",
+      "renderer": "ProceduralSurface",
+      "shape": "Cylinder",
+      "particle_budget": 2048,
+      "material_ref": "rde.official.vfx_material.aura_shell",
+      "modules": [
+        "rde.official.vfx_module.vortex",
+        "rde.official.vfx_module.turbulence",
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    },
+    {
+      "name": "Solar Ascension Secondary Sparks",
+      "renderer": "Billboard",
+      "shape": "Cylinder",
+      "particle_budget": 512,
+      "material_ref": "rde.official.vfx_material.aura_shell",
+      "modules": [
+        "rde.official.vfx_module.hdr_gradient"
+      ]
+    }
   ],
-  "parameters": {
-    "Intensity": 5.0,
-    "Scale": 1.0,
-    "Speed": 1.0
+  "exposed_parameters": {
+    "PrimaryColor": {
+      "type": "HdrColor",
+      "default": [
+        0.25,
+        0.85,
+        1.0,
+        4.5
+      ]
+    },
+    "Intensity": {
+      "type": "Float",
+      "default": 5.0,
+      "min": 0.1,
+      "max": 15.0
+    },
+    "Scale": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 10.0
+    },
+    "Speed": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.1,
+      "max": 5.0
+    },
+    "Turbulence": {
+      "type": "Float",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 5.0
+    }
   },
-  "gpu_simulation_preferred": true
+  "quality_profiles": {
+    "Low": {
+      "density_scale": 0.35,
+      "secondary_layers": false,
+      "lights": false
+    },
+    "Medium": {
+      "density_scale": 0.65,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "High": {
+      "density_scale": 1.0,
+      "secondary_layers": true,
+      "lights": true
+    },
+    "Ultra": {
+      "density_scale": 1.35,
+      "secondary_layers": true,
+      "lights": true
+    }
+  },
+  "quality_gate": {
+    "silhouette_verified": true,
+    "temporal_stability": true,
+    "fixed_quality_ready": true
+  }
 }

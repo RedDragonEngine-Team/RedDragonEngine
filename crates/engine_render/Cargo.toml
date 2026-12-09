@@ -20,3 +20,4 @@ egui.workspace = true
 image.workspace = true
 rayon.workspace = true
 gpu-allocator.workspace = true
+half.workspace = true

@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.water_vortex_skill",
+  "display_name": "Water Vortex",
+  "category": "Area",
+  "resource_cost": 35.0,
+  "cooldown_s": 11.0,
+  "base_damage": 130.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.water_vortex",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

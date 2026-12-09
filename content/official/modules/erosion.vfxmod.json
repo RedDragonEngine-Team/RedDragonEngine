@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.erosion",
+  "display_name": "Edge Erosion",
+  "stage": "Material",
+  "inputs": [
+    "particle_state",
+    "dt",
+    "time"
+  ],
+  "outputs": [
+    "particle_state"
+  ],
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "noise_scale": 3.0
+  }
+}

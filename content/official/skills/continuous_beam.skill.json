@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "skill_id": "rde.official.skill.continuous_beam",
+  "display_name": "Continuous Beam",
+  "category": "Offense",
+  "resource_cost": 45.0,
+  "cooldown_s": 10.0,
+  "base_damage": 210.0,
+  "phases": [
+    {
+      "phase": "Release",
+      "duration_s": 0.7,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.void_beam",
+      "hitbox_radius_m": 2.2,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

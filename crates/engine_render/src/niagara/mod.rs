@@ -5,6 +5,7 @@
 pub mod ai_authoring;
 pub mod assets;
 pub mod budget;
+pub mod dragonfx_ultra;
 pub mod geometry_vfx;
 pub mod graph;
 pub mod interop;

@@ -1031,6 +1031,7 @@ dependencies = [
  "engine_ui",
  "glam",
  "gpu-allocator",
+ "half",
  "image",
  "naga",
  "raw-window-handle",
