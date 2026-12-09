@@ -7,6 +7,10 @@
 //! - Shared rigid-body fracture sharding + `DebrisBudgetManager` eviction
 //! - Shared session lifecycle (`SessionMode::PlayInEditor` vs `SessionMode::Standalone`)
 
+use crate::advanced_combat::{ComboGraphAsset, ComboInputKind};
+use crate::collision::{CharacterCollider, ObstacleBox};
+use crate::player_controller::{PlayerController, PlayerInput};
+use crate::unified_combat::UniversalCombatant;
 use engine_core::ecs::SystemScheduler;
 use engine_core::impact_pipeline::{CameraFeedbackCue, SurfaceVfxImpactCue};
 use engine_core::material::PhysicalSurfaceType;
@@ -18,6 +22,45 @@ use engine_physics::materials::ImpactEffectProfile;
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
 use glam::Vec3;
 use std::sync::{Arc, Mutex};
+
+/// Unified per-frame gameplay input snapshot shared identically by PIE and Standalone Runtime (Mandato 11B §3).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SessionInputState {
+    pub forward: f32,
+    pub right: f32,
+    pub sprint: bool,
+    pub jump_pressed: bool,
+    pub light_attack_pressed: bool,
+    pub heavy_attack_pressed: bool,
+    pub kick_pressed: bool,
+    pub interact_pressed: bool,
+    pub camera_yaw: f32,
+}
+
+/// Authoritative runtime player simulation state owned by `GameSession` (Mandato 11B §3).
+#[derive(Debug, Clone)]
+pub struct SessionPlayerState {
+    pub controller: PlayerController,
+    pub camera: engine_core::camera::Camera,
+    pub combatant: UniversalCombatant,
+    pub combo_graph: ComboGraphAsset,
+    pub in_vehicle: bool,
+    pub last_attack_node: Option<String>,
+}
+
+impl Default for SessionPlayerState {
+    fn default() -> Self {
+        let mut tag_reg = crate::foundation::GameplayTagRegistry::default();
+        Self {
+            controller: PlayerController::default(),
+            camera: engine_core::camera::Camera::default(),
+            combatant: UniversalCombatant::new(1, "Player", "player", 1, &mut tag_reg),
+            combo_graph: ComboGraphAsset::preset_unarmed_brawler(),
+            in_vehicle: false,
+            last_attack_node: None,
+        }
+    }
+}
 
 /// Execution host mode of a `GameSession`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +93,7 @@ pub struct GameSession {
     pub mode: SessionMode,
     pub scheduler: SystemScheduler,
     pub debris_budget: DebrisBudgetManager,
+    pub player: SessionPlayerState,
     pub elapsed_time: f32,
     pub frame_count: u64,
     pub fixed_dt: f32,
@@ -62,11 +106,56 @@ impl GameSession {
             mode,
             scheduler: SystemScheduler::new(1.0 / 60.0),
             debris_budget: DebrisBudgetManager::new(96, 10.0),
+            player: SessionPlayerState::default(),
             elapsed_time: 0.0,
             frame_count: 0,
             fixed_dt: 1.0 / 60.0,
             active: true,
         }
+    }
+
+    /// Unified gameplay frame step (Input -> Locomotion -> Capsule Collision -> Combat -> Scheduler)
+    /// executing the exact same deterministic logic in both PIE and Standalone Runtime (Mandato 11B §3).
+    pub fn step_player_gameplay(
+        &mut self,
+        ctx: &EngineContext,
+        input: &SessionInputState,
+        obstacles: &[ObstacleBox],
+        dt: f32,
+    ) -> SessionFrameReport {
+        if !self.player.in_vehicle {
+            let p_in = PlayerInput {
+                forward: input.forward,
+                right: input.right,
+                sprint: input.sprint,
+                jump: input.jump_pressed,
+            };
+            self.player.controller.yaw = input.camera_yaw;
+            self.player.controller.update(p_in, dt, &mut self.player.camera);
+            let col = CharacterCollider::default().resolve(self.player.controller.position, obstacles);
+            self.player.controller.apply_collision_result(col.position, col.grounded);
+
+            let atk_input = if input.light_attack_pressed {
+                Some(ComboInputKind::LightAttack)
+            } else if input.heavy_attack_pressed {
+                Some(ComboInputKind::HeavyAttack)
+            } else if input.kick_pressed {
+                Some(ComboInputKind::KickOrSpecial)
+            } else {
+                None
+            };
+            if let Some(kind) = atk_input {
+                if let Some(node) = self
+                    .player
+                    .combatant
+                    .request_melee_input(kind, &self.player.combo_graph)
+                {
+                    self.player.last_attack_node = Some(node);
+                }
+            }
+            self.player.combatant.melee.tick(dt, &self.player.combo_graph);
+        }
+        self.tick_scheduler(ctx, dt)
     }
 
     pub fn with_debris_budget(mut self, max_fragments: usize, lifetime_secs: f32) -> Self {
@@ -268,5 +357,41 @@ mod tests {
         assert_eq!(spawns.len(), 1);
         assert_eq!(spawns[0].surface, PhysicalSurfaceType::Metal);
         assert!((spawns[0].intensity - 1.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn pie_and_standalone_gameplay_input_sequence_are_bit_exact() {
+        let run_gameplay = |mode: SessionMode| {
+            let ctx = EngineContext::new();
+            let mut session = GameSession::new(mode);
+            let obstacles = vec![ObstacleBox {
+                min: Vec3::new(-5.0, -0.5, 6.0),
+                max: Vec3::new(5.0, 3.0, 7.0),
+            }];
+            let sequence = [
+                SessionInputState { forward: 1.0, sprint: true, ..Default::default() },
+                SessionInputState { forward: 1.0, sprint: true, jump_pressed: true, ..Default::default() },
+                SessionInputState { forward: 1.0, light_attack_pressed: true, ..Default::default() },
+                SessionInputState { right: 0.5, kick_pressed: true, ..Default::default() },
+            ];
+            for (step, inp) in sequence.iter().cycle().take(60).enumerate() {
+                let mut cur = *inp;
+                cur.jump_pressed = step == 10;
+                cur.light_attack_pressed = step == 20;
+                cur.kick_pressed = step == 40;
+                session.step_player_gameplay(&ctx, &cur, &obstacles, 1.0 / 60.0);
+            }
+            (
+                session.player.controller.position,
+                session.player.controller.velocity_y,
+                session.player.last_attack_node.clone(),
+                session.frame_count,
+            )
+        };
+
+        let pie = run_gameplay(SessionMode::PlayInEditor);
+        let standalone = run_gameplay(SessionMode::Standalone);
+        assert_eq!(pie, standalone);
+        assert!(pie.2.is_some());
     }
 }

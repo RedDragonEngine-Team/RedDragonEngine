@@ -252,6 +252,60 @@ pub fn resolve_plugins(
     })
 }
 
+/// Extension category registered generically by optional plugins into Editor & Runtime (Mandato 11B §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EditorExtensionKind {
+    Panel,
+    Inspector,
+    Menu,
+    Toolbar,
+    AssetImporter,
+    AssetType,
+    GraphNode,
+    Command,
+    RuntimeSystem,
+    Component,
+    VisualTool,
+}
+
+/// Declarative registration entry for a plugin-contributed editor/runtime extension.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisteredExtension {
+    pub plugin_id: String,
+    pub extension_id: String,
+    pub kind: EditorExtensionKind,
+    pub title: String,
+    pub menu_path: Option<String>,
+    pub icon: Option<String>,
+}
+
+/// Generic host extension registry decoupling `EditorApp` and `engine_runtime` from concrete plugin crates (Mandato 11B §5).
+#[derive(Debug, Default)]
+pub struct EditorExtensionRegistry {
+    entries: Vec<RegisteredExtension>,
+}
+
+impl EditorExtensionRegistry {
+    pub fn register(&mut self, ext: RegisteredExtension) {
+        self.entries.retain(|e| e.extension_id != ext.extension_id);
+        self.entries.push(ext);
+    }
+
+    pub fn unregister_plugin(&mut self, plugin_id: &str) -> usize {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.plugin_id != plugin_id);
+        before.saturating_sub(self.entries.len())
+    }
+
+    pub fn by_kind(&self, kind: EditorExtensionKind) -> Vec<&RegisteredExtension> {
+        self.entries.iter().filter(|e| e.kind == kind).collect()
+    }
+
+    pub fn all(&self) -> &[RegisteredExtension] {
+        &self.entries
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
