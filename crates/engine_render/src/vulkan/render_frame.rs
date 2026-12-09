@@ -931,7 +931,7 @@ impl VulkanRenderer {
                         let Some(gm) = self.mesh_cache.get(&item.mesh_name) else {
                             continue;
                         };
-                        let is_transparent = item.color[3] < 0.99;
+                        let is_transparent = item.translucent;
                         let key = (item.mat_name.clone(), item.mesh_name.clone(), is_transparent);
                         if let Some(&b_idx) = bucket_map.get(&key) {
                             temp_batches[b_idx].member_indices.push(idx);
