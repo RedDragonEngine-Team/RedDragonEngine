@@ -459,4 +459,80 @@ mod tests {
         assert!(!VfxNodeKind::TriggerAudio { sound_tag: "hit".into(), volume: 1.0 }.backend_support().gpu);
         assert!(VfxNodeKind::TriggerAudio { sound_tag: "hit".into(), volume: 1.0 }.backend_support().hybrid);
     }
+
+    #[test]
+    fn mandato_15b_universal_vfx_morphing_splines_skills_and_secure_content_pack() {
+        use crate::niagara::procedural_shape::*;
+        use crate::niagara::skill_pack::*;
+        use crate::niagara::vfx_studio::*;
+        use crate::vulkan_renderer::gpu_vfx_pass::{compile_gpu_vfx_billboard_spirv, compile_gpu_vfx_compute_spirv};
+
+        // 1. Both Compute (with alive compaction) AND Indirect Billboard Graphics shaders compile to SPIR-V 1.3!
+        assert!(compile_gpu_vfx_compute_spirv().unwrap().len() > 64);
+        assert!(compile_gpu_vfx_billboard_spirv().unwrap().len() > 64);
+
+        // 2. Deformation Stack + Shape Morphing + Spline Profile Sweep + Dispersion/Reassembly
+        let mut sphere = engine_core::mesh::MeshData::sphere(1.0, 12, 16);
+        let before_v0 = sphere.vertices[0].position;
+        apply_deformation_stack(
+            &mut sphere,
+            &[
+                DeformationOp::Stretch { axis: [0.0, 1.0, 0.0], factor: 2.0, weight: 1.0 },
+                DeformationOp::Twist { angle_deg_per_unit: 45.0, weight: 1.0 },
+                DeformationOp::Wave { amplitude: 0.1, frequency: 3.0, speed: 2.0, weight: 1.0 },
+            ],
+            0.5,
+        );
+        assert_ne!(sphere.vertices[0].position, before_v0);
+
+        let cube = engine_core::mesh::MeshData::cube(1.5);
+        let morphed = morph_meshes_parametric(&sphere, &cube, 0.5);
+        assert_eq!(morphed.vertices.len(), sphere.vertices.len());
+
+        let spline = CatmullRomSpline3D {
+            control_points: vec![[0.0, 0.0, 0.0], [1.0, 1.5, 2.0], [0.0, 2.5, 5.0], [-1.0, 1.0, 8.0]],
+            closed: false,
+        };
+        let swept = spline.sweep_profile(&CrossSectionProfile::Star { outer_r: 0.5, inner_r: 0.25, points: 5 }, 16, 180.0);
+        assert!(swept.vertices.len() > 50 && !swept.indices.is_empty());
+
+        let disp = evaluate_dispersion_reassembly(
+            &[Vec3::ZERO, Vec3::X],
+            &[Vec3::Y * 3.0, Vec3::Z * 3.0],
+            1.0,
+            2.0,
+        );
+        assert!((disp[0] - Vec3::Y * 3.0).length() < 1e-3);
+
+        // 3. Modulator & SafeMathExpr (div-by-zero guarded!)
+        let m = ParamModulator {
+            target_param: "Intensity".into(),
+            kind: ModulatorKind::Sine { frequency: 1.0, amplitude: 2.0, phase: 0.0 },
+            blend: ModulatorBlend::Add,
+        };
+        assert!((m.evaluate(5.0, 0.25) - 7.0).abs() < 1e-3);
+        let safe_div = SafeMathExpr::Div(Box::new(SafeMathExpr::Const(10.0)), Box::new(SafeMathExpr::Const(0.0)));
+        assert_eq!(safe_div.eval(0.0, 0.0, 0), 0.0);
+
+        // 4. VfxModuleRegistry behavioral search ("allarga" -> radial_expand!)
+        let reg = VfxModuleRegistry::with_builtin_modules();
+        assert!(reg.search("allarga").iter().any(|d| d.id == "mod.shape.radial_expand"));
+
+        // 5. All 8 Showcases + 3 Generic Skill Assets + Secure Content Pack round-trip!
+        let pack = build_demo_content_pack();
+        assert_eq!(pack.vfx_assets.len(), 8);
+        assert_eq!(pack.skill_assets.len(), 3);
+        assert!(pack.skill_assets[0].authoritative_duration_s() > 2.0);
+        let json_txt = pack.to_json().unwrap();
+        let restored = ContentPackArchive::from_json_validated(&json_txt, &reg).unwrap();
+        assert_eq!(restored.vfx_assets.len(), 8);
+
+        // 6. Security rejection: path traversal & non-declarative pack MUST fail!
+        let mut evil = pack.clone();
+        evil.manifest.pack_id = "../escape".into();
+        assert!(evil.validate_security(&reg).is_err());
+        let mut native_pack = pack;
+        native_pack.manifest.declarative_only = false;
+        assert!(native_pack.validate_security(&reg).is_err());
+    }
 }

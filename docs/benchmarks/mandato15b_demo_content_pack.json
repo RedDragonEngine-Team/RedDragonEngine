@@ -1,0 +1,895 @@
+{
+  "manifest": {
+    "schema_version": 1,
+    "pack_id": "pack.reddragon.anime_combat_fx",
+    "version": "1.0.0",
+    "author": "RedDragonEngine Core",
+    "license": "MIT",
+    "min_engine_version": "0.1.0",
+    "dependencies": [],
+    "declarative_only": true
+  },
+  "vfx_assets": [
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.celestial_wave",
+      "display_name": "Celestial Wave",
+      "description": "",
+      "tags": [
+        "beam",
+        "charged"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "WaveCore",
+          "enabled": true,
+          "renderer": "Beam",
+          "shape": {
+            "Cylinder": {
+              "radius": 0.6,
+              "height": 18.0,
+              "surface_only": true
+            }
+          },
+          "particle_budget": 1024,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "hdr_intensity": 6.0,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.15,
+                  0.75,
+                  1.0
+                ],
+                "hdr_intensity": 3.5,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Stretch": {
+                "axis": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "factor": 2.5,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.shape.morph",
+        "mod.shape.radial_expand",
+        "mod.mat.anime_energy"
+      ],
+      "morph": {
+        "from_shape": "Sphere",
+        "to_shape": "Beam",
+        "strategy": "CompatibleVertexLerp",
+        "transition_curve": {
+          "keys": [
+            {
+              "time": 0.0,
+              "value": 0.0,
+              "in_tangent": 0.0,
+              "out_tangent": 0.0,
+              "interp": "Linear"
+            },
+            {
+              "time": 1.0,
+              "value": 1.0,
+              "in_tangent": 0.0,
+              "out_tangent": 0.0,
+              "interp": "Linear"
+            }
+          ],
+          "wrap": "Clamp"
+        }
+      },
+      "modulators": [
+        {
+          "target_param": "Intensity",
+          "kind": {
+            "Sine": {
+              "frequency": 4.0,
+              "amplitude": 0.8,
+              "phase": 0.0
+            }
+          },
+          "blend": "Add"
+        }
+      ],
+      "params": {
+        "descriptors": [
+          {
+            "name": "Intensity",
+            "display_name": "Intensity",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 15.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 6.0
+            }
+          }
+        ],
+        "values": [
+          {
+            "Float": 6.0
+          }
+        ],
+        "name_to_slot": {
+          "Intensity": 0
+        }
+      },
+      "duration_s": 3.5,
+      "looping": false,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.eclipse_crescent",
+      "display_name": "Eclipse Crescent",
+      "description": "",
+      "tags": [
+        "slash",
+        "anime"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "DarkCoreSlash",
+          "enabled": true,
+          "renderer": "ProceduralSurface",
+          "shape": {
+            "Arc": {
+              "radius": 3.2,
+              "angle_deg": 170.0
+            }
+          },
+          "particle_budget": 256,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  0.08,
+                  0.02,
+                  0.12
+                ],
+                "hdr_intensity": 1.2,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.98,
+                  0.12,
+                  0.25
+                ],
+                "hdr_intensity": 5.0,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Bend": {
+                "curvature": 0.45,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.mat.anime_energy",
+        "mod.mat.dissolve"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [
+          {
+            "name": "Intensity",
+            "display_name": "Intensity",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 12.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 4.5
+            }
+          },
+          {
+            "name": "Curvature",
+            "display_name": "Curvature",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 4.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 1.2
+            }
+          }
+        ],
+        "values": [
+          {
+            "Float": 4.5
+          },
+          {
+            "Float": 1.2
+          }
+        ],
+        "name_to_slot": {
+          "Curvature": 1,
+          "Intensity": 0
+        }
+      },
+      "duration_s": 1.4,
+      "looping": false,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.solar_ascension",
+      "display_name": "Solar Ascension",
+      "description": "",
+      "tags": [
+        "aura",
+        "transformation"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "GoldenAuraShell",
+          "enabled": true,
+          "renderer": "ProceduralSurface",
+          "shape": {
+            "Cylinder": {
+              "radius": 0.8,
+              "height": 2.8,
+              "surface_only": true
+            }
+          },
+          "particle_budget": 2048,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  1.0,
+                  0.96,
+                  0.78
+                ],
+                "hdr_intensity": 5.0,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  1.0,
+                  0.55,
+                  0.05
+                ],
+                "hdr_intensity": 2.5,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Wave": {
+                "amplitude": 0.15,
+                "frequency": 4.0,
+                "speed": 6.0,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.force.vortex",
+        "mod.force.turbulence"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [
+          {
+            "name": "Intensity",
+            "display_name": "Intensity",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 12.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 5.0
+            }
+          }
+        ],
+        "values": [
+          {
+            "Float": 5.0
+          }
+        ],
+        "name_to_slot": {
+          "Intensity": 0
+        }
+      },
+      "duration_s": 5.0,
+      "looping": true,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.astral_vortex",
+      "display_name": "Astral Vortex",
+      "description": "",
+      "tags": [
+        "sphere",
+        "vortex"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "VortexCore",
+          "enabled": true,
+          "renderer": "Billboard",
+          "shape": {
+            "Sphere": {
+              "radius": 1.1,
+              "surface_only": false
+            }
+          },
+          "particle_budget": 1500,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  0.9,
+                  0.98,
+                  1.0
+                ],
+                "hdr_intensity": 5.5,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.1,
+                  0.45,
+                  1.0
+                ],
+                "hdr_intensity": 2.5,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Swirl": {
+                "strength": 3.0,
+                "falloff": 0.5,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.force.vortex"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [
+          {
+            "name": "Intensity",
+            "display_name": "Intensity",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 12.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 5.5
+            }
+          }
+        ],
+        "values": [
+          {
+            "Float": 5.5
+          }
+        ],
+        "name_to_slot": {
+          "Intensity": 0
+        }
+      },
+      "duration_s": 2.8,
+      "looping": false,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.fractured_nova",
+      "display_name": "Fractured Nova",
+      "description": "",
+      "tags": [
+        "explosion",
+        "reassembly"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "NovaFragments",
+          "enabled": true,
+          "renderer": "InstancedMesh",
+          "shape": {
+            "Sphere": {
+              "radius": 1.5,
+              "surface_only": true
+            }
+          },
+          "particle_budget": 1200,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  1.0,
+                  0.92,
+                  0.65
+                ],
+                "hdr_intensity": 6.0,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.95,
+                  0.2,
+                  0.05
+                ],
+                "hdr_intensity": 2.0,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": []
+        }
+      ],
+      "modules": [
+        "mod.shape.disperse",
+        "mod.event.impact_burst"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [],
+        "values": [],
+        "name_to_slot": {}
+      },
+      "duration_s": 3.0,
+      "looping": false,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.serpent_arc",
+      "display_name": "Serpent Arc",
+      "description": "",
+      "tags": [
+        "spline",
+        "electric"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "SplineArc",
+          "enabled": true,
+          "renderer": "Ribbon",
+          "shape": {
+            "Helix": {
+              "radius": 0.8,
+              "height": 8.0,
+              "turns": 3.0
+            }
+          },
+          "particle_budget": 512,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  0.95,
+                  0.88,
+                  1.0
+                ],
+                "hdr_intensity": 5.5,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.55,
+                  0.12,
+                  1.0
+                ],
+                "hdr_intensity": 3.0,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Twist": {
+                "angle_deg_per_unit": 45.0,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.force.turbulence"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [],
+        "values": [],
+        "name_to_slot": {}
+      },
+      "duration_s": 2.2,
+      "looping": false,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.elemental_morph",
+      "display_name": "Elemental Morph",
+      "description": "",
+      "tags": [
+        "morph",
+        "elemental"
+      ],
+      "parent_asset_id": null,
+      "layers": [
+        {
+          "name": "ElementalFlow",
+          "enabled": true,
+          "renderer": "Billboard",
+          "shape": {
+            "Torus": {
+              "major_radius": 1.4,
+              "minor_radius": 0.3
+            }
+          },
+          "particle_budget": 1000,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  0.2,
+                  0.95,
+                  0.65
+                ],
+                "hdr_intensity": 4.0,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.95,
+                  0.35,
+                  0.1
+                ],
+                "hdr_intensity": 3.0,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": []
+        }
+      ],
+      "modules": [
+        "mod.shape.morph"
+      ],
+      "morph": {
+        "from_shape": "Torus",
+        "to_shape": "Sphere",
+        "strategy": "ParticleDispersionReassembly",
+        "transition_curve": {
+          "keys": [
+            {
+              "time": 0.0,
+              "value": 0.0,
+              "in_tangent": 0.0,
+              "out_tangent": 0.0,
+              "interp": "Linear"
+            },
+            {
+              "time": 1.0,
+              "value": 1.0,
+              "in_tangent": 0.0,
+              "out_tangent": 0.0,
+              "interp": "Linear"
+            }
+          ],
+          "wrap": "Clamp"
+        }
+      },
+      "modulators": [],
+      "params": {
+        "descriptors": [],
+        "values": [],
+        "name_to_slot": {}
+      },
+      "duration_s": 4.0,
+      "looping": true,
+      "dependencies": []
+    },
+    {
+      "schema_version": 1,
+      "asset_id": "vfx.infinite_blade",
+      "display_name": "Infinite Blade",
+      "description": "",
+      "tags": [
+        "slash",
+        "anime"
+      ],
+      "parent_asset_id": "vfx.eclipse_crescent",
+      "layers": [
+        {
+          "name": "DarkCoreSlash",
+          "enabled": true,
+          "renderer": "ProceduralSurface",
+          "shape": {
+            "Arc": {
+              "radius": 3.2,
+              "angle_deg": 170.0
+            }
+          },
+          "particle_budget": 256,
+          "blend_mode": "Additive",
+          "material_ref": "mat.anime_energy",
+          "gradient": {
+            "stops": [
+              {
+                "t": 0.0,
+                "rgb": [
+                  0.08,
+                  0.02,
+                  0.12
+                ],
+                "hdr_intensity": 1.2,
+                "alpha": 1.0
+              },
+              {
+                "t": 1.0,
+                "rgb": [
+                  0.98,
+                  0.12,
+                  0.25
+                ],
+                "hdr_intensity": 5.0,
+                "alpha": 0.0
+              }
+            ]
+          },
+          "deformations": [
+            {
+              "Bend": {
+                "curvature": 0.45,
+                "weight": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "modules": [
+        "mod.mat.anime_energy",
+        "mod.mat.dissolve"
+      ],
+      "morph": null,
+      "modulators": [],
+      "params": {
+        "descriptors": [
+          {
+            "name": "Intensity",
+            "display_name": "Intensity",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 12.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 4.5
+            }
+          },
+          {
+            "name": "Curvature",
+            "display_name": "Curvature",
+            "category": "User",
+            "unit": "",
+            "min": 0.1,
+            "max": 4.0,
+            "exposed": true,
+            "runtime_editable": true,
+            "default_value": {
+              "Float": 1.2
+            }
+          }
+        ],
+        "values": [
+          {
+            "Float": 6.5
+          },
+          {
+            "Float": 1.2
+          }
+        ],
+        "name_to_slot": {
+          "Curvature": 1,
+          "Intensity": 0
+        }
+      },
+      "duration_s": 1.4,
+      "looping": false,
+      "dependencies": []
+    }
+  ],
+  "skill_assets": [
+    {
+      "schema_version": 1,
+      "skill_id": "skill.charged_energy_attack",
+      "display_name": "Charged Energy Attack",
+      "category": "Offense",
+      "tags": [
+        "beam",
+        "charged"
+      ],
+      "resource_cost": 40.0,
+      "cooldown_s": 8.0,
+      "charges": 1,
+      "base_damage": 180.0,
+      "phases": [
+        {
+          "phase": "Charge",
+          "duration_s": 0.9,
+          "cancellable": true,
+          "animation_clip": "Anim_Charge",
+          "vfx_asset_id": "vfx.astral_vortex",
+          "audio_event": "sfx.charge",
+          "hitbox_radius_m": null,
+          "damage_multiplier": 0.0
+        },
+        {
+          "phase": "ProjectileOrBeam",
+          "duration_s": 1.4,
+          "cancellable": false,
+          "animation_clip": "Anim_BeamRelease",
+          "vfx_asset_id": "vfx.celestial_wave",
+          "audio_event": "sfx.beam",
+          "hitbox_radius_m": 1.2,
+          "damage_multiplier": 1.0
+        },
+        {
+          "phase": "Recovery",
+          "duration_s": 0.4,
+          "cancellable": true,
+          "animation_clip": null,
+          "vfx_asset_id": null,
+          "audio_event": null,
+          "hitbox_radius_m": null,
+          "damage_multiplier": 0.0
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "skill_id": "skill.crescent_projectile",
+      "display_name": "Crescent Projectile",
+      "category": "Offense",
+      "tags": [
+        "slash",
+        "projectile"
+      ],
+      "resource_cost": 20.0,
+      "cooldown_s": 3.5,
+      "charges": 2,
+      "base_damage": 95.0,
+      "phases": [
+        {
+          "phase": "Activation",
+          "duration_s": 0.2,
+          "cancellable": true,
+          "animation_clip": "Anim_Slash",
+          "vfx_asset_id": "vfx.eclipse_crescent",
+          "audio_event": "sfx.slash",
+          "hitbox_radius_m": 2.5,
+          "damage_multiplier": 1.0
+        },
+        {
+          "phase": "Impact",
+          "duration_s": 0.3,
+          "cancellable": false,
+          "animation_clip": null,
+          "vfx_asset_id": "vfx.fractured_nova",
+          "audio_event": "sfx.impact",
+          "hitbox_radius_m": 3.0,
+          "damage_multiplier": 0.5
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "skill_id": "skill.energy_transformation",
+      "display_name": "Energy Transformation",
+      "category": "Buff",
+      "tags": [
+        "aura",
+        "transformation"
+      ],
+      "resource_cost": 60.0,
+      "cooldown_s": 25.0,
+      "charges": 1,
+      "base_damage": 0.0,
+      "phases": [
+        {
+          "phase": "Activation",
+          "duration_s": 1.2,
+          "cancellable": false,
+          "animation_clip": "Anim_PowerUp",
+          "vfx_asset_id": "vfx.solar_ascension",
+          "audio_event": "sfx.ascend",
+          "hitbox_radius_m": 4.0,
+          "damage_multiplier": 0.25
+        }
+      ]
+    }
+  ]
+}

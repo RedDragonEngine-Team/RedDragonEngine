@@ -30,6 +30,8 @@ impl McpServer {
             "ui.profile_tree" => Some(self.tool_ui_profile_tree(agent_id, args)),
             "ui.list_themes" => Some(self.tool_ui_list_themes(agent_id)),
             "engine.memory_inspector" => Some(self.tool_engine_memory_inspector(agent_id, args)),
+            "vfx.list_modules" => Some(self.tool_vfx_list_modules(agent_id, args)),
+            "vfx.validate_pack" => Some(self.tool_vfx_validate_pack(agent_id, args)),
             _ => None,
         }
     }
@@ -220,5 +222,32 @@ impl McpServer {
         self.coordinator
             .record_activity(agent_id, "engine.memory_inspector", "Captured live AssetRegistry memory snapshot", &self.ctx);
         Ok(json!(snap))
+    }
+
+    fn tool_vfx_list_modules(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+        let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
+        let found: Vec<_> = reg.search(query).into_iter().cloned().collect();
+        self.coordinator
+            .record_activity(agent_id, "vfx.list_modules", format!("Listed {} VFX modules", found.len()), &self.ctx);
+        Ok(json!({ "query": query, "modules": found }))
+    }
+
+    fn tool_vfx_validate_pack(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let path = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'path' to ContentPack JSON"))?;
+        let text = std::fs::read_to_string(path)?;
+        let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
+        let pack = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(&text, &reg)?;
+        self.coordinator
+            .record_activity(agent_id, "vfx.validate_pack", format!("Validated ContentPack {}", pack.manifest.pack_id), &self.ctx);
+        Ok(json!({
+            "valid": true,
+            "pack_id": pack.manifest.pack_id,
+            "vfx_count": pack.vfx_assets.len(),
+            "skill_count": pack.skill_assets.len()
+        }))
     }
 }
