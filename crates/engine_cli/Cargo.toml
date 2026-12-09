@@ -36,3 +36,4 @@ egui.workspace = true
 serde_json.workspace = true
 ron.workspace = true
 anyhow.workspace = true
+bytemuck.workspace = true

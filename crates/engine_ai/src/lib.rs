@@ -227,15 +227,30 @@ impl McpServer {
                     .record_activity(agent_id, name, format!("Switched viewport to {}", mode), &self.ctx);
                 Ok(json!({ "queued": true, "mode": mode }))
             }
-            "engine.set_visual_preset" => {
-                let preset = args.get("preset").and_then(|v| v.as_str()).unwrap_or("ps5");
+            "engine.set_video_effects" => {
+                let values = args.as_object().ok_or_else(|| anyhow::anyhow!("Expected a video effects object"))?;
+                let mut effects = serde_json::Map::new();
+                for (field, value) in values {
+                    if field == "agent_id" {
+                        continue;
+                    }
+                    anyhow::ensure!(
+                        matches!(field.as_str(), "vertex_snap_grid" | "color_levels" | "crt_scanlines"),
+                        "Unknown video effect {field}"
+                    );
+                    let value = value.as_f64()
+                        .filter(|value| *value >= 0.0 && *value <= f64::from(f32::MAX))
+                        .ok_or_else(|| anyhow::anyhow!("{field} must be finite and nonnegative"))?;
+                    effects.insert(field.clone(), json!(value));
+                }
+                anyhow::ensure!(!effects.is_empty(), "Specify at least one video effect");
                 self.coordinator
                     .pending_editor_actions
                     .write()
-                    .push_back(json!({ "action": "set_visual_preset", "preset": preset }));
+                    .push_back(json!({ "action": "set_video_effects", "effects": effects }));
                 self.coordinator
-                    .record_activity(agent_id, name, format!("Applied visual preset '{}'", preset), &self.ctx);
-                Ok(json!({ "queued": true, "preset": preset }))
+                    .record_activity(agent_id, name, "Queued video effects update", &self.ctx);
+                Ok(json!({ "queued": true, "effects": effects }))
             }
             "engine.import_geojson" => {
                 let raw = args
@@ -389,11 +404,12 @@ impl McpServer {
             }
             "engine.capture_screenshot" => {
                 let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("screenshots/ai_view.png");
+                anyhow::ensure!(!path.is_empty(), "Screenshot path is empty");
                 self.coordinator.pending_editor_actions.write().push_back(json!({
                     "action": "capture_screenshot",
                     "path": path
                 }));
-                self.coordinator.record_activity(agent_id, name, format!("Capturing Vulkan screenshot -> {}", path), &self.ctx);
+                self.coordinator.record_activity(agent_id, name, format!("Queued Vulkan screenshot -> {path}"), &self.ctx);
                 Ok(json!({ "queued": true, "path": path }))
             }
             "engine.add_blueprint_node" => {
@@ -423,7 +439,7 @@ impl McpServer {
                     "action": "set_prerendered_mode",
                     "enabled": enabled
                 }));
-                self.coordinator.record_activity(agent_id, name, format!("Pre-rendered GC/RE mode = {}", enabled), &self.ctx);
+                self.coordinator.record_activity(agent_id, name, format!("Depth-masked pre-rendered backgrounds enabled: {enabled}"), &self.ctx);
                 Ok(json!({ "queued": true, "enabled": enabled }))
             }
             "engine.spawn_prefab" => {
@@ -2008,6 +2024,23 @@ fn parse_vec3(v: Option<&Value>, default: Vec3) -> Vec3 {
 #[cfg(test)]
 mod reflection_and_dedup_tests {
     use super::*;
+
+    #[test]
+    fn video_effect_updates_are_validated_and_only_queue_supplied_values() {
+        let server = McpServer::new(EngineContext::new(), Arc::new(MultiAgentCoordinator::new()));
+        for invalid in [json!({}), json!({"color_levels": -1}), json!({"crt_scanlines": "1"}), json!({"vertex_snap_grid": 1.0e40})] {
+            assert!(server.call_tool("engine.set_video_effects", &invalid).is_err());
+        }
+        assert!(server.coordinator.drain_editor_actions().is_empty());
+
+        let effects = json!({"vertex_snap_grid": 60.0, "crt_scanlines": 0.0});
+        let reply = server.call_tool("engine.set_video_effects", &effects).unwrap();
+        assert_eq!(reply, json!({"queued": true, "effects": effects}));
+        assert_eq!(
+            server.coordinator.drain_editor_actions(),
+            [json!({"action": "set_video_effects", "effects": effects})]
+        );
+    }
 
     #[test]
     fn mcp_tools_manifest_has_zero_duplicates_and_exposes_unified_reflection() {

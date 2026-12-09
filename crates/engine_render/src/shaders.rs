@@ -1,6 +1,6 @@
 //! Pure-Rust WGSL -> SPIR-V shader compiler using `naga` (zero external glslc SDK required!).
 //! Contains:
-//! 1. Unified 3D Scene Shader (PBR Metallic-Roughness + Dynamic GI + Unreal Viewport Modes + PS1-to-PS5 toggles)
+//! 1. Unified 3D Scene Shader (PBR Metallic-Roughness + Dynamic GI + viewport modes and configurable video effects)
 //! 2. Native Vulkan egui Overlay Shader for the Unreal-style Editor UI
 
 use anyhow::Result;
@@ -12,7 +12,9 @@ use std::sync::{Mutex, OnceLock};
 static SPIRV_MEM_CACHE: OnceLock<Mutex<HashMap<String, Vec<u32>>>> = OnceLock::new();
 
 pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::ShaderStage) -> Result<Vec<u32>> {
-    let key = format!("{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
+    // Include the code generator and target in the key. Older cached modules contain
+    // SPIR-V atomic operands rejected by Vulkan's relaxed-memory validation.
+    let key = format!("naga28-spv13_{}_{:?}_{}", blake3_hex(wgsl_src.as_bytes()), stage, entry_point);
     let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = mem_cache.lock() {
         if let Some(cached) = guard.get(&key) {
@@ -39,7 +41,7 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
         .map_err(|e| anyhow::anyhow!("WGSL parse error: {}", e.emit_to_string(wgsl_src)))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::PUSH_CONSTANT,
+        naga::valid::Capabilities::IMMEDIATES,
     )
     .validate(&module)
     .map_err(|e| anyhow::anyhow!("WGSL validation error: {:?}", e))?;
@@ -70,7 +72,7 @@ pub fn compile_wgsl_to_spirv(wgsl_src: &str, entry_point: &str, stage: naga::Sha
     Ok(spv)
 }
 
-/// Unified Vulkan 3D PBR + Dynamic GI + Viewport Modes + PS1-to-PS5 WGSL Shader.
+/// Unified Vulkan 3D PBR + Dynamic GI + viewport modes and configurable video effects.
 /// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
 pub const SCENE_WGSL: &str = r#"
 struct SceneUniforms {
@@ -78,9 +80,9 @@ struct SceneUniforms {
     light_view_proj: mat4x4<f32>,
     sun_dir_int: vec4<f32>,  // xyz=sun_dir, w=sun_intensity
     sky_gi: vec4<f32>,       // xyz=sky_color, w=gi_intensity
-    ground_ps1: vec4<f32>,   // xyz=ground_bounce, w=ps1_color_levels
+    ground_and_color_levels: vec4<f32>,   // xyz=ground_bounce, w=color_levels
     cam_pos_exp: vec4<f32>,  // xyz=camera_pos, w=exposure
-    mode_snap: vec4<f32>,                 // x=view_mode, y=ps1_vertex_snap, z=time, w=local_light_count
+    mode_snap: vec4<f32>,                 // x=view_mode, y=vertex_snap_grid, z=time, w=local_light_count
     point_pos_rad: array<vec4<f32>, 8>,   // xyz=pos, w=radius
     point_col_int: array<vec4<f32>, 8>,   // xyz=color, w=intensity
     point_dir_type: array<vec4<f32>, 8>,  // xyz=forward dir, w=type (0=Point, 1=Spot, 2=Rect)
@@ -135,7 +137,7 @@ struct ObjectPush {
     emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (< -0.5 => read per-instance GpuObjectData from Set 1 SSBO!)
 };
 
-var<push_constant> obj: ObjectPush;
+var<immediate> obj: ObjectPush;
 
 // Set 1: GPU-Driven Per-Instance Object SSBO + Compacted Visible Instance Indices (Mandato 11D §4 & §7)
 struct GpuObjectData {
@@ -184,7 +186,7 @@ fn vs_main(in: VsIn, @builtin(instance_index) instance_index: u32) -> VsOut {
     let wp = model_mat * vec4<f32>(in.pos, 1.0);
     var clip = scene.view_proj * wp;
 
-    // Optional PS1 retro vertex snapping (0.0 = smooth PS5/PC, >0 = PS1 grid snap)
+    // Optional screen-space vertex snapping. Zero leaves vertices unsnapped.
     if (scene.mode_snap.y > 1.0 && abs(clip.w) > 0.0001) {
         let grid = scene.mode_snap.y;
         let ndc = clip.xy / clip.w;
@@ -261,7 +263,7 @@ fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
 fn sample_ambient_cube(dir: vec3<f32>) -> vec3<f32> {
     let n2 = dir * dir;
     let cx = select(scene.gi_nx.xyz, scene.gi_px.xyz, dir.x >= 0.0);
-    let cy = select(scene.ground_ps1.xyz, scene.sky_gi.xyz, dir.y >= 0.0);
+    let cy = select(scene.ground_and_color_levels.xyz, scene.sky_gi.xyz, dir.y >= 0.0);
     let cz = select(scene.gi_nz.xyz, scene.gi_pz.xyz, dir.z >= 0.0);
     return cx * n2.x + cy * n2.y + cz * n2.z;
 }
@@ -468,7 +470,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         obj_emissive_flags = go.emissive_flags;
     }
 
-    // Resident Evil GameCube Dynamic Shadow-Catcher Material (`0.001 < base_color.a < 0.05`):
+    // Dynamic shadow-catcher material (`0.001 < base_color.a < 0.05`):
     // Handled BEFORE the `alpha < 0.02` cutout discard so IEEE-754 vertex-color interpolation
     // can NEVER randomly discard striped scanlines on the floor!
     if (obj_base_color.a > 0.001 && obj_base_color.a < 0.05) {
@@ -985,9 +987,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         color = color * scan;
     }
 
-    // Optional PS1 color quantization
-    if (scene.ground_ps1.w > 1.0) {
-        let levels = scene.ground_ps1.w;
+    // Optional per-channel color quantization
+    if (scene.ground_and_color_levels.w > 1.0) {
+        let levels = scene.ground_and_color_levels.w;
         color = floor(color * levels + 0.5) / levels;
     }
 
@@ -995,14 +997,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> Sun Disk + PS1 banding).
+/// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
     sun_dir_int: vec4<f32>,
     sky_gi: vec4<f32>,
-    ground_ps1: vec4<f32>,
+    ground_and_color_levels: vec4<f32>,
     cam_pos_exp: vec4<f32>,
     mode_snap: vec4<f32>,
     point_pos_rad: array<vec4<f32>, 8>,
@@ -1024,7 +1026,7 @@ var<uniform> scene: SceneUniforms;
 struct SkyPush {
     inv_view_proj: mat4x4<f32>,
 };
-var<push_constant> sky_pc: SkyPush;
+var<immediate> sky_pc: SkyPush;
 
 struct SkyOut {
     @builtin(position) pos: vec4<f32>,
@@ -1132,16 +1134,16 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let sun_tint = mix(vec3<f32>(1.0, 0.95, 0.82), vec3<f32>(1.0, 0.52, 0.20), sunset_f);
     col = col + sun_tint * (mie_halo + disk);
 
-    // Optional PS1 sky banding
-    if (scene.ground_ps1.w > 1.0) {
-        let levels = scene.ground_ps1.w;
+    // Optional sky color quantization
+    if (scene.ground_and_color_levels.w > 1.0) {
+        let levels = scene.ground_and_color_levels.w;
         col = floor(col * levels + 0.5) / levels;
     }
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 "#;
 
-/// Resident Evil (GameCube) Pre-Rendered Background + Z-Depth Mask Occlusion Shader.
+/// Pre-rendered background and depth-mask occlusion shader.
 /// Renders a 2D pre-rendered room plate AND writes its matching depth-mask value to `frag_depth`,
 /// allowing 3D characters to walk *behind* foreground pillars/furniture in hardware Vulkan Z-buffer!
 pub const PRERENDERED_WGSL: &str = r#"
@@ -1189,7 +1191,7 @@ pub const SHADOW_WGSL: &str = r#"
 struct ShadowPush {
     light_mvp: mat4x4<f32>,
 };
-var<push_constant> spc: ShadowPush;
+var<immediate> spc: ShadowPush;
 
 struct VsIn {
     @location(0) pos: vec3<f32>,
@@ -1209,7 +1211,7 @@ pub const EGUI_WGSL: &str = r#"
 struct UiPush {
     screen_size: vec2<f32>,
 };
-var<push_constant> ui_pc: UiPush;
+var<immediate> ui_pc: UiPush;
 
 @group(0) @binding(0) var font_tex: texture_2d<f32>;
 @group(0) @binding(1) var font_sampler: sampler;

@@ -3,6 +3,7 @@
 use anyhow::Result;
 use engine_core::camera::Camera;
 use engine_core::perf_budget::{analyze_frame_pacing, FramePacingConfig, PresentModePreference};
+use engine_core::profiler::UiGeometryUpload;
 use engine_core::EngineContext;
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_ui::builder::UiBuilder;
@@ -12,7 +13,7 @@ use engine_ui::layout::{UiDirtyFlags, UiLayoutCache};
 use engine_ui::paint::UiPaintCompiler;
 use engine_ui::prefab::apply_theme_to_tree;
 use engine_ui::style::ThemeTokens;
-use engine_ui::{UiColor, UiRect};
+use engine_ui::{UiColor, UiRect, WidgetKind};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::Arc;
@@ -23,25 +24,19 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-/// Delegates to the production `VulkanRenderer::build_tight_ui_primitives` path (Mandato 14B §13).
-fn paint_batches_to_clipped_primitives(paint: &UiPaintCompiler) -> Vec<egui::ClippedPrimitive> {
-    let verts: Vec<([f32; 2], [f32; 2], [u8; 4])> = paint
-        .vertices
-        .iter()
-        .map(|v| (v.pos, v.uv, v.color))
-        .collect();
-    let batches: Vec<([f32; 4], u32, u32)> = paint
-        .batches
-        .iter()
-        .map(|b| ([b.clip_rect.x, b.clip_rect.y, b.clip_rect.width, b.clip_rect.height], b.index_offset, b.index_count))
-        .collect();
-    VulkanRenderer::build_tight_ui_primitives(&verts, &paint.indices, &batches)
+fn changed_bytes<T: bytemuck::Pod>(before: &[T], after: &[T]) -> usize {
+    let before: &[u8] = bytemuck::cast_slice(before);
+    let after: &[u8] = bytemuck::cast_slice(after);
+    before.iter().zip(after).filter(|(left, right)| left != right).count()
+        + before.len().abs_diff(after.len())
 }
 
 struct HiddenVulkanUiBench {
     results: Vec<Value>,
     gpu_name: String,
+    framebuffer_size: [u32; 2],
     window: Option<Arc<Window>>,
+    error: Option<anyhow::Error>,
 }
 
 impl ApplicationHandler for HiddenVulkanUiBench {
@@ -52,6 +47,7 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             .with_visible(false);
         let win = Arc::new(event_loop.create_window(attrs).expect("create hidden bench window"));
         let sz = win.inner_size();
+        self.framebuffer_size = [sz.width, sz.height];
         self.window = Some(win.clone());
 
         let pacing = FramePacingConfig {
@@ -67,7 +63,8 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             .expect("VulkanRenderer init for bench-ui");
         self.gpu_name = renderer.gpu_name.clone();
 
-        // Register a 2x2 solid white UI texture on TextureId::default() so vkCmdDrawIndexed actually runs!
+        // The synthetic paint compiler emits placeholder glyph quads. Bind their slot and
+        // any synthetic image slots to the same white test texture as the solid slot.
         let mut tex_delta = egui::TexturesDelta::default();
         tex_delta.set.push((
             egui::TextureId::default(),
@@ -76,7 +73,11 @@ impl ApplicationHandler for HiddenVulkanUiBench {
                 egui::TextureOptions::LINEAR,
             ),
         ));
-        let _ = renderer.update_egui_textures(&tex_delta);
+        if let Err(error) = renderer.update_egui_textures(&tex_delta) {
+            self.error = Some(error.context("Registering the hidden UI benchmark texture"));
+            event_loop.exit();
+            return;
+        }
 
         let ctx = EngineContext::new();
         ctx.logger.set_stdout(false);
@@ -110,53 +111,113 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             let mut paint = UiPaintCompiler::new();
             let cmds = cache.get_or_build(&tree, vp.width, vp.height);
             let pstats = paint.compile(cmds, vp, 1);
-            let prims = paint_batches_to_clipped_primitives(&paint);
-
-            let warmup = 10usize;
-            let measure = 60usize;
-            let repetitions = if name == "vulkan_ui_10000_widgets" { 3usize } else { 1usize };
-            let mut run_fps = Vec::with_capacity(repetitions);
-            let mut last_pacing = analyze_frame_pacing(&[1.0]);
-            let mut last_gpu_ms = 0.0f64;
-
-            for _rep in 0..repetitions {
-                let mut ftimes = Vec::with_capacity(measure);
-                let mut gpu_ms = Vec::with_capacity(measure);
-                let mut wall_start = Instant::now();
-                for f in 0..(warmup + measure) {
-                    if f == warmup { wall_start = Instant::now(); }
-                    ctx.profiler.begin_frame();
-                    let _ = renderer.render_frame(&ctx, &camera, None, None, &prims, 1.0, 1.0 / 60.0);
-                    let fm = ctx.profiler.end_frame();
-                    if f >= warmup {
-                        ftimes.push(fm.total_frame_ms as f32);
-                        gpu_ms.push(fm.gpu_frame_ms);
+            let mut bindings: Vec<_> = paint.batches().iter()
+                .map(|batch| (batch.texture_id, egui::TextureId::default())).collect();
+            bindings.sort_unstable_by_key(|binding| binding.0);
+            bindings.dedup();
+            let patch_percentages: &[usize] = if name == "vulkan_ui_10000_widgets" { &[0, 1, 10, 100] } else { &[0] };
+            for &patch_percent in patch_percentages {
+                let mut variant = UiPaintCompiler::new();
+                let mut variant_compile_us = 0;
+                let mut changed_widgets = 0;
+                if patch_percent > 0 {
+                    let mut modified = cmds.to_vec();
+                    for command in modified.iter_mut().filter(|command| matches!(command.kind, WidgetKind::ProgressBar { .. }))
+                        .take(10_000 * patch_percent / 100)
+                    {
+                        // Change the visible bar background without changing topology or clipping.
+                        command.style.background = UiColor::WHITE;
+                        changed_widgets += 1;
                     }
+                    variant_compile_us = variant.compile(&modified, vp, 1).paint_us;
                 }
-                let wall_s = wall_start.elapsed().as_secs_f64().max(1e-6);
-                run_fps.push(measure as f64 / wall_s);
-                last_pacing = analyze_frame_pacing(&ftimes);
-                last_gpu_ms = gpu_ms.iter().sum::<f64>() / gpu_ms.len().max(1) as f64;
-            }
-            let mean_fps = run_fps.iter().sum::<f64>() / run_fps.len() as f64;
-            let var = run_fps.iter().map(|&x| (x - mean_fps).powi(2)).sum::<f64>() / run_fps.len() as f64;
-            let stddev_fps = var.sqrt();
+                let alternate = if patch_percent > 0 { &variant } else { &paint };
+                let vertex_bytes_changed = changed_bytes(paint.vertices(), alternate.vertices());
+                let index_bytes_changed = changed_bytes(paint.indices(), alternate.indices());
+                let warmup = 10usize;
+                let measure = 60usize;
+                let repetitions = 10usize;
+                let mut run_fps = Vec::with_capacity(repetitions);
+                let mut frame_times = Vec::with_capacity(measure * repetitions);
+                let mut gpu_time_ms = 0.0;
+                let mut ui_gpu_time_ms = 0.0;
+                let mut upload_cpu_ms = 0.0;
+                let mut totals = UiGeometryUpload::default();
+                let mut max_vertex_bytes = 0;
+                let mut max_index_bytes = 0;
 
-            self.results.push(json!({
-                "scenario": name,
-                "widgets": tree.widgets.len(),
-                "repetitions": repetitions,
-                "vulkan_ui_draw_calls": prims.len(),
-                "vertices": pstats.vertex_count,
-                "indices": pstats.index_count,
-                "avg_fps": mean_fps,
-                "stddev_fps": stddev_fps,
-                "run_fps": run_fps,
-                "p50_ms": last_pacing.p50_ms,
-                "p95_ms": last_pacing.p95_ms,
-                "p99_ms": last_pacing.p99_ms,
-                "avg_gpu_ms": last_gpu_ms,
-            }));
+                for _ in 0..repetitions {
+                    let mut wall_start = Instant::now();
+                    for frame in 0..(warmup + measure) {
+                        if frame == warmup {
+                            wall_start = Instant::now();
+                        }
+                        // Two frames at a time make each frame-in-flight slot see both revisions.
+                        let input = if (frame / 2) % 2 == 0 { &paint } else { alternate };
+                        ctx.profiler.begin_frame();
+                        if let Err(error) = renderer.render_frame_with_paint(&ctx, &camera, input, &bindings, 1.0, 1.0 / 60.0) {
+                            self.error = Some(error.context(format!("Rendering {name}, {patch_percent}% patched widgets")));
+                            event_loop.exit();
+                            return;
+                        }
+                        let metrics = ctx.profiler.end_frame();
+                        if frame >= warmup {
+                            frame_times.push(metrics.total_frame_ms as f32);
+                            gpu_time_ms += metrics.gpu_frame_ms;
+                            ui_gpu_time_ms += metrics.ui_gpu_ms;
+                            upload_cpu_ms += metrics.scopes.iter().filter(|scope| scope.name == "vulkan.ui_geometry_upload")
+                                .map(|scope| scope.duration_ms).sum::<f64>();
+                            let upload = metrics.ui_geometry_upload;
+                            totals.vertex_bytes += upload.vertex_bytes;
+                            totals.index_bytes += upload.index_bytes;
+                            totals.bytes_avoided += upload.bytes_avoided;
+                            totals.copies += upload.copies;
+                            totals.allocations += upload.allocations;
+                            max_vertex_bytes = max_vertex_bytes.max(upload.vertex_bytes);
+                            max_index_bytes = max_index_bytes.max(upload.index_bytes);
+                        }
+                    }
+                    run_fps.push(measure as f64 / wall_start.elapsed().as_secs_f64().max(1e-6));
+                }
+                let mean_fps = run_fps.iter().sum::<f64>() / repetitions as f64;
+                let stddev_fps = (run_fps.iter().map(|&fps| (fps - mean_fps).powi(2)).sum::<f64>() / repetitions as f64).sqrt();
+                let pacing_report = analyze_frame_pacing(&frame_times);
+                let sample_count = frame_times.len() as f64;
+                if patch_percent == 0 && (totals.vertex_bytes != 0 || totals.index_bytes != 0 || totals.allocations != 0) {
+                    self.error = Some(anyhow::anyhow!("Static geometry in {name} was uploaded after warmup"));
+                    event_loop.exit();
+                    return;
+                }
+
+                self.results.push(json!({
+                    "scenario": name,
+                    "widgets": tree.widgets.len(),
+                    "patched_widget_percent": patch_percent,
+                    "patched_widgets": changed_widgets,
+                    "variant_paint_compile_us": variant_compile_us,
+                    "repetitions": repetitions,
+                    "warmup_frames_per_repetition": warmup,
+                    "measured_frames_per_repetition": measure,
+                    "frame_pacing": pacing_report,
+                    "frame_times_ms": frame_times,
+                    "vulkan_ui_draw_batches": paint.batches().len(),
+                    "vertices": pstats.vertex_count,
+                    "indices": pstats.index_count,
+                    "avg_fps": mean_fps,
+                    "stddev_fps": stddev_fps,
+                    "run_fps": run_fps,
+                    "avg_gpu_ms": gpu_time_ms / sample_count,
+                    "avg_ui_gpu_ms": ui_gpu_time_ms / sample_count,
+                    "avg_upload_cpu_ms": upload_cpu_ms / sample_count,
+                    "changed_vertex_bytes_between_versions": vertex_bytes_changed,
+                    "changed_index_bytes_between_versions": index_bytes_changed,
+                    "full_upload_vertex_bytes_per_frame": std::mem::size_of_val(paint.vertices()),
+                    "full_upload_index_bytes_per_frame": std::mem::size_of_val(paint.indices()),
+                    "max_vertex_bytes_uploaded_per_frame": max_vertex_bytes,
+                    "max_index_bytes_uploaded_per_frame": max_index_bytes,
+                    "geometry_upload_totals": totals,
+                }));
+            }
         }
         event_loop.exit();
     }
@@ -228,6 +289,7 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         let theme_switch_ms = t4.elapsed().as_secs_f64() * 1000.0;
 
         // 6. Paint compiler batching (cold compile + static cache hit)
+        cache.invalidate(UiDirtyFlags::STYLE);
         let cmds = cache.get_or_build(&tree, vp.width, vp.height);
         let t5 = Instant::now();
         let pstats = paint.compile(cmds, vp, 1);
@@ -252,7 +314,7 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
             "draw_calls": pstats.draw_calls,
             "batch_merges": pstats.batch_merges,
             "vertex_count": pstats.vertex_count,
-            "upload_bytes": pstats.upload_bytes,
+            "compiled_geometry_bytes": pstats.upload_bytes,
         }));
     }
 
@@ -316,10 +378,12 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     let chart_100k_downsample_us = tc.elapsed().as_secs_f64() * 1_000_000.0;
 
     // REAL Live Vulkan 1.3 GPU UI Benchmark (hidden window, zero desktop disturbance!)
-    let mut vk_bench = HiddenVulkanUiBench { results: Vec::new(), gpu_name: String::new(), window: None };
-    if let Ok(event_loop) = EventLoop::new() {
-        event_loop.set_control_flow(ControlFlow::Poll);
-        let _ = event_loop.run_app(&mut vk_bench);
+    let mut vk_bench = HiddenVulkanUiBench { results: Vec::new(), gpu_name: String::new(), framebuffer_size: [0; 2], window: None, error: None };
+    let event_loop = EventLoop::new()?;
+    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.run_app(&mut vk_bench)?;
+    if let Some(error) = vk_bench.error {
+        return Err(error);
     }
 
     // Engine-Wide Lifecycle & Scalability Checks (Mandato 14B §15 & §23):
@@ -357,7 +421,11 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     let ecs_100k_spawn_and_index_ms = t_ecs.elapsed().as_secs_f64() * 1000.0;
 
     let report = json!({
-        "mandate": "Mandato 14B — Engine-Wide Architecture, Resource Lifecycle & Statistical UI GPU Benchmark",
+        "mandate": "Mandato 14C — Hidden Vulkan UI geometry benchmark",
+        "window_visible": false,
+        "gpu_viewport": [1280, 720],
+        "gpu_framebuffer_size": vk_bench.framebuffer_size,
+        "frames_in_flight": 2,
         "gpu_name": vk_bench.gpu_name,
         "viewport": [vp.width, vp.height],
         "widget_scaling": widget_scaling,
@@ -366,10 +434,11 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         "chart_100k_output_points": pts.len(),
         "real_vulkan_ui_gpu": vk_bench.results,
         "engine_wide_lifecycle": {
+            "scope": "AssetRegistry mesh microbenchmark and ECS spawn/index preparation",
             "scene_switch_500_cycles_ms": scene_switch_500_ms,
             "baseline_ram_bytes": base_ram,
             "final_ram_bytes": life_snap.used_ram_bytes,
-            "leaked_bytes": life_snap.used_ram_bytes.saturating_sub(base_ram),
+            "accounted_ram_growth_bytes": life_snap.used_ram_bytes.saturating_sub(base_ram),
             "peak_ram_bytes": life_snap.peak_ram_bytes,
             "total_evictions": life_snap.evictions,
             "dedup_100_aliases_resident_meshes": dedup_snap.mesh_count,

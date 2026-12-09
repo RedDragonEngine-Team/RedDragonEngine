@@ -1,6 +1,6 @@
 //! Pure Vulkan 1.3 Renderer for Windows (ash + ash-window + naga SPIR-V).
 //! Renders the 3D Unreal-style Viewport (Lit, Unlit, Wireframe, LightingOnly, Normals, Depth,
-//! Dynamic GI, PS1-to-PS5 styles, Niagara Particles) AND the native egui Editor UI in a single
+//! Dynamic GI, configurable video effects, Niagara particles) and the native egui editor UI in a single
 //! clean Vulkan render pass.
 
 use crate::gi::DynamicGiSystem;
@@ -12,8 +12,9 @@ use engine_core::mesh::MeshData;
 use glam::Mat4;
 use crate::vulkan_helpers::*;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
+use std::num::NonZeroU64;
 
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 #[path = "vulkan/async_upload.rs"]
@@ -34,6 +35,7 @@ mod screenshot;
 mod render_frame;
 pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
 use growable_buffer::GrowableGpuBuffer;
+use render_frame::UiDraw;
 pub use resource_manager::GpuMemoryStats;
 pub use scene_cache::{MaterialId, MeshId, RenderSceneCache};
 pub use textures::{material_pbr_batch, MaterialPbrBatchItem};
@@ -46,7 +48,7 @@ pub(crate) struct SceneUniforms {
     light_view_proj: [[f32; 4]; 4],
     sun_dir_int: [f32; 4],
     sky_gi: [f32; 4],
-    ground_ps1: [f32; 4],
+    ground_and_color_levels: [f32; 4],
     cam_pos_exp: [f32; 4],
     mode_snap: [f32; 4],
     point_pos_rad: [[f32; 4]; 8],
@@ -97,13 +99,7 @@ pub(crate) fn sphere_in_frustum(planes: &[glam::Vec4; 6], center: glam::Vec3, ra
     true
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub(crate) struct UiVertex {
-    pos: [f32; 2],
-    uv: [f32; 2],
-    color: [f32; 4],
-}
+pub(crate) use engine_ui::paint::UiPaintVertex as UiVertex;
 
 pub(crate) struct GpuBuffer {
     pub(crate) buffer: vk::Buffer,
@@ -119,14 +115,28 @@ pub(crate) struct GpuLodRange {
 }
 
 struct GpuMesh {
+    source: std::sync::Weak<MeshData>,
     vb: AllocatedBuffer,
+    skin: Option<Box<SkinVertexUpdates>>,
     ib: AllocatedBuffer,
     index_type: vk::IndexType,
     index_count: u32,
     lod_ranges: Vec<GpuLodRange>,
 }
 
+struct SkinVertexUpdates {
+    vertex_count: usize,
+    latest: Vec<engine_core::mesh::Vertex>,
+    buffers: [Option<AllocatedBuffer>; MAX_FRAMES_IN_FLIGHT],
+    pending_slots: u8,
+}
+
 impl GpuMesh {
+    fn vertex_buffer(&self, slot: usize) -> vk::Buffer {
+        self.skin.as_ref().and_then(|skin| skin.buffers[slot].as_ref())
+            .map_or(self.vb.buffer, |buffer| buffer.buffer)
+    }
+
     /// Selects a LOD range using screen-size-adjusted distance with ±15% hysteresis to prevent threshold oscillation.
     pub(crate) fn select_lod_with_hysteresis(&self, effective_dist: f32, prev_lod: usize) -> (usize, GpuLodRange) {
         if self.lod_ranges.len() <= 1 {
@@ -177,8 +187,13 @@ pub(crate) struct FrameContext {
     pub particle_add_ib: GrowableGpuBuffer,
     pub ui_vb: GrowableGpuBuffer,
     pub ui_ib: GrowableGpuBuffer,
+    ui_vertex_shadow: Vec<u8>,
+    ui_index_shadow: Vec<u8>,
+    ui_geometry_revision: Option<NonZeroU64>,
     pub query_base: u32,
-    pub submitted_once: bool,
+    /// Frame serial assigned only after a successful graphics queue submission.
+    pub(crate) submission_frame: u64,
+    screenshot: Option<screenshot::ScreenshotReadback>,
 }
 
 pub struct VulkanRenderer {
@@ -202,7 +217,7 @@ pub struct VulkanRenderer {
     pub active_present_mode: vk::PresentModeKHR,
     pub present_mode_limitation: Option<String>,
     pub frame_pacing: engine_core::perf_budget::FramePacingConfig,
-    last_presented_image: usize,
+    screenshot_requests: std::collections::VecDeque<screenshot::ScreenshotRequest>,
     depth_image: vk::Image,
     depth_memory: vk::DeviceMemory,
     depth_view: vk::ImageView,
@@ -217,6 +232,9 @@ pub struct VulkanRenderer {
     /// Per-swapchain-image present semaphores & in-flight fence tracking (Vulkan validation clean).
     pub(crate) render_finished_sems: Vec<vk::Semaphore>,
     pub(crate) images_in_flight: Vec<vk::Fence>,
+    // Set after acquisition and cleared only after present and any required swapchain recreation.
+    // A renderer that cannot account for its acquired image and binary semaphores must be rebuilt.
+    frame_recovery_required: bool,
 
     // Directional Shadow Map (2048x2048 D32_SFLOAT + PCF comparison sampler)
     shadow_image: vk::Image,
@@ -243,6 +261,8 @@ pub struct VulkanRenderer {
     sky_pipeline_layout: vk::PipelineLayout,
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
+    pending_skin_meshes: HashSet<String>,
+    pending_skin_slots: u8,
     pub scene_cache: RenderSceneCache,
     pub gpu_driven_pass: Option<gpu_driven_pass::GpuDrivenVulkanPass>,
     /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + batched instanced multi-draw indirect.
@@ -287,6 +307,8 @@ pub struct VulkanRenderer {
     pbr_emissive_view: vk::ImageView,
     skin_ubo: GpuBuffer,
     pub(crate) skin_ubo_stride: u32,
+    skin_uniform: crate::gpu_skinning::GpuSkinningUniform,
+    pending_skin_uniform_slots: u8,
     pub post_process: crate::post_process::PostProcessSettings,
 
     // Per-Material GPU PBR Textures (material_name -> (image, memory, view, descriptor_set))
@@ -294,7 +316,7 @@ pub struct VulkanRenderer {
     extra_pbr_textures: Vec<(vk::Image, vk::DeviceMemory, vk::ImageView)>,
     managed_pbr_images: HashMap<(std::path::PathBuf, u8), resource_manager::AllocatedImage>,
 
-    // Resident Evil GameCube Pre-Rendered Background + Depth-Mask GPU Pass
+    // Pre-rendered background and depth-mask GPU pass.
     pre_desc_layout: vk::DescriptorSetLayout,
     pre_desc_pool: vk::DescriptorPool,
     pre_desc_set: vk::DescriptorSet,
@@ -323,6 +345,9 @@ pub struct VulkanRenderer {
     ui_pipeline_layout: vk::PipelineLayout,
     ui_pipeline: vk::Pipeline,
     ui_textures: HashMap<egui::TextureId, UiTexture>,
+    ui_scratch_vertices: Vec<UiVertex>,
+    ui_scratch_indices: Vec<u32>,
+    ui_scratch_draws: Vec<UiDraw>,
 
     pub settings: RenderSettings,
     pub gi: DynamicGiSystem,
@@ -478,8 +503,12 @@ impl VulkanRenderer {
                     particle_add_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
                     ui_vb: GrowableGpuBuffer::new(vk::BufferUsageFlags::VERTEX_BUFFER),
                     ui_ib: GrowableGpuBuffer::new(vk::BufferUsageFlags::INDEX_BUFFER),
+                    ui_vertex_shadow: Vec::new(),
+                    ui_index_shadow: Vec::new(),
+                    ui_geometry_revision: None,
                     query_base: (i as u32) * 3,
-                    submitted_once: false,
+                    submission_frame: 0,
+                    screenshot: None,
                 });
             }
             let transfer_fence =
@@ -714,7 +743,7 @@ impl VulkanRenderer {
                 &[],
             );
 
-            // Resident Evil GameCube Pre-Rendered Background + Z-Depth Mask GPU resources
+            // Pre-rendered background and depth-mask GPU resources.
             let (pre_bg_px, pre_depth_px) = generate_demo_prerendered_mansion_plates(256, 256);
             let (pre_bg_image, pre_bg_memory, pre_bg_view) = create_rgba_texture(
                 &instance, physical_device, &device, command_pool, graphics_queue, 256, 256, &pre_bg_px,
@@ -871,7 +900,7 @@ impl VulkanRenderer {
                 active_present_mode,
                 present_mode_limitation,
                 frame_pacing,
-                last_presented_image: 0,
+                screenshot_requests: std::collections::VecDeque::new(),
                 depth_image,
                 depth_memory,
                 depth_view,
@@ -883,6 +912,7 @@ impl VulkanRenderer {
                 current_frame: 0,
                 render_finished_sems,
                 images_in_flight,
+                frame_recovery_required: false,
                 shadow_image,
                 shadow_memory,
                 shadow_view,
@@ -905,6 +935,8 @@ impl VulkanRenderer {
                 sky_pipeline_layout,
                 sky_pipeline,
                 mesh_cache: HashMap::new(),
+                pending_skin_meshes: HashSet::new(),
+                pending_skin_slots: 0,
                 scene_cache: RenderSceneCache::default(),
                 gpu_driven_pass,
                 gpu_driven_indirect_enabled: true,
@@ -943,6 +975,8 @@ impl VulkanRenderer {
                 pbr_emissive_view,
                 skin_ubo,
                 skin_ubo_stride,
+                skin_uniform: identity_skin,
+                pending_skin_uniform_slots: 0,
                 post_process: crate::post_process::PostProcessSettings::default(),
                 material_textures: HashMap::new(),
                 extra_pbr_textures: Vec::new(),
@@ -971,6 +1005,9 @@ impl VulkanRenderer {
                 ui_pipeline_layout,
                 ui_pipeline,
                 ui_textures: HashMap::new(),
+                ui_scratch_vertices: Vec::new(),
+                ui_scratch_indices: Vec::new(),
+                ui_scratch_draws: Vec::new(),
                 settings: RenderSettings::default(),
                 gi: DynamicGiSystem::new(),
                 elapsed_time: 0.0,
@@ -982,7 +1019,7 @@ impl VulkanRenderer {
         self.mem_mgr.stats()
     }
 
-    /// Loads (or binds from GPU cache in 0 ms) a high-resolution Resident Evil GameCube-style
+    /// Loads or reuses a high-resolution
     /// 2D pre-rendered color plate + optional grayscale Z-depth occlusion mask.
     pub fn load_prerendered_plate(
         &mut self,
@@ -1094,6 +1131,7 @@ impl VulkanRenderer {
         if fif_changed {
             unsafe {
                 self.device.device_wait_idle()?;
+                self.finish_all_screenshots(Ok(()));
             }
             self.active_frames_in_flight = next_fif;
             self.current_frame %= self.active_frames_in_flight;
@@ -1115,19 +1153,10 @@ impl VulkanRenderer {
         }
         unsafe {
             self.device.device_wait_idle()?;
-            for fb in self.framebuffers.drain(..) {
-                self.device.destroy_framebuffer(fb, None);
-            }
-            for iv in self.swapchain_views.drain(..) {
-                self.device.destroy_image_view(iv, None);
-            }
-            for sem in self.render_finished_sems.drain(..) {
-                self.device.destroy_semaphore(sem, None);
-            }
-            self.device.destroy_image_view(self.depth_view, None);
-            self.device.destroy_image(self.depth_image, None);
-            self.device.free_memory(self.depth_memory, None);
-            self.swapchain_loader.destroy_swapchain(self.swapchain, None);
+            self.finish_all_screenshots(Ok(()));
+            let previous_recovery_state = self.frame_recovery_required;
+            self.frame_recovery_required = true;
+            self.destroy_swapchain_targets();
 
             let (sc, fmt, ext, imgs, views) = create_swapchain(
                 &self.surface_loader,
@@ -1139,79 +1168,44 @@ impl VulkanRenderer {
                 height,
                 self.active_present_mode,
             )?;
+            self.swapchain = sc;
+            self.swapchain_views = views;
+            anyhow::ensure!(fmt == self.swapchain_format, "Surface format changed. Recreate the Vulkan renderer and its pipelines.");
             let (di, dm, dv) =
                 create_depth_resources(&self.instance, self.physical_device, &self.device, ext)?;
-            let fbs = create_framebuffers(&self.device, self.render_pass, &views, dv, ext)?;
-            let sem_info = vk::SemaphoreCreateInfo::default();
-            let mut render_finished_sems = Vec::with_capacity(imgs.len());
-            for _ in 0..imgs.len() {
-                render_finished_sems.push(self.device.create_semaphore(&sem_info, None)?);
-            }
-            let images_in_flight = vec![vk::Fence::null(); imgs.len()];
-
-            self.swapchain = sc;
-            self.swapchain_format = fmt;
-            self.extent = ext;
-            self.swapchain_images = imgs;
-            self.swapchain_views = views;
-            self.render_finished_sems = render_finished_sems;
-            self.images_in_flight = images_in_flight;
-            self.last_presented_image = 0;
             self.depth_image = di;
             self.depth_memory = dm;
             self.depth_view = dv;
-            self.framebuffers = fbs;
+            self.framebuffers = create_framebuffers(&self.device, self.render_pass, &self.swapchain_views, dv, ext)?;
+            let sem_info = vk::SemaphoreCreateInfo::default();
+            for _ in 0..imgs.len() {
+                self.render_finished_sems.push(self.device.create_semaphore(&sem_info, None)?);
+            }
+            self.images_in_flight = vec![vk::Fence::null(); imgs.len()];
+            self.extent = ext;
+            self.swapchain_images = imgs;
+            self.frame_recovery_required = previous_recovery_state;
         }
         Ok(())
     }
 
-    /// Production tight-sliced UI batch builder (Mandato 14B §13):
-    /// Converts retained UI vertices/indices/batches into `egui::ClippedPrimitive` meshes
-    /// copying ONLY the `[min_v..=max_v]` vertex range referenced by each batch and rebasing indices,
-    /// eliminating N× vertex buffer duplication on multi-batch HUDs.
-    pub fn build_tight_ui_primitives(
-        vertices: &[([f32; 2], [f32; 2], [u8; 4])],
-        indices: &[u32],
-        batches: &[([f32; 4], u32, u32)], // (clip [x,y,w,h], index_offset, index_count)
-    ) -> Vec<egui::ClippedPrimitive> {
-        let mut out = Vec::with_capacity(batches.len());
-        for &(clip_arr, idx_off, idx_cnt) in batches {
-            let start = idx_off as usize;
-            let end = (start + idx_cnt as usize).min(indices.len());
-            if start >= end {
-                continue;
-            }
-            let idx_slice = &indices[start..end];
-            let mut min_v = u32::MAX;
-            let mut max_v = 0u32;
-            for &ix in idx_slice {
-                min_v = min_v.min(ix);
-                max_v = max_v.max(ix);
-            }
-            if min_v > max_v || (max_v as usize) >= vertices.len() {
-                continue;
-            }
-            let mut mesh = egui::epaint::Mesh::default();
-            mesh.texture_id = egui::TextureId::default();
-            mesh.vertices = vertices[min_v as usize..=max_v as usize]
-                .iter()
-                .map(|&(pos, uv, col)| egui::epaint::Vertex {
-                    pos: egui::pos2(pos[0], pos[1]),
-                    uv: egui::pos2(uv[0], uv[1]),
-                    color: egui::Color32::from_rgba_unmultiplied(col[0], col[1], col[2], col[3]),
-                })
-                .collect();
-            mesh.indices = idx_slice.iter().map(|&ix| ix - min_v).collect();
-            let clip = egui::Rect::from_min_size(
-                egui::pos2(clip_arr[0], clip_arr[1]),
-                egui::vec2(clip_arr[2], clip_arr[3]),
-            );
-            out.push(egui::ClippedPrimitive {
-                clip_rect: clip,
-                primitive: egui::epaint::Primitive::Mesh(mesh),
-            });
+    /// The Vulkan device must be idle and the surface must still exist.
+    unsafe fn destroy_swapchain_targets(&mut self) {
+        for fb in self.framebuffers.drain(..) {
+            self.device.destroy_framebuffer(fb, None);
         }
-        out
+        for sem in self.render_finished_sems.drain(..) {
+            self.device.destroy_semaphore(sem, None);
+        }
+        for view in self.swapchain_views.drain(..) {
+            self.device.destroy_image_view(view, None);
+        }
+        self.device.destroy_image_view(std::mem::take(&mut self.depth_view), None);
+        self.device.destroy_image(std::mem::take(&mut self.depth_image), None);
+        self.device.free_memory(std::mem::take(&mut self.depth_memory), None);
+        self.swapchain_loader.destroy_swapchain(std::mem::take(&mut self.swapchain), None);
+        self.images_in_flight.clear();
+        self.swapchain_images.clear();
     }
 
 }

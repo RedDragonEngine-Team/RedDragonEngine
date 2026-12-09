@@ -668,7 +668,7 @@ pub enum BlueprintNodeKind {
     GetDeltaTime,
     GetGameTime,
 
-    // Pre-Rendered Backgrounds & Fixed Camera (Resident Evil GameCube Style)
+    // Pre-Rendered Backgrounds & Fixed Camera
     EventOnCameraZoneChanged,
     SetPreRenderedMode { enabled: bool },
     SetPreRenderedPlate { plate_path: String, depth_mask_path: String },

@@ -972,7 +972,7 @@ pub fn node_tooltip(kind: &BlueprintNodeKind) -> &'static str {
         GetGameTime => "Restituisce il tempo totale di gioco trascorso in secondi.",
         // Pre-Rendered Backgrounds & Fixed Cameras
         EventOnCameraZoneChanged => "Evento attivato automaticamente quando il giocatore entra in una nuova zona trigger di telecamera fissa.",
-        SetPreRenderedMode { .. } => "Attiva o disattiva la modalità fondali prerenderizzati 2D + Z-depth Vulkan (stile Resident Evil GameCube).",
+        SetPreRenderedMode { .. } => "Attiva o disattiva i fondali 2D prerenderizzati con una maschera di profondità Vulkan.",
         SetPreRenderedPlate { .. } => "Cambia istantaneamente (0 ms via cache GPU) il fondale 2D prerenderizzato e la sua maschera di profondità.",
         AddFixedCameraZone { .. } => "Crea e registra dinamicamente una nuova zona trigger AABB con telecamera fissa e fondale 2D dedicato.",
         SetFixedCamera { .. } => "Imposta posizione, punto mirato (Target) e FOV della telecamera fissa attiva.",

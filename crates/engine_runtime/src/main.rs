@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -85,15 +85,8 @@ struct GameRuntimeConfig {
     window_height: u32,
     fullscreen: bool,
     resizable: bool,
-    vsync: bool,
-    fps_cap: u32,
-    present_mode: engine_core::perf_budget::PresentModePreference,
-    low_latency: bool,
-    background_throttling: bool,
-    background_fps_cap: u32,
-    frames_in_flight: u32,
-    #[allow(dead_code)]
-    graphics_preset: String,
+    #[serde(flatten)]
+    frame_pacing: engine_core::perf_budget::FramePacingConfig,
     lock_cursor: bool,
     show_fps_overlay: bool,
     enable_splash_screen: bool,
@@ -117,14 +110,7 @@ impl Default for GameRuntimeConfig {
             window_height: 720,
             fullscreen: false,
             resizable: true,
-            vsync: false,
-            fps_cap: 0,
-            present_mode: engine_core::perf_budget::PresentModePreference::Auto,
-            low_latency: false,
-            background_throttling: true,
-            background_fps_cap: 15,
-            frames_in_flight: 2,
-            graphics_preset: "High".to_string(),
+            frame_pacing: engine_core::perf_budget::FramePacingConfig::default(),
             lock_cursor: true,
             show_fps_overlay: false,
             enable_splash_screen: false,
@@ -133,20 +119,6 @@ impl Default for GameRuntimeConfig {
             icon_file: None,
             enabled_plugins: None,
             engine_settings: EngineSettings::default(),
-        }
-    }
-}
-
-impl GameRuntimeConfig {
-    fn to_frame_pacing_config(&self) -> engine_core::perf_budget::FramePacingConfig {
-        engine_core::perf_budget::FramePacingConfig {
-            vsync: self.vsync,
-            present_mode: self.present_mode,
-            fps_cap: self.fps_cap,
-            low_latency: self.low_latency,
-            background_throttling: self.background_throttling,
-            background_fps_cap: self.background_fps_cap,
-            frames_in_flight: self.frames_in_flight,
         }
     }
 }
@@ -242,12 +214,6 @@ impl StandaloneGame {
         }
     }
 
-    fn process_fracture_events(&mut self, dt: f32) {
-        self.game_session
-            .process_fracture_events(&self.ctx, &mut self.physics, &self.fracture_queue, dt);
-        self.game_session.tick_scheduler(&self.ctx, dt);
-    }
-
     fn resolve_remy_dir(base_dir: &Path) -> Option<PathBuf> {
         let candidates = [
             base_dir.join("assets/characters/remy"),
@@ -332,17 +298,26 @@ impl StandaloneGame {
             }
         }
 
-        // 1b. Load Packaged Custom/Imported 3D Meshes (game.meshes.json: user GLB/OBJ, Sponza, sculpted terrain, etc.)
-        let meshes_path = base_dir.join("game.meshes.json");
-        if let Ok(text) = std::fs::read_to_string(&meshes_path) {
-            if let Ok(custom_meshes) = serde_json::from_str::<BTreeMap<String, MeshData>>(&text) {
-                let count = custom_meshes.len();
-                let mut reg = ctx.asset_registry.write();
-                for (name, md) in custom_meshes {
-                    reg.register_mesh(name, md, false);
-                }
-                ctx.logger.info("Runtime", format!("Loaded {} packaged custom/imported mesh(es)", count));
+        // 1b. Prefer the verified cooked package, with legacy JSON support for existing exports.
+        let cooked_meshes = match engine_assets::cooked::read_packaged_meshes(&base_dir) {
+            Ok(meshes) => meshes,
+            Err(error) => {
+                ctx.logger.warn("Runtime", format!("Cooked meshes unavailable: {error:#}"));
+                None
             }
+        };
+        let source = if cooked_meshes.is_some() { "cooked" } else { "legacy JSON" };
+        let custom_meshes = cooked_meshes.or_else(|| {
+            let bytes = std::fs::read(base_dir.join("game.meshes.json")).ok()?;
+            serde_json::from_slice::<BTreeMap<String, MeshData>>(&bytes).ok()
+        });
+        if let Some(custom_meshes) = custom_meshes {
+            let count = custom_meshes.len();
+            let mut reg = ctx.asset_registry.write();
+            for (name, md) in custom_meshes {
+                reg.register_mesh(name, md, false);
+            }
+            ctx.logger.info("Runtime", format!("Loaded {count} packaged mesh(es) from {source}"));
         }
 
         // 1c. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
@@ -733,9 +708,9 @@ impl ApplicationHandler for StandaloneGame {
             let mut attrs = Window::default_attributes()
                 .with_title(title)
                 .with_resizable(self.config.resizable)
-                .with_inner_size(LogicalSize::new(
-                    self.config.window_width.max(640) as f64,
-                    self.config.window_height.max(360) as f64,
+                .with_inner_size(PhysicalSize::new(
+                    self.config.window_width.max(1),
+                    self.config.window_height.max(1),
                 ));
             if self.config.fullscreen {
                 attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
@@ -756,9 +731,10 @@ impl ApplicationHandler for StandaloneGame {
                 win.as_ref(),
                 s.width,
                 s.height,
-                self.config.to_frame_pacing_config(),
+                self.config.frame_pacing.clone(),
             )
                 .expect("Failed to init Vulkan 1.3 Runtime");
+            renderer.settings.apply_engine_video_settings(&self.config.engine_settings);
 
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
             let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
@@ -844,7 +820,7 @@ impl ApplicationHandler for StandaloneGame {
                 let _ = renderer.load_material_pbr_maps_batch(&pbr_batch);
             }
 
-            // Enable Pre-Rendered GameCube Background Mode & load initial camera plate if present
+            // Enable pre-rendered backgrounds and load the initial camera plate if present.
             #[cfg(feature = "plugin_prerendered_bg")]
             if self.prerendered_bg.enabled {
                 renderer.prerendered_mode = true;
@@ -1385,7 +1361,12 @@ impl ApplicationHandler for StandaloneGame {
                 engine_gameplay::vehicle_hierarchy::step_world_vehicle_prefabs(&mut self.ctx.world.write(), dt);
                 self.physics.step(&self.ctx, dt);
                 self.process_impact_vfx_events();
-                self.process_fracture_events(dt);
+                self.game_session.step_after_physics(
+                    &self.ctx,
+                    &mut self.physics,
+                    &self.fracture_queue,
+                    dt,
+                );
                 self.blueprints.tick_all(dt, &self.ctx);
                 self.plugins.update_all(&self.ctx, dt);
                 let collision_dirty = !self
@@ -1800,7 +1781,7 @@ impl ApplicationHandler for StandaloneGame {
                 }
                 let effective_cap = self
                     .config
-                    .to_frame_pacing_config()
+                    .frame_pacing
                     .effective_fps_cap(self.window_focused);
                 let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
                 self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
@@ -1817,6 +1798,31 @@ impl ApplicationHandler for StandaloneGame {
 #[cfg(test)]
 mod runtime_physics_tests {
     use super::*;
+
+    #[test]
+    fn runtime_reads_flat_video_settings_and_leaves_uncapped_defaults() {
+        let defaults: GameRuntimeConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(defaults.frame_pacing.effective_fps_cap(true), 0);
+        assert_eq!(defaults.frame_pacing.effective_fps_cap(false), 0);
+
+        let config: GameRuntimeConfig = serde_json::from_value(serde_json::json!({
+            "fps_cap": 173,
+            "window_width": 9611,
+            "window_height": 191,
+            "vsync": true,
+            "present_mode": "Mailbox",
+            "background_throttling": true,
+            "background_fps_cap": 27,
+            "engine_settings": { "color_levels": 32.0 },
+        })).unwrap();
+        assert_eq!(config.frame_pacing.effective_fps_cap(true), 173);
+        assert_eq!((config.window_width, config.window_height), (9611, 191));
+        assert_eq!(config.frame_pacing.effective_fps_cap(false), 27);
+        assert_eq!(config.frame_pacing.present_mode, engine_core::perf_budget::PresentModePreference::Mailbox);
+        assert!(config.frame_pacing.vsync);
+        assert_eq!(config.engine_settings.video_effects.color_levels, 32.0);
+        assert_eq!(config.engine_settings.video_effects.vertex_snap_grid, 0.0);
+    }
 
     #[test]
     fn packaged_mesh_entities_receive_physics_colliders() {

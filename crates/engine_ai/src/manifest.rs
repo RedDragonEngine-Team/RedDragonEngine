@@ -50,12 +50,22 @@ impl McpServer {
                 }
             },
             {
-                "name": "engine.set_visual_preset",
-                "description": "Switch the unified visual style preset between 'ps1' and 'ps5'.",
+                "name": "engine.set_video_effects",
+                "description": "Set individual viewport video effects. Omitted values are preserved. Zero disables the named effect.",
                 "inputSchema": {
                     "type": "object",
-                    "properties": { "preset": { "type": "string" } },
-                    "required": ["preset"]
+                    "properties": {
+                        "agent_id": { "type": "string" },
+                        "vertex_snap_grid": { "type": "number", "minimum": 0 },
+                        "color_levels": { "type": "number", "minimum": 0 },
+                        "crt_scanlines": { "type": "number", "minimum": 0 }
+                    },
+                    "additionalProperties": false,
+                    "anyOf": [
+                        { "required": ["vertex_snap_grid"] },
+                        { "required": ["color_levels"] },
+                        { "required": ["crt_scanlines"] }
+                    ]
                 }
             },
             {
@@ -165,7 +175,7 @@ impl McpServer {
             },
             {
                 "name": "engine.capture_screenshot",
-                "description": "Capture the live Vulkan 3D viewport framebuffer to a PNG file so the AI can visually inspect its work.",
+                "description": "Queue a PNG screenshot of the next rendered Vulkan frame. The engine logger reports when the file is saved or the capture fails.",
                 "inputSchema": {
                     "type": "object",
                     "properties": { "path": { "type": "string" } }
@@ -217,7 +227,7 @@ impl McpServer {
             },
             {
                 "name": "engine.set_prerendered_mode",
-                "description": "Toggle Resident Evil GameCube-style Pre-Rendered Background + Z-Depth Mask GPU rendering.",
+                "description": "Toggle GPU rendering of pre-rendered backgrounds with depth masks.",
                 "inputSchema": {
                     "type": "object",
                     "properties": { "enabled": { "type": "boolean" } },

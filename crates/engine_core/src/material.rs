@@ -940,7 +940,7 @@ pub struct Material {
     /// Structural response profile used by SI impact and destruction systems.
     #[serde(default)]
     pub structural: StructuralMaterialProperties,
-    /// Optional retro PS1 material override (e.g. nearest filtering / affine feel).
+    /// Optional nearest-neighbor filtering for this material.
     pub retro_nearest_filter: bool,
     /// Interactive UE5 Material Expression Graph.
     #[serde(default)]

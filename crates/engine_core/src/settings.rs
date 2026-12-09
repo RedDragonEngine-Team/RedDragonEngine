@@ -2,7 +2,7 @@
 //! Centralizes Gameplay (Modern/Tank movement, Third/First/Fixed Camera), Rendering, Physics,
 //! Audio, AI/MCP, and Editor Viewport configuration with clean JSON save/load persistence.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::path::Path;
 
 /// Character movement control scheme (decoupled from camera mode so all 6 combinations work!).
@@ -44,6 +44,61 @@ impl GameplayCameraMode {
     }
 }
 
+/// Independent visual effects. A zero value disables the corresponding effect.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VideoEffects {
+    pub vertex_snap_grid: f32,
+    pub color_levels: f32,
+    pub crt_scanlines: f32,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LegacyVideoEffectsInput {
+    vertex_snap_grid: Option<f32>,
+    color_levels: Option<f32>,
+    crt_scanlines: Option<f32>,
+    #[serde(rename = "retro_ps1_mode")]
+    legacy_engine_effects: bool,
+    #[serde(rename = "retro_ps1")]
+    legacy_project_effects: bool,
+}
+
+impl LegacyVideoEffectsInput {
+    fn resolve(self, fallback: VideoEffects) -> VideoEffects {
+        VideoEffects {
+            vertex_snap_grid: self.vertex_snap_grid.unwrap_or(fallback.vertex_snap_grid),
+            color_levels: self.color_levels.unwrap_or(fallback.color_levels),
+            crt_scanlines: self.crt_scanlines.unwrap_or(fallback.crt_scanlines),
+        }
+    }
+}
+
+fn deserialize_engine_video_effects<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<VideoEffects, D::Error> {
+    let input = LegacyVideoEffectsInput::deserialize(deserializer)?;
+    let fallback = if input.legacy_engine_effects {
+        VideoEffects { vertex_snap_grid: 160.0, color_levels: 32.0, crt_scanlines: 0.25 }
+    } else {
+        VideoEffects::default()
+    };
+    Ok(input.resolve(fallback))
+}
+
+pub(crate) fn deserialize_project_video_effects<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<VideoEffects, D::Error> {
+    let input = LegacyVideoEffectsInput::deserialize(deserializer)?;
+    let fallback = if input.legacy_project_effects {
+        VideoEffects { vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32 }
+    } else {
+        VideoEffects::default()
+    };
+    Ok(input.resolve(fallback))
+}
+
 /// Complete serializable Engine & Project Settings asset (`Saved/engine_settings.json`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,7 +130,9 @@ pub struct EngineSettings {
     pub saturation: f32,
     pub vignette: f32,
     pub fog_density: f32,
-    pub retro_ps1_mode: bool,
+    #[serde(flatten, deserialize_with = "deserialize_engine_video_effects")]
+    pub video_effects: VideoEffects,
+    pub frame_pacing: crate::perf_budget::FramePacingConfig,
 
     // 3. Physics (Rapier3D)
     pub gravity_y: f32,
@@ -129,7 +186,8 @@ impl Default for EngineSettings {
             saturation: 1.0,
             vignette: 0.22,
             fog_density: 0.008,
-            retro_ps1_mode: false,
+            video_effects: VideoEffects::default(),
+            frame_pacing: crate::perf_budget::FramePacingConfig::default(),
 
             gravity_y: -9.81,
             physics_time_scale: 1.0,
@@ -205,10 +263,35 @@ mod tests {
         let mut s = EngineSettings::survival_horror_preset();
         s.movement_mode = MovementMode::Modern;
         s.camera_mode = GameplayCameraMode::FixedCamera;
+        s.frame_pacing.vsync = true;
+        s.frame_pacing.fps_cap = 2_500;
         let json = serde_json::to_string(&s).unwrap();
         let back: EngineSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.movement_mode, MovementMode::Modern);
         assert_eq!(back.camera_mode, GameplayCameraMode::FixedCamera);
+        assert_eq!(back.frame_pacing, s.frame_pacing);
         assert!((back.walk_speed - 3.4).abs() < 1e-4);
+    }
+
+    #[test]
+    fn legacy_engine_video_settings_migrate_to_independent_effects() {
+        let migrated: EngineSettings = serde_json::from_value(serde_json::json!({
+            "retro_ps1_mode": true,
+            "walk_speed": 5.5,
+        })).unwrap();
+        assert_eq!(migrated.video_effects, VideoEffects {
+            vertex_snap_grid: 160.0, color_levels: 32.0, crt_scanlines: 0.25,
+        });
+        assert_eq!(migrated.walk_speed, 5.5);
+
+        let mut serialized = serde_json::to_value(migrated).unwrap();
+        assert!(serialized.get("retro_ps1_mode").is_none());
+        serialized["retro_ps1_mode"] = serde_json::json!(true);
+        serialized["vertex_snap_grid"] = serde_json::json!(0.0);
+        serialized["color_levels"] = serde_json::json!(10.0);
+        let settings: EngineSettings = serde_json::from_value(serialized).unwrap();
+        assert_eq!(settings.video_effects, VideoEffects {
+            vertex_snap_grid: 0.0, color_levels: 10.0, crt_scanlines: 0.25,
+        });
     }
 }

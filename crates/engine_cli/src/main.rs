@@ -155,8 +155,15 @@ enum Commands {
     Pie { state: String },
     /// Switch the live Vulkan viewport mode (Lit, Unlit, Wireframe, LightingOnly, Normals, Depth, GI, AO).
     ViewMode { mode: String },
-    /// Switch unified visual preset (ps1 | ps5).
-    Preset { preset: String },
+    /// Change individual video effects in the live editor. Zero disables an effect.
+    VideoEffects {
+        #[arg(long)]
+        vertex_snap_grid: Option<f32>,
+        #[arg(long)]
+        color_levels: Option<f32>,
+        #[arg(long)]
+        crt_scanlines: Option<f32>,
+    },
     /// Import GeoJSON city data (defaults to Palermo sample if no path given).
     ImportGeojson { path: Option<PathBuf> },
     /// List entities in the live Engine world.
@@ -257,6 +264,9 @@ enum Commands {
     BenchVulkan {
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Short hidden-window smoke covering frame reuse, resize, and resource transfers.
+        #[arg(long)]
+        validation_smoke: bool,
     },
     /// Build a native RedDragonEngine project on disk from a data-driven ProjectBuildSpec JSON.
     BuildProject {
@@ -567,8 +577,20 @@ fn main() -> anyhow::Result<()> {
             let resp = call_live_tool(&cli.addr, "engine.set_viewport_mode", json!({ "mode": mode }))?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::Preset { preset } => {
-            let resp = call_live_tool(&cli.addr, "engine.set_visual_preset", json!({ "preset": preset }))?;
+        Commands::VideoEffects { vertex_snap_grid, color_levels, crt_scanlines } => {
+            let mut effects = serde_json::Map::new();
+            for (name, value) in [
+                ("vertex_snap_grid", vertex_snap_grid),
+                ("color_levels", color_levels),
+                ("crt_scanlines", crt_scanlines),
+            ] {
+                if let Some(value) = value {
+                    anyhow::ensure!(value.is_finite() && value >= 0.0, "{name} must be finite and nonnegative");
+                    effects.insert(name.to_string(), json!(value));
+                }
+            }
+            anyhow::ensure!(!effects.is_empty(), "Specify at least one video effect");
+            let resp = call_live_tool(&cli.addr, "engine.set_video_effects", Value::Object(effects))?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::ImportGeojson { path } => {
@@ -789,8 +811,8 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchGameplay { out } => {
             bench_gameplay::run_gameplay_benchmarks(out.as_deref())?;
         }
-        Commands::BenchVulkan { out } => {
-            bench_vulkan::run_vulkan_live_benchmark(out.as_deref())?;
+        Commands::BenchVulkan { out, validation_smoke } => {
+            bench_vulkan::run_vulkan_live_benchmark(out.as_deref(), validation_smoke)?;
         }
         Commands::BuildProject { spec } => {
             project_scaffold::build_project_from_spec(&spec)?;

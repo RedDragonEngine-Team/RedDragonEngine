@@ -57,7 +57,7 @@ pub fn build_project_from_spec(spec_path: &Path) -> Result<()> {
     let level_name = spec["level_name"].as_str().unwrap_or("MainLevel");
     let template = spec["template"].as_str().unwrap_or("ThirdPerson");
 
-    let mut manifest = ProjectManifest::new(project_name, template, false);
+    let mut manifest = ProjectManifest::new(project_name, template);
     manifest.level_name = level_name.to_string();
     manifest.init_on_disk()?;
 

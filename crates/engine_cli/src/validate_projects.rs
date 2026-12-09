@@ -107,7 +107,7 @@ pub fn run_independent_projects_validation(out_path: Option<&Path>) -> Result<Va
 
 fn init_isolated_project(root: &Path, name: &str, template: &str, plugins: Vec<String>) -> Result<ProjectManifest> {
     let dir = root.join(name);
-    let mut m = ProjectManifest::new(name, template, false).with_enabled_plugins(plugins);
+    let mut m = ProjectManifest::new(name, template).with_enabled_plugins(plugins);
     m.custom_root_dir = Some(dir);
     m.init_on_disk()?;
     Ok(m)

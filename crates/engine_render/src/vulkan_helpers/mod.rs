@@ -42,19 +42,35 @@ pub(crate) unsafe fn create_buffer(
         None,
     )?;
     let req = device.get_buffer_memory_requirements(buffer);
-    let mem_type = find_memory_type(
+    let mem_type = match find_memory_type(
         instance,
         pd,
         req.memory_type_bits,
         vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-    )?;
-    let memory = device.allocate_memory(
+    ) {
+        Ok(index) => index,
+        Err(error) => {
+            device.destroy_buffer(buffer, None);
+            return Err(error);
+        }
+    };
+    let memory = match device.allocate_memory(
         &vk::MemoryAllocateInfo::default()
             .allocation_size(req.size)
             .memory_type_index(mem_type),
         None,
-    )?;
-    device.bind_buffer_memory(buffer, memory, 0)?;
+    ) {
+        Ok(memory) => memory,
+        Err(error) => {
+            device.destroy_buffer(buffer, None);
+            return Err(error.into());
+        }
+    };
+    if let Err(error) = device.bind_buffer_memory(buffer, memory, 0) {
+        device.destroy_buffer(buffer, None);
+        device.free_memory(memory, None);
+        return Err(error.into());
+    }
     Ok(GpuBuffer { buffer, memory, size })
 }
 
@@ -236,7 +252,8 @@ pub(crate) unsafe fn create_swapchain(
         .iter()
         .copied()
         .find(|f| f.format == vk::Format::B8G8R8A8_UNORM)
-        .unwrap_or(formats[0]);
+        .or_else(|| formats.first().copied())
+        .ok_or_else(|| anyhow::anyhow!("Vulkan surface exposes no formats"))?;
 
     let extent = if caps.current_extent.width != u32::MAX {
         caps.current_extent
@@ -247,10 +264,11 @@ pub(crate) unsafe fn create_swapchain(
         }
     };
 
-    let image_count = (caps.min_image_count + 1).min(if caps.max_image_count > 0 {
+    let preferred_image_count = caps.min_image_count.saturating_add(1);
+    let image_count = preferred_image_count.min(if caps.max_image_count > 0 {
         caps.max_image_count
     } else {
-        3
+        preferred_image_count
     });
 
     let sc_info = vk::SwapchainCreateInfoKHR::default()
@@ -268,7 +286,13 @@ pub(crate) unsafe fn create_swapchain(
         .clipped(true);
 
     let swapchain = swapchain_loader.create_swapchain(&sc_info, None)?;
-    let images = swapchain_loader.get_swapchain_images(swapchain)?;
+    let images = match swapchain_loader.get_swapchain_images(swapchain) {
+        Ok(images) => images,
+        Err(error) => {
+            swapchain_loader.destroy_swapchain(swapchain, None);
+            return Err(error.into());
+        }
+    };
     let mut views = Vec::with_capacity(images.len());
     for &img in &images {
         let view = device.create_image_view(
@@ -283,8 +307,17 @@ pub(crate) unsafe fn create_swapchain(
                         .layer_count(1),
                 ),
             None,
-        )?;
-        views.push(view);
+        );
+        match view {
+            Ok(view) => views.push(view),
+            Err(error) => {
+                for view in views {
+                    device.destroy_image_view(view, None);
+                }
+                swapchain_loader.destroy_swapchain(swapchain, None);
+                return Err(error.into());
+            }
+        }
     }
     Ok((swapchain, fmt.format, extent, images, views))
 }
@@ -308,19 +341,35 @@ pub(crate) unsafe fn create_depth_resources(
         None,
     )?;
     let req = device.get_image_memory_requirements(image);
-    let mem_type = find_memory_type(
+    let mem_type = match find_memory_type(
         instance,
         pd,
         req.memory_type_bits,
         vk::MemoryPropertyFlags::DEVICE_LOCAL,
-    )?;
-    let memory = device.allocate_memory(
+    ) {
+        Ok(mem_type) => mem_type,
+        Err(error) => {
+            device.destroy_image(image, None);
+            return Err(error);
+        }
+    };
+    let memory = match device.allocate_memory(
         &vk::MemoryAllocateInfo::default()
             .allocation_size(req.size)
             .memory_type_index(mem_type),
         None,
-    )?;
-    device.bind_image_memory(image, memory, 0)?;
+    ) {
+        Ok(memory) => memory,
+        Err(error) => {
+            device.destroy_image(image, None);
+            return Err(error.into());
+        }
+    };
+    if let Err(error) = device.bind_image_memory(image, memory, 0) {
+        device.destroy_image(image, None);
+        device.free_memory(memory, None);
+        return Err(error.into());
+    }
     let view = device.create_image_view(
         &vk::ImageViewCreateInfo::default()
             .image(image)
@@ -333,8 +382,15 @@ pub(crate) unsafe fn create_depth_resources(
                     .layer_count(1),
             ),
         None,
-    )?;
-    Ok((image, memory, view))
+    );
+    match view {
+        Ok(view) => Ok((image, memory, view)),
+        Err(error) => {
+            device.destroy_image(image, None);
+            device.free_memory(memory, None);
+            Err(error.into())
+        }
+    }
 }
 
 pub(crate) unsafe fn create_render_pass(device: &ash::Device, color_fmt: vk::Format) -> Result<vk::RenderPass> {
@@ -368,20 +424,26 @@ pub(crate) unsafe fn create_render_pass(device: &ash::Device, color_fmt: vk::For
         .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
         .color_attachments(&color_ref)
         .depth_stencil_attachment(&depth_ref)];
+    // All swapchain framebuffers share one depth attachment. Synchronize its previous
+    // writes (including late tests) with this submission's attachment transition and tests.
     let dep = [vk::SubpassDependency::default()
         .src_subpass(vk::SUBPASS_EXTERNAL)
         .dst_subpass(0)
         .src_stage_mask(
             vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
-                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
         )
         .dst_stage_mask(
             vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
-                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+                | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
         )
+        .src_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE)
         .dst_access_mask(
             vk::AccessFlags::COLOR_ATTACHMENT_WRITE
-                | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE
+                | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ,
         )];
     Ok(device.create_render_pass(
         &vk::RenderPassCreateInfo::default()
@@ -410,8 +472,16 @@ pub(crate) unsafe fn create_framebuffers(
                 .height(extent.height)
                 .layers(1),
             None,
-        )?;
-        fbs.push(fb);
+        );
+        match fb {
+            Ok(fb) => fbs.push(fb),
+            Err(error) => {
+                for framebuffer in fbs {
+                    device.destroy_framebuffer(framebuffer, None);
+                }
+                return Err(error.into());
+            }
+        }
     }
     Ok(fbs)
 }
@@ -681,7 +751,7 @@ pub(crate) unsafe fn create_ui_pipeline(
             .offset(8),
         vk::VertexInputAttributeDescription::default()
             .location(2)
-            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .format(vk::Format::R8G8B8A8_UNORM)
             .offset(16),
     ];
     let v_in = vk::PipelineVertexInputStateCreateInfo::default()

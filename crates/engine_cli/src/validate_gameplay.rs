@@ -629,7 +629,7 @@ fn verify_user_project_all_11_scenarios(
 }
 
 fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
-    let mut manifest = ProjectManifest::new("SciFiTacticalArena", "ThirdPerson", false);
+    let mut manifest = ProjectManifest::new("SciFiTacticalArena", "ThirdPerson");
     manifest.init_on_disk()?;
     let proj_dir = manifest.project_dir();
     let data_dir = proj_dir.join("Content").join("Data");

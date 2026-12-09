@@ -4,7 +4,6 @@ use crate::{theme, EditorApp, EditorMode};
 use egui::{Color32, Pos2, Rect, RichText, Rounding, Sense, Stroke, Ui, Vec2};
 use engine_core::profiler::FrameMetrics;
 use engine_core::world::{EntityId, LightComponent};
-use engine_render::view_mode::RenderSettings;
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
 use glam::{Quat, Vec3};
 use std::path::Path;
@@ -749,7 +748,7 @@ impl EditorApp {
                             ) {
                                 let proj = self.project_name.clone();
                                 let pdir = self.current_project.project_dir();
-                                self.export_dialog.open_for_project(&proj, &pdir);
+                                self.export_dialog.open_for_project(&proj, &pdir, &self.engine_settings.frame_pacing);
                                 ui.close_menu();
                             }
                             if draw_menu_row(
@@ -758,14 +757,11 @@ impl EditorApp {
                                 Color32::from_rgb(108, 178, 242),
                                 "Cattura Screenshot Viewport",
                                 Some("PNG"),
-                                "Salva un'immagine ad alta qualità in screenshots/viewport.png",
+                                "Cattura il prossimo frame in screenshots/viewport.png",
                             ) {
-                                if let Some(r) = self.renderer.as_ref() {
-                                    match r.capture_screenshot_png(Path::new("screenshots/viewport.png")) {
-                                        Ok(()) => {
-                                            self.ctx.logger.info("Screenshot", "Saved screenshots/viewport.png");
-                                            self.show_toast("✓ Screenshot salvato in screenshots/viewport.png");
-                                        }
+                                if let Some(r) = self.renderer.as_mut() {
+                                    match r.request_screenshot_png(&self.ctx, Path::new("screenshots/viewport.png")) {
+                                        Ok(()) => self.show_toast("Screenshot in coda per screenshots/viewport.png"),
                                         Err(e) => self.ctx.logger.error("Screenshot", format!("Failed: {}", e)),
                                     }
                                 }
@@ -1198,7 +1194,7 @@ impl EditorApp {
                             ) {
                                 let proj = self.project_name.clone();
                                 let pdir = self.current_project.project_dir();
-                                self.export_dialog.open_for_project(&proj, &pdir);
+                                self.export_dialog.open_for_project(&proj, &pdir, &self.engine_settings.frame_pacing);
                                 ui.close_menu();
                             }
                             if draw_menu_row(
@@ -1873,7 +1869,7 @@ impl EditorApp {
                                 ) {
                                     let proj = self.project_name.clone();
                                     let pdir = self.current_project.project_dir();
-                                    self.export_dialog.open_for_project(&proj, &pdir);
+                                    self.export_dialog.open_for_project(&proj, &pdir, &self.engine_settings.frame_pacing);
                                 }
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1894,33 +1890,12 @@ impl EditorApp {
                                             self.show_engine_settings_window = true;
                                             ui.close_menu();
                                         }
+                                        if draw_menu_row(ui, MenuIcon::LabVisual, Color32::from_rgb(76, 202, 134), "Impostazioni video...", None, "Regola illuminazione, colore ed effetti video") {
+                                            self.settings_tab = super::engine_settings_window::SettingsCategory::Rendering;
+                                            self.show_engine_settings_window = true;
+                                            ui.close_menu();
+                                        }
                                         if let Some(r) = self.renderer.as_mut() {
-                                            draw_dropdown_section(ui, "PRESET GRAFICO VULKAN 1.3", Color32::from_rgb(76, 202, 134));
-                                            let is_retro = self.engine_settings.retro_ps1_mode;
-                                            if draw_menu_row(
-                                                ui,
-                                                MenuIcon::LabVisual,
-                                                Color32::from_rgb(76, 202, 134),
-                                                "Qualità Moderna PC / PS5 (PBR + GI)",
-                                                if !is_retro { Some("Attivo") } else { None },
-                                                "Attiva illuminazione globale, bloom cinematografico e ombre morbide",
-                                            ) {
-                                                r.settings = RenderSettings::modern_ps5_preset();
-                                                self.engine_settings.retro_ps1_mode = false;
-                                                ui.close_menu();
-                                            }
-                                            if draw_menu_row(
-                                                ui,
-                                                MenuIcon::Gauge,
-                                                Color32::from_rgb(234, 152, 62),
-                                                "Estetica Retro PS1 (320p + Dither)",
-                                                if is_retro { Some("Attivo") } else { None },
-                                                "Attiva vertex snapping, affine UV e quantizzazione colore PS1",
-                                            ) {
-                                                r.settings = RenderSettings::retro_ps1_preset();
-                                                self.engine_settings.retro_ps1_mode = true;
-                                                ui.close_menu();
-                                            }
                                             draw_dropdown_section(ui, "CALIBRAZIONE RENDERING", Color32::from_rgb(176, 118, 246));
                                             let cur_tm_lbl = r.settings.tone_mapper.label();
                                             draw_menu_submenu(
@@ -2018,7 +1993,7 @@ impl EditorApp {
                         ui.small(">_ Cmd");
                         let resp = ui.add_sized(
                             [220.0, 18.0],
-                            egui::TextEdit::singleline(&mut self.cmd_input).hint_text("Enter Console Command (lit/wireframe/ps1/palermo)"),
+                            egui::TextEdit::singleline(&mut self.cmd_input).hint_text("Comando console (lit, wireframe, unlit, palermo)"),
                         );
                         if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             let cmd = std::mem::take(&mut self.cmd_input);

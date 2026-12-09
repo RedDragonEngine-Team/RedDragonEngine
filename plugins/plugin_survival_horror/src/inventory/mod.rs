@@ -1,4 +1,4 @@
-//! Resident Evil Remake (GameCube) Authentic Survival Horror Inventory System.
+//! Survival horror inventory system.
 //! Lives exclusively in `plugin_survival_horror` so core engine stays genre-agnostic.
 //! Supports:
 //! - 8-slot (2x4) tactical inventory grid
@@ -230,7 +230,7 @@ pub enum RemakeInventoryAction {
     SavedGame,
 }
 
-/// Complete Resident Evil Remake (GameCube / HD Remaster) 8-slot Inventory Controller.
+/// Eight-slot survival horror inventory controller.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemakeInventory {
     pub slots: [Option<InventoryItem>; 8],

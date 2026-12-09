@@ -3,6 +3,7 @@
 //! `projects/<Name>/Saved/horror_saves.json` and options in `projects/<Name>/Saved/game_options.json`.
 
 use crate::inventory::{HealthStatus, RemakeInventory};
+use engine_core::settings::VideoEffects;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -123,11 +124,11 @@ impl WindowDisplayMode {
 /// Graphics quality preset selectable from the Options menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HorrorQualityPreset {
+    #[serde(alias = "RetroPs1")]
     Low,
     Medium,
     High,
     Ultra,
-    RetroPs1,
 }
 
 impl HorrorQualityPreset {
@@ -136,8 +137,7 @@ impl HorrorQualityPreset {
             Self::Low => "Bassa",
             Self::Medium => "Media",
             Self::High => "Alta",
-            Self::Ultra => "Ultra (Lumen GI)",
-            Self::RetroPs1 => "Retro PS1 (Classico)",
+            Self::Ultra => "Ultra",
         }
     }
 }
@@ -154,9 +154,13 @@ pub struct HorrorGameOptions {
     pub resolution: [u32; 2],
     pub window_mode: WindowDisplayMode,
     pub quality_preset: HorrorQualityPreset,
+    #[serde(default)]
+    pub video_effects: VideoEffects,
     pub brightness: f32,
     pub vignette_intensity: f32,
     pub vsync: bool,
+    #[serde(default)]
+    pub fps_cap: u32,
     // Controls & Camera
     pub tank_controls: bool,
     pub fixed_cameras: bool,
@@ -175,9 +179,11 @@ impl Default for HorrorGameOptions {
             resolution: [1920, 1080],
             window_mode: WindowDisplayMode::Borderless,
             quality_preset: HorrorQualityPreset::High,
+            video_effects: VideoEffects::default(),
             brightness: 1.0,
             vignette_intensity: 0.34,
-            vsync: true,
+            vsync: false,
+            fps_cap: 0,
             tank_controls: true,
             fixed_cameras: true,
             mouse_sensitivity: 1.0,
@@ -188,19 +194,26 @@ impl Default for HorrorGameOptions {
 }
 
 impl HorrorGameOptions {
-    pub const RESOLUTIONS: [[u32; 2]; 5] = [
-        [1280, 720],
-        [1600, 900],
-        [1920, 1080],
-        [2560, 1440],
-        [3840, 2160],
-    ];
-
     pub fn load_from_file(path: &Path) -> Self {
+        Self::try_load_from_file(path).unwrap_or_default()
+    }
+
+    pub fn try_load_from_file(path: &Path) -> Option<Self> {
         std::fs::read_to_string(path)
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .and_then(|text| {
+                let mut options = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+                if options.get("quality_preset").and_then(serde_json::Value::as_str) == Some("RetroPs1")
+                    && options.get("video_effects").is_none()
+                {
+                    options["video_effects"] = serde_json::to_value(VideoEffects {
+                        vertex_snap_grid: 160.0,
+                        color_levels: 24.0,
+                        crt_scanlines: 0.32,
+                    }).ok()?;
+                }
+                serde_json::from_value(options).ok()
+            })
     }
 
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
@@ -254,5 +267,26 @@ mod tests {
         assert!(opt.tank_controls);
         assert!(opt.fixed_cameras);
         assert!(opt.master_volume > 0.0 && opt.master_volume <= 1.0);
+        assert!(!opt.vsync);
+        assert_eq!(opt.fps_cap, 0);
+    }
+
+    #[test]
+    fn legacy_option_file_migrates_effects_and_saves_neutral_quality() {
+        let path = std::env::temp_dir().join(format!("red-dragon-options-{}.json", std::process::id()));
+        let mut legacy = serde_json::to_value(HorrorGameOptions::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("video_effects");
+        legacy["quality_preset"] = serde_json::json!("RetroPs1");
+        std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+        let options = HorrorGameOptions::load_from_file(&path);
+        assert_eq!(options.quality_preset, HorrorQualityPreset::Low);
+        assert_eq!(options.video_effects, VideoEffects {
+            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32,
+        });
+        options.save_to_file(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(!saved.contains("RetroPs1"));
     }
 }

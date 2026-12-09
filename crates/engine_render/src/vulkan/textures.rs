@@ -32,10 +32,18 @@ pub fn material_pbr_batch<'a>(
 impl VulkanRenderer {
     pub fn invalidate_mesh(&mut self, name: &str) {
         self.shadow_cache.invalidate_all();
+        self.scene_cache.batches_dirty = true;
+        self.scene_cache.synced_mesh_version = 0;
+        self.pending_skin_meshes.remove(name);
         if let Some(m) = self.mesh_cache.remove(name) {
             let retire = self.frame_counter.wrapping_add(1);
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
+            if let Some(skin) = m.skin {
+                for buffer in skin.buffers.into_iter().flatten() {
+                    self.mem_mgr.defer_free_buffer(retire, buffer);
+                }
+            }
         }
     }
 
@@ -48,17 +56,56 @@ impl VulkanRenderer {
         }
     }
 
-    /// Zero-stall, zero-allocation in-place vertex buffer update for live skeletal skinning!
-    /// Writes directly into the persistently-mapped `gpu-allocator` vertex buffer without
-    /// `vkDeviceWaitIdle()`, `vkMapMemory`/`vkUnmapMemory`, or buffer re-creation.
+    /// Queues the latest CPU skinning output for each frame slot's own mapped vertex buffer.
     pub fn update_mesh_vertices_in_place(&mut self, name: &str, vertices: &[engine_core::mesh::Vertex]) {
-        let Some(gm) = self.mesh_cache.get_mut(name) else {
+        let Some(skin) = self.mesh_cache.get_mut(name).and_then(|mesh| mesh.skin.as_mut()) else {
             return;
         };
-        let bytes = bytemuck::cast_slice(vertices);
-        if !bytes.is_empty() {
-            gm.vb.write_mapped(bytes);
+        if vertices.len() != skin.vertex_count {
+            return;
         }
+        skin.latest.clear();
+        skin.latest.extend_from_slice(vertices);
+        if skin.pending_slots == 0 {
+            self.pending_skin_meshes.insert(name.to_owned());
+        }
+        skin.pending_slots = (1 << MAX_FRAMES_IN_FLIGHT) - 1;
+        self.pending_skin_slots |= skin.pending_slots;
+    }
+
+    /// The caller has waited for this frame slot's fence. Only commands from this slot
+    /// can bind its mutable vertex buffer.
+    pub(super) unsafe fn apply_skin_vertex_updates(&mut self, slot: usize) -> Result<()> {
+        let slot_mask = 1 << slot;
+        if self.pending_skin_slots & slot_mask == 0 {
+            return Ok(());
+        }
+        let mut updated = false;
+        for name in &self.pending_skin_meshes {
+            let skin = self.mesh_cache.get_mut(name).and_then(|mesh| mesh.skin.as_mut())
+                .expect("queued mesh skin update");
+            if skin.pending_slots & slot_mask == 0 {
+                continue;
+            }
+            let bytes = bytemuck::cast_slice(&skin.latest);
+            if let Some(buffer) = skin.buffers[slot].as_mut() {
+                anyhow::ensure!(buffer.write_mapped(bytes), "could not write skinned mesh {name}");
+            } else {
+                skin.buffers[slot] = Some(self.mem_mgr.create_host_buffer(
+                    &self.device, name, bytes, vk::BufferUsageFlags::VERTEX_BUFFER,
+                )?);
+            }
+            skin.pending_slots &= !slot_mask;
+            updated = true;
+        }
+        self.pending_skin_meshes.retain(|name| {
+            self.mesh_cache[name].skin.as_ref().is_some_and(|skin| skin.pending_slots != 0)
+        });
+        self.pending_skin_slots &= !slot_mask;
+        if updated {
+            self.shadow_cache.invalidate_all();
+        }
+        Ok(())
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM bound specifically to `material_name`!
@@ -410,12 +457,25 @@ impl VulkanRenderer {
         }
     }
 
-    /// Upload computed bone skinning matrices directly to the current FrameContext slice of the GPU skinning UBO (binding 8).
+    /// Stage bone matrices for the next render of each frame slot.
     pub fn upload_skin_matrices(&mut self, mats: &[Mat4], enabled: bool) -> Result<()> {
-        let u = crate::gpu_skinning::GpuSkinningUniform::from_matrices(mats, enabled);
-        let slot = self.current_frame % self.active_frames_in_flight.max(1);
-        let offset = (slot as vk::DeviceSize) * (self.skin_ubo_stride as vk::DeviceSize);
-        unsafe { upload_to_buffer_offset(&self.device, &self.skin_ubo, offset, bytemuck::bytes_of(&u)) }
+        let enabled = enabled && !mats.is_empty();
+        if enabled || self.skin_uniform.flags[0] != 0 {
+            self.skin_uniform = crate::gpu_skinning::GpuSkinningUniform::from_matrices(mats, enabled);
+            self.pending_skin_uniform_slots = (1 << MAX_FRAMES_IN_FLIGHT) - 1;
+        }
+        Ok(())
+    }
+
+    /// The caller has waited for this frame slot's fence before touching its UBO region.
+    pub(super) unsafe fn apply_skin_uniform(&mut self, slot: usize) -> Result<()> {
+        let slot_mask = 1 << slot;
+        if self.pending_skin_uniform_slots & slot_mask != 0 {
+            let offset = (slot as vk::DeviceSize) * (self.skin_ubo_stride as vk::DeviceSize);
+            upload_to_buffer_offset(&self.device, &self.skin_ubo, offset, bytemuck::bytes_of(&self.skin_uniform))?;
+            self.pending_skin_uniform_slots &= !slot_mask;
+        }
+        Ok(())
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM as the default global PBR Albedo map!
@@ -457,8 +517,15 @@ impl VulkanRenderer {
         Ok(())
     }
 
-    pub(super) fn ensure_mesh_uploaded(&mut self, name: &str, data: &MeshData) -> Result<()> {
-        if self.mesh_cache.contains_key(name) || data.vertices.is_empty() || data.indices.is_empty() {
+    pub(super) fn ensure_mesh_uploaded(&mut self, name: &str, data: &std::sync::Arc<MeshData>) -> Result<()> {
+        let source = std::sync::Arc::downgrade(data);
+        if let Some(mesh) = self.mesh_cache.get(name) {
+            if std::sync::Weak::ptr_eq(&mesh.source, &source) {
+                return Ok(());
+            }
+            self.invalidate_mesh(name);
+        }
+        if data.vertices.is_empty() || data.indices.is_empty() {
             return Ok(());
         }
         unsafe {
@@ -554,14 +621,20 @@ impl VulkanRenderer {
                         vb_bytes,
                         &format!("ib_{}", name),
                         ib_slice,
-                        self.frame_counter,
                     )?
                 }
             };
             self.mesh_cache.insert(
                 name.to_string(),
                 GpuMesh {
+                    source,
                     vb,
+                    skin: is_dynamic_skinned.then(|| Box::new(SkinVertexUpdates {
+                        vertex_count: data.vertices.len(),
+                        latest: Vec::new(),
+                        buffers: std::array::from_fn(|_| None),
+                        pending_slots: 0,
+                    })),
                     ib,
                     index_type,
                     index_count: data.indices.len() as u32,
@@ -617,7 +690,7 @@ impl VulkanRenderer {
             // Defer old UI texture destruction safely across frames in flight instead of stalling with device_wait_idle() (Mandato 11 P8)
             if let Some(old) = self.ui_textures.remove(&id) {
                 self.deferred_ui_textures
-                    .push((self.frame_counter + super::MAX_FRAMES_IN_FLIGHT as u64 + 1, old));
+                    .push((self.frame_counter.wrapping_add(1), old));
             }
 
             let staging = create_buffer(

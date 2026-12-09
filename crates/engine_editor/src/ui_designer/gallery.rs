@@ -36,7 +36,7 @@ pub(super) fn draw_gallery_and_theme_toolbar(
                 ThemeTokens::ue5_dark(),
                 ThemeTokens::high_contrast(),
                 ThemeTokens::studio_light(),
-                ThemeTokens::retro_ps1(),
+                ThemeTokens::low_resolution_horror(),
             ];
             for th in themes {
                 if ui.selectable_label(false, &th.name).clicked() {

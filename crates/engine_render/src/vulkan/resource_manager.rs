@@ -11,6 +11,17 @@ use ash::vk;
 use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme, Allocator, AllocatorCreateDesc};
 use gpu_allocator::MemoryLocation;
 
+/// Makes preceding mesh copies visible to vertex and index fetches on this graphics queue.
+pub(super) unsafe fn mesh_transfer_barrier(device: &ash::Device, cmd: vk::CommandBuffer) {
+    let barriers = [vk::MemoryBarrier::default()
+        .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+        .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ)];
+    device.cmd_pipeline_barrier(
+        cmd, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::VERTEX_INPUT,
+        vk::DependencyFlags::empty(), &barriers, &[], &[],
+    );
+}
+
 /// Sub-allocated Vulkan buffer backed by `gpu-allocator` (either `GpuOnly` or persistently mapped `CpuToGpu`).
 pub(crate) struct AllocatedBuffer {
     pub(crate) buffer: vk::Buffer,
@@ -187,6 +198,7 @@ impl VulkanMemoryManager {
         )?;
         let region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(bytes.len() as vk::DeviceSize)];
         device.cmd_copy_buffer(cmd, staging.buffer, buffer, &region);
+        mesh_transfer_barrier(device, cmd);
         device.end_command_buffer(cmd)?;
         let cmds = [cmd];
         let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
@@ -220,7 +232,6 @@ impl VulkanMemoryManager {
         vb_bytes: &[u8],
         ib_name: &str,
         ib_bytes: &[u8],
-        frame_counter: u64,
     ) -> Result<(AllocatedBuffer, AllocatedBuffer)> {
         let vb_size = (vb_bytes.len() as vk::DeviceSize).max(16);
         let ib_size = (ib_bytes.len() as vk::DeviceSize).max(16);
@@ -286,6 +297,7 @@ impl VulkanMemoryManager {
         let ib_region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(ib_bytes.len() as vk::DeviceSize)];
         device.cmd_copy_buffer(cmd, staging_vb.buffer, gpu_vb.buffer, &vb_region);
         device.cmd_copy_buffer(cmd, staging_ib.buffer, gpu_ib.buffer, &ib_region);
+        mesh_transfer_barrier(device, cmd);
         device.end_command_buffer(cmd)?;
 
         let cmds = [cmd];
@@ -295,9 +307,9 @@ impl VulkanMemoryManager {
         device.wait_for_fences(&[transfer_fence], true, u64::MAX)?;
         device.free_command_buffers(command_pool, &cmds);
 
-        // Defer staging destruction safely rather than blocking the device
-        self.defer_free_buffer(frame_counter, staging_vb);
-        self.defer_free_buffer(frame_counter, staging_ib);
+        // The transfer fence has completed and the command buffer no longer owns these buffers.
+        self.free_buffer_immediate(device, staging_vb);
+        self.free_buffer_immediate(device, staging_ib);
 
         Ok((gpu_vb, gpu_ib))
     }
@@ -516,27 +528,25 @@ impl VulkanMemoryManager {
 
     /// Destroys all deferred buffers & images whose GPU frame has completed.
     pub(crate) unsafe fn drain_deferred(&mut self, device: &ash::Device, completed_frame: u64) {
-        let mut keep_bufs = Vec::new();
-        let pending_bufs = std::mem::take(&mut self.deferred_buffers);
-        for (retire_frame, buf) in pending_bufs {
-            if completed_frame >= retire_frame {
+        let mut index = 0;
+        while index < self.deferred_buffers.len() {
+            if completed_frame >= self.deferred_buffers[index].0 {
+                let (_, buf) = self.deferred_buffers.swap_remove(index);
                 self.free_buffer_immediate(device, buf);
             } else {
-                keep_bufs.push((retire_frame, buf));
+                index += 1;
             }
         }
-        self.deferred_buffers = keep_bufs;
 
-        let mut keep_imgs = Vec::new();
-        let pending_imgs = std::mem::take(&mut self.deferred_images);
-        for (retire_frame, img) in pending_imgs {
-            if completed_frame >= retire_frame {
+        let mut index = 0;
+        while index < self.deferred_images.len() {
+            if completed_frame >= self.deferred_images[index].0 {
+                let (_, img) = self.deferred_images.swap_remove(index);
                 self.free_image_immediate(device, img);
             } else {
-                keep_imgs.push((retire_frame, img));
+                index += 1;
             }
         }
-        self.deferred_images = keep_imgs;
     }
 
     /// Immediately destroys an `AllocatedImage` and returns its sub-allocation to `gpu-allocator`.

@@ -2,7 +2,7 @@
 
 use crate::EditorApp;
 use engine_gameplay::quest::{Quest, QuestObjective, QuestStatus};
-use engine_render::view_mode::{RenderSettings, ViewportMode};
+use engine_render::view_mode::ViewportMode;
 use engine_scripting::BlueprintNodeKind;
 use engine_ui::{ShapeKind, UiColor, UiRect, Widget, WidgetKind};
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
@@ -25,10 +25,6 @@ impl EditorApp {
             if let Some(r) = self.renderer.as_mut() { r.settings.view_mode = ViewportMode::Lit; }
         } else if lower == "unlit" {
             if let Some(r) = self.renderer.as_mut() { r.settings.view_mode = ViewportMode::Unlit; }
-        } else if lower == "ps1" {
-            if let Some(r) = self.renderer.as_mut() { r.settings = RenderSettings::retro_ps1_preset(); }
-        } else if lower == "ps5" {
-            if let Some(r) = self.renderer.as_mut() { r.settings = RenderSettings::modern_ps5_preset(); }
         } else if lower == "palermo" {
             let _ = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.35, &self.ctx);
         } else {
@@ -208,13 +204,19 @@ impl EditorApp {
                         };
                     }
                 }
-                Some("set_visual_preset") => {
-                    if let Some(p) = act.get("preset").and_then(|v| v.as_str()) {
-                        renderer.settings = if p.eq_ignore_ascii_case("ps1") {
-                            RenderSettings::retro_ps1_preset()
-                        } else {
-                            RenderSettings::modern_ps5_preset()
-                        };
+                Some("set_video_effects") => {
+                    if let Some(update) = act.get("effects").and_then(serde_json::Value::as_object) {
+                        let effects = &mut self.engine_settings.video_effects;
+                        for (name, setting) in [
+                            ("vertex_snap_grid", &mut effects.vertex_snap_grid),
+                            ("color_levels", &mut effects.color_levels),
+                            ("crt_scanlines", &mut effects.crt_scanlines),
+                        ] {
+                            if let Some(value) = update.get(name).and_then(serde_json::Value::as_f64) {
+                                *setting = value as f32;
+                            }
+                        }
+                        renderer.settings.apply_video_effects(effects);
                     }
                 }
                 Some("add_point_light") => {
@@ -239,10 +241,8 @@ impl EditorApp {
                 }
                 Some("capture_screenshot") => {
                     let path = act.get("path").and_then(|v| v.as_str()).unwrap_or("screenshots/ai_view.png");
-                    if let Err(e) = renderer.capture_screenshot_png(Path::new(path)) {
-                        self.ctx.logger.error("Screenshot", format!("Failed: {}", e));
-                    } else {
-                        self.ctx.logger.info("Screenshot", format!("Saved live Vulkan screenshot to {}", path));
+                    if let Err(error) = renderer.request_screenshot_png(&self.ctx, Path::new(path)) {
+                        self.ctx.logger.error("Screenshot", format!("Could not queue {path}: {error}"));
                     }
                 }
                 Some("set_prerendered_mode") => {

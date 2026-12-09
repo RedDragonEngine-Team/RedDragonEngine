@@ -256,7 +256,7 @@ pub fn dsp_palette_entries() -> Vec<DspPaletteEntry> {
         DspPaletteEntry {
             title: "BitCrusher",
             category: "Dynamics / FX",
-            tooltip: "Riduzione di bit-depth e sample-rate per effetti retro PS1 / lo-fi / glitch.",
+            tooltip: "Riduzione di bit-depth e sample-rate per effetti lo-fi e glitch.",
             make_kind: || DspNodeKind::BitCrusher { bits: 6, downsample: 4 },
         },
         DspPaletteEntry {

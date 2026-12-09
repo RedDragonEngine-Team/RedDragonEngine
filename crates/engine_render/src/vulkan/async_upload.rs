@@ -7,6 +7,7 @@
 //! - Batching multiple buffer copies into a single Vulkan command buffer + dedicated transfer fence
 //! - Deferring staging buffer destruction until the transfer fence signals (never stalling the whole device)
 
+use super::resource_manager::mesh_transfer_barrier;
 use crate::vulkan_helpers::{align_up_u64, create_buffer, destroy_buffer};
 use crate::vulkan_renderer::GpuBuffer;
 use anyhow::Result;
@@ -227,19 +228,7 @@ impl VulkanStagingRing {
             self.total_bytes_staged += bytes.len() as u64;
         }
 
-        // Transfer -> Vertex/Index input memory barrier so graphics draws in the same queue see the uploaded geometry!
-        let barrier = vk::MemoryBarrier::default()
-            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-            .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ);
-        device.cmd_pipeline_barrier(
-            cmd,
-            vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::VERTEX_INPUT,
-            vk::DependencyFlags::empty(),
-            &[barrier],
-            &[],
-            &[],
-        );
+        mesh_transfer_barrier(device, cmd);
 
         device.end_command_buffer(cmd)?;
         let cmds = [cmd];
@@ -300,10 +289,7 @@ impl VulkanStagingRing {
         device.cmd_copy_buffer(cmd, self.buffer.buffer, dst_buf, &region);
         self.head += aligned;
         self.total_bytes_staged += bytes.len() as u64;
-        let barrier = vk::MemoryBarrier::default()
-            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-            .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ);
-        device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::VERTEX_INPUT, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+        mesh_transfer_barrier(device, cmd);
         device.end_command_buffer(cmd)?;
         let cmds = [cmd];
         let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];

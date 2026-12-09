@@ -1,9 +1,8 @@
-//! Subsystem Memory Tracker, Bottleneck Classifier, Power Modes & Frame Pacing Analytics (`engine_core::perf_budget`).
+//! Subsystem memory tracking, bottleneck classification and frame pacing.
 //!
 //! Covers §7, §52–§57, §68:
 //! - Per-subsystem RAM & VRAM accounting with memory pressure levels (`Normal`, `Elevated`, `Critical`)
 //! - Real-time `BottleneckKind` classification (`CpuBound`, `GpuBound`, `MemoryBound`, `IoBound`, `Balanced`)
-//! - `PowerMode` (`MaxPerformance`, `Balanced`, `PowerSaving`, `BackgroundThrottled`)
 //! - Exact `FramePacingReport` computing Median (P50), P95, P99, 1% Low & 0.1% Low FPS
 
 use serde::{Deserialize, Serialize};
@@ -116,29 +115,6 @@ pub fn classify_bottleneck(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PowerMode {
-    MaxPerformance,
-    Balanced,
-    PowerSaving,
-    BackgroundThrottled,
-}
-
-impl PowerMode {
-    /// Returns the FPS cap (`0` = Unlimited, no artificial cap).
-    pub fn target_fps_cap(self, window_focused: bool) -> u32 {
-        if !window_focused {
-            return 15; // Energy-efficient background throttle (§57)
-        }
-        match self {
-            Self::MaxPerformance => 0, // Truly Unlimited — never impose arbitrary 60/120/240 caps
-            Self::Balanced => 120,
-            Self::PowerSaving => 60,
-            Self::BackgroundThrottled => 30,
-        }
-    }
-}
-
 /// Requested Vulkan swapchain presentation mode preference (Mandato 11 P1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PresentModePreference {
@@ -164,7 +140,7 @@ impl PresentModePreference {
             Self::Fifo => "FIFO (V-Sync)",
             Self::FifoRelaxed => "FIFO Relaxed",
             Self::Mailbox => "Mailbox (Fast)",
-            Self::Immediate => "Immediate (Uncapped)",
+            Self::Immediate => "Immediate",
         }
     }
 }
@@ -186,7 +162,7 @@ pub struct FramePacingConfig {
     #[serde(default)]
     pub low_latency: bool,
     /// Throttle framerate when window is unfocused / minimized.
-    #[serde(default = "default_true_pacing")]
+    #[serde(default)]
     pub background_throttling: bool,
     /// FPS cap used when unfocused and `background_throttling` is enabled.
     #[serde(default = "default_bg_fps_cap")]
@@ -194,10 +170,6 @@ pub struct FramePacingConfig {
     /// Number of concurrent GPU frames in flight (clamped to `1..=3`, default `2`).
     #[serde(default = "default_frames_in_flight")]
     pub frames_in_flight: u32,
-}
-
-fn default_true_pacing() -> bool {
-    true
 }
 
 fn default_bg_fps_cap() -> u32 {
@@ -215,7 +187,7 @@ impl Default for FramePacingConfig {
             present_mode: PresentModePreference::Auto,
             fps_cap: 0, // Unlimited by default
             low_latency: false,
-            background_throttling: true,
+            background_throttling: false,
             background_fps_cap: 15,
             frames_in_flight: 2,
         }
@@ -338,14 +310,11 @@ mod tests {
             classify_bottleneck(21.0, 9.0, 0.5, 16.67, MemoryPressure::Normal),
             BottleneckKind::CpuBound
         );
-        assert_eq!(PowerMode::MaxPerformance.target_fps_cap(false), 15);
-        assert_eq!(PowerMode::MaxPerformance.target_fps_cap(true), 0);
-
         let mut cfg = FramePacingConfig::default();
         assert_eq!(cfg.effective_fps_cap(true), 0); // Truly unlimited
-        assert_eq!(cfg.effective_fps_cap(false), 15); // Background throttled
-        cfg.background_throttling = false;
         assert_eq!(cfg.effective_fps_cap(false), 0);
+        cfg.background_throttling = true;
+        assert_eq!(cfg.effective_fps_cap(false), 15);
         cfg.fps_cap = 144;
         assert_eq!(cfg.effective_fps_cap(true), 144);
         assert_eq!(cfg.clamped_frames_in_flight(), 2);

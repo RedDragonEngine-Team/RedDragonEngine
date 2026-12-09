@@ -153,7 +153,7 @@ fn build_settings_screen() -> UiTree {
     let mut t = UiTree::new();
     let win = t.add_root(Widget::new("Settings_Window", WidgetKind::Window { title: "Graphics & Audio Settings".into(), draggable: true, closable: true }, UiRect { x: 0.0, y: 0.0, width: 460.0, height: 340.0 }).with_anchor(Anchor::Center));
     let vb = t.add_child(win, Widget::new("Settings_List", WidgetKind::VerticalBox { spacing: 10.0 }, UiRect { x: 16.0, y: 40.0, width: 420.0, height: 280.0 }));
-    t.add_child(vb, Widget::new("Quality_Combo", WidgetKind::ComboBox { options: vec!["Low".into(), "Medium".into(), "High".into(), "Ultra PS5".into()], selected_index: 3, on_change_hook: "ui.quality".into() }, UiRect { x: 0.0, y: 0.0, width: 380.0, height: 32.0 }));
+    t.add_child(vb, Widget::new("Quality_Combo", WidgetKind::ComboBox { options: vec!["Low".into(), "Medium".into(), "High".into(), "Ultra".into()], selected_index: 3, on_change_hook: "ui.quality".into() }, UiRect { x: 0.0, y: 0.0, width: 380.0, height: 32.0 }));
     t.add_child(vb, Widget::new("Volume_Slider", WidgetKind::Slider { value: 0.8, min: 0.0, max: 1.0, on_change_hook: "ui.volume".into() }, UiRect { x: 0.0, y: 0.0, width: 380.0, height: 28.0 }));
     t.add_child(vb, Widget::new("Vsync_Check", WidgetKind::Checkbox { checked: true, label: "V-Sync Enabled".into(), on_toggle_hook: "ui.vsync".into() }, UiRect { x: 0.0, y: 0.0, width: 240.0, height: 26.0 }));
     t

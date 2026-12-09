@@ -5,7 +5,7 @@
 
 use crate::gi::GiQuality;
 use crate::view_mode::RenderSettings;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum QualityTier {
@@ -40,18 +40,6 @@ impl QualityTier {
             Self::Custom => "Custom",
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TargetFps {
-    Fps30 = 30,
-    Fps60 = 60,
-    Fps90 = 90,
-    Fps120 = 120,
-    Fps144 = 144,
-    Fps165 = 165,
-    Fps240 = 240,
-    Uncapped = 0,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,7 +79,9 @@ impl HardwareCapabilityProfile {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdaptiveQualityController {
     pub auto_enabled: bool,
-    pub target_fps: TargetFps,
+    /// Desired frame rate for opt-in adaptation. Zero disables the target.
+    #[serde(deserialize_with = "deserialize_target_fps")]
+    pub target_fps: u32,
     pub min_render_scale: f32,
     pub max_render_scale: f32,
     pub current_tier: QualityTier,
@@ -100,11 +90,28 @@ pub struct AdaptiveQualityController {
     pub decisions_log: Vec<String>,
 }
 
+fn deserialize_target_fps<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Input {
+        Rate(u32),
+        Legacy(String),
+    }
+
+    match Input::deserialize(deserializer)? {
+        Input::Rate(rate) => Ok(rate),
+        Input::Legacy(label) if label == "Uncapped" => Ok(0),
+        Input::Legacy(label) => label.strip_prefix("Fps")
+            .and_then(|rate| rate.parse().ok())
+            .ok_or_else(|| serde::de::Error::custom("Expected a numeric target frame rate")),
+    }
+}
+
 impl Default for AdaptiveQualityController {
     fn default() -> Self {
         Self {
             auto_enabled: false,
-            target_fps: TargetFps::Fps60,
+            target_fps: 60,
             min_render_scale: 0.65,
             max_render_scale: 1.0,
             current_tier: QualityTier::High,
@@ -152,14 +159,14 @@ impl AdaptiveQualityController {
 
     /// Evaluates frame telemetry with hysteresis + cooldown to avoid quality ping-ponging.
     pub fn step(&mut self, gpu_frame_ms: f32, settings: &mut RenderSettings) {
-        if !self.auto_enabled || matches!(self.target_fps, TargetFps::Uncapped) || !gpu_frame_ms.is_finite() {
+        if !self.auto_enabled || self.target_fps == 0 || !gpu_frame_ms.is_finite() {
             return;
         }
         if self.cooldown_frames > 0 {
             self.cooldown_frames -= 1;
             return;
         }
-        let target_ms = 1000.0 / (self.target_fps as u32 as f32);
+        let target_ms = 1000.0 / self.target_fps as f32;
         if gpu_frame_ms > target_ms * 1.15 {
             // Over budget: gently step down render scale first, then GI quality
             if self.current_render_scale > self.min_render_scale + 0.02 {
@@ -189,12 +196,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn adaptive_target_accepts_custom_rates_and_reads_legacy_settings() {
+        let mut settings = serde_json::to_value(AdaptiveQualityController::default()).unwrap();
+        settings["target_fps"] = serde_json::json!("Fps144");
+        let mut controller: AdaptiveQualityController = serde_json::from_value(settings).unwrap();
+        assert_eq!(controller.target_fps, 144);
+        controller.target_fps = 237;
+        assert_eq!(serde_json::to_value(controller).unwrap()["target_fps"], 237);
+    }
+
+    #[test]
     fn test_adaptive_quality_hysteresis_never_oscillates() {
         let hw = HardwareCapabilityProfile::classify("NVIDIA GeForce RTX 3060", 12288, true, true);
         assert_eq!(hw.recommended_tier, QualityTier::Ultra);
 
         let mut ctrl = AdaptiveQualityController { auto_enabled: true, ..Default::default() };
-        let mut settings = RenderSettings::modern_ps5_preset();
+        let mut settings = RenderSettings::default();
         // Simulate GPU spike > 19.2ms (over 60 FPS 16.6ms * 1.15)
         ctrl.step(24.0, &mut settings);
         assert!(settings.render_scale < 1.0);

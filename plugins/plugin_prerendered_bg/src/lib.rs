@@ -1,4 +1,4 @@
-//! Official Plugin: Resident Evil Remake (GameCube / HD Remaster) Pre-Rendered Backgrounds Engine!
+//! Pre-rendered backgrounds and depth masks for fixed-camera scenes.
 //! - O(1) active-zone fast path + configurable hysteresis margin (eliminates border ping-pong flicker)
 //! - Multi-zone fixed camera switching with trigger AABBs, priorities & adjacent-zone VRAM preload hints
 //! - High-resolution 2D color plates + hardware Vulkan Z-depth foreground occlusion masks + multi-layer foreground masks
@@ -296,7 +296,7 @@ impl PreRenderedBgPlugin {
         }
     }
 
-    /// Complete 3-camera Resident Evil Remake (GameCube) Victorian Library preset.
+    /// Three-camera Victorian Library preset.
     pub fn victorian_library_zones() -> Vec<PreRenderedCameraZone> {
         vec![
             PreRenderedCameraZone {
