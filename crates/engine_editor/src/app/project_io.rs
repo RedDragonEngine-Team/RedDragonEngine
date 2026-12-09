@@ -2052,6 +2052,32 @@ impl EditorApp {
                     &self.ctx.materials.read(),
                 );
                 self.invalidate_collision_cache();
+                self.scene_cam_director.reset();
+                // Sync player controller, character motor & zombie list cleanly to the newly loaded map!
+                let new_player_spawn = {
+                    let w = self.ctx.world.read();
+                    w.entities
+                        .values()
+                        .find(|e| e.class_name == "PlayerStart" || e.tags.iter().any(|t| t == "PlayerStart"))
+                        .map(|e| (Vec3::new(e.transform.position.x, e.transform.position.y - 0.9, e.transform.position.z), e.transform.rotation))
+                        .or_else(|| w.find_by_name("Remy_Player").map(|e| (e.transform.position, e.transform.rotation)))
+                };
+                if let Some((p_pos, p_rot)) = new_player_spawn {
+                    let (p_yaw, _, _) = p_rot.to_euler(glam::EulerRot::YXZ);
+                    self.player_ctrl.position = p_pos;
+                    self.player_ctrl.yaw = p_yaw;
+                    self.player_ctrl.velocity_y = 0.0;
+                    self.player_ctrl.velocity_xz = Vec3::ZERO;
+                    self.player_ctrl.grounded = true;
+                    self.character_debug.reset_runtime_for_pie(p_pos);
+                    self.character_debug.motor.yaw_rad = p_yaw;
+                    self.character_debug.motor.grounded = true;
+                }
+                // Drop stale zombies from the previous map and retain only those belonging to the newly loaded world
+                {
+                    let w = self.ctx.world.read();
+                    self.zombie_enemies.retain(|z| w.get(z.entity_id).is_some());
+                }
                 // Ensure static floor collider exists in the newly opened map
                 let floor_info = self
                     .ctx

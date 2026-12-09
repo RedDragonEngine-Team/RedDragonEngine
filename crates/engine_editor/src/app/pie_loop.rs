@@ -3107,11 +3107,12 @@ impl EditorApp {
                     }
                 }
             } else if !gameplay_pose_locked
+                && !self.horror_weapon_enabled
                 && self.player_ctrl.grounded
                 && (self.character_debug.crouched || self.character_debug.slide_timer_s > 0.0)
             {
                 // Procedural crouch / power-slide pose ([C])
-                let slide_lean = if self.character_debug.slide_timer_s > 0.0 { -0.28 } else { 0.20 };
+                let slide_lean = if self.character_debug.slide_timer_s > 0.0 { -0.14 } else { 0.08 };
                 for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
                     let Some(p) = poses.get_mut(bi) else { continue };
                     match role {
