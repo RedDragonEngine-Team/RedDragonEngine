@@ -251,6 +251,7 @@ pub struct VulkanRenderer {
     depth_memory: vk::DeviceMemory,
     depth_view: vk::ImageView,
     render_pass: vk::RenderPass,
+    ui_overlay_render_pass: vk::RenderPass,
     framebuffers: Vec<vk::Framebuffer>,
 
     command_pool: vk::CommandPool,
@@ -556,6 +557,7 @@ impl VulkanRenderer {
                 create_depth_resources(&instance, physical_device, &device, extent)?;
 
             let render_pass = create_render_pass(&device, swapchain_format)?;
+            let ui_overlay_render_pass = create_ui_overlay_render_pass(&device, swapchain_format)?;
             let framebuffers =
                 create_framebuffers(&device, render_pass, &swapchain_views, depth_view, extent)?;
 
@@ -1006,6 +1008,7 @@ impl VulkanRenderer {
                 depth_memory,
                 depth_view,
                 render_pass,
+                ui_overlay_render_pass,
                 framebuffers,
                 command_pool,
                 frames,
