@@ -17,6 +17,7 @@ mod asset_editors;
 mod canvas;
 mod class_settings;
 mod details;
+mod dragonscript_ide;
 mod left_panels;
 mod toolbar;
 mod type_picker;
@@ -30,6 +31,7 @@ use toolbar::draw_bp_toolbar;
 pub enum ActiveGraphTab {
     Viewport,
     EventGraph,
+    DragonScript,
     SubGraph(String),
     Function(String),
     Macro(String),
@@ -117,8 +119,7 @@ pub struct BlueprintEditorState {
     pub marquee_start: Option<Pos2>,
     /// Currently selected Actor `(name, class_name)` in the 3D Scene / Outliner for Level Blueprint right-click actions!
     pub selected_scene_actor: Option<(String, String)>,
-    /// Built-in DragonScript textual editor drawer & Official 100-BP Pack search (§17, §18, §61).
-    pub show_dragonscript_drawer: bool,
+    /// Built-in DragonScript IDE tab state & Official 100-BP Pack search (§17, §18, §61).
     pub dragonscript_code: String,
     pub dragonscript_diag: Option<String>,
     pub pack_search: String,
@@ -160,7 +161,6 @@ impl Default for BlueprintEditorState {
             selected_nodes: std::collections::HashSet::new(),
             marquee_start: None,
             selected_scene_actor: None,
-            show_dragonscript_drawer: false,
             dragonscript_code: String::new(),
             dragonscript_diag: None,
             pack_search: String::new(),
@@ -273,7 +273,7 @@ fn graph_for_tab_mut<'a>(
     tab: &ActiveGraphTab,
 ) -> Option<&'a mut BlueprintGraph> {
     match tab {
-        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph => Some(root),
+        ActiveGraphTab::Viewport | ActiveGraphTab::EventGraph | ActiveGraphTab::DragonScript => Some(root),
         ActiveGraphTab::SubGraph(name) => root
             .extra_graphs
             .iter_mut()
@@ -584,77 +584,6 @@ pub fn draw_blueprint_editor(
 
     // 1. TOP UE5 BLUEPRINT TOOLBAR
     draw_bp_toolbar(ui, graph, state, ctx);
-    if state.show_dragonscript_drawer {
-        ui.add_space(4.0);
-        egui::Frame::none()
-            .fill(Color32::from_rgb(18, 20, 26))
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(56, 118, 178)))
-            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
-            .rounding(Rounding::same(4.0))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong("📜 DragonScript Textual Editor (Interop Blueprint 2.0)");
-                    if ui.small_button("↻ Da Blueprint").on_hover_text("Rigenera codice DragonScript dal grafo visuale").clicked() {
-                        state.dragonscript_code = graph.export_to_dragonscript();
-                        state.dragonscript_diag = None;
-                    }
-                    if ui.small_button("▶ Esegui").on_hover_text("Compila ed esegue lo script su questo Blueprint rispettando la Sandbox").clicked() {
-                        match engine_scripting::dragonscript_lang::DragonScriptProgram::compile(&state.dragonscript_code) {
-                            Ok(prog) => {
-                                state.dragonscript_diag = None;
-                                let logs = prog.execute_on_blueprint("BeginPlay", graph, ctx);
-                                ctx.logger.info("DragonScript", format!("Executed on '{}' ({} logs)", graph.name, logs.len()));
-                            }
-                            Err(d) => {
-                                state.dragonscript_diag = Some(format!("Errore riga {}:{} — {}", d.line, d.column, d.message));
-                            }
-                        }
-                    }
-                    if ui.small_button("⬇ Importa in Visual Graph").on_hover_text("Converte il codice DragonScript in nodi Blueprint (Undo-safe)").clicked() {
-                        match engine_scripting::dragonscript_lang::DragonScriptProgram::compile(&state.dragonscript_code) {
-                            Ok(prog) => {
-                                state.dragonscript_diag = None;
-                                state.push_root_undo(graph);
-                                let name = graph.name.clone();
-                                let budget = graph.execution_budget;
-                                *graph = prog.to_blueprint_graph(name);
-                                graph.execution_budget = budget;
-                                state.switch_graph_tab(ActiveGraphTab::EventGraph);
-                            }
-                            Err(d) => {
-                                state.dragonscript_diag = Some(format!("Errore riga {}:{} — {}", d.line, d.column, d.message));
-                            }
-                        }
-                    }
-                    ui.separator();
-                    ui.menu_button("✨ Snippet", |ui| {
-                        if ui.button("🚪 Door Toggle").clicked() {
-                            state.dragonscript_code = "let IsOpen = false;\non OnInteract {\n    bp_set(\"IsOpen\", !bp_get(\"IsOpen\"));\n    log(\"Door toggled!\");\n}\n".into();
-                            ui.close_menu();
-                        }
-                        if ui.button("⚡ Ability Burst").clicked() {
-                            state.dragonscript_code = "let Energy = 100;\non ActivateAbility {\n    if bp_get(\"Energy\") >= 20 {\n        bp_inc(\"Energy\", -20);\n        log(\"Ability fired! Energy=\" + bp_get(\"Energy\"));\n    }\n}\n".into();
-                            ui.close_menu();
-                        }
-                        if ui.button("🔁 For-Loop Wave").clicked() {
-                            state.dragonscript_code = "let WaveCount = 0;\non BeginPlay {\n    for i in 1..4 {\n        bp_inc(\"WaveCount\", 1);\n        log(\"Wave #\" + i);\n    }\n}\n".into();
-                            ui.close_menu();
-                        }
-                    });
-                });
-                if let Some(err) = &state.dragonscript_diag {
-                    ui.colored_label(Color32::from_rgb(255, 110, 110), err);
-                }
-                egui::ScrollArea::vertical().id_salt("ue5_bp_ds_drawer").max_height(135.0).show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(&mut state.dragonscript_code)
-                            .code_editor()
-                            .desired_rows(6)
-                            .desired_width(f32::INFINITY),
-                    );
-                });
-            });
-    }
     ui.add_space(4.0);
 
     // Responsive 3-column UE5 dimensions
@@ -706,6 +635,15 @@ pub fn draw_blueprint_editor(
                                 state.active_tab = ActiveGraphTab::EventGraph;
                                 state.dragging_pin = None;
                                 state.node_menu = None;
+                            }
+                            let is_ds = state.active_tab == ActiveGraphTab::DragonScript;
+                            if ui.selectable_label(is_ds, "❖ DragonScript").clicked() {
+                                state.active_tab = ActiveGraphTab::DragonScript;
+                                state.dragging_pin = None;
+                                state.node_menu = None;
+                                if state.dragonscript_code.trim().is_empty() {
+                                    state.dragonscript_code = graph.export_to_dragonscript();
+                                }
                             }
                             let sub_graphs: Vec<String> = graph.extra_graphs.iter().map(|g| g.name.clone()).collect();
                             for sg_name in sub_graphs {
@@ -763,7 +701,7 @@ pub fn draw_blueprint_editor(
                     state.selection = BpSelection::Node(nid);
                 }
 
-                // 3b. Active Viewport or Node Graph Canvas
+                // 3b. Active Viewport, DragonScript IDE, or Node Graph Canvas
                 if state.active_tab == ActiveGraphTab::Viewport {
                     let mut sel_comp = match state.selection {
                         BpSelection::Component(cid) => Some(cid),
@@ -782,6 +720,14 @@ pub fn draw_blueprint_editor(
                             state.selection = BpSelection::Component(cid);
                         }
                     }
+                } else if state.active_tab == ActiveGraphTab::DragonScript {
+                    dragonscript_ide::draw_dragonscript_tab(
+                        ui,
+                        graph,
+                        state,
+                        ctx,
+                        Vec2::new(center_w, main_view_h),
+                    );
                 } else {
                     let active_g = active_graph_mut(graph, &state.active_tab);
                     draw_bp_canvas(
