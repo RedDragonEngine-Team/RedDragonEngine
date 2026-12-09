@@ -215,7 +215,44 @@ pub(super) fn draw_bp_toolbar(
                     ui.set_min_width(240.0);
                     ui.add(egui::TextEdit::singleline(&mut state.pack_search).hint_text("Cerca nei 100 Blueprint..."));
                     ui.separator();
-                    let pack_dir = std::path::Path::new("content/official/blueprints");
+                    let pack_dir = {
+                        let rel = std::path::Path::new("content").join("official").join("blueprints");
+                        let mut found = rel.clone();
+                        if !found.join("manifest.json").is_file() {
+                            if let Ok(cwd) = std::env::current_dir() {
+                                for anc in cwd.ancestors() {
+                                    let cand = anc.join(&rel);
+                                    if cand.join("manifest.json").is_file() {
+                                        found = cand;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if !found.join("manifest.json").is_file() {
+                            if let Ok(exe) = std::env::current_exe() {
+                                if let Some(dir) = exe.parent() {
+                                    for anc in dir.ancestors() {
+                                        let cand = anc.join(&rel);
+                                        if cand.join("manifest.json").is_file() {
+                                            found = cand;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !found.join("manifest.json").is_file() {
+                            let fb = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                                .join("..")
+                                .join("..")
+                                .join(&rel);
+                            if fb.join("manifest.json").is_file() {
+                                found = fb;
+                            }
+                        }
+                        found
+                    };
                     let manifest_path = pack_dir.join("manifest.json");
                     if let Ok(raw) = std::fs::read_to_string(&manifest_path) {
                         if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
