@@ -258,8 +258,12 @@ pub struct VulkanRenderer {
     mesh_cache: HashMap<String, GpuMesh>,
     pub scene_cache: RenderSceneCache,
     pub gpu_driven_pass: Option<gpu_driven_pass::GpuDrivenVulkanPass>,
-    /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + `vkCmdDrawIndexedIndirect`.
+    /// When `true` and `gpu_driven_pass` is active, executes live GPU compute frustum cull + batched instanced multi-draw indirect.
     pub gpu_driven_indirect_enabled: bool,
+    /// Adaptive render path mode (`Auto`, `TraditionalCpu`, `GpuDrivenInstanced`, Mandato 11D §10).
+    pub render_path_mode: gpu_driven_pass::RenderPathMode,
+    /// Whether `VK_LAYER_KHRONOS_validation` was actually activated at Vulkan instance creation (Mandato 11D §3).
+    pub validation_layers_active: bool,
     pub last_render_graph_passes: Vec<String>,
     /// Topology cache key `(width, height, gpu_driven, prerendered_mode)` avoiding per-frame RenderGraph recompilation (Mandato 11C §5).
     pub(crate) cached_render_graph_key: Option<(u32, u32, bool, bool)>,
@@ -365,8 +369,27 @@ impl VulkanRenderer {
             let window_handle = window.window_handle()?.as_raw();
             let extensions = ash_window::enumerate_required_extensions(display_handle)?;
 
+            // Optional Vulkan Validation Layers + Synchronization Validation when requested via RDE_VK_VALIDATION=1 (Mandato 11D §3)
+            let want_validation = std::env::var("RDE_VK_VALIDATION").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
+            let mut enabled_layers: Vec<*const i8> = Vec::new();
+            let mut validation_layers_active = false;
+            if want_validation {
+                let avail_layers = entry.enumerate_instance_layer_properties().unwrap_or_default();
+                let khronos_name = c"VK_LAYER_KHRONOS_validation";
+                let has_khronos = avail_layers.iter().any(|l| {
+                    CStr::from_ptr(l.layer_name.as_ptr()) == khronos_name
+                });
+                if has_khronos {
+                    enabled_layers.push(khronos_name.as_ptr());
+                    validation_layers_active = true;
+                } else {
+                    eprintln!("[Vulkan][§3] RDE_VK_VALIDATION=1 requested, but VK_LAYER_KHRONOS_validation is NOT installed on this system.");
+                }
+            }
+
             let instance_info = vk::InstanceCreateInfo::default()
                 .application_info(&app_info)
+                .enabled_layer_names(&enabled_layers)
                 .enabled_extension_names(extensions);
             let instance = entry.create_instance(&instance_info, None)?;
 
@@ -404,9 +427,13 @@ impl VulkanRenderer {
             let device_exts = [ash::khr::swapchain::NAME.as_ptr()];
             let supported_feats = instance.get_physical_device_features(physical_device);
             let aniso_ok = supported_feats.sampler_anisotropy == vk::TRUE;
+            let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
+            let first_inst_ok = supported_feats.draw_indirect_first_instance == vk::TRUE;
             let features = vk::PhysicalDeviceFeatures::default()
                 .fill_mode_non_solid(true)
-                .sampler_anisotropy(aniso_ok);
+                .sampler_anisotropy(aniso_ok)
+                .multi_draw_indirect(mdi_ok)
+                .draw_indirect_first_instance(first_inst_ok);
             let device_info = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&queue_info)
                 .enabled_extension_names(&device_exts)
@@ -761,13 +788,27 @@ impl VulkanRenderer {
             let (pre_pipeline_layout, pre_pipeline) =
                 create_prerendered_pipeline(&device, render_pass, pre_desc_layout, pipeline_cache)?;
 
+            let gpu_driven_pass =
+                match gpu_driven_pass::GpuDrivenVulkanPass::new(&instance, physical_device, &device, pipeline_cache) {
+                    Ok(pass) => Some(pass),
+                    Err(e) => {
+                        eprintln!("[Vulkan][§1] GPU-driven compute pass fallback to traditional: {}", e);
+                        None
+                    }
+                };
             let (
                 scene_pipeline_layout,
                 pipeline_fill,
                 pipeline_wireframe,
                 pipeline_vfx_alpha,
                 pipeline_vfx_additive,
-            ) = create_scene_pipelines(&device, render_pass, scene_desc_layout, pipeline_cache)?;
+            ) = create_scene_pipelines(
+                &device,
+                render_pass,
+                scene_desc_layout,
+                gpu_driven_pass.as_ref().map(|p| p.graphics_desc_layout),
+                pipeline_cache,
+            )?;
             let (sky_pipeline_layout, sky_pipeline) =
                 create_sky_pipeline(&device, render_pass, scene_desc_layout, pipeline_cache)?;
 
@@ -811,14 +852,6 @@ impl VulkanRenderer {
                     .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE),
                 None,
             )?;
-            let gpu_driven_pass =
-                match gpu_driven_pass::GpuDrivenVulkanPass::new(&instance, physical_device, &device, pipeline_cache) {
-                    Ok(pass) => Some(pass),
-                    Err(e) => {
-                        eprintln!("[Vulkan][§1] GPU-driven compute pass fallback to traditional: {}", e);
-                        None
-                    }
-                };
             let (ui_pipeline_layout, ui_pipeline) =
                 create_ui_pipeline(&device, render_pass, ui_desc_layout, pipeline_cache)?;
 
@@ -888,6 +921,8 @@ impl VulkanRenderer {
                 scene_cache: RenderSceneCache::default(),
                 gpu_driven_pass,
                 gpu_driven_indirect_enabled: true,
+                render_path_mode: gpu_driven_pass::RenderPathMode::Auto,
+                validation_layers_active,
                 last_render_graph_passes: Vec::new(),
             cached_render_graph_key: None,
             render_graph_compilations: 0,

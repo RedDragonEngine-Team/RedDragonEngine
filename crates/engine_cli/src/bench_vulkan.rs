@@ -380,6 +380,11 @@ impl ApplicationHandler for VulkanBenchRunner {
             }
             let _ = renderer.set_frame_pacing(spec.pacing.clone());
             renderer.gpu_driven_indirect_enabled = spec.gpu_driven_indirect;
+            renderer.render_path_mode = if spec.gpu_driven_indirect {
+                engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::GpuDrivenInstanced
+            } else {
+                engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::TraditionalCpu
+            };
 
             let total_frames = spec.warmup_frames + spec.measure_frames;
             let mut frame_times_ms = Vec::with_capacity(spec.measure_frames);
@@ -419,16 +424,19 @@ impl ApplicationHandler for VulkanBenchRunner {
             let pacing_rep = analyze_frame_pacing(&frame_times_ms);
             let avg_of = |v: &[f64]| if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 };
             let gdp_stats = renderer.gpu_driven_pass.as_ref().map(|p| {
-                let parity_delta = (p.last_gpu_visible_instances as i64 - p.last_cpu_visible_instances as i64).abs();
                 json!({
                     "dispatched_instances": p.last_dispatched_instances,
                     "gpu_visible_instances": p.last_gpu_visible_instances,
                     "cpu_visible_instances": p.last_cpu_visible_instances,
-                    "culling_parity_delta": parity_delta,
+                    "culling_parity_delta": p.last_culling_parity_delta,
+                    "batch_count": p.last_batch_count,
+                    "vulkan_draw_calls": p.last_vulkan_draw_calls,
+                    "indirect_cmds": p.last_indirect_cmds,
                     "instance_capacity": p.instance_capacity,
                     "indirect_cmd_capacity": p.indirect_cmd_capacity,
                     "buffer_resizes": p.buffer_resizes,
                     "state_binds": p.last_state_binds,
+                    "ssbo_uploads_skipped_static": p.ssbo_uploads_skipped_static,
                     "total_dispatches": p.total_dispatches,
                     "total_indirect_draws": p.total_indirect_draws,
                 })
@@ -516,11 +524,13 @@ impl ApplicationHandler for VulkanBenchRunner {
         });
 
         let report = json!({
-            "benchmark": "live_vulkan_1_3_gpu_11c_scalability",
+            "benchmark": "live_vulkan_1_3_gpu_11d_batched_instanced_mdi",
             "gpu_name": gpu_name,
             "resolution": format!("{}x{}", renderer.extent.width, renderer.extent.height),
             "supported_present_modes": supported_modes,
             "multi_draw_indirect_supported": mdi_supported,
+            "draw_indirect_first_instance_supported": renderer.gpu_driven_pass.as_ref().map(|p| p.draw_indirect_first_instance_supported).unwrap_or(false),
+            "validation_layers_active": renderer.validation_layers_active,
             "render_graph_total_compilations": renderer.render_graph_compilations,
             "staging_ring_stress_test": staging_stress,
             "scenarios": results,

@@ -132,10 +132,29 @@ struct ObjectPush {
     model: mat4x4<f32>,
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,     // x=metallic, y=roughness, z=emissive_strength, w=ao
-    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (0=Lit,1=Unlit,2=ClearCoat,3=Subsurface,4=StylizedAnime)
+    emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (< -0.5 => read per-instance GpuObjectData from Set 1 SSBO!)
 };
 
 var<push_constant> obj: ObjectPush;
+
+// Set 1: GPU-Driven Per-Instance Object SSBO + Compacted Visible Instance Indices (Mandato 11D §4 & §7)
+struct GpuObjectData {
+    model: mat4x4<f32>,
+    base_color: vec4<f32>,
+    pbr_params: vec4<f32>,
+    emissive_flags: vec4<f32>,
+    bound_sphere: vec4<f32>,
+    batch_id: u32,
+    material_id: u32,
+    skin_offset: u32,
+    flags: u32,
+};
+
+@group(1) @binding(0)
+var<storage, read> gpu_objects: array<GpuObjectData>;
+
+@group(1) @binding(1)
+var<storage, read> visible_indices: array<u32>;
 
 struct VsIn {
     @location(0) pos: vec3<f32>,
@@ -150,12 +169,19 @@ struct VsOut {
     @location(1) world_normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+    @location(4) @interpolate(flat) inst_id: u32,
 };
 
 @vertex
-fn vs_main(in: VsIn) -> VsOut {
+fn vs_main(in: VsIn, @builtin(instance_index) instance_index: u32) -> VsOut {
     var out: VsOut;
-    let wp = obj.model * vec4<f32>(in.pos, 1.0);
+    var model_mat = obj.model;
+    var resolved_id: u32 = 0xFFFFFFFFu;
+    if (obj.emissive_flags.w < -0.5) {
+        resolved_id = visible_indices[instance_index];
+        model_mat = gpu_objects[resolved_id].model;
+    }
+    let wp = model_mat * vec4<f32>(in.pos, 1.0);
     var clip = scene.view_proj * wp;
 
     // Optional PS1 retro vertex snapping (0.0 = smooth PS5/PC, >0 = PS1 grid snap)
@@ -169,10 +195,11 @@ fn vs_main(in: VsIn) -> VsOut {
 
     out.clip_pos = clip;
     out.world_pos = wp.xyz;
-    let n3 = (obj.model * vec4<f32>(in.normal, 0.0)).xyz;
+    let n3 = (model_mat * vec4<f32>(in.normal, 0.0)).xyz;
     out.world_normal = normalize(n3 + vec3<f32>(0.0, 0.0001, 0.0));
     out.uv = in.uv;
     out.color = in.color;
+    out.inst_id = resolved_id;
     return out;
 }
 
@@ -430,10 +457,21 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
     let n_geom = normalize(in.world_normal);
 
+    // Resolve per-instance properties from Set 1 GPU SSBO when instanced, or from ObjectPush in traditional path (Mandato 11D §4)
+    var obj_base_color = obj.base_color;
+    var obj_pbr_params = obj.pbr_params;
+    var obj_emissive_flags = obj.emissive_flags;
+    if (in.inst_id != 0xFFFFFFFFu) {
+        let go = gpu_objects[in.inst_id];
+        obj_base_color = go.base_color;
+        obj_pbr_params = go.pbr_params;
+        obj_emissive_flags = go.emissive_flags;
+    }
+
     // Resident Evil GameCube Dynamic Shadow-Catcher Material (`0.001 < base_color.a < 0.05`):
     // Handled BEFORE the `alpha < 0.02` cutout discard so IEEE-754 vertex-color interpolation
     // can NEVER randomly discard striped scanlines on the floor!
-    if (obj.base_color.a > 0.001 && obj.base_color.a < 0.05) {
+    if (obj_base_color.a > 0.001 && obj_base_color.a < 0.05) {
         let l = normalize(scene.sun_dir_int.xyz);
         let smooth_dir_vis = sample_shadow_catcher_smooth(in.world_pos, n_geom, l);
         let dir_shadow = (1.0 - smooth_dir_vis) * 0.72;
@@ -459,8 +497,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
-    let raw_albedo = obj.base_color.rgb * in.color.rgb * tex_sample.rgb;
-    let alpha = clamp(obj.base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
+    let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
+    let alpha = clamp(obj_base_color.a * in.color.a * tex_sample.a, 0.0, 1.0);
     if (alpha < 0.02) {
         discard;
     }
@@ -495,7 +533,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let albedo = srgb_to_linear(raw_albedo);
 
     // 1 = Unlit viewport mode OR Material Unlit shading model
-    let shading_model = u32(obj.emissive_flags.w + 0.5);
+    let shading_model = u32(obj_emissive_flags.w + 0.5);
     if (shading_model == 2u) {
         // Advanced Multi-Mode Procedural VFX Shader (§7 Fire, §8 Anime/SDF/Ribbons/Beams, §15 Soft Fade & Decals)
         // `in.world_normal.x` = vfx_mode (0..7), `in.world_normal.y` = variant/temp, `in.world_normal.z` = phase/rot
@@ -656,7 +694,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(linear_to_srgb(aces_tonemap(sky)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
-        let unlit_col = albedo + srgb_to_linear(obj.emissive_flags.xyz) * obj.pbr_params.z;
+        let unlit_col = albedo + srgb_to_linear(obj_emissive_flags.xyz) * obj_pbr_params.z;
         return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
     }
     // 2 = Wireframe
@@ -676,9 +714,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7), BaseColor (8), Metallic (9), Roughness (10), DirectLighting (11), LightComplexity (12)
     let base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
-    let metallic = clamp(obj.pbr_params.x * mr_sample.b, 0.0, 1.0);
-    let roughness = clamp(obj.pbr_params.y * mr_sample.g, 0.06, 1.0);
-    let mat_ao = clamp(obj.pbr_params.w, 0.1, 1.0);
+    let metallic = clamp(obj_pbr_params.x * mr_sample.b, 0.0, 1.0);
+    let roughness = clamp(obj_pbr_params.y * mr_sample.g, 0.06, 1.0);
+    let mat_ao = clamp(obj_pbr_params.w, 0.1, 1.0);
 
     // Diagnostic Buffer Views (UE5 Buffer Visualization!)
     if (mode == 8u) {
@@ -910,7 +948,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex)
-    let emissive = srgb_to_linear(obj.emissive_flags.xyz) * emissive_sample * obj.pbr_params.z;
+    let emissive = srgb_to_linear(obj_emissive_flags.xyz) * emissive_sample * obj_pbr_params.z;
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
     var color = (direct + ambient_gi + ibl_spec) * pc_exp_or_default(scene.cam_pos_exp.w) + emissive;
