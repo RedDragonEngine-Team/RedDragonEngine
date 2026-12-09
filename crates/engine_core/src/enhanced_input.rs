@@ -1651,7 +1651,10 @@ mod tests {
 
         let modifiers = InputModifierContext::default();
         input.set_digital(InputKey::KeyE, true);
-        assert!(input.evaluate(0.016, false, modifiers).is_empty());
+        let held = input.evaluate(0.016, false, modifiers);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].action_name, "Release");
+        assert_eq!(held[0].event, TriggerEvent::Started);
         input.set_digital(InputKey::Escape, true);
         let events = input.evaluate(0.016, true, modifiers);
         assert_eq!(

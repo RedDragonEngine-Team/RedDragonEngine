@@ -1992,6 +1992,7 @@ impl EditorApp {
                 if let Some(options) = plugin_survival_horror::HorrorGameOptions::try_load_from_file(&self.horror_options_path()) {
                     // Legacy horror projects saved video choices only in player options.
                     self.engine_settings.video_effects = options.video_effects;
+                    self.engine_settings.gi_quality = options.quality_preset.into();
                     self.engine_settings.frame_pacing.vsync = options.vsync;
                     self.engine_settings.frame_pacing.fps_cap = options.fps_cap;
                     self.engine_settings.exposure = options.brightness.max(0.0);
