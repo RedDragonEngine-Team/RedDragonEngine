@@ -13,6 +13,7 @@ pub mod nextgen_pipeline;
 pub mod niagara;
 pub mod particles;
 pub mod path_tracer;
+pub mod pbr_material_library;
 pub mod post_process;
 pub mod ray_tracing;
 pub mod render_graph;

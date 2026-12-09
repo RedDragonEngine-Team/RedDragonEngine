@@ -220,6 +220,47 @@ impl VulkanMemoryManager {
         })
     }
 
+    /// Allocates a pure `GpuOnly` (`DEVICE_LOCAL`) buffer with ZERO CPU staging allocation or copy.
+    /// Ideal for persistent GPU HDR buffers, G-buffers, temporal history, and BLAS/TLAS scratch pools!
+    pub(crate) unsafe fn create_device_local_empty_buffer(
+        &mut self,
+        device: &ash::Device,
+        name: &str,
+        byte_size: vk::DeviceSize,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<AllocatedBuffer> {
+        let size = byte_size.max(16);
+        let buffer = device.create_buffer(
+            &vk::BufferCreateInfo::default()
+                .size(size)
+                .usage(usage)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE),
+            None,
+        )?;
+        let req = device.get_buffer_memory_requirements(buffer);
+        let allocation = self
+            .allocator
+            .as_mut()
+            .context("Allocator dropped")?
+            .allocate(&AllocationCreateDesc {
+                name,
+                requirements: req,
+                location: MemoryLocation::GpuOnly,
+                linear: true,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            })?;
+        device.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+        self.stats.allocated_bytes += req.size;
+        self.stats.device_local_bytes += req.size;
+        self.stats.live_buffers += 1;
+        Ok(AllocatedBuffer {
+            buffer,
+            allocation: Some(allocation),
+            size,
+            host_visible: false,
+        })
+    }
+
     /// Batched device-local upload for a mesh's Vertex + Index buffers using a single command buffer
     /// and a dedicated transfer `vk::Fence` — eliminates 2 `vkQueueWaitIdle` stalls per mesh (Mandato 11 P8).
     #[allow(clippy::too_many_arguments)]

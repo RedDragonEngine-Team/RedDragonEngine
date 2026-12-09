@@ -122,6 +122,12 @@ pub struct RenderSettings {
     pub rt_enabled: bool,
     #[serde(default = "default_true")]
     pub anti_tiling_enabled: bool,
+    #[serde(default)]
+    pub rtx_production_mode: crate::vulkan_renderer::rtx_production::RtxProductionMode,
+    #[serde(default)]
+    pub rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset,
+    #[serde(default = "default_true")]
+    pub rtx_temporal_denoise: bool,
 }
 
 impl Default for RenderSettings {
@@ -159,6 +165,9 @@ impl Default for RenderSettings {
             gi_enabled: true,
             rt_enabled: false,
             anti_tiling_enabled: true,
+            rtx_production_mode: crate::vulkan_renderer::rtx_production::RtxProductionMode::Raster,
+            rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset::Performance1Spp,
+            rtx_temporal_denoise: true,
         }
     }
 }

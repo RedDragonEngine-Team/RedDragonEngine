@@ -1548,6 +1548,99 @@ impl VulkanRenderer {
             }
 
             self.device.cmd_end_render_pass(cmd);
+            // Mandato 21 Part V §6 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
+            // When enabled on RTX-capable hardware, copies the DEVICE_LOCAL BGRA8 output directly onto the
+            // swapchain viewport via GPU `vkCmdCopyBufferToImage` (ZERO CPU readback!) before present/screenshot!
+            if self.rt_hw_enabled
+                && self.settings.rtx_production_mode != super::rtx_production::RtxProductionMode::Raster
+                && self.ui_scratch_draws.is_empty()
+            {
+                let budget = match self.settings.rtx_production_mode {
+                    super::rtx_production::RtxProductionMode::FullRtReference => {
+                        super::rtx_production::RayBudgetPreset::HighQuality
+                    }
+                    _ => self.settings.rtx_ray_budget,
+                };
+                let (rw, rh) = (self.extent.width, self.extent.height);
+                if self
+                    .render_production_rtx_frame(
+                        ctx,
+                        camera,
+                        rw,
+                        rh,
+                        budget,
+                        self.settings.rtx_temporal_denoise,
+                        false,
+                        None,
+                    )
+                    .is_ok()
+                {
+                    if let Some((src_buf, bw, bh)) = self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer()) {
+                        if bw == rw && bh == rh {
+                            let sc_img = self.swapchain_images[img_idx];
+                            let to_dst = [vk::ImageMemoryBarrier::default()
+                                .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                                .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+                                .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                                .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                                .image(sc_img)
+                                .subresource_range(vk::ImageSubresourceRange {
+                                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                                    base_mip_level: 0,
+                                    level_count: 1,
+                                    base_array_layer: 0,
+                                    layer_count: 1,
+                                })];
+                            self.device.cmd_pipeline_barrier(
+                                cmd,
+                                vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+                                vk::PipelineStageFlags::TRANSFER,
+                                vk::DependencyFlags::empty(),
+                                &[],
+                                &[],
+                                &to_dst,
+                            );
+                            let region = [vk::BufferImageCopy::default()
+                                .image_subresource(vk::ImageSubresourceLayers {
+                                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                                    mip_level: 0,
+                                    base_array_layer: 0,
+                                    layer_count: 1,
+                                })
+                                .image_extent(vk::Extent3D { width: rw, height: rh, depth: 1 })];
+                            self.device.cmd_copy_buffer_to_image(
+                                cmd,
+                                src_buf,
+                                sc_img,
+                                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                                &region,
+                            );
+                            let to_pres = [vk::ImageMemoryBarrier::default()
+                                .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+                                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                                .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                                .dst_access_mask(vk::AccessFlags::MEMORY_READ)
+                                .image(sc_img)
+                                .subresource_range(vk::ImageSubresourceRange {
+                                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                                    base_mip_level: 0,
+                                    level_count: 1,
+                                    base_array_layer: 0,
+                                    layer_count: 1,
+                                })];
+                            self.device.cmd_pipeline_barrier(
+                                cmd,
+                                vk::PipelineStageFlags::TRANSFER,
+                                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                                vk::DependencyFlags::empty(),
+                                &[],
+                                &[],
+                                &to_pres,
+                            );
+                        }
+                    }
+                }
+            }
             self.device.cmd_write_timestamp(
                 cmd,
                 vk::PipelineStageFlags::BOTTOM_OF_PIPE,
