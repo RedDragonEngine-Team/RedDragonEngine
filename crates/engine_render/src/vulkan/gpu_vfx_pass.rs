@@ -261,6 +261,8 @@ pub struct GpuVfxComputePass {
     pub gfx_desc_set: vk::DescriptorSet,
     pub pipeline_layout: vk::PipelineLayout,
     pub pipeline: vk::Pipeline,
+    pub compute_pipeline_cache: std::collections::HashMap<u64, vk::Pipeline>,
+    pub active_graph_hash: u64,
     pub gfx_pipeline_layout: vk::PipelineLayout,
     pub gfx_pipeline: Option<vk::Pipeline>,
     pub last_dispatched_particles: u32,
@@ -463,6 +465,8 @@ impl GpuVfxComputePass {
             None
         };
 
+        let mut compute_pipeline_cache = std::collections::HashMap::new();
+        compute_pipeline_cache.insert(0u64, pipeline);
         Ok(Self {
             capacity: cap,
             particle_ssbo,
@@ -477,6 +481,8 @@ impl GpuVfxComputePass {
             gfx_desc_set,
             pipeline_layout,
             pipeline,
+            compute_pipeline_cache,
+            active_graph_hash: 0,
             gfx_pipeline_layout,
             gfx_pipeline,
             last_dispatched_particles: 0,
@@ -543,6 +549,49 @@ impl GpuVfxComputePass {
         }
     }
 
+    /// Dynamically compiles a `VfxGraph` into a specialized Vulkan 1.3 Compute Pipeline (cached by
+    /// graph `content_hash`) and activates it on this `GpuVfxComputePass` (Mandato 16 §27).
+    /// Returns `(pipeline_cache_hit, diagnostics)`.
+    pub fn swap_compute_graph(
+        &mut self,
+        device: &ash::Device,
+        graph: &crate::niagara::graph::VfxGraph,
+    ) -> Result<(bool, Vec<String>)> {
+        let hash = graph.content_hash();
+        if let Some(&cached_pipe) = self.compute_pipeline_cache.get(&hash) {
+            self.pipeline = cached_pipe;
+            self.active_graph_hash = hash;
+            return Ok((true, Vec::new()));
+        }
+        let (compiled, diagnostics) = graph.compile_to_gpu_vfx_pass_spirv()?;
+        let shader_mod = unsafe {
+            device.create_shader_module(
+                &vk::ShaderModuleCreateInfo::default().code(&compiled.spirv_words),
+                None,
+            )?
+        };
+        let stage = vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::COMPUTE)
+            .module(shader_mod)
+            .name(c"cs_vfx_simulate");
+        let new_pipe = unsafe {
+            device
+                .create_compute_pipelines(
+                    vk::PipelineCache::null(),
+                    &[vk::ComputePipelineCreateInfo::default()
+                        .stage(stage)
+                        .layout(self.pipeline_layout)],
+                    None,
+                )
+                .map_err(|(_, e)| e)?[0]
+        };
+        unsafe { device.destroy_shader_module(shader_mod, None) };
+        self.compute_pipeline_cache.insert(hash, new_pipe);
+        self.pipeline = new_pipe;
+        self.active_graph_hash = hash;
+        Ok((false, diagnostics))
+    }
+
     pub fn vram_bytes(&self) -> usize {
         self.capacity * (std::mem::size_of::<GpuVfxParticle>() + std::mem::size_of::<u32>())
             + std::mem::size_of::<GpuVfxSimUniforms>()
@@ -555,7 +604,9 @@ impl GpuVfxComputePass {
                 device.destroy_pipeline(gp, None);
             }
             device.destroy_pipeline_layout(self.gfx_pipeline_layout, None);
-            device.destroy_pipeline(self.pipeline, None);
+            for (_, pipe) in self.compute_pipeline_cache {
+                device.destroy_pipeline(pipe, None);
+            }
             device.destroy_pipeline_layout(self.pipeline_layout, None);
             device.destroy_descriptor_pool(self.desc_pool, None);
             device.destroy_descriptor_set_layout(self.gfx_desc_layout, None);

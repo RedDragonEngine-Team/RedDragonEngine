@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.collision_floor_bounce",
+  "stage": "Collision",
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "plane_y": 0.0,
+    "restitution": 0.55
+  }
+}

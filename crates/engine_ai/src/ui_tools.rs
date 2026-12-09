@@ -32,6 +32,13 @@ impl McpServer {
             "engine.memory_inspector" => Some(self.tool_engine_memory_inspector(agent_id, args)),
             "vfx.list_modules" => Some(self.tool_vfx_list_modules(agent_id, args)),
             "vfx.validate_pack" => Some(self.tool_vfx_validate_pack(agent_id, args)),
+            "vault.search" => Some(self.tool_vault_search(agent_id, args)),
+            "vault.list_categories" => Some(self.tool_vault_list_categories(agent_id)),
+            "vault.inspect" => Some(self.tool_vault_inspect(agent_id, args)),
+            "vault.resolve_dependencies" => Some(self.tool_vault_resolve_dependencies(agent_id, args)),
+            "vault.validate" => Some(self.tool_vault_validate(agent_id, args)),
+            "vfx.create_variant" => Some(self.tool_vfx_create_variant(agent_id, args)),
+            "skill.create_asset" => Some(self.tool_skill_create_asset(agent_id, args)),
             _ => None,
         }
     }
@@ -249,5 +256,196 @@ impl McpServer {
             "vfx_count": pack.vfx_assets.len(),
             "skill_count": pack.skill_assets.len()
         }))
+    }
+
+    fn tool_vault_search(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
+        let q = engine_assets::dragonvault::VaultQuery {
+            text: args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            category: args.get("category").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            content_type: args.get("content_type").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            provider: args.get("provider").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            limit: args.get("limit").and_then(|v| v.as_u64()).unwrap_or(25) as usize,
+            offset: args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+            ..Default::default()
+        };
+        let page = index.search(&q);
+        self.coordinator.record_activity(
+            agent_id,
+            "vault.search",
+            format!("DragonVault search '{}' -> {} matches", q.text, page.total_matches),
+            &self.ctx,
+        );
+        Ok(json!(page))
+    }
+
+    fn tool_vault_list_categories(&self, agent_id: &str) -> anyhow::Result<Value> {
+        let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
+        let counts = index.category_counts();
+        let all_types = index.type_registry.all_categories();
+        self.coordinator.record_activity(
+            agent_id,
+            "vault.list_categories",
+            format!("Listed {} DragonVault categories", counts.len()),
+            &self.ctx,
+        );
+        Ok(json!({
+            "indexed_total": index.len(),
+            "indexed_categories": counts,
+            "registered_categories": all_types,
+        }))
+    }
+
+    fn tool_vault_inspect(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let id = args
+            .get("id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'id' (ContentId)"))?;
+        let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
+        let meta = index
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("Asset '{}' not found in DragonVault", id))?;
+        let caps: std::collections::HashSet<String> = [
+            "render.vfx",
+            "render.vulkan",
+            "render.pbr",
+            "gameplay.gas",
+            "ui.core",
+            "audio.core",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let compat = engine_assets::dragonvault::inspect_compatibility(
+            &index,
+            id,
+            &engine_core::plugin_sdk::SemVer::new(0, 2, 0),
+            &caps,
+        )?;
+        self.coordinator.record_activity(
+            agent_id,
+            "vault.inspect",
+            format!("Inspected DragonVault asset {}", id),
+            &self.ctx,
+        );
+        Ok(json!({ "metadata": meta, "compatibility": compat }))
+    }
+
+    fn tool_vault_resolve_dependencies(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let roots: Vec<String> = args
+            .get("root_ids")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        let index = engine_assets::dragonvault::open_default_dragonvault(None)?;
+        let closure = engine_assets::dragonvault::resolve_selective_package_closure(&index, &roots);
+        self.coordinator.record_activity(
+            agent_id,
+            "vault.resolve_dependencies",
+            format!(
+                "Resolved {} assets ({} excluded from catalog)",
+                closure.included_ids.len(),
+                closure.excluded_catalog_count
+            ),
+            &self.ctx,
+        );
+        Ok(json!(closure))
+    }
+
+    fn tool_vault_validate(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let path = args
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'path' to VaultContentPack JSON"))?;
+        let text = std::fs::read_to_string(path)?;
+        let pack: engine_assets::dragonvault::VaultContentPack = serde_json::from_str(&text)?;
+        let reg = engine_assets::dragonvault::ContentTypeRegistry::with_builtin_types();
+        pack.validate(&reg)?;
+        self.coordinator.record_activity(
+            agent_id,
+            "vault.validate",
+            format!("Validated VaultContentPack {}", pack.pack_id),
+            &self.ctx,
+        );
+        Ok(json!({
+            "valid": true,
+            "pack_id": pack.pack_id,
+            "entries": pack.entries.len(),
+            "declarative_only": pack.declarative_only,
+        }))
+    }
+
+    fn tool_vfx_create_variant(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let base_id = args
+            .get("base_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("rde.official.vfx.eclipse_crescent");
+        let new_id = args
+            .get("new_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'new_id'"))?;
+        let _ = engine_assets::dragonvault::ContentId::parse(new_id)?;
+        let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(6.5) as f32;
+        let out_path = args.get("out_path").and_then(|v| v.as_str());
+        let variant = json!({
+            "schema_version": 1,
+            "asset_id": new_id,
+            "base_asset_id": base_id,
+            "overrides": { "Intensity": intensity },
+            "shared_base_resources": true
+        });
+        if let Some(p) = out_path {
+            if let Some(parent) = Path::new(p).parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(p, serde_json::to_string_pretty(&variant)?)?;
+        }
+        self.coordinator.record_activity(
+            agent_id,
+            "vfx.create_variant",
+            format!("Created VFX variant {} from {}", new_id, base_id),
+            &self.ctx,
+        );
+        Ok(variant)
+    }
+
+    fn tool_skill_create_asset(&self, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
+        let skill_id = args
+            .get("skill_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing 'skill_id'"))?;
+        let _ = engine_assets::dragonvault::ContentId::parse(skill_id)?;
+        let display_name = args
+            .get("display_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Custom Skill");
+        let vfx_id = args
+            .get("vfx_asset_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("rde.official.vfx.celestial_wave");
+        let skill = json!({
+            "schema_version": 1,
+            "skill_id": skill_id,
+            "display_name": display_name,
+            "category": args.get("category").and_then(|v| v.as_str()).unwrap_or("Offense"),
+            "cooldown_s": args.get("cooldown_s").and_then(|v| v.as_f64()).unwrap_or(6.0),
+            "base_damage": args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(120.0),
+            "phases": [
+                { "phase": "Release", "duration_s": 1.0, "vfx_asset_id": vfx_id, "damage_multiplier": 1.0 }
+            ]
+        });
+        if let Some(p) = args.get("out_path").and_then(|v| v.as_str()) {
+            if let Some(parent) = Path::new(p).parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(p, serde_json::to_string_pretty(&skill)?)?;
+        }
+        self.coordinator.record_activity(
+            agent_id,
+            "skill.create_asset",
+            format!("Created SkillAsset {} referencing {}", skill_id, vfx_id),
+            &self.ctx,
+        );
+        Ok(skill)
     }
 }

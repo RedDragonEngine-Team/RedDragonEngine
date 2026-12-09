@@ -29,6 +29,7 @@ mod validate_world_sim;
 mod validate_decision_asset;
 mod validate_ai_world;
 mod validate_audio;
+mod vault_cmd;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -372,6 +373,11 @@ enum Commands {
     ValidateWorldSim {
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
+    Vault {
+        #[command(subcommand)]
+        action: vault_cmd::VaultAction,
     },
 }
 
@@ -882,6 +888,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ValidateWorldSim { out } => {
             validate_world_sim::run_world_sim_validation(out.as_deref())?;
+        }
+        Commands::Vault { action } => {
+            vault_cmd::run_vault_command(action)?;
         }
     }
     Ok(())

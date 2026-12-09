@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "module_id": "rde.official.vfx_module.spawn_sphere_burst",
+  "stage": "Spawn",
+  "gpu_compatible": true,
+  "cpu_compatible": true,
+  "default_params": {
+    "radius": 1.2,
+    "count": 256
+  }
+}

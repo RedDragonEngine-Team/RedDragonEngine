@@ -1219,6 +1219,18 @@ impl VulkanRenderer {
         warmup: usize,
         iterations: usize,
     ) -> Result<(f64, f64, u32, usize, usize)> {
+        self.benchmark_gpu_vfx_with_graph(None, particle_count, warmup, iterations)
+    }
+
+    /// Runs a REAL Vulkan 1.3 GPU VFX benchmark, optionally compiling & swapping a custom `VfxGraph`
+    /// dynamically into `GpuVfxComputePass` (Mandato 16 §27, §62).
+    pub fn benchmark_gpu_vfx_with_graph(
+        &self,
+        custom_graph: Option<&crate::niagara::graph::VfxGraph>,
+        particle_count: usize,
+        warmup: usize,
+        iterations: usize,
+    ) -> Result<(f64, f64, u32, usize, usize)> {
         let mut pass = gpu_vfx_pass::GpuVfxComputePass::new(
             &self.instance,
             self.physical_device,
@@ -1226,6 +1238,9 @@ impl VulkanRenderer {
             Some(self.render_pass),
             particle_count,
         )?;
+        if let Some(g) = custom_graph {
+            let _ = pass.swap_compute_graph(&self.device, g)?;
+        }
         let cmd_alloc = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.command_pool)
             .level(vk::CommandBufferLevel::PRIMARY)

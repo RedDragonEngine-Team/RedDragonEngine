@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "skill_id": "rde.official.skill.charged_energy_attack",
+  "display_name": "Charged Energy Attack",
+  "category": "Offense",
+  "tags": [
+    "beam",
+    "charged",
+    "ranged"
+  ],
+  "resource_cost": 40.0,
+  "cooldown_s": 8.0,
+  "base_damage": 180.0,
+  "phases": [
+    {
+      "phase": "Charge",
+      "duration_s": 0.8,
+      "cancellable": true,
+      "vfx_asset_id": "rde.official.vfx.astral_vortex",
+      "hitbox_radius_m": 2.0,
+      "damage_multiplier": 0.25
+    },
+    {
+      "phase": "Release",
+      "duration_s": 1.2,
+      "cancellable": false,
+      "vfx_asset_id": "rde.official.vfx.celestial_wave",
+      "hitbox_radius_m": 2.0,
+      "damage_multiplier": 1.0
+    }
+  ]
+}

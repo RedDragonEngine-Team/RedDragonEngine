@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "asset_id": "rde.official.vfx.astral_vortex",
+  "display_name": "Astral Vortex",
+  "base_asset_id": null,
+  "duration_s": 2.8,
+  "looping": false,
+  "renderer": "Billboard",
+  "particle_budget": 1500,
+  "material_ref": "rde.official.vfx_material.plasma_core",
+  "modules": [
+    "rde.official.vfx_module.force_vortex_swirl",
+    "rde.official.vfx_module.spawn_sphere_burst"
+  ],
+  "parameters": {
+    "Intensity": 5.0,
+    "Scale": 1.0,
+    "Speed": 1.0
+  },
+  "gpu_simulation_preferred": true
+}

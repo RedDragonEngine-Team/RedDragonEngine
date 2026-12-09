@@ -9,6 +9,7 @@
 pub mod content_packs;
 pub mod cooked;
 pub mod ddc;
+pub mod dragonvault;
 pub mod interchange;
 pub mod mesh_opt;
 pub mod opt_analyzer;

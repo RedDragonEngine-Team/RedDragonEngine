@@ -111,11 +111,13 @@ impl EditorApp {
                 self.draw_bottom_drawer(ui_ctx, &level_name, latest_metrics.as_ref());
                 self.draw_floating_tool_windows(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
+                self.draw_dragonvault_window(ui_ctx);
                 self.draw_viewport_overlay_and_modals(ui_ctx);
             } else {
                 self.draw_active_document_tab(ui_ctx);
                 self.draw_global_modals(ui_ctx);
                 self.draw_plugins_manager_window(ui_ctx);
+                self.draw_dragonvault_window(ui_ctx);
             }
             self.tick_universal_undo(ui_ctx);
 
