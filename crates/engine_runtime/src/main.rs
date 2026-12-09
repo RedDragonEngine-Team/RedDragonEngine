@@ -2019,8 +2019,9 @@ mod runtime_vfx_tests {
         let directory = content.join("Particles");
         std::fs::create_dir_all(&directory).unwrap();
         let mut asset = niagara.vfx.library["NS_Fire_Campfire"].clone();
-        asset.name = "ProjectFire".into();
-        let envelope = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", "ProjectFire", asset);
+        const ASSET_ID: &str = "rde.project.vfx.startup_fire";
+        asset.name = "RenamedProjectFire".into();
+        let envelope = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", ASSET_ID, asset);
         std::fs::write(
             directory.join("ProjectFire.vfx.json"),
             envelope.to_pretty_json().unwrap(),
@@ -2034,7 +2035,7 @@ mod runtime_vfx_tests {
             "Spawn",
             [0.0; 2],
             BlueprintNodeKind::SpawnVfxAtLocation {
-                system_name: "ProjectFire".into(),
+                system_name: ASSET_ID.into(),
                 location: [1.0, 2.0, 3.0],
                 scale: 1.5,
                 tag: "StartupFire".into(),
@@ -2053,6 +2054,7 @@ mod runtime_vfx_tests {
 
         apply_vfx_commands(&commands, &mut niagara, &ctx, Vec3::ZERO, Vec3::ZERO);
         let instance = niagara.vfx.instances.iter().find(|i| i.tag == "StartupFire").unwrap();
+        assert_eq!(instance.system_name, "RenamedProjectFire");
         assert_eq!(instance.world_pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(instance.scale, 1.5);
         assert!(instance.paused);

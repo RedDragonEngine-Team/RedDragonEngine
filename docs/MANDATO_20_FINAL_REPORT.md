@@ -59,7 +59,9 @@ PIE e standalone usano lo stesso aggiornamento degli attachment prima della simu
 
 Editor e standalone caricano i sistemi Niagara nativi salvati in `Content/Particles/*.vfx.json`, usando gli envelope versionati generati dall’editor. Il packager copia la cartella quando è attiva l’inclusione degli asset del progetto. I nodi risolvono il sistema tramite il nome interno. File incompatibili o illeggibili producono un avviso e gli altri effetti restano disponibili. Il test di avvio verifica lo spawn di un sistema presente solo su disco, anche accanto a un file malformato.
 
-La risoluzione di asset dichiarativi attraverso gli ID DragonVault, la risoluzione dei socket animati su altri rig e le prove grafiche DragonFX negli host di gioco restano aperte.
+Lo spawn accetta anche l’identificatore `asset_id` dell’envelope nativo. Il controller lo risolve prima di applicare il budget e i limiti di istanze, così nome e identificatore condividono la stessa quota. Il salvataggio dall’editor conserva identificatore e percorso originali di un sistema caricato. Il test di avvio usa un ID distinto dal nome interno del sistema.
+
+La risoluzione degli asset dichiarativi del catalogo DragonVault, i socket animati su altri rig e le prove grafiche DragonFX negli host di gioco restano aperti.
 
 La suite del workspace sul codice finale passa con 567 test. Un’esecuzione precedente aveva superato la soglia temporale del benchmark di culling in `engine_world/src/landscape_demos.rs`. Il benchmark è passato al riesame senza modifiche alla vegetazione.
 

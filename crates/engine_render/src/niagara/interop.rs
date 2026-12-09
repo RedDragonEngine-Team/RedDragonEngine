@@ -136,13 +136,10 @@ pub fn load_project_systems(
                 asset.schema_version
             );
             anyhow::ensure!(!asset.payload.name.trim().is_empty(), "missing Niagara system name");
-            Ok(asset.payload)
+            controller.register_project_system(asset.asset_id, asset.payload, &path)
         })();
-        match result {
-            Ok(asset) => {
-                controller.library.insert(asset.name.clone(), asset);
-            }
-            Err(error) => logger.warn("DragonFX", format!("{}: {error:#}", path.display())),
+        if let Err(error) = result {
+            logger.warn("DragonFX", format!("{}: {error:#}", path.display()));
         }
     }
 }
