@@ -1115,16 +1115,21 @@ impl ShowcaseApp {
         let backing_name = "mandato21_alpha_cutout_backing";
         let mesh_name = "mandato21_alpha_cutout_quad";
 
-        let vertices = vec![
+        let mut vertices = vec![
             Vertex { position: [-1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0], color: [1.0; 4] },
             Vertex { position: [ 1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0], color: [1.0; 4] },
             Vertex { position: [ 1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0], color: [1.0; 4] },
             Vertex { position: [-1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0], color: [1.0; 4] },
         ];
+        let vertex_factor = [0.8, 0.85, 0.9, 1.0];
+        for vertex in &mut vertices {
+            vertex.color = vertex_factor;
+        }
         let mesh = MeshData::new(mesh_name, vertices, vec![0, 1, 2, 0, 2, 3]);
         self.ctx.asset_registry.write().register_mesh(mesh_name, mesh, false);
 
         let material_source = out_dir.join("alpha_cutout_material.gltf");
+        let color_factor = [0.45f32, 0.55, 0.65, 1.0];
         let gltf = json!({
             "asset": { "version": "2.0" },
             "images": [{ "uri": "alpha_checker_rgba.png" }],
@@ -1134,6 +1139,7 @@ impl ShowcaseApp {
                 "alphaMode": "MASK",
                 "alphaCutoff": ALPHA_CUTOUT_THRESHOLD,
                 "pbrMetallicRoughness": {
+                    "baseColorFactor": color_factor,
                     "baseColorTexture": { "index": 0 },
                     "metallicFactor": 0.0,
                     "roughnessFactor": 0.6
@@ -1146,7 +1152,8 @@ impl ShowcaseApp {
             .ok_or_else(|| anyhow::anyhow!("Cutout glTF has no material"))?;
         anyhow::ensure!(
             cutout.blend_mode == MaterialBlendMode::Masked
-                && cutout.alpha_cutoff == ALPHA_CUTOUT_THRESHOLD as f32,
+                && cutout.alpha_cutoff == ALPHA_CUTOUT_THRESHOLD as f32
+                && cutout.linear_color_factors,
             "Cutout material did not retain the glTF alpha mode and cutoff"
         );
         let mut backing = Material::preset(backing_name, PhysicalSurfaceType::Custom);
@@ -1244,6 +1251,32 @@ impl ShowcaseApp {
             raster_results.push(pixels);
         }
 
+        let base_color_path = out_dir.join("alpha_cutout_gltf_base_color.png");
+        let previous_view = renderer.settings.view_mode;
+        renderer.settings.view_mode = ViewportMode::BaseColor;
+        capture_cutout_raster(renderer, &self.ctx, &camera, &base_color_path)?;
+        renderer.settings.view_mode = previous_view;
+        let base_color_capture = image::open(&base_color_path)?.into_rgba8();
+        let center = projected_uv_pixel(
+            &camera, [0.5, 0.5], base_color_capture.width(), base_color_capture.height(),
+        )?;
+        let observed_color = mean_rgb_patch(&base_color_capture, center);
+        let reference_color: [f64; 3] = std::array::from_fn(|channel| {
+            let encoded = [244.0, 30.0, 18.0][channel] / 255.0;
+            let texel = if encoded <= 0.04045 { encoded / 12.92 } else {
+                f64::powf((encoded + 0.055) / 1.055, 2.4)
+            };
+            let linear = texel * f64::from(color_factor[channel]) * f64::from(vertex_factor[channel]);
+            let encoded = if linear <= 0.0031308 { 12.92 * linear } else {
+                1.055 * linear.powf(1.0 / 2.4) - 0.055
+            };
+            encoded * 255.0
+        });
+        anyhow::ensure!(
+            observed_color.iter().zip(reference_color).all(|(value, reference)| (value - reference).abs() <= 2.0),
+            "glTF Base Color differs from the linear reference: observed {observed_color:?}, expected {reference_color:?}"
+        );
+
         let rtx_path = out_dir.join("alpha_cutout_production_rtx.png");
         renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
         renderer.reset_rtx_temporal_history();
@@ -1333,6 +1366,12 @@ impl ShowcaseApp {
             "gpu_name": renderer.gpu_name,
             "material_blend_mode": "Masked",
             "material_source": material_source,
+            "gltf_base_color": {
+                "capture": base_color_path,
+                "observed_rgb": observed_color,
+                "reference_rgb": reference_color,
+                "tolerance_per_channel": 2.0,
+            },
             "alpha_cutoff": ALPHA_CUTOUT_THRESHOLD,
             "texture": out_dir.join("alpha_checker_rgba.png"),
             "pattern": {"grid_cells": ALPHA_CUTOUT_GRID, "opaque_cell_rgba": [244, 30, 18, 255], "rejected_cell_rgba": [244, 30, 18, ALPHA_CUTOUT_REJECTED_ALPHA]},

@@ -7,7 +7,7 @@ use ash::vk;
 use engine_core::mesh::Vertex;
 
 mod textures_extra;
-pub(crate) use textures_extra::{create_prerendered_pipeline, create_rgba_texture, generate_demo_prerendered_mansion_plates};
+pub(crate) use textures_extra::{create_prerendered_pipeline, create_rgba_texture, create_rgba_texture_with_format, generate_demo_prerendered_mansion_plates};
 
 pub(crate) unsafe fn find_memory_type(
     instance: &ash::Instance,

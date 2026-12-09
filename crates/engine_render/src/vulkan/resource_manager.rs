@@ -406,9 +406,10 @@ impl VulkanMemoryManager {
         queue: vk::Queue,
         name: &str,
         tex: &engine_assets::texture_bcn::CookedBcnTexture,
+        srgb: bool,
     ) -> Result<AllocatedImage> {
         let vk_format = match tex.format {
-            // Shader performs explicit sRGB->Linear conversion on albedo, so UNORM matches RGBA8 path!
+            engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb if srgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_UNORM_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,

@@ -1,6 +1,20 @@
 {
   "alpha_cutoff": 0.65,
   "command": "cargo run --release -p dragon_graphics_ultimate -- --mandato21-alpha-cutout",
+  "gltf_base_color": {
+    "capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_gltf_base_color.png",
+    "observed_rgb": [
+      155.0,
+      18.0,
+      12.0
+    ],
+    "reference_rgb": [
+      154.5479265735077,
+      18.04569562048356,
+      11.588606774205084
+    ],
+    "tolerance_per_channel": 2.0
+  },
   "gpu_name": "NVIDIA GeForce RTX 3060",
   "material_blend_mode": "Masked",
   "material_source": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_material.gltf",
@@ -29,16 +43,16 @@
   "production_rtx": {
     "gpu_rejected_alpha_candidates": 154133,
     "gpu_texture_samples": 466776,
-    "gpu_total_ms": 0.727616,
+    "gpu_total_ms": 5.886464,
     "pixels": {
       "height": 720,
       "min_required_rgb_distance": 24.0,
       "opaque_rgb_mean": [
-        251.56,
-        97.92,
-        98.0
+        206.72,
+        60.0,
+        66.36
       ],
-      "opaque_transparent_rgb_distance": 221.1631325515173,
+      "opaque_transparent_rgb_distance": 182.20978239381114,
       "opaque_uv": [
         0.5,
         0.5
@@ -46,9 +60,9 @@
       "passed": true,
       "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_production_rtx.png",
       "transparent_rgb_mean": [
-        32.64,
-        69.0,
-        110.28
+        27.76,
+        61.16,
+        100.6
       ],
       "transparent_uv": [
         0.5,
@@ -62,11 +76,11 @@
     "height": 860,
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
-      255.0,
-      87.36,
-      86.8
+      209.0,
+      56.84,
+      61.76
     ],
-    "opaque_transparent_rgb_distance": 236.5308233613539,
+    "opaque_transparent_rgb_distance": 212.477786133045,
     "opaque_uv": [
       0.5,
       0.5
@@ -74,9 +88,9 @@
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster.png",
     "transparent_rgb_mean": [
-      37.92,
-      148.72,
-      157.92
+      28.28,
+      129.8,
+      146.4
     ],
     "transparent_uv": [
       0.5,
@@ -89,11 +103,11 @@
     "height": 860,
     "min_required_rgb_distance": 24.0,
     "opaque_rgb_mean": [
-      255.0,
-      89.92,
-      89.0
+      210.0,
+      59.76,
+      64.0
     ],
-    "opaque_transparent_rgb_distance": 233.5222165019851,
+    "opaque_transparent_rgb_distance": 212.03120525054797,
     "opaque_uv": [
       0.5,
       0.5
@@ -101,9 +115,9 @@
     "passed": true,
     "path": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_raster_instanced.png",
     "transparent_rgb_mean": [
-      44.96,
-      153.24,
-      169.04
+      34.68,
+      134.4,
+      157.0
     ],
     "transparent_uv": [
       0.5,
@@ -112,15 +126,15 @@
     "width": 1440
   },
   "raster_shadow": {
-    "control_hole_cell": 27.782999999999998,
-    "control_solid_cell": 29.26124,
-    "hole_gain": 128.68224,
+    "control_hole_cell": 17.508,
+    "control_solid_cell": 18.22456,
+    "hole_gain": 123.59898399999999,
     "masked_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_masked.png",
-    "masked_hole_cell": 156.46524,
-    "masked_solid_cell": 42.211304,
+    "masked_hole_cell": 141.10698399999998,
+    "masked_solid_cell": 32.200559999999996,
     "measurement": "luma of encoded RGB, 0 to 255",
     "passed": true,
-    "solid_cell_absolute_change": 12.950063999999998,
+    "solid_cell_absolute_change": 13.975999999999996,
     "solid_control_capture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_cutout_shadow_solid_control.png"
   },
   "texture": "docs/benchmarks/mandato21_alpha_cutout\\alpha_checker_rgba.png"

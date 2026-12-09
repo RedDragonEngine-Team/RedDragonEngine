@@ -196,7 +196,7 @@ impl ZombieEnemyRig {
                 let alb = m.albedo_texture.as_ref().map(PathBuf::from);
                 let norm = m.normal_texture.as_ref().map(PathBuf::from);
                 if alb.is_some() || norm.is_some() {
-                    pbr_batch.push((m.name.clone(), alb, norm, None, None, engine_render::vulkan_renderer::alpha_coverage_cutoff(m)));
+                    pbr_batch.push((m.name.clone(), alb, norm, None, None, engine_render::vulkan_renderer::alpha_coverage_cutoff(m), m.linear_color_factors));
                 }
                 mats.insert(m.clone());
             }

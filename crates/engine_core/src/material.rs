@@ -913,8 +913,12 @@ impl StructuralMaterialProperties {
 pub struct Material {
     pub id: Uuid,
     pub name: String,
-    /// RGBA base color (linear/sRGB).
+    /// RGBA base color. See `linear_color_factors` for the RGB convention.
     pub base_color: [f32; 4],
+    /// glTF-style linear RGB factors and vertex colors with sRGB color maps.
+    /// Older materials default to the legacy encoded color convention.
+    #[serde(default)]
+    pub linear_color_factors: bool,
     pub metallic: f32,
     pub roughness: f32,
     pub emissive: [f32; 3],
@@ -960,6 +964,8 @@ struct MaterialSerde {
     id: Uuid,
     name: String,
     base_color: [f32; 4],
+    #[serde(default)]
+    linear_color_factors: bool,
     metallic: f32,
     roughness: f32,
     emissive: [f32; 3],
@@ -996,6 +1002,7 @@ impl From<MaterialSerde> for Material {
             id: value.id,
             name: value.name,
             base_color: value.base_color,
+            linear_color_factors: value.linear_color_factors,
             metallic: value.metallic,
             roughness: value.roughness,
             emissive: value.emissive,
@@ -1173,6 +1180,7 @@ impl Material {
             id: Uuid::new_v4(),
             name,
             base_color,
+            linear_color_factors: false,
             metallic,
             roughness,
             emissive: [0.0, 0.0, 0.0],

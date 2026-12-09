@@ -184,7 +184,7 @@ struct ObjectPush {
     base_color: vec4<f32>,
     pbr_params: vec4<f32>,     // x=metallic, y=roughness, z=emissive_strength, w=ao
     emissive_flags: vec4<f32>, // xyz=emissive_rgb, w=shading_model (< -0.5 => use instance data)
-    alpha_params: vec4<f32>, // x=cutoff, y=masked
+    alpha_params: vec4<f32>, // x=cutoff, y=masked, z=linear factors, w=sample albedo
 };
 
 var<immediate> obj: ObjectPush;
@@ -618,7 +618,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
     }
 
-    let tex_sample = textureSample(albedo_tex, albedo_sampler, in.uv);
+    let linear_factors = alpha_params.z > 0.5;
+    let bound_albedo = textureSample(albedo_tex, albedo_sampler, in.uv);
+    let tex_sample = select(bound_albedo, vec4<f32>(1.0), linear_factors && alpha_params.w < 0.5);
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
     let surface_alpha = material_surface_alpha(obj_base_color.a, in.color.a, tex_sample.a);
     if (surface_alpha < select(0.02, alpha_params.x, masked)) {
@@ -660,10 +662,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Metallic-Roughness Map (glTF 2.0: G=Roughness, B=Metallic) & Emissive Map
     let mr_sample = textureSample(mr_tex, albedo_sampler, in.uv);
-    let emissive_sample = material_srgb_to_linear(textureSample(emissive_tex, albedo_sampler, in.uv).rgb);
+    let emissive_sample = textureSample(emissive_tex, albedo_sampler, in.uv).rgb;
 
     // Convert sRGB albedo to true Linear light space for photorealistic PBR contrast!
-    let albedo = material_srgb_to_linear(raw_albedo);
+    let albedo = material_albedo(obj_base_color.rgb, in.color.rgb, tex_sample.rgb, linear_factors);
 
     // 1 = Unlit viewport mode OR Material Unlit shading model
     let shading_model = u32(obj_emissive_flags.w + 0.5);
@@ -827,7 +829,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(linear_to_srgb(aces_tonemap(sky)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
-        let unlit_col = albedo + material_srgb_to_linear(obj_emissive_flags.xyz) * obj_pbr_params.z;
+        let unlit_emissive = select(vec3<f32>(1.0), emissive_sample, linear_factors);
+        let unlit_col = albedo + material_emissive(obj_emissive_flags.xyz, unlit_emissive, obj_pbr_params.z, linear_factors);
         return vec4<f32>(linear_to_srgb(aces_tonemap(unlit_col)), alpha);
     }
     // 2 = Wireframe
@@ -853,7 +856,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
     // Diagnostic Buffer Views (UE5 Buffer Visualization!)
     if (mode == 8u) {
-        return vec4<f32>(raw_albedo, 1.0);
+        return vec4<f32>(select(raw_albedo, material_linear_to_srgb(albedo), linear_factors), 1.0);
     }
     if (mode == 9u) {
         return vec4<f32>(vec3<f32>(metallic), 1.0);
@@ -1139,7 +1142,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex)
-    let emissive = material_srgb_to_linear(obj_emissive_flags.xyz) * emissive_sample * obj_pbr_params.z;
+    let emissive = material_emissive(obj_emissive_flags.xyz, emissive_sample, obj_pbr_params.z, linear_factors);
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
     let legacy_amb = base_albedo * 0.14;
@@ -1422,7 +1425,7 @@ fn fs_prerendered(in: PreOut) -> FragOut {
 pub const SHADOW_WGSL: &str = concat!(r#"
 struct ShadowPush {
     light_mvp: mat4x4<f32>,
-    alpha_params: vec4<f32>, // x=opacity, y=cutoff
+    alpha_params: vec4<f32>, // x=opacity, y=cutoff, z=sample albedo
 };
 var<immediate> spc: ShadowPush;
 
@@ -1454,7 +1457,8 @@ fn vs_shadow_masked(in: VsIn) -> MaskedShadowVertex {
 
 @fragment
 fn fs_shadow_masked(in: MaskedShadowVertex) {
-    let tex_alpha = textureSample(shadow_albedo, shadow_albedo_sampler, in.uv).a;
+    let sampled_alpha = textureSample(shadow_albedo, shadow_albedo_sampler, in.uv).a;
+    let tex_alpha = select(1.0, sampled_alpha, spc.alpha_params.z > 0.5);
     if (material_surface_alpha(spc.alpha_params.x, in.alpha, tex_alpha) < spc.alpha_params.y) {
         discard;
     }
