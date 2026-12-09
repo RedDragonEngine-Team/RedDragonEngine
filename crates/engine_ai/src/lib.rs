@@ -549,8 +549,28 @@ impl McpServer {
                 Ok(json!({ "imported": gname }))
             }
             "engine.get_profiler" => {
+                if let Some(action) = args.get("flight_recorder").and_then(|v| v.as_str()) {
+                    let max_frames = args.get("max_frames").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
+                    match action {
+                        "enable" => self.ctx.profiler.configure_flight_recorder(true, max_frames),
+                        "disable" => self.ctx.profiler.configure_flight_recorder(false, max_frames),
+                        "clear" => self.ctx.profiler.clear_flight_recorder(),
+                        "export" => {
+                            let frames = self.ctx.profiler.flight_recorder_frames();
+                            return Ok(json!({
+                                "report": self.ctx.profiler.export_structured_report(),
+                                "flight_recorder_frames": frames,
+                            }));
+                        }
+                        _ => {}
+                    }
+                }
                 let latest = self.ctx.profiler.latest();
-                Ok(json!({ "latest_frame": latest }))
+                let report = self.ctx.profiler.export_structured_report();
+                Ok(json!({
+                    "latest_frame": latest,
+                    "report": report,
+                }))
             }
             "engine.spawn_light" => {
                 let lname = args.get("name").and_then(|v| v.as_str()).unwrap_or("AI_PointLight");

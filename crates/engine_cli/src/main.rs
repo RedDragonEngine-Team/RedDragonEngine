@@ -16,6 +16,7 @@ mod bench_pipeline;
 mod bench_render;
 mod bench_ui;
 mod bench_vfx;
+mod bench_vulkan;
 mod bench_world_sim;
 mod project_scaffold;
 mod validate_gameplay;
@@ -246,6 +247,11 @@ enum Commands {
     },
     /// Run repeatable Release Universal Gameplay Framework benchmarks (Attributes, Tags/Effects, GAS+Combat, Spatial Interactions, Inventory).
     BenchGameplay {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Run REAL live Vulkan 1.3 GPU FPS & frame-pacing benchmarks (V-Sync ON/OFF, Unlimited, 1/2/3 FIF, GPU-Driven Indirect vs Traditional).
+    BenchVulkan {
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -779,6 +785,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BenchGameplay { out } => {
             bench_gameplay::run_gameplay_benchmarks(out.as_deref())?;
+        }
+        Commands::BenchVulkan { out } => {
+            bench_vulkan::run_vulkan_live_benchmark(out.as_deref())?;
         }
         Commands::BuildProject { spec } => {
             project_scaffold::build_project_from_spec(&spec)?;

@@ -179,6 +179,22 @@ impl Profiler {
         self.flight_recorder.write().clear();
     }
 
+    /// Exports a structured JSON diagnostics report suitable for CLI & MCP inspection (Mandato 11B §11).
+    pub fn export_structured_report(&self) -> serde_json::Value {
+        let latest = self.latest();
+        let pct = self.percentiles();
+        let fr_count = self.flight_recorder.read().len();
+        serde_json::json!({
+            "latest": latest,
+            "percentiles": pct,
+            "flight_recorder": {
+                "enabled": self.is_flight_recorder_enabled(),
+                "recorded_frames": fr_count,
+                "max_frames": self.flight_recorder_max.load(Ordering::Relaxed),
+            }
+        })
+    }
+
     pub fn begin_frame(&self) {
         {
             let mut active = self.active.lock();

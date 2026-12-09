@@ -1,0 +1,292 @@
+{
+  "benchmark": "live_vulkan_1_3_gpu_fps",
+  "gpu_name": "Intel(R) Iris(R) Xe Graphics",
+  "multi_draw_indirect_supported": true,
+  "resolution": "1280x720",
+  "scenarios": [
+    {
+      "acquire_wait_avg_ms": 16.23294,
+      "active_present_mode": "FIFO",
+      "avg_fps": 60.07028824427462,
+      "draw_calls": 17,
+      "entity_count": 16,
+      "fence_wait_avg_ms": 0.0035599999999999994,
+      "frame_avg_ms": 16.627948760986328,
+      "frame_p50_ms": 16.708499908447266,
+      "frame_p95_ms": 18.383399963378906,
+      "frame_p99_ms": 19.835500717163086,
+      "frames_in_flight": 2,
+      "gpu_driven": {
+        "dispatched_instances": 17,
+        "gpu_visible_instances": 17,
+        "total_dispatches": 70,
+        "total_indirect_draws": 1190
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 1.242829830768585,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 60,
+      "one_percent_low_fps": 50.41465759277344,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.005843333333333334,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "minimal_vsync_fifo_2fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.001259166666666667,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 517.4338557834229,
+      "draw_calls": 17,
+      "entity_count": 16,
+      "fence_wait_avg_ms": 1.6024475,
+      "frame_avg_ms": 1.9263876676559448,
+      "frame_p50_ms": 1.8459999561309814,
+      "frame_p95_ms": 2.5748000144958496,
+      "frame_p99_ms": 2.900399923324585,
+      "frames_in_flight": 2,
+      "gpu_driven": {
+        "dispatched_instances": 17,
+        "gpu_visible_instances": 17,
+        "total_dispatches": 205,
+        "total_indirect_draws": 3485
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 1.2223662896015164,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 120,
+      "one_percent_low_fps": 344.780029296875,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.015803333333333336,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "minimal_unlimited_2fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.0036599999999999996,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 119.82652314822087,
+      "draw_calls": 17,
+      "entity_count": 16,
+      "fence_wait_avg_ms": 0.0025499999999999993,
+      "frame_avg_ms": 8.333617210388184,
+      "frame_p50_ms": 8.333499908447266,
+      "frame_p95_ms": 8.334500312805176,
+      "frame_p99_ms": 8.335100173950195,
+      "frames_in_flight": 2,
+      "gpu_driven": {
+        "dispatched_instances": 17,
+        "gpu_visible_instances": 17,
+        "total_dispatches": 305,
+        "total_indirect_draws": 5185
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 1.1528703422241207,
+      "limiter_sleep_avg_ms": 8.120310000000003,
+      "measured_frames": 90,
+      "one_percent_low_fps": 119.97456359863281,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.008977777777777779,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "minimal_custom_cap_120fps_2fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.002292500000000001,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 106.48727583541041,
+      "draw_calls": 697,
+      "entity_count": 1000,
+      "fence_wait_avg_ms": 7.581942499999999,
+      "frame_avg_ms": 9.373638153076172,
+      "frame_p50_ms": 10.145299911499023,
+      "frame_p95_ms": 12.766300201416016,
+      "frame_p99_ms": 13.246100425720215,
+      "frames_in_flight": 2,
+      "gpu_driven": {
+        "dispatched_instances": 17,
+        "gpu_visible_instances": 17,
+        "total_dispatches": 305,
+        "total_indirect_draws": 5185
+      },
+      "gpu_driven_indirect": false,
+      "gpu_timestamp_avg_ms": 8.175747630257893,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 120,
+      "one_percent_low_fps": 75.4939193725586,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.013970000000000003,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "scene_1000_traditional_cpu_cull_2fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.0027966666666666682,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 150.58413468144616,
+      "draw_calls": 1001,
+      "entity_count": 1000,
+      "fence_wait_avg_ms": 4.425331666666666,
+      "frame_avg_ms": 6.622644424438477,
+      "frame_p50_ms": 6.5630998611450195,
+      "frame_p95_ms": 7.779799938201904,
+      "frame_p99_ms": 8.380000114440918,
+      "frames_in_flight": 2,
+      "gpu_driven": {
+        "dispatched_instances": 1001,
+        "gpu_visible_instances": 695,
+        "total_dispatches": 440,
+        "total_indirect_draws": 140320
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 5.118552826424219,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 120,
+      "one_percent_low_fps": 119.33174133300781,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.017794166666666666,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "scene_1000_gpu_driven_indirect_2fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.007169166666666667,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 151.36182122579615,
+      "draw_calls": 1001,
+      "entity_count": 1000,
+      "fence_wait_avg_ms": 4.561368333333332,
+      "frame_avg_ms": 6.589477062225342,
+      "frame_p50_ms": 6.435400009155273,
+      "frame_p95_ms": 7.940100193023682,
+      "frame_p99_ms": 9.496600151062012,
+      "frames_in_flight": 1,
+      "gpu_driven": {
+        "dispatched_instances": 1001,
+        "gpu_visible_instances": 695,
+        "total_dispatches": 575,
+        "total_indirect_draws": 275455
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 5.124596663082217,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 120,
+      "one_percent_low_fps": 105.30084228515625,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.011990833333333336,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "scene_1000_gpu_driven_1fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    },
+    {
+      "acquire_wait_avg_ms": 0.006461666666666668,
+      "active_present_mode": "IMMEDIATE",
+      "avg_fps": 156.6675353011124,
+      "draw_calls": 1001,
+      "entity_count": 1000,
+      "fence_wait_avg_ms": 4.037838333333332,
+      "frame_avg_ms": 6.359672546386719,
+      "frame_p50_ms": 5.872700214385986,
+      "frame_p95_ms": 9.510100364685059,
+      "frame_p99_ms": 10.939299583435059,
+      "frames_in_flight": 3,
+      "gpu_driven": {
+        "dispatched_instances": 1001,
+        "gpu_visible_instances": 695,
+        "total_dispatches": 710,
+        "total_indirect_draws": 410590
+      },
+      "gpu_driven_indirect": true,
+      "gpu_timestamp_avg_ms": 6.278769377959728,
+      "limiter_sleep_avg_ms": 0.0,
+      "measured_frames": 120,
+      "one_percent_low_fps": 91.41352844238281,
+      "present_mode_limitation": null,
+      "present_wait_avg_ms": 0.025345833333333328,
+      "render_graph_passes": [
+        "ShadowAtlas",
+        "SkyDome",
+        "OpaquePBR_GI",
+        "PostFX_ToneMap",
+        "EditorUI_Overlay"
+      ],
+      "scenario": "scene_1000_gpu_driven_3fif",
+      "staging_ring_async_submits": 3,
+      "staging_ring_backpressure_waits": 0,
+      "vram_stats": {
+        "allocated_mb": 0.02642822265625,
+        "device_local_mb": 0.02642822265625
+      }
+    }
+  ],
+  "supported_present_modes": [
+    "IMMEDIATE",
+    "FIFO"
+  ]
+}

@@ -31,6 +31,7 @@ glam.workspace = true
 rayon.workspace = true
 image.workspace = true
 clap.workspace = true
+winit.workspace = true
 serde_json.workspace = true
 ron.workspace = true
 anyhow.workspace = true
