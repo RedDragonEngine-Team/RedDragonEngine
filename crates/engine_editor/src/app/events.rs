@@ -66,6 +66,7 @@ impl EditorApp {
                 egui::Pos2::ZERO,
                 egui::vec2(logical_w, logical_h),
             )),
+            time: Some(self.app_start.elapsed().as_secs_f64()),
             modifiers: self.current_egui_modifiers(),
             events: std::mem::take(&mut self.egui_events),
             ..Default::default()
@@ -138,6 +139,7 @@ impl EditorApp {
                     egui::Pos2::ZERO,
                     egui::vec2(logical_w, logical_h),
                 )),
+                time: Some(self.app_start.elapsed().as_secs_f64()),
                 modifiers: cur_mods,
                 events: std::mem::take(&mut ext.egui_events),
                 ..Default::default()
