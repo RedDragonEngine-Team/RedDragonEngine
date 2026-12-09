@@ -1,0 +1,188 @@
+{
+  "name": "BP_ParryCounter",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "75f97a70-64a5-452e-a725-d9b578235fa3": {
+      "id": "75f97a70-64a5-452e-a725-d9b578235fa3",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "b8afbcd7-9a37-468d-a74a-15ac8786a27c": {
+      "id": "b8afbcd7-9a37-468d-a74a-15ac8786a27c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "11fd9c29-e1dd-4df6-ad32-65ec811ff870": {
+      "id": "11fd9c29-e1dd-4df6-ad32-65ec811ff870",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_ParryCounter",
+            "power": 40.0
+          }
+        }
+      }
+    },
+    "9ae1ecc9-8175-4a54-abae-632d4e88143f": {
+      "id": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Parry",
+          "tag": "Parry"
+        }
+      }
+    },
+    "493d6bc9-0feb-4f06-bf42-29235838f158": {
+      "id": "493d6bc9-0feb-4f06-bf42-29235838f158",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "e238a86c-beeb-4c11-a2a5-d531eb03decf": {
+      "id": "e238a86c-beeb-4c11-a2a5-d531eb03decf",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "053207ac-7b30-4072-81fb-dae1d0936837": {
+      "id": "053207ac-7b30-4072-81fb-dae1d0936837",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "e238a86c-beeb-4c11-a2a5-d531eb03decf",
+      "from_pin": "exec_out",
+      "to_node": "493d6bc9-0feb-4f06-bf42-29235838f158",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "493d6bc9-0feb-4f06-bf42-29235838f158",
+      "from_pin": "exec_out",
+      "to_node": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9ae1ecc9-8175-4a54-abae-632d4e88143f",
+      "from_pin": "exec_out",
+      "to_node": "11fd9c29-e1dd-4df6-ad32-65ec811ff870",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "053207ac-7b30-4072-81fb-dae1d0936837",
+      "from_pin": "exec_out",
+      "to_node": "75f97a70-64a5-452e-a725-d9b578235fa3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b8afbcd7-9a37-468d-a74a-15ac8786a27c",
+      "from_pin": "value",
+      "to_node": "75f97a70-64a5-452e-a725-d9b578235fa3",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 40.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Combat",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Finestra di parata e contrattacco"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 40.0,
+      "category": "Combat",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Finestra di parata e contrattacco"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

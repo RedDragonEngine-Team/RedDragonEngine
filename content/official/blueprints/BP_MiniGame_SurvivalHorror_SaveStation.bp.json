@@ -1,0 +1,201 @@
+{
+  "name": "BP_MiniGame_SurvivalHorror_SaveStation",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "67a876ad-a9ce-4067-b123-2fd6640e8a8f": {
+      "id": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "417eea60-786d-40e0-98bc-70967da86889": {
+      "id": "417eea60-786d-40e0-98bc-70967da86889",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_SaveStation",
+          "value": true
+        }
+      }
+    },
+    "38dbeb34-29d0-464e-aa1e-26f9172bc454": {
+      "id": "38dbeb34-29d0-464e-aa1e-26f9172bc454",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "924ce336-66a4-4033-a9d7-5e0d5d0e47e7": {
+      "id": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "474e3344-1033-46f6-be46-05ec8b553638": {
+      "id": "474e3344-1033-46f6-be46-05ec8b553638",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "13d14573-54b6-42cd-912f-a0d1dd27f9c8": {
+      "id": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c": {
+      "id": "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9b7163b8-e601-4622-9c78-853c9d7c3ea5": {
+      "id": "9b7163b8-e601-4622-9c78-853c9d7c3ea5",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "9b7163b8-e601-4622-9c78-853c9d7c3ea5",
+      "from_pin": "exec_out",
+      "to_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ae4675dd-2f4d-40a3-8ba3-fcbd323bb41c",
+      "from_pin": "value",
+      "to_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "67a876ad-a9ce-4067-b123-2fd6640e8a8f",
+      "from_pin": "exec_out",
+      "to_node": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "924ce336-66a4-4033-a9d7-5e0d5d0e47e7",
+      "from_pin": "exec_out",
+      "to_node": "417eea60-786d-40e0-98bc-70967da86889",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "474e3344-1033-46f6-be46-05ec8b553638",
+      "from_pin": "exec_out",
+      "to_node": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "38dbeb34-29d0-464e-aa1e-26f9172bc454",
+      "from_pin": "value",
+      "to_node": "13d14573-54b6-42cd-912f-a0d1dd27f9c8",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Stazione salvataggio con persistenza stato"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_SurvivalHorror",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Stazione salvataggio con persistenza stato"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

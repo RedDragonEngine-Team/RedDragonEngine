@@ -1,0 +1,167 @@
+{
+  "name": "BP_MiniGame_ArenaFighter_Rules",
+  "parent_class": "GameModeBase",
+  "implemented_interfaces": [],
+  "nodes": {
+    "90aea66c-5f8e-48ec-a58c-9fbfce430487": {
+      "id": "90aea66c-5f8e-48ec-a58c-9fbfce430487",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c4dca59a-5ad6-433e-a10a-92535b4e454b": {
+      "id": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "9a772e10-dec3-420c-8a62-6c834d65184b": {
+      "id": "9a772e10-dec3-420c-8a62-6c834d65184b",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "af4e86e4-c903-445c-912e-713abc2b5c1c": {
+      "id": "af4e86e4-c903-445c-912e-713abc2b5c1c",
+      "title": "Event NextRound",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
+      }
+    },
+    "6e3a8728-f136-4e47-8806-0fc73efd1536": {
+      "id": "6e3a8728-f136-4e47-8806-0fc73efd1536",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "4b691c6b-5986-422a-b536-efd9ffd08c68": {
+      "id": "4b691c6b-5986-422a-b536-efd9ffd08c68",
+      "title": "Round Hook",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "gamerules.round_changed",
+          "payload": {
+            "rule": "BP_MiniGame_ArenaFighter_Rules"
+          }
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "af4e86e4-c903-445c-912e-713abc2b5c1c",
+      "from_pin": "exec_out",
+      "to_node": "9a772e10-dec3-420c-8a62-6c834d65184b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9a772e10-dec3-420c-8a62-6c834d65184b",
+      "from_pin": "exec_out",
+      "to_node": "4b691c6b-5986-422a-b536-efd9ffd08c68",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "90aea66c-5f8e-48ec-a58c-9fbfce430487",
+      "from_pin": "exec_out",
+      "to_node": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6e3a8728-f136-4e47-8806-0fc73efd1536",
+      "from_pin": "value",
+      "to_node": "c4dca59a-5ad6-433e-a10a-92535b4e454b",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "CurrentRound": 1,
+    "TargetRounds": 99
+  },
+  "var_defs": [
+    {
+      "name": "CurrentRound",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 1,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Regole Arena Fighter: round, KO e timer"
+    },
+    {
+      "name": "TargetRounds",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 99,
+      "category": "MiniGame_ArenaFighter",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Regole Arena Fighter: round, KO e timer"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

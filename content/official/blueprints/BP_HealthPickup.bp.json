@@ -1,0 +1,196 @@
+{
+  "name": "BP_HealthPickup",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "fed9b3d2-2fb1-4ec6-bf87-b768827e4470": {
+      "id": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 35.0
+        }
+      }
+    },
+    "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e": {
+      "id": "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "237bad83-dd12-4a23-beb7-730e82f2324e": {
+      "id": "237bad83-dd12-4a23-beb7-730e82f2324e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "89dd44c9-24c1-4c42-b310-d30512b50e5b": {
+      "id": "89dd44c9-24c1-4c42-b310-d30512b50e5b",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "0db1e39e-8f32-4839-a67e-142af2a2b968": {
+      "id": "0db1e39e-8f32-4839-a67e-142af2a2b968",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "8558e9bd-2260-4d1c-b314-465bc9bcb5af": {
+      "id": "8558e9bd-2260-4d1c-b314-465bc9bcb5af",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "0dc67cfb-9624-4fe4-90d3-886e2f83908e": {
+      "id": "0dc67cfb-9624-4fe4-90d3-886e2f83908e",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "f0361d1b-bc2c-455b-9831-9feea76d8cdb": {
+      "id": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    }
+  },
+  "links": [
+    {
+      "from_node": "0dc67cfb-9624-4fe4-90d3-886e2f83908e",
+      "from_pin": "exec_out",
+      "to_node": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f0361d1b-bc2c-455b-9831-9feea76d8cdb",
+      "from_pin": "exec_out",
+      "to_node": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "fed9b3d2-2fb1-4ec6-bf87-b768827e4470",
+      "from_pin": "exec_out",
+      "to_node": "0db1e39e-8f32-4839-a67e-142af2a2b968",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0b7cb750-e7e1-48e7-aa43-18a56f95ce2e",
+      "from_pin": "value",
+      "to_node": "0db1e39e-8f32-4839-a67e-142af2a2b968",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "8558e9bd-2260-4d1c-b314-465bc9bcb5af",
+      "from_pin": "exec_out",
+      "to_node": "237bad83-dd12-4a23-beb7-730e82f2324e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "89dd44c9-24c1-4c42-b310-d30512b50e5b",
+      "from_pin": "value",
+      "to_node": "237bad83-dd12-4a23-beb7-730e82f2324e",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "StatValue": 50.0,
+    "PickedUp": false
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Medikit che ripristina HP e si disattiva"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Medikit che ripristina HP e si disattiva"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

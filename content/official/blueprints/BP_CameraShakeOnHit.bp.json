@@ -1,0 +1,149 @@
+{
+  "name": "BP_CameraShakeOnHit",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "dbfdabe4-aa2c-4107-99f6-24260de965a7": {
+      "id": "dbfdabe4-aa2c-4107-99f6-24260de965a7",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f010ee52-8ac6-4fd3-9272-05d3bc524a0f": {
+      "id": "f010ee52-8ac6-4fd3-9272-05d3bc524a0f",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "b802c4e9-019f-4db7-902a-c26822259904": {
+      "id": "b802c4e9-019f-4db7-902a-c26822259904",
+      "title": "Event TriggerCamera",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TriggerCamera"
+        }
+      }
+    },
+    "89db2295-95a5-477d-9f77-332954571f1b": {
+      "id": "89db2295-95a5-477d-9f77-332954571f1b",
+      "title": "Camera Shake",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "CameraShake": {
+          "intensity": 0.45
+        }
+      }
+    },
+    "45ec8c3e-d11b-4c22-9b71-4eb1d048f2ec": {
+      "id": "45ec8c3e-d11b-4c22-9b71-4eb1d048f2ec",
+      "title": "Count Camera",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CameraTriggers",
+          "delta": 1.0
+        }
+      }
+    },
+    "e174e7e7-a192-49c6-8bb9-f4f44b8e6da4": {
+      "id": "e174e7e7-a192-49c6-8bb9-f4f44b8e6da4",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    }
+  },
+  "links": [
+    {
+      "from_node": "b802c4e9-019f-4db7-902a-c26822259904",
+      "from_pin": "exec_out",
+      "to_node": "89db2295-95a5-477d-9f77-332954571f1b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "89db2295-95a5-477d-9f77-332954571f1b",
+      "from_pin": "exec_out",
+      "to_node": "45ec8c3e-d11b-4c22-9b71-4eb1d048f2ec",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e174e7e7-a192-49c6-8bb9-f4f44b8e6da4",
+      "from_pin": "exec_out",
+      "to_node": "f010ee52-8ac6-4fd3-9272-05d3bc524a0f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "dbfdabe4-aa2c-4107-99f6-24260de965a7",
+      "from_pin": "value",
+      "to_node": "f010ee52-8ac6-4fd3-9272-05d3bc524a0f",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ShakeIntensity": 0.45
+  },
+  "var_defs": [
+    {
+      "name": "ShakeIntensity",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.45,
+      "category": "Camera",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Camera shake dinamico su danno ricevuto"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

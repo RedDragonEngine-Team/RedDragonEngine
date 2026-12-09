@@ -1,0 +1,169 @@
+{
+  "name": "BP_FootstepAudio",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "1659be59-dae7-4784-aef6-3f183e815612": {
+      "id": "1659be59-dae7-4784-aef6-3f183e815612",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d": {
+      "id": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Footstep",
+          "tag": "Footstep"
+        }
+      }
+    },
+    "6fa03d63-b9a0-4b50-98f4-aecfe6b87240": {
+      "id": "6fa03d63-b9a0-4b50-98f4-aecfe6b87240",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "4bd0f8fc-e274-4a90-b1ff-8d2510f98737": {
+      "id": "4bd0f8fc-e274-4a90-b1ff-8d2510f98737",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "0618b0cc-4405-47b3-b3b1-3d48a823e3c8": {
+      "id": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "9669571d-fdfd-4a42-8608-41fc0f6920f9": {
+      "id": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1": {
+      "id": "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "c4302a8d-d64d-4e2a-ba5c-34c1abef74c1",
+      "from_pin": "exec_out",
+      "to_node": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0618b0cc-4405-47b3-b3b1-3d48a823e3c8",
+      "from_pin": "exec_out",
+      "to_node": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "eb54778f-8b35-4d2d-bc82-ed9fb7fbaf7d",
+      "from_pin": "exec_out",
+      "to_node": "1659be59-dae7-4784-aef6-3f183e815612",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6fa03d63-b9a0-4b50-98f4-aecfe6b87240",
+      "from_pin": "exec_out",
+      "to_node": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4bd0f8fc-e274-4a90-b1ff-8d2510f98737",
+      "from_pin": "value",
+      "to_node": "9669571d-fdfd-4a42-8608-41fc0f6920f9",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Audio",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Audio passi basato su superficie fisica"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

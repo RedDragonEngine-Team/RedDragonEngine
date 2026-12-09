@@ -1,0 +1,180 @@
+{
+  "name": "BP_XpLevelProgression",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d81ecd9c-5f58-4b4b-9989-89815edc0cf8": {
+      "id": "d81ecd9c-5f58-4b4b-9989-89815edc0cf8",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "401811a9-a92d-421f-934e-ee7c990f7174": {
+      "id": "401811a9-a92d-421f-934e-ee7c990f7174",
+      "title": "Increment Step",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CompletedSteps",
+          "delta": 1.0
+        }
+      }
+    },
+    "65e8ef83-c619-495b-abb1-d9661a947b0c": {
+      "id": "65e8ef83-c619-495b-abb1-d9661a947b0c",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "00eaf1d0-66f2-422e-8696-0284fb4a2df5": {
+      "id": "00eaf1d0-66f2-422e-8696-0284fb4a2df5",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9dd8817d-d838-4809-8dfd-6df832737a1d": {
+      "id": "9dd8817d-d838-4809-8dfd-6df832737a1d",
+      "title": "Event AdvanceObjective",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
+    },
+    "f536bb96-5984-4046-814e-52e3112349d5": {
+      "id": "f536bb96-5984-4046-814e-52e3112349d5",
+      "title": "Notify Quest",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "NotifyQuestEvent": {
+          "event_key": "XP",
+          "amount": 1
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "9dd8817d-d838-4809-8dfd-6df832737a1d",
+      "from_pin": "exec_out",
+      "to_node": "401811a9-a92d-421f-934e-ee7c990f7174",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "401811a9-a92d-421f-934e-ee7c990f7174",
+      "from_pin": "exec_out",
+      "to_node": "f536bb96-5984-4046-814e-52e3112349d5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d81ecd9c-5f58-4b4b-9989-89815edc0cf8",
+      "from_pin": "exec_out",
+      "to_node": "65e8ef83-c619-495b-abb1-d9661a947b0c",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "00eaf1d0-66f2-422e-8696-0284fb4a2df5",
+      "from_pin": "value",
+      "to_node": "65e8ef83-c619-495b-abb1-d9661a947b0c",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "RequiredSteps": 100,
+    "CompletedSteps": 0,
+    "RewardXP": 1.0
+  },
+  "var_defs": [
+    {
+      "name": "CompletedSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Progression",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sistema XP e passaggio di livello"
+    },
+    {
+      "name": "RequiredSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 100,
+      "category": "Progression",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sistema XP e passaggio di livello"
+    },
+    {
+      "name": "RewardXP",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 1.0,
+      "category": "Progression",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sistema XP e passaggio di livello"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

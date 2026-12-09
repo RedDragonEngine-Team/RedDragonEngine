@@ -1,0 +1,167 @@
+{
+  "name": "BP_CountdownTimer",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "735c8ce8-8611-4e66-a0b0-1f4117490c9f": {
+      "id": "735c8ce8-8611-4e66-a0b0-1f4117490c9f",
+      "title": "Round Hook",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "gamerules.round_changed",
+          "payload": {
+            "rule": "BP_CountdownTimer"
+          }
+        }
+      }
+    },
+    "6972d2aa-7caa-4796-981c-c23c2242442c": {
+      "id": "6972d2aa-7caa-4796-981c-c23c2242442c",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "042a89d6-e094-4fbb-a803-928c69eb79bf": {
+      "id": "042a89d6-e094-4fbb-a803-928c69eb79bf",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9c66140f-b773-40fa-8cdc-0dd12a02dda4": {
+      "id": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "877e61e7-2fbf-45c8-ac20-5db17188b31c": {
+      "id": "877e61e7-2fbf-45c8-ac20-5db17188b31c",
+      "title": "Event NextRound",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
+      }
+    },
+    "818d9c9f-ca0c-4d55-b553-809f42f4a427": {
+      "id": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "877e61e7-2fbf-45c8-ac20-5db17188b31c",
+      "from_pin": "exec_out",
+      "to_node": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9c66140f-b773-40fa-8cdc-0dd12a02dda4",
+      "from_pin": "exec_out",
+      "to_node": "735c8ce8-8611-4e66-a0b0-1f4117490c9f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6972d2aa-7caa-4796-981c-c23c2242442c",
+      "from_pin": "exec_out",
+      "to_node": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "042a89d6-e094-4fbb-a803-928c69eb79bf",
+      "from_pin": "value",
+      "to_node": "818d9c9f-ca0c-4d55-b553-809f42f4a427",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "CurrentRound": 1,
+    "TargetRounds": 60
+  },
+  "var_defs": [
+    {
+      "name": "CurrentRound",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 1,
+      "category": "GameRules",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Timer conto alla rovescia con evento scadenza"
+    },
+    {
+      "name": "TargetRounds",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 60,
+      "category": "GameRules",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Timer conto alla rovescia con evento scadenza"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

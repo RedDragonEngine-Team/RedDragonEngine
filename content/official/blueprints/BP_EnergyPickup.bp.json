@@ -1,0 +1,196 @@
+{
+  "name": "BP_EnergyPickup",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d079be19-63f7-474c-b8d6-5ca1e7863d61": {
+      "id": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+      "title": "Add Stat",
+      "position": [
+        440.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "StatValue",
+          "delta": 40.0
+        }
+      }
+    },
+    "530920ad-15f2-485d-a80f-7438ba32b3fd": {
+      "id": "530920ad-15f2-485d-a80f-7438ba32b3fd",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e834c124-b347-4b1a-9674-7da38e7cf87a": {
+      "id": "e834c124-b347-4b1a-9674-7da38e7cf87a",
+      "title": "Mark PickedUp",
+      "position": [
+        660.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "PickedUp"
+        }
+      }
+    },
+    "19607043-7be4-433f-a7ca-ccda44af322b": {
+      "id": "19607043-7be4-433f-a7ca-ccda44af322b",
+      "title": "DoOnce",
+      "position": [
+        240.0,
+        60.0
+      ],
+      "kind": "DoOnce"
+    },
+    "3741e86a-beed-4e25-8bba-9b7ad6ea8270": {
+      "id": "3741e86a-beed-4e25-8bba-9b7ad6ea8270",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "750db251-a64d-4b1c-883b-2a1ce5831a02": {
+      "id": "750db251-a64d-4b1c-883b-2a1ce5831a02",
+      "title": "Event OnPickup",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPickup"
+        }
+      }
+    },
+    "e6542e2a-a32d-482d-aa38-0bdfb885eb5d": {
+      "id": "e6542e2a-a32d-482d-aa38-0bdfb885eb5d",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "ff365e90-8259-4d35-a516-de8354919977": {
+      "id": "ff365e90-8259-4d35-a516-de8354919977",
+      "title": "True",
+      "position": [
+        480.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "750db251-a64d-4b1c-883b-2a1ce5831a02",
+      "from_pin": "exec_out",
+      "to_node": "19607043-7be4-433f-a7ca-ccda44af322b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "19607043-7be4-433f-a7ca-ccda44af322b",
+      "from_pin": "exec_out",
+      "to_node": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d079be19-63f7-474c-b8d6-5ca1e7863d61",
+      "from_pin": "exec_out",
+      "to_node": "e834c124-b347-4b1a-9674-7da38e7cf87a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ff365e90-8259-4d35-a516-de8354919977",
+      "from_pin": "value",
+      "to_node": "e834c124-b347-4b1a-9674-7da38e7cf87a",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "3741e86a-beed-4e25-8bba-9b7ad6ea8270",
+      "from_pin": "exec_out",
+      "to_node": "530920ad-15f2-485d-a80f-7438ba32b3fd",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e6542e2a-a32d-482d-aa38-0bdfb885eb5d",
+      "from_pin": "value",
+      "to_node": "530920ad-15f2-485d-a80f-7438ba32b3fd",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "StatValue": 50.0,
+    "PickedUp": false
+  },
+  "var_defs": [
+    {
+      "name": "StatValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 50.0,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cella energetica che ricarica energia/mana"
+    },
+    {
+      "name": "PickedUp",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cella energetica che ricarica energia/mana"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

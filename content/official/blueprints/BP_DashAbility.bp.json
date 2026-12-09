@@ -1,0 +1,188 @@
+{
+  "name": "BP_DashAbility",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "264644de-b77d-499e-8b53-227eb8899540": {
+      "id": "264644de-b77d-499e-8b53-227eb8899540",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0": {
+      "id": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "caff5e8f-da82-406c-9761-aad7cc704398": {
+      "id": "caff5e8f-da82-406c-9761-aad7cc704398",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Dash",
+          "tag": "Dash"
+        }
+      }
+    },
+    "2c32ce29-8f40-45a3-a6d2-955a68f11ec2": {
+      "id": "2c32ce29-8f40-45a3-a6d2-955a68f11ec2",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f1d3f7e6-83ab-4ed4-a64b-4016532941a6": {
+      "id": "f1d3f7e6-83ab-4ed4-a64b-4016532941a6",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f": {
+      "id": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "bc5fa1c7-6b90-4bf7-a486-92710efe96ca": {
+      "id": "bc5fa1c7-6b90-4bf7-a486-92710efe96ca",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_DashAbility",
+            "power": 12.0
+          }
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "264644de-b77d-499e-8b53-227eb8899540",
+      "from_pin": "exec_out",
+      "to_node": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6cbfedcf-e7e8-45c0-9260-88b1dfe706b0",
+      "from_pin": "exec_out",
+      "to_node": "caff5e8f-da82-406c-9761-aad7cc704398",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "caff5e8f-da82-406c-9761-aad7cc704398",
+      "from_pin": "exec_out",
+      "to_node": "bc5fa1c7-6b90-4bf7-a486-92710efe96ca",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f1d3f7e6-83ab-4ed4-a64b-4016532941a6",
+      "from_pin": "exec_out",
+      "to_node": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "2c32ce29-8f40-45a3-a6d2-955a68f11ec2",
+      "from_pin": "value",
+      "to_node": "742a6259-a2f9-46ba-ab9c-1772a3bc2f3f",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 12.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Movement",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Dash direzionale con impulso e cooldown"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 12.0,
+      "category": "Movement",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Dash direzionale con impulso e cooldown"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

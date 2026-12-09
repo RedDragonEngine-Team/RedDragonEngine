@@ -1,0 +1,188 @@
+{
+  "name": "BP_FourHitCombo",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "9d4da7a3-8d77-446a-8cdb-59136686d99a": {
+      "id": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "1a18e3bf-3a24-4a54-af54-5aba41971e8a": {
+      "id": "1a18e3bf-3a24-4a54-af54-5aba41971e8a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b9966485-b93c-444c-8b5e-2b58bfd8da1a": {
+      "id": "b9966485-b93c-444c-8b5e-2b58bfd8da1a",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "8d78c12a-2375-4b01-a6aa-35244ddc612b": {
+      "id": "8d78c12a-2375-4b01-a6aa-35244ddc612b",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "f52d1baf-8fd5-4ef1-b2f4-9860a443d442": {
+      "id": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Combo",
+          "tag": "Combo"
+        }
+      }
+    },
+    "216a0f1d-0d43-4957-8d78-1bf7a06c2412": {
+      "id": "216a0f1d-0d43-4957-8d78-1bf7a06c2412",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_FourHitCombo",
+            "power": 4.0
+          }
+        }
+      }
+    },
+    "0f6a9bfb-b156-4134-a62b-46111e5562ac": {
+      "id": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "8d78c12a-2375-4b01-a6aa-35244ddc612b",
+      "from_pin": "exec_out",
+      "to_node": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "0f6a9bfb-b156-4134-a62b-46111e5562ac",
+      "from_pin": "exec_out",
+      "to_node": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f52d1baf-8fd5-4ef1-b2f4-9860a443d442",
+      "from_pin": "exec_out",
+      "to_node": "216a0f1d-0d43-4957-8d78-1bf7a06c2412",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b9966485-b93c-444c-8b5e-2b58bfd8da1a",
+      "from_pin": "exec_out",
+      "to_node": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "1a18e3bf-3a24-4a54-af54-5aba41971e8a",
+      "from_pin": "value",
+      "to_node": "9d4da7a3-8d77-446a-8cdb-59136686d99a",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 4.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Combat",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Attacco combo a quattro colpi con contatore"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 4.0,
+      "category": "Combat",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Attacco combo a quattro colpi con contatore"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

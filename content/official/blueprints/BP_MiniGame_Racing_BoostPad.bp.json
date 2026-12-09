@@ -1,0 +1,169 @@
+{
+  "name": "BP_MiniGame_Racing_BoostPad",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "108b6602-ea41-48f9-8560-8bdddb81f5fd": {
+      "id": "108b6602-ea41-48f9-8560-8bdddb81f5fd",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "7512fb23-e1b1-4e23-a4d4-cc72b1daae95": {
+      "id": "7512fb23-e1b1-4e23-a4d4-cc72b1daae95",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "e0d7a5f5-82ca-42e6-b42d-2c8e63a1980b": {
+      "id": "e0d7a5f5-82ca-42e6-b42d-2c8e63a1980b",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "08681e13-7fc6-4138-a50c-87d29199c737": {
+      "id": "08681e13-7fc6-4138-a50c-87d29199c737",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "bf6911d3-2661-4986-bd86-a4dccc926dd6": {
+      "id": "bf6911d3-2661-4986-bd86-a4dccc926dd6",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_BoostPad",
+          "tag": "BoostPad"
+        }
+      }
+    },
+    "34f2c79d-86f5-4f49-9065-2555afac80d0": {
+      "id": "34f2c79d-86f5-4f49-9065-2555afac80d0",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "237c9553-e528-4c97-a5ab-4a51e26a8d2b": {
+      "id": "237c9553-e528-4c97-a5ab-4a51e26a8d2b",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "108b6602-ea41-48f9-8560-8bdddb81f5fd",
+      "from_pin": "exec_out",
+      "to_node": "e0d7a5f5-82ca-42e6-b42d-2c8e63a1980b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e0d7a5f5-82ca-42e6-b42d-2c8e63a1980b",
+      "from_pin": "exec_out",
+      "to_node": "bf6911d3-2661-4986-bd86-a4dccc926dd6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "bf6911d3-2661-4986-bd86-a4dccc926dd6",
+      "from_pin": "exec_out",
+      "to_node": "34f2c79d-86f5-4f49-9065-2555afac80d0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "08681e13-7fc6-4138-a50c-87d29199c737",
+      "from_pin": "exec_out",
+      "to_node": "7512fb23-e1b1-4e23-a4d4-cc72b1daae95",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "237c9553-e528-4c97-a5ab-4a51e26a8d2b",
+      "from_pin": "value",
+      "to_node": "7512fb23-e1b1-4e23-a4d4-cc72b1daae95",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "MiniGame_Racing",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Pedana turbo con VFX e incremento velocità"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

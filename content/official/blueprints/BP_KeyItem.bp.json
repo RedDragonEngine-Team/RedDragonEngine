@@ -1,0 +1,201 @@
+{
+  "name": "BP_KeyItem",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "67f3d0e9-1e17-423a-a780-85d72833eb19": {
+      "id": "67f3d0e9-1e17-423a-a780-85d72833eb19",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "21900003-20cb-44b6-9590-6a46e0d459cd": {
+      "id": "21900003-20cb-44b6-9590-6a46e0d459cd",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "94b6176e-8371-439b-ba77-7fd4c8f7dcc2": {
+      "id": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e": {
+      "id": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "5e363ea4-5583-42c3-82ba-36c058eaf41f": {
+      "id": "5e363ea4-5583-42c3-82ba-36c058eaf41f",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "b0bac01c-dda6-4d5a-a8e0-903f455ea484": {
+      "id": "b0bac01c-dda6-4d5a-a8e0-903f455ea484",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "7ba3be30-9876-42cc-a2e3-f617403b2b46": {
+      "id": "7ba3be30-9876-42cc-a2e3-f617403b2b46",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_KeyItem",
+          "value": true
+        }
+      }
+    },
+    "4635ca39-9216-48f2-bb8c-21c8a81a4bdc": {
+      "id": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "5e363ea4-5583-42c3-82ba-36c058eaf41f",
+      "from_pin": "exec_out",
+      "to_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "67f3d0e9-1e17-423a-a780-85d72833eb19",
+      "from_pin": "value",
+      "to_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "4635ca39-9216-48f2-bb8c-21c8a81a4bdc",
+      "from_pin": "exec_out",
+      "to_node": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "94b6176e-8371-439b-ba77-7fd4c8f7dcc2",
+      "from_pin": "exec_out",
+      "to_node": "7ba3be30-9876-42cc-a2e3-f617403b2b46",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "21900003-20cb-44b6-9590-6a46e0d459cd",
+      "from_pin": "exec_out",
+      "to_node": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b0bac01c-dda6-4d5a-a8e0-903f455ea484",
+      "from_pin": "value",
+      "to_node": "a87d04b5-9ca3-4507-b29b-8fdaab9ab02e",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Oggetto chiave raccoglibile e persistente"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Pickups",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Oggetto chiave raccoglibile e persistente"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

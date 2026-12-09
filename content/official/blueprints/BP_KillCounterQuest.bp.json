@@ -1,0 +1,180 @@
+{
+  "name": "BP_KillCounterQuest",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "0c920ee4-1349-4534-88f4-f843c9661801": {
+      "id": "0c920ee4-1349-4534-88f4-f843c9661801",
+      "title": "Event AdvanceObjective",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
+    },
+    "75787c6a-0ea9-4b2a-ad91-a36af50141ca": {
+      "id": "75787c6a-0ea9-4b2a-ad91-a36af50141ca",
+      "title": "Increment Step",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CompletedSteps",
+          "delta": 1.0
+        }
+      }
+    },
+    "2fc84a8d-03f2-4ab2-b7a7-76469ce352da": {
+      "id": "2fc84a8d-03f2-4ab2-b7a7-76469ce352da",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "80095f3a-72af-4d1f-923f-407cbd88cfbc": {
+      "id": "80095f3a-72af-4d1f-923f-407cbd88cfbc",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "7b9b585e-2ac8-4780-a234-2f1b926133b7": {
+      "id": "7b9b585e-2ac8-4780-a234-2f1b926133b7",
+      "title": "Notify Quest",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "NotifyQuestEvent": {
+          "event_key": "KillQuest",
+          "amount": 1
+        }
+      }
+    },
+    "3e5afd69-8ee9-4b11-93fb-f77bc2a94e0b": {
+      "id": "3e5afd69-8ee9-4b11-93fb-f77bc2a94e0b",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "0c920ee4-1349-4534-88f4-f843c9661801",
+      "from_pin": "exec_out",
+      "to_node": "75787c6a-0ea9-4b2a-ad91-a36af50141ca",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "75787c6a-0ea9-4b2a-ad91-a36af50141ca",
+      "from_pin": "exec_out",
+      "to_node": "7b9b585e-2ac8-4780-a234-2f1b926133b7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "2fc84a8d-03f2-4ab2-b7a7-76469ce352da",
+      "from_pin": "exec_out",
+      "to_node": "3e5afd69-8ee9-4b11-93fb-f77bc2a94e0b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "80095f3a-72af-4d1f-923f-407cbd88cfbc",
+      "from_pin": "value",
+      "to_node": "3e5afd69-8ee9-4b11-93fb-f77bc2a94e0b",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "RequiredSteps": 5,
+    "CompletedSteps": 0,
+    "RewardXP": 150.0
+  },
+  "var_defs": [
+    {
+      "name": "CompletedSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Obiettivo eliminazioni con progresso live"
+    },
+    {
+      "name": "RequiredSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 5,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Obiettivo eliminazioni con progresso live"
+    },
+    {
+      "name": "RewardXP",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 150.0,
+      "category": "Quests",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Obiettivo eliminazioni con progresso live"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

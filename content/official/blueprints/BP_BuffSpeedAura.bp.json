@@ -1,0 +1,188 @@
+{
+  "name": "BP_BuffSpeedAura",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "822ebc8a-827f-4ba5-be54-cb1cb2f23563": {
+      "id": "822ebc8a-827f-4ba5-be54-cb1cb2f23563",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "c370fbd3-1a89-41bc-9e4b-040978ca65e0": {
+      "id": "c370fbd3-1a89-41bc-9e4b-040978ca65e0",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_BuffSpeedAura",
+            "power": 1.35
+          }
+        }
+      }
+    },
+    "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1": {
+      "id": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_SpeedBuff",
+          "tag": "SpeedBuff"
+        }
+      }
+    },
+    "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e": {
+      "id": "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "2f6583e6-b801-44a4-ba99-bbf6c8fa0003": {
+      "id": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "b923cc82-6110-49df-9abd-a60974c0fadb": {
+      "id": "b923cc82-6110-49df-9abd-a60974c0fadb",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "24d55aa7-6308-4415-8c32-4894ee49ced0": {
+      "id": "24d55aa7-6308-4415-8c32-4894ee49ced0",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "822ebc8a-827f-4ba5-be54-cb1cb2f23563",
+      "from_pin": "exec_out",
+      "to_node": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "2f6583e6-b801-44a4-ba99-bbf6c8fa0003",
+      "from_pin": "exec_out",
+      "to_node": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "42d1eb34-fe1d-4129-9fb7-e73c5a732aa1",
+      "from_pin": "exec_out",
+      "to_node": "c370fbd3-1a89-41bc-9e4b-040978ca65e0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a93efb28-e82b-45a2-86bb-32c2e4bb1b1e",
+      "from_pin": "exec_out",
+      "to_node": "b923cc82-6110-49df-9abd-a60974c0fadb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "24d55aa7-6308-4415-8c32-4894ee49ced0",
+      "from_pin": "value",
+      "to_node": "b923cc82-6110-49df-9abd-a60974c0fadb",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 1.35
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "GameplayEffects",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Buff temporaneo di velocità con timer"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 1.35,
+      "category": "GameplayEffects",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Buff temporaneo di velocità con timer"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

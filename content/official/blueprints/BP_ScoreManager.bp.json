@@ -1,0 +1,201 @@
+{
+  "name": "BP_ScoreManager",
+  "parent_class": "GameModeBase",
+  "implemented_interfaces": [],
+  "nodes": {
+    "f1a0b7c3-8d81-477c-af9d-553e3b3797b4": {
+      "id": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "70b55603-dc2e-4ecb-a443-fed8ad988798": {
+      "id": "70b55603-dc2e-4ecb-a443-fed8ad988798",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "3c4bf001-e587-40e3-8099-a2bcd4efc240": {
+      "id": "3c4bf001-e587-40e3-8099-a2bcd4efc240",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "ad02d15e-0c19-4aee-89ae-e90597e78b4f": {
+      "id": "ad02d15e-0c19-4aee-89ae-e90597e78b4f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "b3b9ca90-bed3-4074-8fa6-e611155479e5": {
+      "id": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "a8863d56-08e4-406f-85b8-5287fcfd5414": {
+      "id": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "7463eb1e-933c-42a4-aa80-653a50922cc9": {
+      "id": "7463eb1e-933c-42a4-aa80-653a50922cc9",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "7e327fa6-cef5-4510-a0af-1c4893af2752": {
+      "id": "7e327fa6-cef5-4510-a0af-1c4893af2752",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_Score",
+          "value": true
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "7463eb1e-933c-42a4-aa80-653a50922cc9",
+      "from_pin": "exec_out",
+      "to_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "3c4bf001-e587-40e3-8099-a2bcd4efc240",
+      "from_pin": "value",
+      "to_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "f1a0b7c3-8d81-477c-af9d-553e3b3797b4",
+      "from_pin": "exec_out",
+      "to_node": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a8863d56-08e4-406f-85b8-5287fcfd5414",
+      "from_pin": "exec_out",
+      "to_node": "7e327fa6-cef5-4510-a0af-1c4893af2752",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "70b55603-dc2e-4ecb-a443-fed8ad988798",
+      "from_pin": "exec_out",
+      "to_node": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ad02d15e-0c19-4aee-89ae-e90597e78b4f",
+      "from_pin": "value",
+      "to_node": "b3b9ca90-bed3-4074-8fa6-e611155479e5",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "GameRules",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Gestore punteggio, combo e record persistente"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "GameRules",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Gestore punteggio, combo e record persistente"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

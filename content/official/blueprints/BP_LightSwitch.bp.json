@@ -1,0 +1,237 @@
+{
+  "name": "BP_LightSwitch",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "3199657e-8945-4bcb-b48e-e5f727c31ab8": {
+      "id": "3199657e-8945-4bcb-b48e-e5f727c31ab8",
+      "title": "Event OnInteract",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "d976c188-5aeb-43f3-a986-862dc65a687d": {
+      "id": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
+        140.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1": {
+      "id": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
+    },
+    "f37e8fc0-6506-43bd-b95c-c42d0047cb7e": {
+      "id": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "title": "FlipFlop",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "53547a55-b21f-4e9d-8f1a-0fcf6438e907": {
+      "id": "53547a55-b21f-4e9d-8f1a-0fcf6438e907",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c5b52e39-d410-48f8-8588-fc3120461ea4": {
+      "id": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "1d16c96f-fbbb-459c-b894-38f067f1f46f": {
+      "id": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "ddbfc724-f30c-4991-864f-1b05e0046a13": {
+      "id": "ddbfc724-f30c-4991-864f-1b05e0046a13",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "22b04b19-30e0-4376-aea4-327a0e86d96e": {
+      "id": "22b04b19-30e0-4376-aea4-327a0e86d96e",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6": {
+      "id": "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "3199657e-8945-4bcb-b48e-e5f727c31ab8",
+      "from_pin": "exec_out",
+      "to_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "from_pin": "a",
+      "to_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f37e8fc0-6506-43bd-b95c-c42d0047cb7e",
+      "from_pin": "b",
+      "to_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ddbfc724-f30c-4991-864f-1b05e0046a13",
+      "from_pin": "value",
+      "to_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "22b04b19-30e0-4376-aea4-327a0e86d96e",
+      "from_pin": "value",
+      "to_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "c5b52e39-d410-48f8-8588-fc3120461ea4",
+      "from_pin": "exec_out",
+      "to_node": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d976c188-5aeb-43f3-a986-862dc65a687d",
+      "from_pin": "exec_out",
+      "to_node": "6c6711de-414c-4bfe-8d6b-647f7d6c6dc1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "53547a55-b21f-4e9d-8f1a-0fcf6438e907",
+      "from_pin": "exec_out",
+      "to_node": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "fe13f7cf-23e4-4a9e-a0d6-15bcc61d21c6",
+      "from_pin": "value",
+      "to_node": "1d16c96f-fbbb-459c-b894-38f067f1f46f",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "IsOpen": false,
+    "SlideOffset": 1.0
+  },
+  "var_defs": [
+    {
+      "name": "IsOpen",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Interruttore luce con FlipFlop e suono"
+    },
+    {
+      "name": "SlideOffset",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 1.0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Interruttore luce con FlipFlop e suono"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

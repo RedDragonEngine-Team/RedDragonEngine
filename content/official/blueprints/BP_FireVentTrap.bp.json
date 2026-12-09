@@ -1,0 +1,165 @@
+{
+  "name": "BP_FireVentTrap",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "4c41bcb6-c084-4b7b-8560-b9c109d37d1b": {
+      "id": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 18.0
+        }
+      }
+    },
+    "6e441258-8410-4403-99c5-00ebfc18ff60": {
+      "id": "6e441258-8410-4403-99c5-00ebfc18ff60",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40": {
+      "id": "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "c40723e2-5b54-4d06-9b4b-b53768d73374": {
+      "id": "c40723e2-5b54-4d06-9b4b-b53768d73374",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "156bedf9-bb8a-428d-902e-cba6fda34557": {
+      "id": "156bedf9-bb8a-428d-902e-cba6fda34557",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "52398f3f-d069-401a-8ef6-f4711c221198": {
+      "id": "52398f3f-d069-401a-8ef6-f4711c221198",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "c40723e2-5b54-4d06-9b4b-b53768d73374",
+      "from_pin": "exec_out",
+      "to_node": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4c41bcb6-c084-4b7b-8560-b9c109d37d1b",
+      "from_pin": "exec_out",
+      "to_node": "5b3a78e1-5a1c-4d04-8250-20f8fbe78a40",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "156bedf9-bb8a-428d-902e-cba6fda34557",
+      "from_pin": "exec_out",
+      "to_node": "52398f3f-d069-401a-8ef6-f4711c221198",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6e441258-8410-4403-99c5-00ebfc18ff60",
+      "from_pin": "value",
+      "to_node": "52398f3f-d069-401a-8ef6-f4711c221198",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "HitCount": 0,
+    "DamageAmount": 18.0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 18.0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Getto di fuoco temporizzato con VFX"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Hazards",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Getto di fuoco temporizzato con VFX"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

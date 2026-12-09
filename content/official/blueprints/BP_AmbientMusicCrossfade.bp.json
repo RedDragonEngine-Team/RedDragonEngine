@@ -1,0 +1,169 @@
+{
+  "name": "BP_AmbientMusicCrossfade",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "a16c0a07-ae3f-4bdc-a1de-a6741730a66a": {
+      "id": "a16c0a07-ae3f-4bdc-a1de-a6741730a66a",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    },
+    "10394ab8-c29a-44e8-b962-6fc643aff005": {
+      "id": "10394ab8-c29a-44e8-b962-6fc643aff005",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0": {
+      "id": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3": {
+      "id": "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "4ec60686-3a24-4a38-a853-4d24f21478de": {
+      "id": "4ec60686-3a24-4a38-a853-4d24f21478de",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_MusicCue",
+          "tag": "MusicCue"
+        }
+      }
+    },
+    "9841f972-6ef2-4948-944a-6aa1bfdd21e8": {
+      "id": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "97e38419-fce8-4233-a741-82f0b46fbb64": {
+      "id": "97e38419-fce8-4233-a741-82f0b46fbb64",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "a16c0a07-ae3f-4bdc-a1de-a6741730a66a",
+      "from_pin": "exec_out",
+      "to_node": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "dec5a1ea-1c9b-4ad0-9128-55c9b5827cf0",
+      "from_pin": "exec_out",
+      "to_node": "4ec60686-3a24-4a38-a853-4d24f21478de",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4ec60686-3a24-4a38-a853-4d24f21478de",
+      "from_pin": "exec_out",
+      "to_node": "79ae49f2-b801-4321-9f2a-60c4ec6e5ad3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "10394ab8-c29a-44e8-b962-6fc643aff005",
+      "from_pin": "exec_out",
+      "to_node": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "97e38419-fce8-4233-a741-82f0b46fbb64",
+      "from_pin": "value",
+      "to_node": "9841f972-6ef2-4948-944a-6aa1bfdd21e8",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Audio",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Transizione musica ambientale su trigger"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

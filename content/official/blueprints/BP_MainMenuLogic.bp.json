@@ -1,0 +1,130 @@
+{
+  "name": "BP_MainMenuLogic",
+  "parent_class": "UserWidget",
+  "implemented_interfaces": [],
+  "nodes": {
+    "1b63c6c9-a781-43cc-bf87-ed82c1223ec8": {
+      "id": "1b63c6c9-a781-43cc-bf87-ed82c1223ec8",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "6a852a35-1da6-4299-bc63-0c6b77d092c9": {
+      "id": "6a852a35-1da6-4299-bc63-0c6b77d092c9",
+      "title": "Update HUD Text",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetHudText": {
+          "widget_name": "MainMenu",
+          "text": "BP_MainMenuLogic Ready"
+        }
+      }
+    },
+    "ca4b6506-b704-4b2e-be52-93bec8a4516e": {
+      "id": "ca4b6506-b704-4b2e-be52-93bec8a4516e",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "2f93dabb-18e0-4ba4-b833-b2e700a3ce00": {
+      "id": "2f93dabb-18e0-4ba4-b833-b2e700a3ce00",
+      "title": "Event RefreshHUD",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "RefreshHUD"
+        }
+      }
+    },
+    "5c528178-f33d-4d9d-bd03-d801726fbbfb": {
+      "id": "5c528178-f33d-4d9d-bd03-d801726fbbfb",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "2f93dabb-18e0-4ba4-b833-b2e700a3ce00",
+      "from_pin": "exec_out",
+      "to_node": "6a852a35-1da6-4299-bc63-0c6b77d092c9",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "1b63c6c9-a781-43cc-bf87-ed82c1223ec8",
+      "from_pin": "exec_out",
+      "to_node": "5c528178-f33d-4d9d-bd03-d801726fbbfb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ca4b6506-b704-4b2e-be52-93bec8a4516e",
+      "from_pin": "value",
+      "to_node": "5c528178-f33d-4d9d-bd03-d801726fbbfb",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "HudValue": 0.0
+  },
+  "var_defs": [
+    {
+      "name": "HudValue",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "UI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Logica menu principale con avvio partita e cursore"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "name": "BP_SlidingGate",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "b50e3bf4-9910-48e8-bcc9-c27473259c97": {
+      "id": "b50e3bf4-9910-48e8-bcc9-c27473259c97",
+      "title": "Event OnInteract",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "4b9f96e4-2424-4da7-9c6a-eeb03726e095": {
+      "id": "4b9f96e4-2424-4da7-9c6a-eeb03726e095",
+      "title": "FlipFlop",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "3f792326-2f52-4017-b486-4e8dc8e4ec3b": {
+      "id": "3f792326-2f52-4017-b486-4e8dc8e4ec3b",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "efe18f6e-58e2-4c09-8744-c37a0f2fd1e1": {
+      "id": "efe18f6e-58e2-4c09-8744-c37a0f2fd1e1",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "ed3d1d88-2214-4fa5-8c4e-63a222969b23": {
+      "id": "ed3d1d88-2214-4fa5-8c4e-63a222969b23",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "268eac44-4102-43c8-8c62-28d1b8788380": {
+      "id": "268eac44-4102-43c8-8c62-28d1b8788380",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
+        140.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "a6dba9ff-10fe-40e5-9f5b-402253f4ed31": {
+      "id": "a6dba9ff-10fe-40e5-9f5b-402253f4ed31",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "5ebc3550-d8bb-4cd4-b58e-5f25788d67a3": {
+      "id": "5ebc3550-d8bb-4cd4-b58e-5f25788d67a3",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "94fbfd22-41b2-4839-93f6-cc4975d81ff1": {
+      "id": "94fbfd22-41b2-4839-93f6-cc4975d81ff1",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
+    },
+    "d27b74bb-2868-4925-9b7e-2118edaf672b": {
+      "id": "d27b74bb-2868-4925-9b7e-2118edaf672b",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "b50e3bf4-9910-48e8-bcc9-c27473259c97",
+      "from_pin": "exec_out",
+      "to_node": "4b9f96e4-2424-4da7-9c6a-eeb03726e095",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4b9f96e4-2424-4da7-9c6a-eeb03726e095",
+      "from_pin": "a",
+      "to_node": "3f792326-2f52-4017-b486-4e8dc8e4ec3b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4b9f96e4-2424-4da7-9c6a-eeb03726e095",
+      "from_pin": "b",
+      "to_node": "268eac44-4102-43c8-8c62-28d1b8788380",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ed3d1d88-2214-4fa5-8c4e-63a222969b23",
+      "from_pin": "value",
+      "to_node": "3f792326-2f52-4017-b486-4e8dc8e4ec3b",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "efe18f6e-58e2-4c09-8744-c37a0f2fd1e1",
+      "from_pin": "value",
+      "to_node": "268eac44-4102-43c8-8c62-28d1b8788380",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "3f792326-2f52-4017-b486-4e8dc8e4ec3b",
+      "from_pin": "exec_out",
+      "to_node": "94fbfd22-41b2-4839-93f6-cc4975d81ff1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "268eac44-4102-43c8-8c62-28d1b8788380",
+      "from_pin": "exec_out",
+      "to_node": "94fbfd22-41b2-4839-93f6-cc4975d81ff1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a6dba9ff-10fe-40e5-9f5b-402253f4ed31",
+      "from_pin": "exec_out",
+      "to_node": "d27b74bb-2868-4925-9b7e-2118edaf672b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5ebc3550-d8bb-4cd4-b58e-5f25788d67a3",
+      "from_pin": "value",
+      "to_node": "d27b74bb-2868-4925-9b7e-2118edaf672b",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "IsOpen": false,
+    "SlideOffset": 3.5
+  },
+  "var_defs": [
+    {
+      "name": "IsOpen",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cancello scorrevole pesante con apertura ritardata"
+    },
+    {
+      "name": "SlideOffset",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 3.5,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cancello scorrevole pesante con apertura ritardata"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

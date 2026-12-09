@@ -1,0 +1,201 @@
+{
+  "name": "BP_Checkpoint",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2": {
+      "id": "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_Checkpoint",
+          "value": true
+        }
+      }
+    },
+    "f786e803-21e1-4063-8651-ed21dd9400ac": {
+      "id": "f786e803-21e1-4063-8651-ed21dd9400ac",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "005e3e96-408b-43ad-b0c7-cd855d29e3b6": {
+      "id": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef": {
+      "id": "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "e80418e0-15db-4e77-8a02-04a093a1b4bb": {
+      "id": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "8c93b545-444c-4710-8010-dfcbb275dede": {
+      "id": "8c93b545-444c-4710-8010-dfcbb275dede",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "9361ba4b-6310-49a9-9c6c-41521d402d4a": {
+      "id": "9361ba4b-6310-49a9-9c6c-41521d402d4a",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "999a284b-f157-4ab6-830f-b979165e24d9": {
+      "id": "999a284b-f157-4ab6-830f-b979165e24d9",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "f786e803-21e1-4063-8651-ed21dd9400ac",
+      "from_pin": "exec_out",
+      "to_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "999a284b-f157-4ab6-830f-b979165e24d9",
+      "from_pin": "value",
+      "to_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "005e3e96-408b-43ad-b0c7-cd855d29e3b6",
+      "from_pin": "exec_out",
+      "to_node": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "e80418e0-15db-4e77-8a02-04a093a1b4bb",
+      "from_pin": "exec_out",
+      "to_node": "ce7aacf7-92b8-4b51-8dd1-e360333b9ea2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "217a5eaa-a9a3-4b8c-ba77-b7eed7e2a5ef",
+      "from_pin": "exec_out",
+      "to_node": "8c93b545-444c-4710-8010-dfcbb275dede",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9361ba4b-6310-49a9-9c6c-41521d402d4a",
+      "from_pin": "value",
+      "to_node": "8c93b545-444c-4710-8010-dfcbb275dede",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "SaveCount": 0,
+    "Activated": false
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Persistence",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Checkpoint persistente con salvataggio stato"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Persistence",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Checkpoint persistente con salvataggio stato"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

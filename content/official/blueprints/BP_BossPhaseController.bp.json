@@ -1,0 +1,164 @@
+{
+  "name": "BP_BossPhaseController",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "2c8697ea-719d-4e4f-b57b-38430e23ab5b": {
+      "id": "2c8697ea-719d-4e4f-b57b-38430e23ab5b",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "ba80c616-a419-45b1-8fb7-86a32a6d31f4": {
+      "id": "ba80c616-a419-45b1-8fb7-86a32a6d31f4",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
+    },
+    "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0": {
+      "id": "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a4912303-e132-49bf-92f1-57623f446b05": {
+      "id": "a4912303-e132-49bf-92f1-57623f446b05",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00": {
+      "id": "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_BossPhaseController alerted"
+        }
+      }
+    },
+    "73570a38-1413-4935-afc3-fb03d9c7ff11": {
+      "id": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "ba80c616-a419-45b1-8fb7-86a32a6d31f4",
+      "from_pin": "exec_out",
+      "to_node": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "73570a38-1413-4935-afc3-fb03d9c7ff11",
+      "from_pin": "exec_out",
+      "to_node": "7cd9c0fe-9ca2-4f93-9772-0d8d40e2fb00",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "19a05e0d-55e4-432b-9e6a-b0dfe1f332f0",
+      "from_pin": "exec_out",
+      "to_node": "a4912303-e132-49bf-92f1-57623f446b05",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "2c8697ea-719d-4e4f-b57b-38430e23ab5b",
+      "from_pin": "value",
+      "to_node": "a4912303-e132-49bf-92f1-57623f446b05",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "AlertLevel": 0.0,
+    "MoveSpeed": 500.0
+  },
+  "var_defs": [
+    {
+      "name": "AlertLevel",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Controller fasi boss basato su soglie HP"
+    },
+    {
+      "name": "MoveSpeed",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 500.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Controller fasi boss basato su soglie HP"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -19,6 +19,7 @@ mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
 mod blueprint_file;
+mod dragonscript_cmd;
 mod project_scaffold;
 mod showcase_cmd;
 mod validate_gameplay;
@@ -215,6 +216,26 @@ enum Commands {
     BpCompile { blueprint: String },
     /// Validate a standalone Blueprint graph JSON file without running the editor.
     BpValidateFile { path: PathBuf },
+    /// Export the versioned machine-readable Engine Blueprint Schema JSON (Mandato 20 §54).
+    BpSchema {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Generate the Official 100-Blueprint Content Pack on disk (Mandato 20 §61).
+    BpPackGenerate {
+        #[arg(long, default_value = "content/official/blueprints")]
+        dir: PathBuf,
+    },
+    /// Compile and runtime-verify every Blueprint in a Content Pack directory (Mandato 20 §61).
+    BpPackVerify {
+        #[arg(long, default_value = "content/official/blueprints")]
+        dir: PathBuf,
+    },
+    /// Run real DragonScript & Blueprint 2.0 runtime and graph scalability benchmarks (Mandato 20 §66–§70).
+    BenchDragonscript {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Trigger an event (e.g. BeginPlay or custom event) on a Blueprint.
     BpTrigger { blueprint: String, event_name: String },
     /// Export a Blueprint graph as JSON.
@@ -684,6 +705,18 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::BpValidateFile { path } => {
             blueprint_file::validate(&path)?;
+        }
+        Commands::BpSchema { out } => {
+            dragonscript_cmd::export_schema(out.as_deref())?;
+        }
+        Commands::BpPackGenerate { dir } => {
+            dragonscript_cmd::generate_official_pack(&dir)?;
+        }
+        Commands::BpPackVerify { dir } => {
+            dragonscript_cmd::verify_official_pack(&dir)?;
+        }
+        Commands::BenchDragonscript { out } => {
+            dragonscript_cmd::run_dragonscript_benchmarks(out.as_deref())?;
         }
         Commands::BpTrigger { blueprint, event_name } => {
             let resp = call_live_tool(&cli.addr, "engine.bp_trigger", json!({ "blueprint": blueprint, "event_name": event_name }))?;

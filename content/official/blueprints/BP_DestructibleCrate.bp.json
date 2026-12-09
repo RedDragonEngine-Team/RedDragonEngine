@@ -1,0 +1,165 @@
+{
+  "name": "BP_DestructibleCrate",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "5e619334-c566-4396-96ef-8ca40fd833a4": {
+      "id": "5e619334-c566-4396-96ef-8ca40fd833a4",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d": {
+      "id": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "ce2fe380-3c95-44f9-a759-d6e4b6b83353": {
+      "id": "ce2fe380-3c95-44f9-a759-d6e4b6b83353",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "e23df17b-0d89-4d91-b797-eb6284bdf1c5": {
+      "id": "e23df17b-0d89-4d91-b797-eb6284bdf1c5",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a": {
+      "id": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 20.0
+        }
+      }
+    },
+    "4e8b55aa-222b-4ad1-a409-0bde85df94f0": {
+      "id": "4e8b55aa-222b-4ad1-a409-0bde85df94f0",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "5e619334-c566-4396-96ef-8ca40fd833a4",
+      "from_pin": "exec_out",
+      "to_node": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c9f8e6b9-d6fc-46f3-8b0f-c5529aef1a0a",
+      "from_pin": "exec_out",
+      "to_node": "e23df17b-0d89-4d91-b797-eb6284bdf1c5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "ce2fe380-3c95-44f9-a759-d6e4b6b83353",
+      "from_pin": "exec_out",
+      "to_node": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "4e8b55aa-222b-4ad1-a409-0bde85df94f0",
+      "from_pin": "value",
+      "to_node": "7c46ea5e-f1de-4993-b55e-f1368d4eeb6d",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 20.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 20.0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cassa distruttibile con HP, VFX e loot"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Interactables",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Cassa distruttibile con HP, VFX e loot"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

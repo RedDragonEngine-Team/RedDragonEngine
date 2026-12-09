@@ -1,0 +1,145 @@
+{
+  "name": "BP_DrivableVehicle",
+  "parent_class": "Pawn",
+  "implemented_interfaces": [],
+  "nodes": {
+    "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7": {
+      "id": "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "a019a521-c77a-472b-91ed-3e8ef4be8120": {
+      "id": "a019a521-c77a-472b-91ed-3e8ef4be8120",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "a75b1910-d839-4674-8112-275fe7474509": {
+      "id": "a75b1910-d839-4674-8112-275fe7474509",
+      "title": "Event Throttle",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Throttle"
+        }
+      }
+    },
+    "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be": {
+      "id": "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be",
+      "title": "Accelerate",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SpeedKmh",
+          "delta": 12.0
+        }
+      }
+    },
+    "c3434ea8-23cc-48f0-ad95-36d8c2749b49": {
+      "id": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "a75b1910-d839-4674-8112-275fe7474509",
+      "from_pin": "exec_out",
+      "to_node": "2179b0e1-cea0-4f20-8b8c-f0d5d3a937be",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "8e9a1a33-52ec-4432-a8f3-df2f0c3b3aa7",
+      "from_pin": "exec_out",
+      "to_node": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "a019a521-c77a-472b-91ed-3e8ef4be8120",
+      "from_pin": "value",
+      "to_node": "c3434ea8-23cc-48f0-ad95-36d8c2749b49",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "MaxSpeedKmh": 28.0,
+    "SpeedKmh": 0.0
+  },
+  "var_defs": [
+    {
+      "name": "SpeedKmh",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "Vehicles",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Veicolo guidabile con accelerazione e sterzo"
+    },
+    {
+      "name": "MaxSpeedKmh",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 28.0,
+      "category": "Vehicles",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Veicolo guidabile con accelerazione e sterzo"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

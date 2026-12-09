@@ -1,0 +1,169 @@
+{
+  "name": "BP_MeteorStrike",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d67338d6-12ab-4115-99fe-0c88a938cf2d": {
+      "id": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5": {
+      "id": "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c31d6d3c-b8fa-4682-8cee-b3d0d0866625": {
+      "id": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
+      "title": "Play Surface SFX",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Rock"
+        }
+      }
+    },
+    "09dd697c-9326-468d-b89e-42946f1b020f": {
+      "id": "09dd697c-9326-468d-b89e-42946f1b020f",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d": {
+      "id": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+      "title": "Spawn Cue VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_Meteor",
+          "tag": "Meteor"
+        }
+      }
+    },
+    "859bdc64-1c02-4433-bc7e-754bf3457a38": {
+      "id": "859bdc64-1c02-4433-bc7e-754bf3457a38",
+      "title": "Count Cue",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "TriggerCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "5a85c467-2576-478a-ab31-93005b76db27": {
+      "id": "5a85c467-2576-478a-ab31-93005b76db27",
+      "title": "Event PlayCue",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "PlayCue"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "5a85c467-2576-478a-ab31-93005b76db27",
+      "from_pin": "exec_out",
+      "to_node": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "c31d6d3c-b8fa-4682-8cee-b3d0d0866625",
+      "from_pin": "exec_out",
+      "to_node": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "131c1cb8-cf0a-47e1-9dd3-fc7426391a0d",
+      "from_pin": "exec_out",
+      "to_node": "859bdc64-1c02-4433-bc7e-754bf3457a38",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "76ad14c5-0d8b-46ca-a4fd-e7a218dfcaf5",
+      "from_pin": "exec_out",
+      "to_node": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "09dd697c-9326-468d-b89e-42946f1b020f",
+      "from_pin": "value",
+      "to_node": "d67338d6-12ab-4115-99fe-0c88a938cf2d",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "TriggerCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "TriggerCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Impatto meteoritico ritardato con VFX"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

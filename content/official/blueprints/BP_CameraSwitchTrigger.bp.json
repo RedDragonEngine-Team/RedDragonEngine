@@ -1,0 +1,149 @@
+{
+  "name": "BP_CameraSwitchTrigger",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "8064c565-5844-4793-932f-cbe21620a4c6": {
+      "id": "8064c565-5844-4793-932f-cbe21620a4c6",
+      "title": "Camera Shake",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "CameraShake": {
+          "intensity": 0.35
+        }
+      }
+    },
+    "2692a304-c399-438d-a9cc-2995580bf72a": {
+      "id": "2692a304-c399-438d-a9cc-2995580bf72a",
+      "title": "Event TriggerCamera",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TriggerCamera"
+        }
+      }
+    },
+    "61755031-9723-4fac-af97-4d49764c6219": {
+      "id": "61755031-9723-4fac-af97-4d49764c6219",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "609ea771-5426-4ff4-895b-82355ce876f7": {
+      "id": "609ea771-5426-4ff4-895b-82355ce876f7",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "3f336a79-5415-487c-ae5a-14b18b080169": {
+      "id": "3f336a79-5415-487c-ae5a-14b18b080169",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "565d225e-057a-4d3c-9d3b-ed1591b08145": {
+      "id": "565d225e-057a-4d3c-9d3b-ed1591b08145",
+      "title": "Count Camera",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CameraTriggers",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "2692a304-c399-438d-a9cc-2995580bf72a",
+      "from_pin": "exec_out",
+      "to_node": "8064c565-5844-4793-932f-cbe21620a4c6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "8064c565-5844-4793-932f-cbe21620a4c6",
+      "from_pin": "exec_out",
+      "to_node": "565d225e-057a-4d3c-9d3b-ed1591b08145",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "61755031-9723-4fac-af97-4d49764c6219",
+      "from_pin": "exec_out",
+      "to_node": "3f336a79-5415-487c-ae5a-14b18b080169",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "609ea771-5426-4ff4-895b-82355ce876f7",
+      "from_pin": "value",
+      "to_node": "3f336a79-5415-487c-ae5a-14b18b080169",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ShakeIntensity": 0.35
+  },
+  "var_defs": [
+    {
+      "name": "ShakeIntensity",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.35,
+      "category": "Camera",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Trigger cambio telecamera su ingresso volume"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

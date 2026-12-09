@@ -1,0 +1,167 @@
+{
+  "name": "BP_MiniGame_Racing_LapGate",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "9d9f66d5-8736-4ee7-b8eb-eba303e592e0": {
+      "id": "9d9f66d5-8736-4ee7-b8eb-eba303e592e0",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "f744db25-719a-4f58-bffb-2536449938f1": {
+      "id": "f744db25-719a-4f58-bffb-2536449938f1",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "1acbe3e1-b68b-4e24-bb66-b4efed433494": {
+      "id": "1acbe3e1-b68b-4e24-bb66-b4efed433494",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "3455154e-6288-478f-96a9-3273450645fc": {
+      "id": "3455154e-6288-478f-96a9-3273450645fc",
+      "title": "Round Hook",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "gamerules.round_changed",
+          "payload": {
+            "rule": "BP_MiniGame_Racing_LapGate"
+          }
+        }
+      }
+    },
+    "26e764ed-66f5-4e9f-bc08-bf0faf6c140f": {
+      "id": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+      "title": "Advance Round",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CurrentRound",
+          "delta": 1.0
+        }
+      }
+    },
+    "8b9c951e-b68e-4de0-8201-c316241253b0": {
+      "id": "8b9c951e-b68e-4de0-8201-c316241253b0",
+      "title": "Event NextRound",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "NextRound"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "8b9c951e-b68e-4de0-8201-c316241253b0",
+      "from_pin": "exec_out",
+      "to_node": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "26e764ed-66f5-4e9f-bc08-bf0faf6c140f",
+      "from_pin": "exec_out",
+      "to_node": "3455154e-6288-478f-96a9-3273450645fc",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9d9f66d5-8736-4ee7-b8eb-eba303e592e0",
+      "from_pin": "exec_out",
+      "to_node": "f744db25-719a-4f58-bffb-2536449938f1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "1acbe3e1-b68b-4e24-bb66-b4efed433494",
+      "from_pin": "value",
+      "to_node": "f744db25-719a-4f58-bffb-2536449938f1",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "CurrentRound": 1,
+    "TargetRounds": 3
+  },
+  "var_defs": [
+    {
+      "name": "CurrentRound",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 1,
+      "category": "MiniGame_Racing",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Traguardo giri con cronometro e vittoria"
+    },
+    {
+      "name": "TargetRounds",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 3,
+      "category": "MiniGame_Racing",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Traguardo giri con cronometro e vittoria"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

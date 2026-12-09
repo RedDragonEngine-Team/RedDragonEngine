@@ -1,0 +1,164 @@
+{
+  "name": "BP_ChaserEnemy",
+  "parent_class": "Character",
+  "implemented_interfaces": [],
+  "nodes": {
+    "5bc11830-41b6-4a48-aa41-d6c98771c6b2": {
+      "id": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
+      "title": "Raise Alert",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "AlertLevel",
+          "delta": 1.0
+        }
+      }
+    },
+    "5ce4bc11-3ad7-46ed-8d3a-540b22545402": {
+      "id": "5ce4bc11-3ad7-46ed-8d3a-540b22545402",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "0718516a-f3fa-4ceb-8357-82428e61006e": {
+      "id": "0718516a-f3fa-4ceb-8357-82428e61006e",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "aca71560-34e8-4744-9635-5e05d28f3e5c": {
+      "id": "aca71560-34e8-4744-9635-5e05d28f3e5c",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "aa2b9417-ddf0-4890-a7e1-3543c94bedd0": {
+      "id": "aa2b9417-ddf0-4890-a7e1-3543c94bedd0",
+      "title": "Event OnPerception",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnPerception"
+        }
+      }
+    },
+    "897fd102-ee16-4eae-b9a2-00914475bff2": {
+      "id": "897fd102-ee16-4eae-b9a2-00914475bff2",
+      "title": "AI State Log",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_ChaserEnemy alerted"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "aa2b9417-ddf0-4890-a7e1-3543c94bedd0",
+      "from_pin": "exec_out",
+      "to_node": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5bc11830-41b6-4a48-aa41-d6c98771c6b2",
+      "from_pin": "exec_out",
+      "to_node": "897fd102-ee16-4eae-b9a2-00914475bff2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "aca71560-34e8-4744-9635-5e05d28f3e5c",
+      "from_pin": "exec_out",
+      "to_node": "0718516a-f3fa-4ceb-8357-82428e61006e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "5ce4bc11-3ad7-46ed-8d3a-540b22545402",
+      "from_pin": "value",
+      "to_node": "0718516a-f3fa-4ceb-8357-82428e61006e",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "MoveSpeed": 3.8,
+    "AlertLevel": 0.0
+  },
+  "var_defs": [
+    {
+      "name": "AlertLevel",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Nemico inseguitore con attacco ravvicinato"
+    },
+    {
+      "name": "MoveSpeed",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 3.8,
+      "category": "AI",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Nemico inseguitore con attacco ravvicinato"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

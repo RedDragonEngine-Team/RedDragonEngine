@@ -1,0 +1,152 @@
+{
+  "name": "BP_PressurePlate",
+  "parent_class": "TriggerVolume",
+  "implemented_interfaces": [],
+  "nodes": {
+    "8c45a335-8bfa-4b00-9e61-d2177d80a66b": {
+      "id": "8c45a335-8bfa-4b00-9e61-d2177d80a66b",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "Plate"
+          }
+        }
+      }
+    },
+    "68858d99-8819-4bad-9c68-445a0b4a0a53": {
+      "id": "68858d99-8819-4bad-9c68-445a0b4a0a53",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    },
+    "f89d258f-7b72-4d9b-abf2-a30d157ec8d2": {
+      "id": "f89d258f-7b72-4d9b-abf2-a30d157ec8d2",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb": {
+      "id": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "19e54789-a03e-415e-9a2f-b9385f549ceb": {
+      "id": "19e54789-a03e-415e-9a2f-b9385f549ceb",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c": {
+      "id": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "68858d99-8819-4bad-9c68-445a0b4a0a53",
+      "from_pin": "exec_out",
+      "to_node": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "bde65b6d-5fd0-4b59-82b2-7229a7b31d0c",
+      "from_pin": "exec_out",
+      "to_node": "8c45a335-8bfa-4b00-9e61-d2177d80a66b",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "19e54789-a03e-415e-9a2f-b9385f549ceb",
+      "from_pin": "exec_out",
+      "to_node": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f89d258f-7b72-4d9b-abf2-a30d157ec8d2",
+      "from_pin": "value",
+      "to_node": "441fbe8a-4ec9-4e1a-817c-7206dff5c9fb",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Pedana a pressione con attivazione meccanismi"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

@@ -1,0 +1,214 @@
+{
+  "name": "BP_KeyDoor",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2": {
+      "id": "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2",
+      "title": "Locked Log",
+      "position": [
+        500.0,
+        140.0
+      ],
+      "kind": {
+        "PrintLog": {
+          "message": "BP_KeyDoor: Locked"
+        }
+      }
+    },
+    "fb079187-6864-45c9-948d-d4f89f2cec39": {
+      "id": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "title": "Branch HasKey?",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "Branch"
+    },
+    "afbcc36e-02fb-4af9-88fc-08b80c689218": {
+      "id": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "fba32c68-0687-4249-a47f-caf5153ed41a": {
+      "id": "fba32c68-0687-4249-a47f-caf5153ed41a",
+      "title": "Set Unlocked",
+      "position": [
+        500.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Unlocked"
+        }
+      }
+    },
+    "85f1e2e5-df75-47f0-a2df-8b9f8e220838": {
+      "id": "85f1e2e5-df75-47f0-a2df-8b9f8e220838",
+      "title": "Get HasKey",
+      "position": [
+        40.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "HasKey"
+        }
+      }
+    },
+    "b9c246bc-cde4-4052-a36a-f87a892528bd": {
+      "id": "b9c246bc-cde4-4052-a36a-f87a892528bd",
+      "title": "True",
+      "position": [
+        320.0,
+        160.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "7ed0c570-bdf2-4521-add1-23c659acfd44": {
+      "id": "7ed0c570-bdf2-4521-add1-23c659acfd44",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9": {
+      "id": "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "c0b805b0-2ad6-4691-9c99-ee9725cc8f13": {
+      "id": "c0b805b0-2ad6-4691-9c99-ee9725cc8f13",
+      "title": "Event TryUnlock",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "TryUnlock"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "c0b805b0-2ad6-4691-9c99-ee9725cc8f13",
+      "from_pin": "exec_out",
+      "to_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "85f1e2e5-df75-47f0-a2df-8b9f8e220838",
+      "from_pin": "value",
+      "to_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "to_pin": "condition"
+    },
+    {
+      "from_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "from_pin": "true",
+      "to_node": "fba32c68-0687-4249-a47f-caf5153ed41a",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b9c246bc-cde4-4052-a36a-f87a892528bd",
+      "from_pin": "value",
+      "to_node": "fba32c68-0687-4249-a47f-caf5153ed41a",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "fb079187-6864-45c9-948d-d4f89f2cec39",
+      "from_pin": "false",
+      "to_node": "d40ed225-e6ee-406a-b4c5-1e1a2f4a54b2",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "7ed0c570-bdf2-4521-add1-23c659acfd44",
+      "from_pin": "exec_out",
+      "to_node": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d6d159a0-6a08-4bb9-8503-dab3e59bdcf9",
+      "from_pin": "value",
+      "to_node": "afbcc36e-02fb-4af9-88fc-08b80c689218",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Unlocked": false,
+    "HasKey": true
+  },
+  "var_defs": [
+    {
+      "name": "HasKey",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": true,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta con chiave e controllo variabile HasKey"
+    },
+    {
+      "name": "Unlocked",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta con chiave e controllo variabile HasKey"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

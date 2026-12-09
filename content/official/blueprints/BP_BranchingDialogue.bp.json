@@ -1,0 +1,180 @@
+{
+  "name": "BP_BranchingDialogue",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "d51c8a33-06a8-47f1-8a9c-879653bdd9a7": {
+      "id": "d51c8a33-06a8-47f1-8a9c-879653bdd9a7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "09025d76-9e54-4a33-a647-5202c75995db": {
+      "id": "09025d76-9e54-4a33-a647-5202c75995db",
+      "title": "Increment Step",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "CompletedSteps",
+          "delta": 1.0
+        }
+      }
+    },
+    "f5ab6489-cc58-40e4-9eb2-27f87372ee71": {
+      "id": "f5ab6489-cc58-40e4-9eb2-27f87372ee71",
+      "title": "Event AdvanceObjective",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "AdvanceObjective"
+        }
+      }
+    },
+    "c4ccb231-a2f9-4abf-abcb-77c6f2c72493": {
+      "id": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "d846b089-a3d2-4743-809e-09e982693b45": {
+      "id": "d846b089-a3d2-4743-809e-09e982693b45",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "05bc78a7-8456-4026-be47-af84b19fe4e4": {
+      "id": "05bc78a7-8456-4026-be47-af84b19fe4e4",
+      "title": "Notify Quest",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "NotifyQuestEvent": {
+          "event_key": "Dialogue",
+          "amount": 1
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "f5ab6489-cc58-40e4-9eb2-27f87372ee71",
+      "from_pin": "exec_out",
+      "to_node": "09025d76-9e54-4a33-a647-5202c75995db",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "09025d76-9e54-4a33-a647-5202c75995db",
+      "from_pin": "exec_out",
+      "to_node": "05bc78a7-8456-4026-be47-af84b19fe4e4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d51c8a33-06a8-47f1-8a9c-879653bdd9a7",
+      "from_pin": "exec_out",
+      "to_node": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d846b089-a3d2-4743-809e-09e982693b45",
+      "from_pin": "value",
+      "to_node": "c4ccb231-a2f9-4abf-abcb-77c6f2c72493",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "CompletedSteps": 0,
+    "RewardXP": 0.0,
+    "RequiredSteps": 3
+  },
+  "var_defs": [
+    {
+      "name": "CompletedSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Narrative",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Dialogo a scelte multiple con SwitchOnInt"
+    },
+    {
+      "name": "RequiredSteps",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 3,
+      "category": "Narrative",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Dialogo a scelte multiple con SwitchOnInt"
+    },
+    {
+      "name": "RewardXP",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "Narrative",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Dialogo a scelte multiple con SwitchOnInt"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

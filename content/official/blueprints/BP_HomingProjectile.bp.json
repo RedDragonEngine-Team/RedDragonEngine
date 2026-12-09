@@ -1,0 +1,229 @@
+{
+  "name": "BP_HomingProjectile",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "0ea12c69-578c-4d3e-bfea-7310e420e14b": {
+      "id": "0ea12c69-578c-4d3e-bfea-7310e420e14b",
+      "title": "Event Tick",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": "EventTick"
+    },
+    "d550dab1-7a0b-4f91-89f0-64935b00dcd6": {
+      "id": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+      "title": "Advance Phase",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "Phase",
+          "delta": 0.05
+        }
+      }
+    },
+    "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055": {
+      "id": "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055",
+      "title": "Amplitude",
+      "position": [
+        440.0,
+        260.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Amplitude"
+        }
+      }
+    },
+    "59bf9a58-6a45-4b70-b87f-63931ab7125f": {
+      "id": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
+      "title": "Sin",
+      "position": [
+        440.0,
+        180.0
+      ],
+      "kind": "MathSin"
+    },
+    "83597ff5-e216-4394-9fcc-981684c5f50d": {
+      "id": "83597ff5-e216-4394-9fcc-981684c5f50d",
+      "title": "Get Phase",
+      "position": [
+        260.0,
+        180.0
+      ],
+      "kind": {
+        "GetVariable": {
+          "name": "Phase"
+        }
+      }
+    },
+    "3b274574-66d7-4611-acd8-e5896867b3d6": {
+      "id": "3b274574-66d7-4611-acd8-e5896867b3d6",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "9a5be6f3-cb82-460a-ac11-ace182ed6088": {
+      "id": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "095740df-bfa3-4c7f-b92d-12452bdbf454": {
+      "id": "095740df-bfa3-4c7f-b92d-12452bdbf454",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "16f04e35-b14e-46d8-8c72-cc40ae25ae4d": {
+      "id": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "title": "Scale",
+      "position": [
+        600.0,
+        180.0
+      ],
+      "kind": "MathMul"
+    },
+    "de18f158-72b8-41ff-a3b1-8dd3ab7c4517": {
+      "id": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+      "title": "Set CurrentOffset",
+      "position": [
+        780.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "CurrentOffset"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "0ea12c69-578c-4d3e-bfea-7310e420e14b",
+      "from_pin": "exec_out",
+      "to_node": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d550dab1-7a0b-4f91-89f0-64935b00dcd6",
+      "from_pin": "exec_out",
+      "to_node": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "83597ff5-e216-4394-9fcc-981684c5f50d",
+      "from_pin": "value",
+      "to_node": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
+      "to_pin": "x"
+    },
+    {
+      "from_node": "59bf9a58-6a45-4b70-b87f-63931ab7125f",
+      "from_pin": "result",
+      "to_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "to_pin": "a"
+    },
+    {
+      "from_node": "7d2b8fdf-3b2a-4a3a-a0de-3e27e22da055",
+      "from_pin": "value",
+      "to_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "to_pin": "b"
+    },
+    {
+      "from_node": "16f04e35-b14e-46d8-8c72-cc40ae25ae4d",
+      "from_pin": "result",
+      "to_node": "de18f158-72b8-41ff-a3b1-8dd3ab7c4517",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "3b274574-66d7-4611-acd8-e5896867b3d6",
+      "from_pin": "exec_out",
+      "to_node": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "095740df-bfa3-4c7f-b92d-12452bdbf454",
+      "from_pin": "value",
+      "to_node": "9a5be6f3-cb82-460a-ac11-ace182ed6088",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Phase": 0.0,
+    "Amplitude": 14.0
+  },
+  "var_defs": [
+    {
+      "name": "Phase",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 0.0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Proiettile guidato con avanzamento su Tick"
+    },
+    {
+      "name": "Amplitude",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 14.0,
+      "category": "Abilities",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Proiettile guidato con avanzamento su Tick"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint",
+      "Warning: Variable 'CurrentOffset' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

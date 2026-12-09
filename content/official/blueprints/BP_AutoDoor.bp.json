@@ -1,0 +1,237 @@
+{
+  "name": "BP_AutoDoor",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d": {
+      "id": "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d",
+      "title": "False",
+      "position": [
+        300.0,
+        140.0
+      ],
+      "kind": {
+        "ConstBool": false
+      }
+    },
+    "511a9e32-7b76-4a52-913f-3494a1ad43e3": {
+      "id": "511a9e32-7b76-4a52-913f-3494a1ad43e3",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "c28392bf-cc51-4baa-b331-91f5fa5396e4": {
+      "id": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "title": "Set IsOpen=True",
+      "position": [
+        480.0,
+        20.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "7daf8a13-58ed-4be2-9496-11e5d40dceed": {
+      "id": "7daf8a13-58ed-4be2-9496-11e5d40dceed",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "f686df4b-98db-42ca-b68e-390d8f11c76e": {
+      "id": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "title": "Set IsOpen=False",
+      "position": [
+        480.0,
+        140.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "IsOpen"
+        }
+      }
+    },
+    "873dd8dd-c275-4e1b-959c-dbd11a788fe3": {
+      "id": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "title": "FlipFlop",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": "FlipFlop"
+    },
+    "d856081d-5e52-4a5c-badc-f7aa678ed4d6": {
+      "id": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
+      "title": "Door SFX",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "PlaySoundSurface": {
+          "surface": "Metal"
+        }
+      }
+    },
+    "b2d32f21-2a52-4e9c-8f71-fbda876ea116": {
+      "id": "b2d32f21-2a52-4e9c-8f71-fbda876ea116",
+      "title": "True",
+      "position": [
+        300.0,
+        20.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "9d131388-73b4-4a75-9493-77705898bce4": {
+      "id": "9d131388-73b4-4a75-9493-77705898bce4",
+      "title": "Event OnInteract",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnInteract"
+        }
+      }
+    },
+    "18da9ac6-2518-417f-8a13-360b18422ea5": {
+      "id": "18da9ac6-2518-417f-8a13-360b18422ea5",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "9d131388-73b4-4a75-9493-77705898bce4",
+      "from_pin": "exec_out",
+      "to_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "from_pin": "a",
+      "to_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "873dd8dd-c275-4e1b-959c-dbd11a788fe3",
+      "from_pin": "b",
+      "to_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "b2d32f21-2a52-4e9c-8f71-fbda876ea116",
+      "from_pin": "value",
+      "to_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "838ddef9-f8d3-430d-a4e8-1e6c5dc18e6d",
+      "from_pin": "value",
+      "to_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "c28392bf-cc51-4baa-b331-91f5fa5396e4",
+      "from_pin": "exec_out",
+      "to_node": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "f686df4b-98db-42ca-b68e-390d8f11c76e",
+      "from_pin": "exec_out",
+      "to_node": "d856081d-5e52-4a5c-badc-f7aa678ed4d6",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "511a9e32-7b76-4a52-913f-3494a1ad43e3",
+      "from_pin": "exec_out",
+      "to_node": "18da9ac6-2518-417f-8a13-360b18422ea5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "7daf8a13-58ed-4be2-9496-11e5d40dceed",
+      "from_pin": "value",
+      "to_node": "18da9ac6-2518-417f-8a13-360b18422ea5",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "IsOpen": false,
+    "SlideOffset": 2.8
+  },
+  "var_defs": [
+    {
+      "name": "IsOpen",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta automatica su overlap con toggle stato"
+    },
+    {
+      "name": "SlideOffset",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 2.8,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Porta automatica su overlap con toggle stato"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

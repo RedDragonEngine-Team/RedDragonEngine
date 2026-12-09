@@ -1,0 +1,188 @@
+{
+  "name": "BP_DoubleJump",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "bcd77024-b713-4bc4-98eb-b6df30155cc4": {
+      "id": "bcd77024-b713-4bc4-98eb-b6df30155cc4",
+      "title": "Event ActivateAbility",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "ActivateAbility"
+        }
+      }
+    },
+    "1e465321-82d9-4862-aff4-9bcd1b18dfc7": {
+      "id": "1e465321-82d9-4862-aff4-9bcd1b18dfc7",
+      "title": "Notify Ability",
+      "position": [
+        720.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "ability.activated",
+          "payload": {
+            "id": "BP_DoubleJump",
+            "power": 2.0
+          }
+        }
+      }
+    },
+    "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39": {
+      "id": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "78fb3f00-de38-4e8d-9af2-fa6d91819422": {
+      "id": "78fb3f00-de38-4e8d-9af2-fa6d91819422",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "10707fef-e647-415f-a98f-6f0ee0e3a5d1": {
+      "id": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
+      "title": "Use Charge",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ChargesUsed",
+          "delta": 1.0
+        }
+      }
+    },
+    "bce6f11a-6813-4512-a3f5-008557a58d7b": {
+      "id": "bce6f11a-6813-4512-a3f5-008557a58d7b",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "20fc289c-9f8d-4580-8846-2db9e408443f": {
+      "id": "20fc289c-9f8d-4580-8846-2db9e408443f",
+      "title": "Spawn Ability VFX",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "SpawnVfx": {
+          "system_name": "VFX_DoubleJump",
+          "tag": "DoubleJump"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "bcd77024-b713-4bc4-98eb-b6df30155cc4",
+      "from_pin": "exec_out",
+      "to_node": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "10707fef-e647-415f-a98f-6f0ee0e3a5d1",
+      "from_pin": "exec_out",
+      "to_node": "20fc289c-9f8d-4580-8846-2db9e408443f",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "20fc289c-9f8d-4580-8846-2db9e408443f",
+      "from_pin": "exec_out",
+      "to_node": "1e465321-82d9-4862-aff4-9bcd1b18dfc7",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "bce6f11a-6813-4512-a3f5-008557a58d7b",
+      "from_pin": "exec_out",
+      "to_node": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "78fb3f00-de38-4e8d-9af2-fa6d91819422",
+      "from_pin": "value",
+      "to_node": "1502bbbd-6e8a-4a19-8bcc-a0fe8a4d8f39",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ChargesUsed": 0,
+    "Power": 2.0
+  },
+  "var_defs": [
+    {
+      "name": "ChargesUsed",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Movement",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Doppio salto con contatore salti aerei"
+    },
+    {
+      "name": "Power",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 2.0,
+      "category": "Movement",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Doppio salto con contatore salti aerei"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

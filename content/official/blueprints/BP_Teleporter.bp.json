@@ -1,0 +1,152 @@
+{
+  "name": "BP_Teleporter",
+  "parent_class": "Actor",
+  "implemented_interfaces": [],
+  "nodes": {
+    "06aedb48-ad90-46e8-9d2b-85a2051ee679": {
+      "id": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+      "title": "Count Interaction",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "ActivationCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb": {
+      "id": "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb",
+      "title": "Emit Interaction",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "FireHook": {
+          "hook_name": "interaction.triggered",
+          "payload": {
+            "tag": "Teleport"
+          }
+        }
+      }
+    },
+    "9ec7df7b-b267-4fd9-948d-9a8c98b28789": {
+      "id": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e": {
+      "id": "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "03998ad7-ed47-432c-9a7a-47fafff8946c": {
+      "id": "03998ad7-ed47-432c-9a7a-47fafff8946c",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "88c96ffd-94bc-43a8-9252-6741b4d5ea8e": {
+      "id": "88c96ffd-94bc-43a8-9252-6741b4d5ea8e",
+      "title": "Event Interact",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "Interact"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "88c96ffd-94bc-43a8-9252-6741b4d5ea8e",
+      "from_pin": "exec_out",
+      "to_node": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "06aedb48-ad90-46e8-9d2b-85a2051ee679",
+      "from_pin": "exec_out",
+      "to_node": "30ea41cb-aa6e-4bc2-a176-90e1ab2eb8bb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "9a2aca7c-04c5-4e93-8c6c-bc7b6b042c5e",
+      "from_pin": "exec_out",
+      "to_node": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "03998ad7-ed47-432c-9a7a-47fafff8946c",
+      "from_pin": "value",
+      "to_node": "9ec7df7b-b267-4fd9-948d-9a8c98b28789",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "ActivationCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "ActivationCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Mechanisms",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Teletrasporto istantaneo verso destinazione"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

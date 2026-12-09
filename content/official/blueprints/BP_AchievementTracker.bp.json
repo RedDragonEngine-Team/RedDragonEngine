@@ -1,0 +1,201 @@
+{
+  "name": "BP_AchievementTracker",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "bf14062e-9eae-4793-8f9c-9840a0af9657": {
+      "id": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "title": "Mark Activated",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Activated"
+        }
+      }
+    },
+    "0a428724-4388-4f37-baeb-60edc9112cfe": {
+      "id": "0a428724-4388-4f37-baeb-60edc9112cfe",
+      "title": "Persist Flag",
+      "position": [
+        700.0,
+        60.0
+      ],
+      "kind": {
+        "SetPersistenceFlag": {
+          "key": "cp_Achievement",
+          "value": true
+        }
+      }
+    },
+    "ffafbe23-708d-4379-9c22-4f4afd7d007e": {
+      "id": "ffafbe23-708d-4379-9c22-4f4afd7d007e",
+      "title": "Event SaveCheckpoint",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "SaveCheckpoint"
+        }
+      }
+    },
+    "34128559-c4e3-4372-a9d7-4283d10b63ee": {
+      "id": "34128559-c4e3-4372-a9d7-4283d10b63ee",
+      "title": "True",
+      "position": [
+        120.0,
+        180.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "bf815eef-8ef1-473c-a690-5422a5b38dfa": {
+      "id": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "3836c86d-e5c0-4e2d-990b-f4ff68f3864b": {
+      "id": "3836c86d-e5c0-4e2d-990b-f4ff68f3864b",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    },
+    "d3ee20e6-9390-411c-a19a-449863645652": {
+      "id": "d3ee20e6-9390-411c-a19a-449863645652",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf": {
+      "id": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
+      "title": "Inc SaveCount",
+      "position": [
+        480.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "SaveCount",
+          "delta": 1.0
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "ffafbe23-708d-4379-9c22-4f4afd7d007e",
+      "from_pin": "exec_out",
+      "to_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "34128559-c4e3-4372-a9d7-4283d10b63ee",
+      "from_pin": "value",
+      "to_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "to_pin": "value"
+    },
+    {
+      "from_node": "bf14062e-9eae-4793-8f9c-9840a0af9657",
+      "from_pin": "exec_out",
+      "to_node": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "401ed3f6-14d6-4f33-9a4a-bac3f85a1daf",
+      "from_pin": "exec_out",
+      "to_node": "0a428724-4388-4f37-baeb-60edc9112cfe",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d3ee20e6-9390-411c-a19a-449863645652",
+      "from_pin": "exec_out",
+      "to_node": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "3836c86d-e5c0-4e2d-990b-f4ff68f3864b",
+      "from_pin": "value",
+      "to_node": "bf815eef-8ef1-473c-a690-5422a5b38dfa",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "Activated": false,
+    "SaveCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "Activated",
+      "var_type": "Bool",
+      "subtype": "",
+      "default_value": false,
+      "category": "Progression",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sblocco obiettivi con persistenza"
+    },
+    {
+      "name": "SaveCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Progression",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": true,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Sblocco obiettivi con persistenza"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}

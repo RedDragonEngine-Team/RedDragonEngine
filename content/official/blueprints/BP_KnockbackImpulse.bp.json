@@ -1,0 +1,165 @@
+{
+  "name": "BP_KnockbackImpulse",
+  "parent_class": "ActorComponent",
+  "implemented_interfaces": [],
+  "nodes": {
+    "99a07ad1-775f-4ac7-a104-25e1e7c15b51": {
+      "id": "99a07ad1-775f-4ac7-a104-25e1e7c15b51",
+      "title": "Count Hit",
+      "position": [
+        500.0,
+        60.0
+      ],
+      "kind": {
+        "IncrementVar": {
+          "name": "HitCount",
+          "delta": 1.0
+        }
+      }
+    },
+    "36c29168-adfe-4f47-aad8-5c604a1947b7": {
+      "id": "36c29168-adfe-4f47-aad8-5c604a1947b7",
+      "title": "Event BeginPlay",
+      "position": [
+        40.0,
+        300.0
+      ],
+      "kind": "EventBeginPlay"
+    },
+    "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5": {
+      "id": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+      "title": "Apply Damage",
+      "position": [
+        260.0,
+        60.0
+      ],
+      "kind": {
+        "ApplyDamage": {
+          "target_name": "Player",
+          "amount": 15.0
+        }
+      }
+    },
+    "c59f0b3a-c54a-41e6-87c5-a0c039239c67": {
+      "id": "c59f0b3a-c54a-41e6-87c5-a0c039239c67",
+      "title": "Event OnTrigger",
+      "position": [
+        40.0,
+        60.0
+      ],
+      "kind": {
+        "EventCustom": {
+          "event_name": "OnTrigger"
+        }
+      }
+    },
+    "800cc064-3b75-446f-939a-0669133878bb": {
+      "id": "800cc064-3b75-446f-939a-0669133878bb",
+      "title": "Set Ready",
+      "position": [
+        260.0,
+        300.0
+      ],
+      "kind": {
+        "SetVariable": {
+          "name": "Initialized"
+        }
+      }
+    },
+    "6a32cccc-fcab-4dac-8985-028aaf8c8467": {
+      "id": "6a32cccc-fcab-4dac-8985-028aaf8c8467",
+      "title": "ReadyTrue",
+      "position": [
+        120.0,
+        380.0
+      ],
+      "kind": {
+        "ConstBool": true
+      }
+    }
+  },
+  "links": [
+    {
+      "from_node": "c59f0b3a-c54a-41e6-87c5-a0c039239c67",
+      "from_pin": "exec_out",
+      "to_node": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "d3f80ff0-fd88-49de-ab2c-f3bd458e8cb5",
+      "from_pin": "exec_out",
+      "to_node": "99a07ad1-775f-4ac7-a104-25e1e7c15b51",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "36c29168-adfe-4f47-aad8-5c604a1947b7",
+      "from_pin": "exec_out",
+      "to_node": "800cc064-3b75-446f-939a-0669133878bb",
+      "to_pin": "exec_in"
+    },
+    {
+      "from_node": "6a32cccc-fcab-4dac-8985-028aaf8c8467",
+      "from_pin": "value",
+      "to_node": "800cc064-3b75-446f-939a-0669133878bb",
+      "to_pin": "value"
+    }
+  ],
+  "variables": {
+    "DamageAmount": 15.0,
+    "HitCount": 0
+  },
+  "var_defs": [
+    {
+      "name": "DamageAmount",
+      "var_type": "Float",
+      "subtype": "",
+      "default_value": 15.0,
+      "category": "Physics",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Impulso fisico direzionale su impatto"
+    },
+    {
+      "name": "HitCount",
+      "var_type": "Int",
+      "subtype": "",
+      "default_value": 0,
+      "category": "Physics",
+      "instance_editable": true,
+      "replicated": false,
+      "save_game": false,
+      "transient": false,
+      "read_only": false,
+      "replication_condition": "None",
+      "tooltip": "Impulso fisico direzionale su impatto"
+    }
+  ],
+  "functions": [],
+  "extra_graphs": [],
+  "macros": [],
+  "dispatchers": [],
+  "comments": [],
+  "components": [],
+  "compile_report": {
+    "status": "UpToDate",
+    "messages": [
+      "Warning: Variable 'Initialized' is not declared in My Blueprint"
+    ]
+  },
+  "execution_budget": {
+    "trust_level": "ProjectAuthor",
+    "max_exec_steps": 512,
+    "max_data_depth": 64,
+    "max_data_nodes": 4096,
+    "max_wall_time_us": 0,
+    "allow_world_mutation": true,
+    "allow_hooks": true,
+    "allow_filesystem": false,
+    "allow_network": false,
+    "allow_process_exec": false
+  }
+}
