@@ -254,11 +254,15 @@ impl EditorApp {
                     .filter(|e| e.active)
                     .and_then(|e| e.cutscene.clone());
                 if let Some(cs) = cs_opt {
-                    self.re_fixed_camera_mode = false;
-                    self.scene_cam_director.reset();
-                    self.horror_intro_cutscene
-                        .start_from_component(&cs, self.player_ctrl.position, self.player_ctrl.yaw);
-                    self.set_pie_mouse_capture(false);
+                    if self.horror_intro_cutscene.start_from_component(
+                        &cs,
+                        self.player_ctrl.position,
+                        self.player_ctrl.yaw,
+                    ) {
+                        self.re_fixed_camera_mode = false;
+                        self.scene_cam_director.reset();
+                        self.set_pie_mouse_capture(false);
+                    }
                 }
             }
         }
@@ -1861,12 +1865,17 @@ impl EditorApp {
             if !was_grounded && motor.grounded {
                 self.character_debug.last_landing_impact_speed = (-pre_update_vy).max(0.0);
             }
-            self.player_ctrl.update_camera(&mut self.camera, dt);
-            if has_rapier_colliders {
-                self.camera.position = self.physics.resolve_camera_spring_arm(
-                    self.player_ctrl.position + Vec3::Y * 1.48, self.camera.position, 0.24, player_entity_id);
-            } else {
-                self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
+            let fixed_scene_cam_owns_camera = self.scene_cam_director.active_camera_name.is_some()
+                || self.horror_intro_cutscene.active
+                || self.re_fixed_camera_mode;
+            if !fixed_scene_cam_owns_camera {
+                self.player_ctrl.update_camera(&mut self.camera, dt);
+                if has_rapier_colliders {
+                    self.camera.position = self.physics.resolve_camera_spring_arm(
+                        self.player_ctrl.position + Vec3::Y * 1.48, self.camera.position, 0.24, player_entity_id);
+                } else {
+                    self.player_ctrl.resolve_camera_collision(&mut self.camera, &self.cached_obstacles, dt);
+                }
             }
 
             // Animation follows resolved horizontal displacement, including collision
@@ -2091,7 +2100,7 @@ impl EditorApp {
 
             // Resident Evil Remake Locomotion State Machine (supports both Tank & Modern movement!)
             if self.horror_weapon_enabled && self.shoot_anim_timer <= 0.0 && self.defensive_stab_timer <= 0.0 {
-                let is_tank = self.engine_settings.movement_mode == engine_core::settings::MovementMode::Tank;
+                let is_tank = self.player_ctrl.movement_mode == engine_core::settings::MovementMode::Tank;
                 let moving_modern = !is_tank && (raw_fwd.abs() > 0.1 || raw_right.abs() > 0.1);
                 let desired_state = if self.quick_turn_remaining > 0.01 {
                     "TurnRight"
@@ -2927,6 +2936,7 @@ impl EditorApp {
                     )
                 }
             } else {
+                let eval_dt = if self.horror_intro_cutscene.active { 0.0 } else { dt };
                 self.character_debug.anim_graph.evaluate(
                     &mut self.mannequin_sm,
                     &self.mannequin_skel,
@@ -2936,7 +2946,7 @@ impl EditorApp {
                     self.player_rig_scale,
                     actor_rot,
                     engine_animation::lod_scheduler::AnimLodTier::Lod0Full60Hz,
-                    dt,
+                    eval_dt,
                     Some(&self.ctx),
                 )
             };
@@ -4846,7 +4856,7 @@ impl EditorApp {
         // 1. Scan all active camera triggers & initial cameras in the World
         let (winning_trigger, initial_cam_name, has_any_linked_system) = {
             let w = self.ctx.world.read();
-            let mut best_trig: Option<(i32, EntityId, String, bool, bool)> = None; // (priority, tid, cam_name, revert, one_shot)
+            let mut best_trig: Option<(i32, bool, EntityId, String, bool, bool)> = None; // (priority, is_current, tid, cam_name, revert, one_shot)
             let mut best_init: Option<(i32, String)> = None;
             let mut has_system = false;
 
@@ -4881,8 +4891,24 @@ impl EditorApp {
                     let inside = local_p.x.abs() <= half.x + margin
                         && local_p.y.abs() <= half.y + margin + 0.5
                         && local_p.z.abs() <= half.z + margin;
-                    if inside && best_trig.as_ref().map(|(p, _, _, _, _)| trig.priority >= *p).unwrap_or(true) {
-                        best_trig = Some((trig.priority, ent.id, linked_cam.clone(), trig.revert_on_exit, trig.one_shot));
+                    if inside {
+                        let wins = match &best_trig {
+                            None => true,
+                            Some((best_p, best_cur, _, _, _, _)) => {
+                                trig.priority > *best_p
+                                    || (trig.priority == *best_p && is_current && !*best_cur)
+                            }
+                        };
+                        if wins {
+                            best_trig = Some((
+                                trig.priority,
+                                is_current,
+                                ent.id,
+                                linked_cam.clone(),
+                                trig.revert_on_exit,
+                                trig.one_shot,
+                            ));
+                        }
                     }
                 }
             }
@@ -4895,7 +4921,7 @@ impl EditorApp {
 
         // 2. Resolve active camera name transitions
         let mut switched_cam = false;
-        if let Some((_, tid, cam_name, _, one_shot)) = winning_trigger {
+        if let Some((_, _, tid, cam_name, _, one_shot)) = winning_trigger {
             if self.scene_cam_director.active_camera_name.as_deref() != Some(cam_name.as_str()) {
                 self.scene_cam_director.previous_camera_name = self.scene_cam_director.active_camera_name.clone();
                 self.scene_cam_director.active_camera_name = Some(cam_name);
