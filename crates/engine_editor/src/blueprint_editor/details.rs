@@ -196,6 +196,7 @@ pub(super) fn draw_bp_details_panel(
         }
         BpSelection::Variable(vname) => {
             let mut delete_var = false;
+            let mut sync_var: Option<(String, serde_json::Value)> = None;
             if let Some(vd) = graph.var_defs.iter_mut().find(|v| v.name == vname) {
                 let vcol = pin_color(vd.var_type);
                 draw_details_hero(ui, "◉", &vd.name.clone(), vd.container.label().to_uppercase().as_str(), vcol);
@@ -225,6 +226,25 @@ pub(super) fn draw_bp_details_panel(
                             vd.default_value = BlueprintVariable::default_value_for_container(vd.var_type, vd.container);
                         }
                     });
+                    if vd.container == engine_scripting::VariableContainer::Map {
+                        ui.add_space(3.0);
+                        ui.horizontal(|ui| {
+                            ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Map Value Type").size(10.5).color(Color32::from_rgb(176, 184, 198))));
+                            if type_picker::draw_ue5_type_picker(
+                                ui,
+                                format!("var_map_val_picker_{}", vname),
+                                &mut vd.map_value_type,
+                                &mut vd.map_value_subtype,
+                                ctx,
+                            ) {
+                                if let Some(obj) = vd.default_value.as_object_mut() {
+                                    for v in obj.values_mut() {
+                                        *v = BlueprintVariable::default_value_for(vd.map_value_type);
+                                    }
+                                }
+                            }
+                        });
+                    }
                     ui.add_space(3.0);
                     ui.horizontal(|ui| {
                         ui.add_sized([82.0, 18.0], egui::Label::new(egui::RichText::new("Description").size(10.5).color(Color32::from_rgb(176, 184, 198))));
@@ -255,6 +275,7 @@ pub(super) fn draw_bp_details_panel(
                         type_picker::draw_ue5_default_value_editor(ui, vd, ctx);
                     });
                 }
+                sync_var = Some((vd.name.clone(), vd.default_value.clone()));
                 draw_details_card(ui, |ui| {
                     ui.checkbox(&mut vd.instance_editable, "Instance Editable");
                     ui.checkbox(&mut vd.read_only, "Blueprint Read Only");
@@ -277,6 +298,9 @@ pub(super) fn draw_bp_details_panel(
                 {
                     delete_var = true;
                 }
+            }
+            if let Some((sn, sv)) = sync_var {
+                graph.variables.insert(sn, sv);
             }
             if delete_var {
                 graph.var_defs.retain(|v| v.name != vname);

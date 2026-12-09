@@ -470,8 +470,8 @@ pub(super) fn draw_ue5_default_value_editor(
                 var.default_value = json!({});
             }
             let var_name = var.name.clone();
-            let var_type = var.var_type;
-            let subtype = var.subtype.clone();
+            let val_type = var.map_value_type;
+            let val_subtype = var.map_value_subtype.clone();
             if let Some(map) = var.default_value.as_object_mut() {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
@@ -496,7 +496,7 @@ pub(super) fn draw_ue5_default_value_editor(
                                 n += 1;
                                 key = format!("Key_{n}");
                             }
-                            map.insert(key, BlueprintVariable::default_value_for(var_type));
+                            map.insert(key, BlueprintVariable::default_value_for(val_type));
                         }
                         if !map.is_empty()
                             && ui
@@ -528,8 +528,8 @@ pub(super) fn draw_ue5_default_value_editor(
                                     draw_single_value_editor(
                                         ui,
                                         &format!("{var_name}_map_{idx}_{k}"),
-                                        var_type,
-                                        &subtype,
+                                        val_type,
+                                        &val_subtype,
                                         v,
                                         ctx,
                                     );

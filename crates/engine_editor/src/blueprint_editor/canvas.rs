@@ -1498,7 +1498,35 @@ pub(super) fn draw_bp_canvas(
                                                 push_prop_pair(&tgt, "RelativeRotation", "Relative Rotation", PinType::Rotator, &mut reflected_actions);
                                                 push_prop_pair(&tgt, "RelativeScale3D", "Relative Scale 3D", PinType::Vec3, &mut reflected_actions);
                                             } else if let Some(vd) = graph.var_defs.iter().find(|v| v.name == name) {
-                                                if vd.var_type.is_reference() || vd.var_type == PinType::Interface {
+                                                match vd.container {
+                                                    engine_scripting::VariableContainer::Array | engine_scripting::VariableContainer::Set => {
+                                                        reflected_header = Some(format!("{} ({})", vd.name, vd.container.label()));
+                                                        reflected_actions.push((format!("For Each Loop ({})", vd.name), BlueprintNodeKind::ForEachLoop { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Add / Push ({})", vd.name), BlueprintNodeKind::ArrayPush { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Add Unique ({})", vd.name), BlueprintNodeKind::ArrayAddUnique { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Get Index ({})", vd.name), BlueprintNodeKind::ArrayGet { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Set Array Elem ({})", vd.name), BlueprintNodeKind::ArraySetElem { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Length ({})", vd.name), BlueprintNodeKind::ArrayLength { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Last Index ({})", vd.name), BlueprintNodeKind::ArrayLastIndex { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Contains Item ({})", vd.name), BlueprintNodeKind::ArrayContains { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Find Item ({})", vd.name), BlueprintNodeKind::ArrayFind { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Remove Index ({})", vd.name), BlueprintNodeKind::ArrayRemoveIndex { array_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Clear ({})", vd.name), BlueprintNodeKind::ArrayClear { array_var: vd.name.clone() }));
+                                                    }
+                                                    engine_scripting::VariableContainer::Map => {
+                                                        reflected_header = Some(format!("{} (Map)", vd.name));
+                                                        reflected_actions.push((format!("Map Add / Insert ({})", vd.name), BlueprintNodeKind::RustMapInsert { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Find / Get ({})", vd.name), BlueprintNodeKind::RustMapGet { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Remove ({})", vd.name), BlueprintNodeKind::RustMapRemove { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Contains Key ({})", vd.name), BlueprintNodeKind::RustMapContainsKey { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Length ({})", vd.name), BlueprintNodeKind::RustMapLen { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Keys ({})", vd.name), BlueprintNodeKind::MapKeys { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Values ({})", vd.name), BlueprintNodeKind::MapValues { map_var: vd.name.clone() }));
+                                                        reflected_actions.push((format!("Map Clear ({})", vd.name), BlueprintNodeKind::MapClear { map_var: vd.name.clone() }));
+                                                    }
+                                                    engine_scripting::VariableContainer::Single => {}
+                                                }
+                                                if vd.container == engine_scripting::VariableContainer::Single && (vd.var_type.is_reference() || vd.var_type == PinType::Interface) {
                                                     let sub = if vd.subtype.is_empty() { "Actor" } else { vd.subtype.as_str() };
                                                     let sub_l = sub.to_lowercase();
                                                     let def_target = vd.default_value.as_str().unwrap_or(&name).to_string();
