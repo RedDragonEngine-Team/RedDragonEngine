@@ -209,7 +209,34 @@ fn intersect_segment_aabb(start: Vec3, delta: Vec3, bmin: Vec3, bmax: Vec3) -> O
     }
 }
 
-fn infer_phys_material(e: &Entity) -> String {
+/// Exact Ray-OBB intersection in entity-local space so rotated walls, doors & ramps hit accurately (§22).
+fn intersect_segment_entity_obb(start: Vec3, delta: Vec3, e: &Entity, inflate: Vec3) -> Option<(f32, Vec3)> {
+    let is_character = e.tags.iter().any(|t| t == "Enemy" || t == "Zombie" || t == "NPC" || t == "Player")
+        || e.class_name.contains("Character")
+        || e.class_name.contains("Zombie");
+    if is_character {
+        let (mut bmin, mut bmax) = entity_world_aabb(e);
+        bmin -= inflate;
+        bmax += inflate;
+        return intersect_segment_aabb(start, delta, bmin, bmax);
+    }
+    let rot = e.transform.rotation.normalize();
+    let inv_rot = rot.inverse();
+    let local_start = inv_rot * (start - e.transform.position);
+    let local_delta = inv_rot * delta;
+    let half = (e.transform.scale.abs() * 0.5).max(Vec3::splat(0.35)) + inflate;
+    let (t, local_n) = intersect_segment_aabb(local_start, local_delta, -half, half)?;
+    Some((t, (rot * local_n).normalize_or_zero()))
+}
+
+fn infer_phys_material(ctx: &EngineContext, e: &Entity) -> String {
+    if let Some(mat_name) = e.material.as_deref() {
+        if let Some(mat) = ctx.materials.read().get(mat_name) {
+            if mat.physical.surface_type != engine_core::material::PhysicalSurfaceType::Custom {
+                return format!("{:?}", mat.physical.surface_type);
+            }
+        }
+    }
     for t in &e.tags {
         match t.to_ascii_lowercase().as_str() {
             "metal" | "iron" => return "Metal".into(),
@@ -286,11 +313,7 @@ pub fn execute_trace(ctx: &EngineContext, q: &TraceQuery<'_>) -> Vec<BpHitResult
             continue;
         }
 
-        let (mut bmin, mut bmax) = entity_world_aabb(e);
-        bmin -= inflate;
-        bmax += inflate;
-
-        if let Some((t, normal)) = intersect_segment_aabb(q.start, delta, bmin, bmax) {
+        if let Some((t, normal)) = intersect_segment_entity_obb(q.start, delta, e, inflate) {
             let dist = t * total_len;
             if dist < 0.02 {
                 continue;
@@ -306,7 +329,7 @@ pub fn execute_trace(ctx: &EngineContext, q: &TraceQuery<'_>) -> Vec<BpHitResult
                 impact_normal: normal.to_array(),
                 hit_actor: resolved_name,
                 hit_component: e.class_name.clone(),
-                phys_mat: infer_phys_material(e),
+                phys_mat: infer_phys_material(ctx, e),
                 trace_start: q.start.to_array(),
                 trace_end: q.end.to_array(),
             });
