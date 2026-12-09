@@ -692,6 +692,7 @@ impl BlueprintGraph {
     /// - Verifies `CallFunction`, `CallMacro`, and `CallDispatcher` targets exist
     /// - Checks for broken links referencing deleted nodes
     pub fn compile(&mut self) -> CompileReport {
+        self.invalidate_compiled_cache();
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
 
