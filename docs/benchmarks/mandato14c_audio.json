@@ -1,0 +1,43 @@
+{
+  "acoustic_lod_1k_emitters": {
+    "cold_us": 265.4,
+    "speedup": 5.6109936575052854,
+    "warm_cached_us": 47.3
+  },
+  "build_profile": "release",
+  "idle_mixer_512_frames": {
+    "active_voices": 0,
+    "avg_block_us": 41.52949999999994,
+    "cpu_load_pct": 0.35770526367187455,
+    "measured_blocks": 200,
+    "median_block_us": 36.199999999999996,
+    "p95_block_us": 67.5,
+    "p99_block_us": 71.60000000000001,
+    "rt_budget_us": 11609.977324263038,
+    "sample_rate_hz": 44100,
+    "stddev_block_us": 10.777373508884251,
+    "virtual_voices": 0,
+    "warmup_blocks": 20
+  },
+  "rt_mixer_512_frames": {
+    "active_voices": 64,
+    "avg_block_us": 283.1329999999999,
+    "cpu_load_pct": 2.4387041601562496,
+    "measured_blocks": 200,
+    "median_block_us": 256.7,
+    "p95_block_us": 465.5,
+    "p99_block_us": 580.6999999999999,
+    "rt_budget_us": 11609.977324263038,
+    "sample_rate_hz": 44100,
+    "stddev_block_us": 81.40685850098872,
+    "virtual_voices": 32,
+    "warmup_blocks": 20
+  },
+  "streaming_and_cooking": {
+    "cook_resample_analyze_ms": 10.116999999999999,
+    "eaudio_bytes": 476292,
+    "peak_db": 0.0,
+    "rms_db": -8.510982513427734
+  },
+  "total_benchmark_ms": 91.5398
+}

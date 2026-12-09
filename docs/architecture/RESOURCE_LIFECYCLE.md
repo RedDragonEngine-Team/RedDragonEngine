@@ -1,27 +1,21 @@
-# RedDragonEngine — Unified Resource Lifecycle
+# RedDragonEngine — Resource Lifecycle
 
-Single authoritative coordination via `engine_core::asset_registry::AssetRegistry` (generatively indexed via `slotmap`, content-deduplicated via 256-bit `blake3::ContentHash`).
+The `AssetRegistry` owns CPU mesh definitions through generational handles and shared `Arc<MeshData>` values. The renderer owns Vulkan buffers, images and descriptor sets. The physics scene owns Rapier bodies and colliders. CPU mesh accounting counts definitions resident in the registry. A snapshot held by another consumer can extend the lifetime of its allocation.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Unloaded
-    Unloaded --> Queued : request_asset
-    Queued --> Loading : begin_in_flight_load (coalesced)
-    Loading --> Decoding : disk / pack read
-    Decoding --> Uploading : staging ring transfer
-    Uploading --> Ready : finish_in_flight_load
-    Loading --> Failed : I/O or parse error (fail_in_flight_load)
-    Loading --> Cancelled : scene switch / cancel (cancel_in_flight_load)
-    Failed --> Unloaded : retry / reset
-    Cancelled --> Unloaded : cleanup
-    Ready --> Evicting : LRU budget or scene release
-    Evicting --> Unloaded : remove_mesh_by_handle (RAM reclaimed)
+flowchart LR
+    Import["Import / load scene"] --> Registry["Mesh registry: alias → mesh handle"]
+    Registry --> World["World entity references mesh alias"]
+    Registry --> GPU["Renderer owns native mesh buffers"]
+    World --> Physics["Physics scene owns Rapier colliders"]
+    Registry --> Inspector["Memory inspector via EngineContext and MCP"]
+    GPU --> Retire["Deferred free after observed graphics submission completion"]
 ```
 
-## Production Integration Points
-- **Content Deduplication**: Identical geometry registered under different aliases shares a single `MeshHandle` & `Arc<MeshData>`. Copy-on-write (`with_mesh_mut`) detaches a private copy only if mutated.
-- **In-Flight Load Coalescing**: `begin_in_flight_load` prevents duplicate concurrent loads; `fail_in_flight_load` and `cancel_in_flight_load` guarantee no asset can ever remain stuck in-flight.
-- **Safe Scene Transitions**:
-  - `EngineContext::clear_scene_and_release_assets()` (wired into `EditorApp::reset_project_state` and runtime transitions) clears entities, invalidates ECS caches, and releases all unpinned meshes.
-  - `EngineContext::reclaim_unreferenced_scene_assets()` inspects live `World` entity mesh references and evicts **only** unpinned meshes no longer referenced by any active entity.
-- **Live Telemetry**: `EngineContext::memory_inspector_snapshot(top_n)` & MCP tool `engine.memory_inspector` expose real resident RAM, peak RAM, deduplicated alias savings, and top costliest assets.
+Shared definition editing through `with_mesh_mut` updates all aliases to that definition. An entity-specific edit assigns a derived alias only to that entity. Registration and removal maintain the forward and reverse alias relationship and advance the registry mesh version when a definition or binding changes. The renderer observes that version and reconciles stale GPU entries.
+
+`EditorApp::reset_project_state` uses `EngineContext::clear_scene_and_release_assets` for the project reset. World entity references give a useful scene-level root set. Full dependency-aware retention requires roots from other consumers, including editor previews, prefabs, audio, scripts and pending jobs.
+
+The 14B `ResourceLifecycleState` enum describes more stages than are driven by load operations. In particular `begin_in_flight_load` and its finish/fail/cancel counterparts have no production loader callers. They do not provide result sharing, cancellation tokens, generation checks or worker cleanup for imports already running on other paths. Texture and collider identifiers in core similarly do not imply centralized residency. Backend ownership remains authoritative.
+
+Vulkan retirements use completed graphics submissions. An acquire retry can advance diagnostic frame counters without submitting or finishing any GPU work. A fence associated with a successful submission proves completion of earlier uses on the same queue.
